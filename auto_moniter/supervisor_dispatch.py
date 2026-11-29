@@ -788,6 +788,13 @@ class FunctionDispatch(PlanChanges):
         root = self.config.cwd
         known_tests = {str(Path(path).relative_to(root)) for path in self.quality.protected(root)}
         known_tests.update(item['path'] for item in options)
+        for record in records:
+            if record.role != 'worker':
+                continue
+            previous = ((record.watcher_result.get('candidate_checks') or {}).get('context', {}).get('task') or {})
+            authored = previous.get('review_test')
+            if authored and previous['module_id'] == self.function_tasks.current['module_id']:
+                known_tests.add(authored['path'])
         tests = sorted(path for path in known_tests if cited((path, str(root / path)), references))
         trees = sorted(set(re.findall(r'(?<![\w-])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![\w-])', '\n'.join(references)))) if tests else []
         if tests:

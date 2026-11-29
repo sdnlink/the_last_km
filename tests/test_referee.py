@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from auto_moniter import referee
@@ -40,6 +41,27 @@ def review_failure(ident='F1'):
 
 
 class RefereeTests(unittest.TestCase):
+    def test_observation_review_names_the_historical_test_when_no_receipt_matches(self):
+        monitor = self.monitor(FunctionWorker('worker', []), ScriptedProvider('reviewer', []))
+        monitor.function_tasks.current = {'id': 'VERIFY', 'module_id': 'main'}
+        path = 'tests/test_prior.py'
+        tree = 'a' * 40
+        historical = SimpleNamespace(role='worker', index=1, watcher_result={'candidate_checks': {
+            'context': {'task': {'module_id': 'main', 'review_test': {'path': path}}}}})
+        worker = SimpleNamespace(role='worker', index=2, tree='current', verdict=SimpleNamespace(task_id='VERIFY'),
+                                 watcher_result={'candidate_checks': {'digest': 'receipt'}})
+        review = SimpleNamespace(role='reviewer', index=2, watcher_result={},
+                                 verdict=SimpleNamespace(blockers=[f'{tree} 的 {path} 缺少执行回执'], field_handoffs=[]))
+        with (patch.object(monitor, '_supplemental_check_context'),
+              patch.object(monitor, '_observation_check_options', return_value=[
+                  {'path': 'tests/test_other.py', 'git_trees': [tree]}]),
+              patch.object(monitor, '_write_state'), patch.object(monitor, '_event')):
+            self.assertTrue(monitor._request_observation_review(worker, review, [historical, worker, review]))
+        saved = review.watcher_result['observation_review']
+        self.assertEqual(saved['tests'], [path])
+        self.assertEqual(saved['trees'], [tree])
+        self.assertEqual(saved['options'], [])
+
     def test_bound_observations_keep_original_assertions_and_record_values(self):
         from auto_moniter import check_git_tree
 

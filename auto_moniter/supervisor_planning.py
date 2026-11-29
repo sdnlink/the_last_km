@@ -235,6 +235,14 @@ class RequirementPlanning:
             if not self._project_review_changed or self._stop:
                 if (not result and not self._stop
                         and self.requirements_review.get('failure_kind') != 'model_transport'):
+                    if not self._saved_tree_receipts and self.requirements_review.get('status') == 'needs_input':
+                        from auto_moniter import saved_tree_recovery
+
+                        self._saved_tree_receipts = saved_tree_recovery.resume(
+                            self, self.requirements_review.get('summary', ''))
+                        if self._saved_tree_receipts:
+                            next_function = True
+                            continue
                     latest = next((row for row in reversed(records) if row.role == 'worker'), None)
                     candidate = latest if not self._unplanned_directions() and self._git_tree_check_options(latest) else None
                     action = self._consult_referee(
@@ -1063,6 +1071,10 @@ class RequirementPlanning:
                     from auto_moniter.browser_execution import planning_cases
 
                     prompt += planning_cases(self.config.cwd, before)
+                    if self._saved_tree_receipts:
+                        prompt += ('\nWatcher 已对受阻派单执行登记的隔离检查。核对下列正式回执和原始输出，'
+                                   '按对应派单及保存树复核。请在结论中引用适用的回执，并安排其余未完成的检查和派单。\n'
+                                   + json.dumps(self._saved_tree_receipts, ensure_ascii=False))
                     if bindings := check_git_tree.inspect_checks(self.config.cwd, review_checks):
                         prompt += ('\nWatcher 已核对固定检查的 Git 树和测试对象。执行时从 Git 树导出隔离副本，'
                                    '测试在该副本内运行，执行根和结果由正式日志记录。'

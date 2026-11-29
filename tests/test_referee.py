@@ -5,6 +5,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -729,6 +730,39 @@ class RefereeTests(unittest.TestCase):
         self.assertTrue((self.run_dir / '002-check-01.log').is_file())
         self.assertEqual(self.journal()[-1]['decision']['action'], 'replan')
         self.assertIn('只读派单 VERIFY-OLDER 的工作区与其原始候选不一致', reviewer.calls[2]['prompt'])
+
+    def test_saved_tree_recovery_uses_the_pending_assignment_and_explicit_check(self):
+        from auto_moniter.saved_tree_recovery import resume
+        from auto_moniter.workspace import workspace_fingerprint
+        from auto_moniter.function_tasks import FunctionTasks
+
+        worker, _, checks, requests = self.git_tree_scenario()
+        tree = requests[1]['git_tree']
+        blob = subprocess.check_output(['git', '-C', str(self.root), 'rev-parse',
+                                        tree + ':test_registered.py'], text=True).strip()
+        checks[2] += ' --test-blob ' + blob
+        monitor = self.monitor(worker, ScriptedProvider('reviewer', []), checks=checks)
+        self.run_dir.mkdir(exist_ok=True)
+        monitor._function_gate = True
+        monitor.function_tasks = FunctionTasks({'current': final_task(), 'accepted': []})
+        blocked = {**verification_task('WAITING'), 'delivery_scope': 'function'}
+        monitor.function_plan = {'tasks': [monitor.function_tasks.current, blocked]}
+        reason = f'等待 WAITING 在保存树 {tree} 运行 check:3。'
+        before = workspace_fingerprint(self.root, ignore_dir=self.run_dir)
+        self.assertFalse(resume(monitor, reason))
+        monitor.directions.append(reason)
+        monitor._started = time.monotonic()
+        write_json(self.run_dir / 'state.json', {'status': 'running'})
+        result, = resume(monitor, reason)
+        self.assertEqual(result['status'], 'passed')
+        self.assertEqual(result['binding']['task_id'], 'WAITING')
+        self.assertEqual(result['binding']['git_tree'], tree)
+        self.assertIn('source_verified=true', (self.run_dir / result['log']).read_text())
+        self.assertEqual(before, workspace_fingerprint(self.root, ignore_dir=self.run_dir))
+        self.assertEqual(monitor.function_tasks.current['id'], 'F1')
+        with patch.object(monitor, '_run_command') as run:
+            self.assertEqual(resume(monitor, reason), [result])
+        run.assert_not_called()
 
     def test_referee_replans_when_supplemental_test_lacks_approval(self):
         (self.root / 'test_export.py').write_text('raise AssertionError("Unapproved test ran")\n')

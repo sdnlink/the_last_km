@@ -221,6 +221,9 @@ class AgentPrompts:
                 *([deployment.instructions(
                     'reviewer', self.config, self.run_dir)] if self.config.task_type == 'deployment' else []),
                 *([self._review_plan_change_prompt(task)] if task and self.config.full_function_plan else []),
+                *(['Watcher 已保存以下历史候选补验回执，请按派单及 Git 树核对其适用范围。\n'
+                   + json.dumps(self._saved_tree_receipts, ensure_ascii=False)]
+                  if self._saved_tree_receipts else []),
                 *(['Watcher 已保存实际派单的执行目录、授权来源、写入范围和实施前基线。'
                    '按记录区分 Worker 的执行工作区与检查的隔离副本。'
                    + json.dumps(candidate.watcher_result['dispatch_execution'], ensure_ascii=False)]

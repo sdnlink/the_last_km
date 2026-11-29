@@ -117,6 +117,7 @@ class Supervisor(
         self._stop_requested = False
         self._active_reviewer_id = ""
         self._records: list[RoundRecord] = []
+        self._saved_tree_receipts = []
         self._module_report_attempts: set[tuple[int, str]] = set()
         self._review_feedback: Verdict | None = None
         self._audit_feedback: Verdict | None = None
@@ -298,6 +299,8 @@ class Supervisor(
         loaded = None
         incident = {}
         incident_scope = ''
+        self._saved_tree_receipts = []
+        previous_summary = ''
         if self.config.resume:
             self._resume_loaded = False
             try:
@@ -310,9 +313,11 @@ class Supervisor(
                 return RunReport("invalid", 0, "Cannot resume run: requirement.md is missing.", "invalid")
             self._records = loaded[0]
             if self.config.referee:
+                previous_state = self.directions.read('state.json', 32 * 1024 * 1024)
+                previous_summary = previous_state.get('summary', '')
                 incident = self.directions.read(stop_incident.FILE)
                 if incident.get('phase') == 'pending':
-                    incident_scope = stop_incident.scope(self.directions.read('state.json', 32 * 1024 * 1024))
+                    incident_scope = stop_incident.scope(previous_state)
         verdict_schema = function_tasks.schema(VERDICT_SCHEMA, gate=self._function_gate,
             integration=bool(self._integration_scopes()),
             full_plan=self.config.full_function_plan) if self.config.function_dispatch else VERDICT_SCHEMA
@@ -411,7 +416,11 @@ class Supervisor(
             recovered_delivery = self._resume_delivery_cleanup(records)
             if recovered_delivery is not None:
                 return recovered_delivery
-            self._diagnose_saved_stop(records, incident, incident_scope)
+            from auto_moniter import saved_tree_recovery
+
+            self._saved_tree_receipts = saved_tree_recovery.resume(self, previous_summary)
+            if not self._saved_tree_receipts:
+                self._diagnose_saved_stop(records, incident, incident_scope)
             self._resume_referee_decision(records)
             if self._stop:
                 return self._finish('stopped' if self._stop_requested else 'action_required',

@@ -28,6 +28,10 @@ def _state(run):
 
 
 def matches(run, wait, state):
+    if (wait.get('condition') == 'project_dependencies' and state.get('status') == 'action_required'
+            and state.get('summary') == wait.get('detail')):
+        # New instructions can arrive while an upstream task is still pending.
+        return True
     if wait.get('inputs') and wait['inputs'] != recovery_wait.inputs(run):
         return False
     if wait.get('checkpoint') and wait['checkpoint'] == recovery_wait.checkpoint(
@@ -112,6 +116,15 @@ def recover(store, meta, run):
             return True
     if condition in {'delivery_readiness', 'dispatch_inputs'} and not _input_ready(run, state, condition):
         return condition == 'delivery_readiness' and bool(wait.get('checkpoint'))
+    if condition == 'project_dependencies':
+        from auto_moniter.project_workspace import ProjectWorkspace
+
+        project = ProjectWorkspace.open(Path(state['cwd']), run)
+        if not project:
+            return False
+        project.observe(force=True)
+        if project.waiting():
+            return True
     if (view['status'] == 'interrupted' and state.get('status') == 'running'
             and wait.get('phase') in {'prepared', 'starting', 'adopted', 'orphaned'}):
         # A launched supervisor can die after writing its running checkpoint.
@@ -120,12 +133,14 @@ def recover(store, meta, run):
         expected = view['status'] == 'queued'
     elif action == 'resume' and condition == 'delivery_cleanup':
         expected = view['status'] == 'recovery_failed' and (run / 'delivery-cleanup.json').is_file()
-    elif action == 'resume' and condition == 'referee_cleanup':
+    elif action == 'resume' and condition in {'referee_cleanup', 'session_cleanup'}:
         expected = view['status'] == 'recovery_failed' and bool(wait.get('checkpoint'))
     elif action == 'resume' and condition == 'model_transport':
         expected = (view['status'] == 'action_required'
                     and (wait.get('checkpoint') or view.get('summary') == wait.get('detail')))
     elif action == 'resume' and condition == 'check_environment':
+        expected = view['status'] == 'action_required'
+    elif action == 'resume' and condition == 'project_dependencies':
         expected = view['status'] == 'action_required'
     elif action == 'resume' and condition == 'agent_storage':
         expected = view['status'] == 'budget_exceeded' and wait.get('detail') == state.get('summary')

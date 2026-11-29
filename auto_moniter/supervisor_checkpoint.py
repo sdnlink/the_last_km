@@ -26,6 +26,7 @@ from auto_moniter import function_plan
 from auto_moniter import plan_changes
 from auto_moniter import referee
 from auto_moniter.supervisor_models import (
+    SessionCleanupError,
     RoundRecord,
     RunReport,
     _EXECUTION_DEFAULTS,
@@ -186,6 +187,7 @@ class RunCheckpoint:
             "session_id": self.worker_session_id,
             "reviewer_session_id": self.reviewer_session_id,
             "active_reviewer_session_id": self._active_reviewer_id,
+            "module_cleanup_pending": self._module_cleanup_pending,
             "next_round": self._next_round,
             "stall": stall,
             "gap_key": gap_key,
@@ -257,6 +259,9 @@ class RunCheckpoint:
             write_json(self.run_dir / 'resume-error.json', {
                 'status': 'recovery_failed', 'summary': summary,
                 'at': datetime.now(timezone.utc).isoformat()}, durable=True)
+            if isinstance(exc, SessionCleanupError) and not self._stop_requested:
+                from auto_moniter import recovery_wait
+                recovery_wait.schedule(self.run_dir, 'session_cleanup', 'resume', detail=summary)
         except OSError as error:
             self.log('Could not save recovery diagnostic: ' + str(error))
         return RunReport(status, 0, summary, status)
@@ -416,6 +421,7 @@ class RunCheckpoint:
         self.worker_session_id = str(state.get("session_id") or "")
         self.reviewer_session_id = str(state.get("reviewer_session_id") or "")
         self._active_reviewer_id = str(state.get("active_reviewer_session_id") or "")
+        self._module_cleanup_pending = state.get('module_cleanup_pending') is True
         self._role_assignment_id = state.get("role_assignment_id", "")
         if reassignment and reassignment['id'] != self._role_assignment_id:
             if reassignment.get('models') != {'worker': self.config.model or '', 'reviewer': self.config.reviewer_model or ''}:

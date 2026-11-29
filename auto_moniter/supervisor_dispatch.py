@@ -849,9 +849,19 @@ class FunctionDispatch(PlanChanges):
             if (task['delivery_scope'] == 'requirement' or self._assignment_repository_conflict(task)
                     or self._plan_dependency_blocker(task)):
                 continue
-            if field_waiting and (task.get('kind') != 'verification' or task['delivery_scope'] != 'function'
-                                  or task['id'] in waiting_ids and task['id'] not in ready):
-                continue
+            if field_waiting:
+                if task['delivery_scope'] != 'function' or task['id'] in waiting_ids and task['id'] not in ready:
+                    continue
+                if task.get('kind') != 'verification':
+                    # This branch already runs in an isolated project checkout.
+                    # The waiting review keeps its original candidate and will
+                    # be rechecked if this assignment changes the workspace.
+                    if not self.project or self.project.needs_review:
+                        continue
+                    observed = {name for name, _ in function_tasks.targets(blocked)}
+                    observed.update(blocked.get('test_files', []))
+                    if observed.intersection(function_tasks.writable_files(task)):
+                        continue
             staged = function_tasks.FunctionTasks(self.function_tasks.export())
             staged.current = None
             try:

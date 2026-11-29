@@ -18,6 +18,93 @@ from tests.test_function_dispatch import CHECK, result, verification_task
 
 
 class LifecycleRecoveryTests(unittest.TestCase):
+    def test_reviewer_cleanup_reuses_the_saved_conclusion(self):
+        from auto_moniter.providers import TurnResult
+        from auto_moniter.supervisor_models import _CompletedTurn
+        from tests.test_review_first import BRIEF
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = root / 'run'
+            settings = dict(run_dir=run, git_history='off', retry_delay_s=0, workflow='review-first')
+            worker = ScriptedProvider('worker', [{'verdict': _verdict('done', evidence=['app.py']), 'touch': 'app.py'}])
+            reviewer = ScriptedProvider('paseo', [])
+            monitor = Supervisor(RunConfig('Deliver the requirement', root, worker, reviewer=reviewer, **settings),
+                                 log=lambda _: None)
+            invoke = monitor._invoke
+
+            def elaborate(provider, prompt, session_id, **kwargs):
+                if provider is reviewer:
+                    monitor._last_invocation = {'requirement_revision': monitor.directions.revision('Deliver the requirement')}
+                    path = run / '000-reviewer.log'
+                    path.touch()
+                    return _CompletedTurn(json.dumps(BRIEF), '', 0, False, 0, path, [])
+                return invoke(provider, prompt, session_id, **kwargs)
+
+            def concluded(*args, **kwargs):
+                path = run / '001-reviewer.log'
+                path.touch()
+                return _CompletedTurn(json.dumps(_verdict('done', evidence=['app.py'])), 'review', 0, False, 0, path, [])
+
+            with (patch.object(monitor, '_invoke', side_effect=elaborate),
+                  patch.object(monitor, '_invoke_review', side_effect=concluded),
+                  patch('auto_moniter.supervisor._paseo_stop', return_value=True),
+                  patch('auto_moniter.supervisor._paseo_archive', return_value=False)):
+                report = monitor.run()
+            self.assertEqual(report.status, 'recovery_failed', report.summary)
+            self.assertEqual(json.loads((run / recovery_wait.FILE).read_text())['condition'], 'session_cleanup')
+
+            worker = ScriptedProvider('worker', [])
+            reviewer = ScriptedProvider('paseo', [])
+            monitor = Supervisor(RunConfig('Deliver the requirement', root, worker, reviewer=reviewer,
+                                           resume=True, **settings), log=lambda _: None)
+            with patch('auto_moniter.supervisor.run_command',
+                       return_value=TurnResult('', exit_code=0, stdout='{"status":"archived"}')):
+                report = monitor.run()
+            self.assertEqual(report.status, 'done', report.summary)
+            self.assertFalse(worker.calls or reviewer.calls)
+
+    def test_module_cleanup_retries_without_replaying_accepted_work(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = root / 'run'
+            implementation = [{'verdict': _verdict('done', scope='module', evidence=['app.py']), 'touch': 'app.py'}]
+            review = [{'verdict': _verdict('done', scope='module', evidence=['app.py'])}]
+            settings = dict(run_dir=run, git_history='off', retry_delay_s=0)
+            monitor = Supervisor(RunConfig('Deliver in two stages', root, ScriptedProvider('worker', implementation),
+                reviewer=ScriptedProvider('reviewer', review), **settings), log=lambda _: None)
+            with patch.object(monitor, '_close_delivered_sessions', return_value=['服务暂不可用']):
+                report = monitor.run()
+            self.assertEqual(report.status, 'recovery_failed', report.summary)
+            self.assertTrue(json.loads((run / 'state.json').read_text())['module_cleanup_pending'])
+            self.assertEqual(json.loads((run / recovery_wait.FILE).read_text())['condition'], 'session_cleanup')
+
+            worker = ScriptedProvider('worker', [{'verdict': _verdict('done', evidence=['app.py'])}])
+            reviewer = ScriptedProvider('reviewer', [{'verdict': _verdict('done', evidence=['app.py'])}])
+            monitor = Supervisor(RunConfig('Deliver in two stages', root, worker,
+                reviewer=reviewer, resume=True, **settings), log=lambda _: None)
+            report = monitor.run()
+            self.assertEqual(report.status, 'done', report.summary)
+            self.assertEqual([row.index for row in report.records if row.role == 'worker'], [1, 2])
+            self.assertFalse(json.loads((run / 'state.json').read_text())['module_cleanup_pending'])
+
+    def test_project_dependency_wait_wakes_when_peer_delivers(self):
+        with TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            state = {'status': 'action_required', 'cwd': str(run), 'summary': '等待前置任务交付。'}
+            write_json(run / 'state.json', state)
+            wait = recovery_wait.schedule(run, 'project_dependencies', 'resume', detail=state['summary'])
+            write_json(run / recovery_wait.FILE, {**wait, 'retry_at': 0})
+            store = Mock()
+            store._view.return_value = {'status': 'action_required', 'actions': ['resume']}
+            project = Mock()
+            project.waiting.side_effect = [['peer'], []]
+            with patch('auto_moniter.project_workspace.ProjectWorkspace.open', return_value=project):
+                self.assertTrue(lifecycle.recover(store, {'id': 'dependent'}, run))
+                store.action.assert_not_called()
+                self.assertTrue(lifecycle.recover(store, {'id': 'dependent'}, run))
+                store.action.assert_called_once_with('dependent', 'resume')
+
     def test_agent_storage_wait_resumes_after_space_is_reclaimed(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -35,7 +35,7 @@ from auto_moniter.isolation import ReviewIsolation, WorkerIsolation
 from auto_moniter.preflight import validate
 from auto_moniter.redaction import redact, safe
 from auto_moniter.audit import AuditLedger, AuditCapacityError
-from auto_moniter import function_gate, function_tasks, verification_baseline
+from auto_moniter import candidate_checks, function_gate, function_tasks, recovery_wait, verification_baseline
 from auto_moniter.directions import Directions
 from auto_moniter.git_history import GitHistory, GitHistoryError
 from auto_moniter.publication import StagedChangesConflict, check_unborn_staging
@@ -50,6 +50,7 @@ from auto_moniter import check_environment
 from auto_moniter.requirement_queue import RequirementQueue
 from auto_moniter import migration
 from auto_moniter.supervisor_models import (
+    SessionCleanupError,
     BudgetExceeded,
     LogFn,
     RecoveryError,
@@ -123,6 +124,7 @@ class Supervisor(
         self._worker_seconds_since_review = 0.0
         self._stop_reason = ""
         self._baseline_saved = False
+        self._module_cleanup_pending = False
         self._recovery_note = ""
         self.modules = ModuleLedger(config.modules)
         self.audit = AuditLedger()
@@ -246,6 +248,7 @@ class Supervisor(
                     if self.config.resume and not self._resume_loaded:
                         return self._resume_failure(exc)
                     summary = f"{type(exc).__name__}: {exc}"
+                    self._session_cleanup_failed = isinstance(exc, SessionCleanupError)
                     if self._stop_reason:
                         summary = f"Stopped: {self._stop_reason}. {summary}"
                     self.log(f"run error: {summary}")
@@ -288,7 +291,8 @@ class Supervisor(
             except ProviderError as exc:
                 return RunReport("invalid", 0, str(exc), "invalid")
         requirement_path = self.run_dir / "requirement.md"
-        if not self.config.resume and any((self.run_dir / name).exists() for name in ("state.json", "report.json", "requirement.md", "baseline.json.gz")):
+        if not self.config.resume and not recovery_wait.startup_allowed(
+                self.run_dir, self.config.cwd, self.config.requirement):
             return RunReport("invalid", 0, "Run directory already contains a run. Use --resume or a new --run-dir.", "invalid")
         loaded = None
         if self.config.resume:
@@ -311,9 +315,11 @@ class Supervisor(
         if self.config.review_every is None:
             self.config.review_every = 5
         if not requirement_path.exists():
-            requirement_path.write_text(self.config.requirement.strip() + "\n", encoding="utf-8")
-            with requirement_path.open("rb") as handle:
+            temporary_requirement = requirement_path.with_suffix('.md.tmp')
+            temporary_requirement.write_text(self.config.requirement.strip() + "\n", encoding="utf-8")
+            with temporary_requirement.open("rb") as handle:
                 os.fsync(handle.fileno())
+            temporary_requirement.replace(requirement_path)
         elif self.config.resume:
             saved = requirement_path.read_text(encoding="utf-8").strip()
             incoming = self.config.requirement.strip()
@@ -378,6 +384,7 @@ class Supervisor(
         # Git history, quality policy and process recovery belong to startup,
         # too. Until all have succeeded, preserve the original durable state.
         self._write_state(records, "running", stall, previous_gap_key, previous_tree)
+        (self.run_dir / recovery_wait.STARTUP_FILE).unlink(missing_ok=True)
         self._adopt_lifecycle_recovery()
         self._resume_loaded = True
         (self.run_dir / 'resume-error.json').unlink(missing_ok=True)
@@ -388,6 +395,9 @@ class Supervisor(
             return self._finish('action_required',
                 'Requirement cycle limit reached; committed work saved. Start a new run to continue.', records, last_worker)
         if loaded:
+            if self._module_cleanup_pending:
+                self._finish_module_sessions()
+                self._write_state(records, 'running', stall, previous_gap_key, previous_tree)
             recovered_delivery = self._resume_delivery_cleanup(records)
             if recovered_delivery is not None:
                 return recovered_delivery
@@ -1138,10 +1148,20 @@ class Supervisor(
             if review_turn.session_id and not self.config.fresh_review:
                 self.reviewer_session_id = review_turn.session_id
             elif reviewer.name == "paseo" and review_turn.session_id:
+                completed_review = self._verdict_from_turn(review_turn, role='reviewer')
+                if not (review_turn.exit_code or review_turn.timed_out or review_turn.interruption
+                        or completed_review.parse_error or getattr(self, '_review_audit_rejection', None)):
+                    record.watcher_result['review_before_cleanup'] = {
+                        'verdict': completed_review.to_dict(),
+                        'log': review_turn.output_path.name,
+                        'context': candidate_checks.digest(self._candidate_check_context(record)),
+                    }
+                self._active_reviewer_id = review_turn.session_id
+                self._write_state(records, 'running', stall, previous_gap_key, tree)
                 stopped = _paseo_stop(reviewer.binary, review_turn.session_id, self.config.cwd)
                 archived = _paseo_archive(reviewer.binary, review_turn.session_id, self.config.cwd)
                 if not stopped or not archived:
-                    raise RuntimeError("Could not close Paseo reviewer; stop before starting another worker round.")
+                    raise SessionCleanupError('等待关闭 Reviewer 会话后继续审查。')
                 self._active_reviewer_id = ""
             if record.watcher_result.get('referee_route', {}).get('action') in {'retry_reviewer', 'run_git_tree_checks'}:
                 record.watcher_result.pop('referee_route', None)
@@ -1227,6 +1247,7 @@ class Supervisor(
                 reported_status=reported_review_status,
             )
             records.append(review_record)
+            record.watcher_result.pop('review_before_cleanup', None)
             if review.plan_changes and not (review_failure or review.parse_error or review_turn.interruption):
                 self._record_plan_changes(record, review_record)
             if review.repair_steps and not (review_failure or review.parse_error or review_turn.interruption):
@@ -1550,7 +1571,8 @@ class Supervisor(
                 )
             self._retry_pause(stall + 1, "unfinished review")
 
-        follow_up_stopped = self._stop_reason.startswith(('Next requirement not ready', '裁判模型服务暂不可用', '派单 '))
+        follow_up_stopped = self._stop_reason.startswith(
+            ('Next requirement not ready', '裁判模型服务暂不可用', '派单 ', '等待前置任务交付'))
         return self._finish('action_required' if follow_up_stopped or self._stop_reason.startswith(
                                 ('Verified progress', 'Acceptance environment', 'Project dependencies cancelled', 'Referee')) else 'stopped',
                             self._stop_reason if follow_up_stopped else f"Stopped: {self._stop_reason or 'stop requested'}.", records, last_worker)
@@ -1721,19 +1743,21 @@ class Supervisor(
                 observed = run_command(PreparedCommand([provider.binary, "inspect", "--json", session_id]), self.config.cwd,
                                        timeout_s=15, max_output_bytes=self.config.max_output_bytes)
                 if observed.exit_code or observed.interruption:
-                    raise RuntimeError(f"Cannot inspect previous {role} agent {session_id}")
+                    raise SessionCleanupError(f'暂时无法核对 {role} 会话 {session_id}。')
                 state = json.loads(observed.stdout)
                 status = str(state.get("status") or state.get("Status") or "").lower()
                 if not status:
-                    raise RuntimeError(f"Missing status for previous {role} agent {session_id}")
+                    raise SessionCleanupError(f'会话服务暂未返回 {role} 会话 {session_id} 的状态。')
                 if status not in {"stopped", "archived"} and not _paseo_stop(provider.binary, session_id, self.config.cwd):
-                    raise RuntimeError(f"Cannot stop previous {role} agent {session_id}")
+                    raise SessionCleanupError(f'暂时无法停止 {role} 会话 {session_id}。')
                 if role == "reviewer":
                     if status != "archived" and not _paseo_archive(provider.binary, session_id, self.config.cwd):
-                        raise RuntimeError(f"Cannot archive previous reviewer {session_id}")
+                        raise SessionCleanupError(f'暂时无法归档 Reviewer 会话 {session_id}。')
                     self._active_reviewer_id = self.reviewer_session_id = ""
                 elif status == "archived":
                     self.worker_session_id = ""
+        except SessionCleanupError:
+            raise
         except (OSError, ValueError, TypeError, RuntimeError, AttributeError) as exc:
             raise RecoveryError(f"Resume recovery failed: {exc}. No new agent was started.") from exc
 
@@ -1963,18 +1987,6 @@ class Supervisor(
         if not accepted_ids:
             return
         self._event("module_accepted", modules=list(accepted_ids), round=round_index, tree=self._delivery_tree)
-        errors = self._close_delivered_sessions()
-        if errors:
-            raise RuntimeError("Module accepted, but agent cleanup failed: " + "; ".join(errors))
-        if workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) != self._delivery_tree:
-            raise RuntimeError("Workspace changed while closing module agents; revalidation required")
-        # Each accepted module ends its agent sessions. The monitor and original
-        # requirement stay alive, with accepted milestones supplied to the next turn.
-        self.worker_session_id = ""
-        self.reviewer_session_id = ""
-        self._active_reviewer_id = ""
-        self._drop_worker_session = False
-        self._recovery_note = ""
         # A real ledger transition advances scheduling even if this module's
         # first acceptance already recorded its historical milestone.
         for key in accepted_ids:
@@ -1982,6 +1994,20 @@ class Supervisor(
         self._no_progress = 0
         self._progress_reset = False
         _continue_remaining_modules(verdict)
+        self._module_cleanup_pending = True
+        self._write_state(self._records, 'running', 0, '', self._delivery_tree)
+        self._finish_module_sessions()
+        if workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) != self._delivery_tree:
+            raise RecoveryError('模块会话收尾期间工作区发生变化，恢复后须重新核对。')
+
+    def _finish_module_sessions(self):
+        errors = self._close_delivered_sessions()
+        if errors:
+            raise SessionCleanupError('模块已验收，等待关闭角色会话后推进下一项。' + '；'.join(errors))
+        self.worker_session_id = self.reviewer_session_id = self._active_reviewer_id = ''
+        self._drop_worker_session = False
+        self._recovery_note = ''
+        self._module_cleanup_pending = False
 
     def _stop_external_agent(self) -> list[str]:
         sessions = [(self.config.provider, self.worker_session_id)]

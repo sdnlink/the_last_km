@@ -19,6 +19,10 @@ class RecoveryError(RuntimeError):
     pass
 
 
+class SessionCleanupError(RecoveryError):
+    """A saved turn or delivery can continue after its sessions are closed."""
+
+
 class RefereeRedirect(RuntimeError):
     """Reload a durable recovery decision at a normal dispatch boundary."""
 

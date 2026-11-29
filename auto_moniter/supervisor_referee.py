@@ -36,6 +36,8 @@ class RefereeRecovery:
         return {}
 
     def _referee_wait_conditions(self, context, candidate):
+        if context['kind'] == 'project_dependencies':
+            return ['project_dependencies']
         available = ['operator']
         if context['task'] and self._function_gate and self._missing_dispatch_inputs(context['task']):
             available.append('dispatch_inputs')
@@ -73,6 +75,10 @@ class RefereeRecovery:
                    'referee_model': self.config.referee_model or self._reviewer_model()}
         if kind == 'browser_evidence':
             context['browser_failure'] = candidate_checks.digest(reason)
+        elif kind == 'project_dependencies':
+            context['project_dependencies'] = sorted(
+                (row['id'], row['status']) for row in self.project.current.get('peers', [])
+                if row['id'] in self.project.waiting())
         if archive:
             context['field_binding'] = archive['binding']
         elif candidate is not None:
@@ -120,6 +126,9 @@ class RefereeRecovery:
                 candidate = next((row for row in reversed(records) if row.role == 'worker'
                                   and row.tree == context['tree'] and (row.verdict.task_id or '') == current.get('id', '')), None)
             action = self._consult_referee(kind, reason, records, candidate=candidate, saved_context=context)
+            if kind == 'project_dependencies' and not self._stop_requested:
+                # Let the dependency gate refresh the wait before finalizing.
+                self._stop = False
             if browser and (action == 'replan' or self._stop_reason.startswith('Referee waiting for prerequisite:')):
                 field_handoff.finish_fallback(self.run_dir, fallback)
             return
@@ -214,6 +223,12 @@ class RefereeRecovery:
             diagnosis['publication_conflict'] = candidate.watcher_result.get('publication_conflict')
         if kind == 'plan_dependency':
             diagnosis['plan_changes'] = self._plan_change_context()
+        if kind == 'project_dependencies':
+            diagnosis['dependencies'] = [row for row in self.project.current.get('peers', [])
+                                         if row['id'] in self.project.waiting()]
+            diagnosis['decision_correction'] = (
+                '核对前置任务的失败原因或预算状态，给出可在前置任务执行的恢复步骤。'
+                '使用 project_dependencies 等待前置任务正式交付。')
         if candidate is not None and (receipt := candidate.watcher_result.get('candidate_checks')):
             diagnosis['available_checks'] = self._candidate_receipt_summary(receipt)
         schema = self.schema_path
@@ -251,7 +266,8 @@ class RefereeRecovery:
                     raise ValueError('Referee did not finish: ' + (turn.stderr or turn.interruption or str(turn.exit_code)))
                 decision = referee.parse(turn.text)
                 action = decision['action']
-                if action == 'wait' and decision.get('wait_for', 'operator') not in diagnosis['available_wait_conditions']:
+                if (action == 'wait' and decision.get('wait_for', 'operator') not in diagnosis['available_wait_conditions']
+                        or kind == 'project_dependencies' and action != 'wait'):
                     if attempt == 0:
                         diagnosis['decision_correction'] = '等待条件尚未登记，请选择已有条件或安排下一步可执行工作。'
                         self._event('referee_decision_repair', decision_id=ticket['id'], action=action)

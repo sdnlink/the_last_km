@@ -95,6 +95,8 @@ def task_status(run):
     try:
         snapshot = read_run_snapshot(Path(run))
         status = snapshot['state'].get('status', 'unknown')
+        if status == 'running' and snapshot['lock_held'] is False and snapshot['guardian_lock_held'] is False:
+            return 'interrupted'
         return 'finalizing' if status == 'done' and not snapshot['finished'] else status
     except (OSError, ValueError):
         return lifecycle.get('status', 'queued')

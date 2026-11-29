@@ -66,8 +66,12 @@ class Publication:
         condition = ''
         if status == 'recovery_failed' and (self.run_dir / 'delivery-cleanup.json').is_file():
             condition = 'delivery_cleanup'
+        elif status == 'recovery_failed' and getattr(self, '_session_cleanup_failed', False):
+            condition = 'session_cleanup'
         elif status == 'recovery_failed' and 'Referee recovery cannot close previous agents:' in summary:
             condition = 'referee_cleanup'
+        elif status == 'action_required' and getattr(self, '_project_dependency_wait', False):
+            condition = 'project_dependencies'
         elif status == 'budget_exceeded' and getattr(self, '_quota_exceeded', '') == 'agent_state_bytes':
             condition = 'agent_storage'
         elif status == 'action_required' and getattr(self, '_delivery_readiness_missing', False):
@@ -322,24 +326,32 @@ class Publication:
         return True
 
     def _wait_project_dependencies(self):
-        if not self.project:
+        if not self.project or self._stop:
+            return
+        self._process_control()
+        if self._stop:
             return
         self.project.observe(force=True)
-        while self.project.waiting() and not self._stop:
-            self._process_control()
-            if self._stop:
-                return
-            cancelled = [peer['id'] for peer in self.project.current.get('peers', [])
-                         if peer['id'] in self.project.waiting() and peer.get('status') == 'cancelled']
-            if cancelled:
-                self._stop = True
-                self._stop_reason = 'Project dependencies cancelled; update the task dependencies before resuming: ' + ', '.join(cancelled)
-                self._event('project_dependencies_blocked', dependencies=cancelled)
-                return
-            self._beat('waiting for project dependencies: '+', '.join(self.project.waiting()))
-            self._check_budget()
-            self._stop_event.wait(.5)
-            self.project.observe()
+        waiting = self.project.waiting()
+        if not waiting:
+            return
+        peers = {peer['id']: peer['status'] for peer in self.project.current.get('peers', [])}
+        states = {ident: peers.get(ident, 'missing') for ident in waiting}
+        self._event('project_dependencies_blocked', dependencies=waiting, statuses=states)
+        self._project_dependency_wait = True
+        reason = '等待前置任务交付。' + '、'.join(f'{ident}（{status}）' for ident, status in states.items())
+        terminal = {'failed', 'budget_exceeded', 'action_required', 'recovery_failed', 'interrupted',
+                    'stopped', 'blocked', 'stalled', 'max_rounds', 'cancelled', 'unverified_branch', 'missing'}
+        if terminal.intersection(states.values()):
+            try:
+                self._consult_referee('project_dependencies', reason, self._records)
+            except BudgetExceeded as exc:
+                self._event('project_dependency_diagnosis_deferred', reason=str(exc))
+        if self._stop_requested:
+            return
+        self._stop = True
+        if not self._stop_reason.startswith('裁判模型服务暂不可用'):
+            self._stop_reason = reason
 
     def _check_project_delivery(self, records):
         if not self.project:

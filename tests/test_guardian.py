@@ -23,7 +23,29 @@ def finish_then_crash(config, sender):
     os._exit(9)
 
 
+def crash_before_checkpoint_once(config, sender):
+    from auto_moniter.guardian import _monitor
+
+    requirement = config.run_dir / 'requirement.md'
+    if not requirement.exists():
+        requirement.write_text(config.requirement + '\n', encoding='utf-8')
+        os._exit(9)
+    _monitor(config, sender)
+
+
 class GuardianTests(unittest.TestCase):
+    def test_restarts_after_exit_before_the_first_checkpoint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            worker = self._command(root, f"Path('app.py').write_text('delivered')\nprint(json.dumps({_verdict('done', evidence=['app.py'])!r}))\n")
+            config = RunConfig('task', root, worker, no_review=True, run_dir=root / 'run')
+            with patch('auto_moniter.guardian._monitor', crash_before_checkpoint_once):
+                result = Guardian(config, delay_s=0, log=lambda _: None).run()
+            self.assertEqual(result.status, 'done', result.summary)
+            state = json.loads((config.run_dir / 'state.json').read_text())
+            self.assertEqual(state['usage']['agent_calls'], 1)
+            self.assertFalse((config.run_dir / 'startup-checkpoint.json').exists())
+
     def _command(self, root, body):
         script = root / "agent.py"
         script.write_text("import json, os, signal, time\nfrom pathlib import Path\n" + body)

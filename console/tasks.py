@@ -322,9 +322,13 @@ class TaskStore:
                 status = 'starting'
             elif meta.get('started_at'):
                 status = 'failed'
-        if status == 'failed' and not state and not live and not (meta.get('error') or meta.get('exit_summary')):
+        if status in {'failed', 'starting'} and not state and not live:
             intent = read_json(run / recovery_wait.FILE)
-            if intent.get('condition') == 'startup' and intent.get('phase') == 'starting':
+            guardian_status = read_json(run / 'guardian.json').get('status')
+            if intent.get('condition') == 'startup' and (
+                    guardian_status == 'startup_retry' or intent.get('phase') == 'starting'
+                    and guardian_status not in {'finished', 'recovery_failed', 'stopped'}
+                    and not (meta.get('error') or meta.get('exit_summary'))):
                 status = 'queued'
         heartbeat = read_json(run / 'heartbeat')
         guardian = health.get('guardian') or read_json(run / 'guardian.json')
@@ -1184,7 +1188,7 @@ class TaskStore:
                             value = field_handoff.update_resume(run, value, 'pending',
                                                                agent_calls=request['agent_calls'])
                         self._resume_field_handoff(meta['id'], run, value)
-                except (OSError, ValueError, KeyError, TypeError, ControlError) as exc:
+                except (OSError, ValueError, KeyError, TypeError, ControlError, subprocess.SubprocessError) as exc:
                     logger.warning('任务 %s 的现场续审检查失败：%s', meta['id'], redact(str(exc)))
 
     def dispatch_plan(self, ident: str, page: int = 1, page_size: int = 10, status: str = 'all') -> dict:
@@ -1592,7 +1596,7 @@ class TaskStore:
         env['PYTHONPATH'] = package_root + os.pathsep + env.get('PYTHONPATH', '')
         env['PYTHONUNBUFFERED'] = '1'
         previous_control = read_json(run / 'control.json') if resume else {}
-        if not resume and meta.get('auto_start_pending') and not (run / recovery_wait.FILE).exists():
+        if not resume and not (run / recovery_wait.FILE).exists():
             recovery_wait.starting(run, {'action': 'start', 'condition': 'startup', 'detail': ''}, {})
         child = None
         try:

@@ -8,6 +8,25 @@ from auto_moniter.redaction import redact
 from auto_moniter.storage import write_json
 
 FILE = 'recovery-wait.json'
+STARTUP_FILE = 'startup-checkpoint.json'
+
+
+def startup_allowed(run, cwd, requirement):
+    if any((run / name).exists() for name in ('state.json', 'report.json', 'process.json')):
+        return False
+    marker = Directions(run).read(STARTUP_FILE)
+    if marker:
+        if marker != startup_binding(cwd, requirement):
+            return False
+        path = run / 'requirement.md'
+        if path.exists():
+            return not path.is_symlink() and path.read_text(encoding='utf-8').strip() == requirement.strip()
+        return True
+    return not any((run / name).exists() for name in ('requirement.md', 'baseline.json.gz'))
+
+
+def startup_binding(cwd, requirement):
+    return {'cwd': str(cwd), 'requirement': candidate_checks.digest(requirement.strip())}
 
 
 def inputs(run):

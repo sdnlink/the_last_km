@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 import re
 import time
 
@@ -53,6 +54,15 @@ class AgentExecution:
         previous = next((r for r in reversed(self._records) if r.role == 'reviewer' and r.index == kwargs['index']), None)
         worker = next((r for r in reversed(self._records) if r.role=='worker' and r.index==kwargs['index']),None)
         worker_record = worker
+        saved_turn = worker.watcher_result.get('review_before_cleanup') if worker else None
+        if (saved_turn and not directed_review and not self._pending_directions()
+                and Path(saved_turn['log']).name == saved_turn['log']
+                and (self.run_dir / saved_turn['log']).is_file()
+                and worker.tree == tree
+                and saved_turn['context'] == candidate_checks.digest(self._candidate_check_context(worker))):
+            self._direction_ids['reviewer'] = [row['id'] for row in self.directions.messages()]
+            return _CompletedTurn(json.dumps(saved_turn['verdict'], ensure_ascii=False), '', 0, False, 0,
+                                  self.run_dir / saved_turn['log'], [])
         receipt = worker.watcher_result.get('candidate_checks') if worker else None
         behavioral_failure = bool(self.config.function_dispatch and receipt
             and candidate_checks.valid(receipt,self.run_dir,self._candidate_check_context(worker_record))

@@ -253,6 +253,32 @@ class RefereeTests(unittest.TestCase):
         self.assertIn('observed=42', (self.run_dir / '001-check-04.log').read_text())
         self.assertIn('git_tree=' + head_tree, (self.run_dir / '001-check-04.log').read_text())
 
+    def test_protected_test_runs_on_a_historical_tree_without_a_check_catalog_edit(self):
+        worker, initial, checks, _ = self.git_tree_scenario()
+        def git(*args):
+            return subprocess.check_output(['git', '-C', str(self.root), *args], text=True).strip()
+
+        tree, blob = git('rev-parse', 'HEAD~1^{tree}'), git('rev-parse', 'HEAD~1:test_behavior.py')
+        requested = result('VERIFY', 'changes_required', gaps=['历史候选缺少正式专项回执'])
+        requested['verdict']['supplemental_checks'] = [
+            {'path': 'test_behavior.py', 'criterion_id': 'main:1', 'audit_id': 'AUD-1',
+             'git_tree': tree, 'test_blob': blob},
+        ]
+        accepted = result('VERIFY', 'accepted')
+        accepted['verdict']['issue_resolutions'] = [
+            {'id': 'AUD-1', 'summary': '历史树专项已通过', 'evidence': ['check:001-check-04.log']}]
+        reviewer = ScriptedProvider('reviewer', [initial, requested, accepted])
+        monitor = self.monitor(worker, reviewer, checks=checks, git_history='required', max_rounds=1,
+                               quality_policy={'protect_tests': True, 'verified_progress': False})
+        monitor.audit.record(['历史候选缺少正式专项回执'], 1, ['main'])
+        report = monitor.run()
+        self.assertEqual(report.status, 'max_rounds', report.summary)
+        self.assertEqual(len(worker.calls), 1)
+        self.assertEqual(monitor.config.checks, checks)
+        log = (self.run_dir / '001-check-04.log').read_text()
+        self.assertIn(f'git_tree={tree} test_blob={blob}', log)
+        self.assertIn('observed=0', log)
+
     def test_protected_setup_revision_runs_only_in_an_independently_reviewed_copy(self):
         worker, initial, checks, _ = self.git_tree_scenario()
         path = self.root / 'test_setup.py'

@@ -10,7 +10,7 @@ from auto_moniter.check_git_tree import REQUEST_SCHEMA, requests_valid
 TURN_LIMIT_S = 1800
 DECISION_TIMEOUT_S = 180
 ACTIONS = {'retry_worker', 'retry_reviewer', 'replan', 'wait', 'archive_checks', 'run_git_tree_checks'}
-WAIT_CONDITIONS = {'dispatch_inputs', 'check_environment', 'field_receipt', 'operator'}
+WAIT_CONDITIONS = {'dispatch_inputs', 'check_environment', 'field_receipt', 'operator', 'project_dependencies'}
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'properties': {
     'action': {'type': 'string', 'enum': sorted(ACTIONS)},
     'summary': {'type': 'string'}, 'instructions': {'type': 'string'},

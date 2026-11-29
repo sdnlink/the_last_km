@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import errno
 import multiprocessing
 import os
 import math
@@ -20,6 +21,7 @@ from auto_moniter.control import ControlError, read_control
 from auto_moniter.supervisor import RunConfig, RunReport, Supervisor
 from auto_moniter.workspace import LockError, file_lock
 from auto_moniter.locking import workspace_lease
+from auto_moniter import recovery_wait
 
 
 def _monitor(config: RunConfig, sender) -> None:
@@ -88,8 +90,11 @@ class Guardian:
             with file_lock(self.run_dir / "guardian.lock"):
                 # Refuse to wrap an already-running independent monitor.
                 with workspace_lease(self.config.cwd), file_lock(self.config.cwd / ".auto-moniter/workspace.lock"), file_lock(self.run_dir / "supervisor.lock"):
-                    if not self.config.resume and any((self.run_dir / name).exists() for name in ("state.json", "report.json", "requirement.md", "baseline.json.gz")):
-                        return RunReport("invalid", 0, "Run directory already contains a run. Use --resume or a new --run-dir.", "invalid")
+                    if not self.config.resume:
+                        if not recovery_wait.startup_allowed(self.run_dir, self.config.cwd, self.config.requirement):
+                            return RunReport("invalid", 0, "Run directory already contains a run. Use --resume or a new --run-dir.", "invalid")
+                        write_json(self.run_dir / recovery_wait.STARTUP_FILE,
+                                   recovery_wait.startup_binding(self.config.cwd, self.config.requirement), durable=True)
                     if self.config.resume and (self.run_dir / "guardian.json").exists():
                         old = json.loads((self.run_dir / "guardian.json").read_text(encoding="utf-8"))
                         if not isinstance(old, dict):
@@ -115,14 +120,19 @@ class Guardian:
             receiver, sender = context.Pipe(duplex=False)
             self._child = context.Process(target=_monitor, args=(config, sender))
             try:
-                self._child.start()
+                try:
+                    self._child.start()
+                except OSError as exc:
+                    if self._child.pid is not None or exc.errno not in {errno.EAGAIN, errno.ENOMEM, errno.EMFILE, errno.ENFILE}:
+                        raise
                 sender.close()
-                self._write("monitor_running")
-                self.log(f"guardian: monitor pid={self._child.pid} run={self.run_dir}")
+                if self._child.pid is not None:
+                    self._write("monitor_running")
+                    self.log(f"guardian: monitor pid={self._child.pid} run={self.run_dir}")
                 stopping = False
                 stop_deadline = None
                 result = None
-                while self._child.is_alive():
+                while self._child.pid is not None and self._child.is_alive():
                     self._check_control()
                     if self._stop.is_set() and not stopping:
                         stopping = True
@@ -143,7 +153,8 @@ class Guardian:
                         except EOFError:
                             pass
                     self._child.join(0.1)
-                self._child.join(2)
+                if self._child.pid is not None:
+                    self._child.join(2)
                 if result is None and receiver.poll():
                     try:
                         result = receiver.recv()
@@ -157,17 +168,23 @@ class Guardian:
                 if self._stop.is_set():
                     break
                 state = self._resumable_state()
-                if not state:
+                retry_startup = not config.resume and recovery_wait.startup_allowed(
+                    self.run_dir, config.cwd, config.requirement)
+                if not state and not retry_startup:
                     self._write("recovery_failed", "No complete resumable monitor checkpoint")
                     return RunReport("recovery_failed", 0, "Monitor exited before saving a resumable checkpoint; no automatic restart.", "recovery_failed")
                 if self._restarts >= self.max_restarts:
+                    if retry_startup:
+                        reason = '监督进程在写入首个检查点前退出，已保存启动请求。'
+                        self._write('startup_retry', reason)
+                        recovery_wait.schedule(self.run_dir, 'startup', 'start', detail=reason)
+                        return RunReport('recovery_failed', 0, reason, 'recovery_failed')
                     stopped = Supervisor(replace(self.config, resume=True)).stop_interrupted("Guardian restart limit reached; interrupted work stopped.")
                     if stopped.status != "stopped":
                         self._write("recovery_failed", stopped.summary)
                         return stopped
                     self._write("restart_limit", f"Unexpected monitor exit {self._child.exitcode}")
                     if self.config.referee:
-                        from auto_moniter import recovery_wait
                         recovery_wait.schedule(self.run_dir, 'guardian_crash', 'resume')
                     return RunReport("restart_limit", 0, "Guardian restart limit reached; inspect the run before resuming.", "restart_limit")
                 self._restarts += 1
@@ -180,7 +197,7 @@ class Guardian:
                     self._stop.wait(min(0.2, max(0, deadline - time.monotonic())))
                 if self._stop.is_set():
                     break
-                config = replace(self.config, resume=True)
+                config = replace(self.config, resume=bool(state))
             finally:
                 sender.close()
                 receiver.close()

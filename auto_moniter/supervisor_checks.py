@@ -441,13 +441,21 @@ class AcceptanceChecks:
             request = {key: value for key, value in item.items() if key not in {'git_tree', 'setup_revision'}}
             revision = item.get('setup_revision')
             if tree := item.get('git_tree'):
-                if tree != context.get('publication_tree'):
-                    raise ValueError('按测试路径补验时，须绑定当前派单登记的发布树。')
                 try:
+                    if tree != context.get('publication_tree'):
+                        history = self.git_history
+                        if (not item.get('test_blob') or revision is not None
+                                or not isinstance(history, ApprovedHistory) or not history.work_head
+                                or tree not in history.git('--no-replace-objects', 'log', '--format=%T', history.work_head,
+                                                           history.business_head['commit'] or history.work_head).decode().splitlines()):
+                            raise ValueError('历史树补验须引用本任务已保存的 Git 树和原测试对象。')
+                    if item.get('test_blob') and check_git_tree.tree_entries(
+                            self.config.cwd, tree, name)[name][1] != item['test_blob']:
+                        raise ValueError('补验请求的 Git 测试对象与指定树不一致。')
                     executable = check_git_tree.supplemental_command(
                         self.config.cwd, executable, {'git_tree': tree, 'base': ''}, commands,
                         setup_revision=revision)
-                except (OSError, subprocess.SubprocessError) as exc:
+                except (OSError, GitHistoryError, subprocess.SubprocessError) as exc:
                     raise ValueError('无法核对发布树中的原测试对象：' + name) from exc
                 request.update(git_tree=tree, base='', check_id='test:' + name,
                                binding=candidate_checks.digest(self._candidate_check_context(record, fixed_only=True)))
@@ -1267,6 +1275,11 @@ class AcceptanceChecks:
             return worker
         if worker.failure or worker.interruption:
             return None
+        if (worker.watcher_result.get('review_before_cleanup')
+                and workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) == worker.tree
+                and (not self.config.function_dispatch or self.function_tasks.current
+                     and self.function_tasks.current['id'] == worker.verdict.task_id)):
+            return worker
         if (route.get('action') in {'retry_reviewer', 'run_git_tree_checks'} and route.get('tree') == worker.tree
                 and workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) == worker.tree
                 and (not self.config.function_dispatch or self.function_tasks.current

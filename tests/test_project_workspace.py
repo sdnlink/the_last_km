@@ -20,6 +20,43 @@ from tests.test_supervisor import ScriptedProvider, _verdict
 
 
 class ProjectWorkspaceTests(unittest.TestCase):
+    def test_isolated_project_can_dispatch_disjoint_implementation_while_waiting(self):
+        from auto_moniter.function_tasks import validate
+        from tests.test_function_dispatch import CHECK, FunctionWorker, result, task, verification_task
+        from tests.test_referee import planning
+
+        (self.source / 'app.py').write_text('def parse_input(): return 0\n')
+        git(self.source, 'commit', '-qam', 'establish verification target')
+        project = self.workspace(['app.py', 'other.py'])
+        waiting = {**verification_task('WAIT'), 'delivery_scope': 'function'}
+        overlapping = task('OVERLAP', 'app.py')
+        independent = {**task('INDEPENDENT', 'other.py'), 'edit_files': ['other.py']}
+        final = verification_task('FINAL', depends=['WAIT', 'OVERLAP', 'INDEPENDENT'])
+        blocked = result('WAIT', 'changes_required')
+        blocked['verdict']['blockers'] = ['等待独立设备回执']
+        class CheckoutWorker(FunctionWorker):
+            def _command(self, session_id, prompt_file, read_only):
+                command = super()._command(session_id, prompt_file, read_only)
+                script = Path(command.argv[-1])
+                script.write_text(script.read_text().replace(repr(str(project.run.parent)), repr(str(project.cwd))))
+                return command
+
+        worker = CheckoutWorker('worker', [result('WAIT', 'done'),
+            {**result('INDEPENDENT', 'done', file='other.py'), 'touch': 'other.py'}])
+        reviewer = ScriptedProvider('reviewer', [
+            planning(waiting, [waiting, overlapping, independent, final]), blocked,
+            result('INDEPENDENT', 'accepted', file='other.py'),
+        ])
+        monitor = Supervisor(RunConfig('Deliver all planned work', project.cwd, worker, reviewer=reviewer,
+            workflow='review-first', function_dispatch=True, full_function_plan=True,
+            run_dir=project.run, git_history='required', max_rounds=2, checks=[CHECK], retry_delay_s=0),
+            log=lambda _: None)
+        report = monitor.run()
+        self.assertEqual(report.status, 'max_rounds', report.summary)
+        self.assertEqual(monitor.function_tasks.current, validate(waiting))
+        self.assertEqual([row['task']['id'] for row in monitor.function_tasks.accepted], ['INDEPENDENT'])
+        self.assertEqual((self.source / 'other.py').read_text(), 'original\n')
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

@@ -1285,6 +1285,18 @@ class AcceptanceChecks:
         if not worker:
             return None
         route = worker.watcher_result.get('referee_route', {})
+        history_candidate = getattr(self.git_history, 'candidate', {})
+        if (history_candidate.get('round') == worker.index and history_candidate.get('publication_conflict')
+                and not (worker.failure or worker.interruption or worker.timed_out or worker.exit_code)
+                and worker.verdict.task_id == (self.function_tasks.current or {}).get('id')
+                and workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) == worker.tree):
+            from auto_moniter.publication_merge import pending_resolution
+
+            try:
+                if pending_resolution(self.run_dir, history_candidate):
+                    return worker
+            except (OSError, ValueError):
+                pass
         if route.get('action') == 'retry_worker' and route.get('tree') == worker.tree:
             return None
         task = self.function_tasks.current

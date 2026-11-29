@@ -35,7 +35,8 @@ class FunctionAcceptanceBlockTests(unittest.TestCase):
     def test_outside_whitespace_blocks_before_worker_and_recovers_with_original_checks(self):
         app = self.root / 'app.py'
         legacy = self.root / 'legacy notes.md'
-        app.write_text('def parse_input():\n    return 1\n')
+        header = '# Project notes\n' + ''.join(f'# Line {index}\n' for index in range(6))
+        app.write_text(header + 'def parse_input():\n    return 1\n')
         legacy.write_bytes(b'Existing notes\n')
 
         def git(*args):
@@ -46,7 +47,8 @@ class FunctionAcceptanceBlockTests(unittest.TestCase):
         git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@local', 'commit', '-qm', 'Initial')
         head = git('rev-parse', 'HEAD')
         legacy.write_bytes(b'Existing notes\r\n')
-        dirty_app = 'def parse_input():\n    # Fixture note  \n    return 1\n'
+        dirty_header = header.replace('# Project notes\n', '# Local project notes\n')
+        dirty_app = dirty_header + 'def parse_input():\n    return 1\n'
         app.write_text(dirty_app)
         assignment = task('F1', 'app.py', scope='requirement')
         assignment.update(criterion_ids=['main:1','req:1:1','req:1:2'], check_ids=['check:2'])
@@ -82,12 +84,14 @@ class FunctionAcceptanceBlockTests(unittest.TestCase):
 
         legacy.write_bytes(b'Existing notes\n')
         worker = FunctionWorker('worker', [
-            {**result('F1', 'done', status='done'), 'touch':'app.py'}])
+            {**result('F1', 'done', status='done'), 'source': dirty_header + 'def parse_input():\n    return 42\n'}])
         reviewer = CitingReviewer([{**result('F1', 'accepted', status='done'), 'cite':True}], self.root)
         report = monitor(worker, reviewer, resume=True).run()
         self.assertEqual(report.status, 'done', report.summary)
         self.assertEqual((len(worker.calls), len(reviewer.calls)), (1, 1))
         self.assertNotEqual(git('rev-parse', 'HEAD'), head)
+        self.assertEqual(git('show', 'HEAD:app.py'), header + 'def parse_input():\n    return 42\n')
+        self.assertEqual(app.read_text(), dirty_header + 'def parse_input():\n    return 42\n')
         acceptance = json.loads((run/'acceptance-results.json').read_text())
         self.assertEqual([item['command'] for item in acceptance['checks']], checks)
         self.assertTrue(acceptance['complete'])

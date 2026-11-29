@@ -115,7 +115,8 @@ else:
                 events = [json.loads(line) for line in (run / "recovery-events").read_text().splitlines()]
                 if unavailable:
                     self.assertEqual(result.status, "recovery_failed")
-                    self.assertIn("No new agent was started", result.summary)
+                    self.assertIn("暂时无法核对 worker 会话", result.summary)
+                    self.assertIn("已保留检查点，清理旧会话后继续", result.summary)
                 else:
                     self.assertEqual(result.status, "stopped")
                     self.assertEqual(events[:5], [

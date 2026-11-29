@@ -226,18 +226,16 @@ class CompleteFunctionPlanTests(unittest.TestCase):
     def test_reviewer_cannot_jump_to_an_unplanned_assignment_without_replanning(self):
         first, final = tasks();extra=task('F3','c.py',depends=['F1'])
         (self.root/'c.py').write_text('def parse_input():\n    return 0\n')
-        revised=copy.deepcopy(final);revised['depends_on']=['F3']
-        replanning=complete_plan(extra,revised);value=json.loads(replanning['text']);value['modules']=[];replanning['text']=json.dumps(value)
         worker=FunctionWorker('worker',[{**result('F1','done',file='a.py'),'touch':'a.py'},
-            {**result('F3','done',file='c.py'),'touch':'c.py'},
             {**result('F2','done',file='b.py',status='done'),'touch':'b.py'}])
         reviewer=ScriptedProvider('reviewer',[complete_plan(first,final),result('F1','accepted',file='a.py',next_task=extra),
-            replanning,result('F3','accepted',file='c.py'),result('F2','accepted',file='b.py',status='done')])
+            result('F2','accepted',file='b.py',status='done')])
         report=self.monitor(worker,reviewer).run()
         self.assertEqual(report.status,'done',report.summary)
-        self.assertIn('COMPLETE ordered list',reviewer.calls[2]['prompt'])
+        self.assertIn('function_next_assignment_rejected', (self.run / 'events.jsonl').read_text())
+        self.assertEqual((self.root / 'c.py').read_text(), 'def parse_input():\n    return 0\n')
         saved=json.loads((self.run/'state.json').read_text())
-        self.assertEqual([item['task']['id'] for item in saved['function_tasks']['accepted']],['F1','F3','F2'])
+        self.assertEqual([item['task']['id'] for item in saved['function_tasks']['accepted']],['F1','F2'])
 
 
     def test_known_cross_module_references_are_valid_without_expanding_scope(self):

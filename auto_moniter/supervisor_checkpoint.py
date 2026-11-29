@@ -248,6 +248,8 @@ class RunCheckpoint:
         # Loading mutates fields in stages. Never finalize a partially restored
         # object over the original checkpoint, report, handoff or baseline.
         summary = redact(f"Cannot resume checkpoint: {type(exc).__name__}: {exc}")
+        if isinstance(exc, SessionCleanupError):
+            summary += ' 已保留检查点，清理旧会话后继续。'
         self.log(summary)
         status = 'invalid' if isinstance(exc, (OSError, ValueError, TypeError, AttributeError)) else 'recovery_failed'
         try:

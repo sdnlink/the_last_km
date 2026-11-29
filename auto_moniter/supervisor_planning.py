@@ -18,7 +18,7 @@ from auto_moniter import function_plan, referee
 from auto_moniter.skills import browser_guidance
 from auto_moniter import migration
 from auto_moniter import assignment_delivery
-from auto_moniter.supervisor_models import RecoveryError, _CompletedTurn, _accepted
+from auto_moniter.supervisor_models import RecoveryError, SessionCleanupError, _CompletedTurn, _accepted
 from auto_moniter.command_runner import _paseo_archive, _paseo_stop
 
 
@@ -216,7 +216,7 @@ class RequirementPlanning:
     def _close_follow_up_sessions(self):
         errors = self._close_delivered_sessions()
         if errors:
-            raise RecoveryError('当前需求已验收，归档会话后继续处理后续需求。' + '；'.join(errors))
+            raise SessionCleanupError('当前需求已验收，归档会话后继续处理后续需求。' + '；'.join(errors))
         if workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) != self._delivery_tree:
             raise RuntimeError('Workspace changed while closing delivered agents; revalidation required')
 
@@ -503,7 +503,7 @@ class RequirementPlanning:
             stopped = _paseo_stop(self.config.reviewer.binary, self._active_reviewer_id, self.config.cwd)
             archived = _paseo_archive(self.config.reviewer.binary, self._active_reviewer_id, self.config.cwd)
             if not stopped or not archived:
-                raise RecoveryError('Requirement reviewer cleanup failed')
+                raise SessionCleanupError('需求审查会话尚未关闭或归档，清理后继续原任务。')
         self._active_reviewer_id = ''
 
     def _archive_requirement_review(self, index):
@@ -1025,6 +1025,9 @@ class RequirementPlanning:
                                + json.dumps(list(self.config.assignment_contracts.values()), ensure_ascii=False))
                 if self._function_gate:
                     prompt += self._function_planning_contract()
+                    from auto_moniter.browser_execution import planning_cases
+
+                    prompt += planning_cases(self.config.cwd, before)
                     if bindings := check_git_tree.inspect_checks(self.config.cwd, review_checks):
                         prompt += ('\nWatcher 已核对固定检查的 Git 树和测试对象。执行时从 Git 树导出隔离副本，'
                                    '测试在该副本内运行，执行根和结果由正式日志记录。'

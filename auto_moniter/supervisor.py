@@ -276,6 +276,7 @@ class Supervisor(
                     self.log('Completed task retained; audit retention deferred: ' + str(exc))
 
     def _run_locked(self) -> RunReport:
+        self._publication_resolution_seen = None
         private_directory(self.run_dir)
         if self.config.worker_isolation == "strict":
             try:

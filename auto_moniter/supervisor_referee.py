@@ -11,7 +11,7 @@ from auto_moniter.failures import classify
 from auto_moniter.redaction import redact
 from auto_moniter import candidate_checks
 from auto_moniter import assignment_delivery, field_executors, field_handoff, recovery_wait, referee, stop_incident
-from auto_moniter.supervisor_models import RecoveryError, RefereeRedirect, RunReport
+from auto_moniter.supervisor_models import RecoveryError, RefereeRedirect, RunReport, SessionCleanupError
 from auto_moniter.command_runner import _paseo_archive, _paseo_stop
 from auto_moniter.runtime_policy import transient_model_failure
 
@@ -473,7 +473,7 @@ class RefereeRecovery:
                 stopped = _paseo_stop(self.config.reviewer.binary, self._active_reviewer_id, self.config.cwd)
                 archived = _paseo_archive(self.config.reviewer.binary, self._active_reviewer_id, self.config.cwd)
                 if not stopped or not archived:
-                    raise RecoveryError('Referee session cleanup failed')
+                    raise SessionCleanupError('裁判会话尚未关闭或归档，清理后继续原任务。')
                 self._active_reviewer_id = ''
 
     def _apply_recovery_decision(self, journal, ticket, context, records, candidate):

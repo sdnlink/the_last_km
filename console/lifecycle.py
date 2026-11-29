@@ -165,6 +165,15 @@ def recover(store, meta, run):
         task = state['function_tasks']['current']
         if dispatch_preflight.problems(task, Path(state['cwd']), run, state.get('checks', [])):
             return True
+    if condition == 'publication_resolution':
+        from auto_moniter.publication_merge import pending_resolution
+
+        try:
+            resolution = pending_resolution(run, (state.get('git_history') or {}).get('candidate', {}))
+        except (OSError, ValueError):
+            return True
+        if not resolution or resolution == wait.get('seen_resolution'):
+            return True
     if (view['status'] == 'interrupted' and state.get('status') == 'running'
             and wait.get('phase') in {'prepared', 'starting', 'adopted', 'orphaned'}):
         # A launched supervisor can die after writing its running checkpoint.
@@ -178,7 +187,7 @@ def recover(store, meta, run):
     elif action == 'resume' and condition == 'model_transport':
         expected = (view['status'] == 'action_required'
                     and (wait.get('checkpoint') or view.get('summary') == wait.get('detail')))
-    elif action == 'resume' and condition == 'check_environment':
+    elif action == 'resume' and condition in {'check_environment', 'publication_resolution'}:
         expected = view['status'] == 'action_required'
     elif action == 'resume' and condition in {'project_dependencies', 'external_assignment', 'dispatch_preflight'}:
         expected = view['status'] == 'action_required'

@@ -40,7 +40,7 @@ class Publication:
         self._event('publication_candidate_recovered', task_id=task['id'], round=worker.index)
 
     def _route_publication_conflict(self, worker, records):
-        from auto_moniter.publication_merge import PublicationConflict, RESOLUTION, resolution_key
+        from auto_moniter.publication_merge import CONFLICT, PublicationConflict, RESOLUTION, pending_resolution, resolution_key
 
         binding = getattr(self.git_history, 'candidate', {}).get('publication_conflict')
         if not binding or binding['round'] != worker.index:
@@ -48,10 +48,16 @@ class Publication:
         handoff = {**binding, 'task_id': worker.verdict.task_id, 'binding': resolution_key(binding),
                    'resolution_file': RESOLUTION}
         worker.watcher_result['publication_conflict'] = handoff
-        write_json(self.run_dir / 'publication-conflict.json', handoff, durable=True)
+        write_json(self.run_dir / CONFLICT, handoff, durable=True)
         self._event('publication_conflict', **handoff)
         self._write_state(records, 'running', 0, '', worker.tree)
-        reason = str(PublicationConflict(binding)) + '。详见 publication-conflict.json。'
+        reason = str(PublicationConflict(binding)) + f'。详见 {CONFLICT}。'
+        # Snapshot the offered patch before asking the Referee so one that arrives
+        # during diagnosis can wake the original candidate.
+        try:
+            self._publication_resolution_seen = pending_resolution(self.run_dir, self.git_history.candidate)
+        except (OSError, ValueError):
+            self._publication_resolution_seen = ''
         action = self._consult_referee('publication_conflict', reason, records, candidate=worker)
         if action in {'retry_worker', 'replan'}:
             from auto_moniter.supervisor_models import RefereeRedirect
@@ -76,6 +82,8 @@ class Publication:
             condition = 'external_assignment'
         elif status == 'action_required' and getattr(self, '_dispatch_preflight_wait', False):
             condition = 'dispatch_preflight'
+        elif status == 'action_required' and getattr(self, '_publication_resolution_seen', None) is not None:
+            condition = 'publication_resolution'
         elif status == 'budget_exceeded' and getattr(self, '_quota_exceeded', '') == 'agent_state_bytes':
             condition = 'agent_storage'
         elif status == 'action_required' and getattr(self, '_delivery_readiness_missing', False):
@@ -97,7 +105,10 @@ class Publication:
                 or summary.startswith('Continuous model connection failures exceeded')):
             condition = 'model_transport'
         if condition:
-            recovery_wait.schedule(self.run_dir, condition, 'resume', detail=summary, terminal_status=status)
+            wait = recovery_wait.schedule(self.run_dir, condition, 'resume', detail=summary, terminal_status=status)
+            if condition == 'publication_resolution':
+                write_json(self.run_dir / recovery_wait.FILE,
+                           {**wait, 'seen_resolution': self._publication_resolution_seen}, durable=True)
 
     def _schedule_lifecycle_recovery(self, status, summary):
         recovery_wait.seal(self.run_dir, status, summary)

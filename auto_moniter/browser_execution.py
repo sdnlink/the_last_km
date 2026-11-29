@@ -179,7 +179,7 @@ def reviewer_cases(workspace, task_id, run):
         from auto_moniter.workspace import workspace_fingerprint
 
         binding['tree'] = workspace_fingerprint(workspace, ignore_dir=run)
-    available = [case for case, config in registered.items() if matches(config, binding)
+    available = [case for case, config in registered.items() if not config.get('execution_error') and matches(config, binding)
                  and (not config.get('handoff_ids') or config.get('reuse_on_reopen'))]
     if not available:
         return ''
@@ -187,6 +187,24 @@ def reviewer_cases(workspace, task_id, run):
             '仅在用例对应缺项时填写，可留空交由人工或现有独立任务。'
             '用例失败时允许 Reviewer 核对已有证据或由裁判安排后续路径。\n'
             + ', '.join(sorted(available)))
+
+
+def planning_cases(workspace, tree):
+    """Give planning only usable, candidate-bound browser registrations."""
+    name = os.environ.get(ENV)
+    if not name:
+        return ''
+    try:
+        registered = cases(Path(name), workspace)
+    except (OSError, ValueError):
+        return '\n浏览器用例目录暂时无法读取，须以 Watcher 核对结果为准。'
+    approved = [{'case_id': case, 'task_id': config['task_id']}
+                for case, config in sorted(registered.items())
+                if config.get('task_id') and config['candidate_tree'] == tree and not config.get('execution_error')]
+    return ('\nWatcher 已核对当前候选的浏览器用例登记。'
+            '列表为空表示没有与当前候选绑定的用例。空缺只影响依赖该回执的派单，'
+            '请先安排原计划内满足前置条件的独立工作。执行前仍须核对交接项和目标版本。\n'
+            + json.dumps(approved, ensure_ascii=False))
 
 
 def _job(run, value, item, config):

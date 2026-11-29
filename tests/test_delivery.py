@@ -95,9 +95,12 @@ class DeliveryTests(unittest.TestCase):
             supervisor = Supervisor(RunConfig("Build A and B", root, worker, reviewer=reviewer, run_dir=root / "run"), log=lambda _: None)
             with patch.object(supervisor, "_close_delivered_sessions", return_value=["worker stop failed"]):
                 result = supervisor.run()
-            self.assertEqual(result.status, "failed")
+            self.assertEqual(result.status, "recovery_failed")
             self.assertEqual(result.rounds, 1)
-            self.assertIn("Module accepted, but agent cleanup failed", result.summary)
+            self.assertIn("模块已验收，等待关闭角色会话后推进下一项", result.summary)
+            wait = json.loads((root / "run/recovery-wait.json").read_text())
+            self.assertEqual(wait["condition"], "session_cleanup")
+            self.assertTrue(json.loads((root / "run/state.json").read_text())["module_cleanup_pending"])
             self.assertEqual(len(worker.calls), 1)
 
     def test_native_worker_and_reviewer_are_reaped_before_delivery(self):
@@ -167,8 +170,10 @@ else:
                 report = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, run_dir=root / "run", retry_delay_s=0), log=lambda _: None).run()
                 events = [json.loads(line) for line in (root / "run/paseo-events.jsonl").read_text().splitlines()]
                 if fail == "reviewer-archive":
-                    self.assertEqual(report.status, "failed")
-                    self.assertIn("Could not close Paseo reviewer", report.summary)
+                    self.assertEqual(report.status, "recovery_failed")
+                    self.assertIn("等待关闭 Reviewer 会话后继续审查", report.summary)
+                    wait = json.loads((root / "run/recovery-wait.json").read_text())
+                    self.assertEqual(wait["condition"], "session_cleanup")
                     self.assertEqual(sum(event[0] == "run" for event in events), 2)
                 else:
                     self.assertIn(["agent", "stop", "--json", reviewer_id], events)

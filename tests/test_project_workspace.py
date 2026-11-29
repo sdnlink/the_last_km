@@ -463,6 +463,23 @@ class ProjectWorkspaceTests(unittest.TestCase):
         monitor=self.monitor(a,worker,reviewer,function_dispatch=True)
         monitor.config.checks=["python3 -c 'from app import parse_input; assert parse_input() == 43'"]
         report=monitor.run()
+        self.assertEqual(report.status, 'action_required')
+        conflict = json.loads((a.run / 'publication-conflict.json').read_text())
+        self.assertEqual(conflict['paths'], ['app.py'])
+        self.assertEqual(git(a.cwd, 'show', 'HEAD:app.py'), 'original')
+        write_json(a.run / 'publication-resolution.json', {'binding': conflict['binding'],
+            'patch': 'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n'
+                     '@@ -1 +1,2 @@\n-original\n+def parse_input():\n+    return 43\n'})
+        from console import lifecycle
+        from unittest.mock import Mock
+        store = Mock()
+        store._view.return_value = {'status': 'action_required', 'actions': ['resume']}
+        with patch('auto_moniter.recovery_wait.time.time', return_value=10**10):
+            self.assertTrue(lifecycle.recover(store, {'id': 'parent'}, a.run))
+        store.action.assert_called_once_with('parent', 'resume')
+
+        monitor.config.resume = True
+        report = Supervisor(monitor.config, log=lambda _: None).run()
         self.assertEqual(report.status,'done',report.summary)
         self.assertEqual(len(worker.calls),2)
         self.assertIn('F1',reviewer.calls[1]['prompt'])

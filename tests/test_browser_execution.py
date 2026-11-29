@@ -17,6 +17,24 @@ from console.tasks import TaskError, TaskStore
 
 
 class BrowserExecutionTests(unittest.TestCase):
+    def test_planning_lists_only_available_cases_for_the_current_candidate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            catalog = workspace / browser_execution.CONFIG
+            tree = 'a' * 64
+            registrations = {
+                'ready': {'task_id': 'READY', 'candidate_tree': tree},
+                'old': {'task_id': 'OLD', 'candidate_tree': 'b' * 64},
+                'unavailable': {'task_id': 'UNAVAILABLE', 'candidate_tree': tree,
+                                'execution_error': '本机执行环境未就绪'},
+                'generic': {},
+            }
+            with (patch.dict('os.environ', {browser_execution.ENV: str(catalog)}),
+                  patch.object(browser_execution, 'cases', return_value=registrations)):
+                hint = browser_execution.planning_cases(workspace, tree)
+            self.assertEqual(json.loads(hint.splitlines()[-1]),
+                             [{'case_id': 'ready', 'task_id': 'READY'}])
+
     def test_reopen_recovers_explicitly_registered_observation_without_case_id(self):
         request = {'kind': 'browser', 'title': '核对布局', 'owner': '执行器', 'evidence_needed': '记录实际宽度'}
         config = {'task_id': 'VERIFY', 'candidate_tree': 'a' * 64, 'url': 'https://example.test/login',

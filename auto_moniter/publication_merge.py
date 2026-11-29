@@ -11,10 +11,22 @@ from auto_moniter.directions import Directions
 from auto_moniter.git_history import GitHistoryError
 
 RESOLUTION = 'publication-resolution.json'
+CONFLICT = 'publication-conflict.json'
 
 
 def resolution_key(binding):
     return candidate_checks.digest({key: value for key, value in binding.items() if key != 'round'})
+
+
+def pending_resolution(run, candidate):
+    conflict = candidate.get('publication_conflict') or {}
+    if not conflict:
+        return ''
+    resolution = Directions(run).read(RESOLUTION, 1024 * 1024)
+    patch = resolution.get('patch')
+    if resolution.get('binding') != resolution_key(conflict) or not isinstance(patch, str) or not patch:
+        return ''
+    return candidate_checks.digest(resolution)
 
 
 def matches_resolution(history, resolution, binding, original, submitted):

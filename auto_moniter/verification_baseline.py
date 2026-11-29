@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import re
 
 from auto_moniter import candidate_checks, function_gate, function_tasks
 from auto_moniter.directions import Directions
@@ -11,6 +12,19 @@ from auto_moniter.workspace import snapshot_fingerprint
 
 class CandidateChanged(ValueError):
     """A read-only assignment ID is already bound to another candidate."""
+
+    def __init__(self, task_id, saved_tree, current_tree):
+        self.binding = {'task_id': task_id, 'saved_tree': saved_tree, 'current_tree': current_tree}
+        super().__init__('只读派单 ' + task_id + ' 的工作区与其原始候选不一致。'
+                         '保留旧候选的回执，由 Reviewer 为当前候选安排新编号并重新运行原检查。')
+
+
+def valid_conflict(value):
+    return (isinstance(value, dict) and set(value) == {'task_id', 'saved_tree', 'current_tree'}
+            and function_tasks.identifier(value['task_id'])
+            and all(isinstance(value[key], str) and re.fullmatch(r'[a-f0-9]{64}', value[key])
+                    for key in ('saved_tree', 'current_tree'))
+            and value['saved_tree'] != value['current_tree'])
 
 
 def _read_binding(run, root, task, tree, *, cycle, after_round):
@@ -22,8 +36,7 @@ def _read_binding(run, root, task, tree, *, cycle, after_round):
         if (set(saved) != set(expected) or saved.get('version') != 1 or saved.get('cwd') != str(root)
                 or not isinstance(saved.get('tree'), str) or len(saved['tree']) != 64):
             raise ValueError('只读派单 ' + task['id'] + ' 的范围基线无效，请核对原始记录。')
-        raise CandidateChanged('只读派单 ' + task['id'] + ' 的工作区与其原始候选不一致。'
-                               '保留旧候选的回执，由 Reviewer 为当前候选安排新编号并重新运行原检查。')
+        raise CandidateChanged(task['id'], saved['tree'], tree)
     return path, saved, expected
 
 

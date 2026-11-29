@@ -357,7 +357,7 @@ class RunCheckpoint:
         decision = saved_referee['decision']
         if decision is not None:
             if (not isinstance(decision, dict)
-                    or set(decision) - ({'decision_key', 'handoff'} | referee.OPTIONAL_FIELDS)
+                    or set(decision) - ({'decision_key', 'handoff', 'candidate_conflict'} | referee.OPTIONAL_FIELDS)
                     != referee.REQUIRED_FIELDS | {'id','cycle','incident','task_id'}
                     or ('decision_key' in decision and not re.fullmatch(r'[a-f0-9]{64}', str(decision['decision_key'])))
                     or type(decision['id']) is not int or decision['id'] < 1
@@ -366,6 +366,11 @@ class RunCheckpoint:
             referee.parse(json.dumps({key: decision[key] for key in referee.SCHEMA['required'] if key in decision}))
             if 'handoff' in decision and not referee.valid_handoff(decision['handoff'], decision['action']):
                 raise ValueError('保存的裁判交接记录无效。')
+            if 'candidate_conflict' in decision:
+                from auto_moniter.verification_baseline import valid_conflict
+
+                if decision['action'] != 'replan' or not valid_conflict(decision['candidate_conflict']):
+                    raise ValueError('保存的候选冲突记录无效。')
         if saved_referee['replan'] and not decision:
             raise ValueError('Referee replanning lacks a saved decision')
         self._referee_decision = decision

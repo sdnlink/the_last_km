@@ -910,7 +910,6 @@ class TaskStore:
         errors = {}
         failed_cases = {}
         browser_inputs = {}
-        browser_items = [item for item in value['items'] if item['kind'] == 'browser']
         cases = None
         for item in value['items']:
             if item.get('receipt'):
@@ -942,15 +941,8 @@ class TaskStore:
                         continue
                     if cases is None:
                         cases = browser_execution.cases(self.data_dir / browser_execution.CONFIG, Path(meta['cwd']))
-                    case_id = item.get('case_id')
+                    case_id = browser_execution.matching_case(cases, value, item)
                     binding = value['binding']
-                    if not case_id:
-                        matching = [key for key, config in cases.items()
-                                    if config.get('task_id') and (config.get('handoff_ids') or len(browser_items) == 1)
-                                    and browser_execution.matches_item(
-                                        browser_execution.for_handoff(config, value, key), value, item)]
-                        if len(matching) == 1:
-                            case_id = matching[0]
                     if not case_id:
                         errors[item['id']] = ('等待可见浏览器操作并提交回执。' if item.get('allow_manual')
                                               else '尚未关联获准的执行任务。')
@@ -1023,6 +1015,8 @@ class TaskStore:
         return value
 
     def _route_browser_failure(self, meta, run, value, *, referee_enabled=False):
+        from auto_moniter import referee_wait
+
         missing = [item for item in value['items'] if not item.get('receipt')]
         failures = {item['id']: value['failed_cases'][item['id']] for item in missing
                     if item['id'] in (value.get('failed_cases') or {})
@@ -1038,6 +1032,14 @@ class TaskStore:
             # Let the Referee handle an incident already sent to the Reviewer
             # under the previous routing rule, once per checkpoint.
             key = candidate_checks.digest([key, role])
+        prerequisite = Directions(run).read(referee_wait.FILE)
+        registration = ''
+        if prerequisite and prerequisite.get('handoff_revision') == value['revision']:
+            token = referee_wait.configuration_token(Path(meta['cwd']), self.data_dir,
+                                                     self.data_dir / browser_execution.CONFIG)
+            if token and token != prerequisite.get('configuration'):
+                registration = token
+                key = candidate_checks.digest([key, registration])
         history = value.get('fallback_history', [])
         previous = value.get('fallback') or {}
         pending = previous.get('key') == key and previous.get('status') in {'pending', 'launched'}
@@ -1048,7 +1050,8 @@ class TaskStore:
         attempts = previous.get('attempts', 0) if pending else 0
         updated = {**value, 'fallback': {'revision':value['revision'], 'role':role, 'failures':failures,
                                          'waiting': waiting,
-                                         'key':key, 'status':'pending', 'attempts':attempts}}
+                                         'key':key, 'status':'pending', 'attempts':attempts,
+                                         **({'registration': registration} if registration else {})}}
         write_json(run / field_handoff.FILE, updated, durable=True)
         try:
             self.action(meta['id'], 'resume')

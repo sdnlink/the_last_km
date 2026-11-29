@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 
 from auto_moniter.providers import ProviderError
 from auto_moniter.workspace import workspace_fingerprint
@@ -11,6 +13,7 @@ from auto_moniter.failures import classify
 from auto_moniter.redaction import redact
 from auto_moniter import candidate_checks
 from auto_moniter import assignment_delivery, field_executors, field_handoff, recovery_wait, referee, stop_incident
+from auto_moniter import browser_execution, referee_wait
 from auto_moniter.supervisor_models import RecoveryError, RefereeRedirect, RunReport, SessionCleanupError
 from auto_moniter.command_runner import _paseo_archive, _paseo_stop
 from auto_moniter.runtime_policy import transient_model_failure
@@ -51,11 +54,26 @@ class RefereeRecovery:
             if statuses and statuses[-1] == 'environment_unavailable' and set(statuses) <= {'passed', 'environment_unavailable'}:
                 available.append('check_environment')
             handoff = field_handoff.read(self.run_dir)
-            if field_handoff.has_executable_wait(handoff) and field_handoff.matches_checkpoint(
+            if field_handoff.matches_checkpoint(
                     handoff, task=context['task'], round_index=candidate.index, tree=candidate.tree,
-                    checks_digest=receipt.get('digest'), directions=self._dispatch_directions):
+                    checks_digest=receipt.get('digest'), directions=self._dispatch_directions
+                    ) and self._field_execution_ready(handoff):
                 available.append('field_receipt')
         return available
+
+    def _field_execution_ready(self, handoff):
+        pending = [item for item in handoff['items'] if not item.get('receipt')]
+        failures = handoff.get('failed_cases') or {}
+        name = os.environ.get(browser_execution.ENV)
+        if not name:
+            return field_handoff.has_executable_wait(handoff)
+        try:
+            catalog = browser_execution.cases(Path(name), self.config.cwd)
+        except (OSError, ValueError):
+            catalog = {}
+        return bool(pending) and all(item['id'] not in failures and (
+            item.get('executor_task') or item['kind'] == 'browser' and not item.get('claim')
+            and browser_execution.executable_case(catalog, handoff, item)) for item in pending)
 
     def _apply_referee_wait(self, decision, context):
         if context['kind'] in {'dispatch_preflight', 'external_assignment_failure'}:
@@ -63,6 +81,8 @@ class RefereeRecovery:
         self._stop = True
         self._stop_reason = 'Referee waiting for prerequisite: ' + decision['instructions']
         condition = decision.get('wait_for')
+        if condition in {None, 'operator'} and context['kind'] in {'planning', 'browser_evidence', 'stopped_incident'}:
+            referee_wait.save(self.run_dir, self.config.cwd, context, decision)
         if condition == 'check_environment':
             self._stop_reason = 'Acceptance environment unavailable; ' + decision['instructions']
         if condition in {None, 'dispatch_inputs'} and context['task'] and self._function_gate:
@@ -79,6 +99,9 @@ class RefereeRecovery:
                    'cycle': len(self.requirement_cycles) + 1, 'revision': revision,
                    'provider_config': self._provider_config(), 'checks': self.config.checks,
                    'referee_model': self.config.referee_model or self._reviewer_model()}
+        if kind in {'planning', 'stopped_incident'} and (conflict := self.requirements_review.get('candidate_conflict')):
+            if conflict.get('current_tree') == tree:
+                context['candidate_conflict'] = conflict
         if kind == 'browser_evidence':
             context['browser_failure'] = candidate_checks.digest(reason)
         elif kind == 'external_assignment_failure' and current:
@@ -168,7 +191,7 @@ class RefereeRecovery:
 
     @staticmethod
     def _field_failure(fallback):
-        evidence = {key: fallback[key] for key in ('failures', 'waiting') if key in fallback}
+        evidence = {key: fallback[key] for key in ('failures', 'waiting', 'registration') if key in fallback}
         external = any(item.get('kind') in {'deployment', 'observation'} for item in evidence.get('failures', {}).values())
         reason = ('现场补证未完成。请核对最新用户要求与当前依赖，安排可执行的补证或独立派单。'
                   if external else '浏览器自动用例未完成。请确定可执行的补证路径。')
@@ -321,6 +344,7 @@ class RefereeRecovery:
         if kind in {'planning', 'verification_evidence', 'browser_evidence', 'stopped_incident'}:
             if options := self._git_tree_check_options(candidate):
                 diagnosis['git_tree_check_options'] = options
+        evidence_options = {}
         if kind in {'verification_evidence', 'browser_evidence'}:
             evidence_options = self._referee_executor_options(candidate)
             diagnosis['evidence_executor_options'] = evidence_options.get('items', [])
@@ -371,6 +395,31 @@ class RefereeRecovery:
                     raise ValueError('Referee did not finish: ' + (turn.stderr or turn.interruption or str(turn.exit_code)))
                 decision = referee.parse(turn.text)
                 action = decision['action']
+                correction = self._referee_wait_correction(decision, context, evidence_options, candidate) if not archive else ''
+                if correction:
+                    if attempt == 0:
+                        diagnosis['decision_correction'] = correction
+                        self._event('referee_decision_repair', decision_id=ticket['id'], action=action)
+                        continue
+                    items = evidence_options.get('items', [])
+                    if items and all(len(item['capabilities']) == 1 for item in items):
+                        decision = {**decision, 'action': 'dispatch_evidence', 'wait_for': '',
+                                    'summary': '按登记的唯一可用能力派发补验。',
+                                    'instructions': correction,
+                                    'executor_assignments': [
+                                        {'item_id': item['item_id'], 'capability': item['capabilities'][0]}
+                                        for item in items]}
+                    elif context.get('candidate_conflict'):
+                        decision = {**decision, 'action': 'replan', 'wait_for': '',
+                                    'summary': '对候选冲突安排新编号的复验。',
+                                    'instructions': correction}
+                    elif 'field_receipt' in diagnosis['available_wait_conditions']:
+                        decision = {**decision, 'wait_for': 'field_receipt',
+                                    'summary': '等待已登记执行路径返回同一候选的回执。',
+                                    'instructions': correction}
+                    else:
+                        raise ValueError(correction)
+                    action = decision['action']
                 if (action == 'wait' and decision.get('wait_for', 'operator') not in diagnosis['available_wait_conditions']
                         or kind == 'project_dependencies' and action != 'wait'):
                     if attempt == 0:
@@ -479,6 +528,10 @@ class RefereeRecovery:
     def _apply_recovery_decision(self, journal, ticket, context, records, candidate):
         decision = ticket['decision']
         kind, tree, action = context['kind'], context['tree'], decision['action']
+        options = (self._referee_executor_options(candidate) if kind in {'browser_evidence', 'verification_evidence'}
+                   and action == 'wait' else {})
+        if correction := self._referee_wait_correction(decision, context, options, candidate):
+            raise ValueError(correction)
         if (action == 'wait' and decision.get('wait_for') == 'field_receipt'
                 and 'field_receipt' not in self._referee_wait_conditions(context, candidate)):
             raise ValueError('当前交接没有可等待的执行回执，请重新安排补证。')
@@ -529,6 +582,8 @@ class RefereeRecovery:
                         candidate.watcher_result['referee_route']['fallback_key'] = fallback['key']
         self._referee_decision = {**decision, 'id': ticket['id'], 'cycle': context['cycle'],
                                   'incident': kind, 'decision_key': ticket['key'], 'task_id': (context['task'] or {}).get('id', '')}
+        if action == 'replan' and context.get('candidate_conflict'):
+            self._referee_decision['candidate_conflict'] = context['candidate_conflict']
         if action in referee.HANDOFF_ROLES:
             role = referee.HANDOFF_ROLES[action]
             self._referee_decision['handoff'] = {
@@ -543,6 +598,31 @@ class RefereeRecovery:
         self._event('referee_decision', decision_id=ticket['id'], action=action,
                     summary=decision['summary'], output_file=ticket['output_file'])
         return '' if action == 'wait' else action
+
+    def _referee_wait_correction(self, decision, context, options, candidate):
+        if decision['action'] != 'wait' or decision.get('wait_for', 'operator') != 'operator':
+            return ''
+        if options.get('items'):
+            return '当前交接有获准的执行能力，须选用 dispatch_evidence 并逐项绑定后再等待回执。'
+        if context['kind'] in {'browser_evidence', 'verification_evidence', 'planning', 'stopped_incident'}:
+            if 'field_receipt' in self._referee_wait_conditions(context, candidate):
+                return '已存在获准的现场执行路径，请使用 field_receipt 等待同一候选的回执。'
+        if context.get('candidate_conflict'):
+            return '当前只读派单的旧编号已绑定另一工作树。请安排核对原保存树，或以新编号提交同一范围的复验方案。'
+        if context['kind'] in {'planning', 'stopped_incident'} and candidate:
+            options = self._git_tree_check_options(candidate)
+            for check_id, spec in options.get('checks', {}).items():
+                bases = options['bases'] if spec.get('requires_base') else ['']
+                for tree in options['git_trees']:
+                    for base in bases:
+                        request = {'check_id': check_id, 'git_tree': tree, 'base': base}
+                        proposed = {'action': 'run_git_tree_checks', 'git_tree_checks': [request]}
+                        try:
+                            self._referee_check_additions(candidate, proposed, context['kind'])
+                        except ValueError:
+                            continue
+                        return '保存候选有可执行的登记检查，请先使用 run_git_tree_checks 生成正式回执。'
+        return ''
 
     def _apply_referee_archive(self, journal, ticket, archive, records, candidate):
         from auto_moniter import field_handoff

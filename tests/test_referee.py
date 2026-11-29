@@ -529,7 +529,7 @@ class RefereeTests(unittest.TestCase):
         child = {'id': registered['task_id'], 'managed': True, 'cwd': str(child_cwd),
                  'run_dir': str(data / 'runs' / registered['task_id'])}
         reviewer = ScriptedProvider('reviewer', [*responses[:2],
-            decision('dispatch_evidence', executor_assignments=[{'item_id': '1', 'capability': 'unknown-capability'}]),
+            decision('wait', wait_for='operator'),
             decision('dispatch_evidence', executor_assignments=[{'item_id': '1', 'capability': 'storage-probe'}])])
         with patch.dict(os.environ, {field_executors.ENV: str(data)}):
             report = self.monitor(worker, reviewer, max_rounds=2).run()
@@ -750,6 +750,31 @@ class RefereeTests(unittest.TestCase):
         self.assertEqual(self.journal()[-1]['decision']['action'], 'replan')
         self.assertIn('这个测试尚未获准由 Watcher 补跑', reviewer.calls[2]['prompt'])
         self.assertFalse((self.run_dir / '001-check-02.log').exists())
+
+    def test_referee_reissues_stale_verification_without_reusing_its_receipt(self):
+        original = {**verification_task('VERIFY'), 'delivery_scope': 'function'}
+        final = verification_task('FINAL', depends=['VERIFY'])
+        blocked = result('VERIFY', 'changes_required')
+        blocked['verdict']['blockers'] = ['需要现场测量']
+        report = self.monitor(FunctionWorker('worker', [result('VERIFY', 'done')]),
+            ScriptedProvider('reviewer', [planning(original, [original, final]), blocked])).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        baseline = self.run_dir / 'verification-baseline-1-0-VERIFY.json'
+        saved = baseline.read_bytes()
+        (self.root / 'app.py').write_text('def parse_input(): return 42\n')
+        tree = workspace_fingerprint(self.root, ignore_dir=self.run_dir)
+        fresh = 'VERIFY-verify-' + tree[:10]
+        reviewer = ScriptedProvider('reviewer', [decision('wait', wait_for='operator'), decision('replan'),
+            planning(original, [original, final]), approve_requirement_coverage(),
+            result(fresh, 'accepted'), result('FINAL', 'accepted', status='done')])
+        worker = FunctionWorker('worker', [result(fresh, 'done'), result('FINAL', 'done', status='done')])
+        monitor = self.monitor(worker, reviewer, max_rounds=3, resume=True)
+        report = monitor.run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual([row['task']['id'] for row in monitor.function_tasks.accepted], [fresh, 'FINAL'])
+        self.assertEqual(monitor.function_tasks.accepted[-1]['task']['depends_on'], [fresh])
+        self.assertEqual(baseline.read_bytes(), saved)
+        self.assertTrue((self.run_dir / '002-check-01.log').is_file())
 
     def test_referee_can_keep_started_verification_and_add_an_approved_check(self):
         original = {**verification_task('VERIFY'), 'delivery_scope': 'function'}
@@ -990,8 +1015,10 @@ class RefereeTests(unittest.TestCase):
         write_json(self.run_dir / field_handoff.FILE, value)
         store = object.__new__(TaskStore)
         worker, reviewer = FunctionWorker('worker', []), ScriptedProvider('reviewer', [decision('wait')])
+        store.data_dir = self.run_dir.parent
+        meta = {'id': 'task', 'cwd': str(self.root)}
         with patch.object(store, 'action') as launch:
-            store._route_browser_failure({'id': 'task'}, self.run_dir, value, referee_enabled=True)
+            store._route_browser_failure(meta, self.run_dir, value, referee_enabled=True)
             launched = field_handoff.read(self.run_dir)
             self.assertFalse(launched.get('fallback_history'))
             report = self.monitor(worker, reviewer, max_rounds=1, resume=True).run()
@@ -1000,7 +1027,7 @@ class RefereeTests(unittest.TestCase):
             self.assertFalse(worker.calls)
             handled = field_handoff.read(self.run_dir)
             self.assertEqual(handled['fallback']['status'], 'handled')
-            store._route_browser_failure({'id': 'task'}, self.run_dir, handled, referee_enabled=True)
+            store._route_browser_failure(meta, self.run_dir, handled, referee_enabled=True)
             launch.assert_called_once_with('task', 'resume')
 
     def test_review_interruption_reuses_worker_candidate_and_requires_fresh_review(self):

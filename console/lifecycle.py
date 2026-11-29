@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from auto_moniter import dispatch_inputs, dispatch_preflight, field_executors, field_handoff, recovery_wait, stop_incident
+from auto_moniter import dispatch_inputs, dispatch_preflight, field_executors, field_handoff, recovery_wait, referee_wait, stop_incident
 from auto_moniter.control import read_control
 from auto_moniter.directions import Directions
 from auto_moniter.redaction import redact
@@ -16,6 +16,10 @@ def presentation(run, status, control):
 
     wait = read_json(run / recovery_wait.FILE)
     try:
+        if not wait and status == 'action_required':
+            prerequisite = Directions(run).read(referee_wait.FILE)
+            if prerequisite:
+                return {key: prerequisite[key] for key in ('condition', 'owner', 'missing', 'detail')}
         if not wait or not matches(run, wait, _state(run)):
             return {}
     except (OSError, ValueError):
@@ -112,6 +116,10 @@ def recover(store, meta, run):
     view = store._view(meta, {}, include_details=False)
     if view['status'] in {'running', 'starting', 'paused'}:
         return bool(wait)
+    if not wait and view['status'] == 'action_required' and 'resume' in view['actions']:
+        prerequisite = Directions(run).read(referee_wait.FILE)
+        if prerequisite and referee_wait.changed(run, state, store.data_dir, prerequisite):
+            wait = {'action': 'resume', 'condition': 'referee_prerequisite', 'detail': prerequisite['detail']}
     if not wait or wait.get('condition') == 'guardian_crash':
         if 'resume' not in view['actions'] and view['status'] not in {'failed', 'stalled'}:
             return False
@@ -187,7 +195,7 @@ def recover(store, meta, run):
     elif action == 'resume' and condition == 'model_transport':
         expected = (view['status'] == 'action_required'
                     and (wait.get('checkpoint') or view.get('summary') == wait.get('detail')))
-    elif action == 'resume' and condition in {'check_environment', 'publication_resolution'}:
+    elif action == 'resume' and condition in {'check_environment', 'publication_resolution', 'referee_prerequisite'}:
         expected = view['status'] == 'action_required'
     elif action == 'resume' and condition in {'project_dependencies', 'external_assignment', 'dispatch_preflight'}:
         expected = view['status'] == 'action_required'

@@ -60,6 +60,25 @@ def names_case(config, item, case_id):
         in config.get('reopen_observation_digests', ()))
 
 
+def matching_case(catalog, value, item):
+    """Select an explicitly assigned or uniquely scoped approved browser case."""
+    if item.get('case_id'):
+        return item['case_id']
+    single = sum(row['kind'] == 'browser' for row in value['items']) == 1
+    matching = [key for key, config in catalog.items()
+                if config.get('task_id') and (config.get('handoff_ids') or single)
+                and matches_item(for_handoff(config, value, key), value, item)]
+    return matching[0] if len(matching) == 1 else ''
+
+
+def executable_case(catalog, value, item):
+    case_id = matching_case(catalog, value, item)
+    config = for_handoff(catalog.get(case_id), value, case_id)
+    return bool(config and not config.get('execution_error') and matches_item(config, value, item)
+                and item.get('url', config['url']) == config['url']
+                and item.get('expected_version', config['expected_version']) == config['expected_version'])
+
+
 def cases(path, workspace):
     try:
         info = path.lstat()

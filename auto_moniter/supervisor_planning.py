@@ -11,7 +11,7 @@ from auto_moniter.workspace import file_snapshot, snapshot_fingerprint, workspac
 from auto_moniter.modules import ModuleLedger
 from auto_moniter.storage import write_json
 from auto_moniter.redaction import redact, safe
-from auto_moniter import candidate_checks, check_git_tree, check_history, function_tasks
+from auto_moniter import candidate_checks, check_git_tree, check_history, function_tasks, verification_baseline
 from auto_moniter.business_recovery import validate_change
 from auto_moniter import requirements_review, requirement_context, requirement_coverage
 from auto_moniter import function_plan, referee
@@ -270,6 +270,7 @@ class RequirementPlanning:
         from auto_moniter.modules import definitions
         if next_function:
             assignment, backlog = self._retain_linked_contracts(assignment, backlog)
+            assignment, backlog = self._replace_stale_verification(assignment, backlog, tree)
         contracts = self.config.assignment_contracts or {}
         if contracts:
             assignment = assignment_delivery.preserve(contracts, assignment)
@@ -350,7 +351,6 @@ class RequirementPlanning:
         if self._function_gate:
             self._validate_function_plan(dispatch, staged.items, brief)
             if dispatch.current.get('kind') == 'verification' and not self._assignment_repository_conflict(dispatch.current):
-                from auto_moniter import verification_baseline
                 verification_baseline.validate_candidate(self.run_dir, self.config.cwd, dispatch.current, tree,
                     cycle=len(self.requirement_cycles) + 1, after_round=self._verification_attempt_boundary())
             if not resumed_assignment and (self._referee_replan or preflight_repair or not self.function_tasks.current
@@ -367,6 +367,41 @@ class RequirementPlanning:
             if problems:
                 raise ValueError(problems[0])
         return staged, dispatch, complete
+
+    def _replace_stale_verification(self, assignment, backlog, tree):
+        """Keep the old receipt and carry the same verification into a new candidate."""
+        if not self._referee_replan or not isinstance(assignment, dict):
+            return assignment, backlog
+        conflict = (self._referee_decision or {}).get('candidate_conflict') or {}
+        ident = assignment.get('id')
+        if (conflict.get('task_id') != ident or conflict.get('current_tree') != tree
+                or not isinstance(backlog, list) or not backlog or assignment != backlog[0]
+                or ident in (self.config.assignment_contracts or {})
+                or ident in assignment_delivery.links(self.config.assignment_deliveries or [])):
+            return assignment, backlog
+        original = next((row for row in (self.function_plan or {}).get('tasks', []) if row['id'] == ident), None)
+        if (not original or original.get('kind') != 'verification'
+                or any(row['task']['id'] == ident for row in self.function_tasks.accepted)
+                or self._assignment_repository_conflict(original)):
+            return assignment, backlog
+        revised = function_tasks.validate(assignment)
+        if (not self._can_continue_started_assignment(original, revised)
+                or not assignment_delivery.same_contract(original, revised)
+                or set(original['verification']) - set(revised['verification'])
+                or self.config.quality_policy.get('assignment_inputs', {}).get(ident)):
+            return assignment, backlog
+        # Retain executable input requirements and out-of-band queue contracts.
+        if any((row['proposal'].get('assignment') or {}).get('id') == ident for row in self._plan_changes):
+            return assignment, backlog
+        fresh = ident[:45] + '-verify-' + tree[:10]
+        if any(isinstance(row, dict) and row.get('id') == fresh for row in backlog):
+            raise ValueError('复验派单编号已存在，请从保存候选核对派单。')
+        replacement = {**revised, 'id': fresh}
+        return replacement, [replacement, *(
+            {**row, 'depends_on': [fresh if dependency == ident else dependency
+                                  for dependency in row.get('depends_on', [])]}
+            if isinstance(row, dict) and isinstance(row.get('depends_on'), list) and ident in row['depends_on'] else row
+            for row in backlog[1:])]
 
     @staticmethod
     def _verification_check_references(text):
@@ -1218,6 +1253,8 @@ class RequirementPlanning:
         except ValueError as exc:
             self.requirements_review={'status':'failed','summary':redact(str(exc)),
                                       'cycle': len(self.requirement_cycles) + 1,
+                                      **({'candidate_conflict': exc.binding}
+                                         if isinstance(exc, verification_baseline.CandidateChanged) else {}),
                                       **({'failure_kind': 'model_transport'} if isinstance(exc, _PlanningTransportFailure) else {}),
                                       **({'output_file':output_file} if output_file else {}),
                                       **({'workspace_changes':workspace_changes} if workspace_changes else {})}

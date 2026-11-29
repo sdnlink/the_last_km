@@ -18,6 +18,32 @@ from tests.test_function_dispatch import CHECK, result, verification_task
 
 
 class LifecycleRecoveryTests(unittest.TestCase):
+    def test_referee_wait_resumes_once_after_an_approved_registration_changes(self):
+        from auto_moniter import field_executors, referee_wait
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = root / 'run'
+            run.mkdir()
+            data = root / 'console'
+            data.mkdir()
+            state = {'status': 'action_required', 'cwd': str(root), 'tree': 'a' * 64,
+                     'checks': [], 'function_tasks': {'current': {'id': 'VERIFY'}}, 'referee': {'enabled': True}}
+            write_json(run / 'state.json', state)
+            with patch.dict('os.environ', {field_executors.ENV: str(data)}):
+                referee_wait.save(run, root, {'task': {'id': 'VERIFY'}, 'tree': state['tree'], 'checks': []},
+                                  {'instructions': '等待登记可检查冻结候选的执行器。'})
+            store = Mock(data_dir=data)
+            store._view.return_value = {'status': 'action_required', 'actions': ['resume']}
+            parent = {'id': 'parent'}
+            with patch.object(lifecycle.stop_incident, 'capture', return_value={}):
+                self.assertFalse(lifecycle.recover(store, parent, run))
+                store.action.assert_not_called()
+                write_json(data / field_executors.CONFIG, {'executors': [{
+                    'workspace': str(root), 'task_id': 'c' * 32, 'kind': 'observation',
+                    'capability': 'candidate-probe', 'resource': 'test-disk'}]})
+                self.assertTrue(lifecycle.recover(store, parent, run))
+                store.action.assert_called_once_with('parent', 'resume')
     def test_stopped_checkpoint_automatically_reaches_referee_and_reuses_worker(self):
         from auto_moniter import stop_incident
         from tests.test_referee import decision, planning

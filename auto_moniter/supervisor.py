@@ -394,6 +394,9 @@ class Supervisor(
         (self.run_dir / recovery_wait.STARTUP_FILE).unlink(missing_ok=True)
         self._adopt_lifecycle_recovery()
         self._resume_loaded = True
+        from auto_moniter import referee_wait
+
+        (self.run_dir / referee_wait.FILE).unlink(missing_ok=True)
         (self.run_dir / 'resume-error.json').unlink(missing_ok=True)
         (self.run_dir / "report.json").unlink(missing_ok=True)
         if self.git_history and self.config.workflow == 'review-first' and not self._stop_requested:
@@ -708,7 +711,9 @@ class Supervisor(
                         reason = str(exc)
                         self._event('function_dispatch_preflight_rejected', task_id=self.function_tasks.current['id'],
                                     reason=reason)
-                        if self._consult_referee('planning', reason, records) == 'replan':
+                        context = self._recovery_context('planning', reason)
+                        context['candidate_conflict'] = exc.binding
+                        if self._consult_referee('planning', reason, records, saved_context=context) == 'replan':
                             continue
                         return self._finish('stopped' if self._stop_requested else 'action_required',
                                             self._stop_reason or reason, records, last_worker)

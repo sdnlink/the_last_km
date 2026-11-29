@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from auto_moniter import dispatch_inputs, dispatch_preflight, field_executors, field_handoff, recovery_wait
+from auto_moniter import dispatch_inputs, dispatch_preflight, field_executors, field_handoff, recovery_wait, stop_incident
 from auto_moniter.control import read_control
 from auto_moniter.directions import Directions
 from auto_moniter.redaction import redact
@@ -104,12 +104,32 @@ def recover(store, meta, run):
         condition = 'delivery_cleanup' if recovery_wait.cleanup_marker(run, state) else 'orphaned_monitor'
         wait = {'action': 'resume', 'condition': condition, 'detail': '', 'phase': 'orphaned'}
     if not wait:
-        return False
+        if state.get('status') not in stop_incident.STATUSES or state.get('referee', {}).get('enabled') is not True:
+            return False
+        previous = read_json(intent_file)
+        if previous and matches(run, previous, state):
+            return False  # Keep retries and explicit waits bound to this checkpoint.
     view = store._view(meta, {}, include_details=False)
+    if view['status'] in {'running', 'starting', 'paused'}:
+        return bool(wait)
+    if not wait or wait.get('condition') == 'guardian_crash':
+        if 'resume' not in view['actions'] and view['status'] not in {'failed', 'stalled'}:
+            return False
+        if not wait and field_handoff.read(run) and store._field_handoff_view(run, state):
+            return False  # Its dedicated receipt and Referee routing remains authoritative.
+        guardian = read_json(run / 'guardian.json') if wait and wait.get('condition') == 'guardian_crash' else None
+        incident = stop_incident.capture(run, state, view['status'], guardian=guardian)
+        if not incident and not wait:
+            return False
+        if incident:
+            write_json(run / stop_incident.FILE, incident, durable=True)
+            wait = {'action': 'resume', 'condition': 'referee_incident', 'detail': incident['summary']}
+            if 'resume' not in view['actions']:
+                view = store._view(meta, {}, include_details=False)
+        elif guardian and state.get('referee', {}).get('enabled') is True:
+            return True  # This crash incident has already been diagnosed.
     action = wait.get('action')
     condition = wait.get('condition')
-    if view['status'] in {'running', 'starting', 'paused'}:
-        return True
     if condition == 'agent_storage':
         from auto_moniter.quota import agent_roots, tree_bytes
 
@@ -169,6 +189,8 @@ def recover(store, meta, run):
     elif action == 'resume' and condition == 'guardian_crash':
         expected = (view['status'] in {'stopped', 'interrupted'}
                     and read_json(run / 'guardian.json').get('status') == 'restart_limit')
+    elif action == 'resume' and condition == 'referee_incident':
+        expected = view['status'] in stop_incident.STATUSES | {'stopped', 'interrupted'}
     else:
         return False
     if not expected or action not in view['actions']:

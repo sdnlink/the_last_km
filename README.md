@@ -348,6 +348,8 @@ The watcher observes shared inputs and peer changes, usually every three seconds
 
 ## 无人值守补验
 
+控制台发现启用裁判的任务异常结束时，会保存停止原因、当前派单、候选及检查摘要，将可恢复的停点交给裁判。裁判可以安排复审、重试或重排。明确的暂停、停止和已有专项等待继续遵循原控制规则。经裁判识别的 Auto Monitor 自身异常会写入 `evolution-incident-*.json`，供 `auto_moniter evolve` 的隔离实现、独立审查及回归流程读取，进化使用单独授权的预算。
+
 实施派单可用 `dispatch_requirements` 申明派前条件。`workspace` 可要求已登记的独立 Git 工作区。`tests` 可指定 `check_id`、项目内 `path` 和原测试对象 `blob`，对应检查同时列入 `publication_check_ids`。Watcher 先核对实际工作区和对象，条件未齐时保留原派单，继续可独立完成的验证。控制台会重新核对待准备的条件，并在条件齐备后恢复。
 
 启用裁判后，Watcher 会先尝试使用现有检查和回执。需要补验时，裁判可以引用已保存的 Git 树、原测试对象和原验收条目。Watcher 校验通过后在隔离副本中执行，原派单的 Reviewer 核对正式回执后再继续。

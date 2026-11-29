@@ -13,7 +13,8 @@ from auto_moniter.verdict import SUPPLEMENTAL_CHECKS_SCHEMA, supplemental_checks
 TURN_LIMIT_S = 1800
 DECISION_TIMEOUT_S = 180
 LOCAL_CHECK_ACTIONS = {'run_git_tree_checks', 'run_local_evidence'}
-ACTIONS = {'retry_worker', 'retry_reviewer', 'replan', 'wait', 'archive_checks', 'dispatch_evidence'} | LOCAL_CHECK_ACTIONS
+ACTIONS = {'retry_worker', 'retry_reviewer', 'replan', 'wait', 'archive_checks', 'dispatch_evidence',
+           'queue_evolution'} | LOCAL_CHECK_ACTIONS
 WAIT_CONDITIONS = {'dispatch_inputs', 'check_environment', 'field_receipt', 'operator', 'project_dependencies',
                    'dispatch_preflight'}
 EXECUTOR_SCHEMA = {'type': 'array', 'maxItems': 12, 'items': {'type': 'object', 'additionalProperties': False,
@@ -198,6 +199,9 @@ def prompt(context):
         '提交 executor_assignments。Watcher 校验绑定并调度，执行结果仍由原派单的 Reviewer 独立核对。'
         '缺少已授权能力时，通过 replan 安排可在原范围内执行的独立补验，保留历史授权和原验收要求。'
         '派前工作区或原测试绑定缺失时，可等待 dispatch_preflight 自动复核，或 replan 安排独立工作。'
+        '收到 stopped_incident 时，按实际停止阶段选重新执行、复审、重排或等待。若停止记录确认了 Auto Monitor 自身异常，'
+        '可选 queue_evolution，将原始异常和检查点交给 Auto Monitor 的独立进化流程。'
+        '业务断言失败、外部依赖和权限不足继续在原任务处理。'
         '其余动作中的 supplemental_checks 和 executor_assignments 均填空数组。'
         '若已确认受保护测试的准备步骤挡住了需要补证的行为，可用 retry_reviewer 交代具体测试文件、'
         '失败日志及准备步骤，引导审查器申请 setup_revision。保留原断言和已批准的必跑检查。'

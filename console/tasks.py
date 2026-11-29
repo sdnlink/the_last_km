@@ -34,7 +34,7 @@ from auto_moniter.redaction import redact, safe
 from auto_moniter.run_storage import open_log
 from auto_moniter.storage import write_json
 from auto_moniter.directions import Directions
-from auto_moniter import browser_execution, candidate_checks, dispatch_inputs, field_executors, field_handoff, recovery_wait, referee
+from auto_moniter import browser_execution, candidate_checks, dispatch_inputs, field_executors, field_handoff, recovery_wait, referee, stop_incident
 from auto_moniter.requirement_queue import RequirementQueue
 from console.metrics import Metrics, process_tree
 from console.activity import ActivityReader
@@ -360,7 +360,8 @@ class TaskStore:
             actions = ['start', 'cancel']
         elif active and control != 'stop':
             actions = ['continue' if status == 'paused' or control == 'pause' else 'pause', 'stop']
-        elif status in RESUMABLE and not live and (run / 'state.json').is_file():
+        elif (not live and (run / 'state.json').is_file()
+              and (status in RESUMABLE or status in {'failed', 'stalled'} and stop_incident.pending(run, state))):
             try:
                 self._resume_args(meta, state)
                 actions = ['resume']
@@ -1551,7 +1552,8 @@ class TaskStore:
         state = state if state is not None else read_json(run / 'state.json')
         if state.get('status') == 'done' and delivery_recovery_warning(run):
             raise TaskError('仍有未完成的进程或提交恢复记录，尚不能确认交付；请先核对恢复记录并保留现场', 409)
-        if state.get('status') not in {'running', *RESUMABLE} - {'interrupted'}:
+        if (state.get('status') not in {'running', *RESUMABLE} - {'interrupted'}
+                and not (state.get('status') in {'failed', 'stalled'} and stop_incident.pending(run, state))):
             raise TaskError('检查点状态不支持恢复，请新建任务', 409)
         if not (run / 'requirement.md').is_file():
             raise TaskError('缺少原始需求检查点，无法恢复', 409)

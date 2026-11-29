@@ -10,7 +10,7 @@ from auto_moniter.storage import write_json
 from auto_moniter.failures import classify
 from auto_moniter.redaction import redact
 from auto_moniter import candidate_checks
-from auto_moniter import assignment_delivery, field_executors, field_handoff, referee
+from auto_moniter import assignment_delivery, field_executors, field_handoff, recovery_wait, referee, stop_incident
 from auto_moniter.supervisor_models import RecoveryError, RefereeRedirect, RunReport
 from auto_moniter.command_runner import _paseo_archive, _paseo_stop
 from auto_moniter.runtime_policy import transient_model_failure
@@ -109,7 +109,7 @@ class RefereeRecovery:
                 continue
             ticket = tickets[-1]
             kind = ticket.get('incident')
-            if not kind or ticket['status'] not in {'requested', 'captured'}:
+            if not kind or kind == 'stopped_incident' or ticket['status'] not in {'requested', 'captured'}:
                 continue
             reason = ticket['reason']
             fallback = {}
@@ -142,6 +142,29 @@ class RefereeRecovery:
                             or self._stop_reason.startswith('Referee waiting for prerequisite:')):
                 field_handoff.finish_fallback(self.run_dir, fallback)
             return
+
+    def _diagnose_saved_stop(self, records, incident, previous_scope):
+        if not (self.config.referee and incident.get('phase') == 'pending' and not self._stop
+                and incident.get('scope') == previous_scope and incident.get('inputs') == recovery_wait.inputs(self.run_dir)):
+            return
+        self._process_control(active=True)
+        if self._stop:
+            return
+        tree = workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir)
+        task = self.function_tasks.current or {}
+        candidate = next((row for row in reversed(records) if row.role == 'worker' and row.tree == tree
+                          and (row.verdict.task_id or '') == task.get('id', '') and not row.failure
+                          and not row.interruption and not row.timed_out and not row.exit_code), None)
+        reason = incident['summary']
+        context = self._recovery_context('stopped_incident', reason, candidate=candidate)
+        context['stopped_incident'] = incident
+        self._event('stop_incident_dispatched', task_id=task.get('id', ''), incident=incident['key'],
+                    summary=reason)
+        action = self._consult_referee('stopped_incident', reason, records, candidate=candidate, saved_context=context)
+        if not (self._stop_requested or self._stop_reason.startswith('裁判模型服务暂不可用')):
+            stop_incident.finish(self.run_dir, incident, action or 'wait')
+            self._event('stop_incident_diagnosed', task_id=task.get('id', ''), action=action or 'wait',
+                        incident=incident['key'])
 
     @staticmethod
     def _field_failure(fallback):
@@ -226,7 +249,7 @@ class RefereeRecovery:
             write_json(self.run_dir / field_handoff.FILE, value, durable=True)
 
     def _referee_check_additions(self, candidate, decision, kind):
-        if candidate is None or kind not in {'planning', 'verification_evidence', 'browser_evidence'}:
+        if candidate is None or kind not in {'planning', 'verification_evidence', 'browser_evidence', 'stopped_incident'}:
             raise ValueError('当前故障没有可补验的已保存候选。')
         value = field_handoff.read(self.run_dir)
         if kind == 'browser_evidence' or field_handoff.matches_checkpoint(
@@ -295,7 +318,7 @@ class RefereeRecovery:
         diagnosis['available_wait_conditions'] = self._referee_wait_conditions(context, candidate)
         if archive:
             diagnosis['archive_request'] = archive
-        if kind in {'planning', 'verification_evidence', 'browser_evidence'}:
+        if kind in {'planning', 'verification_evidence', 'browser_evidence', 'stopped_incident'}:
             if options := self._git_tree_check_options(candidate):
                 diagnosis['git_tree_check_options'] = options
         if kind in {'verification_evidence', 'browser_evidence'}:
@@ -374,6 +397,12 @@ class RefereeRecovery:
                     raise ValueError('派前条件未满足，须等待登记就绪或安排独立派单。')
                 if kind == 'external_assignment_failure' and action not in {'replan', 'wait'}:
                     raise ValueError('关联任务失败，须安排独立派单或等待关联任务恢复。')
+                if action == 'queue_evolution' and (kind != 'stopped_incident'
+                        or not context['stopped_incident'].get('monitor_fault')):
+                    if attempt == 0:
+                        diagnosis['decision_correction'] = '请按原项目诊断。只有具备监督器异常记录的停点可提交进化。'
+                        continue
+                    raise ValueError('没有可追溯的监督器异常。')
                 if kind == 'verification_evidence' and action == 'retry_worker':
                     raise ValueError('当前派单为只读补验，应安排补验、复核或调整后续计划。')
                 if kind == 'publication_conflict' and action not in {'retry_worker', 'replan', 'wait'}:
@@ -476,6 +505,13 @@ class RefereeRecovery:
             if kind == 'browser_evidence':
                 self._stop = True
                 self._stop_reason = f'派单 {context["task"]["id"]} 已登记裁判补验合约，等待执行回执后续审。'
+        elif action == 'queue_evolution':
+            if kind != 'stopped_incident':
+                raise ValueError('自我改进须来自已登记的异常停点。')
+            issue = stop_incident.evolution_issue(context['stopped_incident'])
+            write_json(self.run_dir / f'evolution-incident-{issue["incident"]}.json', issue, durable=True)
+            self._stop = True
+            self._stop_reason = 'Auto Monitor 异常已登记为进化输入，保留原任务检查点。'
         elif scheduled_wait:
             self._apply_referee_wait(decision, context)
         elif action != 'wait':

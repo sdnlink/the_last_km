@@ -55,6 +55,8 @@ EVENT_LABELS = {
     'referee_rejected': '裁判决策未通过执行校验',
     'referee_exhausted': '裁判恢复次数已用尽，保留工作等待处理',
     'referee_recovery_unchanged': '裁判等待新的证据或执行条件，已保留工作',
+    'stop_incident_dispatched': '监督器停点已交裁判诊断',
+    'stop_incident_diagnosed': '裁判已处理监督器停点',
     'git_checkpoint': '项目 Git 记录已保存',
     'agent_start': '开始执行', 'review_checkpoint': '提交独立审查', 'agent_failure': '执行异常，准备重试',
     'audit_issues_reported': '审查发现待解决问题', 'audit_issues_resolved': '审查问题已解决',
@@ -230,6 +232,8 @@ class ActivityReader:
                 text += '：' + str(event.get('task_id') or '')
             elif name == 'budget_near_limit':
                 text = present_summary(event.get('summary'))
+            elif name == 'stop_incident_dispatched':
+                text += '。' + present_summary(event.get('summary'))
             elif name in {'function_assigned', 'function_accepted', 'function_dispatch_validated',
                           'verification_scope_separated', 'verification_evidence_accepted'}:
                 text += '：' + str(event.get('task_id') or '')

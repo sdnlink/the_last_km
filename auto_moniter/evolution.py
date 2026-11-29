@@ -21,6 +21,7 @@ from types import SimpleNamespace
 import uuid
 
 from auto_moniter.control import read_control
+from auto_moniter import stop_incident
 from auto_moniter.evolution_checkpoint import CheckpointError, _PROMOTION, _bytes, _hash, _object, _path, _usage, load_checkpoint
 from auto_moniter.health import _lock_held, delivery_recovery_warning, read_run_snapshot, valid_report
 from auto_moniter.locking import workspace_lease
@@ -77,6 +78,22 @@ def issues(roots):
                     if path.exists():
                         read(path)  # Bound and reject links before health sampling.
                 snapshot=read_run_snapshot(run)
+                for path in sorted(run.glob('evolution-incident-*.json'))[-32:]:
+                    try:
+                        issue = read(path)
+                    except (OSError, ValueError, RecursionError):
+                        continue
+                    incident = issue.get('incident')
+                    if (not isinstance(incident, str) or path.name != f'evolution-incident-{incident}.json'
+                            or set(issue) != {'kind', 'summary', 'artifact', 'incident'}
+                            or issue['kind'] not in stop_incident.FAULTS
+                            or issue['artifact'] not in {'state.json', 'report.json', 'resume-error.json', 'guardian.json'}
+                            or not isinstance(issue['summary'], str) or not issue['summary'].strip()):
+                        continue
+                    key = hashlib.sha256((issue['kind']+'\n'+issue['summary']).encode()).hexdigest()
+                    evidence = found.setdefault(key, {'id': key, 'kind': issue['kind'],
+                                'summary': safe(issue['summary'][:4000]), 'evidence': []})['evidence']
+                    evidence.append(str(path))
                 if snapshot['lock_held'] is not False or snapshot['guardian_lock_held'] is not False:
                     continue
                 state=snapshot['state']

@@ -35,7 +35,7 @@ from auto_moniter.isolation import ReviewIsolation, WorkerIsolation
 from auto_moniter.preflight import validate
 from auto_moniter.redaction import redact, safe
 from auto_moniter.audit import AuditLedger, AuditCapacityError
-from auto_moniter import candidate_checks, function_gate, function_tasks, recovery_wait, referee, verification_baseline
+from auto_moniter import candidate_checks, function_gate, function_tasks, recovery_wait, referee, stop_incident, verification_baseline
 from auto_moniter.directions import Directions
 from auto_moniter.git_history import GitHistory, GitHistoryError
 from auto_moniter.publication import StagedChangesConflict, check_unborn_staging
@@ -295,6 +295,8 @@ class Supervisor(
                 self.run_dir, self.config.cwd, self.config.requirement):
             return RunReport("invalid", 0, "Run directory already contains a run. Use --resume or a new --run-dir.", "invalid")
         loaded = None
+        incident = {}
+        incident_scope = ''
         if self.config.resume:
             self._resume_loaded = False
             try:
@@ -306,6 +308,10 @@ class Supervisor(
             if not requirement_path.is_file():
                 return RunReport("invalid", 0, "Cannot resume run: requirement.md is missing.", "invalid")
             self._records = loaded[0]
+            if self.config.referee:
+                incident = self.directions.read(stop_incident.FILE)
+                if incident.get('phase') == 'pending':
+                    incident_scope = stop_incident.scope(self.directions.read('state.json', 32 * 1024 * 1024))
         verdict_schema = function_tasks.schema(VERDICT_SCHEMA, gate=self._function_gate,
             integration=bool(self._integration_scopes()),
             full_plan=self.config.full_function_plan) if self.config.function_dispatch else VERDICT_SCHEMA
@@ -401,6 +407,7 @@ class Supervisor(
             recovered_delivery = self._resume_delivery_cleanup(records)
             if recovered_delivery is not None:
                 return recovered_delivery
+            self._diagnose_saved_stop(records, incident, incident_scope)
             self._resume_referee_decision(records)
             if self._stop:
                 return self._finish('stopped' if self._stop_requested else 'action_required',

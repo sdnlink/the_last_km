@@ -18,6 +18,95 @@ from tests.test_function_dispatch import CHECK, result, verification_task
 
 
 class LifecycleRecoveryTests(unittest.TestCase):
+    def test_stopped_checkpoint_automatically_reaches_referee_and_reuses_worker(self):
+        from auto_moniter import stop_incident
+        from tests.test_referee import decision, planning
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = root / 'run'
+            (root / 'app.py').write_text('def parse_input(): return 42\n')
+            task = verification_task('FINAL')
+            worker = FunctionWorker('worker', [result('FINAL', 'done', status='done')])
+            first = ScriptedProvider('reviewer', [planning(task)])
+            config = dict(workflow='review-first', function_dispatch=True, full_function_plan=True, referee=True,
+                          git_history='off', checks=[CHECK], retry_delay_s=0, run_dir=run)
+            monitor = Supervisor(RunConfig('核对原要求', root, worker, reviewer=first, **config), log=lambda _: None)
+            prepare = monitor._prepare_candidate_checks
+
+            def interrupt(record):
+                prepare(record)
+                raise RuntimeError('检查完成后监督器异常退出')
+
+            with patch.object(monitor, '_prepare_candidate_checks', side_effect=interrupt):
+                self.assertEqual(monitor.run().status, 'failed')
+            write_json(run / 'recovery-wait.json', {'action': 'resume', 'condition': 'model_transport',
+                'checkpoint': 'previous-checkpoint', 'blocked': True})
+            store = Mock()
+            store._view.side_effect = [{'status': 'failed', 'actions': []}, {'status': 'failed', 'actions': ['resume']}]
+            self.assertTrue(lifecycle.recover(store, {'id': 'parent'}, run))
+            store.action.assert_called_once_with('parent', 'resume')
+            captured = json.loads((run / stop_incident.FILE).read_text())
+            self.assertEqual(captured['task_id'], 'FINAL')
+            self.assertIn('异常退出', captured['summary'])
+            self.assertEqual(captured['original']['summary'], captured['summary'])
+            resumed_worker = FunctionWorker('worker', [])
+            reviewer = ScriptedProvider('reviewer', [decision('retry_reviewer'), result('FINAL', 'accepted', status='done')])
+            report = Supervisor(RunConfig('', root, resumed_worker, reviewer=reviewer, resume=True, **config),
+                                log=lambda _: None).run()
+            self.assertEqual(report.status, 'done', report.summary)
+            self.assertFalse(resumed_worker.calls)
+            self.assertIn('stopped_incident', reviewer.calls[0]['prompt'])
+            self.assertEqual(json.loads((run / stop_incident.FILE).read_text())['phase'], 'handled')
+
+    def test_terminal_stop_notification_stays_handled_and_respects_explicit_pause(self):
+        from auto_moniter import stop_incident
+
+        with TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            state = {'status': 'stalled', 'summary': '执行多轮后停滞。', 'referee': {'enabled': True}}
+            write_json(run / 'state.json', state)
+            write_json(run / 'control.json', {'action': 'pause'})
+            store = Mock()
+            store._view.return_value = {'status': 'stalled', 'actions': ['resume']}
+            self.assertFalse(lifecycle.recover(store, {'id': 'parent'}, run))
+            store.action.assert_not_called()
+            (run / 'control.json').unlink()
+            initial = stop_incident.capture(run, state, 'stalled')
+            stop_incident.finish(run, initial, 'wait')
+            self.assertFalse(lifecycle.recover(store, {'id': 'parent'}, run))
+            store.action.assert_not_called()
+
+    def test_referee_queues_monitor_failure_for_reviewed_evolution(self):
+        from auto_moniter import stop_incident
+        from auto_moniter.evolution import issues
+        from tests.test_referee import decision, planning
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = root / 'runs' / 'test'
+            (root / 'app.py').write_text('def parse_input(): return 42\n')
+            task = verification_task('FINAL')
+            worker = FunctionWorker('worker', [result('FINAL', 'done', status='done')])
+            config = dict(workflow='review-first', function_dispatch=True, full_function_plan=True, referee=True,
+                          git_history='off', checks=[CHECK], retry_delay_s=0, run_dir=run)
+            monitor = Supervisor(RunConfig('核对原要求', root, worker,
+                reviewer=ScriptedProvider('reviewer', [planning(task)]), **config), log=lambda _: None)
+            with patch.object(monitor, '_prepare_candidate_checks', side_effect=NameError('监控检查入口缺失')):
+                self.assertEqual(monitor.run().status, 'failed')
+            store = Mock()
+            store._view.return_value = {'status': 'failed', 'actions': ['resume']}
+            self.assertTrue(lifecycle.recover(store, {'id': 'parent'}, run))
+            reviewer = ScriptedProvider('reviewer', [decision('queue_evolution')])
+            report = Supervisor(RunConfig('', root, FunctionWorker('worker', []), reviewer=reviewer,
+                                          resume=True, **config), log=lambda _: None).run()
+            self.assertEqual(report.status, 'action_required', report.summary)
+            captured = json.loads((run / stop_incident.FILE).read_text())
+            evidence = run / f'evolution-incident-{captured["key"]}.json'
+            self.assertEqual(captured['action'], 'queue_evolution')
+            self.assertTrue(evidence.is_file())
+            self.assertIn(str(evidence), issues([run.parent])[0]['evidence'])
+
     def test_cross_repo_failure_wakes_parent_once_for_referee(self):
         from auto_moniter import assignment_delivery
 

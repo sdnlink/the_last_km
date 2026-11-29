@@ -40,11 +40,23 @@ def capture(monitor, conflict):
             continue
         checks.append({'check_id': check_id, 'git_tree': args.git_tree[0], 'test_blob': args.test_blob,
                        'command_digest': candidate_checks.digest(command)})
+    # Older runs recorded a separately approved check before it entered the plan.
+    # Keep that proof on its original tree and require all checks of the new round.
+    history = {}
+    if not checks:
+        directions = monitor.directions.messages()
+        for _, _, binding in select({'tasks': [task]}, monitor.function_tasks.accepted, monitor.config.checks,
+                                    monitor.config.cwd, directions, reason=None):
+            receipt = _saved_receipt(monitor.run_dir, binding)
+            if receipt.get('status') == 'passed' and receipt.get('exit_code') == 0:
+                history.setdefault(binding['check_id'], binding)
     record = {'version': 1, 'conflict': conflict, 'task_digest': candidate_checks.digest(task),
               'plan_digest': candidate_checks.digest(monitor.function_plan), 'checks': checks,
               'configured_checks': candidate_checks.digest(monitor.config.checks),
               'cycle': len(monitor.requirement_cycles) + 1,
               'inputs': recovery_wait.inputs(monitor.run_dir), 'executor': 'watcher', 'reviewer': 'reviewer'}
+    if len(history) == 1:
+        record['historical_receipt'] = next(iter(history.values()))
     write_json(monitor.run_dir / FILE, record, durable=True)
     monitor._event('verification_recovery_registered', **conflict, checks=[row['check_id'] for row in checks])
     return record
@@ -55,13 +67,13 @@ def _immutable(args):
                 and args.setup_revision is None and args.observations is None)
 
 
-def _current_record(monitor, tree):
+def _current_record(monitor, tree, *, check_inputs=True):
     from auto_moniter.verification_baseline import valid_conflict
 
     record = monitor.directions.read(FILE)
     conflict = record.get('conflict') or {}
     if (record.get('version') != 1 or not valid_conflict(conflict) or conflict['current_tree'] != tree
-            or record.get('inputs') != recovery_wait.inputs(monitor.run_dir)
+            or check_inputs and record.get('inputs') != recovery_wait.inputs(monitor.run_dir)
             or record.get('configured_checks') != candidate_checks.digest(monitor.config.checks)
             or record.get('cycle') != len(monitor.requirement_cycles) + 1):
         return {}
@@ -71,6 +83,42 @@ def _current_record(monitor, tree):
 def registered(monitor, tree):
     record = _current_record(monitor, tree)
     return record if record.get('plan_digest') == candidate_checks.digest(monitor.function_plan) else {}
+
+
+def refresh(monitor, tree):
+    """Rebind a recorded conflict to updated input only after rechecking its saved baseline."""
+    from auto_moniter import verification_baseline
+
+    previous = monitor.directions.read(FILE)
+    conflict = previous.get('conflict')
+    if not verification_baseline.valid_conflict(conflict):
+        return {}
+    task = next((row for row in (monitor.function_plan or {}).get('tasks', [])
+                 if row['id'] == conflict['task_id'] and row.get('kind') == 'verification'), None)
+    if (not task or monitor._assignment_repository_conflict(task)
+            or previous.get('task_digest') != candidate_checks.digest(task)):
+        return {}
+    try:
+        verification_baseline.validate_candidate(monitor.run_dir, monitor.config.cwd, task, tree,
+            cycle=len(monitor.requirement_cycles) + 1, after_round=monitor._verification_attempt_boundary())
+    except verification_baseline.CandidateChanged as exc:
+        return capture(monitor, exc.binding)
+    except ValueError:
+        pass
+    return {}
+
+
+def historical_receipt(monitor, record, task):
+    binding = record.get('historical_receipt')
+    if not binding:
+        return {}
+    for _, command, approved in select({'tasks': [task]}, monitor.function_tasks.accepted, monitor.config.checks,
+                                       monitor.config.cwd, monitor.directions.messages(), reason=None):
+        if approved == binding and command not in getattr(monitor, '_check_aliases', {}):
+            saved = _saved_receipt(monitor.run_dir, binding)
+            if saved.get('status') == 'passed' and saved.get('exit_code') == 0:
+                return saved
+    return {}
 
 
 def replacement_id(task_id, tree):
@@ -95,7 +143,7 @@ def select(plan, accepted, checks, workspace, directions, reason):
     assignments = [task for task in (plan or {}).get('tasks', [])
                    if task.get('kind') == 'verification' and task.get('delivery_scope') == 'function'
                    and task['id'] not in accepted_ids
-                   and set(task['depends_on']) <= accepted_ids and _mentions(reason, task['id'])]
+                   and set(task['depends_on']) <= accepted_ids and (reason is None or _mentions(reason, task['id']))]
     for direction in reversed(directions):
         request = direction['text']
         for task in assignments:
@@ -103,11 +151,13 @@ def select(plan, accepted, checks, workspace, directions, reason):
                 continue
             for index, command in enumerate(checks, 1):
                 check_id = f'check:{index}'
-                if not (_mentions(request, check_id) and _mentions(reason, check_id)):
+                if not (_mentions(request, check_id) and (reason is None or _mentions(reason, check_id))):
                     continue
                 args = check_git_tree.registered_runner(workspace, command)
                 if (_immutable(args)
-                        and _mentions(request, args.git_tree[0]) and _mentions(reason, args.git_tree[0])):
+                        and _mentions(request, args.git_tree[0])
+                        and (reason is None and _mentions(task['inputs'], args.git_tree[0])
+                             or reason is not None and _mentions(reason, args.git_tree[0]))):
                     yield task, command, {'task_id': task['id'], 'task_digest': candidate_checks.digest(task),
                                          'check_id': check_id, 'git_tree': args.git_tree[0],
                                          'test_blob': args.test_blob, 'command_digest': candidate_checks.digest(command),
@@ -210,6 +260,21 @@ def retained_checks(monitor, context):
         if saved.get('status') == 'passed' and saved.get('exit_code') == 0:
             receipts[command] = saved
     return receipts
+
+
+def reissued_history(monitor, task, tree):
+    if not task or task.get('kind') != 'verification':
+        return {}
+    # Newly submitted requirements can require planning again. The historical
+    # receipt remains usable as evidence when its original authorization still matches.
+    record = _current_record(monitor, tree, check_inputs=False)
+    binding = record.get('historical_receipt')
+    if not binding or task['id'] != replacement_id(binding['task_id'], tree):
+        return {}
+    original = {**task, 'id': binding['task_id']}
+    if candidate_checks.digest(original) != record['task_digest']:
+        return {}
+    return historical_receipt(monitor, record, original)
 
 
 def reuse_check(run, receipt, command, index, number, log_attempt):

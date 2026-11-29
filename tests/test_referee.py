@@ -781,7 +781,10 @@ class RefereeTests(unittest.TestCase):
     def test_structured_recovery_does_not_unlock_dependents_after_failed_check(self):
         self.check_structured_recovery(failed=True)
 
-    def check_structured_recovery(self, *, interrupt=False, failed=False):
+    def test_structured_recovery_reissues_with_separately_approved_historical_receipt(self):
+        self.check_structured_recovery(historical=True, interrupt=True)
+
+    def check_structured_recovery(self, *, interrupt=False, failed=False, historical=False):
         from auto_moniter import saved_tree_recovery
 
         _, _, checks, requests = self.git_tree_scenario()
@@ -790,6 +793,8 @@ class RefereeTests(unittest.TestCase):
                                         tree + ':test_registered.py'], text=True).strip()
         checks[2] += ' --test-blob ' + blob
         original = {**verification_task('VERIFY'), 'delivery_scope': 'function', 'check_ids': ['check:2', 'check:3']}
+        if historical:
+            original.update(inputs=f'保存树 {tree}', check_ids=['check:2'])
         final = {**verification_task('FINAL', depends=['VERIFY']), 'check_ids': ['check:2']}
         blocked = result('VERIFY', 'changes_required')
         blocked['verdict']['blockers'] = ['需要现场测量']
@@ -799,11 +804,30 @@ class RefereeTests(unittest.TestCase):
         self.assertEqual(first_report.status, 'action_required', first_report.summary)
         baseline = self.run_dir / 'verification-baseline-1-0-VERIFY.json'
         old = baseline.read_bytes()
+        if historical:
+            instruction = f'请为 VERIFY 在保存树 {tree} 补验 check:3。'
+            first.directions.append(instruction)
+            first._stop = False
+            self.assertEqual(saved_tree_recovery.resume(first, instruction)[0]['status'], 'passed')
+            saved = json.loads(baseline.read_text())['tree']
+            files = workspace_fingerprint(self.root, ignore_dir=self.run_dir)
+            self.assertEqual(saved, files)
         (self.root / 'app.py').write_text('def parse_input(): return 0\n')
         replacement = 'VERIFY-verify-' + workspace_fingerprint(self.root, ignore_dir=self.run_dir)[:10]
+        if historical:
+            # Older checkpoints only recorded checks that were already listed on the task.
+            record = saved_tree_recovery.capture(first, {'task_id': 'VERIFY', 'saved_tree': saved,
+                'current_tree': workspace_fingerprint(self.root, ignore_dir=self.run_dir)})
+            record.pop('historical_receipt')
+            write_json(self.run_dir / saved_tree_recovery.FILE, record)
+            first.directions.append('用现有检查和当前候选完成复验，优先核对性能。')
         worker = FunctionWorker('worker', [result(replacement, 'done'), result('FINAL', 'done', status='done')])
-        reviewer = ScriptedProvider('reviewer', [
-            result(replacement, 'accepted'), result('FINAL', 'accepted', status='done')])
+        review_steps = [result(replacement, 'accepted'), result('FINAL', 'accepted', status='done')]
+        if historical:
+            fresh = {**original, 'id': replacement}
+            review_steps[:0] = [planning(fresh, [fresh, {**final, 'depends_on': [replacement]}]),
+                                approve_requirement_coverage()]
+        reviewer = ScriptedProvider('reviewer', review_steps)
         monitor = self.monitor(worker, reviewer, max_rounds=3, resume=True, checks=checks)
         if failed:
             # Simulate the runner returning no source verification even though it exited normally.
@@ -841,12 +865,17 @@ class RefereeTests(unittest.TestCase):
         self.assertEqual(report.status, 'done', report.summary)
         record = json.loads((self.run_dir / saved_tree_recovery.FILE).read_text())
         self.assertEqual(record['conflict']['task_id'], 'VERIFY')
-        self.assertEqual(record['checks'][0]['git_tree'], tree)
+        if historical:
+            self.assertEqual(record['checks'], [])
+            self.assertEqual(record['historical_receipt']['git_tree'], tree)
+        else:
+            self.assertEqual(record['checks'][0]['git_tree'], tree)
         self.assertEqual(record['executor'], 'watcher')
         self.assertEqual(record['reviewer'], 'reviewer')
         self.assertEqual(baseline.read_bytes(), old)
-        self.assertIn('saved-tree-check-', reviewer.calls[0]['prompt'])
-        self.assertIn('saved_tree_check_reused', (self.run_dir / 'events.jsonl').read_text())
+        self.assertIn('saved-tree-check-', reviewer.calls[-2]['prompt'])
+        if not historical:
+            self.assertIn('saved_tree_check_reused', (self.run_dir / 'events.jsonl').read_text())
         candidate = next(row for row in report.records if row.role == 'worker' and row.verdict.task_id == replacement)
         receipt = candidate.watcher_result['candidate_checks']
         self.assertEqual(receipt['context']['tree'], candidate.tree)

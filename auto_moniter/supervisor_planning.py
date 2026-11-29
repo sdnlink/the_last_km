@@ -414,11 +414,12 @@ class RequirementPlanning:
     def _recover_verification_dispatch(self, records):
         """Return an unchanged verification contract to the normal dispatch and review gates."""
         if (not self.config.referee or not self.config.full_function_plan or self._stop
-                or self._unplanned_directions()
                 or self.project and (self.project.waiting() or self.project.needs_review or self._project_replan)):
             return False
         tree = workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir)
         record = saved_tree_recovery.registered(self, tree)
+        if not record.get('checks') and not record.get('historical_receipt'):
+            record = saved_tree_recovery.refresh(self, tree)
         if not record:
             return False
         conflict = record['conflict']
@@ -428,15 +429,19 @@ class RequirementPlanning:
         if current:
             backlog.insert(0, current)
         task = next((row for row in backlog if row['id'] == task_id), None)
-        if not task or self._plan_dependency_blocker(task) or self._missing_dispatch_inputs(task):
+        if (not task or self._plan_dependency_blocker(task) or self._missing_dispatch_inputs(task)
+                or task_id in self.config.quality_policy.get('operator_preflights', [])):
             return False
-        bindings = record['checks']
-        if not bindings:
-            return False
-        self._saved_tree_receipts = saved_tree_recovery.resume(self)
-        if (len(self._saved_tree_receipts) != len(bindings)
-                or any(row['status'] != 'passed' for row in self._saved_tree_receipts)):
-            return False
+        historical = saved_tree_recovery.historical_receipt(self, record, task)
+        if historical:
+            self._saved_tree_receipts = [historical]
+        else:
+            if not record['checks'] or self._unplanned_directions():
+                return False
+            self._saved_tree_receipts = saved_tree_recovery.resume(self)
+            if (len(self._saved_tree_receipts) != len(record['checks'])
+                    or any(row['status'] != 'passed' for row in self._saved_tree_receipts)):
+                return False
         ordered = [task, *(row for row in backlog if row['id'] != task_id)]
         try:
             replacement, revised = self._replace_stale_verification(task, ordered, tree, conflict=conflict)
@@ -455,13 +460,15 @@ class RequirementPlanning:
             self._event('verification_recovery_rejected', task_id=task_id, reason=str(exc))
             return False
         self._process_control()
-        if self._stop or self._unplanned_directions() or self._business_head_changed():
+        if (self._stop or self._business_head_changed()
+                or not saved_tree_recovery.registered(self, tree)):
             return False
         if workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) != tree:
             return False
         self.function_tasks, self.function_plan, self.requirements_review = dispatch, plan, brief
         self._referee_replan = False
         self._drop_worker_session = True
+        # Pending user directions still go through planning before Worker starts.
         self._record_assignment(replacement)
         self._write_state(records, 'running', 0, '', tree)
         self._event('verification_recovery_dispatched', task_id=task_id, next_task_id=replacement['id'], tree=tree)
@@ -1139,6 +1146,11 @@ class RequirementPlanning:
                         prompt += ('\nWatcher 已对受阻派单执行登记的隔离检查。核对下列正式回执和原始输出，'
                                    '按对应派单及保存树复核。请在结论中引用适用的回执，并安排其余未完成的检查和派单。\n'
                                    + json.dumps(self._saved_tree_receipts, ensure_ascii=False))
+                    if history := saved_tree_recovery.reissued_history(self, self.function_tasks.current, before):
+                        prompt += (f'\nWatcher 已为当前候选将只读派单 {history["binding"]["task_id"]} '
+                                   f'接续为 {self.function_tasks.current["id"]}，并更新后续依赖。'
+                                   '用新编号继续复核，旧派单的基线及历史回执随原候选保留。'
+                                   '新派单的检查按工作区原流程执行并形成独立回执。\n')
                     if bindings := check_git_tree.inspect_checks(self.config.cwd, review_checks):
                         prompt += ('\nWatcher 已核对固定检查的 Git 树和测试对象。执行时从 Git 树导出隔离副本，'
                                    '测试在该副本内运行，执行根和结果由正式日志记录。'

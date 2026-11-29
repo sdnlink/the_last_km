@@ -420,7 +420,9 @@ class Supervisor(
 
             recovered_verification = self._recover_verification_dispatch(records)
             if not recovered_verification and not self._saved_tree_receipts:
-                self._saved_tree_receipts = saved_tree_recovery.resume(self, previous_summary)
+                historical = saved_tree_recovery.reissued_history(
+                    self, self.function_tasks.current, workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir))
+                self._saved_tree_receipts = [historical] if historical else saved_tree_recovery.resume(self, previous_summary)
             if not recovered_verification and not self._saved_tree_receipts:
                 self._diagnose_saved_stop(records, incident, incident_scope)
             if not recovered_verification:

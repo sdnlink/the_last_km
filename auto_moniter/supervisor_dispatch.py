@@ -16,7 +16,7 @@ from auto_moniter.verdict import Verdict
 from auto_moniter.modules import ModuleLedger
 from auto_moniter.storage import write_json
 from auto_moniter.redaction import redact, safe
-from auto_moniter import candidate_checks, check_git_tree, function_gate, function_tasks
+from auto_moniter import candidate_checks, check_git_tree, dispatch_preflight, function_gate, function_tasks
 from auto_moniter.approved_history import ApprovedHistory
 from auto_moniter.quality import cited
 from auto_moniter import requirements_review, requirement_context, requirement_coverage
@@ -127,6 +127,28 @@ class FunctionDispatch(PlanChanges):
         path = self.run_dir / f'{index:03d}-dispatch-execution.json'
         write_json(path, record, durable=True)
         return {'file': path.name, 'digest': candidate_checks.digest(record)}
+
+    def _dispatch_prerequisite_problem(self, task, records):
+        issues = dispatch_preflight.problems(task, self.config.cwd, self.run_dir, self.config.checks,
+                                             project=self.project)
+        if not issues:
+            return ''
+        reason = f'派单 {task["id"]} 尚未具备实施条件。' + '；'.join(issues)
+        self._event('function_dispatch_prerequisites_missing', task_id=task['id'], reasons=issues)
+        if self._advance_local_assignment(records, preflight_waiting=True):
+            return 'advanced'
+        binding = dispatch_preflight.binding(task, [row['id'] for row in self.directions.messages()])
+        self._dispatch_preflight_wait = True
+        saved = {'binding': binding, 'summary': reason, 'reasons': issues}
+        if self.directions.read(dispatch_preflight.FILE) == saved:
+            return reason
+        write_json(self.run_dir / dispatch_preflight.FILE, saved, durable=True)
+        self._write_state(records, 'running', 0, '', workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir))
+        action = self._consult_referee('dispatch_preflight', reason, records)
+        if action == 'replan' or self._unplanned_directions():
+            self._dispatch_preflight_wait = False
+            return 'advanced'
+        return self._stop_reason if self._stop_requested else reason
 
     def _function_planning_contract(self):
         from auto_moniter.function_languages import availability as language_availability
@@ -645,6 +667,19 @@ class FunctionDispatch(PlanChanges):
             self._stop_event.wait(5)
         return waited or status == 'done'
 
+    def _recover_external_assignment_failure(self, task, records):
+        if not self.config.referee:
+            return False
+        link = assignment_delivery.linked_failure(self.config.assignment_deliveries, task['id'], self.run_dir)
+        if not link or self.directions.read(assignment_delivery.FAILURE_FILE).get('key') == link['key']:
+            return False
+        self._event('external_assignment_failed', task_id=task['id'], status=link['status'])
+        reason = f'派单 {task["id"]} 的关联任务已结束。' + (link['summary'] or link['status'])
+        action = self._consult_referee('external_assignment_failure', reason, records)
+        if not (self._stop_requested or self._stop_reason.startswith('裁判模型服务暂不可用')):
+            write_json(self.run_dir / assignment_delivery.FAILURE_FILE, link, durable=True)
+        return action == 'replan'
+
     @staticmethod
     def _field_wait_message(review):
         return '验收缺少现场条件。' + '；'.join(review.blockers)
@@ -977,7 +1012,8 @@ class FunctionDispatch(PlanChanges):
                                     assignment_files=self._prepare_function_baseline()['files'])
         return worker
 
-    def _advance_local_assignment(self, records, *, missing_inputs=False, field_waiting=False, implementation_evidence=False):
+    def _advance_local_assignment(self, records, *, missing_inputs=False, field_waiting=False,
+                                  implementation_evidence=False, preflight_waiting=False):
         if (self.requirements_review.get('limited_dispatch') or not self._complete_function_plan_ready()
                 or self._unplanned_directions()):
             return False
@@ -985,13 +1021,13 @@ class FunctionDispatch(PlanChanges):
         snapshot = file_snapshot(self.config.cwd, ignore_dir=self.run_dir)
         tree = snapshot_fingerprint(self.config.cwd, snapshot)
         waiting_ids = set()
-        if field_waiting or implementation_evidence:
+        if field_waiting or implementation_evidence or preflight_waiting:
             if blocked['delivery_scope'] == 'requirement' or field_waiting and not self._verification_only():
                 return False
             waiting_ids = {row.verdict.task_id for row in records
                            if row.role == 'reviewer' and row.tree == tree
                            and row.watcher_result.get('status') == 'blocked'}
-        if not implementation_evidence and self._assignment_worker_started(blocked):
+        if not (implementation_evidence or preflight_waiting) and self._assignment_worker_started(blocked):
             try:
                 if self._prepare_function_baseline(snapshot)['files'] != snapshot:
                     return False
@@ -1003,11 +1039,11 @@ class FunctionDispatch(PlanChanges):
             if (task['delivery_scope'] == 'requirement' or self._assignment_repository_conflict(task)
                     or self._plan_dependency_blocker(task)):
                 continue
-            if field_waiting or implementation_evidence:
+            if field_waiting or implementation_evidence or preflight_waiting:
                 if task['delivery_scope'] != 'function' or task['id'] in waiting_ids and task['id'] not in ready:
                     continue
                 if task.get('kind') != 'verification':
-                    if implementation_evidence:
+                    if implementation_evidence or preflight_waiting:
                         continue
                     # This branch already runs in an isolated project checkout.
                     # The waiting review keeps its original candidate and will
@@ -1026,6 +1062,9 @@ class FunctionDispatch(PlanChanges):
                 self._validate_new_assignment_tests(task)
                 if self._missing_dispatch_inputs(task):
                     continue
+                if dispatch_preflight.problems(task, self.config.cwd, self.run_dir, self.config.checks,
+                                               project=self.project):
+                    continue
                 plan = self._validate_complete_function_plan(
                     [task, blocked, *(item for item in waiting if item['id'] != task['id'])],
                     staged, self.modules.items, self.requirements_review)
@@ -1034,7 +1073,8 @@ class FunctionDispatch(PlanChanges):
             self.function_tasks, self.function_plan = staged, plan
             self._drop_worker_session = True
             self._record_assignment(task)
-            event = ('function_implementation_evidence_deferred' if implementation_evidence else
+            event = ('function_dispatch_prerequisites_deferred' if preflight_waiting else
+                     'function_implementation_evidence_deferred' if implementation_evidence else
                      'function_field_handoff_deferred' if field_waiting else
                      'function_check_inputs_deferred' if missing_inputs else 'function_workspace_deferred')
             self._event(event, task_id=blocked['id'], next_task_id=task['id'])

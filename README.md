@@ -348,6 +348,8 @@ The watcher observes shared inputs and peer changes, usually every three seconds
 
 ## 无人值守补验
 
+实施派单可用 `dispatch_requirements` 申明派前条件。`workspace` 可要求已登记的独立 Git 工作区。`tests` 可指定 `check_id`、项目内 `path` 和原测试对象 `blob`，对应检查同时列入 `publication_check_ids`。Watcher 先核对实际工作区和对象，条件未齐时保留原派单，继续可独立完成的验证。控制台会重新核对待准备的条件，并在条件齐备后恢复。
+
 启用裁判后，Watcher 会先尝试使用现有检查和回执。需要补验时，裁判可以引用已保存的 Git 树、原测试对象和原验收条目。Watcher 校验通过后在隔离副本中执行，原派单的 Reviewer 核对正式回执后再继续。
 
 本地检查无法覆盖的观察项可以使用已登记的执行能力。在控制台数据目录的 `field-executors.json` 中登记一次。已有独立执行任务时填写 `task_id`。需要按每个交接自动创建任务时，在同一条登记中再填写 `template_tree`，绑定该任务工作区中已批准的模板树。

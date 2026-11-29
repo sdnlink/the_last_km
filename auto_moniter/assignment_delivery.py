@@ -12,7 +12,11 @@ from auto_moniter.workspace import workspace_fingerprint
 
 
 CONTRACT_FIELDS = ('module_id', 'kind', 'delivery_scope', 'objective', 'inputs', 'outputs',
-                   'boundaries', 'verification', 'edit_files', 'test_files', 'review_test', 'publication_check_ids')
+                   'boundaries', 'verification', 'edit_files', 'test_files', 'review_test', 'publication_check_ids',
+                   'dispatch_requirements')
+FAILURE_FILE = 'external-assignment-failure.json'
+_FAILED = {'failed', 'stopped', 'interrupted', 'action_required', 'recovery_failed', 'blocked', 'stalled',
+           'budget_exceeded', 'max_rounds', 'cancelled'}
 
 
 def linked_status(values, task_id, parent_run):
@@ -28,6 +32,19 @@ def linked_status(values, task_id, parent_run):
     if health.get('health') in {'active', 'recovering'}:
         return 'active'
     return 'finalizing' if health['status'] == 'done' else health['status'] or 'unknown'
+
+
+def linked_failure(values, task_id, parent_run):
+    run = links(values or []).get(task_id)
+    if run is None or run == parent_run:
+        return {}
+    state = Directions(run).read('state.json', 32 * 1024 * 1024)
+    status = state.get('status')
+    if status not in _FAILED or linked_status(values, task_id, parent_run) != status:
+        return {}
+    incident = {'task_id': task_id, 'run_dir': str(run), 'status': status,
+                'summary': str(state.get('summary', ''))[:2000], 'updated_at': state.get('updated_at', '')}
+    return {**incident, 'key': candidate_checks.digest(incident)}
 
 
 def same_contract(approved, proposed):

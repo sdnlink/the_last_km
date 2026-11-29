@@ -18,6 +18,55 @@ from tests.test_function_dispatch import CHECK, result, verification_task
 
 
 class LifecycleRecoveryTests(unittest.TestCase):
+    def test_cross_repo_failure_wakes_parent_once_for_referee(self):
+        from auto_moniter import assignment_delivery
+
+        with TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            child = run / 'child'
+            child.mkdir()
+            state = {'status': 'action_required', 'cwd': str(run), 'summary': '等待跨仓验收。',
+                     'referee': {'enabled': True}, 'function_tasks': {'current': {'id': 'BACKEND'}},
+                     'assignment_deliveries': [f'BACKEND={child}']}
+            write_json(run / 'state.json', state)
+            write_json(child / 'state.json', {'status': 'failed', 'summary': '构建环境缺少依赖。', 'updated_at': '1'})
+            wait = recovery_wait.schedule(run, 'external_assignment', 'resume', detail=state['summary'])
+            write_json(run / recovery_wait.FILE, {**wait, 'retry_at': 0})
+            store = Mock()
+            store._view.return_value = {'status': 'action_required', 'actions': ['resume']}
+            with patch.object(assignment_delivery, 'run_health', return_value={'status': 'failed', 'delivery_confirmed': False}):
+                self.assertTrue(lifecycle.recover(store, {'id': 'parent'}, run))
+                store.action.assert_called_once_with('parent', 'resume')
+                failure = assignment_delivery.linked_failure(state['assignment_deliveries'], 'BACKEND', run)
+                write_json(run / assignment_delivery.FAILURE_FILE, failure)
+                write_json(run / recovery_wait.FILE, {**wait, 'retry_at': 0})
+                self.assertTrue(lifecycle.recover(store, {'id': 'parent'}, run))
+                store.action.assert_called_once_with('parent', 'resume')
+
+    def test_dispatch_preflight_rechecks_after_authorized_inputs_change(self):
+        from auto_moniter import dispatch_preflight
+
+        with TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            task = {'id': 'IMPLEMENT', 'dispatch_requirements': {'workspace': 'project_worktree', 'tests': []}}
+            state = {'status': 'action_required', 'cwd': str(run), 'summary': '等待独立工作区。',
+                     'function_tasks': {'current': task}, 'checks': ['initial-check']}
+            write_json(run / 'state.json', state)
+            write_json(run / dispatch_preflight.FILE, {'binding': dispatch_preflight.binding(task, []),
+                                                     'summary': state['summary']})
+            wait = recovery_wait.schedule(run, 'dispatch_preflight', 'resume', detail=state['summary'])
+            write_json(run / recovery_wait.FILE, {**wait, 'retry_at': 0})
+            store = Mock()
+            store._view.return_value = {'status': 'action_required', 'actions': ['resume']}
+            with patch.object(dispatch_preflight, 'problems', side_effect=[['尚未准备'], []]) as problems:
+                self.assertTrue(lifecycle.recover(store, {'id': 'parent'}, run))
+                store.action.assert_not_called()
+                state['checks'] = ['updated-check']
+                write_json(run / 'state.json', state)
+                self.assertTrue(lifecycle.recover(store, {'id': 'parent'}, run))
+                self.assertEqual(problems.call_args.args[-1], state['checks'])
+                store.action.assert_called_once_with('parent', 'resume')
+
     def test_direct_cli_waits_for_active_child_while_console_uses_persisted_recovery(self):
         from auto_moniter.supervisor_dispatch import FunctionDispatch
 

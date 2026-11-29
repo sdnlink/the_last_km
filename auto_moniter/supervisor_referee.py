@@ -10,7 +10,7 @@ from auto_moniter.storage import write_json
 from auto_moniter.failures import classify
 from auto_moniter.redaction import redact
 from auto_moniter import candidate_checks
-from auto_moniter import field_executors, field_handoff, referee
+from auto_moniter import assignment_delivery, field_executors, field_handoff, referee
 from auto_moniter.supervisor_models import RecoveryError, RefereeRedirect, RunReport
 from auto_moniter.command_runner import _paseo_archive, _paseo_stop
 from auto_moniter.runtime_policy import transient_model_failure
@@ -38,6 +38,10 @@ class RefereeRecovery:
     def _referee_wait_conditions(self, context, candidate):
         if context['kind'] == 'project_dependencies':
             return ['project_dependencies']
+        if context['kind'] == 'dispatch_preflight':
+            return ['dispatch_preflight']
+        if context['kind'] == 'external_assignment_failure':
+            return ['operator']
         available = ['operator']
         if context['task'] and self._function_gate and self._missing_dispatch_inputs(context['task']):
             available.append('dispatch_inputs')
@@ -54,6 +58,8 @@ class RefereeRecovery:
         return available
 
     def _apply_referee_wait(self, decision, context):
+        if context['kind'] in {'dispatch_preflight', 'external_assignment_failure'}:
+            return  # The dispatch gate persists the underlying condition.
         self._stop = True
         self._stop_reason = 'Referee waiting for prerequisite: ' + decision['instructions']
         condition = decision.get('wait_for')
@@ -75,6 +81,9 @@ class RefereeRecovery:
                    'referee_model': self.config.referee_model or self._reviewer_model()}
         if kind == 'browser_evidence':
             context['browser_failure'] = candidate_checks.digest(reason)
+        elif kind == 'external_assignment_failure' and current:
+            context['external_assignment_failure'] = assignment_delivery.linked_failure(
+                self.config.assignment_deliveries, current['id'], self.run_dir)
         elif kind == 'project_dependencies':
             context['project_dependencies'] = sorted(
                 (row['id'], row['status']) for row in self.project.current.get('peers', [])
@@ -361,6 +370,10 @@ class RefereeRecovery:
                         diagnosis['decision_correction'] = '请调整受影响派单的前置依赖，或说明需要等待的已登记条件。'
                         continue
                     raise ValueError('派单依赖冲突须先调整计划或等待已登记的前置条件。')
+                if kind == 'dispatch_preflight' and action not in {'replan', 'wait'}:
+                    raise ValueError('派前条件未满足，须等待登记就绪或安排独立派单。')
+                if kind == 'external_assignment_failure' and action not in {'replan', 'wait'}:
+                    raise ValueError('关联任务失败，须安排独立派单或等待关联任务恢复。')
                 if kind == 'verification_evidence' and action == 'retry_worker':
                     raise ValueError('当前派单为只读补验，应安排补验、复核或调整后续计划。')
                 if kind == 'publication_conflict' and action not in {'retry_worker', 'replan', 'wait'}:

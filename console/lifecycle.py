@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from auto_moniter import dispatch_inputs, field_executors, field_handoff, recovery_wait
+from auto_moniter import dispatch_inputs, dispatch_preflight, field_executors, field_handoff, recovery_wait
 from auto_moniter.control import read_control
 from auto_moniter.directions import Directions
 from auto_moniter.redaction import redact
@@ -28,6 +28,8 @@ def _state(run):
 
 
 def matches(run, wait, state):
+    if wait.get('condition') == 'dispatch_preflight' and dispatch_preflight.waiting(run, state):
+        return True  # Authorized input registration can change while waiting.
     if (wait.get('condition') == 'project_dependencies' and state.get('status') == 'action_required'
             and state.get('summary') == wait.get('detail')):
         # New instructions can arrive while an upstream task is still pending.
@@ -126,10 +128,22 @@ def recover(store, meta, run):
         if project.waiting():
             return True
     if condition == 'external_assignment':
-        from auto_moniter.assignment_delivery import linked_status
+        from auto_moniter import assignment_delivery
 
         task = (state.get('function_tasks') or {}).get('current') or {}
-        if not task or linked_status(state.get('assignment_deliveries'), task['id'], run) != 'done':
+        if not task:
+            return True
+        links = state.get('assignment_deliveries')
+        if assignment_delivery.linked_status(links, task['id'], run) != 'done':
+            failure = (assignment_delivery.linked_failure(links, task['id'], run)
+                       if state.get('referee', {}).get('enabled') is True else {})
+            if not failure or read_json(run / assignment_delivery.FAILURE_FILE).get('key') == failure['key']:
+                return True
+    if condition == 'dispatch_preflight' and state.get('status') == 'action_required':
+        if not dispatch_preflight.waiting(run, state):
+            return False
+        task = state['function_tasks']['current']
+        if dispatch_preflight.problems(task, Path(state['cwd']), run, state.get('checks', [])):
             return True
     if (view['status'] == 'interrupted' and state.get('status') == 'running'
             and wait.get('phase') in {'prepared', 'starting', 'adopted', 'orphaned'}):
@@ -146,7 +160,7 @@ def recover(store, meta, run):
                     and (wait.get('checkpoint') or view.get('summary') == wait.get('detail')))
     elif action == 'resume' and condition == 'check_environment':
         expected = view['status'] == 'action_required'
-    elif action == 'resume' and condition in {'project_dependencies', 'external_assignment'}:
+    elif action == 'resume' and condition in {'project_dependencies', 'external_assignment', 'dispatch_preflight'}:
         expected = view['status'] == 'action_required'
     elif action == 'resume' and condition == 'agent_storage':
         expected = view['status'] == 'budget_exceeded' and wait.get('detail') == state.get('summary')
@@ -198,7 +212,8 @@ def ready_deferred_handoff(run, state):
     from auto_moniter.workspace import workspace_fingerprint
 
     current = (state.get('function_tasks') or {}).get('current') or {}
-    if (current.get('kind') != 'verification' or current.get('delivery_scope') == 'requirement'
+    if ((current.get('kind') != 'verification' and not dispatch_preflight.waiting(run, state))
+            or current.get('delivery_scope') == 'requirement'
             or (state.get('requirements_review') or {}).get('limited_dispatch')):
         return False
     tree = workspace_fingerprint(Path(state['cwd']), ignore_dir=run)

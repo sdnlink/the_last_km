@@ -1138,7 +1138,12 @@ class TaskStore:
                 run = Path(meta['run_dir'])
                 try:
                     if self._recover_lifecycle(meta, run):
-                        lifecycle.collect_deferred_handoffs(self, meta, run)
+                        ready = lifecycle.collect_deferred_handoffs(self, meta, run)
+                        if ready:
+                            current = self._view(meta, {}, include_details=False)
+                            state = Directions(run).read('state.json', 32 * 1024 * 1024)
+                            lifecycle.wake_for_deferred_handoff(self, meta, run, state, current,
+                                                                field_handoff.read(run), ready)
                         continue
                     value = field_handoff.read(run)
                     wait = read_json(run / dispatch_inputs.WAIT_FILE)

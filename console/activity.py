@@ -79,9 +79,13 @@ EVENT_LABELS = {
     'function_assigned': '已下发函数任务',
     'function_dispatch_validated': '派单校验通过，即将开始执行',
     'function_dispatch_preflight_rejected': '派单校验未通过，已退回 Reviewer',
+    'function_dispatch_prerequisites_missing': '实施前置条件尚未就绪',
+    'function_dispatch_prerequisites_deferred': '已暂缓未就绪派单，继续独立验证',
     'function_workspace_mismatch': '派单目标位于另一个仓库',
     'function_workspace_deferred': '已暂缓跨仓派单，继续执行当前仓库的任务',
     'external_assignment_accepted': '已核对跨仓派单的验收结果',
+    'external_assignment_failed': '跨仓关联任务失败，交裁判处理',
+    'budget_near_limit': '执行预算接近上限',
     'function_accepted': '函数通过验收',
     'verification_scope_separated': '已将验证结果与模块验收分开处理',
     'verification_evidence_accepted': '独立验证通过，结果已登记',
@@ -214,14 +218,18 @@ class ActivityReader:
                 text += '：' + str(event.get('task_id') or '') + '\n' + str(event.get('check_ids') or event.get('paths') or '')
             elif name in {'function_dispatch_preflight_rejected', 'function_workspace_mismatch'}:
                 text += '：' + str(event.get('task_id') or '') + '\n' + present_summary(event.get('reason'))
-            elif name == 'function_workspace_deferred':
+            elif name in {'function_workspace_deferred', 'function_dispatch_prerequisites_deferred'}:
                 text += '：' + str(event.get('task_id') or '') + ' → ' + str(event.get('next_task_id') or '')
             elif name == 'external_assignment_accepted':
                 text += '：' + str(event.get('task_id') or '') + ' · ' + str(event.get('commit') or '')
             elif name == 'function_next_assignment_rejected':
                 text += '：' + str(event.get('rejected_task_id') or '') + '\n' + str(event.get('reason') or '')
-            elif name in {'function_gate_rejected', 'function_acceptance_blocked'}:
+            elif name in {'function_gate_rejected', 'function_acceptance_blocked', 'function_dispatch_prerequisites_missing'}:
                 text += '：' + str(event.get('task_id') or '') + '\n' + str(event.get('reasons') or '')
+            elif name == 'external_assignment_failed':
+                text += '：' + str(event.get('task_id') or '')
+            elif name == 'budget_near_limit':
+                text = present_summary(event.get('summary'))
             elif name in {'function_assigned', 'function_accepted', 'function_dispatch_validated',
                           'verification_scope_separated', 'verification_evidence_accepted'}:
                 text += '：' + str(event.get('task_id') or '')

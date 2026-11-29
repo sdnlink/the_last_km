@@ -45,6 +45,7 @@ def identity(task):
             task.get('kind'), task.get('integration_scope'), sorted(targets(task)),
             sorted(task['test_files']) if task.get('kind') == 'integration' else None,
             task.get('review_test'),
+            task.get('dispatch_requirements'),
             sorted(task.get('edit_files', [])))
 
 
@@ -89,12 +90,13 @@ def validate_identifiers(value):
 
 
 def validate(value, modules=None):
-    if not isinstance(value,dict) or set(value) - {'edit_files', 'review_test', 'publication_check_ids'} not in (
+    if not isinstance(value,dict) or set(value) - {'edit_files', 'review_test', 'publication_check_ids', 'dispatch_requirements'} not in (
             FIELDS, FIELDS | GATE_FIELDS, INTEGRATION_TASK_FIELDS, VERIFICATION_TASK_FIELDS):
         raise ValueError('Function assignment requires id/module_id/file/symbol/objective/inputs/outputs/boundaries/verification/depends_on/delivery_scope')
     value = copy.deepcopy(value)
     review_test = value.pop('review_test', None)
     publication_checks = value.pop('publication_check_ids', [])
+    dispatch_requirements = value.pop('dispatch_requirements', None)
     validate_identifiers(value)
     for key in ['objective','inputs','outputs']:
         if not isinstance(value[key],str) or not value[key].strip() or len(value[key])>2000 or '\0' in value[key]:
@@ -147,6 +149,13 @@ def validate(value, modules=None):
         raise ValueError('发布树检查须选用当前派单已批准的检查编号。')
     if publication_checks:
         value['publication_check_ids'] = publication_checks
+    if dispatch_requirements is not None:
+        from auto_moniter.dispatch_preflight import validate as validate_preflight
+
+        if not GATE_FIELDS <= value.keys() or value.get('kind') == 'verification':
+            raise ValueError('派前写入条件仅用于具备正式检查的实现派单。')
+        validate_preflight(dispatch_requirements, value)
+        value['dispatch_requirements'] = dispatch_requirements
     if review_test is not None:
         if (not isinstance(review_test, dict) or set(review_test) != {'path', 'source'}
                 or not isinstance(review_test['path'], str) or review_test['path'] not in value.get('test_files', [])
@@ -274,6 +283,8 @@ def schema(base, *, planning=False, gate=False, integration=False, full_plan=Fal
             grouped['required'] = sorted(INTEGRATION_TASK_FIELDS | {'edit_files'})
             next_schema['anyOf'].append(grouped)
         for variant in next_schema['anyOf'][1:]:
+            from auto_moniter.dispatch_preflight import SCHEMA as PREFLIGHT_SCHEMA
+
             variant['properties']['publication_check_ids'] = {
                 'type': 'array', 'maxItems': 30, 'items': {'type': 'string'},
                 'description': 'Selected check_ids that must run on the exact Git publication tree. '
@@ -283,6 +294,10 @@ def schema(base, *, planning=False, gate=False, integration=False, full_plan=Fal
                            'properties': {'path': {'type': 'string'}, 'source': {'type': 'string'}},
                            'required': ['path', 'source']}
             verification_only = variant is verification
+            variant['properties']['dispatch_requirements'] = ({'type': 'null'} if verification_only else
+                {'anyOf': [{'type': 'null'}, PREFLIGHT_SCHEMA], 'description':
+                 'Required before any write. Use project_worktree and fixed publication check bindings when the assignment requires isolation or exact protected tests. This does not grant permissions.'})
+            variant['required'].append('dispatch_requirements')
             variant['properties']['review_test'] = ({'type': 'null'} if verification_only else
                 {'anyOf': [{'type': 'null'}, test_schema],
                  'description': 'Reviewer-authored test that invokes the assigned behavior. Path must be in test_files.'})

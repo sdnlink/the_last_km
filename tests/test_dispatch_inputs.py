@@ -22,6 +22,32 @@ from tests.test_supervisor import ScriptedProvider
 
 
 class DispatchInputTests(unittest.TestCase):
+    def test_dispatch_preflight_uses_original_publication_test_object(self):
+        from auto_moniter import dispatch_preflight
+        from auto_moniter.local_tests import command
+        from tests.test_function_dispatch import task
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            source = root / 'test_probe.py'
+            source.write_text('import unittest\n')
+
+            def git(*args):
+                return subprocess.check_output(['git', '-C', str(root), *args], text=True).strip()
+
+            git('init', '-q')
+            git('add', 'test_probe.py')
+            git('-c', 'user.name=Test', '-c', 'user.email=test@local', 'commit', '-qm', 'baseline')
+            blob = git('rev-parse', 'HEAD:test_probe.py')
+            assignment = {**task('BUILD', 'app.py'), 'publication_check_ids': ['check:1'],
+                          'dispatch_requirements': {'workspace': 'task_workspace', 'tests': [
+                              {'check_id': 'check:1', 'path': source.name, 'blob': blob}]}}
+            check = command(root, source.name)
+            self.assertFalse(dispatch_preflight.problems(assignment, root, root / 'run', [check]))
+            self.assertTrue(dispatch_preflight.problems(assignment, root, root / 'run', ['git diff --check']))
+            source.write_text('import unittest\n# changed\n')
+            self.assertTrue(dispatch_preflight.problems(assignment, root, root / 'run', [check]))
+
     def test_approved_template_provisions_a_new_isolated_executor_per_handoff(self):
         from auto_moniter import field_executors
         from auto_moniter.check_git_tree import registered_runner

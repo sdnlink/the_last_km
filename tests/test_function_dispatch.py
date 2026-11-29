@@ -60,6 +60,50 @@ def plan(first):
             'modules':_verdict('continue')['modules']})}
 
 class DispatchTests(unittest.TestCase):
+    def test_waiting_implementation_keeps_identity_when_new_authorized_check_unblocks_independent_work(self):
+        from auto_moniter.function_tasks import FunctionTasks
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            implementation = task('IMPLEMENT', 'app.py')
+            independent = {**verification_task('CHECK', 'other.py'), 'delivery_scope': 'function'}
+            final = verification_task('FINAL', depends=['IMPLEMENT', 'CHECK'])
+            monitor = Supervisor(RunConfig('继续已批准的计划', root, FunctionWorker('worker', []),
+                workflow='review-first', function_dispatch=True, full_function_plan=True,
+                checks=[CHECK, 'git diff --check'], run_dir=root / 'run'), log=lambda _: None)
+            monitor.function_tasks = FunctionTasks({'current': implementation, 'accepted': []})
+            monitor.function_plan = {'cycle': 1, 'tasks': [implementation, independent, final]}
+            monitor._referee_decision = {'action': 'wait', 'task_id': 'IMPLEMENT'}
+            monitor.directions.append('保留实现派单，先执行已有独立验收。')
+            proposed = {**independent, 'check_ids': ['check:1', 'check:2']}
+            self.assertTrue(monitor._independent_verification(proposed, [proposed, implementation, final]))
+            self.assertFalse(monitor._independent_verification(proposed, [proposed, final]))
+            unapproved = {**proposed, 'check_ids': ['check:1', 'check:99']}
+            self.assertFalse(monitor._independent_verification(unapproved, [unapproved, implementation, final]))
+
+    def test_isolated_dispatch_waits_before_worker_and_runs_independent_verification(self):
+        from tests.test_referee import decision, planning
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'app.py').write_text('def parse_input(): return 42\n')
+            implementation = {**task('IMPLEMENT', 'app.py'),
+                              'dispatch_requirements': {'workspace': 'project_worktree', 'tests': []}}
+            independent = {**verification_task('CHECK'), 'delivery_scope': 'function'}
+            final = verification_task('FINAL', depends=['IMPLEMENT', 'CHECK'])
+            worker = FunctionWorker('worker', [result('CHECK', 'done')])
+            reviewer = ScriptedProvider('reviewer', [planning(implementation, [implementation, independent, final]),
+                result('CHECK', 'accepted'), decision('wait', wait_for='dispatch_preflight')])
+            report = self.run_monitor(root, worker, reviewer, full_function_plan=True, referee=True)
+            self.assertEqual(report.status, 'action_required', report.summary)
+            self.assertIn('独立 Git 工作区', report.summary)
+            self.assertEqual([row.verdict.task_id for row in report.records if row.role == 'worker'], ['CHECK'])
+            run = root / 'run'
+            self.assertEqual(json.loads((run / 'recovery-wait.json').read_text())['condition'], 'dispatch_preflight')
+            self.assertIn('dispatch_preflight', reviewer.calls[-1]['prompt'])
+            event_rows = [json.loads(line) for line in (run / 'events.jsonl').read_text().splitlines()]
+            self.assertTrue(any(row['event'] == 'function_dispatch_prerequisites_deferred' for row in event_rows))
+
     def test_resume_sends_checked_worker_blocker_to_reviewer(self):
         from tests.test_referee import planning
 

@@ -8,6 +8,34 @@ from auto_moniter.run_storage import maintain_run_storage
 from auto_moniter.storage import write_json
 
 
+def warn_budget(monitor, elapsed):
+    limits = {
+        'runtime': (elapsed, monitor.config.max_runtime_s, '累计运行时间'),
+        'agent_calls': (monitor._agent_calls, monitor.config.max_agent_calls, '累计模型调用次数'),
+    }
+    warnings = getattr(monitor, '_budget_warnings', None)
+    if warnings is None:
+        try:
+            warnings = monitor.directions.read('budget-warnings.json')
+        except (OSError, ValueError):
+            warnings = {}
+        monitor._budget_warnings = warnings
+    for key, (used, limit, title) in limits.items():
+        if not limit or used < limit * .85:
+            continue
+        threshold = 95 if used >= limit * .95 else 85
+        previous = warnings.get(key, {})
+        if previous.get('limit') == limit and previous.get('threshold', 0) >= threshold:
+            continue
+        warnings[key] = {'limit': limit, 'threshold': threshold}
+        try:
+            write_json(monitor.run_dir / 'budget-warnings.json', warnings, durable=True)
+        except OSError:
+            pass
+        monitor._event('budget_near_limit', budget=key, used=round(used, 3), limit=limit,
+                       summary=f'{title}已达到已授权上限的 {threshold}%。后续工作仍按原预算调度。')
+
+
 def restore(usage, heartbeat_path):
     elapsed = float(usage.get('elapsed_s') or 0)
     if usage.get('paused') is True:

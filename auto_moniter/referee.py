@@ -14,7 +14,8 @@ TURN_LIMIT_S = 1800
 DECISION_TIMEOUT_S = 180
 LOCAL_CHECK_ACTIONS = {'run_git_tree_checks', 'run_local_evidence'}
 ACTIONS = {'retry_worker', 'retry_reviewer', 'replan', 'wait', 'archive_checks', 'dispatch_evidence'} | LOCAL_CHECK_ACTIONS
-WAIT_CONDITIONS = {'dispatch_inputs', 'check_environment', 'field_receipt', 'operator', 'project_dependencies'}
+WAIT_CONDITIONS = {'dispatch_inputs', 'check_environment', 'field_receipt', 'operator', 'project_dependencies',
+                   'dispatch_preflight'}
 EXECUTOR_SCHEMA = {'type': 'array', 'maxItems': 12, 'items': {'type': 'object', 'additionalProperties': False,
     'properties': {'item_id': {'type': 'string'}, 'capability': {'type': 'string'}},
     'required': ['item_id', 'capability']}}
@@ -196,6 +197,7 @@ def prompt(context):
         '如本地检查缺少能力，从 evidence_executor_options 的对应交接项选择登记能力，用 dispatch_evidence '
         '提交 executor_assignments。Watcher 校验绑定并调度，执行结果仍由原派单的 Reviewer 独立核对。'
         '缺少已授权能力时，通过 replan 安排可在原范围内执行的独立补验，保留历史授权和原验收要求。'
+        '派前工作区或原测试绑定缺失时，可等待 dispatch_preflight 自动复核，或 replan 安排独立工作。'
         '其余动作中的 supplemental_checks 和 executor_assignments 均填空数组。'
         '若已确认受保护测试的准备步骤挡住了需要补证的行为，可用 retry_reviewer 交代具体测试文件、'
         '失败日志及准备步骤，引导审查器申请 setup_revision。保留原断言和已批准的必跑检查。'

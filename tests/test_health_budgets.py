@@ -17,6 +17,28 @@ from tests.test_supervisor import ScriptedProvider, _verdict
 
 
 class BudgetTests(unittest.TestCase):
+    def test_budget_warning_survives_restart_and_respects_updated_limit(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from auto_moniter.directions import Directions
+        from auto_moniter.run_timing import warn_budget
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            config = SimpleNamespace(max_runtime_s=100, max_agent_calls=20)
+            monitor = SimpleNamespace(config=config, run_dir=run, directions=Directions(run), _agent_calls=3, _event=Mock())
+            warn_budget(monitor, 85)
+            warn_budget(monitor, 90)
+            self.assertEqual(monitor._event.call_count, 1)
+            del monitor._budget_warnings
+            warn_budget(monitor, 90)
+            self.assertEqual(monitor._event.call_count, 1)
+            warn_budget(monitor, 95)
+            self.assertEqual(monitor._event.call_count, 2)
+            config.max_runtime_s = 200
+            warn_budget(monitor, 170)
+            self.assertEqual(monitor._event.call_args.kwargs['limit'], 200)
+
     def test_agent_call_budget_is_shared_by_worker_reviewer_and_resume(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

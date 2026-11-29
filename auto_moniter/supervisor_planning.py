@@ -434,11 +434,11 @@ class RequirementPlanning:
                 and set(current['criterion_ids']) <= set(revised['criterion_ids']))
 
     def _independent_verification(self, assignment, backlog, *, tree=None):
-        """Allow a plan to propose a previously listed read-only task while field work waits."""
-        from auto_moniter import field_handoff
+        """Keep blocked work intact while coverage reviews an independent read-only assignment."""
+        from auto_moniter import dispatch_preflight, field_handoff
 
         current = self.function_tasks.current
-        if (not self.config.full_function_plan or not self._verification_only()
+        if (not self.config.full_function_plan or not current
                 or current['delivery_scope'] != 'function' or not self._complete_function_plan_ready()
                 or not isinstance(backlog, list)
                 or not isinstance(assignment, dict) or assignment.get('kind') != 'verification'
@@ -450,16 +450,31 @@ class RequirementPlanning:
                         if isinstance(item, dict) and item.get('id') == current['id']]
         except ValueError:
             return False
-        if retained != [current] or assignment not in function_plan.waiting(self.function_plan, self.function_tasks):
+        if retained != [current]:
+            return False
+        pending = function_plan.waiting(self.function_plan, self.function_tasks)
+        ready = (set(assignment.get('depends_on', [])) <= {row['task']['id'] for row in self.function_tasks.accepted}
+                 and not self._assignment_repository_conflict(assignment) and not self._missing_dispatch_inputs(assignment))
+        if not ready:
+            return False
+        if not self._verification_only():
+            decision = self._referee_decision or {}
+            waiting_for_implementation = (decision.get('action') == 'wait' and decision.get('task_id') == current['id']
+                                          or dispatch_preflight.problems(current, self.config.cwd, self.run_dir,
+                                                                        self.config.checks, project=self.project))
+            original = next((item for item in pending if item['id'] == assignment['id']), None)
+            if (not self._unplanned_directions() or not waiting_for_implementation or not original
+                    or not self._can_continue_started_assignment(original, assignment)):
+                return False
+            additions = set(assignment['check_ids']) - set(original['check_ids'])
+            return additions <= {f'check:{index}' for index in range(1, len(self.config.checks) + 1)}
+        if assignment not in pending:
             return False
         handoff = field_handoff.read(self.run_dir)
         binding = handoff.get('binding', {})
         return bool(handoff.get('items') and not field_handoff.ready(handoff)
                     and binding.get('task_sha256') == candidate_checks.digest(current)
-                    and binding.get('tree') == (tree or workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir))
-                    and set(assignment.get('depends_on', [])) <= {row['task']['id'] for row in self.function_tasks.accepted}
-                    and not self._assignment_repository_conflict(assignment)
-                    and not self._missing_dispatch_inputs(assignment))
+                    and binding.get('tree') == (tree or workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir)))
 
     def _retain_linked_contracts(self, assignment, backlog):
         if not (self.config.assignment_deliveries and self.function_plan and isinstance(backlog, list)

@@ -617,6 +617,11 @@ class Supervisor(
                         if problem and problem.startswith(f'派单 {task["id"]} 正在等待'):
                             if self._poll_external_assignment(task):
                                 continue
+                            if self._recover_external_assignment_failure(task, records):
+                                continue
+                            if self._stop:
+                                return self._finish('stopped' if self._stop_requested else 'action_required',
+                                                    self._stop_reason or problem, records, last_worker)
                             self._external_assignment_waiting = True
                         return self._finish('action_required', problem or outside, records, last_worker)
                     missing = self._missing_dispatch_inputs(task)
@@ -626,6 +631,14 @@ class Supervisor(
                             continue
                         return self._finish('action_required',
                             self._wait_for_dispatch_inputs(task, missing), records, last_worker)
+                    prerequisite = self._dispatch_prerequisite_problem(task, records)
+                    if prerequisite == 'advanced':
+                        last_worker = last_review = None
+                        stall, previous_gap_key, previous_tree = 0, '', ''
+                        continue
+                    if prerequisite:
+                        return self._finish('stopped' if self._stop_requested else 'action_required',
+                                            prerequisite, records, last_worker)
                 self._check_budget(new_call=True)
                 outside_check = self._assignment_whitespace_preflight()
                 self._process_control()
@@ -1686,10 +1699,15 @@ class Supervisor(
         maintain_run_storage(self)
         if self._space_exceeded:
             raise BudgetExceeded("Run directory storage budget exhausted")
-        if self.config.max_runtime_s and self._elapsed() >= self.config.max_runtime_s:
+        elapsed = self._elapsed()
+        if self.config.max_runtime_s and elapsed >= self.config.max_runtime_s:
             raise BudgetExceeded("Total active runtime budget exhausted")
         if new_call and self.config.max_agent_calls and self._agent_calls >= self.config.max_agent_calls:
             raise BudgetExceeded("Agent call budget exhausted")
+        if new_call and (self.config.max_runtime_s or self.config.max_agent_calls):
+            from auto_moniter.run_timing import warn_budget
+
+            warn_budget(self, elapsed)
 
     def _usage(self) -> dict:
         return {"elapsed_s": round(self._elapsed(), 3), "agent_calls": self._agent_calls,

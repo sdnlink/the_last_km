@@ -678,7 +678,7 @@ class FunctionDispatch(PlanChanges):
                        and row.verdict.task_id == task['id']), None)
         if not worker or worker.tree != workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir):
             return None, None
-        if worker.watcher_result.get('referee_route', {}).get('action') == 'run_git_tree_checks':
+        if worker.watcher_result.get('referee_route', {}).get('action') in referee.LOCAL_CHECK_ACTIONS:
             return None, None
         review = next((row for row in reversed(records) if row.role == 'reviewer' and row.index == worker.index), None)
         if not review or review.watcher_result.get('status') != 'blocked' or not review.verdict.blockers:
@@ -727,8 +727,8 @@ class FunctionDispatch(PlanChanges):
                     round=worker.index, reason=reason)
         on_tree = review.verdict.git_tree_checks or any(item.get('git_tree') for item in review.verdict.supplemental_checks)
         kind = 'verification_evidence' if on_tree else 'planning'
-        return self._consult_referee(kind, reason, records, candidate=worker) in {
-            'replan', 'retry_reviewer', 'run_git_tree_checks'}
+        return self._consult_referee(kind, reason, records, candidate=worker) in (
+            referee.LOCAL_CHECK_ACTIONS | {'replan', 'retry_reviewer'})
 
     def _route_verification_checks(self, worker, review_record, records):
         """Resolve local work before opening a handoff for external evidence."""
@@ -761,7 +761,7 @@ class FunctionDispatch(PlanChanges):
             review_record.watcher_result.update(status='blocked', reasons=list(review.blockers))
             self._write_state(records, 'running', 0, '', worker.tree)
             action = self._consult_referee('verification_evidence', '；'.join(review.blockers), records, candidate=worker)
-            if action in {'run_git_tree_checks', 'retry_reviewer', 'replan'}:
+            if action in referee.LOCAL_CHECK_ACTIONS | {'retry_reviewer', 'replan'}:
                 return True, ''
             if review.repair_steps is not None:
                 return False, '本轮尚无可执行的补验或现场交接。' + '；'.join(review.blockers)
@@ -945,8 +945,8 @@ class FunctionDispatch(PlanChanges):
             return 'advanced'
         reason = '实现候选已保存，等待验收证据。' + '；'.join(verdict.blockers)
         self._write_state(records, 'running', 0, '', worker.tree)
-        if self._consult_referee('verification_evidence', reason, records, candidate=worker) in {
-                'retry_reviewer', 'replan', 'run_git_tree_checks'}:
+        if self._consult_referee('verification_evidence', reason, records, candidate=worker) in (
+                referee.LOCAL_CHECK_ACTIONS | {'retry_reviewer', 'replan'}):
             return 'advanced'
         return self._stop_reason or reason
 

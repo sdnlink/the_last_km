@@ -140,12 +140,13 @@ def bind_publication_check(project, check, tree, base):
     return supplemental_command(project, check, {'git_tree': tree, 'base': ''}, set())
 
 
-def tree_entries(project, tree, test):
+def tree_entries(project, tree, test=None):
     if not _OID.fullmatch(tree):
         raise ValueError('候选必须使用完整 Git 树标识。')
-    test_path = Path(test)
-    if test_path.is_absolute() or '..' in test_path.parts or str(test_path) != test:
-        raise ValueError('专项测试须使用候选内的相对路径。')
+    if test is not None:
+        test_path = Path(test)
+        if test_path.is_absolute() or '..' in test_path.parts or str(test_path) != test:
+            raise ValueError('专项测试须使用候选内的相对路径。')
     git = ['git', '--no-replace-objects', '-C', str(project)]
     if subprocess.check_output([*git, 'cat-file', '-t', tree], stderr=subprocess.STDOUT,
                                timeout=15).strip() != b'tree':
@@ -158,7 +159,7 @@ def tree_entries(project, tree, test):
         if kind != 'blob' or mode not in {'100644', '100755'}:
             raise ValueError('候选含符号链接或子模块，当前检查无法验证完整源码。')
         entries[name.decode()] = (mode, oid)
-    if test not in entries:
+    if test is not None and test not in entries:
         raise ValueError(f'候选 {tree} 缺少专项测试 {test}。')
     return entries
 

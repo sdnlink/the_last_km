@@ -2,25 +2,36 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 
+from auto_moniter.field_handoff import valid_capability
 from auto_moniter.redaction import safe
 from auto_moniter.storage import write_json
 from auto_moniter.check_git_tree import REQUEST_SCHEMA, requests_valid
+from auto_moniter.verdict import SUPPLEMENTAL_CHECKS_SCHEMA, supplemental_checks_valid
 
 TURN_LIMIT_S = 1800
 DECISION_TIMEOUT_S = 180
-ACTIONS = {'retry_worker', 'retry_reviewer', 'replan', 'wait', 'archive_checks', 'run_git_tree_checks'}
+LOCAL_CHECK_ACTIONS = {'run_git_tree_checks', 'run_local_evidence'}
+ACTIONS = {'retry_worker', 'retry_reviewer', 'replan', 'wait', 'archive_checks', 'dispatch_evidence'} | LOCAL_CHECK_ACTIONS
 WAIT_CONDITIONS = {'dispatch_inputs', 'check_environment', 'field_receipt', 'operator', 'project_dependencies'}
+EXECUTOR_SCHEMA = {'type': 'array', 'maxItems': 12, 'items': {'type': 'object', 'additionalProperties': False,
+    'properties': {'item_id': {'type': 'string'}, 'capability': {'type': 'string'}},
+    'required': ['item_id', 'capability']}}
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'properties': {
     'action': {'type': 'string', 'enum': sorted(ACTIONS)},
     'summary': {'type': 'string'}, 'instructions': {'type': 'string'},
     'evidence': {'type': 'array', 'items': {'type': 'string'}},
     'git_tree_checks': REQUEST_SCHEMA,
+    'supplemental_checks': SUPPLEMENTAL_CHECKS_SCHEMA,
+    'executor_assignments': EXECUTOR_SCHEMA,
     'wait_for': {'type': 'string', 'enum': ['', *sorted(WAIT_CONDITIONS)]}},
-    'required': ['action', 'summary', 'instructions', 'evidence', 'git_tree_checks', 'wait_for']}
-OPTIONAL_FIELDS = {'git_tree_checks', 'wait_for'}
+    'required': ['action', 'summary', 'instructions', 'evidence', 'git_tree_checks', 'supplemental_checks',
+                 'executor_assignments', 'wait_for']}
+OPTIONAL_FIELDS = {'git_tree_checks', 'supplemental_checks', 'executor_assignments', 'wait_for'}
 REQUIRED_FIELDS = set(SCHEMA['required']) - OPTIONAL_FIELDS
-HANDOFF_ROLES = {'retry_worker': 'worker', 'retry_reviewer': 'reviewer', 'run_git_tree_checks': 'reviewer'}
+HANDOFF_ROLES = {'retry_worker': 'worker', 'retry_reviewer': 'reviewer',
+                 **dict.fromkeys(LOCAL_CHECK_ACTIONS, 'reviewer')}
 
 
 def valid_handoff(value, action):
@@ -57,6 +68,19 @@ def parse(text):
     requests = value.get('git_tree_checks', [])
     if not requests_valid(requests) or bool(requests) != (value['action'] == 'run_git_tree_checks'):
         raise ValueError('裁判补验决策须指定已批准检查、候选树和适用的业务基线。')
+    local = value.get('supplemental_checks', [])
+    if (not supplemental_checks_valid(local) or bool(local) != (value['action'] == 'run_local_evidence')
+            or any(not item.get('git_tree') or not item.get('test_blob') or item.get('setup_revision') is not None
+                   for item in local)):
+        raise ValueError('裁判本地补验须指定原测试对象及 Git 树，并保留原测试准备。')
+    executors = value.get('executor_assignments', [])
+    if (not isinstance(executors, list) or len(executors) > 12
+            or bool(executors) != (value['action'] == 'dispatch_evidence')
+            or any(not isinstance(row, dict) or set(row) != {'item_id', 'capability'}
+                   or not isinstance(row['item_id'], str) or not re.fullmatch(r'[1-9]|1[0-2]', row['item_id'])
+                   or not valid_capability(row['capability']) for row in executors)
+            or len({row['item_id'] for row in executors}) != len(executors)):
+        raise ValueError('裁判派发合约须为每个交接项指定一项已登记能力。')
     wait = value.get('wait_for')
     if 'wait_for' in value and (not isinstance(wait, str)
                               or (wait not in WAIT_CONDITIONS if value['action'] == 'wait' else wait != '')):
@@ -167,6 +191,12 @@ def prompt(context):
         'use an empty base for tests and select a listed business base for a diff check. '
         'Do not request a check already run on that tree. Watcher runs the checks and Reviewer resumes '
         'the same assignment. Use git_tree_checks=[] for all other actions. '
+        '可保留原测试运行并生成正式记录时，使用 run_local_evidence。supplemental_checks 填原测试路径、'
+        '本派单验收条目、本模块审核编号、已保存的 Git 树和原测试对象，setup_revision 填 null。'
+        '如本地检查缺少能力，从 evidence_executor_options 的对应交接项选择登记能力，用 dispatch_evidence '
+        '提交 executor_assignments。Watcher 校验绑定并调度，执行结果仍由原派单的 Reviewer 独立核对。'
+        '缺少已授权能力时，通过 replan 安排可在原范围内执行的独立补验，保留历史授权和原验收要求。'
+        '其余动作中的 supplemental_checks 和 executor_assignments 均填空数组。'
         '若已确认受保护测试的准备步骤挡住了需要补证的行为，可用 retry_reviewer 交代具体测试文件、'
         '失败日志及准备步骤，引导审查器申请 setup_revision。保留原断言和已批准的必跑检查。'
         'If a previously applied action is listed, choose a distinct action and explain what will change. '

@@ -275,15 +275,18 @@ def review_evidence(value):
               for item in public(value)['items'] if item.get('receipt')]]
 
 
-def prepare_executor(run, parent_id, value, item):
+def prepare_executor(run, parent_id, value, item, *, candidate_input=None):
     """Persist the immutable request before launching its assigned executor."""
     request = {
         'parent_task': parent_id, 'binding': value['binding'], 'revision': value['revision'],
         'item': {key: item[key] for key in (
             'id', 'kind', 'title', 'evidence_needed', 'url', 'expected_target',
-            'expected_version', 'expected_manifest_sha256', 'artifact_manifest', 'browser_proof', 'capability', 'executor_resource'
+            'expected_version', 'expected_manifest_sha256', 'artifact_manifest', 'browser_proof', 'capability',
+            'executor_resource', 'executor_contract'
         ) if key in item},
     }
+    if candidate_input is not None:
+        request['candidate_input'] = candidate_input
     existing = Directions(run).read(EXECUTOR_REQUEST)
     if existing and existing != request:
         raise ValueError('执行任务已绑定另一份现场交接，请为新交接关联独立执行任务。')
@@ -309,13 +312,17 @@ def executor_prompt(cwd, run):
     elif item['kind'] == 'browser':
         extra = ('保留原标签页，proof 填同源 url、带时区的 observed_at 和 session_reference。'
                  '只有既有运行环境确实需要人工完成的操作才报告具体阻塞。')
+    elif request.get('candidate_input'):
+        extra = ('仅在独立工作区采集证据。保留实际 Git 树、执行目录、检查结果及对应原始输出。'
+                 'Reviewer 验收时引用 field-handoff-result.json 和实际证据文件。')
     envelope = {key: request[key] for key in ('binding', 'revision')}
     envelope['id'] = item['id']
     return ('\n\nWatcher 已登记的现场交接输入如下。在原任务的授权范围内执行，并独立核对现场证据。'
             '恢复时优先核对已有结果，避免重复部署或覆盖原浏览器会话。'
             f'执行任务须将真实回执写入 {path}。{extra}'
             '保留以下 JSON 外层字段，在 receipt 填入所列字段。缺少证据时报告实际阻塞。\n'
-            + json.dumps({'request': item, 'result_binding': envelope, 'receipt_fields': FIELDS[item['kind']]},
+            + json.dumps({'request': item, 'result_binding': envelope, 'receipt_fields': FIELDS[item['kind']],
+                          **({'candidate_input': request['candidate_input']} if 'candidate_input' in request else {})},
                          ensure_ascii=False))
 
 
@@ -569,6 +576,8 @@ def submit(run, state, data, *, executor=None, filename=FILE):
         receipt['proof'] = safe(proof)
     if executor is not None:
         receipt['executor_task'] = executor
+        if item.get('executor_contract'):
+            receipt['executor_contract'] = item['executor_contract']
     if item.get('receipt') and item['receipt'] != receipt:
         raise ValueError('这一项已提交，请核对已保存的回执。')
     item['receipt'] = receipt

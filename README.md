@@ -346,6 +346,29 @@ Each task starts from committed code in a separate Git worktree on an `auto-moni
 
 The watcher observes shared inputs and peer changes, usually every three seconds. When inputs change, it invalidates stale conclusions and asks the reviewer to refresh the worker's assignment. Declared prerequisites are merged after final watcher acceptance. Merge conflicts preserve work and go back for review. Each task delivers to its own branch; merge it into your main branch separately.
 
+## 无人值守补验
+
+启用裁判后，Watcher 会先尝试使用现有检查和回执。需要补验时，裁判可以引用已保存的 Git 树、原测试对象和原验收条目。Watcher 校验通过后在隔离副本中执行，原派单的 Reviewer 核对正式回执后再继续。
+
+本地检查无法覆盖的观察项可以使用已登记的执行能力。在控制台数据目录的 `field-executors.json` 中登记一次。已有独立执行任务时填写 `task_id`。需要按每个交接自动创建任务时，在同一条登记中再填写 `template_tree`，绑定该任务工作区中已批准的模板树。
+
+```json
+{
+  "executors": [
+    {
+      "workspace": "/projects/main",
+      "kind": "observation",
+      "capability": "storage-measurement",
+      "resource": "local-disk",
+      "task_id": "0123456789abcdef0123456789abcdef",
+      "template_tree": "0123456789abcdef0123456789abcdef01234567"
+    }
+  ]
+}
+```
+
+复用模板使用独立的 Git 仓库，启用严格隔离的 Worker 和 Reviewer，选用已登记的本地测试，并采用执行验收模式。控制台按原派单、候选、交接版本和条目创建独立任务，沿用模板预算。`resource` 相同的执行任务依次运行。执行任务独立验收后，控制台核对回执绑定并自动恢复原派单。部署、浏览器及外部资源继续使用各自获准的执行能力。缺少授权、资源或历史原始记录时，裁判可安排仍可执行的独立工作，保留原验收条件。
+
 ## Inspect, pause, and resume
 
 Each run prints its record directory. Use that path to inspect or control it:

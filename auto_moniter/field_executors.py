@@ -3,11 +3,13 @@
 import os
 from pathlib import Path
 import re
+import subprocess
 import time
 
 from auto_moniter import field_handoff
 from auto_moniter.directions import Directions
 from auto_moniter.health import _lock_held, delivery_recovery_warning
+from auto_moniter.redaction import redact
 from auto_moniter.storage import write_json
 
 CONFIG = 'field-executors.json'
@@ -23,22 +25,29 @@ def _entries(directory):
     if not isinstance(entries, list) or len(entries) > 100:
         raise ValueError('执行器目录最多登记 100 项。')
     for row in entries:
-        if (not isinstance(row, dict) or set(row) != {'task_id', 'workspace', 'kind', 'capability', 'resource'}
+        if (not isinstance(row, dict) or set(row) - {'template_tree'} != {'task_id', 'workspace', 'kind', 'capability', 'resource'}
                 or not isinstance(row.get('task_id'), str) or not re.fullmatch(r'[a-f0-9]{32}', row['task_id'])
                 or not isinstance(row.get('workspace'), str) or not Path(row['workspace']).is_absolute()
                 or not isinstance(row.get('kind'), str)
                 or row.get('kind') not in field_handoff.FIELDS
                 or not all(field_handoff.valid_capability(row.get(key)) for key in ('capability', 'resource'))):
             raise ValueError('执行器登记须指定工作区、任务编号、回执类型、能力和独占资源。')
+        if 'template_tree' in row and (row['kind'] != 'observation' or not isinstance(row['template_tree'], str)
+                or not re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}', row['template_tree'])):
+            raise ValueError('复用执行模板仅用于本地观察，须登记完整的 Git 树标识。')
     return entries
 
 
-def capability_prompt(cwd):
+def capabilities(cwd):
     directory = os.environ.get(ENV)
     if not directory:
-        return ''
-    choices = sorted({(row['kind'], row['capability']) for row in _entries(Path(directory))
-                      if Path(row['workspace']).resolve() == cwd})
+        return []
+    return sorted({(row['kind'], row['capability']) for row in _entries(Path(directory))
+                   if Path(row['workspace']).resolve() == cwd})
+
+
+def capability_prompt(cwd):
+    choices = capabilities(cwd)
     if not choices:
         return ''
     return ('\n本工作区已登记的现场执行能力，可在相符的交接项填写 capability：'
@@ -111,8 +120,6 @@ def _replacement_failure(store, parent, value, item):
 
 
 def dispatch_failure(exc, previous):
-    from auto_moniter.redaction import redact
-
     if not (isinstance(exc, OSError) or getattr(exc, 'retryable', False) or getattr(exc, 'status', None) == 503):
         return {'status': 'failed', 'error': redact(str(exc))}
     attempts = previous.get('attempts', 0) + 1
@@ -146,12 +153,29 @@ def bind(store, parent, run, value, *, filename=field_handoff.FILE):
     for item, failed in requested:
         tried = {attempt['executor_task'] for attempt in item.get('executor_failures', [])}
         matching = [row for row in entries if row['kind'] == item['kind']
-                    and row['capability'] == item['capability'] and row['task_id'] not in occupied | tried
+                    and row['capability'] == item['capability']
                     and Path(row['workspace']).resolve() == Path(parent['cwd']).resolve()]
+        errors = []
         for entry in matching:
+            ident = entry['task_id']
+            origin = None
+            if 'template_tree' in entry:
+                from console.evidence_executors import provision, template_identity
+
+                ident, origin = template_identity(parent, value, item, entry)
+            if ident in occupied | tried:
+                continue
+            if origin and resource_busy(store, entry['resource'], except_id=ident):
+                waiting[item['id']] = '等待执行器的独占资源释放。'
+                continue
             try:
-                child = store._validate_handoff_task(parent, entry['task_id'], deployment=item['kind'] == 'deployment')
-            except ValueError as exc:
+                if origin:
+                    provision(store, parent, ident, origin, item)
+                child = store._validate_handoff_task(parent, ident, deployment=item['kind'] == 'deployment')
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                if origin:
+                    errors.append('无法准备复用补验工作区。' + redact(str(exc)))
+                    continue
                 if hasattr(exc, 'status'):
                     continue
                 raise
@@ -159,7 +183,7 @@ def bind(store, parent, run, value, *, filename=field_handoff.FILE):
             if (store._view(child, {}, include_details=False)['status'] != 'queued'
                     or Directions(child_run).read(field_handoff.EXECUTOR_REQUEST)):
                 continue
-            if resource_busy(store, entry['resource'], except_id=child['id']):
+            if not origin and resource_busy(store, entry['resource'], except_id=ident):
                 waiting[item['id']] = '等待执行器的独占资源释放。'
                 continue
             if failed:
@@ -173,4 +197,9 @@ def bind(store, parent, run, value, *, filename=field_handoff.FILE):
             waiting.pop(item['id'], None)
             write_json(run / filename, value, durable=True)
             break
+        if errors and not item.get('executor_task') and item['id'] not in waiting:
+            status = value.setdefault('executor_preflight', {})
+            if status.get(item['id']) != errors[0]:
+                status[item['id']] = errors[0]
+                write_json(run / filename, value, durable=True)
     return waiting

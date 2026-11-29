@@ -18,6 +18,25 @@ SUPPLEMENTAL_CHECKS_SCHEMA = {
                              'observations': test_observation.SCHEMA},
               'required': ['path', 'criterion_id', 'audit_id', 'git_tree', 'setup_revision', 'test_blob', 'observations']},
 }
+
+
+def supplemental_checks_valid(requests):
+    return (isinstance(requests, list) and len(requests) <= 3
+            and all(isinstance(item, dict)
+                    and set(item) - {'git_tree', 'setup_revision', 'test_blob', 'observations'} == {'path', 'criterion_id', 'audit_id'}
+                    and all(isinstance(value, str) and len(value) <= 512 and '\0' not in value
+                            and (key in {'git_tree', 'test_blob'} or value.strip())
+                            for key, value in item.items() if key not in {'setup_revision', 'observations'})
+                    and (not item.get('git_tree') or re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}', item['git_tree']))
+                    and (not item.get('test_blob') or item.get('git_tree')
+                         and re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}', item['test_blob']))
+                    and (item.get('setup_revision') is None or item.get('git_tree')
+                         and test_setup_revision.valid(item['setup_revision']))
+                    and test_observation.valid(item.get('observations', []))
+                    and (not item.get('observations') or item.get('test_blob') and item.get('setup_revision') is None)
+                    for item in requests))
+
+
 REPAIR_STEP_FIELDS = ('criterion_id', 'path', 'observed', 'expected', 'action', 'check_id', 'log')
 REPAIR_STEPS_SCHEMA = {
     'type': 'array', 'maxItems': 12,
@@ -247,19 +266,7 @@ def _normalize(data: dict[str, Any], raw: str, *, structured: bool, function_gat
         if name in data and (not isinstance(data[name], list) or not all(isinstance(item, str) for item in data[name]))
     )
     requests = verdict.supplemental_checks
-    if (not isinstance(requests, list) or len(requests) > 3
-            or any(not isinstance(item, dict)
-                   or set(item) - {'git_tree', 'setup_revision', 'test_blob', 'observations'} != {'path', 'criterion_id', 'audit_id'}
-                   or any(not isinstance(value, str) or (key not in {'git_tree', 'test_blob'} and not value.strip()) or len(value) > 512
-                          or '\0' in value for key, value in item.items() if key not in {'setup_revision', 'observations'})
-                   or item.get('git_tree') and not re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}', item['git_tree'])
-                   or item.get('test_blob') and (not item.get('git_tree')
-                       or not re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}', item['test_blob']))
-                   or item.get('setup_revision') is not None and
-                   (not item.get('git_tree') or not test_setup_revision.valid(item['setup_revision']))
-                   or not test_observation.valid(item.get('observations', []))
-                   or item.get('observations') and (not item.get('test_blob') or item.get('setup_revision') is not None)
-                   for item in requests)):
+    if not supplemental_checks_valid(requests):
         invalid.append('supplemental_checks')
         verdict.supplemental_checks = []
     elif requests and not function_gate:

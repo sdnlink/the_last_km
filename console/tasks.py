@@ -843,7 +843,13 @@ class TaskStore:
                             self, item['executor_resource'], except_id=ident):
                         continue
                     if item:
-                        field_handoff.prepare_executor(Path(child['run_dir']), meta['id'], value, item)
+                        source = None
+                        if child.get('evidence_template'):
+                            from console.evidence_executors import candidate_input
+
+                            source = candidate_input(meta, value, child)
+                        field_handoff.prepare_executor(Path(child['run_dir']), meta['id'], value, item,
+                                                       candidate_input=source)
                     self.action(ident, 'start')
                 elif status not in {'starting', 'running', 'paused', 'done'}:
                     raise TaskError('关联执行任务未就绪，请核对其状态。', 409)
@@ -887,6 +893,14 @@ class TaskStore:
         path = cwd / field_handoff.EXECUTOR_RESULT
         if path.is_symlink() or not evidence_paths(cwd, [path.name], ignore_dir=run, include_git_ignored=False):
             raise ValueError('执行回执须为工作区内经过验收的普通文件。')
+        if child.get('evidence_template'):
+            from auto_moniter.quality import cited
+
+            accepted = next((row for row in reversed(state.get('rounds') or []) if row.get('role') == 'reviewer'
+                             and row.get('tree') == state['tree']
+                             and row.get('delivery', {}).get('status') == 'accepted'), {})
+            if not cited((path.name, str(path)), accepted.get('evidence', [])):
+                raise ValueError('补验任务的独立验收须引用绑定本次执行的回执文件。')
         return requirement_context.read(path, limit=128 * 1024)
 
     def _collect_field_results(self, meta, run, state, value, *, executor_waiting=None, filename=None,
@@ -917,11 +931,13 @@ class TaskStore:
                         errors[item['id']] = executor_waiting[item['id']]
                         continue
                     if item['kind'] != 'browser':
-                        errors[item['id']] = '尚未关联获准的执行任务。'
+                        errors[item['id']] = value.get('executor_preflight', {}).get(
+                            item['id'], '尚未关联获准的执行任务。')
                         if external:
                             reason = ('部署核对缺少获准执行任务，下游浏览器验证无法启动。'
                                       if item['kind'] == 'deployment' else '现场观察缺少获准执行任务。')
-                            failed_cases[item['id']] = {'case_id':'', 'kind':item['kind'], 'role':'reviewer', 'reason':reason}
+                            failed_cases[item['id']] = {'case_id':'', 'kind':item['kind'], 'role':'reviewer',
+                                'reason':value.get('executor_preflight', {}).get(item['id'], reason)}
                         continue
                     if cases is None:
                         cases = browser_execution.cases(self.data_dir / browser_execution.CONFIG, Path(meta['cwd']))
@@ -1468,6 +1484,17 @@ class TaskStore:
             raise TaskError('任务进程仍在运行或等待回收，请稍后重试', 409, retryable=True)
         request = Directions(Path(meta['run_dir'])).read(field_handoff.EXECUTOR_REQUEST)
         resource = (request.get('item') or {}).get('executor_resource')
+        if (origin := meta.get('evidence_template')) and (resource != origin['resource']
+                or request.get('binding') != origin['binding'] or request.get('revision') != origin['handoff']
+                or request.get('parent_task') != origin['parent'] or request['item'].get('id') != origin['item']):
+            raise TaskError('补验任务须先绑定原派单和获准执行资源。', 409)
+        if origin and not (Path(meta['run_dir']) / 'state.json').exists():
+            from console.evidence_executors import verify_workspace
+
+            try:
+                verify_workspace(Path(meta['cwd']), origin['tree'])
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                raise TaskError('无法核对补验任务工作区。' + redact(str(exc)), 409) from exc
         if resource and not field_executors.request_current(self, meta['id'], request):
             raise TaskError('该执行任务绑定的交接已变更，请使用当前获准的执行任务。', 409)
         if resource and field_executors.resource_busy(self, resource, except_id=meta['id']):

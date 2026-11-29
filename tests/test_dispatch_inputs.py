@@ -22,6 +22,82 @@ from tests.test_supervisor import ScriptedProvider
 
 
 class DispatchInputTests(unittest.TestCase):
+    def test_approved_template_provisions_a_new_isolated_executor_per_handoff(self):
+        from auto_moniter import field_executors
+        from auto_moniter.check_git_tree import registered_runner
+        from auto_moniter.local_tests import command
+        from auto_moniter.workspace import workspace_fingerprint
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            project, template_cwd = root / 'project', root / 'executor-template'
+            project.mkdir()
+            template_cwd.mkdir()
+            store = TaskStore(root / 'console', project)
+            path = 'test_probe.py'
+            source = 'import unittest\nclass Probe(unittest.TestCase):\n    def test_probe(self):\n        self.assertEqual(2 + 2, 4)\n'
+            (template_cwd / path).write_text(source)
+
+            def git(cwd, *args):
+                return subprocess.check_output(['git', '-C', str(cwd), *args], text=True).strip()
+
+            git(template_cwd, 'init', '-q')
+            git(template_cwd, 'add', '.')
+            git(template_cwd, '-c', 'user.name=Test', '-c', 'user.email=test@local', 'commit', '-qm', 'baseline')
+            tree = git(template_cwd, 'rev-parse', 'HEAD^{tree}')
+            (template_cwd / 'local-notes').write_text('private draft')
+            parent = {'id': 'a' * 32, 'cwd': str(project), 'run_dir': str(store.runs_dir / ('a' * 32))}
+            template = {'id': 'b' * 32, 'managed': True, 'cwd': str(template_cwd), 'title': '测量模板',
+                        'run_dir': str(store.runs_dir / ('b' * 32)), 'status': 'queued', 'workflow': 'review-first',
+                        'verification_mode': 'executable', 'worker_isolation': 'strict', 'review_isolation': 'strict',
+                        'provider': 'codex', 'reviewer': 'claude', 'requirement': '按获准目录采集观察数据',
+                        'max_agent_calls': 9, 'checks': [command(template_cwd, path)]}
+            store._save(template)
+            write_json(store.data_dir / field_executors.CONFIG, {'executors': [
+                {'task_id': template['id'], 'workspace': str(project), 'kind': 'observation',
+                 'capability': 'storage-observation', 'resource': 'local-disk', 'template_tree': tree}]})
+            run = Path(parent['run_dir'])
+            run.mkdir()
+
+            def handoff(revision):
+                return {'revision': revision, 'binding': {'tree': revision}, 'items': [
+                    {'id': '1', 'kind': 'observation', 'title': '采集数据', 'capability': 'storage-observation'}]}
+
+            first = handoff('1')
+            self.assertFalse(field_executors.bind(store, parent, run, first))
+            self.assertIn('executor_task', first['items'][0], first)
+            child = store._get(first['items'][0]['executor_task'])
+            cwd = Path(child['cwd'])
+            self.assertEqual(git(cwd, 'rev-parse', 'HEAD^{tree}'), tree)
+            self.assertEqual((cwd / path).read_text(), source)
+            self.assertFalse((cwd / 'local-notes').exists())
+            self.assertEqual(registered_runner(cwd, child['checks'][0]).path, path)
+            self.assertEqual(child['max_agent_calls'], 9)
+            with self.assertRaisesRegex(TaskError, '须先绑定'):
+                store._check_start(child)
+            # Repeating reconciliation after a crash retrieves the same task.
+            replay = handoff('1')
+            field_executors.bind(store, parent, run, replay)
+            self.assertEqual(replay['items'][0]['executor_task'], child['id'])
+            second = handoff('2')
+            field_executors.bind(store, parent, run, second)
+            other = store._get(second['items'][0]['executor_task'])
+            self.assertNotEqual(other['cwd'], child['cwd'])
+            self.assertEqual(git(Path(other['cwd']), 'rev-parse', 'HEAD^{tree}'), tree)
+            report_path = cwd / field_handoff.EXECUTOR_RESULT
+            report_path.write_text(json.dumps({'receipt': {'result': '通过'}}))
+            child_run = Path(child['run_dir'])
+            child_run.mkdir()
+            fingerprint = workspace_fingerprint(cwd, ignore_dir=child_run)
+            accepted = {'role': 'reviewer', 'tree': fingerprint, 'delivery': {'status': 'accepted'}, 'evidence': [path]}
+            state = {'status': 'done', 'tree': fingerprint, 'rounds': [accepted]}
+            write_json(child_run / 'state.json', state)
+            with self.assertRaisesRegex(ValueError, '独立验收须引用'):
+                store._executor_field_result(child, {'kind': 'observation'})
+            accepted['evidence'].append(report_path.name)
+            write_json(child_run / 'state.json', state)
+            self.assertEqual(store._executor_field_result(child, {'kind': 'observation'})['receipt']['result'], '通过')
+
     def test_provisioned_input_resumes_only_the_matching_checkpoint(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

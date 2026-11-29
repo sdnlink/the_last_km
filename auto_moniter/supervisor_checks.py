@@ -431,24 +431,30 @@ class AcceptanceChecks:
                     check_ids='、'.join(item['check_id'] for item in additions if 'git_tree' in item))
 
     def _queue_supplemental_checks(self, record, review):
-        from auto_moniter.local_tests import command
-
         if review.git_tree_checks:
             self._save_supplemental_checks(record, self._git_tree_supplements(record, review.git_tree_checks))
             return
+        self._save_supplemental_checks(record, self._supplemental_check_additions(record, review.supplemental_checks))
+
+    def _supplemental_check_additions(self, record, requests):
+        from auto_moniter.local_tests import command
+
         context = self._supplemental_check_context(record)
         task = self.function_tasks.current
         related = {item['id'] for item in self.audit.items if task['module_id'] in item['module_ids']}
         related.update(item['id'] for item in self.audit.pending({task['module_id']}))
         additions = []
         commands = set(context['commands'])
-        for item in review.supplemental_checks:
+        for item in requests:
             name = item['path']
             if item['criterion_id'] not in task['criterion_ids'] or item['audit_id'] not in related:
                 raise ValueError('补跑请求必须关联当前派单的验收条目和本模块的审核记录。')
             observations = item.get('observations') or None
             tree = item.get('git_tree')
             path = self.config.cwd / name
+            relative = Path(name)
+            if relative.is_absolute() or '..' in relative.parts or str(relative) != name:
+                raise ValueError('补验测试须使用当前仓库内的原始相对路径。')
             approved = None
             if observations:
                 for existing in context['commands']:
@@ -460,10 +466,10 @@ class AcceptanceChecks:
                         break
             try:
                 executable = approved or command(self.config.cwd, name)
-                if not executable or not approved and (
+                if path.resolve() != path or not executable or not approved and (
                         not path.is_file() or not self._approved_supplemental_test(path, name, task['module_id'])):
                     raise ValueError('Test lacks approval')
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError, RuntimeError) as exc:
                 raise ValueError('这个测试尚未获准由 Watcher 补跑：' + name) from exc
             request = {key: value for key, value in item.items() if key not in {'git_tree', 'setup_revision', 'observations'}}
             if observations:
@@ -507,7 +513,8 @@ class AcceptanceChecks:
                         record, request, revision, test_setup_revision.object_id(revised, blob))
                 additions.append({**request, 'command': executable})
                 commands.add(executable)
-        self._save_supplemental_checks(record, additions)
+        self._validate_supplemental_limit(record, additions)
+        return additions
 
     def _approve_test_setup(self, record, request, revision, revised_blob):
         from auto_moniter.directions import Directions
@@ -1318,7 +1325,9 @@ class AcceptanceChecks:
                 and (not self.config.function_dispatch or self.function_tasks.current
                      and self.function_tasks.current['id'] == worker.verdict.task_id)):
             return worker
-        if (route.get('action') in {'retry_reviewer', 'run_git_tree_checks'} and route.get('tree') == worker.tree
+        from auto_moniter.referee import LOCAL_CHECK_ACTIONS
+
+        if (route.get('action') in LOCAL_CHECK_ACTIONS | {'retry_reviewer'} and route.get('tree') == worker.tree
                 and workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) == worker.tree
                 and (not self.config.function_dispatch or self.function_tasks.current
                      and self.function_tasks.current['id'] == worker.verdict.task_id)):

@@ -35,7 +35,7 @@ from auto_moniter.isolation import ReviewIsolation, WorkerIsolation
 from auto_moniter.preflight import validate
 from auto_moniter.redaction import redact, safe
 from auto_moniter.audit import AuditLedger, AuditCapacityError
-from auto_moniter import candidate_checks, function_gate, function_tasks, recovery_wait, verification_baseline
+from auto_moniter import candidate_checks, function_gate, function_tasks, recovery_wait, referee, verification_baseline
 from auto_moniter.directions import Directions
 from auto_moniter.git_history import GitHistory, GitHistoryError
 from auto_moniter.publication import StagedChangesConflict, check_unborn_staging
@@ -1162,7 +1162,7 @@ class Supervisor(
                 if not stopped or not archived:
                     raise SessionCleanupError('等待关闭 Reviewer 会话后继续审查。')
                 self._active_reviewer_id = ""
-            if record.watcher_result.get('referee_route', {}).get('action') in {'retry_reviewer', 'run_git_tree_checks'}:
+            if record.watcher_result.get('referee_route', {}).get('action') in referee.LOCAL_CHECK_ACTIONS | {'retry_reviewer'}:
                 record.watcher_result.pop('referee_route', None)
             review = self._verdict_from_turn(review_turn, role="reviewer")
             reported_review_status = review.status
@@ -1386,6 +1386,12 @@ class Supervisor(
                         else:
                             if not saved_candidate_review and self._recover_check_archive(records, record, review):
                                 continue
+                            if (not saved_candidate_review and self.config.referee
+                                    and self._referee_executor_options(record)):
+                                action = self._consult_referee('verification_evidence', self._field_wait_message(review),
+                                                               records, candidate=record)
+                                if action in referee.LOCAL_CHECK_ACTIONS | {'retry_reviewer', 'replan'}:
+                                    continue
                             if self._stop:
                                 break
                             if not saved_candidate_review and self._advance_local_assignment(records, field_waiting=True):

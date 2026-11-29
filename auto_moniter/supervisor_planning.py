@@ -14,7 +14,7 @@ from auto_moniter.redaction import redact, safe
 from auto_moniter import candidate_checks, check_git_tree, check_history, function_tasks
 from auto_moniter.business_recovery import validate_change
 from auto_moniter import requirements_review, requirement_context, requirement_coverage
-from auto_moniter import function_plan
+from auto_moniter import function_plan, referee
 from auto_moniter.skills import browser_guidance
 from auto_moniter import migration
 from auto_moniter import assignment_delivery
@@ -240,7 +240,7 @@ class RequirementPlanning:
                     action = self._consult_referee(
                         'planning', self.requirements_review.get('summary', 'Requirement planning did not finish'),
                         records, candidate=candidate)
-                    if action == 'run_git_tree_checks':
+                    if action in referee.LOCAL_CHECK_ACTIONS:
                         return True
                     if action:
                         next_function = bool(self.requirements_review.get('acceptance_criteria') or self.function_tasks.current

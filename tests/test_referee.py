@@ -489,6 +489,94 @@ class RefereeTests(unittest.TestCase):
         self.assertIn('未批准的检查、候选树或业务基线', reviewer.calls[-2]['prompt'])
         self.assertFalse((self.run_dir / 'field-handoff.json').exists())
 
+    def test_referee_uses_protected_test_without_a_registered_check_id_on_the_saved_tree(self):
+        worker, initial, checks, requests = self.git_tree_scenario()
+        tree = requests[1]['git_tree']
+        path = 'test_behavior.py'
+        blob = subprocess.check_output(['git', '-C', str(self.root), 'rev-parse', f'{tree}:{path}'], text=True).strip()
+        blocked = result('VERIFY', 'changes_required')
+        blocked['verdict']['blockers'] = ['保存树缺少原专项的回执']
+        evidence = {'path': path, 'audit_id': 'AUD-1', 'criterion_id': 'main:1', 'git_tree': tree, 'test_blob': blob}
+        reviewer = ScriptedProvider('reviewer', [initial, blocked,
+            decision('run_local_evidence', supplemental_checks=[{**evidence, 'test_blob': 'f' * 40}]),
+            decision('run_local_evidence', supplemental_checks=[evidence]), result('VERIFY', 'accepted')])
+        monitor = self.monitor(worker, reviewer, checks=checks, git_history='required', max_rounds=1,
+                               quality_policy={'protect_tests': True, 'verified_progress': False})
+        monitor.audit.record(['保存树缺少原专项的回执'], 1, ['main'])
+        report = monitor.run()
+        self.assertEqual(report.status, 'max_rounds', report.summary)
+        self.assertEqual(len(worker.calls), 1)
+        self.assertIn('原测试对象', reviewer.calls[3]['prompt'])
+        self.assertIn('001-check-04.log', reviewer.calls[-1]['prompt'])
+        self.assertIn('source_verified=true', (self.run_dir / '001-check-04.log').read_text())
+        self.assertIn('observed=0', (self.run_dir / '001-check-04.log').read_text())
+        self.assertEqual(self.journal()[-1]['decision']['action'], 'run_local_evidence')
+
+    def test_referee_assigns_registered_capability_and_parent_resumes_from_executor_receipt(self):
+        from auto_moniter import field_executors, field_handoff
+        from console.tasks import TaskStore
+
+        worker, responses = self.archive_scenario()
+        responses[1]['verdict']['field_handoffs'][0].pop('case_id')
+        registered = {'kind': 'observation', 'capability': 'storage-probe', 'resource': 'test-disk',
+                      'workspace': str(self.root), 'task_id': 'c' * 32}
+        data = self.root.parent / 'console'
+        store = TaskStore(data, self.root)
+        write_json(data / field_executors.CONFIG, {'executors': [registered]})
+        parent = {'id': 'a' * 32, 'managed': True, 'cwd': str(self.root), 'run_dir': str(self.run_dir)}
+        child_cwd = self.root.parent / 'executor'
+        child_cwd.mkdir()
+        child = {'id': registered['task_id'], 'managed': True, 'cwd': str(child_cwd),
+                 'run_dir': str(data / 'runs' / registered['task_id'])}
+        reviewer = ScriptedProvider('reviewer', [*responses[:2],
+            decision('dispatch_evidence', executor_assignments=[{'item_id': '1', 'capability': 'unknown-capability'}]),
+            decision('dispatch_evidence', executor_assignments=[{'item_id': '1', 'capability': 'storage-probe'}])])
+        with patch.dict(os.environ, {field_executors.ENV: str(data)}):
+            report = self.monitor(worker, reviewer, max_rounds=2).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        ticket = self.journal()[-1]
+        handoff = field_handoff.read(self.run_dir)
+        self.assertEqual(ticket['evidence_handoff']['revision'], handoff['revision'])
+        self.assertEqual(handoff['items'][0]['executor_contract']['decision_id'], ticket['id'])
+        self.assertIn('获准执行能力', reviewer.calls[-1]['prompt'])
+
+        state = json.loads((self.run_dir / 'state.json').read_text())
+        executor_status = 'queued'
+        actions = []
+
+        def view(meta, *_args, **_kwargs):
+            return ({'status': 'action_required', 'actions': ['resume']} if meta == parent else
+                    {'status': executor_status, 'actions': ['start']})
+
+        def action(ident, name):
+            nonlocal executor_status
+            actions.append((ident, name))
+            if ident == child['id']:
+                executor_status = 'running'
+
+        with (patch.object(store, '_catalog', return_value={parent['id']: parent, child['id']: child}),
+              patch.object(store, '_view', side_effect=view), patch.object(store, 'action', side_effect=action)):
+            store.recover_field_handoffs()
+            self.assertEqual(actions, [(child['id'], 'start')])
+            request = json.loads((Path(child['run_dir']) / field_handoff.EXECUTOR_REQUEST).read_text())
+            receipt = {'id': '1', 'revision': request['revision'], 'binding': request['binding'],
+                       'receipt': {'result': '原目录实测记录'}}
+            executor_status = 'done'
+            with patch.object(store, '_executor_field_result', return_value={**receipt, 'revision': 'expired'}):
+                rejected = store._collect_field_results(parent, self.run_dir, state, field_handoff.read(self.run_dir))
+            self.assertFalse(field_handoff.ready(rejected))
+            self.assertEqual(actions, [(child['id'], 'start')])
+            with patch.object(store, '_executor_field_result', return_value=receipt):
+                store.recover_field_handoffs()
+        self.assertEqual(actions, [(child['id'], 'start'), (parent['id'], 'resume')])
+        self.assertEqual(state['tree'], field_handoff.read(self.run_dir)['binding']['tree'])
+        resumed_worker = FunctionWorker('worker', [result('FINAL', 'done', status='done')])
+        resumed_reviewer = ScriptedProvider('reviewer', [result('VERIFY', 'accepted'), result('FINAL', 'accepted', status='done')])
+        report = self.monitor(resumed_worker, resumed_reviewer, max_rounds=2, resume=True).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual([row.verdict.task_id for row in report.records if row.role == 'worker'], ['VERIFY', 'FINAL'])
+        self.assertIn('原目录实测记录', resumed_reviewer.calls[0]['prompt'])
+
     def test_duplicate_tree_check_does_not_run_again(self):
         worker, initial, checks, requests = self.git_tree_scenario()
         requested = result('VERIFY', 'changes_required', gaps=['候选缺少正式回执'])

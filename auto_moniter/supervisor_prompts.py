@@ -221,6 +221,10 @@ class AgentPrompts:
                 *([deployment.instructions(
                     'reviewer', self.config, self.run_dir)] if self.config.task_type == 'deployment' else []),
                 *([self._review_plan_change_prompt(task)] if task and self.config.full_function_plan else []),
+                *(['Watcher 已保存实际派单的执行目录、授权来源、写入范围和实施前基线。'
+                   '按记录区分 Worker 的执行工作区与检查的隔离副本。'
+                   + json.dumps(candidate.watcher_result['dispatch_execution'], ensure_ascii=False)]
+                  if candidate and candidate.watcher_result.get('dispatch_execution') else []),
                 *([documentation_tasks.instructions('reviewer')] if self.config.task_type == 'documentation' else []),
                 *(['This read-only assignment records independent verification evidence. '
                    'Assess only its stated assertions and exact Watcher receipt. A later assignment handles module acceptance. '

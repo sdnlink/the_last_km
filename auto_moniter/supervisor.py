@@ -614,15 +614,8 @@ class Supervisor(
                             continue
                         if self._unplanned_directions():
                             continue
-                        if problem and problem.startswith(f'派单 {task["id"]} 正在等待') and self._external_assignment_running(task):
-                            while self._external_assignment_running(task) and not self._stop:
-                                self._process_control()
-                                if self._stop or self._unplanned_directions():
-                                    break
-                                self._check_budget()
-                                self._beat('等待跨仓派单完成验收：' + task['id'])
-                                self._stop_event.wait(5)
-                            continue
+                        if problem and problem.startswith(f'派单 {task["id"]} 正在等待'):
+                            self._external_assignment_waiting = True
                         return self._finish('action_required', problem or outside, records, last_worker)
                     missing = self._missing_dispatch_inputs(task)
                     if missing:
@@ -751,6 +744,8 @@ class Supervisor(
                         self.config.provider.validate_review(self.config.extra_args)
                     except ProviderError as exc:
                         return self._finish('action_required', 'Verification-only worker requires a supported read-only provider: '+str(exc), records, last_worker)
+                dispatch_execution = (self._save_dispatch_execution(task, round_index, worker_start_tree, before_files,
+                                      read_only=verification_only) if self.config.full_function_plan and self._function_gate else {})
                 turn = self._invoke(
                     self.config.provider,
                     worker_prompt,
@@ -821,6 +816,8 @@ class Supervisor(
                 records.append(record)
                 if self._dispatch_binding.get('round') == round_index:
                     record.watcher_result['dispatch_binding'] = self._dispatch_binding
+                if dispatch_execution:
+                    record.watcher_result['dispatch_execution'] = dispatch_execution
                 if self._sync_business_head(records):
                     last_worker = None
                     last_review = self._audit_feedback
@@ -1355,6 +1352,15 @@ class Supervisor(
                             continue
                         return self._finish('stopped' if self._stop_requested else 'action_required',
                                             self._stop_reason or reason, records, review)
+                if not (check_failure or scope_gaps or saved_candidate_review):
+                    evidence_wait = self._hold_implementation_evidence(record, review_record, records)
+                    if evidence_wait == 'advanced':
+                        last_worker = last_review = None
+                        stall, previous_gap_key, previous_tree = 0, '', ''
+                        continue
+                    if evidence_wait:
+                        return self._finish('stopped' if self._stop_requested else 'action_required',
+                                            evidence_wait, records, review)
                 if self._verification_only() and review.task_status == 'changes_required':
                     if review.next_task is None:
                         routed, failure = self._route_verification_checks(record, review_record, records)

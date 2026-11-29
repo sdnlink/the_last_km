@@ -98,6 +98,31 @@ class FunctionDispatch(PlanChanges):
             fields['edit_files'] = task['edit_files']
         self._event('function_assigned', task_id=task['id'], **fields)
 
+    def _save_dispatch_execution(self, task, index, tree, before_files, *, read_only):
+        """Record the execution boundary Watcher actually uses for the turn."""
+        root = self.config.cwd
+        history = getattr(self, 'git_history', None)
+        names = function_tasks.writable_files(task)
+        tests = set(task.get('test_files', []))
+        writable = [name for name in names if name not in tests or name in self._writable_function_tests(task)]
+        record = {
+            'binding': self._dispatch_binding,
+            'round': index, 'task_id': task['id'], 'workspace': str(root),
+            'workspace_kind': 'project_worktree' if self.project else 'task_workspace',
+            'authorization': 'watcher_approved_dispatch',
+            'access': 'read_only' if read_only else 'implementation',
+            'isolation': self.config.review_isolation if read_only else self.config.worker_isolation,
+            'workspace_fingerprint_before_worker': tree,
+            'head': getattr(history, 'business_head', {}),
+            'git_tree_before_worker': self._git_before if history else '',
+            'approved_write_scope': [] if read_only else writable,
+            'files_before_worker': {name: before_files.get(str(root / name)) for name in names},
+            'checks': self._check_manifest(task, self._assignment_check_commands(task)),
+        }
+        path = self.run_dir / f'{index:03d}-dispatch-execution.json'
+        write_json(path, record, durable=True)
+        return {'file': path.name, 'digest': candidate_checks.digest(record)}
+
     def _function_planning_contract(self):
         from auto_moniter.function_languages import availability as language_availability
         modules = self.modules.items
@@ -540,12 +565,15 @@ class FunctionDispatch(PlanChanges):
             return None
         if run == self.run_dir or self._unplanned_directions():
             return '跨仓派单需要关联另一个任务，并使用最新的需求版本。'
+        waiting = f'派单 {task["id"]} 正在等待 {workspace} 的关联任务完成验收。'
+        if assignment_delivery.linked_status(self.config.assignment_deliveries, task['id'], self.run_dir) != 'done':
+            return waiting
         try:
             proof = assignment_delivery.verified(run, workspace, task, module, self.requirements_review)
         except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             return f'派单 {task["id"]} 的跨仓验收记录未通过核对。{exc}'
         if proof is None:
-            return f'派单 {task["id"]} 正在等待 {workspace} 的关联任务完成验收。'
+            return waiting
         index = max(1, self._next_round - 1)
         evidence = [str(run / 'report.json'), proof['commit']]
         staged = self.function_tasks.export()
@@ -596,14 +624,6 @@ class FunctionDispatch(PlanChanges):
             if proof != saved:
                 return f'派单 {task["id"]} 的跨仓验收版本已变化，需要重新核对。'
         return ''
-
-    def _external_assignment_running(self, task):
-        from auto_moniter.assignment_delivery import links
-        from auto_moniter.health import run_health
-        run = links(self.config.assignment_deliveries or []).get(task['id'])
-        if run is None or run == self.run_dir:
-            return False
-        return run_health(run)['health'] in {'active', 'recovering'}
 
     @staticmethod
     def _field_wait_message(review):
@@ -864,7 +884,59 @@ class FunctionDispatch(PlanChanges):
         return {value['binding']['task_id'] for value in ready
                 if field_handoff.deferred_state(self.run_dir, state, value, tree=tree)}
 
-    def _advance_local_assignment(self, records, *, missing_inputs=False, field_waiting=False):
+    def _hold_implementation_evidence(self, worker, review, records):
+        task = self.function_tasks.current
+        verdict = review.verdict
+        if (not self._function_gate or not self._complete_function_plan_ready() or self._verification_only()
+                or task['delivery_scope'] != 'function' or self._pending_directions()
+                or verdict.task_status != 'changes_required' or not verdict.blockers or verdict.repair_steps != []):
+            return ''
+        if worker.verdict.task_status != 'done' or worker.failure or worker.interruption:
+            return ''
+        receipt = worker.watcher_result.get('candidate_checks', {})
+        if (not receipt.get('passed') or not candidate_checks.valid(receipt, self.run_dir, self._candidate_check_context(worker))
+                or workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) != worker.tree):
+            return ''
+        history = self.git_history
+        held = {'head': getattr(history, 'business_head', {}),
+                'base': (getattr(history, 'candidate', {}) or {}).get('base', '')}
+        review.watcher_result.update(status='blocked', reasons=list(verdict.blockers), implementation_evidence=held)
+        if self._advance_local_assignment(records, implementation_evidence=True):
+            return 'advanced'
+        reason = '实现候选已保存，等待验收证据。' + '；'.join(verdict.blockers)
+        self._write_state(records, 'running', 0, '', worker.tree)
+        if self._consult_referee('verification_evidence', reason, records, candidate=worker) in {'retry_reviewer', 'replan'}:
+            return 'advanced'
+        return self._stop_reason or reason
+
+    def _parked_implementation_candidate(self, records, tree):
+        task = self.function_tasks.current
+        if not task or self._verification_only() or self._unplanned_directions():
+            return None
+        review = next((row for row in reversed(records) if row.role == 'reviewer'
+                       and row.verdict.task_id == task['id']), None)
+        saved = review.watcher_result.get('implementation_evidence') if review else None
+        if not saved or review.tree != tree:
+            return None
+        worker = next((row for row in reversed(records) if row.role == 'worker'
+                       and row.index == review.index and row.verdict.task_id == task['id']), None)
+        history = self.git_history
+        if not worker or worker.tree != tree or getattr(history, 'business_head', {}) != saved['head']:
+            return None
+        if worker.watcher_result.get('referee_route', {}).get('action') == 'retry_worker':
+            return None
+        receipt = worker.watcher_result.get('candidate_checks', {})
+        context = receipt.get('context') or {}
+        if not receipt.get('passed') or context.get('task') != task or not candidate_checks.valid(receipt, self.run_dir, context):
+            return None
+        if isinstance(history, ApprovedHistory) and history.candidate.get('round') != worker.index:
+            if not saved['base'] or self._business_head_changed():
+                return None
+            history.prepare_review(worker.index, saved['base'], publication_paths=self._function_publication_paths(),
+                                    assignment_files=self._prepare_function_baseline()['files'])
+        return worker
+
+    def _advance_local_assignment(self, records, *, missing_inputs=False, field_waiting=False, implementation_evidence=False):
         if (self.requirements_review.get('limited_dispatch') or not self._complete_function_plan_ready()
                 or self._unplanned_directions()):
             return False
@@ -872,13 +944,13 @@ class FunctionDispatch(PlanChanges):
         snapshot = file_snapshot(self.config.cwd, ignore_dir=self.run_dir)
         tree = snapshot_fingerprint(self.config.cwd, snapshot)
         waiting_ids = set()
-        if field_waiting:
-            if not self._verification_only() or blocked['delivery_scope'] == 'requirement':
+        if field_waiting or implementation_evidence:
+            if blocked['delivery_scope'] == 'requirement' or field_waiting and not self._verification_only():
                 return False
             waiting_ids = {row.verdict.task_id for row in records
                            if row.role == 'reviewer' and row.tree == tree
                            and row.watcher_result.get('status') == 'blocked'}
-        if self._assignment_worker_started(blocked):
+        if not implementation_evidence and self._assignment_worker_started(blocked):
             try:
                 if self._prepare_function_baseline(snapshot)['files'] != snapshot:
                     return False
@@ -890,10 +962,12 @@ class FunctionDispatch(PlanChanges):
             if (task['delivery_scope'] == 'requirement' or self._assignment_repository_conflict(task)
                     or self._plan_dependency_blocker(task)):
                 continue
-            if field_waiting:
+            if field_waiting or implementation_evidence:
                 if task['delivery_scope'] != 'function' or task['id'] in waiting_ids and task['id'] not in ready:
                     continue
                 if task.get('kind') != 'verification':
+                    if implementation_evidence:
+                        continue
                     # This branch already runs in an isolated project checkout.
                     # The waiting review keeps its original candidate and will
                     # be rechecked if this assignment changes the workspace.
@@ -919,7 +993,8 @@ class FunctionDispatch(PlanChanges):
             self.function_tasks, self.function_plan = staged, plan
             self._drop_worker_session = True
             self._record_assignment(task)
-            event = ('function_field_handoff_deferred' if field_waiting else
+            event = ('function_implementation_evidence_deferred' if implementation_evidence else
+                     'function_field_handoff_deferred' if field_waiting else
                      'function_check_inputs_deferred' if missing_inputs else 'function_workspace_deferred')
             self._event(event, task_id=blocked['id'], next_task_id=task['id'])
             self._write_state(records, 'running', 0, '', tree)

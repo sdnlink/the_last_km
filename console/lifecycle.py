@@ -125,6 +125,12 @@ def recover(store, meta, run):
         project.observe(force=True)
         if project.waiting():
             return True
+    if condition == 'external_assignment':
+        from auto_moniter.assignment_delivery import linked_status
+
+        task = (state.get('function_tasks') or {}).get('current') or {}
+        if not task or linked_status(state.get('assignment_deliveries'), task['id'], run) != 'done':
+            return True
     if (view['status'] == 'interrupted' and state.get('status') == 'running'
             and wait.get('phase') in {'prepared', 'starting', 'adopted', 'orphaned'}):
         # A launched supervisor can die after writing its running checkpoint.
@@ -140,7 +146,7 @@ def recover(store, meta, run):
                     and (wait.get('checkpoint') or view.get('summary') == wait.get('detail')))
     elif action == 'resume' and condition == 'check_environment':
         expected = view['status'] == 'action_required'
-    elif action == 'resume' and condition == 'project_dependencies':
+    elif action == 'resume' and condition in {'project_dependencies', 'external_assignment'}:
         expected = view['status'] == 'action_required'
     elif action == 'resume' and condition == 'agent_storage':
         expected = view['status'] == 'budget_exceeded' and wait.get('detail') == state.get('summary')

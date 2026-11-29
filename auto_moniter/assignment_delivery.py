@@ -6,12 +6,26 @@ from pathlib import Path
 
 from auto_moniter import candidate_checks, function_tasks
 from auto_moniter.directions import Directions
+from auto_moniter.health import run_health
 from auto_moniter.project_workspace import git
 from auto_moniter.workspace import workspace_fingerprint
 
 
 CONTRACT_FIELDS = ('module_id', 'kind', 'delivery_scope', 'objective', 'inputs', 'outputs',
                    'boundaries', 'verification', 'edit_files', 'test_files', 'review_test', 'publication_check_ids')
+
+
+def linked_status(values, task_id, parent_run):
+    run = links(values or []).get(task_id)
+    if run is None or run == parent_run:
+        return None
+    try:
+        health = run_health(run)
+    except FileNotFoundError:
+        return 'queued'
+    if health['delivery_confirmed']:
+        return 'done'
+    return 'finalizing' if health['status'] == 'done' else health['status'] or 'unknown'
 
 
 def same_contract(approved, proposed):

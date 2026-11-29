@@ -60,6 +60,72 @@ def plan(first):
             'modules':_verdict('continue')['modules']})}
 
 class DispatchTests(unittest.TestCase):
+    def test_implementation_evidence_wait_preserves_draft_and_finishes_queue(self):
+        from tests.test_referee import planning
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ('app.py', 'other.py'):
+                (root / name).write_text('def parse_input(): return 0\n')
+            def git(*args):
+                return subprocess.check_output(['git', '-C', str(root), *args], text=True).strip()
+
+            git('init', '-q')
+            git('add', 'app.py', 'other.py')
+            git('-c', 'user.name=Test', '-c', 'user.email=test@local', 'commit', '-qm', 'baseline')
+            original_head = git('rev-parse', 'HEAD')
+            implementation = {**task('IMPLEMENT', 'app.py'), 'edit_files': ['app.py']}
+            independent = {**verification_task('INDEPENDENT', 'other.py'), 'delivery_scope': 'function'}
+            final = verification_task('FINAL', depends=['IMPLEMENT', 'INDEPENDENT'])
+            blocked = result('IMPLEMENT', 'changes_required')
+            blocked['verdict'].update(blockers=['等待实施记录独立核对'], repair_steps=[])
+            accepted = result('IMPLEMENT', 'accepted')
+            accepted['verdict']['issue_resolutions'] = [
+                {'id': 'AUD-1', 'summary': '独立核对通过', 'evidence': ['app.py']}]
+
+            class CitingReviewer(ScriptedProvider):
+                def _command(inner, session_id, prompt_file, read_only):
+                    match = re.search(r'Worker checkpoint: ([0-9a-f]{40,64})', prompt_file.read_text())
+                    if match and inner.scripts:
+                        inner.scripts[0]['verdict'].setdefault('evidence', []).append(match[1])
+                    return super()._command(session_id, prompt_file, read_only)
+
+            worker = FunctionWorker('worker', [{**result('IMPLEMENT', 'done'), 'touch': 'app.py'},
+                result('INDEPENDENT', 'done', file='other.py'), result('FINAL', 'done', status='done')])
+            reviewer = CitingReviewer('reviewer', [
+                planning(implementation, [implementation, independent, final]),
+                blocked, result('INDEPENDENT', 'accepted', file='other.py'), accepted,
+                result('FINAL', 'accepted', status='done'),
+            ])
+            settings = dict(workflow='review-first', function_dispatch=True, full_function_plan=True,
+                            git_history='required', checks=[CHECK], run_dir=root / 'run',
+                            max_rounds=3, retry_delay_s=0, review_every=0)
+            monitor = Supervisor(RunConfig('Verify the original behavior', root, worker, reviewer=reviewer,
+                                           **settings), log=lambda _: None)
+            event = monitor._event
+
+            def stop_after_defer(kind, **details):
+                event(kind, **details)
+                if kind == 'function_implementation_evidence_deferred':
+                    monitor.request_stop()
+
+            with patch.object(monitor, '_event', side_effect=stop_after_defer):
+                interrupted = monitor.run()
+            self.assertEqual(interrupted.status, 'stopped', interrupted.summary)
+            self.assertEqual(git('rev-parse', 'HEAD'), original_head)
+
+            report = Supervisor(RunConfig('', root, worker, reviewer=reviewer, resume=True, **settings),
+                                log=lambda _: None).run()
+            self.assertEqual(report.status, 'done', report.summary)
+            self.assertEqual([row.verdict.task_id for row in report.records if row.role == 'worker'],
+                             ['IMPLEMENT', 'INDEPENDENT', 'FINAL'])
+            manifest = json.loads((root / 'run/001-dispatch-execution.json').read_text())
+            self.assertEqual(manifest['workspace'], str(root))
+            self.assertEqual(manifest['approved_write_scope'], ['app.py'])
+            self.assertEqual(manifest['head']['commit'], original_head)
+            self.assertIn('001-dispatch-execution.json', reviewer.calls[3]['prompt'])
+            self.assertEqual(git('rev-list', '--count', 'HEAD'), '2')
+
     def test_review_amends_queue_after_acceptance_and_preserves_current_and_unapproved_scope(self):
         from auto_moniter.plan_changes import plan_revision
         from console.dispatch import page
@@ -672,27 +738,30 @@ class DispatchTests(unittest.TestCase):
             paraphrased = {**foreign, 'verification': ['Paraphrased while replanning']}
             second = {**first, 'modules': [], 'next_task': local, 'function_plan': [local, paraphrased,
                 verification_task('FINAL', depends=['BACKEND', 'FRONTEND'])]}
+            initial_reviewer = ScriptedProvider('reviewer', [
+                {'verdict': {}, 'text': json.dumps(first)}, approve_requirement_coverage()])
+            options = dict(full_function_plan=True, max_rounds=3,
+                assignment_workspaces=['model.py=' + str(backend)],
+                assignment_deliveries=['BACKEND=' + str(external)])
+            waiting_worker = FunctionWorker('worker', [])
+            report = self.run_monitor(root, waiting_worker, initial_reviewer, **options)
+            self.assertEqual(report.status, 'action_required', report.summary)
+            self.assertFalse(waiting_worker.calls)
+            run = root / 'run'
+            self.assertEqual(json.loads((run / 'recovery-wait.json').read_text())['condition'], 'external_assignment')
+
+            from auto_moniter.directions import Directions
+            marker = 'Repair the independent frontend behavior'
+            Directions(run).append(marker)
             reviewer = ScriptedProvider('reviewer', [
-                {'verdict': {}, 'text': json.dumps(first)}, approve_requirement_coverage(),
                 {'verdict': {}, 'text': json.dumps(second)}, approve_requirement_coverage(),
                 result('FRONTEND', 'accepted', next_task=foreign),
             ])
             worker = FunctionWorker('worker', [{**result('FRONTEND', 'done'), 'touch': 'app.py'}])
-            marker = 'Repair the independent frontend behavior'
-
-            def external_running(supervisor, assignment):
-                if supervisor.directions.messages():
-                    return len(worker.calls) == 0
-                supervisor.directions.append(marker)
-                return True
-
-            with patch.object(Supervisor, '_external_assignment_running', autospec=True, side_effect=external_running):
-                report = self.run_monitor(root, worker, reviewer, full_function_plan=True, max_rounds=3,
-                    assignment_workspaces=['model.py=' + str(backend)],
-                    assignment_deliveries=['BACKEND=' + str(external)])
+            report = self.run_monitor(root, worker, reviewer, resume=True, **options)
             self.assertEqual(report.status, 'action_required', report.summary)
             self.assertEqual(len(worker.calls), 1)
-            self.assertIn(marker, reviewer.calls[2]['prompt'])
+            self.assertIn(marker, reviewer.calls[0]['prompt'])
             self.assertNotIn(marker, worker.calls[0]['prompt'])
             self.assertIn('FRONTEND', worker.calls[0]['prompt'])
             state = json.loads((root/'run/state.json').read_text())

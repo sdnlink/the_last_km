@@ -72,6 +72,8 @@ class Publication:
             condition = 'referee_cleanup'
         elif status == 'action_required' and getattr(self, '_project_dependency_wait', False):
             condition = 'project_dependencies'
+        elif status == 'action_required' and getattr(self, '_external_assignment_waiting', False):
+            condition = 'external_assignment'
         elif status == 'budget_exceeded' and getattr(self, '_quota_exceeded', '') == 'agent_state_bytes':
             condition = 'agent_storage'
         elif status == 'action_required' and getattr(self, '_delivery_readiness_missing', False):

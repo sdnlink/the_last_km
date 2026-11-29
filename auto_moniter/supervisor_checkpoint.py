@@ -216,10 +216,11 @@ class RunCheckpoint:
         protected_rounds = set()
         if self.config.full_function_plan and self.function_plan:
             accepted = {row['task']['id'] for row in self.function_tasks.accepted}
-            pending = {task['id'] for task in self.function_plan['tasks']
-                       if task.get('kind') == 'verification' and task['id'] not in accepted}
+            pending = {task['id']: task for task in self.function_plan['tasks'] if task['id'] not in accepted}
             blocked_reviews = {record.verdict.task_id: record.index for record in records
                                if record.role == 'reviewer' and record.verdict.task_id in pending
+                               and (pending[record.verdict.task_id].get('kind') == 'verification'
+                                    or record.watcher_result.get('implementation_evidence'))
                                and record.watcher_result.get('status') == 'blocked' and record.verdict.blockers}
             protected_rounds = set(blocked_reviews.values())
         removed = [record for record in records if record.index < first and record.index not in protected_rounds]

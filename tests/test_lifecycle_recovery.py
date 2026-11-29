@@ -18,6 +18,25 @@ from tests.test_function_dispatch import CHECK, result, verification_task
 
 
 class LifecycleRecoveryTests(unittest.TestCase):
+    def test_external_assignment_wakes_only_after_child_delivery_confirmed(self):
+        with TemporaryDirectory() as tmp:
+            run = Path(tmp)
+            task = 'BACKEND'
+            child = run / 'child'
+            state = {'status': 'action_required', 'cwd': str(run), 'summary': '等待跨仓验收。',
+                     'function_tasks': {'current': {'id': task}}, 'assignment_deliveries': [f'{task}={child}']}
+            write_json(run / 'state.json', state)
+            wait = recovery_wait.schedule(run, 'external_assignment', 'resume', detail=state['summary'])
+            write_json(run / recovery_wait.FILE, {**wait, 'retry_at': 0})
+            store = Mock()
+            store._view.return_value = {'status': 'action_required', 'actions': ['resume']}
+            with patch('auto_moniter.assignment_delivery.run_health', side_effect=[
+                    {'status': 'done', 'delivery_confirmed': False}, {'status': 'done', 'delivery_confirmed': True}]):
+                self.assertTrue(lifecycle.recover(store, {'id': 'parent'}, run))
+                store.action.assert_not_called()
+                self.assertTrue(lifecycle.recover(store, {'id': 'parent'}, run))
+                store.action.assert_called_once_with('parent', 'resume')
+
     def test_reviewer_cleanup_reuses_the_saved_conclusion(self):
         from auto_moniter.providers import TurnResult
         from auto_moniter.supervisor_models import _CompletedTurn

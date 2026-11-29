@@ -1270,6 +1270,10 @@ class AcceptanceChecks:
             return None
         if isinstance(self.git_history, ApprovedHistory) and not self.git_history.candidate:
             return None
+        if self._function_gate and not self._verification_only():
+            tree = workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir)
+            if parked := self._parked_implementation_candidate(records, tree):
+                return parked
         worker = next((r for r in reversed(records) if r.role == 'worker'), None)
         if not worker:
             return None

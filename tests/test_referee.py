@@ -72,7 +72,7 @@ class RefereeTests(unittest.TestCase):
         registered = check_git_tree.supplemental_command(self.root, base, request, set())
         checks.append(registered)
         unbound = result('VERIFY', 'changes_required')
-        unbound['verdict'].update(blockers=['原专项缺少观测日志'], field_handoffs=[{
+        unbound['verdict'].update(blockers=[f'{tree} 的 {path} 缺少观测日志'], field_handoffs=[{
             'kind': 'observation', 'title': '采集结果原值', 'owner': 'Watcher',
             'evidence_needed': '计数和错误原值',
         }])
@@ -94,13 +94,20 @@ class RefereeTests(unittest.TestCase):
         monitor = self.monitor(worker, first_reviewer, **settings)
         monitor.audit.record(['已通过的原专项缺少计数和异常原值'], 1, ['main'])
         queue_review = monitor._request_observation_review
+        observation_options = monitor._observation_check_options
+
+        def include_unrelated_options(receipt):
+            matching = observation_options(receipt)
+            return [*matching, {**matching[0], 'path': 'tests/unrelated.rs'},
+                    {**matching[0], 'git_trees': ['f' * 40], 'log': 'unrelated-tree.log'}]
 
         def stop_after_scheduling(*args, **kwargs):
             if queue_review(*args, **kwargs):
                 raise KeyboardInterrupt()
             return False
 
-        with (patch.object(monitor, '_request_observation_review', side_effect=stop_after_scheduling),
+        with (patch.object(monitor, '_observation_check_options', side_effect=include_unrelated_options),
+              patch.object(monitor, '_request_observation_review', side_effect=stop_after_scheduling),
               self.assertRaises(KeyboardInterrupt)):
             monitor.run()
         self.assertEqual(len(worker.calls), 1)
@@ -115,6 +122,8 @@ class RefereeTests(unittest.TestCase):
         self.assertEqual(len(reviewer.calls), 3)
         self.assertIn('Watcher 要求在原候选补审观测证据', reviewer.calls[0]['prompt'])
         self.assertIn(blob, reviewer.calls[0]['prompt'])
+        self.assertNotIn('tests/unrelated.rs', reviewer.calls[0]['prompt'])
+        self.assertNotIn('unrelated-tree.log', reviewer.calls[0]['prompt'])
         self.assertIn('观测位置在原测试中须恰好出现一次', reviewer.calls[1]['prompt'])
         self.assertFalse((self.run_dir / 'field-handoff.json').exists())
         self.assertEqual(monitor.config.checks, fixed_checks)

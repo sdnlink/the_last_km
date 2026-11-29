@@ -7,6 +7,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import subprocess
 
 from auto_moniter.providers import ConfiguredProvider, ProviderError
@@ -17,6 +18,7 @@ from auto_moniter.storage import write_json
 from auto_moniter.redaction import redact, safe
 from auto_moniter import candidate_checks, check_git_tree, function_gate, function_tasks
 from auto_moniter.approved_history import ApprovedHistory
+from auto_moniter.quality import cited
 from auto_moniter import requirements_review, requirement_context, requirement_coverage
 from auto_moniter import function_plan
 from auto_moniter.supervisor_plan_changes import PlanChanges
@@ -781,13 +783,24 @@ class FunctionDispatch(PlanChanges):
             return False
         receipt = worker.watcher_result['candidate_checks']
         options = self._observation_check_options(receipt)
-        if not options and not rejection:
+        blockers = review.verdict.blockers
+        references = [*blockers, *(item['evidence_needed'] for item in review.verdict.field_handoffs)]
+        root = self.config.cwd
+        known_tests = {str(Path(path).relative_to(root)) for path in self.quality.protected(root)}
+        known_tests.update(item['path'] for item in options)
+        tests = sorted(path for path in known_tests if cited((path, str(root / path)), references))
+        trees = sorted(set(re.findall(r'(?<![\w-])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![\w-])', '\n'.join(references)))) if tests else []
+        if tests:
+            options = [item for item in options if item['path'] in tests
+                       and (not trees or set(item['git_trees']).intersection(trees))]
+        if not options and not tests and not rejection:
             return False
         reason = ('本地观测请求需修正。' + rejection if rejection else
                   '现场观测尚无执行方。请先核对已通过的候选树检查能否补采原值。')
         review.watcher_result.pop('pending_verification_handoff', None)
         review.watcher_result.update(status='rejected', reasons=[reason], observation_review={
-            'mode': mode, 'receipt': receipt['digest'], 'options': options[:12],
+            'mode': mode, 'receipt': receipt['digest'], 'options': options[:12], 'tests': tests[:12],
+            'trees': trees[:12], 'blockers': blockers,
         })
         self._event('verification_observation_review_requested', round=worker.index,
                     task_id=worker.verdict.task_id, reason=reason)

@@ -70,11 +70,12 @@ class AgentExecution:
                                   and candidate_checks.valid(receipt, self.run_dir, self._candidate_check_context(worker)))
         if observation_repair:
             prompt += (
-                '\n\nWatcher 要求在原候选补审观测证据。先核对现有日志，确实缺少原值时，'
-                '从已通过的检查选择同一测试对象，在 supplemental_checks 填写精确观测位置和变量。'
-                '若前次请求未通过检查，按错误修正原请求。确需外部设备、服务或权限时，'
-                '说明本地检查缺少的能力，并提交可派发的交接。\n'
-                + json.dumps(safe(observation_review['options']), ensure_ascii=False))
+                '\n\nWatcher 要求在原候选补审观测证据。围绕下面的阻塞、测试和候选树核对现有日志。'
+                '已通过的对应检查缺少原值时，在 supplemental_checks 填写精确观测位置和变量。'
+                '缺少执行记录时，可按原测试对象申请普通补验，由 Watcher 核对测试保护和保存树绑定。'
+                '若前次请求被退回，按错误修正同一请求。确需外部条件时，说明所缺的能力，提交可派发的交接。\n'
+                + json.dumps(safe({key: observation_review.get(key, [])
+                                   for key in ('blockers', 'tests', 'trees', 'options')}), ensure_ascii=False))
         behavioral_failure = bool(self.config.function_dispatch and receipt
             and candidate_checks.valid(receipt,self.run_dir,self._candidate_check_context(worker_record))
             and receipt['complete'] and not receipt['passed'] and not receipt['source_changed']

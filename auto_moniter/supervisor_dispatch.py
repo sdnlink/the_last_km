@@ -18,12 +18,13 @@ from auto_moniter import candidate_checks, check_git_tree, function_gate, functi
 from auto_moniter.approved_history import ApprovedHistory
 from auto_moniter import requirements_review, requirement_context, requirement_coverage
 from auto_moniter import function_plan
+from auto_moniter.supervisor_plan_changes import PlanChanges
 from auto_moniter import referee
 from auto_moniter import assignment_delivery
 from auto_moniter.supervisor_models import RefereeRedirect, _failure_reason
 
 
-class FunctionDispatch:
+class FunctionDispatch(PlanChanges):
     """Validate and advance function assignments and their handoffs."""
 
     def _pending_directions(self) -> bool:
@@ -845,7 +846,8 @@ class FunctionDispatch:
         waiting = function_plan.waiting(self.function_plan, self.function_tasks)
         ready = self._ready_deferred_tasks(tree)
         for task in sorted(waiting, key=lambda item: item['id'] not in ready):
-            if task['delivery_scope'] == 'requirement' or self._assignment_repository_conflict(task):
+            if (task['delivery_scope'] == 'requirement' or self._assignment_repository_conflict(task)
+                    or self._plan_dependency_blocker(task)):
                 continue
             if field_waiting and (task.get('kind') != 'verification' or task['delivery_scope'] != 'function'
                                   or task['id'] in waiting_ids and task['id'] not in ready):
@@ -1027,6 +1029,7 @@ class FunctionDispatch:
             (verdict.next_task is not None, 'next_task must be null; only the reviewer assigns the next task'),
             (verdict.supplemental_checks or verdict.git_tree_checks, 'Only the reviewer may request supplemental checks'),
             (verdict.repair_steps, '只有 Reviewer 可以下发返工步骤。'),
+            (verdict.plan_changes, '只有 Reviewer 可以提出计划变更。'),
             (verdict.field_handoffs, '只有 Reviewer 可以申请现场补证。'),
             (verdict.modules, 'modules must be []; the worker cannot redefine modules'),
             (set(verdict.module_ids) - set(delivery_modules), 'module_ids may contain only ' + ', '.join(delivery_modules)),
@@ -1180,6 +1183,12 @@ class FunctionDispatch:
         if not task or review.task_id != task['id'] or review.task_status not in ('accepted', 'changes_required'):
             return ['Reviewer must conclude on the dispatched function ID']
         local_checks = review.supplemental_checks or review.git_tree_checks
+        if review.plan_changes and not self.config.full_function_plan:
+            return ['完整派单计划就绪后才可提出队列变更。']
+        final_addition = (task.get('kind') == 'verification' and task['delivery_scope'] == 'requirement'
+                          and any(row['kind'] in {'coverage_gap', 'evidence_gap'} for row in review.plan_changes))
+        dependency = any(row['kind'] == 'dependency' and task['id'] in row['affected_task_ids']
+                         for row in review.plan_changes)
         if review.repair_steps:
             if self._verification_only() or review.task_status != 'changes_required' or review.next_task is not None:
                 return ['返工步骤只能交给当前有写入权限的实现派单。']
@@ -1214,15 +1223,16 @@ class FunctionDispatch:
             verification = task.get('kind') == 'verification'
             repair = (verification and review.next_task is not None and review.next_task.get('kind') != 'verification')
             if (self._review_approved(review) or (review.next_task is not None and not repair)
-                    or not (review.gaps or review.blockers or local_checks or review.repair_steps)):
+                    or not (review.gaps or review.blockers or local_checks or review.repair_steps
+                            or final_addition or dependency)):
                 return ['Rejected function requires focused gaps and cannot dispatch another task']
-            if not verification and not review.blockers and review.repair_steps == []:
+            if not verification and not review.blockers and review.repair_steps == [] and not dependency:
                 return ['实现派单需要返工时，请在 repair_steps 填写可执行的步骤、文件和预期结果。']
-            if verification and not repair and not (review.blockers or local_checks):
+            if verification and not repair and not (review.blockers or local_checks or final_addition or dependency):
                 return ['Read-only verification cannot implement the reported fixes. Provide a bounded implementation '
                         'next_task, or identify the external prerequisite in blockers if no repair can run.']
             if (worker is not None and verification and not repair and review.repair_steps is not None
-                    and not (local_checks or review.field_handoffs)
+                    and not (local_checks or review.field_handoffs or final_addition or dependency)
                     and not (self.config.referee and self._git_tree_check_options(worker))):
                 return ['只读派单须指定补跑的获准检查、具体修复派单或现场执行方及所需证据。']
             if repair:
@@ -1278,6 +1288,7 @@ class FunctionDispatch:
         return candidate_checks.digest([self._assignment_check_commands(task), self.config.check_source_aliases])
 
     def _review_function(self, worker_record, review_record, tree):
+        self._staged_plan_update = None
         worker, review = worker_record.verdict, review_record.verdict
         task = self.function_tasks.current
         errors = self._function_reviewer_report_errors(review)
@@ -1307,13 +1318,19 @@ class FunctionDispatch:
             raise ValueError('Final delivery cannot include another implementation assignment')
         candidate = review.next_task
         if self.config.full_function_plan:
-            waiting = function_plan.waiting(self.function_plan, staged)
+            plan, updates = self._stage_plan_changes(staged, task)
+            if updates:
+                self._staged_plan_update = (plan, updates)
+            waiting = function_plan.waiting(plan, staged)
             planned = waiting[0] if waiting else None
-            if (self.function_plan is None or candidate is not None and candidate != planned
-                    or expected != 'requirement' and planned is None):
+            if self.function_plan is None or expected != 'requirement' and planned is None:
                 self._planning_rejection = {'task_id': str((candidate or {}).get('id',''))[:120],
                     'reason':'Reviewer must supply an updated complete function plan before the next dispatch'}
                 return staged
+            if candidate is not None and candidate != planned:
+                self._event('function_next_assignment_rejected', task_id=task['id'], rejected_task_id=candidate.get('id'),
+                            reason='派单须来自已批准计划。需要改变后续顺序时请提交增量变更。')
+                candidate = None
             if candidate is None:
                 ready = self._ready_deferred_tasks(tree)
                 candidate = next((item for item in waiting if item['id'] in ready
@@ -1371,6 +1388,9 @@ class FunctionDispatch:
         if self._function_gate:
             self._local_test_paths = list(dict.fromkeys([*self._local_test_paths, *task.get('test_files', [])]))
         self.function_tasks = staged
+        if self._staged_plan_update:
+            self._commit_plan_changes(*self._staged_plan_update)
+            self._staged_plan_update = None
         self._function_issue_ids = []
         if self._deferred_replan:
             self._deferred_replan = ''

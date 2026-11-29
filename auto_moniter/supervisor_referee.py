@@ -212,6 +212,8 @@ class RefereeRecovery:
                 diagnosis['git_tree_check_options'] = options
         if kind == 'publication_conflict' and candidate:
             diagnosis['publication_conflict'] = candidate.watcher_result.get('publication_conflict')
+        if kind == 'plan_dependency':
+            diagnosis['plan_changes'] = self._plan_change_context()
         if candidate is not None and (receipt := candidate.watcher_result.get('candidate_checks')):
             diagnosis['available_checks'] = self._candidate_receipt_summary(receipt)
         schema = self.schema_path
@@ -262,6 +264,11 @@ class RefereeRecovery:
                     raise ValueError('Review transport failure cannot authorize repeating implementation')
                 if kind == 'planning' and action not in {'replan', 'wait', 'run_git_tree_checks'}:
                     raise ValueError('Failed planning requires replanning or a concrete external prerequisite')
+                if kind == 'plan_dependency' and action not in {'replan', 'wait'}:
+                    if attempt == 0:
+                        diagnosis['decision_correction'] = '请调整受影响派单的前置依赖，或说明需要等待的已登记条件。'
+                        continue
+                    raise ValueError('派单依赖冲突须先调整计划或等待已登记的前置条件。')
                 if kind == 'verification_evidence' and action == 'retry_worker':
                     raise ValueError('当前派单为只读补验，应安排补验、复核或调整后续计划。')
                 if kind == 'publication_conflict' and action not in {'retry_worker', 'replan', 'wait'}:

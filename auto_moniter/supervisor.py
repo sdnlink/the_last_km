@@ -128,6 +128,9 @@ class Supervisor(
         self.audit = AuditLedger()
         self.function_tasks = function_tasks.FunctionTasks()
         self.function_plan = None
+        self._plan_changes = []
+        self._dispatch_binding = {}
+        self._staged_plan_update = None
         self._function_gate = self.config.function_dispatch
         self._function_baseline = None
         self._local_check_receipt = None
@@ -300,7 +303,8 @@ class Supervisor(
                 return RunReport("invalid", 0, "Cannot resume run: requirement.md is missing.", "invalid")
             self._records = loaded[0]
         verdict_schema = function_tasks.schema(VERDICT_SCHEMA, gate=self._function_gate,
-            integration=bool(self._integration_scopes())) if self.config.function_dispatch else VERDICT_SCHEMA
+            integration=bool(self._integration_scopes()),
+            full_plan=self.config.full_function_plan) if self.config.function_dispatch else VERDICT_SCHEMA
         self.schema_path.write_text(json.dumps(verdict_schema, indent=2), encoding="utf-8")
         if self.config.keep_rounds is None:
             self.config.keep_rounds = 100
@@ -461,6 +465,11 @@ class Supervisor(
             if self.project:
                 self._sync_business_head(records)
             task = self.function_tasks.current
+            if task and (reason := self._plan_dependency_blocker(task) or self._final_implementation_plan_blocker(task)):
+                if self._advance_local_assignment(records) or self._consult_referee('plan_dependency', reason, records) == 'replan':
+                    continue
+                return self._finish('stopped' if self._stop_requested else 'action_required',
+                                    self._stop_reason or reason, records, last_worker)
             foreign_assignment = bool(self._function_gate and task and self._assignment_repository_conflict(task))
             separated_verification = not foreign_assignment and self._separate_verification_milestone(records)
             scope_candidate = None if foreign_assignment else self._scope_replan_candidate(records)
@@ -711,6 +720,9 @@ class Supervisor(
                     if dispatch_preflight:
                         self._event('function_dispatch_validated', task_id=self.function_tasks.current['id'],
                                     round=round_index, tree=worker_start_tree)
+                if self.config.full_function_plan and task:
+                    self._dispatch_binding = {'task_id': task['id'], 'round': round_index,
+                                              **self._plan_input_binding(task)}
                 worker_prompt = self._worker_prompt(round_index, last_worker, last_review, tree=worker_start_tree)
                 # Compare to the last verified workspace, including changes made
                 # between turns; comparing only to turn-start would miss those edits.
@@ -797,6 +809,8 @@ class Supervisor(
                     watcher_result={'worker_report': report_repair} if report_repair else {},
                 )
                 records.append(record)
+                if self._dispatch_binding.get('round') == round_index:
+                    record.watcher_result['dispatch_binding'] = self._dispatch_binding
                 if self._sync_business_head(records):
                     last_worker = None
                     last_review = self._audit_feedback
@@ -1213,6 +1227,8 @@ class Supervisor(
                 reported_status=reported_review_status,
             )
             records.append(review_record)
+            if review.plan_changes and not (review_failure or review.parse_error or review_turn.interruption):
+                self._record_plan_changes(record, review_record)
             if review.repair_steps and not (review_failure or review.parse_error or review_turn.interruption):
                 self._save_worker_handoff(record, review_record, self.function_tasks.current)
             if (review.supplemental_checks or review.git_tree_checks) and not (review_failure or review.parse_error or review_turn.interruption):
@@ -1288,6 +1304,18 @@ class Supervisor(
                                     + '; '.join(watcher_result.get('reasons') or [review.parse_error]), records, verdict)
             next_functions = None
             if self.config.function_dispatch:
+                task = self.function_tasks.current
+                if reason := self._plan_dependency_blocker(task) or self._final_implementation_plan_blocker(task):
+                    self._write_state(records, 'running', stall, previous_gap_key, tree)
+                    if self._advance_local_assignment(records) or self._consult_referee(
+                            'plan_dependency', reason, records, candidate=record) == 'replan':
+                        continue
+                    return self._finish('stopped' if self._stop_requested else 'action_required',
+                                        self._stop_reason or reason, records, review)
+                if (not check_failure and not scope_gaps
+                        and self._defer_final_for_plan_changes(task, records, record, review_record)):
+                    last_worker = last_review = None
+                    continue
                 if self._verification_only() and review.task_status == 'changes_required':
                     if review.next_task is None:
                         routed, failure = self._route_verification_checks(record, review_record, records)

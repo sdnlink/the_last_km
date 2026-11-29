@@ -23,6 +23,7 @@ from auto_moniter.metering import UsageMeter
 from auto_moniter import requirements_review
 from auto_moniter import check_environment
 from auto_moniter import function_plan
+from auto_moniter import plan_changes
 from auto_moniter import referee
 from auto_moniter.supervisor_models import (
     RoundRecord,
@@ -97,6 +98,7 @@ def _verdict_from_state(value: object) -> Verdict | None:
         git_tree_checks=value.get('git_tree_checks') or [],
         field_handoffs=value.get('field_handoffs') or [],
         repair_steps=value.get('repair_steps'),
+        plan_changes=value.get('plan_changes') or [],
     )
 
 
@@ -136,6 +138,8 @@ class RunCheckpoint:
             "function_gate": self._function_gate,
             "function_tasks": self.function_tasks.export(),
             "function_plan": self.function_plan,
+            "plan_changes": self._plan_changes,
+            "dispatch_binding": self._dispatch_binding,
             "full_function_plan": self.config.full_function_plan,
             "referee": self._referee_snapshot(),
             "deferred_replan": '' if self.config.review_saved_round else self._deferred_replan,
@@ -294,6 +298,8 @@ class RunCheckpoint:
         from auto_moniter.preflight import validate_task_type
         validate_task_type(self.config)
         self.function_plan = function_plan.restore(state.get('function_plan'))
+        self._plan_changes = plan_changes.restore(state.get('plan_changes', []))
+        self._dispatch_binding = state.get('dispatch_binding') or {}
         self._local_test_paths = list(dict.fromkeys(name for accepted in self.function_tasks.accepted
                                                    if 'external_delivery' not in accepted
                                                    for name in accepted['task'].get('test_files', [])))

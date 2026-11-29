@@ -60,6 +60,123 @@ def plan(first):
             'modules':_verdict('continue')['modules']})}
 
 class DispatchTests(unittest.TestCase):
+    def test_review_amends_queue_after_acceptance_and_preserves_current_and_unapproved_scope(self):
+        from auto_moniter.plan_changes import plan_revision
+        from console.dispatch import page
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'app.py').write_text('def parse_input(): return 42\n')
+            first = {**verification_task('FIRST'), 'delivery_scope': 'function'}
+            next_item = {**verification_task('NEXT', depends=['FIRST']), 'delivery_scope': 'function'}
+            final = verification_task('FINAL', depends=['NEXT'])
+            initial = plan(first)
+            initial['text'] = json.dumps({**json.loads(initial['text']), 'function_plan': [first, next_item, final]})
+            proof = {**verification_task('PROOF'), 'delivery_scope': 'function'}
+            base = {'kind': 'evidence_gap', 'base_revision': '', 'summary': '补齐已验收功能的证据',
+                    'criterion_id': 'main:1', 'source_id': '', 'quote': '', 'affected_task_ids': ['NEXT'],
+                    'assignment': proof, 'prerequisite_id': ''}
+            worker = FunctionWorker('worker', [result('FIRST', 'done')])
+            first_review = result('FIRST', 'accepted', next_task=next_item)
+            reviewer = ScriptedProvider('reviewer', [initial, first_review])
+            settings = dict(
+                workflow='review-first', function_dispatch=True, full_function_plan=True, git_history='off',
+                checks=[CHECK], run_dir=root/'run', retry_delay_s=0)
+            monitor = Supervisor(RunConfig('Verify original behavior', root, worker, reviewer=reviewer,
+                                           max_rounds=1, **settings), log=lambda _: None)
+            invoke = monitor._invoke
+
+            def include_changes(*args, **kwargs):
+                if kwargs['role'] == 'reviewer' and kwargs['index'] == 1:
+                    proposed = {**base, 'base_revision': plan_revision(monitor.function_plan)}
+                    first_review['verdict']['plan_changes'] = [
+                        proposed,
+                        {**proposed, 'kind': 'scope_change', 'summary': '提议新增导出能力', 'assignment': None},
+                        {**proposed, 'kind': 'coverage_gap', 'summary': '引用了不存在的要求',
+                         'source_id': 'original', 'quote': '不在原文'},
+                    ]
+                return invoke(*args, **kwargs)
+
+            with patch.object(monitor, '_invoke', side_effect=include_changes):
+                report = monitor.run()
+            self.assertEqual(report.status, 'max_rounds', report.summary)
+            state = json.loads((root/'run/state.json').read_text())
+            accepted_row = page(state)['items'][0]
+            self.assertEqual(accepted_row['status'], 'accepted')
+            self.assertEqual(accepted_row['revalidation'], [{'task_id': 'PROOF', 'criterion_id': 'main:1'}])
+            worker = FunctionWorker('worker', [result('PROOF', 'done'), result('NEXT', 'done'),
+                                                result('FINAL', 'done', status='done')])
+            reviewer = ScriptedProvider('reviewer', [
+                result('PROOF', 'accepted', next_task={**next_item, 'objective': 'Unauthorized queue override'}),
+                result('NEXT', 'accepted'),
+                                                    result('FINAL', 'accepted', status='done')])
+            monitor = Supervisor(RunConfig('', root, worker, reviewer=reviewer, resume=True,
+                                           max_rounds=4, **settings), log=lambda _: None)
+            report = monitor.run()
+            self.assertEqual(report.status, 'done', report.summary)
+            state = json.loads((root/'run/state.json').read_text())
+            accepted = state['function_tasks']['accepted']
+            self.assertEqual([row['task']['id'] for row in accepted], ['FIRST', 'PROOF', 'NEXT', 'FINAL'])
+            self.assertEqual(accepted[0]['task'], first)
+            self.assertEqual(accepted[1]['task']['depends_on'], ['FIRST'])
+            self.assertEqual(accepted[2]['task']['depends_on'], ['FIRST', 'PROOF'])
+            self.assertEqual([row['status'] for row in state['plan_changes']], ['applied', 'awaiting_user', 'rejected'])
+            self.assertTrue(page(state)['plan_changes'][-1]['follow_up_accepted'])
+            bindings = [row['watcher_result']['dispatch_binding'] for row in state['rounds'] if row['role'] == 'worker']
+            self.assertNotEqual(bindings[0]['plan_revision'], bindings[1]['plan_revision'])
+            self.assertEqual(bindings[0]['requirement_revision'], bindings[1]['requirement_revision'])
+
+    def test_plan_insertion_keeps_existing_regression_paths_and_references(self):
+        from copy import deepcopy
+        from auto_moniter.plan_changes import retain_regression_paths
+
+        old = {**task('ADD', 'app.py'), 'test_files': ['test_saved.py']}
+        final = {**verification_task('FINAL'), 'check_ids': ['regression:1', 'regression:2'],
+                 'publication_check_ids': ['regression:2'],
+                 'verification': ['按 regression:2 检查业务回归，保留 regression:1。']}
+        addition = {**task('INSERT', 'b.py'), 'test_files': ['test_inserted.py']}
+        after = deepcopy([addition, old, final])
+        retain_regression_paths([old, final], after, ['test_accepted.py'], [], is_remote=lambda _: False)
+        self.assertEqual(after[-1]['check_ids'], ['regression:1', 'regression:3'])
+        self.assertEqual(after[-1]['publication_check_ids'], ['regression:3'])
+        self.assertEqual(after[-1]['verification'], ['按 regression:3 检查业务回归，保留 regression:1。'])
+
+    def test_read_only_final_waits_for_required_follow_up(self):
+        from auto_moniter.plan_changes import plan_revision
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'app.py').write_text('def parse_input(): return 42\n')
+            final = verification_task('FINAL')
+            initial = plan(final)
+            initial['text'] = json.dumps({**json.loads(initial['text']), 'function_plan': [final]})
+            supplement = {**verification_task('PROOF'), 'delivery_scope': 'function'}
+            worker = FunctionWorker('worker', [
+                result('FINAL', 'done', status='done'), result('PROOF', 'done'), result('FINAL', 'done', status='done')])
+            missing = result('FINAL', 'changes_required')
+            reviewer = ScriptedProvider('reviewer', [initial, missing, result('PROOF', 'accepted'),
+                                                    result('FINAL', 'accepted', status='done')])
+            monitor = Supervisor(RunConfig('Verify original behavior', root, worker, reviewer=reviewer,
+                workflow='review-first', function_dispatch=True, full_function_plan=True, git_history='off',
+                checks=[CHECK], run_dir=root/'run', max_rounds=3, retry_delay_s=0), log=lambda _: None)
+            invoke = monitor._invoke
+
+            def include_gap(*args, **kwargs):
+                if kwargs['role'] == 'reviewer' and kwargs['index'] == 1:
+                    missing['verdict']['plan_changes'] = [{
+                        'kind': 'coverage_gap', 'base_revision': plan_revision(monitor.function_plan),
+                        'summary': '遗漏原需求的只读验证', 'criterion_id': 'main:1', 'source_id': 'original',
+                        'quote': 'Verify original behavior', 'affected_task_ids': [],
+                        'assignment': supplement, 'prerequisite_id': '',
+                    }]
+                return invoke(*args, **kwargs)
+
+            with patch.object(monitor, '_invoke', side_effect=include_gap):
+                report = monitor.run()
+            self.assertEqual(report.status, 'done', report.summary)
+            self.assertEqual([(row['task']['id'], row['round']) for row in monitor.function_tasks.accepted],
+                             [('PROOF', 2), ('FINAL', 3)])
+
     def test_waiting_browser_does_not_lock_an_unchanged_read_only_assignment(self):
         from types import SimpleNamespace
         from auto_moniter import field_handoff, candidate_checks

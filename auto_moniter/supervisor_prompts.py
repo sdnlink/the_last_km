@@ -49,6 +49,9 @@ class AgentPrompts:
                 *([self._function_test_scope(task)] if self._function_gate else []),
                 'Watcher acceptance catalog currently in effect (context, not additional implementation work):',
                 json.dumps(safe(self._function_check_catalog(task)), ensure_ascii=False) if self._function_gate else '(legacy checks)',
+                *(['本轮派单绑定：' + json.dumps(self._dispatch_binding, ensure_ascii=False),
+                   '按本轮派单执行。发现遗漏或需要调整依赖时交给 Reviewer，勿直接扩大范围。plan_changes 填空数组。']
+                  if self.config.full_function_plan else []),
                 'Watcher executes these checks on your submitted candidate before independent review. Do not repeat an old configuration blocker if its '
                 'invalid command is absent from this current catalog. Report actual remaining implementation '
                 'defects; if code and focused regressions are ready, submit task_status=done for independent review. '
@@ -217,6 +220,7 @@ class AgentPrompts:
             [
                 *([deployment.instructions(
                     'reviewer', self.config, self.run_dir)] if self.config.task_type == 'deployment' else []),
+                *([self._review_plan_change_prompt(task)] if task and self.config.full_function_plan else []),
                 *([documentation_tasks.instructions('reviewer')] if self.config.task_type == 'documentation' else []),
                 *(['This read-only assignment records independent verification evidence. '
                    'Assess only its stated assertions and exact Watcher receipt. A later assignment handles module acceptance. '

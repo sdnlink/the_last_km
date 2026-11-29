@@ -303,6 +303,10 @@ def schema(base, *, planning=False, gate=False, integration=False, full_plan=Fal
             additions['git_tree_checks'] = copy.deepcopy(GIT_TREE_REQUEST_SCHEMA)
             additions['field_handoffs'] = copy.deepcopy(REQUEST_SCHEMA)
             additions['repair_steps'] = copy.deepcopy(REPAIR_STEPS_SCHEMA)
+            if full_plan:
+                from auto_moniter import plan_changes
+
+                additions['plan_changes'] = plan_changes.schema(next_schema)
     result['properties'].update(additions)
     result['required'].extend(additions)
     return result

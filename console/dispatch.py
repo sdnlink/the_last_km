@@ -6,6 +6,7 @@ from auto_moniter.function_plan import restore, waiting
 from auto_moniter.function_tasks import FunctionTasks
 from auto_moniter.function_gate import requirement_criteria
 from auto_moniter.redaction import safe
+from auto_moniter.plan_changes import plan_revision
 
 
 def page(state, number=1, size=10, status='all'):
@@ -31,9 +32,30 @@ def page(state, number=1, size=10, status='all'):
         rows.append({'task':ledger.current, 'status':'active', 'run_status':state.get('status')})
     if ready:
         rows.extend({'task':task, 'status':'waiting'} for task in waiting(plan, ledger))
+    accepted = {item['task']['id'] for item in ledger.accepted}
+    changes = []
+    revalidation = {}
+    for record in reversed(state.get('plan_changes') or []):
+        proposal = record['proposal']
+        follow_up = (proposal.get('assignment') or {}).get('id')
+        if follow_up and follow_up not in accepted and record['status'] == 'applied':
+            affected = set(proposal['affected_task_ids'])
+            if proposal['kind'] == 'evidence_gap':
+                affected.add(record['source_task_id'])
+            for ident in affected & accepted:
+                revalidation.setdefault(ident, []).append({
+                    'task_id': follow_up, 'criterion_id': proposal['criterion_id'],
+                })
+        changes.append({'status': record['status'], 'summary': proposal['summary'], 'kind': proposal['kind'],
+                        'source_task_id': record['source_task_id'], 'round': record['round'], 'at': record['at'],
+                        'criterion_id': proposal['criterion_id'], 'reason': record['reason'], 'quote': proposal['quote'],
+                        'affected_task_ids': proposal['affected_task_ids'],
+                        'follow_up': follow_up, 'follow_up_accepted': follow_up in accepted})
     for index, row in enumerate(rows, 1):
         row['position'] = index
         row['criteria'] = [{'id':key, 'text':criteria.get(key, '')} for key in row['task'].get('criterion_ids', [])]
+        if affected := revalidation.get(row['task']['id']):
+            row['revalidation'] = affected
     counts = {key:0 for key in ('accepted', 'active', 'waiting')}
     counts.update(Counter(row['status'] for row in rows))
     counts['all'] = len(rows)
@@ -51,5 +73,7 @@ def page(state, number=1, size=10, status='all'):
     return safe({'items':filtered[start:start + size], 'page':number, 'pages':pages, 'page_size':size,
                  'total':total, 'start':start, 'end':min(start + size, total), 'counts':counts,
                  'filter':status, 'plan_state':planning, 'complete':ready,
+                 'plan_revision': plan_revision(plan), 'dispatch_binding': state.get('dispatch_binding') or {},
+                 'plan_changes': changes[:20], 'plan_change_count': len(changes),
                  'full_plan_enabled':bool(state.get('full_function_plan')),
                  'cycle':plan['cycle'] if ready else None})

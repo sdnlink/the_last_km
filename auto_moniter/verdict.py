@@ -150,6 +150,7 @@ class Verdict:
     git_tree_checks: list[dict] = field(default_factory=list)
     field_handoffs: list[dict] = field(default_factory=list)
     repair_steps: list[dict] | None = None
+    plan_changes: list[dict] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -164,6 +165,8 @@ class Verdict:
             data.pop('field_handoffs')
         if self.repair_steps is None:
             data.pop('repair_steps')
+        if not self.plan_changes:
+            data.pop('plan_changes')
         if not self.task_id and not self.task_status and self.next_task is None:
             for key in ("task_id", "task_status", "next_task"):
                 data.pop(key)
@@ -220,6 +223,7 @@ def _normalize(data: dict[str, Any], raw: str, *, structured: bool, function_gat
         git_tree_checks=data.get('git_tree_checks', []),
         field_handoffs=data.get('field_handoffs', []),
         repair_steps=data.get('repair_steps'),
+        plan_changes=data.get('plan_changes', []),
     )
     if isinstance(verdict.next_task, dict) and "review_test" in verdict.next_task and verdict.next_task["review_test"] is None:
         verdict.next_task = {key: value for key, value in verdict.next_task.items() if key != "review_test"}
@@ -228,7 +232,8 @@ def _normalize(data: dict[str, Any], raw: str, *, structured: bool, function_gat
     if function_gate:
         required = set(VERDICT_SCHEMA['required']) | {'task_id', 'task_status', 'next_task'}
         invalid.extend(required - data.keys())
-        invalid.extend(data.keys() - required - {'supplemental_checks', 'git_tree_checks', 'field_handoffs', 'repair_steps'})
+        invalid.extend(data.keys() - required -
+                       {'supplemental_checks', 'git_tree_checks', 'field_handoffs', 'repair_steps', 'plan_changes'})
         if not isinstance(data.get('task_id'), str) or not data['task_id']:
             invalid.append('task_id')
         if data.get('task_status') not in ('done', 'incomplete', 'accepted', 'changes_required'):
@@ -265,6 +270,10 @@ def _normalize(data: dict[str, Any], raw: str, *, structured: bool, function_gat
                                    or not function_gate and verdict.repair_steps):
         invalid.append('repair_steps')
         verdict.repair_steps = None
+    from auto_moniter import plan_changes
+    if not plan_changes.valid(verdict.plan_changes) or verdict.plan_changes and (not function_gate or worker_submission):
+        invalid.append('plan_changes')
+        verdict.plan_changes = []
     if not isinstance(data.get("summary"), str) or not verdict.summary:
         invalid.append("summary")
     if verdict.scope not in {"module", "requirement"}:

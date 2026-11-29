@@ -357,6 +357,8 @@ class RequirementPlanning:
             raise ValueError('Integration, verification and reviewer-authored tests require the verified function gate')
         complete = (self._validate_complete_function_plan(backlog, dispatch, staged.items, brief)
                     if self.config.full_function_plan else None)
+        if complete:
+            self._preserve_planned_follow_ups(complete, dispatch)
         if not self.config.full_function_plan and not self.function_tasks.current:
             problems = function_plan.assertion_problems(dispatch.current)
             if problems:
@@ -994,6 +996,7 @@ class RequirementPlanning:
                            'Accepted function records: ' + json.dumps(self.function_tasks.accepted, ensure_ascii=False))
                 if self.config.full_function_plan and self.function_plan and not saved_revision:
                     prompt += '\nPreviously approved function plan (revise remaining entries only with concrete findings):\n'+json.dumps(self.function_plan,ensure_ascii=False)
+                    prompt += self._plan_change_context()
                 if previous_brief.get('limited_dispatch'):
                     prompt += ('\n上一轮仅批准了一个独立派单。根据下列未关闭缺项及原始复核记录重新安排后续任务，'
                                '保留已验收工作及所有验收要求。\n'

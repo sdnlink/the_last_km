@@ -117,6 +117,7 @@ function renderDispatch(){
  if(!dispatchData)return;
  const data=dispatchData,html=dispatchPlanHTML(data);
  $('#dispatch-notice').textContent=html.notice;
+ stableHTML($('#dispatch-changes'),html.changes);
  $('#dispatch-count').textContent=i18n`派单总数：${data.counts.all}${data.complete?'':i18n('（计划未完整生成）')}`;
  $$('[data-dispatch-count]').forEach(el=>{const key=el.dataset.dispatchCount;el.textContent=key==='waiting'&&!data.complete?i18n('待生成'):data.counts[key];});
  $$('[data-dispatch-filter]').forEach(el=>el.classList.toggle('active',el.dataset.dispatchFilter===dispatchFilter));

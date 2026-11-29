@@ -178,6 +178,16 @@ def ready(value):
     return bool(value.get('items')) and all(item.get('receipt') for item in value['items'])
 
 
+def has_executable_wait(value):
+    pending = [item for item in value.get('items', []) if not item.get('receipt')]
+    failures = value.get('failed_cases') or {}
+    return bool(pending) and all(
+        item['id'] not in failures and (item.get('executor_task')
+            or item['kind'] == 'browser' and item.get('case_id'))
+        for item in pending
+    )
+
+
 def archive_item(value):
     pending = [item for item in value.get('items', []) if not item.get('receipt')]
     if value.get('automatic') and len(pending) == 1:

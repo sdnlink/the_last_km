@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -12,8 +13,9 @@ import tarfile
 import tempfile
 
 if __package__:
-    from . import test_setup_revision
+    from . import test_observation, test_setup_revision
 else:
+    import test_observation
     import test_setup_revision
 
 _OID = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z')
@@ -54,7 +56,9 @@ def describe_check(project, command):
     """Describe recognized check inputs without executing the command."""
     args = registered_runner(project, command)
     if args:
-        return {'test_path': args.path, **({'git_trees': args.git_tree} if args.git_tree else {})}
+        return {'test_path': args.path, **({'git_trees': args.git_tree} if args.git_tree else {}),
+                **({'observation_points': len(args.observations), 'test_blob': args.test_blob}
+                   if args.observations else {})}
     try:
         argv = shlex.split(command)
     except ValueError:
@@ -74,7 +78,7 @@ def describe_check(project, command):
     return {}
 
 
-def supplemental_command(project, check, request, commands, *, setup_revision=None):
+def supplemental_command(project, check, request, commands, *, setup_revision=None, observations=None):
     """Bind an existing check, preserving runner arguments and approved test contents."""
     tree, base = request['git_tree'], request['base']
     git = ['git', '-C', str(project)]
@@ -91,6 +95,8 @@ def supplemental_command(project, check, request, commands, *, setup_revision=No
     if names and args.runner != 'unittest':
         raise ValueError('嵌套 Rust 用例须由 unittest 采集。')
     args.expect_rust_test = names
+    observations = observations or args.observations
+    args.observations = observations
     settings = {key: value for key, value in vars(args).items() if key not in {'git_tree', 'test_blob', 'setup_revision'}}
     blob = tree_entries(project, tree, args.path)[args.path][1]
     for command in commands:
@@ -117,6 +123,8 @@ def supplemental_command(project, check, request, commands, *, setup_revision=No
         argv.extend(['--expect-rust-test', name])
     if setup_revision is not None:
         argv.extend(['--setup-revision', json.dumps(setup_revision, ensure_ascii=True, sort_keys=True)])
+    if observations:
+        argv.extend(['--observations', json.dumps(observations, ensure_ascii=True, sort_keys=True)])
     return shlex.join([*argv, '--git-tree', tree, '--test-blob', blob])
 
 
@@ -189,6 +197,11 @@ def bindings(args):
             or not test_setup_revision.valid(args.setup_revision)
             or args.test_blob != args.setup_revision['test_blob']):
         raise ValueError('测试准备修订须绑定一棵候选树及其原测试对象。')
+    if args.observations is not None and (len(args.git_tree) != 1 or not args.test_blob
+            or args.setup_revision is not None or not args.observations or not test_observation.valid(args.observations)
+            or not (args.runner == 'cargo' and args.path.endswith('.rs')
+                    or args.runner == 'unittest' and args.path.endswith('.py'))):
+        raise ValueError('本地观测须绑定单一候选树上的 Rust 测试及其原对象。')
     result = []
     for tree in args.git_tree:
         entries = tree_entries(args.project, tree, args.path)
@@ -255,12 +268,39 @@ def run_bound(args, runner):
                     path.write_bytes(source)
                     entries[args.path] = (entries[args.path][0], revised_blob)
                     print(f'test_setup_blob={revised_blob}', flush=True)
-                result = subprocess.run([sys.executable, str(runner), '--project', str(root), *flags],
-                                        cwd=root)
+                argv = [sys.executable, str(runner), '--project', str(root), *flags]
+                if args.observations:
+                    path = root / args.path
+                    source = test_observation.instrument(path.read_bytes(), args.observations)
+                    observed_blob = test_setup_revision.object_id(source, blob)
+                    path.write_bytes(source)
+                    entries[args.path] = (entries[args.path][0], observed_blob)
+                    print(f'test_observation_blob={observed_blob}', flush=True)
+                    if args.runner == 'unittest':
+                        argv.append('--show-cargo-output')
+                    result_code = _run_observations(argv, root, len(args.observations))
+                else:
+                    result_code = subprocess.run(argv, cwd=root).returncode
                 verify(root, entries)
-                print(f'git_tree={tree} exit_code={result.returncode} source_verified=true', flush=True)
-                status = status or int(result.returncode != 0)
+                print(f'git_tree={tree} exit_code={result_code} source_verified=true', flush=True)
+                status = status or int(result_code != 0)
         return status
     except (OSError, ValueError, subprocess.SubprocessError, tarfile.TarError) as exc:
         print(f'无法执行候选树检查。{exc}', file=sys.stderr, flush=True)
         return 1
+
+
+def _run_observations(argv, root, count):
+    observed = set()
+    env = {**os.environ, 'RUST_TEST_NOCAPTURE': '1'}
+    with subprocess.Popen(argv, cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, errors='replace') as process:
+        for line in process.stdout:
+            print(line, end='', flush=True)
+            if match := re.match(r'watcher_observation=(\d+) ', line):
+                observed.add(int(match[1]))
+        code = process.wait()
+    missing = sorted(set(range(1, count + 1)) - observed)
+    if missing:
+        print('观测日志缺少执行结果，序号为 ' + '、'.join(map(str, missing)), flush=True)
+    return code or int(bool(missing))

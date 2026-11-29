@@ -2,6 +2,7 @@
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -39,6 +40,101 @@ def review_failure(ident='F1'):
 
 
 class RefereeTests(unittest.TestCase):
+    def test_bound_observations_keep_original_assertions_and_record_values(self):
+        from auto_moniter import check_git_tree
+
+        if not shutil.which('cargo'):
+            self.skipTest('Cargo is unavailable')
+        worker, initial, checks, _ = self.git_tree_scenario()
+        (self.root / 'Cargo.toml').write_text('[package]\nname = "observation-test"\nversion = "0.1.0"\nedition = "2021"\n')
+        (self.root / 'Cargo.lock').write_text('version = 3\n\n[[package]]\nname = "observation-test"\nversion = "0.1.0"\n')
+        (self.root / 'tests').mkdir()
+        (self.root / 'src').mkdir()
+        (self.root / 'src/lib.rs').touch()
+        path = 'tests/observe.rs'
+        anchor = '    assert_eq!(value, 42);'
+        original = ('#[test]\nfn observes_original_value() {\n    let value = 42;\n'
+                    + anchor + '\n    assert!(Err::<(), _>("expected error").is_err());\n}\n')
+        (self.root / path).write_text(original)
+        def git(*args):
+            return subprocess.check_output(['git', '-C', str(self.root), *args], text=True).strip()
+
+        git('add', '.')
+        git('commit', '-qm', 'commit approved observation test')
+        tree, blob = git('rev-parse', 'HEAD^{tree}'), git('rev-parse', 'HEAD:' + path)
+        request = {'git_tree': tree, 'base': ''}
+        base = local_test_command(self.root, path)
+        observations = [{'line': anchor, 'values': ['value']},
+                        {'line': '    assert!(Err::<(), _>("expected error").is_err());', 'values': []}]
+        command = check_git_tree.supplemental_command(self.root, base, request, set(), observations=observations)
+        self.assertIsNone(check_git_tree.supplemental_command(
+            self.root, base, request, {command}, observations=observations))
+        registered = check_git_tree.supplemental_command(self.root, base, request, set())
+        checks.append(registered)
+        unbound = result('VERIFY', 'changes_required')
+        unbound['verdict'].update(blockers=['原专项缺少观测日志'], field_handoffs=[{
+            'kind': 'observation', 'title': '采集结果原值', 'owner': 'Watcher',
+            'evidence_needed': '计数和错误原值',
+        }])
+        requested = result('VERIFY', 'changes_required', gaps=['已通过的原专项缺少计数和异常原值'])
+        requested['verdict']['supplemental_checks'] = [
+            {'path': path, 'audit_id': 'AUD-1', 'criterion_id': 'main:1',
+             'git_tree': tree, 'test_blob': blob, 'observations': observations},
+        ]
+        invalid = result('VERIFY', 'changes_required', gaps=['观测位置待核对'])
+        invalid['verdict']['supplemental_checks'] = [{**requested['verdict']['supplemental_checks'][0],
+            'observations': [{'line': '    assert_eq!(value, 41);', 'values': ['value']}]}]
+        approved = result('VERIFY', 'accepted')
+        approved['verdict']['issue_resolutions'] = [
+            {'id': 'AUD-1', 'summary': '原断言和日志均已核对', 'evidence': ['check:001-check-05.log']}]
+        settings = dict(checks=checks, git_history='required', max_rounds=1,
+                        quality_policy={'protect_tests': True, 'verified_progress': False})
+        fixed_checks = list(checks)
+        first_reviewer = ScriptedProvider('reviewer', [initial, unbound])
+        monitor = self.monitor(worker, first_reviewer, **settings)
+        monitor.audit.record(['已通过的原专项缺少计数和异常原值'], 1, ['main'])
+        queue_review = monitor._request_observation_review
+
+        def stop_after_scheduling(*args, **kwargs):
+            if queue_review(*args, **kwargs):
+                raise KeyboardInterrupt()
+            return False
+
+        with (patch.object(monitor, '_request_observation_review', side_effect=stop_after_scheduling),
+              self.assertRaises(KeyboardInterrupt)):
+            monitor.run()
+        self.assertEqual(len(worker.calls), 1)
+        self.assertEqual(len(first_reviewer.calls), 2)
+
+        worker = FunctionWorker('worker', [])
+        reviewer = ScriptedProvider('reviewer', [invalid, requested, approved])
+        monitor = self.monitor(worker, reviewer, resume=True, **settings)
+        report = monitor.run()
+        self.assertEqual(report.status, 'max_rounds', report.summary)
+        self.assertFalse(worker.calls)
+        self.assertEqual(len(reviewer.calls), 3)
+        self.assertIn('Watcher 要求在原候选补审观测证据', reviewer.calls[0]['prompt'])
+        self.assertIn(blob, reviewer.calls[0]['prompt'])
+        self.assertIn('观测位置在原测试中须恰好出现一次', reviewer.calls[1]['prompt'])
+        self.assertFalse((self.run_dir / 'field-handoff.json').exists())
+        self.assertEqual(monitor.config.checks, fixed_checks)
+        receipt = next(row for row in report.records if row.role == 'worker').watcher_result['candidate_checks']
+        self.assertEqual(receipt['context']['supplemental_checks'][0]['command'], command)
+        output = (self.run_dir / '001-check-05.log').read_text()
+        self.assertIn('watcher_observation=1 value=42', output)
+        self.assertIn('watcher_observation=2 result="expected error"', output)
+        self.assertIn('source_verified=true', output)
+        self.assertEqual((self.root / path).read_text(), original)
+
+    def test_receipt_wait_requires_a_bound_executable_handoff(self):
+        from auto_moniter import field_handoff
+
+        pending = {'id': '1', 'kind': 'observation', 'capability': 'storage-observation'}
+        self.assertFalse(field_handoff.has_executable_wait({'items': [pending]}))
+        bound = {**pending, 'executor_task': 'child'}
+        self.assertTrue(field_handoff.has_executable_wait({'items': [bound]}))
+        self.assertFalse(field_handoff.has_executable_wait({'items': [bound], 'failed_cases': {'1': {}}}))
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

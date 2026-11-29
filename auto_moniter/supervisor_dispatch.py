@@ -701,6 +701,9 @@ class FunctionDispatch(PlanChanges):
                 self._queue_supplemental_checks(worker, review)
             except ValueError as exc:
                 reason = str(exc)
+                if (any(item.get('observations') for item in review.supplemental_checks)
+                        and self._request_observation_review(worker, review_record, records, rejection=reason)):
+                    return True, ''
                 review.blockers.append(reason)
                 if self._continue_verification_planning(worker, review_record, records, reason=reason):
                     return True, ''
@@ -708,6 +711,8 @@ class FunctionDispatch(PlanChanges):
                 return False, 'Git 候选补验请求未通过校验。' + reason if on_tree else ''
             review_record.watcher_result.update(status='blocked', reasons=['已安排 Watcher 补验。'])
             self._write_state(records, 'running', 0, '', worker.tree)
+            return True, ''
+        if self._request_observation_review(worker, review_record, records):
             return True, ''
         if self._separate_verification_milestone(records):
             return True, ''
@@ -722,6 +727,37 @@ class FunctionDispatch(PlanChanges):
                 return False, '本轮尚无可执行的补验或现场交接。' + '；'.join(review.blockers)
         return False, ''
 
+    def _request_observation_review(self, worker, review, records, *, rejection=''):
+        """Give the saved candidate one targeted review before opening an unbound handoff."""
+        mode = 'correction' if rejection else 'handoff'
+        if not rejection:
+            requests = review.verdict.field_handoffs
+            if not review.verdict.blockers or any(
+                    item['kind'] != 'observation' or item.get('capability') or item.get('case_id')
+                    for item in requests):
+                return False
+        if any(row.index == worker.index and row.role == 'reviewer'
+               and row.watcher_result.get('observation_review', {}).get('mode') == mode for row in records):
+            return False
+        try:
+            self._supplemental_check_context(worker)
+        except ValueError:
+            return False
+        receipt = worker.watcher_result['candidate_checks']
+        options = self._observation_check_options(receipt)
+        if not options and not rejection:
+            return False
+        reason = ('本地观测请求需修正。' + rejection if rejection else
+                  '现场观测尚无执行方。请先核对已通过的候选树检查能否补采原值。')
+        review.watcher_result.pop('pending_verification_handoff', None)
+        review.watcher_result.update(status='rejected', reasons=[reason], observation_review={
+            'mode': mode, 'receipt': receipt['digest'], 'options': options[:12],
+        })
+        self._event('verification_observation_review_requested', round=worker.index,
+                    task_id=worker.verdict.task_id, reason=reason)
+        self._write_state(records, 'running', 0, '', worker.tree)
+        return True
+
     def _resume_local_check_handoff(self, worker, records):
         review = next((row for row in reversed(records) if row.role == 'reviewer' and row.index == worker.index), None)
         if not review or not (binding := review.watcher_result.get('pending_local_checks')):
@@ -733,6 +769,9 @@ class FunctionDispatch(PlanChanges):
             try:
                 self._queue_supplemental_checks(worker, review.verdict)
             except ValueError as exc:
+                if (any(item.get('observations') for item in review.verdict.supplemental_checks)
+                        and self._request_observation_review(worker, review, records, rejection=str(exc))):
+                    return
                 self._event('supplemental_checks_rejected', round=worker.index, reason=str(exc))
             else:
                 review.watcher_result.update(status='blocked', reasons=['已恢复待执行的 Watcher 补验。'])
@@ -797,6 +836,8 @@ class FunctionDispatch(PlanChanges):
             self._direction_ids['reviewer'] = list(context['direction_ids'])
             if review.verdict.next_task:
                 self._apply_verification_repair(worker, review, records)
+            elif self._request_observation_review(worker, review, records):
+                return True
             else:
                 self._write_field_handoff(worker, review, records, reopen=pending.get('reopen', False),
                                           handoff=self._field_handoff_at_revision(pending.get('revision', '')))

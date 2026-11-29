@@ -64,6 +64,17 @@ class AgentExecution:
             return _CompletedTurn(json.dumps(saved_turn['verdict'], ensure_ascii=False), '', 0, False, 0,
                                   self.run_dir / saved_turn['log'], [])
         receipt = worker.watcher_result.get('candidate_checks') if worker else None
+        observation_review = previous.watcher_result.get('observation_review', {}) if previous else {}
+        observation_repair = bool(observation_review and receipt and worker.tree == tree
+                                  and observation_review['receipt'] == receipt.get('digest')
+                                  and candidate_checks.valid(receipt, self.run_dir, self._candidate_check_context(worker)))
+        if observation_repair:
+            prompt += (
+                '\n\nWatcher 要求在原候选补审观测证据。先核对现有日志，确实缺少原值时，'
+                '从已通过的检查选择同一测试对象，在 supplemental_checks 填写精确观测位置和变量。'
+                '若前次请求未通过检查，按错误修正原请求。确需外部设备、服务或权限时，'
+                '说明本地检查缺少的能力，并提交可派发的交接。\n'
+                + json.dumps(safe(observation_review['options']), ensure_ascii=False))
         behavioral_failure = bool(self.config.function_dispatch and receipt
             and candidate_checks.valid(receipt,self.run_dir,self._candidate_check_context(worker_record))
             and receipt['complete'] and not receipt['passed'] and not receipt['source_changed']
@@ -72,7 +83,7 @@ class AgentExecution:
             and candidate_checks.observed_assertion_failure(receipt,self.run_dir))
         final_plan_repair = bool(previous and previous.watcher_result.get('final_plan_repair'))
         retry = None
-        if previous and not final_plan_repair:
+        if previous and not (final_plan_repair or observation_repair):
             retry = self._candidate_approval(previous, worker) if receipt else self._check_retry_review(previous)
         if retry and not behavioral_failure and not directed_review:
             context = previous.watcher_result.get('candidate_approval',{}).get('context') if receipt else previous.watcher_result.get('check_retry')
@@ -81,12 +92,13 @@ class AgentExecution:
             self._event('acceptance_review_reused', round=kwargs['index'], tree=tree)
             return _CompletedTurn(json.dumps(retry.to_dict()), '', 0, False, 0,
                                   self.run_dir / f"{kwargs['index']:03d}-reviewer.log", [])
-        if not directed_review and previous and worker and (review := self._previous_handoff_approval(previous, worker, tree)):
+        if (not (directed_review or observation_repair) and previous and worker
+                and (review := self._previous_handoff_approval(previous, worker, tree))):
             self._event('acceptance_review_reused', round=kwargs['index'], tree=tree)
             return _CompletedTurn(json.dumps(review.to_dict()), '', 0, False, 0,
                                   self.run_dir / f"{kwargs['index']:03d}-reviewer.log", [])
         ready = self._saved_approval(kwargs['index'], tree)
-        if behavioral_failure or directed_review or final_plan_repair:
+        if behavioral_failure or directed_review or final_plan_repair or observation_repair:
             ready = None  # A historical mistaken approval requires actual reassessment.
         if receipt and ready and (ready.get('checks_digest') != receipt['digest']
                 or previous and previous.watcher_result.get('candidate_approval',{}).get('invalidated')):

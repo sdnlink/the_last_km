@@ -15,7 +15,7 @@ from auto_moniter.verdict import Verdict, parse_verdict
 from auto_moniter.runlog import clipped
 from auto_moniter.storage import write_json
 from auto_moniter.redaction import redact, safe
-from auto_moniter import candidate_checks, check_git_tree, function_tasks, test_setup_revision
+from auto_moniter import candidate_checks, check_git_tree, function_tasks, test_observation, test_setup_revision
 from auto_moniter.live import LiveOutput
 from auto_moniter.git_history import GitHistoryError
 from auto_moniter.business_recovery import BusinessHeadChanged
@@ -349,6 +349,21 @@ class AcceptanceChecks:
             raise ValueError('补跑前需要与当前候选一致的有效检查记录，且现有检查须先通过。')
         return context
 
+    def _observation_check_options(self, receipt):
+        """Offer only passed, unmodified tests with an approved Git binding."""
+        context = receipt['context']
+        options = []
+        for command in context['commands']:
+            log = receipt['passed_commands'].get(command)
+            args = check_git_tree.registered_runner(self.config.cwd, command)
+            if (not log or not args or not args.git_tree or not args.test_blob
+                    or args.setup_revision is not None or args.observations
+                    or not (args.runner == 'cargo' or args.runner == 'unittest' and args.expect_rust_test)):
+                continue
+            options.append({'path': args.path, 'git_trees': args.git_tree,
+                            'test_blob': args.test_blob, 'log': log})
+        return options
+
     def _git_tree_check_options(self, record):
         task = self.function_tasks.current
         receipt = record.watcher_result.get('candidate_checks', {}) if record else {}
@@ -431,18 +446,32 @@ class AcceptanceChecks:
             name = item['path']
             if item['criterion_id'] not in task['criterion_ids'] or item['audit_id'] not in related:
                 raise ValueError('补跑请求必须关联当前派单的验收条目和本模块的审核记录。')
+            observations = item.get('observations') or None
+            tree = item.get('git_tree')
+            path = self.config.cwd / name
+            approved = None
+            if observations:
+                for existing in context['commands']:
+                    args = check_git_tree.registered_runner(self.config.cwd, existing)
+                    if (args and args.path == name and tree in args.git_tree
+                            and args.test_blob == item['test_blob'] and not args.observations
+                            and args.setup_revision is None):
+                        approved = existing
+                        break
             try:
-                executable = command(self.config.cwd, name)
-                path = self.config.cwd / name
-                if not executable or not path.is_file() or not self._approved_supplemental_test(path, name, task['module_id']):
+                executable = approved or command(self.config.cwd, name)
+                if not executable or not approved and (
+                        not path.is_file() or not self._approved_supplemental_test(path, name, task['module_id'])):
                     raise ValueError('Test lacks approval')
             except (OSError, ValueError) as exc:
                 raise ValueError('这个测试尚未获准由 Watcher 补跑：' + name) from exc
-            request = {key: value for key, value in item.items() if key not in {'git_tree', 'setup_revision'}}
+            request = {key: value for key, value in item.items() if key not in {'git_tree', 'setup_revision', 'observations'}}
+            if observations:
+                request['observations'] = observations
             revision = item.get('setup_revision')
-            if tree := item.get('git_tree'):
+            if tree:
                 try:
-                    if tree != context.get('publication_tree'):
+                    if tree != context.get('publication_tree') and not approved:
                         history = self.git_history
                         if (not item.get('test_blob') or revision is not None
                                 or not isinstance(history, ApprovedHistory) or not history.work_head
@@ -452,9 +481,14 @@ class AcceptanceChecks:
                     if item.get('test_blob') and check_git_tree.tree_entries(
                             self.config.cwd, tree, name)[name][1] != item['test_blob']:
                         raise ValueError('补验请求的 Git 测试对象与指定树不一致。')
+                    if observations:
+                        original = subprocess.check_output(
+                            ['git', '--no-replace-objects', '-C', str(self.config.cwd),
+                             'cat-file', 'blob', item['test_blob']], timeout=15)
+                        test_observation.instrument(original, observations)
                     executable = check_git_tree.supplemental_command(
                         self.config.cwd, executable, {'git_tree': tree, 'base': ''}, commands,
-                        setup_revision=revision)
+                        setup_revision=revision, observations=observations)
                 except (OSError, GitHistoryError, subprocess.SubprocessError) as exc:
                     raise ValueError('无法核对发布树中的原测试对象：' + name) from exc
                 request.update(git_tree=tree, base='', check_id='test:' + name,

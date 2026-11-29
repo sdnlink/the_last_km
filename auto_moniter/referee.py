@@ -158,6 +158,8 @@ def prompt(context):
         'scope, coverage and executable gates. Never delete remaining planned behavior to manufacture completion. '
         'Use wait only for a concrete external prerequisite after independent authorized work is exhausted. '
         'Refer to the registered prerequisite or executor receipt that will wake the task. '
+        '原 Git 树上的测试已通过但缺少原始观测时，用 retry_reviewer 指定待补的测试对象和观测值，'
+        '由 Reviewer 申请本地补验。field_receipt 仅用于已绑定执行任务或已登记浏览器用例的交接。'
         'For wait, select wait_for from available_wait_conditions. Use operator only for a prerequisite '
         'requiring operator action and explain exactly what must change. For other actions use wait_for="". '
         'When git_tree_check_options are supplied and the missing evidence can be produced locally, '

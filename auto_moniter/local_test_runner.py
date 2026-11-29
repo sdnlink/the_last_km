@@ -22,6 +22,8 @@ def parser(*, exit_on_error=True):
     parser.add_argument('--git-tree', action='append', default=[], help='Run against each exact Git tree')
     parser.add_argument('--test-blob', help='Require this test Git blob in every tree')
     parser.add_argument('--setup-revision', type=json.loads, help=argparse.SUPPRESS)
+    parser.add_argument('--observations', type=json.loads, help=argparse.SUPPRESS)
+    parser.add_argument('--show-cargo-output', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--expect-rust-test', action='append', default=[],
                         help='Keep and verify the named Cargo test passed during this unittest run')
     parser.add_argument('--record-cargo-root', action='store_true', help=argparse.SUPPRESS)
@@ -36,9 +38,9 @@ def main():
         else:
             from check_git_tree import run_bound
         return run_bound(args, Path(__file__).resolve())
-    if args.test_blob or args.setup_revision is not None:
-        parser().error('--test-blob and --setup-revision require --git-tree')
-    if args.expect_rust_test or args.record_cargo_root:
+    if args.test_blob or args.setup_revision is not None or args.observations is not None:
+        parser().error('--test-blob, --setup-revision and --observations require --git-tree')
+    if args.expect_rust_test or args.record_cargo_root or args.show_cargo_output:
         if args.runner != 'unittest':
             parser().error('--expect-rust-test requires --runner unittest')
         return run_with_cargo_evidence(args)
@@ -65,7 +67,7 @@ def run_with_cargo_evidence(args):
                     manifest = str(root / command[command.index('--manifest-path') + 1])
                 print('cargo_execution=' + json.dumps({'cwd': str(root), 'manifest': manifest,
                       'subcommand': command[1], 'exit_code': result.returncode}), flush=True)
-            if command[1] != 'test' or not args.expect_rust_test:
+            if command[1] != 'test' or not (args.expect_rust_test or args.show_cargo_output):
                 return result
             for value in (result.stdout, result.stderr):
                 if isinstance(value, bytes):

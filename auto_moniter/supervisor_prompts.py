@@ -269,6 +269,12 @@ class AgentPrompts:
                    '如原 unittest 会调用 Cargo，请在 rust_tests 填写需记录结果的原 Rust 用例名，其余情况填空数组。'
                    'Watcher 仅在独立核对后修改隔离副本中的测试准备，记录原对象及修订对象，并交回原派单续审。'
                    '原有必跑检查仍须通过。']
+                  + ['如果原 Rust 测试已通过但日志缺少观测原值，在 supplemental_checks 填写同一 git_tree、'
+                     'test_blob 和 observations。每项用 line 引用原测试中唯一的完整一行（含缩进），'
+                     'values 列出该行执行前可读取的 Rust 局部变量或字段。对于 assert!(...is_err()) 或 '
+                     'assert_eq!(...unwrap(), ...) 的单行结果断言，values 可留空，Watcher 会记录该次结果。'
+                     '支持 Rust 测试和通过 unittest 启动 Cargo 的 Rust 测试。Watcher 在隔离副本中采集，'
+                     '不改原测试文件，不重复执行断言里的操作。普通补验将 observations 填空数组。']
                   if task and self._verification_only() else []),
                 *(['需要在指定 Git 候选上补齐正式回执时，使用 git_tree_checks。每项填写 check_id、git_tree 和 base。'
                    '本地测试的 base 填空字符串，差异检查从 bases 选择业务基线。'

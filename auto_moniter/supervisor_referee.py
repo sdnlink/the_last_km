@@ -47,7 +47,7 @@ class RefereeRecovery:
             if statuses and statuses[-1] == 'environment_unavailable' and set(statuses) <= {'passed', 'environment_unavailable'}:
                 available.append('check_environment')
             handoff = field_handoff.read(self.run_dir)
-            if not field_handoff.ready(handoff) and field_handoff.matches_checkpoint(
+            if field_handoff.has_executable_wait(handoff) and field_handoff.matches_checkpoint(
                     handoff, task=context['task'], round_index=candidate.index, tree=candidate.tree,
                     checks_digest=receipt.get('digest'), directions=self._dispatch_directions):
                 available.append('field_receipt')
@@ -269,7 +269,10 @@ class RefereeRecovery:
                 if (action == 'wait' and decision.get('wait_for', 'operator') not in diagnosis['available_wait_conditions']
                         or kind == 'project_dependencies' and action != 'wait'):
                     if attempt == 0:
-                        diagnosis['decision_correction'] = '等待条件尚未登记，请选择已有条件或安排下一步可执行工作。'
+                        diagnosis['decision_correction'] = (
+                            '等待条件尚未登记。回执等待须有已绑定且未失败的执行任务或浏览器用例。'
+                            '若原检查已运行但缺少本地观测，请安排 Reviewer 按同一候选提交本地补验。'
+                            '仅在确实需要用户提供外部条件时选择 operator。')
                         self._event('referee_decision_repair', decision_id=ticket['id'], action=action)
                         continue
                     raise ValueError('裁判引用了当前任务未登记的等待条件。')
@@ -354,6 +357,9 @@ class RefereeRecovery:
     def _apply_recovery_decision(self, journal, ticket, context, records, candidate):
         decision = ticket['decision']
         kind, tree, action = context['kind'], context['tree'], decision['action']
+        if (action == 'wait' and decision.get('wait_for') == 'field_receipt'
+                and 'field_receipt' not in self._referee_wait_conditions(context, candidate)):
+            raise ValueError('当前交接没有可等待的执行回执，请重新安排补证。')
         scheduled_wait = action == 'wait' and (
             kind != 'verification_evidence' or decision.get('wait_for') in {'dispatch_inputs', 'check_environment', 'field_receipt'})
         saved = self._referee_decision or {}

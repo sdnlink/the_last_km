@@ -60,7 +60,10 @@ class AgentExecution:
             and not receipt.get('scope_gaps') and receipt['checks']
             and all(item['status'] in {'passed','check_failed'} for item in receipt['checks'])
             and candidate_checks.observed_assertion_failure(receipt,self.run_dir))
-        retry = (self._candidate_approval(previous,worker) if receipt else self._check_retry_review(previous)) if previous else None
+        final_plan_repair = bool(previous and previous.watcher_result.get('final_plan_repair'))
+        retry = None
+        if previous and not final_plan_repair:
+            retry = self._candidate_approval(previous, worker) if receipt else self._check_retry_review(previous)
         if retry and not behavioral_failure and not directed_review:
             context = previous.watcher_result.get('candidate_approval',{}).get('context') if receipt else previous.watcher_result.get('check_retry')
             if isinstance(context, dict):
@@ -73,7 +76,7 @@ class AgentExecution:
             return _CompletedTurn(json.dumps(review.to_dict()), '', 0, False, 0,
                                   self.run_dir / f"{kwargs['index']:03d}-reviewer.log", [])
         ready = self._saved_approval(kwargs['index'], tree)
-        if behavioral_failure or directed_review:
+        if behavioral_failure or directed_review or final_plan_repair:
             ready = None  # A historical mistaken approval requires actual reassessment.
         if receipt and ready and (ready.get('checks_digest') != receipt['digest']
                 or previous and previous.watcher_result.get('candidate_approval',{}).get('invalidated')):

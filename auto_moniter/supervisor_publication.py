@@ -109,7 +109,7 @@ class Publication:
             'git': getattr(self.git_history, 'business_head', {}),
         }
 
-    def _save_delivery_cleanup(self, summary, records):
+    def _save_delivery_cleanup(self, summary, records, *, follow_up_round=None):
         from auto_moniter.redaction import redact
 
         receipt = self._delivery_receipt(records)
@@ -117,6 +117,8 @@ class Publication:
             'summary': redact(summary), 'binding': self._delivery_cleanup_binding(self._delivery_tree),
             'receipt': receipt, 'artifacts': recovery_wait.delivery_artifacts(self.run_dir),
             'recovery_inputs': recovery_wait.inputs(self.run_dir),
+            **({'follow_up_round': follow_up_round, 'cycle': len(self.requirement_cycles) + 1}
+               if follow_up_round is not None else {}),
         }, durable=True)
         self._write_state(records, 'running', 0, '', self._delivery_tree)
         if not self._valid_delivery_receipt(receipt, self._delivery_tree):
@@ -191,9 +193,17 @@ class Publication:
             return self._finish('stopped', self._stop_reason, records, None)
         tree = workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir)
         binding = self._delivery_cleanup_binding(tree)
+        follow_up = marker.get('follow_up_round')
+        saved_binding = marker.get('binding') or {}
+        if follow_up is not None:
+            if marker.get('cycle') != len(self.requirement_cycles) + 1:
+                (self.run_dir / 'delivery-cleanup.json').unlink(missing_ok=True)
+                return None  # The next requirement was already recorded.
+            # Queue order is read again under lock when writing the handoff.
+            saved_binding = {**saved_binding, 'queue': binding['queue']}
         if 'receipt' not in marker:
             binding = {key: binding[key] for key in ('tree', 'requirement', 'checks', 'queue', 'git')}
-        if marker.get('binding') != binding:
+        if saved_binding != binding:
             (self.run_dir / 'delivery-cleanup.json').unlink(missing_ok=True)
             return None
         self._delivery_tree = tree
@@ -217,6 +227,14 @@ class Publication:
         self._event('delivery_cleanup_resumed', tree=tree)
         self._closing_saved_delivery = True
         try:
+            if follow_up is not None:
+                review = next((record for record in reversed(records) if record.role == 'reviewer'
+                               and record.index == follow_up and record.tree == tree
+                               and record.delivery.get('status') == 'accepted'), None)
+                if not review:
+                    raise RecoveryError('找不到已发布需求的验收记录，无法接续需求队列。')
+                if self._record_follow_up(records, review.verdict, review):
+                    return None
             return self._finish('done', marker['summary'], records, None)
         finally:
             self._closing_saved_delivery = False

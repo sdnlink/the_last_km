@@ -177,6 +177,99 @@ class DispatchTests(unittest.TestCase):
             self.assertEqual([(row['task']['id'], row['round']) for row in monitor.function_tasks.accepted],
                              [('PROOF', 2), ('FINAL', 3)])
 
+    def test_final_rejected_supplement_stays_open_across_resume(self):
+        from auto_moniter.plan_changes import plan_revision
+        from tests.test_referee import planning
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'app.py').write_text('def parse_input(): return 42\n')
+            final = verification_task('FINAL')
+            supplement = {**verification_task('PROOF'), 'delivery_scope': 'function'}
+            settings = dict(workflow='review-first', function_dispatch=True, full_function_plan=True,
+                            git_history='off', checks=[CHECK], run_dir=root/'run', max_rounds=3, retry_delay_s=0)
+            first = result('FINAL', 'accepted', status='done')
+            repeated = result('FINAL', 'accepted', status='done')
+            worker = FunctionWorker('worker', [result('FINAL', 'done', status='done')])
+            reviewer = ScriptedProvider('reviewer', [planning(final), first, repeated])
+            monitor = Supervisor(RunConfig('Verify the original behavior', root, worker,
+                                           reviewer=reviewer, **settings), log=lambda _: None)
+            invoke = monitor._invoke
+            proposal = {'kind': 'evidence_gap', 'summary': '补齐最终验收证据', 'criterion_id': 'main:1',
+                        'source_id': '', 'quote': '', 'affected_task_ids': [], 'prerequisite_id': ''}
+
+            def include_invalid_gap(*args, **kwargs):
+                if kwargs['role'] == 'reviewer' and kwargs['index'] == 1:
+                    first['verdict']['plan_changes'] = [{**proposal, 'base_revision': plan_revision(monitor.function_plan),
+                        'assignment': {**supplement, 'depends_on': ['FINAL']}}]
+                return invoke(*args, **kwargs)
+
+            with patch.object(monitor, '_invoke', side_effect=include_invalid_gap):
+                report = monitor.run()
+            self.assertEqual(report.status, 'action_required', report.summary)
+            self.assertEqual(len(worker.calls), 1)
+            self.assertEqual(len(reviewer.calls), 3)
+            self.assertIn('补项不能依赖正在等待它的终验', reviewer.calls[-1]['prompt'])
+            self.assertFalse(monitor.function_tasks.accepted)
+
+            revised = result('FINAL', 'accepted', status='done')
+            worker = FunctionWorker('worker', [result('PROOF', 'done'), result('FINAL', 'done', status='done')])
+            reviewer = ScriptedProvider('reviewer', [revised, result('PROOF', 'accepted'), repeated])
+            monitor = Supervisor(RunConfig('', root, worker, reviewer=reviewer, resume=True, **settings), log=lambda _: None)
+            invoke = monitor._invoke
+
+            def include_corrected_gap(*args, **kwargs):
+                if kwargs['role'] == 'reviewer' and kwargs['index'] == 1:
+                    revised['verdict']['plan_changes'] = [{**proposal, 'base_revision': plan_revision(monitor.function_plan),
+                                                           'assignment': supplement}]
+                return invoke(*args, **kwargs)
+
+            with patch.object(monitor, '_invoke', side_effect=include_corrected_gap):
+                report = monitor.run()
+            self.assertEqual(report.status, 'done', report.summary)
+            self.assertEqual([(row['task']['id'], row['round']) for row in monitor.function_tasks.accepted],
+                             [('PROOF', 2), ('FINAL', 3)])
+            self.assertEqual(len(worker.calls), 2)
+
+    def test_invalid_first_supplement_leaves_the_number_available(self):
+        from auto_moniter.plan_changes import plan_revision
+        from tests.test_referee import planning
+
+        for delayed in (False, True):
+            with self.subTest(delayed=delayed), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / 'app.py').write_text('def parse_input(): return 42\n')
+                first = {**verification_task('FIRST'), 'delivery_scope': 'function'}
+                prior = {**verification_task('PRIOR', depends=['FIRST']), 'delivery_scope': 'function'}
+                final = verification_task('FINAL', depends=['PRIOR'])
+                proof = {**verification_task('PROOF'), 'delivery_scope': 'function'}
+                approval = result('FIRST', 'accepted', next_task=prior)
+                worker = FunctionWorker('worker', [result('FIRST', 'done')])
+                reviewer = ScriptedProvider('reviewer', [planning(first, [first, prior, final]), approval])
+                monitor = Supervisor(RunConfig('Verify the original behavior', root, worker, reviewer=reviewer,
+                    workflow='review-first', function_dispatch=True, full_function_plan=True, git_history='off',
+                    checks=[CHECK], run_dir=root/'run', max_rounds=1, retry_delay_s=0), log=lambda _: None)
+                invoke = monitor._invoke
+
+                def include_proposals(*args, **kwargs):
+                    if kwargs['role'] == 'reviewer' and kwargs['index'] == 1:
+                        proposal = {'kind': 'evidence_gap', 'base_revision': plan_revision(monitor.function_plan),
+                                    'summary': '补齐回执', 'criterion_id': 'main:1', 'source_id': '', 'quote': '',
+                                    'affected_task_ids': [] if delayed else ['PRIOR'], 'prerequisite_id': ''}
+                        approval['verdict']['plan_changes'] = [
+                            {**proposal, 'assignment': {**proof, 'symbol': 'missing_symbol'}},
+                            {**proposal, 'assignment': proof},
+                        ]
+                    return invoke(*args, **kwargs)
+
+                with patch.object(monitor, '_invoke', side_effect=include_proposals):
+                    report = monitor.run()
+                self.assertEqual(report.status, 'max_rounds', report.summary)
+                self.assertEqual([row['status'] for row in monitor._plan_changes], ['rejected', 'applied'])
+                inserted = next(item for item in monitor.function_plan['tasks'] if item['id'] == 'PROOF')
+                self.assertEqual(inserted['file'], 'app.py')
+                self.assertEqual(monitor.function_tasks.current['id'], 'PRIOR' if delayed else 'PROOF')
+
     def test_waiting_browser_does_not_lock_an_unchanged_read_only_assignment(self):
         from types import SimpleNamespace
         from auto_moniter import field_handoff, candidate_checks
@@ -1274,6 +1367,50 @@ class DispatchTests(unittest.TestCase):
             names = [entry['event'] for entry in events]
             self.assertLess(names.index('function_dispatch_preflight_rejected'),
                             names.index('function_dispatch_validated'))
+
+    def test_dispatch_preflight_rejection_can_resume_from_its_own_checkpoint(self):
+        class SimulatedExit(BaseException):
+            pass
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'app.py'
+            source.write_text('def parse_input(): return 42\n')
+            initial = verification_task()
+            run = root / 'run'
+            settings = dict(workflow='review-first', function_dispatch=True, git_history='off',
+                            run_dir=run, checks=['test -f app.py'], max_rounds=1, retry_delay_s=0)
+            worker = FunctionWorker('worker', [])
+            reviewer = ScriptedProvider('reviewer', [plan(initial)])
+            monitor = Supervisor(RunConfig('Verify the current parser', root, worker, reviewer=reviewer,
+                                           **settings), log=lambda _: None)
+            invoke = monitor._invoke
+
+            def exit_during_repair(*args, **kwargs):
+                if monitor._planning_rejection:
+                    raise SimulatedExit()
+                return invoke(*args, **kwargs)
+
+            def change_after_planning():
+                source.write_text('def parse_value(): return 42\n')
+                return ''
+
+            with (patch.object(monitor, '_assignment_whitespace_preflight', side_effect=change_after_planning),
+                  patch.object(monitor, '_invoke', side_effect=exit_during_repair),
+                  self.assertRaises(SimulatedExit)):
+                monitor.run()
+            state = json.loads((run / 'state.json').read_text())
+            self.assertTrue(state['planning_rejection']['dispatch_preflight'])
+            self.assertFalse(worker.calls)
+
+            worker = FunctionWorker('worker', [result('VERIFY', 'done', status='done')])
+            reviewer = ScriptedProvider('reviewer', [plan({**initial, 'symbol': 'parse_value'}),
+                                                    result('VERIFY', 'accepted', status='done')])
+            report = Supervisor(RunConfig('', root, worker, reviewer=reviewer, resume=True,
+                                          **settings), log=lambda _: None).run()
+            self.assertEqual(report.status, 'done', report.summary)
+            self.assertEqual(len(worker.calls), 1)
+            self.assertIn('parse_value', worker.calls[0]['prompt'])
 
     def test_supplemental_check_reuses_candidate_and_fixed_checks(self):
         with tempfile.TemporaryDirectory() as directory:

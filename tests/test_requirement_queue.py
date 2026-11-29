@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from auto_moniter import recovery_wait
 from auto_moniter.requirement_queue import RequirementQueue
 from auto_moniter.storage import write_json
 from auto_moniter.supervisor import RunConfig, Supervisor
@@ -72,6 +73,33 @@ class RequirementQueueTests(unittest.TestCase):
         monitor.function_tasks.accepted=[]
         monitor.modules.merge([{'id':'reporting','title':'Reporting','acceptance':['Reporting works']}])
         self.assertFalse(monitor._queued_cycle_can_add_modules())
+
+    def test_published_function_requirement_resumes_queued_work_after_archive_failure(self):
+        from tests.test_referee import final_task, planning
+
+        queued = self.queue.append('Verify the released parser after delivery')
+        first = {**final_task(), 'edit_files': ['app.py']}
+        second = {**final_task('FOLLOW', depends=['F1']), 'kind': 'verification',
+                  'criterion_ids': ['main:1', 'req:2:1', 'req:2:2']}
+        options = dict(function_dispatch=True, full_function_plan=True)
+        worker = FunctionWorker('worker', [{**result('F1', 'done', status='done'), 'touch': 'app.py'}])
+        reviewer = CitingReviewer([planning(first), {**result('F1', 'accepted', status='done'), 'cite': True}], self.root)
+        monitor = self.monitor(worker, reviewer, **options)
+        with patch.object(monitor, '_close_delivered_sessions', return_value=['会话服务暂不可用']):
+            report = monitor.run()
+        self.assertEqual(report.status, 'recovery_failed', report.summary)
+        self.assertEqual(self.queue.snapshot()['waiting'][0]['id'], queued['id'])
+        self.assertEqual(json.loads((self.run / recovery_wait.FILE).read_text())['condition'], 'delivery_cleanup')
+        published = subprocess.check_output(['git', '-C', str(self.root), 'rev-parse', 'HEAD'])
+
+        worker = FunctionWorker('worker', [result('FOLLOW', 'done', status='done')])
+        reviewer = CitingReviewer([planning(second), {**result('FOLLOW', 'accepted', status='done'), 'cite': True}], self.root)
+        report = self.monitor(worker, reviewer, resume=True).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual([item['id'] for item in self.queue.snapshot()['completed']], [queued['id']])
+        self.assertEqual(len(worker.calls), 1)
+        self.assertEqual(len(reviewer.calls), 2)
+        self.assertEqual(subprocess.check_output(['git', '-C', str(self.root), 'rev-parse', 'HEAD']), published)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

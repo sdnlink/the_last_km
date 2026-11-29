@@ -309,10 +309,11 @@ class RunCheckpoint:
         if self._planning_rejection is not None and (
                 not isinstance(self._planning_rejection, dict)
                 or not {'task_id', 'reason'} <= set(self._planning_rejection)
-                or set(self._planning_rejection) - {'task_id','reason','scope_repair'}
+                or set(self._planning_rejection) - {'task_id', 'reason', 'scope_repair', 'dispatch_preflight'}
                 or any(not isinstance(self._planning_rejection[k],str) or len(self._planning_rejection[k])>2000
                        for k in ('task_id','reason'))
-                or 'scope_repair' in self._planning_rejection and type(self._planning_rejection['scope_repair']) is not bool):
+                or any(type(self._planning_rejection[key]) is not bool
+                       for key in ('scope_repair', 'dispatch_preflight') if key in self._planning_rejection)):
             raise ValueError('Invalid saved function planning rejection')
         if (not isinstance(self._function_issue_ids, list) or len(self._function_issue_ids)>128
                 or any(not isinstance(x, str) or not re.fullmatch(r'AUD-[1-9][0-9]{0,11}', x) for x in self._function_issue_ids)):

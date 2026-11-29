@@ -83,18 +83,21 @@ def recover(store, meta, run):
     from console.tasks import read_json
 
     wait = recovery_wait.available(run)
-    if not wait and meta.get('auto_start_pending') and not (run / recovery_wait.FILE).exists():
+    intent_file = run / recovery_wait.FILE
+    if not wait and meta.get('auto_start_pending') and not intent_file.exists():
         wait = {'action': 'start', 'condition': 'startup', 'detail': ''}
-    if not wait and not (run / recovery_wait.FILE).exists() and (run / 'delivery-cleanup.json').is_file():
-        state = _state(run)
-        if state.get('status') == 'running' and recovery_wait.cleanup_marker(run, state):
-            wait = {'action': 'resume', 'condition': 'delivery_cleanup', 'detail': '', 'phase': 'orphaned'}
-    if not wait:
-        return False
     if read_control(run / 'control.json').get('action') in ('stop', 'pause'):
-        return True
+        return bool(wait)
     state = _state(run)
-    if not matches(run, wait, state):
+    if wait and not matches(run, wait, state):
+        wait = {}
+    if not wait and state.get('status') == 'running':
+        previous = read_json(intent_file)
+        if previous and matches(run, previous, state):
+            return False  # Keep the backoff or failure recorded for this checkpoint.
+        condition = 'delivery_cleanup' if recovery_wait.cleanup_marker(run, state) else 'orphaned_monitor'
+        wait = {'action': 'resume', 'condition': condition, 'detail': '', 'phase': 'orphaned'}
+    if not wait:
         return False
     view = store._view(meta, {}, include_details=False)
     action = wait.get('action')

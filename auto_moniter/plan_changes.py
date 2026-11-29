@@ -47,6 +47,7 @@ def restore(rows):
                    or row.get('status') not in STATUSES or not isinstance(row.get('id'), str)
                    or type(row.get('cycle')) is not int or not isinstance(row.get('source_task_id'), str)
                    or type(row.get('round')) is not int or not isinstance(row.get('binding'), dict)
+                   or 'required_for_final' in row and type(row['required_for_final']) is not bool
                    or not isinstance(row.get('at'), str) or not isinstance(row.get('reason'), str)
                    for row in rows)):
         raise ValueError('保存的需求变更记录格式有误。')

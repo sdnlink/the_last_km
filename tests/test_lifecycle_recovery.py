@@ -80,6 +80,12 @@ class LifecycleRecoveryTests(unittest.TestCase):
             with patch.object(store, 'action') as action:
                 store.recover_field_handoffs()
                 action.assert_called_once_with('test', 'resume', {'deferred_handoff': True})
+            write_json(run / field_handoff.FILE, {**handoff, 'revision': 'b' * 32, 'binding': {
+                **binding, 'task_id': 'OLDER',
+            }})
+            with patch.object(store, 'action') as action:
+                store.recover_field_handoffs()
+                action.assert_called_once_with('test', 'resume', {'deferred_handoff': True})
             write_json(run / filename, handoff)
             (root / 'app.py').write_text('new workspace contents\n')
             store._validate_handoff_task = Mock(return_value={'id': 'existing-executor'})
@@ -93,6 +99,32 @@ class LifecycleRecoveryTests(unittest.TestCase):
                 action.assert_not_called()
                 bind.assert_not_called()
             self.assertTrue(field_handoff.ready(field_handoff.read(run, filename)))
+
+    def test_console_adopts_a_running_checkpoint_after_both_processes_exit(self):
+        for with_old_start in (False, True):
+            with self.subTest(with_old_start=with_old_start), TemporaryDirectory() as tmp:
+                run = Path(tmp)
+                state = {'status': 'running', 'next_round': 1}
+                if with_old_start:
+                    recovery_wait.starting(run, {'action': 'start', 'condition': 'startup'}, {})
+                state.update(next_round=10, usage={'agent_calls': 12})
+                write_json(run / 'state.json', state)
+                write_json(run / 'control.json', {'action': 'stop'})
+                store = Mock()
+                meta = {'id': 'task', 'managed': True}
+                store._view.return_value = {'status': 'interrupted', 'actions': ['resume']}
+                lifecycle.recover(store, meta, run)
+                store.action.assert_not_called()
+                (run / 'control.json').unlink()
+                store._view.return_value = {'status': 'running', 'actions': ['pause', 'stop']}
+                lifecycle.recover(store, meta, run)
+                store.action.assert_not_called()
+                store._view.return_value = {'status': 'interrupted', 'actions': ['resume']}
+                self.assertTrue(lifecycle.recover(store, meta, run))
+                store.action.assert_called_once_with('task', 'resume')
+                intent = json.loads((run / recovery_wait.FILE).read_text())
+                self.assertEqual(intent['condition'], 'orphaned_monitor')
+                self.assertEqual(intent['progress'], recovery_wait.progress(run, state))
 
     def test_incomplete_referee_decision_resumes_without_another_referee_call(self):
         class SimulatedCrash(BaseException):

@@ -1312,10 +1312,28 @@ class Supervisor(
                         continue
                     return self._finish('stopped' if self._stop_requested else 'action_required',
                                         self._stop_reason or reason, records, review)
-                if (not check_failure and not scope_gaps
-                        and self._defer_final_for_plan_changes(task, records, record, review_record)):
-                    last_worker = last_review = None
-                    continue
+                if not check_failure and not scope_gaps:
+                    deferred, final_gaps = self._defer_final_for_plan_changes(task, records, record, review_record)
+                    if deferred:
+                        last_worker = last_review = None
+                        continue
+                    routed_repair = (self._verification_only() and review.task_status == 'changes_required'
+                                     and (review.next_task or review.field_handoffs
+                                          or review.supplemental_checks or review.git_tree_checks))
+                    if final_gaps and not routed_repair:
+                        review_record.watcher_result.update(status='rejected', reasons=final_gaps, final_plan_repair=True)
+                        review.status = 'continue'
+                        self._write_state(records, 'running', stall, previous_gap_key, tree)
+                        already_retried = any(row.role == 'reviewer' and row.index == round_index
+                                              and row.watcher_result.get('final_plan_repair') for row in records[:-1])
+                        if not already_retried:
+                            last_worker, last_review = verdict, review
+                            continue
+                        reason = '终验补项仍需修正。' + '；'.join(final_gaps)
+                        if self._consult_referee('plan_dependency', reason, records, candidate=record) == 'replan':
+                            continue
+                        return self._finish('stopped' if self._stop_requested else 'action_required',
+                                            self._stop_reason or reason, records, review)
                 if self._verification_only() and review.task_status == 'changes_required':
                     if review.next_task is None:
                         routed, failure = self._route_verification_checks(record, review_record, records)

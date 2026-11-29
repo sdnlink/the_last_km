@@ -1148,7 +1148,11 @@ class TaskStore:
                     worker = next((row for row in reversed(state.get('rounds') or [])
                                    if row.get('role') == 'worker' and row.get('index') == checkpoint['round']), {})
                     receipt = worker.get('watcher_result', {}).get('candidate_checks') or {}
-                    if (field_handoff.binding(state) != checkpoint
+                    try:
+                        current_binding = field_handoff.binding(state)
+                    except ValueError:
+                        current_binding = None
+                    if (current_binding != checkpoint
                             or [row['id'] for row in Directions(run).messages()] != checkpoint['directions']
                             or workspace_fingerprint(Path(state['cwd']), ignore_dir=run) != checkpoint['tree']
                             or not candidate_checks.valid(receipt, run, receipt.get('context'))):

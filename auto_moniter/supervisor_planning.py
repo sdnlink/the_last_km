@@ -156,6 +156,8 @@ class RequirementPlanning:
             return False
         if self._pending_directions():
             return False
+        if review_record is not None:
+            self._save_delivery_cleanup(review.summary, records, follow_up_round=review_record.index)
         self._close_follow_up_sessions()
         with self.directions.lock():
             if self._pending_directions():
@@ -164,6 +166,7 @@ class RequirementPlanning:
             if not queued and not requirements_review.requests_follow_up(self.config.requirement):
                 return False
             self._save_requirement_handoff(records, review, review_record, queued[0] if queued else None)
+            (self.run_dir / 'delivery-cleanup.json').unlink(missing_ok=True)
         return True
 
     def _requirement_queue_state(self):
@@ -213,7 +216,7 @@ class RequirementPlanning:
     def _close_follow_up_sessions(self):
         errors = self._close_delivered_sessions()
         if errors:
-            raise RuntimeError('Requirement accepted, but agent cleanup failed: ' + '; '.join(errors))
+            raise RecoveryError('当前需求已验收，归档会话后继续处理后续需求。' + '；'.join(errors))
         if workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) != self._delivery_tree:
             raise RuntimeError('Workspace changed while closing delivered agents; revalidation required')
 

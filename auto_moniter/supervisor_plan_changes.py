@@ -2,10 +2,14 @@
 
 import json
 
-from auto_moniter import candidate_checks, function_gate, function_plan, function_tasks, plan_changes
+from auto_moniter import assignment_delivery, candidate_checks, function_gate, function_plan, function_tasks, plan_changes
 from auto_moniter.directions import now
 from auto_moniter.redaction import safe
+from auto_moniter.supervisor_models import RecoveryError
 from auto_moniter.workspace import workspace_fingerprint
+
+
+FINAL_CHANGE_KINDS = {'coverage_gap', 'evidence_gap'}
 
 
 class PlanChanges:
@@ -19,10 +23,12 @@ class PlanChanges:
             'dependency 用 prerequisite_id 指定现有前置，涉及当前派单则由裁判处理。'
             'scope_change 记录需要用户确认的新增范围，assignment 填 null。其余不适用字段填空字符串、空数组或 null。'
             '被审派单和补充提案分别判定。当前已满足验收标准时，可在接受当前派单的同时提交后续提案。'
-            '如补项是终验必需条件，须在验收前提交。\n'
+            '终验提出的需求漏项与补证必须完成后才能交付。'
+            '修正被拒的补项时保留原 kind 和 summary，并保留原来有效的 criterion_id。\n'
             + json.dumps({'binding': self._plan_input_binding(task),
                 'sources': self._coverage_sources(self.directions.messages()),
-                'planned': [row['id'] for row in (self.function_plan or {}).get('tasks', [])]},
+                'planned': [row['id'] for row in (self.function_plan or {}).get('tasks', [])],
+                'unresolved_final_changes': self._unresolved_final_changes()[-plan_changes.MAX_PROPOSALS:]},
                 ensure_ascii=False)
         )
 
@@ -54,6 +60,8 @@ class PlanChanges:
             ident = candidate_checks.digest([self.function_plan['cycle'], task['id'], proposal])
             if ident in seen:
                 continue
+            required = (task['delivery_scope'] == 'requirement'
+                        and proposal['kind'] in FINAL_CHANGE_KINDS)
             reason = ''
             try:
                 if proposal['base_revision'] != binding['plan_revision']:
@@ -67,15 +75,20 @@ class PlanChanges:
             except ValueError as exc:
                 status, reason = 'rejected', str(exc)
             if len(self._plan_changes) >= plan_changes.MAX_HISTORY:
+                unresolved = {row['id'] for row in self._unresolved_final_changes()}
                 removable = next((i for i, row in enumerate(self._plan_changes)
-                                  if row['status'] in {'rejected', 'stale'}), None)
+                                  if row['status'] in {'rejected', 'stale'} and row['id'] not in unresolved), None)
                 if removable is None:
+                    if required:
+                        raise RecoveryError('需求变更记录已满，须保留并处理终验缺项后才能交付。')
                     reviewer.watcher_result['plan_change_notice'] = '计划变更记录已达上限，原计划继续保留。'
-                    break
+                    continue
                 self._plan_changes.pop(removable)
             row = {'id': ident, 'cycle': self.function_plan['cycle'], 'source_task_id': task['id'],
                    'round': reviewer.index, 'tree': worker.tree, 'binding': binding, 'proposal': proposal,
                    'status': status, 'reason': reason, 'at': now()}
+            if required:
+                row['required_for_final'] = True
             self._plan_changes.append(row)
             seen.add(ident)
             recorded.append(ident)
@@ -116,14 +129,35 @@ class PlanChanges:
                           for name in entry['task'].get('test_files', [])]
                 plan_changes.retain_regression_paths(backlog, changed, local, remote,
                                                      is_remote=self._assignment_repository_conflict)
-                plan = self._validate_complete_function_plan(changed, ledger, self.modules.items,
-                                                              self.requirements_review)
-                backlog = plan['tasks']
+                proposed = self._validate_complete_function_plan(changed, ledger, self.modules.items,
+                                                                 self.requirements_review)
+                if self._function_gate and proposed['tasks'][0] != backlog[0]:
+                    ready = function_tasks.FunctionTasks(ledger.export())
+                    ready.assign(proposed['tasks'][0], self.modules.items)
+                    self._validate_function_plan(ready, self.modules.items, self.requirements_review, provisional=task)
+                    self._validate_new_assignment_tests(ready.current)
+                addition = proposal['assignment']
+                if self._function_gate and addition and proposed['tasks'][0]['id'] != addition['id']:
+                    self._validate_delayed_supplement(proposed['tasks'], addition['id'])
+                plan = proposed
+                backlog = proposed['tasks']
             except ValueError as exc:
                 updates[row['id']] = ('rejected', str(exc)[:2000])
             else:
                 updates[row['id']] = ('applied', '')
         return plan, updates
+
+    def _validate_delayed_supplement(self, tasks, ident):
+        # A preceding implementation may prepare a target that does not exist yet.
+        prepared = set()
+        for item in tasks:
+            if item['id'] == ident:
+                files = {name for name, _ in function_tasks.targets(item)}
+                if item.get('kind') == 'verification' and not files & prepared:
+                    function_gate.verify_read_only_target(self.config.cwd, item)
+                return
+            if item.get('kind') != 'verification':
+                prepared.update(function_tasks.writable_files(item))
 
     def _commit_plan_changes(self, plan, updates):
         self.function_plan = plan
@@ -134,27 +168,58 @@ class PlanChanges:
                 row['result_revision'] = revision
                 self._event('plan_change_processed', change=row['id'], status=row['status'], revision=revision)
 
+    def _unresolved_final_changes(self):
+        cycle = len(self.requirement_cycles) + 1
+        accepted = {row['task']['id']: row for row in self.function_tasks.accepted}
+        final_ids = {task['id'] for task in (self.function_plan or {}).get('tasks', [])
+                     if task['delivery_scope'] == 'requirement'}
+        criteria = function_gate.known_criteria(self.modules.items, self.requirements_review)
+        pending = []
+        resolved = {}
+        for row in self._plan_changes:
+            proposal = row['proposal']
+            required = row.get('required_for_final',
+                               row['source_task_id'] in final_ids and proposal['kind'] in FINAL_CHANGE_KINDS)
+            if row['cycle'] != cycle or not required:
+                continue
+            key = (proposal['kind'], proposal['summary'], proposal['criterion_id'])
+            assignment = proposal.get('assignment') or {}
+            ident = assignment.get('id')
+            accepted_row = accepted.get(ident, {}) if isinstance(ident, str) else {}
+            addition = accepted_row.get('task', {})
+            if (proposal['criterion_id'] in addition.get('criterion_ids', [])
+                    and (row['status'] == 'applied'
+                         or row['status'] == 'needs_referee' and assignment_delivery.same_contract(assignment, addition))):
+                resolved[key] = max(resolved.get(key, 0), accepted_row['round'])
+            else:
+                pending.append((key, row))
+        return [row for key, row in pending
+                if row['status'] not in {'rejected', 'stale'} or not any(
+                    completed_round > row['round'] and (completed == key
+                        or key[2] not in criteria and completed[:2] == key[:2])
+                    for completed, completed_round in resolved.items())]
+
     def _defer_final_for_plan_changes(self, task, records, worker, reviewer):
-        if (not self._verification_only() or task['delivery_scope'] != 'requirement'
-                or self.requirements_review.get('limited_dispatch') or self._deferred_replan_applies()
-                or self._pending_directions() or self._unplanned_directions()):
-            return False
-        ledger = function_tasks.FunctionTasks(self.function_tasks.export())
-        ledger.current = None
-        plan, updates = self._stage_plan_changes(ledger, task, defer_final=True)
-        if plan == self.function_plan:
+        if task['delivery_scope'] != 'requirement':
+            return False, []
+        if (self._verification_only() and not self.requirements_review.get('limited_dispatch')
+                and not self._deferred_replan_applies() and not self._pending_directions()
+                and not self._unplanned_directions()):
+            ledger = function_tasks.FunctionTasks(self.function_tasks.export())
+            ledger.current = None
+            plan, updates = self._stage_plan_changes(ledger, task, defer_final=True)
+            if plan != self.function_plan:
+                ledger.assign(plan['tasks'][0], self.modules.items)
+                self.function_tasks = ledger
+                self._commit_plan_changes(plan, updates)
+                self._drop_worker_session = True
+                reviewer.watcher_result['plan_change_notice'] = '已登记原需求缺项，补项验收后继续终验。'
+                self._record_assignment(ledger.current)
+                self._write_state(records, 'running', 0, '', worker.tree)
+                return True, []
             self._commit_plan_changes(plan, updates)
-            return False
-        ledger.assign(plan['tasks'][0], self.modules.items)
-        self._validate_function_plan(ledger, self.modules.items, self.requirements_review)
-        self._validate_new_assignment_tests(ledger.current)
-        self.function_tasks = ledger
-        self._commit_plan_changes(plan, updates)
-        self._drop_worker_session = True
-        reviewer.watcher_result['plan_change_notice'] = '已登记原需求缺项，保留本轮候选，完成补项后再终验。'
-        self._record_assignment(ledger.current)
-        self._write_state(records, 'running', 0, '', worker.tree)
-        return True
+        return False, [row['proposal']['summary'] + '。' + (row['reason'] or '须先验收对应补项。')
+                       for row in self._unresolved_final_changes()]
 
     def _plan_dependency_blocker(self, task):
         if not task or not self.function_plan:
@@ -178,12 +243,12 @@ class PlanChanges:
         binding = self._plan_input_binding(task)
         for row in self._plan_changes:
             if (row['status'] == 'pending' and row['source_task_id'] == task['id']
-                    and row['binding'] == binding and row['proposal']['kind'] in {'coverage_gap', 'evidence_gap'}):
+                    and row['binding'] == binding and row['proposal']['kind'] in FINAL_CHANGE_KINDS):
                 row['status'] = 'needs_referee'
                 row['reason'] = '当前终验含待发布代码，须保留候选并先安排补项。'
                 return row['reason'] + row['proposal']['summary']
             if (row['status'] == 'needs_referee' and row['source_task_id'] == task['id']
-                    and row['binding'] == binding and row['proposal']['kind'] in {'coverage_gap', 'evidence_gap'}):
+                    and row['binding'] == binding and row['proposal']['kind'] in FINAL_CHANGE_KINDS):
                 return row['reason'] + row['proposal']['summary']
         return ''
 
@@ -214,8 +279,10 @@ class PlanChanges:
                 raise ValueError(f'最终验收须等待已登记的补项 {addition}。')
 
     def _plan_change_context(self):
-        active = [row for row in self._plan_changes if row['status'] == 'needs_referee']
+        active = {row['id']: row for row in self._unresolved_final_changes()}
+        active.update((row['id'], row) for row in self._plan_changes
+                      if row['status'] == 'needs_referee' and row['proposal']['kind'] == 'dependency')
         if not active:
             return ''
-        return ('\n以下为待处理的依赖变更。只调整受影响项，保留已验收记录及仍需执行的检查。\n'
-                + json.dumps(safe(active[-8:]), ensure_ascii=False))
+        return ('\n以下是待处理的终验补项和依赖变更。只调整受影响项，保留已验收记录及仍需执行的检查。\n'
+                + json.dumps(safe(list(active.values())[-8:]), ensure_ascii=False))

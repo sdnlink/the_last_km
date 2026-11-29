@@ -1357,7 +1357,11 @@ class AcceptanceChecks:
             return None
         pending_handoff = bool(review and (review.watcher_result.get('pending_local_checks')
                                            or review.watcher_result.get('pending_verification_handoff')))
-        if not (_accepted(worker.verdict) or rejected_audit or function_ready or pending_handoff):
+        receipt = worker.watcher_result.get('candidate_checks') or {}
+        waiting_for_review = bool(not review and worker.verdict.blockers and self._uses_candidate_checks(worker)
+                                  and receipt.get('source_changed') is False
+                                  and candidate_checks.valid(receipt, self.run_dir, self._candidate_check_context(worker)))
+        if not (_accepted(worker.verdict) or rejected_audit or function_ready or pending_handoff or waiting_for_review):
             return None
         publication = getattr(self.git_history, 'last_business_commit', {})
         published = publication.get('round') == worker.index and publication.get('candidate_tree') == self.git_history.candidate.get('commit') if publication else False

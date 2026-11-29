@@ -60,6 +60,43 @@ def plan(first):
             'modules':_verdict('continue')['modules']})}
 
 class DispatchTests(unittest.TestCase):
+    def test_resume_sends_checked_worker_blocker_to_reviewer(self):
+        from tests.test_referee import planning
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'app.py').write_text('def parse_input(): return 42\n')
+            check = {**verification_task('VERIFY'), 'delivery_scope': 'function'}
+            final = verification_task('FINAL', depends=['VERIFY'])
+            worker_report = result('VERIFY', 'incomplete')
+            worker_report['verdict']['blockers'] = ['Missing external observation']
+            review_report = result('VERIFY', 'changes_required')
+            review_report['verdict'].update(blockers=['Missing external observation'], repair_steps=[],
+                                           field_handoffs=[{'kind': 'observation', 'title': 'Record the observation',
+                                                            'owner': 'Field operator', 'evidence_needed': 'Observation log'}])
+            worker = FunctionWorker('worker', [worker_report])
+            reviewer = ScriptedProvider('reviewer', [planning(check, [check, final]), review_report])
+            settings = dict(workflow='review-first', function_dispatch=True, full_function_plan=True,
+                            git_history='off', checks=[CHECK], run_dir=root / 'run', retry_delay_s=0)
+            monitor = Supervisor(RunConfig('Verify the original behavior', root, worker, reviewer=reviewer,
+                                           **settings), log=lambda _: None)
+            prepare_checks = monitor._prepare_candidate_checks
+
+            def stop_after_checks(record):
+                prepare_checks(record)
+                monitor.request_stop()
+
+            with patch.object(monitor, '_prepare_candidate_checks', side_effect=stop_after_checks):
+                interrupted = monitor.run()
+            self.assertEqual(interrupted.status, 'stopped', interrupted.summary)
+
+            report = Supervisor(RunConfig('', root, worker, reviewer=reviewer, resume=True, **settings),
+                                log=lambda _: None).run()
+            self.assertEqual(report.status, 'action_required', report.summary)
+            self.assertEqual(len(worker.calls), 1)
+            review = next(row for row in report.records if row.role == 'reviewer')
+            self.assertEqual((review.index, review.verdict.task_id), (1, 'VERIFY'))
+
     def test_implementation_evidence_wait_preserves_draft_and_finishes_queue(self):
         from tests.test_referee import planning
 

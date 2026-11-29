@@ -39,6 +39,65 @@ class UnbornPublicationTests(unittest.TestCase):
         return git(self.root, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@local',
                    'commit', '-qm', 'input baseline')
 
+    def test_publication_replays_only_current_assignment_changes_in_shared_file(self):
+        from auto_moniter.workspace import file_snapshot
+
+        app = self.root / 'app.py'
+        original = 'first = 1\n' + ''.join(f'# line {i}\n' for i in range(10)) + 'last = 1\n'
+        app.write_text(original)
+        self.stage_baseline()
+        self.commit_baseline()
+        previous_work = original.replace('first = 1', 'first = 2')
+        app.write_text(previous_work)
+        self.run.mkdir()
+        history = ApprovedHistory(self.root, self.run)
+        files = file_snapshot(self.root, ignore_dir=self.run)
+        baseline = history.begin_round(1)
+        app.write_text(previous_work.replace('last = 1', 'last = 2'))
+        history.prepare_review(1, baseline, publication_paths=['app.py'])
+        legacy = history.candidate['business_tree']
+        self.assertIn('first = 2', git(self.root, 'show', legacy + ':app.py'))
+
+        history = ApprovedHistory(self.root, self.run)
+        history.refresh_assignment_preview(files)
+        tree = history.candidate['business_tree']
+        self.assertTrue(history.candidate['assignment_rebased'])
+        self.assertEqual(git(self.root, 'show', tree + ':app.py'), original.replace('last = 1', 'last = 2').strip())
+        self.assertEqual(app.read_text(), previous_work.replace('last = 1', 'last = 2'))
+
+    def test_conflict_recovery_retains_candidate_and_only_applies_bound_resolution(self):
+        from auto_moniter.publication_merge import RESOLUTION, resolution_key
+        from auto_moniter.storage import write_json
+        from auto_moniter.workspace import file_snapshot
+
+        app = self.root / 'app.py'
+        self.stage_baseline()
+        self.commit_baseline()
+        app.write_text('earlier draft\n')
+        self.run.mkdir()
+        history = ApprovedHistory(self.root, self.run)
+        files = file_snapshot(self.root, ignore_dir=self.run)
+        base = history.begin_round(1)
+        app.write_text('candidate\n')
+        history.prepare_review(1, base, publication_paths=['app.py'], assignment_files=files)
+
+        history = ApprovedHistory(self.root, self.run)
+        conflict = history.candidate['publication_conflict']
+        self.assertEqual(conflict['paths'], ['app.py'])
+        self.assertNotIn('business_tree', history.candidate)
+        patch_text = 'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-baseline\n+integrated\n'
+        wrong_scope = patch_text.replace('app.py', 'other.py').replace('-baseline\n', '-other\n')
+        write_json(self.run / RESOLUTION, {'binding': resolution_key(conflict), 'patch': wrong_scope})
+        history.refresh_assignment_preview(files)
+        self.assertIn('publication_conflict', history.candidate)
+
+        write_json(self.run / RESOLUTION, {'binding': resolution_key(conflict), 'patch': patch_text})
+        history.refresh_assignment_preview(files)
+        self.assertNotIn('publication_conflict', history.candidate)
+        self.assertEqual(git(self.root, 'show', history.candidate['business_tree'] + ':app.py'), 'integrated')
+        self.assertEqual(git(self.root, 'show', 'HEAD:app.py'), 'baseline')
+        self.assertEqual(app.read_text(), 'candidate\n')
+
     def monitor(self, worker=None, reviewer=None, **options):
         return Supervisor(RunConfig('task', self.root, worker or ScriptedProvider('worker', []),
             reviewer=reviewer or ScriptedProvider('reviewer', []), workflow='review-first',

@@ -125,17 +125,14 @@ class ApprovedHistory(GitHistory):
         self.verify()
         return self._tree()
 
-    def prepare_review(self,index,before,*,publication_paths=None):
+    def prepare_review(self,index,before,*,publication_paths=None,assignment_files=None):
         self.verify()
         self.candidate={'base':before,'commit':self._tree(),'round':index,
                         'record':str(self.run_dir/f'{index:03d}-worker-text.md'),'kind':'uncommitted_tree'}
         if self.business_commits:
-            import tempfile
-            from auto_moniter.publication import business_tree
             if publication_paths is not None:
                 self.candidate['publication_paths'] = list(publication_paths)
-            with tempfile.TemporaryDirectory(prefix='auto-moniter-business-tree-') as tmp:
-                self.candidate['business_tree'] = business_tree(self, Path(tmp)/'index')
+            self._prepare_business_tree(assignment_files)
             next_work=self.git('commit-tree',self.candidate['commit'],'-p',self.work_head,
                                data=f'Pending task round {index}\n'.encode()).decode().strip()
             previous=self.work_head
@@ -144,6 +141,45 @@ class ApprovedHistory(GitHistory):
             persist(self, previous)
         else:
             self._save()
+
+    def _prepare_business_tree(self, assignment_files):
+        import os
+        import tempfile
+        from auto_moniter.publication import assignment_baseline_tree, business_tree, entries
+        from auto_moniter.publication_merge import PublicationConflict
+
+        paths = self.candidate.get('publication_paths')
+        if paths and assignment_files is not None and self.business_head['commit']:
+            self.candidate['assignment_base'] = assignment_baseline_tree(self, assignment_files, paths)
+        for key in ('business_tree', 'publication_conflict', 'resolution_digest', 'assignment_rebased'):
+            self.candidate.pop(key, None)
+        try:
+            with tempfile.TemporaryDirectory(prefix='auto-moniter-business-tree-') as tmp:
+                self.candidate['business_tree'] = business_tree(self, Path(tmp) / 'index')
+        except PublicationConflict as exc:
+            self.candidate['publication_conflict'] = exc.binding
+            return
+        if self.candidate.get('assignment_base'):
+            candidate = entries(self, self.candidate['commit'])
+            preview = entries(self, self.candidate['business_tree'])
+            prefix = self.cwd.relative_to(self.root)
+            names = [os.fsencode(prefix / path) for path in paths]
+            self.candidate['assignment_rebased'] = any(candidate.get(name) != preview.get(name) for name in names)
+
+    def refresh_assignment_preview(self, files):
+        if (not self.business_commits or not self.business_head['commit']
+                or not self.candidate.get('publication_paths')
+                or self.candidate.get('assignment_base') and not self.candidate.get('publication_conflict')
+                or self.last_business_commit.get('round') == self.candidate['round']):
+            return
+        self.verify()
+        old = dict(self.candidate)
+        try:
+            self._prepare_business_tree(files)
+            self._save()
+        except (OSError, ValueError, GitHistoryError):
+            self.candidate = old
+            raise
 
     def review_context(self):
         self.verify()

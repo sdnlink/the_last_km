@@ -25,6 +25,15 @@ def covers_configured_checks(context, checks):
     if bindings:
         tree = context.get('publication_tree')
         ids = (context.get('task') or {}).get('publication_check_ids', [])
+        if 'rebased_publication_check_ids' in context:
+            rebound = context['rebased_publication_check_ids']
+            if (not isinstance(rebound, list) or rebound[:len(ids)] != ids
+                    or any(not isinstance(value, str) or
+                           not (re.fullmatch(r'auto:[1-9][0-9]*', value) or
+                                context.get('resolution_digest') and value in (context.get('task') or {}).get('check_ids', []))
+                           for value in rebound[len(ids):])):
+                return False
+            ids = rebound
         if (not isinstance(tree, str) or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', tree)
                 or context.get('configured_checks') != list(checks)
                 or any(not isinstance(row, dict) or row.get('git_tree') != tree

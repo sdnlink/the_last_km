@@ -237,6 +237,10 @@ class AgentPrompts:
                    'protected tests or other files. Acceptance still requires all mandatory checks to pass. '
                    'You own the delivery decision. Approve only after the required checks pass. '
                    'The watcher publishes the approved candidate without repeating the acceptance assessment.'] if receipt else []),
+                *(['Watcher 已将本派单与已发布版本的重叠改动在隔离索引中合并。'
+                   '请针对回执中的实际发布树审查合并结果、原验收条件和同树检查。'
+                   '只有候选变化时才重新打开此前的结论。']
+                  if receipt and receipt['context'].get('resolution_digest') else []),
                 *(['实现派单需要返工时，请在 repair_steps 按执行顺序填写 criterion_id、path、observed、expected、'
                    'action、check_id 和 log。path 须在当前可编辑范围，check_id 须属于派单。'
                    '引用 Watcher 日志时填写对应编号和日志文件名，依据源码推断时 log 留空，未指定固定检查时 check_id 留空。'

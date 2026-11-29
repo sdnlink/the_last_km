@@ -19,6 +19,47 @@ from auto_moniter import recovery_wait
 class Publication:
     """Business branch synchronization and approved publication."""
 
+    def _restore_unstaged_publication(self, records):
+        """Recreate a preview for older runs stopped before the Git snapshot was saved."""
+        history = self.git_history
+        task = self.function_tasks.current
+        if (not isinstance(history, ApprovedHistory) or not history.business_commits
+                or not self._function_gate or not task or self._verification_only()
+                or self._pending_directions() or self._unplanned_directions()):
+            return
+        worker = next((row for row in reversed(records) if row.role == 'worker'), None)
+        if (not worker or worker.index <= history.candidate.get('round', 0)
+                or worker.verdict.task_id != task['id'] or worker.verdict.task_status != 'done'
+                or worker.failure or worker.interruption or worker.watcher_result.get('candidate_checks')
+                or not (before := history.candidate.get('commit'))
+                or worker.tree != workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir)):
+            return
+        paths = self._function_publication_paths()
+        history.prepare_review(worker.index, before, publication_paths=paths,
+                                assignment_files=self._prepare_function_baseline()['files'])
+        self._event('publication_candidate_recovered', task_id=task['id'], round=worker.index)
+
+    def _route_publication_conflict(self, worker, records):
+        from auto_moniter.publication_merge import PublicationConflict, RESOLUTION, resolution_key
+
+        binding = getattr(self.git_history, 'candidate', {}).get('publication_conflict')
+        if not binding or binding['round'] != worker.index:
+            return None
+        handoff = {**binding, 'task_id': worker.verdict.task_id, 'binding': resolution_key(binding),
+                   'resolution_file': RESOLUTION}
+        worker.watcher_result['publication_conflict'] = handoff
+        write_json(self.run_dir / 'publication-conflict.json', handoff, durable=True)
+        self._event('publication_conflict', **handoff)
+        self._write_state(records, 'running', 0, '', worker.tree)
+        reason = str(PublicationConflict(binding)) + '。详见 publication-conflict.json。'
+        action = self._consult_referee('publication_conflict', reason, records, candidate=worker)
+        if action in {'retry_worker', 'replan'}:
+            from auto_moniter.supervisor_models import RefereeRedirect
+
+            raise RefereeRedirect(reason)
+        return self._finish('stopped' if self._stop_requested else 'action_required',
+                            self._stop_reason or reason, records, worker.verdict)
+
     def _prepare_lifecycle_recovery(self, status, summary):
         if self._stop_requested:
             return
@@ -27,6 +68,8 @@ class Publication:
             condition = 'delivery_cleanup'
         elif status == 'recovery_failed' and 'Referee recovery cannot close previous agents:' in summary:
             condition = 'referee_cleanup'
+        elif status == 'budget_exceeded' and getattr(self, '_quota_exceeded', '') == 'agent_state_bytes':
+            condition = 'agent_storage'
         elif status == 'action_required' and getattr(self, '_delivery_readiness_missing', False):
             condition = 'delivery_readiness'
         elif status == 'action_required' and summary.startswith('派单 '):

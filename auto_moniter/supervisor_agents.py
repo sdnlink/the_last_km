@@ -344,6 +344,14 @@ class AgentExecution:
                 if recovery := self._referee_handoff(role, index, tree):
                     prompt += ('\nWatcher 已核对裁判的恢复安排。按绑定派单的权限和验收条件执行。\n'
                                + json.dumps(safe(recovery), ensure_ascii=False))
+                    if role == 'worker' and self._referee_decision.get('incident') == 'publication_conflict':
+                        prompt += (
+                            '\n读取 ' + str(self.run_dir / 'publication-conflict.json') +
+                            '。在当前已发布版本的隔离副本中，仅修正该记录列出的冲突文件，保留正式工作区。'
+                            '将这些文件相对已发布版本的 Git 补丁保存到 ' +
+                            str(self.run_dir / 'publication-resolution.json') +
+                            '，格式为 JSON 对象，binding 使用冲突记录的原值，patch 填补丁原文。'
+                            '如无法独立集成，说明具体依赖。Watcher 会在新的发布树上运行原检查，再安排独立审查。\n')
             elif (not deferred_replan and not binding
                   and (self._referee_replan and role == 'reviewer'
                        or referee.HANDOFF_ROLES.get(self._referee_decision['action']) == role

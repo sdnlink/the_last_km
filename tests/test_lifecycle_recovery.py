@@ -18,6 +18,26 @@ from tests.test_function_dispatch import CHECK, result, verification_task
 
 
 class LifecycleRecoveryTests(unittest.TestCase):
+    def test_agent_storage_wait_resumes_after_space_is_reclaimed(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = root / 'run'
+            store = Mock()
+            meta = {'id': 'task'}
+            state = {'cwd': str(root), 'status': 'budget_exceeded', 'summary': '会话目录已满',
+                     'usage': {'max_agent_state_bytes': 100}}
+            run.mkdir()
+            write_json(run / 'state.json', state)
+            wait = recovery_wait.schedule(run, 'agent_storage', 'resume', detail=state['summary'])
+            write_json(run / recovery_wait.FILE, {**wait, 'retry_at': 0})
+            store._view.return_value = {'status': 'budget_exceeded', 'actions': ['resume']}
+            with (patch('auto_moniter.quota.agent_roots', return_value=[root]),
+                  patch('auto_moniter.quota.tree_bytes', side_effect=[100, 75])):
+                self.assertTrue(lifecycle.recover(store, meta, run))
+                store.action.assert_not_called()
+                self.assertTrue(lifecycle.recover(store, meta, run))
+                store.action.assert_called_once_with('task', 'resume')
+
     def test_input_wait_wakes_an_independent_ready_handoff_and_keeps_old_receipts(self):
         from auto_moniter.workspace import workspace_fingerprint
 

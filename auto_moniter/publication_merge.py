@@ -1,0 +1,82 @@
+"""Merge a dispatched delta into the published tree using an isolated index."""
+
+from pathlib import Path
+import os
+import subprocess
+import tempfile
+
+from auto_moniter import candidate_checks
+from auto_moniter.directions import Directions
+from auto_moniter.git_history import GitHistoryError
+
+RESOLUTION = 'publication-resolution.json'
+
+
+def resolution_key(binding):
+    return candidate_checks.digest({key: value for key, value in binding.items() if key != 'round'})
+
+
+class PublicationConflict(ValueError):
+    def __init__(self, binding):
+        self.binding = binding
+        super().__init__('派单与已发布版本有重叠改动，需集成以下文件。' + '、'.join(binding['paths']))
+
+
+def _merge_blob(history, original, published, submitted):
+    if not all((original, published, submitted)):
+        return None
+    modes = {entry.split(b' ', 1)[0] for entry in (original, published, submitted)}
+    if len(modes) != 1 or modes.pop() not in (b'100644', b'100755'):
+        return None
+    with tempfile.TemporaryDirectory(prefix='auto-moniter-merge-') as folder:
+        paths = []
+        for i, entry in enumerate((published, original, submitted)):
+            oid = entry.split(b'\t', 1)[0].split(b' ', 1)[1].decode()
+            path = Path(folder) / str(i)
+            path.write_bytes(history.git('cat-file', 'blob', oid))
+            paths.append(str(path))
+        merge = subprocess.run(['git', 'merge-file', '-p', *paths], capture_output=True, timeout=30)
+        return merge.stdout if merge.returncode == 0 else None
+
+
+def resolve(history, env, paths, original, published, submitted, deletion):
+    entries = {}
+    conflicts = []
+    for name in sorted(paths):
+        base, head, work = (contents.get(name) for contents in (original, published, submitted))
+        if work == base or work == head:
+            continue
+        if head == base:
+            entries[name] = work or deletion + name + b'\0'
+        elif (merged := _merge_blob(history, base, head, work)) is not None:
+            oid = history.git('hash-object', '-w', '--stdin', data=merged).strip()
+            entries[name] = work.split(b' ', 1)[0] + b' ' + oid + b'\t' + name + b'\0'
+        else:
+            conflicts.append(name)
+    if conflicts:
+        binding = {
+            'round': history.candidate['round'], 'assignment_base': history.candidate['assignment_base'],
+            'candidate': history.candidate['commit'], 'business_head': history.business_head['commit'],
+            'paths': [os.fsdecode(name) for name in conflicts],
+        }
+        resolution = Directions(history.run_dir).read(RESOLUTION, 1024 * 1024)
+        patch = resolution.get('patch')
+        if (resolution.get('binding') != resolution_key(binding)
+                or not isinstance(patch, str) or not patch):
+            raise PublicationConflict(binding)
+        try:
+            history.git('-C', str(history.root), 'apply', '--cached', '--whitespace=nowarn', '-',
+                        data=patch.encode(), env=env)
+        except GitHistoryError as exc:
+            raise PublicationConflict(binding) from exc
+        changed = set(history.git('-C', str(history.root), 'diff', '--cached', '--name-only', '-z',
+                                  history.business_head['commit'], env=env).split(b'\0')) - {b''}
+        index = history.git('-C', str(history.root), 'ls-files', '--stage', '-z', env=env)
+        modes = {path: meta.split(b' ', 1)[0] for item in index.split(b'\0') if item
+                 for meta, path in [item.split(b'\t', 1)]}
+        if changed != set(conflicts) or any(modes.get(path) not in (b'100644', b'100755') for path in conflicts):
+            raise PublicationConflict(binding)
+        history.candidate['resolution_digest'] = candidate_checks.digest(resolution)
+    if entries:
+        history.git('-C', str(history.root), 'update-index', '-z', '--index-info',
+                    data=b''.join(entries.values()), env=env)

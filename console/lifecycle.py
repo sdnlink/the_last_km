@@ -10,7 +10,7 @@ from auto_moniter.storage import write_json
 
 
 def presentation(run, status, control):
-    if status not in {'queued', 'stopped', 'interrupted', 'action_required', 'recovery_failed'} or control in {'pause', 'stop'}:
+    if status not in {'queued', 'stopped', 'interrupted', 'action_required', 'recovery_failed', 'budget_exceeded'} or control in {'pause', 'stop'}:
         return {}
     from console.tasks import read_json
 
@@ -101,6 +101,12 @@ def recover(store, meta, run):
     condition = wait.get('condition')
     if view['status'] in {'running', 'starting', 'paused'}:
         return True
+    if condition == 'agent_storage':
+        from auto_moniter.quota import agent_roots, tree_bytes
+
+        limit = (state.get('usage') or {}).get('max_agent_state_bytes', 0)
+        if limit and sum(tree_bytes(path) for path in agent_roots()) >= limit:
+            return True
     if condition in {'delivery_readiness', 'dispatch_inputs'} and not _input_ready(run, state, condition):
         return condition == 'delivery_readiness' and bool(wait.get('checkpoint'))
     if (view['status'] == 'interrupted' and state.get('status') == 'running'
@@ -118,6 +124,8 @@ def recover(store, meta, run):
                     and (wait.get('checkpoint') or view.get('summary') == wait.get('detail')))
     elif action == 'resume' and condition == 'check_environment':
         expected = view['status'] == 'action_required'
+    elif action == 'resume' and condition == 'agent_storage':
+        expected = view['status'] == 'budget_exceeded' and wait.get('detail') == state.get('summary')
     elif action == 'resume' and condition in {'delivery_readiness', 'dispatch_inputs'}:
         expected = view['status'] == 'action_required'
     elif action == 'resume' and condition == 'guardian_crash':

@@ -391,6 +391,7 @@ class Supervisor(
             if self._stop:
                 return self._finish('stopped' if self._stop_requested else 'action_required',
                                     self._stop_reason, records, last_worker)
+            self._restore_unstaged_publication(records)
             published_review = self._recover_requirement_handoff(records)
             if published_review:
                 if not self._record_follow_up(records, published_review.verdict, published_review):
@@ -532,6 +533,10 @@ class Supervisor(
                 pending = None
             if pending is not None:
                 record = pending
+                if publication_paths and self.git_history.business_commits:
+                    self.git_history.refresh_assignment_preview(self._prepare_function_baseline()['files'])
+                    if result := self._route_publication_conflict(record, records):
+                        return result
                 if self._resume_verification_handoff(record, records):
                     continue
                 self._resume_local_check_handoff(record, records)
@@ -808,8 +813,11 @@ class Supervisor(
                 if self.git_history and self.config.workflow!='review-first':
                     self._checkpoint(record, turn.text, self._git_before)
                 elif self.git_history:
-                    self.git_history.prepare_review(round_index,self._git_before,
-                                                    publication_paths=self._function_publication_paths())
+                    paths = self._function_publication_paths()
+                    self.git_history.prepare_review(round_index, self._git_before, publication_paths=paths,
+                        assignment_files=self._prepare_function_baseline()['files'] if paths else None)
+                    if result := self._route_publication_conflict(record, records):
+                        return result
                 if not turn.exit_code and not turn.timed_out and not turn.interruption and not verdict.parse_error:
                     self._merge_modules(verdict)
                 self._write_state(records, "running", stall, previous_gap_key, tree)
@@ -1543,8 +1551,6 @@ class Supervisor(
         self._quota_exceeded = next((name for name in ('history_bytes', 'agent_state_bytes')
                                     if getattr(self.config, 'max_' + name)
                                     and self._storage[name] >= getattr(self.config, 'max_' + name)), '')
-        if self._quota_exceeded:
-            self._space_exceeded = True
 
     def _event(self, kind: str, **details) -> None:
         record_event(self.run_dir, kind, **details)
@@ -1586,6 +1592,10 @@ class Supervisor(
             raise BudgetExceeded('Provider-reported token/cost budget exhausted')
         self._check_storage_quota()
         if getattr(self, '_quota_exceeded', ''):
+            if self._quota_exceeded == 'agent_state_bytes':
+                measured = self._storage[self._quota_exceeded]
+                limit = self.config.max_agent_state_bytes
+                raise BudgetExceeded(f'本机会话存储已用 {measured:,} 字节，达到 {limit:,} 字节上限。腾出空间后自动恢复。')
             raise BudgetExceeded('Storage quota exhausted: ' + self._quota_exceeded)
         maintain_run_storage(self)
         if self._space_exceeded:

@@ -150,6 +150,8 @@ def prompt(context):
         'Use retry_reviewer for an interrupted review of an intact saved candidate: never repeat its worker merely '
         'because review transport failed. Use retry_worker for an interrupted implementation or concrete remaining '
         'implementation gaps. Give a bounded diagnosis and the next distinct approach, preserving completed work. '
+        '发布冲突优先让 Worker 在已发布版本的隔离副本中集成，只处理 publication_conflict 列出的文件，'
+        '保留当前工作区和原检查。若必须依赖其他未发布派单，则用 replan 调整依赖并保留当前候选。'
         'Use replan when the assignment/order itself prevents progress. Give precise changes to the REMAINING plan, '
         'including any bounded repair or verification of the preserved candidate. A started assignment needing '
         'replacement must get a fresh ID. The requirement planner will implement your decision subject to unchanged '

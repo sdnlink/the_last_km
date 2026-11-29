@@ -210,6 +210,8 @@ class RefereeRecovery:
         if kind in {'planning', 'verification_evidence'}:
             if options := self._git_tree_check_options(candidate):
                 diagnosis['git_tree_check_options'] = options
+        if kind == 'publication_conflict' and candidate:
+            diagnosis['publication_conflict'] = candidate.watcher_result.get('publication_conflict')
         if candidate is not None and (receipt := candidate.watcher_result.get('candidate_checks')):
             diagnosis['available_checks'] = self._candidate_receipt_summary(receipt)
         schema = self.schema_path
@@ -262,6 +264,11 @@ class RefereeRecovery:
                     raise ValueError('Failed planning requires replanning or a concrete external prerequisite')
                 if kind == 'verification_evidence' and action == 'retry_worker':
                     raise ValueError('当前派单为只读补验，应安排补验、复核或调整后续计划。')
+                if kind == 'publication_conflict' and action not in {'retry_worker', 'replan', 'wait'}:
+                    if attempt == 0:
+                        diagnosis['decision_correction'] = '发布树尚未生成，请安排定向集成或调整前置依赖。'
+                        continue
+                    raise ValueError('发布冲突须先处理重叠改动，之后才能补验。')
                 if action == 'run_git_tree_checks':
                     try:
                         if 'git_tree_check_options' not in diagnosis:

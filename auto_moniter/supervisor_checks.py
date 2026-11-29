@@ -200,14 +200,27 @@ class AcceptanceChecks:
                 'worker_model':self.config.model, 'requirement':self.config.requirement,
                 'acceptance':self.config.acceptance, 'quality_policy':self.config.quality_policy,
                 'direction_ids':[message['id'] for message in self.directions.messages()]}
-        if task and task.get('publication_check_ids'):
+        publication_ids = list((task or {}).get('publication_check_ids', []))
+        if task and publication.get('round') == record.index and publication.get('assignment_rebased'):
+            catalog = self._function_check_catalog(task)
+            extra = [key for key, command in catalog.items() if key.startswith('auto:') and command in commands]
+            if digest := publication.get('resolution_digest'):
+                context['resolution_digest'] = digest
+                for key in task['check_ids']:
+                    command = catalog[key]
+                    args = check_git_tree.registered_runner(self.config.cwd, command)
+                    if command == 'git diff --check' or args and not args.git_tree:
+                        extra.append(key)
+            publication_ids = list(dict.fromkeys([*publication_ids, *extra]))
+            context['rebased_publication_check_ids'] = publication_ids
+        if publication_ids:
             last_publication = getattr(self.git_history, 'last_business_commit', {})
             published_round = (last_publication.get('round') == record.index
                                and publication.get('commit') == last_publication.get('candidate_tree')
                                and last_publication.get('commit') == self.git_history.business_head['commit'])
             try:
                 bound = self._publication_check_plan(task, context.get('publication_tree'),
-                    base=last_publication['parent'] if published_round else None)
+                    base=last_publication['parent'] if published_round else None, ids=publication_ids)
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
                 context['publication_check_error'] = '无法在实际发布树执行派单检查。' + str(exc)
             else:
@@ -228,17 +241,18 @@ class AcceptanceChecks:
                 context['bound_reuse_keys'] = reusable
         return context
 
-    def _publication_check_plan(self, task, tree, *, base=None):
+    def _publication_check_plan(self, task, tree, *, base=None, ids=None):
         if not tree or not isinstance(self.git_history, ApprovedHistory):
             raise ValueError('缺少 Watcher 登记的发布树。')
         catalog = self._function_check_catalog(task)
         if base is None:
             base = self.git_history.business_head['commit']
-        if any(catalog[key] in getattr(self, '_check_aliases', {}) for key in task['publication_check_ids']):
+        ids = task['publication_check_ids'] if ids is None else ids
+        if any(catalog[key] in getattr(self, '_check_aliases', {}) for key in ids):
             raise ValueError('发布树检查须使用 Git 隔离根，当前检查已配置其他源码入口。')
         return [{'check_id': key, 'git_tree': tree, 'original': catalog[key],
                  'command': check_git_tree.bind_publication_check(self.config.cwd, catalog[key], tree, base)}
-                for key in task['publication_check_ids']]
+                for key in ids]
 
     def _approved_supplemental_test(self, path, name, module_id):
         from auto_moniter.workspace import _file_token

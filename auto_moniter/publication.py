@@ -33,7 +33,38 @@ def entries(history, tree):
     return result
 
 
+def assignment_baseline_tree(history, files, paths):
+    """Find the saved pre-dispatch bytes for the writable paths."""
+    if not paths:
+        return None
+    cwd, root = history.cwd, history.root
+    prefix = cwd.relative_to(root)
+    expected = {os.fsencode(prefix / path): files.get(str(cwd / path)) for path in paths}
+    current = history.candidate.get('base')
+    previous = history.git('log', '--first-parent', '-100', '--format=%T', history.work_head).decode().splitlines()
+    for tree in dict.fromkeys([current, *previous, history.initial]):
+        if not tree:
+            continue
+        found = entries(history, tree)
+        for name, token in expected.items():
+            if name not in found:
+                if token is not None:
+                    break
+                continue
+            mode, oid = found[name].split(b'\t', 1)[0].split(b' ')
+            if mode not in (b'100644', b'100755'):
+                break
+            data = history.git('cat-file', 'blob', oid.decode())
+            if digest((int(mode, 8) & 0o777).to_bytes(4, 'big') + data) != token:
+                break
+        else:
+            return tree
+    raise GitHistoryError('无法从 Git 历史核对派单开始前的文件，请保留工作区并复核派单基线。')
+
+
 def business_tree(history, code_index):
+    from auto_moniter.publication_merge import resolve
+
     env = {'GIT_INDEX_FILE': str(code_index)}
     empty = history.git('hash-object', '-t', 'tree', '--stdin', data=b'').decode().strip()
     history.git('read-tree', history.business_head['commit'] or empty, env=env)
@@ -45,7 +76,8 @@ def business_tree(history, code_index):
         # An unused new file has no entry to remove. An approved deletion of a
         # tracked path still needs an index update.
         committed = entries(history, history.business_head['commit']) if history.business_head['commit'] else {}
-        names &= candidate.keys() | committed.keys()
+        names &= candidate.keys() | committed.keys() | (
+            entries(history, baseline).keys() if (baseline := history.candidate.get('assignment_base')) else set())
     else:
         original = entries(history, history.initial)
         published_tree = history.last_business_commit.get('candidate_tree')
@@ -64,6 +96,11 @@ def business_tree(history, code_index):
         if not _ignored(path, history.run_dir, cwd=history.cwd):
             selected.add(name)
     zero = b'0' * len(empty)
+    if baseline := history.candidate.get('assignment_base'):
+        if not selected:
+            return history.git('write-tree', env=env).decode().strip()
+        resolve(history, env, selected, entries(history, baseline), committed, candidate, b'0 ' + zero + b'\t')
+        return history.git('write-tree', env=env).decode().strip()
     changes = b''.join(candidate.get(p, b'0 ' + zero + b'\t' + p + b'\0') for p in sorted(selected))
     if changes:
         history.git('-C', str(history.root), 'update-index', '-z', '--index-info', data=changes, env=env)

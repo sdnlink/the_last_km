@@ -1342,6 +1342,10 @@ class Supervisor(
                         if self._stop:
                             break
                         if failure:
+                            if not saved_candidate_review and self._advance_local_assignment(records, field_waiting=True):
+                                last_worker = last_review = None
+                                stall, previous_gap_key, previous_tree = 0, '', ''
+                                continue
                             return self._finish('action_required', failure, records, review)
                         if check_failure and not review.field_handoffs and self._git_tree_checks_failed(record):
                             return self._finish_function_acceptance(review_record, records, check_failure)

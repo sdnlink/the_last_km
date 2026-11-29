@@ -127,6 +127,25 @@ class RefereeTests(unittest.TestCase):
         report = self.monitor(worker, reviewer, checks=checks, git_history='required', max_rounds=1).run()
         self.assert_candidate_resumed(report, worker, reviewer, requests)
 
+    def test_unavailable_git_tree_evidence_keeps_independent_assignment_running(self):
+        _, initial, checks, _ = self.git_tree_scenario()
+        first, final = json.loads(initial['text'])['function_plan']
+        independent = {**verification_task('INDEPENDENT'), 'delivery_scope': 'function', 'check_ids': ['check:2']}
+        final['depends_on'].append('INDEPENDENT')
+        blocked = result('VERIFY', 'changes_required')
+        blocked['verdict'].update(blockers=['指定保存树的专项检查尚未登记'], repair_steps=[])
+        worker = FunctionWorker('worker', [result('VERIFY', 'done'), result('INDEPENDENT', 'done')])
+        reviewer = ScriptedProvider('reviewer', [
+            planning(first, [first, independent, final]), blocked, decision('wait', wait_for='operator'),
+            result('INDEPENDENT', 'accepted'),
+        ])
+        monitor = self.monitor(worker, reviewer, checks=checks, git_history='required', max_rounds=2)
+        report = monitor.run()
+        self.assertEqual(report.status, 'max_rounds', report.summary)
+        self.assertEqual([row['task']['id'] for row in monitor.function_tasks.accepted], ['INDEPENDENT'])
+        self.assertEqual(monitor.function_tasks.current['id'], 'VERIFY')
+        self.assertEqual(len(worker.calls), 2)
+
     def test_publication_plan_uses_git_tree_and_reuses_its_approved_receipt(self):
         _, initial, checks, _ = self.git_tree_scenario()
         head_tree = subprocess.check_output(

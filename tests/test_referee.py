@@ -48,10 +48,11 @@ class RefereeTests(unittest.TestCase):
         tree = 'a' * 40
         historical = SimpleNamespace(role='worker', index=1, watcher_result={'candidate_checks': {
             'context': {'task': {'module_id': 'main', 'review_test': {'path': path}}}}})
-        worker = SimpleNamespace(role='worker', index=2, tree='current', verdict=SimpleNamespace(task_id='VERIFY'),
+        worker = SimpleNamespace(role='worker', index=2, tree='current',
+                                 verdict=SimpleNamespace(task_id='VERIFY', blockers=[f'{path} 尚未执行']),
                                  watcher_result={'candidate_checks': {'digest': 'receipt'}})
         review = SimpleNamespace(role='reviewer', index=2, watcher_result={},
-                                 verdict=SimpleNamespace(blockers=[f'{tree} 的 {path} 缺少执行回执'], field_handoffs=[]))
+                                 verdict=SimpleNamespace(blockers=[f'{tree} 缺少执行回执'], field_handoffs=[]))
         with (patch.object(monitor, '_supplemental_check_context'),
               patch.object(monitor, '_observation_check_options', return_value=[
                   {'path': 'tests/test_other.py', 'git_trees': [tree]}]),

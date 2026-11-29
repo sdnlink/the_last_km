@@ -784,7 +784,8 @@ class FunctionDispatch(PlanChanges):
         receipt = worker.watcher_result['candidate_checks']
         options = self._observation_check_options(receipt)
         blockers = review.verdict.blockers
-        references = [*blockers, *(item['evidence_needed'] for item in review.verdict.field_handoffs)]
+        references = [*blockers, *worker.verdict.blockers,
+                      *(item['evidence_needed'] for item in review.verdict.field_handoffs)]
         root = self.config.cwd
         known_tests = {str(Path(path).relative_to(root)) for path in self.quality.protected(root)}
         known_tests.update(item['path'] for item in options)

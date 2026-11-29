@@ -63,6 +63,19 @@ class RefereeTests(unittest.TestCase):
         self.assertEqual(saved['trees'], [tree])
         self.assertEqual(saved['options'], [])
 
+    def test_observation_review_ignores_passed_checks_on_unrelated_saved_trees(self):
+        monitor = self.monitor(FunctionWorker('worker', []), ScriptedProvider('reviewer', []))
+        monitor.function_tasks.current = {'id': 'VERIFY', 'module_id': 'main', 'inputs': f'保存树 {"a" * 40}'}
+        worker = SimpleNamespace(role='worker', index=2, verdict=SimpleNamespace(task_id='VERIFY', blockers=[]),
+                                 watcher_result={'candidate_checks': {'digest': 'receipt'}})
+        review = SimpleNamespace(role='reviewer', index=2, watcher_result={},
+                                 verdict=SimpleNamespace(blockers=['原保存树缺少实测'], field_handoffs=[]))
+        with (patch.object(monitor, '_supplemental_check_context'),
+              patch.object(monitor, '_observation_check_options', return_value=[
+                  {'path': 'tests/test_other.py', 'git_trees': ['b' * 40]}])):
+            self.assertFalse(monitor._request_observation_review(worker, review, [worker, review]))
+        self.assertNotIn('observation_review', review.watcher_result)
+
     def test_bound_observations_keep_original_assertions_and_record_values(self):
         from auto_moniter import check_git_tree
 

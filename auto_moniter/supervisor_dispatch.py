@@ -26,6 +26,8 @@ from auto_moniter import recovery_wait, referee
 from auto_moniter import assignment_delivery
 from auto_moniter.supervisor_models import RefereeRedirect, _failure_reason
 
+_GIT_OBJECT_REFERENCE = re.compile(r'(?<![\w-])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![\w-])')
+
 
 class FunctionDispatch(PlanChanges):
     """Validate and advance function assignments and their handoffs."""
@@ -797,9 +799,10 @@ class FunctionDispatch(PlanChanges):
             if authored and previous['module_id'] == self.function_tasks.current['module_id']:
                 known_tests.add(authored['path'])
         tests = sorted(path for path in known_tests if cited((path, str(root / path)), references))
-        trees = sorted(set(re.findall(r'(?<![\w-])(?:[0-9a-f]{64}|[0-9a-f]{40})(?![\w-])', '\n'.join(references)))) if tests else []
-        if tests:
-            options = [item for item in options if item['path'] in tests
+        trees = sorted(set(_GIT_OBJECT_REFERENCE.findall('\n'.join(references))
+                           or _GIT_OBJECT_REFERENCE.findall(self.function_tasks.current.get('inputs', ''))))
+        if tests or trees:
+            options = [item for item in options if (not tests or item['path'] in tests)
                        and (not trees or set(item['git_trees']).intersection(trees))]
         if not options and not tests and not rejection:
             return False

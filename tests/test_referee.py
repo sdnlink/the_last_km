@@ -732,7 +732,7 @@ class RefereeTests(unittest.TestCase):
         self.assertIn('只读派单 VERIFY-OLDER 的工作区与其原始候选不一致', reviewer.calls[2]['prompt'])
 
     def test_saved_tree_recovery_uses_the_pending_assignment_and_explicit_check(self):
-        from auto_moniter.saved_tree_recovery import resume
+        from auto_moniter.saved_tree_recovery import capture, resume
         from auto_moniter.workspace import workspace_fingerprint
         from auto_moniter.function_tasks import FunctionTasks
 
@@ -763,6 +763,98 @@ class RefereeTests(unittest.TestCase):
         with patch.object(monitor, '_run_command') as run:
             self.assertEqual(resume(monitor, reason), [result])
         run.assert_not_called()
+
+        blocked['check_ids'] = ['check:3']
+        record = capture(monitor, {'task_id': 'WAITING', 'saved_tree': 'a' * 64, 'current_tree': before})
+        bound, = resume(monitor)
+        self.assertEqual(bound['binding']['task_id'], record['conflict']['task_id'])
+        self.assertEqual(bound['binding']['check_id'], 'check:3')
+        self.assertEqual(bound['status'], 'passed')
+        self.assertEqual(monitor.function_tasks.current['id'], 'F1')
+
+    def test_structured_recovery_verifies_saved_tree_and_unblocks_dependent_assignment(self):
+        self.check_structured_recovery()
+
+    def test_structured_recovery_reuses_formal_receipt_after_restart(self):
+        self.check_structured_recovery(interrupt=True)
+
+    def test_structured_recovery_does_not_unlock_dependents_after_failed_check(self):
+        self.check_structured_recovery(failed=True)
+
+    def check_structured_recovery(self, *, interrupt=False, failed=False):
+        from auto_moniter import saved_tree_recovery
+
+        _, _, checks, requests = self.git_tree_scenario()
+        tree = requests[1]['git_tree']
+        blob = subprocess.check_output(['git', '-C', str(self.root), 'rev-parse',
+                                        tree + ':test_registered.py'], text=True).strip()
+        checks[2] += ' --test-blob ' + blob
+        original = {**verification_task('VERIFY'), 'delivery_scope': 'function', 'check_ids': ['check:2', 'check:3']}
+        final = {**verification_task('FINAL', depends=['VERIFY']), 'check_ids': ['check:2']}
+        blocked = result('VERIFY', 'changes_required')
+        blocked['verdict']['blockers'] = ['需要现场测量']
+        first = self.monitor(FunctionWorker('worker', [result('VERIFY', 'done')]),
+            ScriptedProvider('reviewer', [planning(original, [original, final]), blocked, decision('wait')]), checks=checks)
+        first_report = first.run()
+        self.assertEqual(first_report.status, 'action_required', first_report.summary)
+        baseline = self.run_dir / 'verification-baseline-1-0-VERIFY.json'
+        old = baseline.read_bytes()
+        (self.root / 'app.py').write_text('def parse_input(): return 0\n')
+        replacement = 'VERIFY-verify-' + workspace_fingerprint(self.root, ignore_dir=self.run_dir)[:10]
+        worker = FunctionWorker('worker', [result(replacement, 'done'), result('FINAL', 'done', status='done')])
+        reviewer = ScriptedProvider('reviewer', [
+            result(replacement, 'accepted'), result('FINAL', 'accepted', status='done')])
+        monitor = self.monitor(worker, reviewer, max_rounds=3, resume=True, checks=checks)
+        if failed:
+            # Simulate the runner returning no source verification even though it exited normally.
+            run = monitor._run_command
+
+            def without_source_proof(command, *args, **kwargs):
+                check = run(command, *args, **kwargs)
+                if '--git-tree' in command.argv:
+                    check.stdout = check.stdout.replace('source_verified=true', 'source_verified=false')
+                return check
+
+            with patch.object(monitor, '_run_command', side_effect=without_source_proof):
+                report = monitor.run()
+            self.assertEqual(report.status, 'action_required', report.summary)
+            saved, = self.run_dir.glob('saved-tree-check-*.json')
+            self.assertEqual(json.loads(saved.read_text())['status'], 'check_failed')
+            self.assertFalse(worker.calls)
+            self.assertFalse(monitor.function_tasks.accepted)
+            self.assertNotIn('verification_recovery_dispatched', (self.run_dir / 'events.jsonl').read_text())
+            return
+        if interrupt:
+            emit = monitor._event
+
+            def stop_after_dispatch(event, **fields):
+                emit(event, **fields)
+                if event == 'verification_recovery_dispatched':
+                    monitor.request_stop()
+
+            with patch.object(monitor, '_event', side_effect=stop_after_dispatch):
+                report = monitor.run()
+            self.assertEqual(report.status, 'stopped', report.summary)
+            self.assertFalse(worker.calls)
+            monitor = self.monitor(worker, reviewer, max_rounds=3, resume=True, checks=checks)
+        report = monitor.run()
+        self.assertEqual(report.status, 'done', report.summary)
+        record = json.loads((self.run_dir / saved_tree_recovery.FILE).read_text())
+        self.assertEqual(record['conflict']['task_id'], 'VERIFY')
+        self.assertEqual(record['checks'][0]['git_tree'], tree)
+        self.assertEqual(record['executor'], 'watcher')
+        self.assertEqual(record['reviewer'], 'reviewer')
+        self.assertEqual(baseline.read_bytes(), old)
+        self.assertIn('saved-tree-check-', reviewer.calls[0]['prompt'])
+        self.assertIn('saved_tree_check_reused', (self.run_dir / 'events.jsonl').read_text())
+        candidate = next(row for row in report.records if row.role == 'worker' and row.verdict.task_id == replacement)
+        receipt = candidate.watcher_result['candidate_checks']
+        self.assertEqual(receipt['context']['tree'], candidate.tree)
+        fresh = next(check for check in receipt['checks'] if 'test_behavior.py' in check['command'])
+        self.assertNotIn('reused_from', fresh)
+        self.assertIn('observed=0', (self.run_dir / fresh['log']).read_text())
+        self.assertEqual([item['task']['id'] for item in monitor.function_tasks.accepted], [replacement, 'FINAL'])
+        self.assertEqual(monitor.function_tasks.accepted[-1]['task']['depends_on'], [replacement])
 
     def test_referee_replans_when_supplemental_test_lacks_approval(self):
         (self.root / 'test_export.py').write_text('raise AssertionError("Unapproved test ran")\n')

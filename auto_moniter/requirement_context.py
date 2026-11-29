@@ -21,8 +21,14 @@ def parsed_response(value):
     if not isinstance(value, dict):
         raise ValueError('Requirement response must be an object')
     fields = set(requirements_review.SCHEMA['required'])
-    if set(value) not in (fields, fields | {'next_task', 'modules'}, fields | {'next_task', 'modules', 'function_plan'}):
+    planned = fields | {'next_task', 'modules', 'function_plan'}
+    if set(value) not in (fields, fields | {'next_task', 'modules'}, planned, planned | {'blocked_verification_id'}):
         raise ValueError('Not a requirement-review response')
+    if value.get('blocked_verification_id') is not None:
+        from auto_moniter.function_tasks import identifier
+
+        if value.get('status') != 'needs_input' or not identifier(value['blocked_verification_id']):
+            raise ValueError('受阻只读派单须引用有效的已批准派单编号。')
     requirements_review.parse(json.dumps({k:value[k] for k in fields}), context_only=True)
     return value
 

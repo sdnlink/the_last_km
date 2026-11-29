@@ -760,6 +760,9 @@ class AcceptanceChecks:
         local_keys = self._local_check_keys(context)
         reusable = self._reusable_local_checks(context, local_keys)
         reusable.update(self._reusable_bound_checks(record, context))
+        from auto_moniter.saved_tree_recovery import retained_checks
+
+        retained = retained_checks(self, context)
         # Early precondition failures may return without executing a command.
         # Never attach the preceding attempt's snapshot to this new receipt.
         self._write_acceptance_snapshot(record.index, record.tree, context['final'], [], [], True, False)
@@ -775,7 +778,7 @@ class AcceptanceChecks:
                 passed = self._delivery_checks(record.index, verdict, final=context['final'],
                     expected_tree=record.tree, module_ids=set(context['module_ids']),
                     function_commands=context['commands'], pre_review=True, reusable=reusable,
-                    prior_results=prior_results)
+                    prior_results=prior_results, saved_tree_results=retained)
         finally:
             # Budget and stop exceptions still keep the checks captured so far.
             path = self.run_dir/'acceptance-results.json'
@@ -1014,7 +1017,7 @@ class AcceptanceChecks:
     def _delivery_checks(self, index: int, verdict: Verdict, *, final: bool = True, expected_tree: str = "",
                          module_ids: set[str] | None = None, function_commands: list[str] | None = None,
                          pre_review=False, reusable=None, prior_results=(), retained=None, log_attempt=0,
-                         receipt_context=None) -> bool:
+                         receipt_context=None, saved_tree_results=None) -> bool:
         """Execute user-selected checks independently of the agents' claims."""
         if final and self.config.task_type == 'deployment':
             try:
@@ -1109,6 +1112,17 @@ class AcceptanceChecks:
             if retained and command in retained:
                 check_results.append(retained[command])
                 continue
+            if saved_tree_results and command in saved_tree_results:
+                from auto_moniter.saved_tree_recovery import reuse_check
+
+                saved = reuse_check(self.run_dir, saved_tree_results[command], command, index, number, log_attempt)
+                if saved:
+                    check_results.append(saved)
+                    self._progress_reset |= self.quality.check_result(command, True)
+                    self._event('saved_tree_check_reused', round=index, tree=before, log=saved['log'],
+                                source=saved['reused_from'])
+                    self._write_acceptance_snapshot(index, before, final, check_results, failures, True, False)
+                    continue
             if reusable and self._reuse_local_check(index, number, command, reusable.get(command), before, check_results):
                 self._progress_reset |= self.quality.check_result(command, True)
                 self._write_acceptance_snapshot(index, before, final, check_results, failures, True, False)

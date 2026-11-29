@@ -25,7 +25,9 @@ def save(run, workspace, context, decision):
     executor_dir = os.environ.get(field_executors.ENV)
     browser_file = os.environ.get(browser_execution.ENV)
     handoff = field_handoff.read(run)
-    task_id = (context['task'] or {}).get('id', '')
+    current_id = (context['task'] or {}).get('id', '')
+    conflict = context.get('candidate_conflict') or {}
+    task_id = conflict.get('task_id', current_id)
     binding = handoff.get('binding') or {}
     if (binding.get('task_id'), binding.get('tree')) != (task_id, context['tree']):
         handoff = {}
@@ -39,6 +41,10 @@ def save(run, workspace, context, decision):
                           for item in handoff.get('items', []) if not item.get('receipt')],
               'detail': redact(decision['instructions']), 'owner': '任务或执行环境管理员',
               'condition': 'execution_registration_or_approved_input'}
+    if task_id != current_id:
+        record['current_task_id'] = current_id
+    if conflict:
+        record['candidate_conflict'] = conflict
     write_json(run / FILE, record, durable=True)
 
 
@@ -51,8 +57,11 @@ def configuration_token(workspace, executor_dir, browser_file):
 
 def changed(run, state, data_dir, wait):
     task = (state.get('function_tasks') or {}).get('current') or {}
-    if wait.get('task_id') != task.get('id', ''):
+    if wait.get('current_task_id', wait.get('task_id')) != task.get('id', ''):
         return False
+    if wait.get('task_id') != task.get('id', ''):
+        if not any(row['id'] == wait['task_id'] for row in (state.get('function_plan') or {}).get('tasks', [])):
+            return False
     if (wait['inputs'] != recovery_wait.inputs(run)
             or wait['checks'] != candidate_checks.digest(state.get('checks', []))):
         return True

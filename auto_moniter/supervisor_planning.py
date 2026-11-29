@@ -11,7 +11,7 @@ from auto_moniter.workspace import file_snapshot, snapshot_fingerprint, workspac
 from auto_moniter.modules import ModuleLedger
 from auto_moniter.storage import write_json
 from auto_moniter.redaction import redact, safe
-from auto_moniter import candidate_checks, check_git_tree, check_history, function_tasks, verification_baseline
+from auto_moniter import candidate_checks, check_git_tree, check_history, function_tasks, saved_tree_recovery, verification_baseline
 from auto_moniter.business_recovery import validate_change
 from auto_moniter import requirements_review, requirement_context, requirement_coverage
 from auto_moniter import function_plan, referee
@@ -235,9 +235,9 @@ class RequirementPlanning:
             if not self._project_review_changed or self._stop:
                 if (not result and not self._stop
                         and self.requirements_review.get('failure_kind') != 'model_transport'):
+                    if self._recover_verification_dispatch(records):
+                        return True
                     if not self._saved_tree_receipts and self.requirements_review.get('status') == 'needs_input':
-                        from auto_moniter import saved_tree_recovery
-
                         self._saved_tree_receipts = saved_tree_recovery.resume(
                             self, self.requirements_review.get('summary', ''))
                         if self._saved_tree_receipts:
@@ -376,11 +376,11 @@ class RequirementPlanning:
                 raise ValueError(problems[0])
         return staged, dispatch, complete
 
-    def _replace_stale_verification(self, assignment, backlog, tree):
+    def _replace_stale_verification(self, assignment, backlog, tree, *, conflict=None):
         """Keep the old receipt and carry the same verification into a new candidate."""
-        if not self._referee_replan or not isinstance(assignment, dict):
+        if not isinstance(assignment, dict) or not (conflict or self._referee_replan):
             return assignment, backlog
-        conflict = (self._referee_decision or {}).get('candidate_conflict') or {}
+        conflict = conflict or (self._referee_decision or {}).get('candidate_conflict') or {}
         ident = assignment.get('id')
         if (conflict.get('task_id') != ident or conflict.get('current_tree') != tree
                 or not isinstance(backlog, list) or not backlog or assignment != backlog[0]
@@ -401,7 +401,7 @@ class RequirementPlanning:
         # Retain executable input requirements and out-of-band queue contracts.
         if any((row['proposal'].get('assignment') or {}).get('id') == ident for row in self._plan_changes):
             return assignment, backlog
-        fresh = ident[:45] + '-verify-' + tree[:10]
+        fresh = saved_tree_recovery.replacement_id(ident, tree)
         if any(isinstance(row, dict) and row.get('id') == fresh for row in backlog):
             raise ValueError('复验派单编号已存在，请从保存候选核对派单。')
         replacement = {**revised, 'id': fresh}
@@ -410,6 +410,62 @@ class RequirementPlanning:
                                   for dependency in row.get('depends_on', [])]}
             if isinstance(row, dict) and isinstance(row.get('depends_on'), list) and ident in row['depends_on'] else row
             for row in backlog[1:])]
+
+    def _recover_verification_dispatch(self, records):
+        """Return an unchanged verification contract to the normal dispatch and review gates."""
+        if (not self.config.referee or not self.config.full_function_plan or self._stop
+                or self._unplanned_directions()
+                or self.project and (self.project.waiting() or self.project.needs_review or self._project_replan)):
+            return False
+        tree = workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir)
+        record = saved_tree_recovery.registered(self, tree)
+        if not record:
+            return False
+        conflict = record['conflict']
+        task_id = conflict['task_id']
+        backlog = function_plan.waiting(self.function_plan, self.function_tasks)
+        current = self.function_tasks.current
+        if current:
+            backlog.insert(0, current)
+        task = next((row for row in backlog if row['id'] == task_id), None)
+        if not task or self._plan_dependency_blocker(task) or self._missing_dispatch_inputs(task):
+            return False
+        bindings = record['checks']
+        if not bindings:
+            return False
+        self._saved_tree_receipts = saved_tree_recovery.resume(self)
+        if (len(self._saved_tree_receipts) != len(bindings)
+                or any(row['status'] != 'passed' for row in self._saved_tree_receipts)):
+            return False
+        ordered = [task, *(row for row in backlog if row['id'] != task_id)]
+        try:
+            replacement, revised = self._replace_stale_verification(task, ordered, tree, conflict=conflict)
+            if replacement == task:
+                return False
+            brief = self._approved_brief_for_candidate_review()
+            dispatch = function_tasks.FunctionTasks(self.function_tasks.export())
+            dispatch.current = None
+            dispatch.assign(replacement, self.modules.items)
+            self._validate_function_plan(dispatch, self.modules.items, brief)
+            verification_baseline.validate_candidate(self.run_dir, self.config.cwd, replacement, tree,
+                cycle=len(self.requirement_cycles) + 1, after_round=self._verification_attempt_boundary())
+            plan = self._validate_complete_function_plan(revised, dispatch, self.modules.items, brief)
+            self._preserve_planned_follow_ups(plan, dispatch)
+        except ValueError as exc:
+            self._event('verification_recovery_rejected', task_id=task_id, reason=str(exc))
+            return False
+        self._process_control()
+        if self._stop or self._unplanned_directions() or self._business_head_changed():
+            return False
+        if workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) != tree:
+            return False
+        self.function_tasks, self.function_plan, self.requirements_review = dispatch, plan, brief
+        self._referee_replan = False
+        self._drop_worker_session = True
+        self._record_assignment(replacement)
+        self._write_state(records, 'running', 0, '', tree)
+        self._event('verification_recovery_dispatched', task_id=task_id, next_task_id=replacement['id'], tree=tree)
+        return True
 
     @staticmethod
     def _verification_check_references(text):
@@ -1003,6 +1059,10 @@ class RequirementPlanning:
         schema=self.run_dir/'requirements.schema.json'
         plan_schema = function_tasks.schema(requirements_review.SCHEMA, planning=True, gate=self._function_gate,
             integration=bool(self._integration_scopes()), full_plan=self.config.full_function_plan) if self.config.function_dispatch else requirements_review.SCHEMA
+        structured_block = self._function_gate and self.config.full_function_plan and self.config.referee
+        if structured_block:
+            plan_schema['properties']['blocked_verification_id'] = {'type': ['string', 'null']}
+            plan_schema['required'].append('blocked_verification_id')
         schema.write_text(json.dumps(plan_schema), encoding='utf-8')
         self.schema_path=schema
         self.log('requirements: reviewer continuing saved analysis; checking only pending work and changed inputs' if continuation else
@@ -1068,6 +1128,10 @@ class RequirementPlanning:
                                + json.dumps(list(self.config.assignment_contracts.values()), ensure_ascii=False))
                 if self._function_gate:
                     prompt += self._function_planning_contract()
+                    if structured_block:
+                        prompt += ('\n如果已批准的只读派单因工作区与保存候选不一致而受阻，'
+                                   '在 needs_input 中用 blocked_verification_id 填该派单编号，'
+                                   '即使它还在后续队列。其他情况填 null。Watcher 校验候选和原检查。\n')
                     from auto_moniter.browser_execution import planning_cases
 
                     prompt += planning_cases(self.config.cwd, before)
@@ -1202,6 +1266,7 @@ class RequirementPlanning:
                 response = dict(plan)
                 assignment, modules = plan.pop('next_task'), plan.pop('modules')
                 backlog = plan.pop('function_plan', None)
+                blocked_verification = plan.pop('blocked_verification_id', None) if structured_block else None
                 brief = requirements_review.parse(json.dumps(plan))
                 requirement_context.save(self.run_dir,self.config.cwd,self.config.requirement,
                     len(self.requirement_cycles)+1,response,before_files,review_checks,review_directions)
@@ -1227,6 +1292,12 @@ class RequirementPlanning:
                     self._referee_replan = False
                 elif assignment is not None or backlog:
                     raise ValueError('Blocked planning cannot dispatch a function')
+                elif blocked_verification:
+                    task = next((item for item in (self.function_plan or {}).get('tasks', [])
+                                 if item['id'] == blocked_verification and item.get('kind') == 'verification'), None)
+                    if task and not self._assignment_repository_conflict(task):
+                        verification_baseline.validate_candidate(self.run_dir, self.config.cwd, task, before,
+                            cycle=len(self.requirement_cycles) + 1, after_round=self._verification_attempt_boundary())
             else:
                 brief=requirements_review.parse(turn.text)
                 if next_function and previous_brief.get('status') == 'ready' and brief['status'] == 'ready':
@@ -1263,6 +1334,8 @@ class RequirementPlanning:
                         summary=brief.get('summary', ''))
             return brief['status']=='ready'
         except ValueError as exc:
+            if isinstance(exc, verification_baseline.CandidateChanged):
+                saved_tree_recovery.capture(self, exc.binding)
             self.requirements_review={'status':'failed','summary':redact(str(exc)),
                                       'cycle': len(self.requirement_cycles) + 1,
                                       **({'candidate_conflict': exc.binding}

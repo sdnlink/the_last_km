@@ -418,10 +418,13 @@ class Supervisor(
                 return recovered_delivery
             from auto_moniter import saved_tree_recovery
 
-            self._saved_tree_receipts = saved_tree_recovery.resume(self, previous_summary)
-            if not self._saved_tree_receipts:
+            recovered_verification = self._recover_verification_dispatch(records)
+            if not recovered_verification and not self._saved_tree_receipts:
+                self._saved_tree_receipts = saved_tree_recovery.resume(self, previous_summary)
+            if not recovered_verification and not self._saved_tree_receipts:
                 self._diagnose_saved_stop(records, incident, incident_scope)
-            self._resume_referee_decision(records)
+            if not recovered_verification:
+                self._resume_referee_decision(records)
             if self._stop:
                 return self._finish('stopped' if self._stop_requested else 'action_required',
                                     self._stop_reason, records, last_worker)
@@ -720,6 +723,11 @@ class Supervisor(
                         reason = str(exc)
                         self._event('function_dispatch_preflight_rejected', task_id=self.function_tasks.current['id'],
                                     reason=reason)
+                        from auto_moniter import saved_tree_recovery
+
+                        saved_tree_recovery.capture(self, exc.binding)
+                        if self._recover_verification_dispatch(records):
+                            continue
                         context = self._recovery_context('planning', reason)
                         context['candidate_conflict'] = exc.binding
                         if self._consult_referee('planning', reason, records, saved_context=context) == 'replan':

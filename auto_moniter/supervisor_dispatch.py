@@ -6,6 +6,7 @@ from pathlib import Path
 import gzip
 import hashlib
 import json
+import os
 import subprocess
 
 from auto_moniter.providers import ConfiguredProvider, ProviderError
@@ -19,7 +20,7 @@ from auto_moniter.approved_history import ApprovedHistory
 from auto_moniter import requirements_review, requirement_context, requirement_coverage
 from auto_moniter import function_plan
 from auto_moniter.supervisor_plan_changes import PlanChanges
-from auto_moniter import referee
+from auto_moniter import recovery_wait, referee
 from auto_moniter import assignment_delivery
 from auto_moniter.supervisor_models import RefereeRedirect, _failure_reason
 
@@ -625,6 +626,21 @@ class FunctionDispatch(PlanChanges):
                 return f'派单 {task["id"]} 的跨仓验收版本已变化，需要重新核对。'
         return ''
 
+    def _poll_external_assignment(self, task):
+        """Keep direct CLI runs moving when no controller can wake them."""
+        if os.environ.get(recovery_wait.CONTROLLER_ENV) == 'console':
+            return False
+        waited = False
+        while (status := assignment_delivery.linked_status(self.config.assignment_deliveries, task['id'], self.run_dir)) == 'active':
+            waited = True
+            self._process_control()
+            if self._stop or self._unplanned_directions():
+                break
+            self._check_budget()
+            self._beat('等待跨仓派单完成验收：' + task['id'])
+            self._stop_event.wait(5)
+        return waited or status == 'done'
+
     @staticmethod
     def _field_wait_message(review):
         return '验收缺少现场条件。' + '；'.join(review.blockers)
@@ -905,7 +921,8 @@ class FunctionDispatch(PlanChanges):
             return 'advanced'
         reason = '实现候选已保存，等待验收证据。' + '；'.join(verdict.blockers)
         self._write_state(records, 'running', 0, '', worker.tree)
-        if self._consult_referee('verification_evidence', reason, records, candidate=worker) in {'retry_reviewer', 'replan'}:
+        if self._consult_referee('verification_evidence', reason, records, candidate=worker) in {
+                'retry_reviewer', 'replan', 'run_git_tree_checks'}:
             return 'advanced'
         return self._stop_reason or reason
 

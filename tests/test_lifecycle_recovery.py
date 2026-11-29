@@ -18,6 +18,20 @@ from tests.test_function_dispatch import CHECK, result, verification_task
 
 
 class LifecycleRecoveryTests(unittest.TestCase):
+    def test_direct_cli_waits_for_active_child_while_console_uses_persisted_recovery(self):
+        from auto_moniter.supervisor_dispatch import FunctionDispatch
+
+        monitor = Mock(_stop=False)
+        monitor._unplanned_directions.return_value = False
+        task = {'id': 'BACKEND'}
+        with patch('auto_moniter.assignment_delivery.linked_status', side_effect=['active', 'done']) as status:
+            with patch.dict('os.environ', {recovery_wait.CONTROLLER_ENV: 'console'}):
+                self.assertFalse(FunctionDispatch._poll_external_assignment(monitor, task))
+                status.assert_not_called()
+            with patch.dict('os.environ', {recovery_wait.CONTROLLER_ENV: ''}):
+                self.assertTrue(FunctionDispatch._poll_external_assignment(monitor, task))
+                monitor._stop_event.wait.assert_called_once_with(5)
+
     def test_external_assignment_wakes_only_after_child_delivery_confirmed(self):
         with TemporaryDirectory() as tmp:
             run = Path(tmp)

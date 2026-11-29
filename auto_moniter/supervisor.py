@@ -615,6 +615,8 @@ class Supervisor(
                         if self._unplanned_directions():
                             continue
                         if problem and problem.startswith(f'派单 {task["id"]} 正在等待'):
+                            if self._poll_external_assignment(task):
+                                continue
                             self._external_assignment_waiting = True
                         return self._finish('action_required', problem or outside, records, last_worker)
                     missing = self._missing_dispatch_inputs(task)

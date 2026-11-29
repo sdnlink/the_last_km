@@ -1592,6 +1592,7 @@ class TaskStore:
         env['AUTO_MONITER_AGENT_SETTINGS']=str(self.agents.path)
         env[browser_execution.ENV] = str(self.data_dir / browser_execution.CONFIG)
         env[field_executors.ENV] = str(self.data_dir)
+        env[recovery_wait.CONTROLLER_ENV] = 'console'
         package_root = str(Path(__file__).resolve().parent.parent)
         env['PYTHONPATH'] = package_root + os.pathsep + env.get('PYTHONPATH', '')
         env['PYTHONUNBUFFERED'] = '1'

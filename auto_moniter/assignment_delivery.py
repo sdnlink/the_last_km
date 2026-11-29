@@ -25,6 +25,8 @@ def linked_status(values, task_id, parent_run):
         return 'queued'
     if health['delivery_confirmed']:
         return 'done'
+    if health.get('health') in {'active', 'recovering'}:
+        return 'active'
     return 'finalizing' if health['status'] == 'done' else health['status'] or 'unknown'
 
 

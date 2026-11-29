@@ -9,6 +9,7 @@ from auto_moniter.storage import write_json
 
 FILE = 'recovery-wait.json'
 STARTUP_FILE = 'startup-checkpoint.json'
+CONTROLLER_ENV = 'AUTO_MONITER_LIFECYCLE_CONTROLLER'
 
 
 def startup_allowed(run, cwd, requirement):

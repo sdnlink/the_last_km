@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import os
+import re
 import subprocess
 import tempfile
 
@@ -14,6 +15,26 @@ RESOLUTION = 'publication-resolution.json'
 
 def resolution_key(binding):
     return candidate_checks.digest({key: value for key, value in binding.items() if key != 'round'})
+
+
+def matches_resolution(history, resolution, binding, original, submitted):
+    if resolution.get('binding') == resolution_key(binding):
+        return True
+    source = resolution.get('source')
+    if (not isinstance(source, dict) or set(source) != set(binding)
+            or source['business_head'] != binding['business_head'] or source['paths'] != binding['paths']
+            or resolution.get('binding') != resolution_key(source)
+            or not all(isinstance(source[key], str) and re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', source[key])
+                       for key in ('assignment_base', 'candidate'))):
+        return False
+    from auto_moniter.publication import entries
+
+    try:
+        previous = entries(history, source['assignment_base']), entries(history, source['candidate'])
+    except GitHistoryError:
+        return False
+    return all(old.get(name) == new.get(name) for old, new in zip(previous, (original, submitted))
+               for name in map(os.fsencode, binding['paths']))
 
 
 class PublicationConflict(ValueError):
@@ -59,9 +80,12 @@ def resolve(history, env, paths, original, published, submitted, deletion):
             'candidate': history.candidate['commit'], 'business_head': history.business_head['commit'],
             'paths': [os.fsdecode(name) for name in conflicts],
         }
-        resolution = Directions(history.run_dir).read(RESOLUTION, 1024 * 1024)
+        try:
+            resolution = Directions(history.run_dir).read(RESOLUTION, 1024 * 1024)
+        except (OSError, ValueError) as exc:
+            raise PublicationConflict(binding) from exc
         patch = resolution.get('patch')
-        if (resolution.get('binding') != resolution_key(binding)
+        if (not matches_resolution(history, resolution, binding, original, submitted)
                 or not isinstance(patch, str) or not patch):
             raise PublicationConflict(binding)
         try:

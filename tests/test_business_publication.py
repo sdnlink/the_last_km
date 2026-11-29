@@ -91,12 +91,24 @@ class UnbornPublicationTests(unittest.TestCase):
         history.refresh_assignment_preview(files)
         self.assertIn('publication_conflict', history.candidate)
 
-        write_json(self.run / RESOLUTION, {'binding': resolution_key(conflict), 'patch': patch_text})
+        write_json(self.run / RESOLUTION, {'binding': resolution_key(conflict), 'patch': patch_text, 'source': conflict})
         history.refresh_assignment_preview(files)
         self.assertNotIn('publication_conflict', history.candidate)
         self.assertEqual(git(self.root, 'show', history.candidate['business_tree'] + ':app.py'), 'integrated')
         self.assertEqual(git(self.root, 'show', 'HEAD:app.py'), 'baseline')
         self.assertEqual(app.read_text(), 'candidate\n')
+
+        (self.root / 'other.py').write_text('new regression\n')
+        history.prepare_review(2, history.begin_round(2), publication_paths=['app.py', 'other.py'],
+                               assignment_files=files)
+        tree = history.candidate['business_tree']
+        self.assertEqual(git(self.root, 'show', tree + ':app.py'), 'integrated')
+        self.assertEqual(git(self.root, 'show', tree + ':other.py'), 'new regression')
+
+        app.write_text('another candidate\n')
+        history.prepare_review(3, history.begin_round(3), publication_paths=['app.py', 'other.py'],
+                               assignment_files=files)
+        self.assertEqual(history.candidate['publication_conflict']['paths'], ['app.py'])
 
     def monitor(self, worker=None, reviewer=None, **options):
         return Supervisor(RunConfig('task', self.root, worker or ScriptedProvider('worker', []),

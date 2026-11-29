@@ -350,7 +350,8 @@ class AgentExecution:
                             '。在当前已发布版本的隔离副本中，仅修正该记录列出的冲突文件，保留正式工作区。'
                             '将这些文件相对已发布版本的 Git 补丁保存到 ' +
                             str(self.run_dir / 'publication-resolution.json') +
-                            '，格式为 JSON 对象，binding 使用冲突记录的原值，patch 填补丁原文。'
+                            '，格式为 JSON 对象，binding 使用冲突记录的原值，patch 填补丁原文，'
+                            'source 原样复制冲突记录中的 round、assignment_base、candidate、business_head 和 paths。'
                             '如无法独立集成，说明具体依赖。Watcher 会在新的发布树上运行原检查，再安排独立审查。\n')
             elif (not deferred_replan and not binding
                   and (self._referee_replan and role == 'reviewer'

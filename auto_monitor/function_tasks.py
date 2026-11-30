@@ -322,11 +322,8 @@ def schema(base, *, planning=False, gate=False, integration=False, full_plan=Fal
             additions.pop('next_task')
             additions['next_task_id'] = {'type': ['string', 'null'],
                 'description': 'ID of the first assignment in function_plan. Use null for needs_input.'}
-            reference = {'type': 'object', 'additionalProperties': False, 'required': ['id'],
-                         'properties': {'id': copy.deepcopy(IDENTIFIER_SCHEMA)},
-                         'description': 'Carry forward the unchanged assignment from the approved backlog.'}
             additions['function_plan'] = {'type':'array', 'maxItems':MAX_PLAN_TASKS,
-                'items':{'anyOf':[*copy.deepcopy(next_schema['anyOf'][1:]), reference]}}
+                'items':{'anyOf':copy.deepcopy(next_schema['anyOf'][1:])}}
     else:
         additions={'task_id':{'type':'string'},'task_status':{'type':'string',
                    'enum':['done','incomplete','accepted','changes_required']},'next_task':next_schema}
@@ -345,6 +342,16 @@ def schema(base, *, planning=False, gate=False, integration=False, full_plan=Fal
     result['properties'].update(additions)
     result['required'].extend(additions)
     return result
+
+
+def bind_plan_references(schema, ids):
+    variants = schema['properties']['function_plan']['items']['anyOf']
+    if variants[-1]['required'] == ['id']:
+        variants.pop()
+    if ids:
+        variants.append({'type': 'object', 'additionalProperties': False, 'required': ['id'],
+                         'properties': {'id': {'type': 'string', 'enum': sorted(ids)}},
+                         'description': 'Carry forward an unchanged assignment by its saved ID.'})
 
 
 def module_schema():

@@ -20,6 +20,62 @@ from tests.test_supervisor import ScriptedProvider, _verdict
 
 
 class ProjectWorkspaceTests(unittest.TestCase):
+    def test_referee_replans_first_invalid_assignment_with_unchanged_project_inputs(self):
+        from auto_monitor import referee
+        from tests.test_function_dispatch import FunctionWorker, result, task
+        from tests.test_referee import decision, planning
+        from tests.test_review_first import approve_requirement_coverage
+
+        self.commit(self.source, 'app.py', 'def parse_input(): return 0\n')
+        project = self.workspace()
+        assignment = task('FIRST', 'app.py', scope='requirement')
+        assignment['criterion_ids'] = ['main:1', 'req:1:1', 'req:1:2']
+        invalid = planning(assignment)
+        body = json.loads(invalid['text'])
+        body.pop('next_task')
+        body.update(next_task_id='UNKNOWN', function_plan=[{'id': 'UNKNOWN'}])
+        invalid['text'] = json.dumps(body)
+        recovery = decision('replan', instructions='用完整字段定义首张派单。')
+        worker = FunctionWorker('worker', [
+            {**result('FIRST', 'done', status='done'), 'touch': str(project.cwd / 'app.py')}])
+        reviewer = SnapshotReviewer('reviewer', [invalid, invalid, recovery, planning(assignment),
+            approve_requirement_coverage(), result('FIRST', 'accepted', status='done')])
+        monitor = self.monitor(project, worker, reviewer, referee=True,
+                               function_dispatch=True, full_function_plan=True)
+        monitor.config.checks = ["python3 -c 'from app import parse_input; assert parse_input() == 42'"]
+        report = monitor.run()
+
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 1)
+        self.assertEqual(referee.Journal(project.run).read()['decisions'][0]['status'], 'applied')
+        self.assertIn('用完整字段定义首张派单', reviewer.calls[3]['prompt'])
+        self.assertFalse(ProjectWorkspace.open(project.cwd, project.run).needs_review)
+
+    def test_referee_rejects_project_inputs_that_change_during_diagnosis(self):
+        from auto_monitor import referee
+        from tests.test_referee import decision
+
+        project = self.workspace()
+        worker = ScriptedProvider('worker', [])
+        reviewer = SnapshotReviewer('reviewer', [
+            {'text': 'invalid', 'verdict': {}}, decision('replan')])
+        monitor = self.monitor(project, worker, reviewer, referee=True)
+        invoke = monitor._invoke
+
+        def change_source(*args, **kwargs):
+            turn = invoke(*args, **kwargs)
+            if kwargs['role'] == 'referee':
+                self.commit(self.source, 'other.py')
+            return turn
+
+        with patch.object(monitor, '_invoke', side_effect=change_source):
+            report = monitor.run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        self.assertEqual(worker.calls, [])
+        attempt = referee.Journal(project.run).read()['decisions'][0]
+        self.assertEqual(attempt['status'], 'failed')
+        self.assertIn('并行项目的输入发生变化', attempt['error'])
+
     def test_isolated_project_can_dispatch_disjoint_implementation_while_waiting(self):
         from auto_monitor.function_tasks import validate
         from tests.test_function_dispatch import CHECK, FunctionWorker, result, task, verification_task

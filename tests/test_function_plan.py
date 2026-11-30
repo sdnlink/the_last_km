@@ -209,9 +209,23 @@ class CompleteFunctionPlanTests(unittest.TestCase):
         reviewer = ScriptedProvider('reviewer', [proposal, {'text': json.dumps(coverage), 'verdict': {}},
             {'text': json.dumps(body), 'verdict': {}}, {'text': json.dumps(approved), 'verdict': {}},
             result('F1', 'accepted', file='a.py'), result('F2', 'accepted', file='b.py', status='done')])
-        with patch.object(requirement_coverage, 'requires_review', return_value=True):
-            report = self.monitor(self.worker(), reviewer).run()
+        monitor = self.monitor(self.worker(), reviewer)
+        invoke = monitor._invoke_planning_reviewer
+        reference_variants = []
+
+        def capture_references(*args, **kwargs):
+            schema = json.loads(monitor.schema_path.read_text())
+            if plan_schema := schema['properties'].get('function_plan'):
+                variants = plan_schema['items']['anyOf']
+                reference_variants.append([row['properties']['id']['enum'] for row in variants
+                                           if row['required'] == ['id']])
+            return invoke(*args, **kwargs)
+
+        with (patch.object(requirement_coverage, 'requires_review', return_value=True),
+              patch.object(monitor, '_invoke_planning_reviewer', side_effect=capture_references)):
+            report = monitor.run()
         self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(reference_variants, [[], [['F1', 'F2']]])
         state = json.loads((self.run / 'state.json').read_text())
         accepted = [entry['task'] for entry in state['function_tasks']['accepted']]
         self.assertEqual([row['id'] for row in accepted], ['F1', 'F2'])

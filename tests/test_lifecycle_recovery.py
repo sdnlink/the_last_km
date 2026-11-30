@@ -70,10 +70,10 @@ class LifecycleRecoveryTests(unittest.TestCase):
             action = {'action': 'wait', 'wait_for': 'operator', 'instructions': '等待登记执行器', 'summary': '等待执行器',
                       'prerequisite': {'trigger': 'registration_changed', 'owner': '执行环境管理员',
                                        'evidence_needed': '获准执行器', 'task_id': 'VERIFY'}}
-            context = {'kind': 'verification_evidence', 'task': {'id': 'VERIFY'}, 'tree': 'a' * 64,
-                       'checks': [], 'cycle': 1}
             ticket = {'id': 1, 'key': 'case', 'decision': action, 'output_file': 'referee.log'}
             monitor.run_dir.mkdir()
+            monitor.function_tasks.current = {'id': 'VERIFY'}
+            context = monitor._recovery_context('verification_evidence', action['instructions'])
             with (patch.object(monitor, '_referee_executor_options', return_value={}),
                   patch.object(monitor, '_write_state')):
                 monitor._apply_recovery_decision(Mock(), ticket, context, [], None)

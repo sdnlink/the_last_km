@@ -844,6 +844,9 @@ class RequirementPlanning:
             pass  # Advisory history cannot prevent an otherwise valid review.
         base_prompt = prompt
         rejected_plans = {}
+        planning_schema = (json.loads(self.schema_path.read_text(encoding='utf-8'))
+                           if self.config.full_function_plan else None)
+        bound_references = None
         coverage_required = (saved_revision is not None or saved_dispatch is not None
                              or bool((previous_brief or {}).get('limited_dispatch')))
         if saved_revision:
@@ -863,7 +866,16 @@ class RequirementPlanning:
                 self._event('requirements_saved_dispatch_revalidated', round=index)
                 turn = saved_dispatch
             else:
-                turn = self._invoke_planning_reviewer(prompt, index, directions=directions, tree=tree)
+                turn_prompt = prompt
+                if planning_schema is not None:
+                    ids = requirement_context.reference_tasks(self.function_plan, draft_rows).keys()
+                    if ids != bound_references:
+                        function_tasks.bind_plan_references(planning_schema, ids)
+                        write_json(self.schema_path, planning_schema)
+                        bound_references = set(ids)
+                    if not ids:
+                        turn_prompt += '\n\n当前没有可以按编号沿用的派单。function_plan 每项须填写完整定义。历史编号只作追溯，不能用占位派单。'
+                turn = self._invoke_planning_reviewer(turn_prompt, index, directions=directions, tree=tree)
             if turn is None:
                 return None
             if turn.exit_code or turn.timed_out or turn.interruption:

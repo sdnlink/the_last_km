@@ -17,6 +17,13 @@ MAX_CONTEXT_BYTES = 16 * 1024 * 1024
 MAX_SNAPSHOT_FILES = 50000
 
 
+def reference_tasks(approved_plan, draft_rows):
+    saved = {task['id']: task for task in (approved_plan or {}).get('tasks', [])}
+    saved.update({row['id']: row for row in draft_rows
+                  if isinstance(row, dict) and len(row) > 1 and isinstance(row.get('id'), str)})
+    return saved
+
+
 def resolve_next_task(response, approved_plan=None, *, draft_rows=()):
     """Expand the wire reference for existing validators and checkpoint readers."""
     if not isinstance(response, dict) or 'next_task_id' not in response:
@@ -26,9 +33,7 @@ def resolve_next_task(response, approved_plan=None, *, draft_rows=()):
     backlog = response.get('function_plan')
     if 'next_task' in response or not isinstance(backlog, list):
         raise ValueError('完整方案只接受派单编号引用和一份派单列表。')
-    saved = {task['id']: task for task in (approved_plan or {}).get('tasks', [])}
-    saved.update({row['id']: row for row in draft_rows
-                  if isinstance(row, dict) and len(row) > 1 and isinstance(row.get('id'), str)})
+    saved = reference_tasks(approved_plan, draft_rows)
     expanded = []
     for row in backlog:
         if isinstance(row, dict) and set(row) == {'id'}:

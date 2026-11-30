@@ -96,6 +96,8 @@ class RefereeRecovery:
                    'cycle': len(self.requirement_cycles) + 1, 'revision': revision,
                    'provider_config': self._provider_config(), 'checks': self.config.checks,
                    'referee_model': self.config.referee_model or self._reviewer_model()}
+        if self.project:
+            context['project_inputs'] = self._referee_project_inputs()
         if kind in {'planning', 'stopped_incident'} and (conflict := self.requirements_review.get('candidate_conflict')):
             if conflict.get('current_tree') == tree:
                 context['candidate_conflict'] = conflict
@@ -119,6 +121,21 @@ class RefereeRecovery:
             if kind == 'verification_evidence':
                 context['verification_receipt'] = context['candidate']['checks']
         return context
+
+    def _referee_project_inputs(self):
+        self.project.observe(force=True)
+        return candidate_checks.digest([self.project.signature, self.project.local_changes])
+
+    def _verify_referee_inputs(self, context, action=None):
+        if (workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) != context['tree']
+                or self.directions.revision(self.config.requirement)['sha256'] != context['revision']
+                or self._business_head_changed()):
+            raise ValueError('Referee inputs changed; decision was not applied')
+        if self.project:
+            if self._referee_project_inputs() != context.get('project_inputs'):
+                raise ValueError('裁判工作期间，并行项目的输入发生变化。请按最新输入重新诊断。')
+            if self.project.needs_review and action not in {None, 'replan', 'wait'}:
+                raise ValueError('并行项目的输入仍需审核。请安排 Reviewer 复核后再继续。')
 
     def _resume_referee_decision(self, records):
         if not self.config.referee or not self.config.reviewer or self._stop:
@@ -295,7 +312,7 @@ class RefereeRecovery:
         if self._stop or (kind in {'worker_failure', 'reviewer_failure'} and classify(reason)[1] == 'stop'):
             return ''
         context = saved_context or self._recovery_context(kind, reason, archive, candidate)
-        tree, revision = context['tree'], context['revision']
+        tree = context['tree']
         browser_recovery = kind == 'browser_evidence'
         journal = referee.Journal(self.run_dir, archive=bool(archive), browser=browser_recovery)
         try:
@@ -377,10 +394,7 @@ class RefereeRecovery:
                 self._process_control()
                 if self._stop:
                     return ''
-                if (workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) != tree
-                        or self.directions.revision(self.config.requirement)['sha256'] != revision
-                        or self._business_head_changed() or self.project and self.project.needs_review):
-                    raise ValueError('Referee inputs changed; decision was not applied')
+                self._verify_referee_inputs(context)
                 if turn.exit_code or turn.timed_out or turn.interruption:
                     daily_limit = daily_model_limit(turn.stderr)
                     if daily_limit or transient_model_failure(turn.interruption, turn.stderr):
@@ -399,6 +413,10 @@ class RefereeRecovery:
                     raise ValueError('Referee did not finish: ' + (turn.stderr or turn.interruption or str(turn.exit_code)))
                 decision = referee.parse(turn.text)
                 action = decision['action']
+                if self.project and self.project.needs_review and action not in {'replan', 'wait'} and attempt == 0:
+                    diagnosis['decision_correction'] = '并行项目的输入仍需审核。请安排 Reviewer 复核或说明具体等待条件。'
+                    self._event('referee_decision_repair', decision_id=ticket['id'], action=action)
+                    continue
                 correction = self._referee_wait_correction(decision, context, evidence_options, candidate) if not archive else ''
                 if correction:
                     if attempt == 0:
@@ -532,6 +550,7 @@ class RefereeRecovery:
     def _apply_recovery_decision(self, journal, ticket, context, records, candidate):
         decision = ticket['decision']
         kind, tree, action = context['kind'], context['tree'], decision['action']
+        self._verify_referee_inputs(context, action)
         options = (self._referee_executor_options(candidate) if kind in {'browser_evidence', 'verification_evidence'}
                    and action == 'wait' else {})
         if correction := self._referee_wait_correction(decision, context, options, candidate):

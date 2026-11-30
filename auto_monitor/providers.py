@@ -11,6 +11,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
+from auto_monitor.paths import PROJECT_STATE
 
 DEFAULT_PASEO_BACKEND = "paseo"
 
@@ -447,12 +448,12 @@ def _paseo_argv_prompt(prompt_file: Path, cwd: Path) -> str:
     text = _prompt_text(prompt_file)
     if len(text.encode("utf-8")) <= _ARGV_PROMPT_LIMIT:
         return text
-    inbox = cwd / ".auto-moniter" / "inbox-prompt.md"
+    inbox = cwd / PROJECT_STATE / "inbox-prompt.md"
     inbox.parent.mkdir(parents=True, exist_ok=True)
     inbox.write_text(text, encoding="utf-8")
     return (
-        "Read .auto-moniter/inbox-prompt.md and carry out that task in full. "
-        "Do not edit anything under .auto-moniter. "
+        "Read .auto-monitor/inbox-prompt.md and carry out that task in full. "
+        "Do not edit anything under .auto-monitor. "
         "The file is the requirement, the review, and the conclusion contract."
     )
 

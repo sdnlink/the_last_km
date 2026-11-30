@@ -17,7 +17,7 @@ class CollaborationEdgeTests(unittest.TestCase):
             with self.subTest(worker=worker_ids, reviewer=reviewer_ids), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 plan = [{**PLAN[0], "checks": ["true"]},
-                        {**PLAN[1], "depends_on": ["A"], "checks": ["touch .auto-moniter/b-check-ran; exit 9"]}]
+                        {**PLAN[1], "depends_on": ["A"], "checks": ["touch .auto-monitor/b-check-ran; exit 9"]}]
                 worker = ScriptedProvider("worker", [{"verdict": outcome(worker_ids), "touch": "app.py"}])
                 reviewer = ScriptedProvider("reviewer", [{"verdict": outcome(reviewer_ids)}])
                 result = Supervisor(RunConfig("A and B", root, worker, reviewer=reviewer, modules=plan,
@@ -25,7 +25,7 @@ class CollaborationEdgeTests(unittest.TestCase):
                 self.assertEqual(result.status, "max_rounds")
                 state = json.loads((root / "run/state.json").read_text())
                 self.assertEqual([item["status"] for item in state["modules"]], ["accepted", "pending"])
-                self.assertFalse((root / ".auto-moniter/b-check-ran").exists())
+                self.assertFalse((root / ".auto-monitor/b-check-ran").exists())
                 review_record = next(item for item in state["rounds"] if item["role"] == "reviewer")
                 self.assertEqual(review_record["module_ids"], ["A"])
                 events = [json.loads(line) for line in (root / "run/events.jsonl").read_text().splitlines()]

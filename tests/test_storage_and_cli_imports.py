@@ -372,7 +372,7 @@ class StorageAndCliImportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with patch("auto_monitor.quota.subprocess.run", side_effect=FileNotFoundError("git")):
-                self.assertEqual(history_roots(root), [root / ".auto-moniter/history"])
+                self.assertEqual(history_roots(root), [root / ".auto-monitor/history"])
 
 
 if __name__ == "__main__":

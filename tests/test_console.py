@@ -11,6 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
+from auto_monitor.paths import console_data_dir
 from auto_monitor.storage import write_json
 from console.metrics import Metrics, process_tree
 from console.server import ConsoleServer
@@ -65,6 +66,24 @@ class ConsoleTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(TaskError):
                 self.create(**invalid)
 
+    def test_legacy_catalog_keeps_existing_paths_and_places_new_runs_in_the_renamed_directory(self):
+        legacy = self.project / '.auto-moniter' / 'console'
+        current = self.project / '.auto-monitor' / 'console'
+        self.assertEqual(console_data_dir(self.project), current)
+        old = self.create()
+        old_meta = self.store._get(old['id'])
+        old_run = legacy / 'runs' / old['id']
+        old_run.mkdir(parents=True)
+        old_meta['run_dir'] = str(old_run)
+        (legacy / 'tasks').mkdir()
+        write_json(legacy / 'tasks' / (old['id'] + '.json'), old_meta)
+
+        self.store = TaskStore(console_data_dir(self.project), self.project)
+        self.assertEqual(self.store._get(old['id'])['run_dir'], str(old_run))
+        created = self.create()
+        self.assertEqual(self.store._get(created['id'])['run_dir'], str(current / 'runs' / created['id']))
+        self.assertEqual(console_data_dir(self.project), legacy)
+
     def test_missing_provider_does_not_leave_a_half_created_task(self):
         with patch('console.tasks.discover_providers', return_value={}):
             with self.assertRaises(TaskError):
@@ -104,7 +123,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(build_parser().parse_args(arguments).review_every, 2)
 
     def test_discover_existing_run_and_reject_unconfirmed_done(self):
-        run = self.project / '.auto-moniter/custom/run'
+        run = self.project / '.auto-monitor/custom/run'
         run.mkdir(parents=True)
         write_json(run / 'state.json', {'cwd': str(self.project), 'status': 'done', 'rounds': []})
         (run / 'supervisor.lock').touch()
@@ -118,7 +137,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(self.store.detail(task['id'])['status'], 'done')
 
     def test_discovery_does_not_present_archived_checkpoints_as_tasks(self):
-        archive = self.project / '.auto-moniter/diagnostics'
+        archive = self.project / '.auto-monitor/diagnostics'
         run = archive / 'recovered-copy'
         run.mkdir(parents=True)
         (archive/'.catalog-ignore').touch()

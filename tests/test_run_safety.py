@@ -36,7 +36,7 @@ class WorkspaceScopeTests(unittest.TestCase):
             fingerprint = workspace_fingerprint(root)
             (root / "target/artifact").write_text("new build output")
             self.assertEqual(workspace_fingerprint(root), fingerprint)
-            backup = preserve_tree(root, root / ".auto-moniter")
+            backup = preserve_tree(root, root / ".auto-monitor")
             self.assertEqual(len(backup.saved), 3)
             # A reviewer cannot hide an added file by changing ignore rules.
             (root / ".gitignore").write_text("hidden.py\n")
@@ -52,7 +52,7 @@ class WorkspaceScopeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "app.py").write_text("worker content")
-            backup = preserve_tree(root, root / ".auto-moniter")
+            backup = preserve_tree(root, root / ".auto-monitor")
             (root / "app.py").write_text("reviewer content")
             with patch("auto_monitor.workspace.shutil.copy2", side_effect=OSError("restore failed")):
                 with self.assertRaisesRegex(RuntimeError, "Backup retained"):

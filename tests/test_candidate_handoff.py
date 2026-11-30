@@ -70,7 +70,7 @@ class CandidateHandoffTests(unittest.TestCase):
         self.run=self.root/'run';self.counter=self.parent/'checks-count'
         (self.root/'app.py').write_text('def parse_input():\n    return 0\n')
         (self.root/'next.py').write_text('def parse_input():\n    return 0\n')
-        (self.root/'.gitignore').write_text('.auto-moniter/\nrun/\n__pycache__/\n')
+        (self.root/'.gitignore').write_text('.auto-monitor/\nrun/\n__pycache__/\n')
         git(self.root,'init','-q');git(self.root,'add','.')
         git(self.root,'-c','user.name=Fixture','-c','user.email=fixture@local','commit','-qm','baseline')
         self.initial=git(self.root,'rev-parse','HEAD')

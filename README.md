@@ -417,7 +417,7 @@ For authentication errors, repair the selected CLI login or profile before resum
 | CLI state directory | `$XDG_STATE_HOME/auto-moniter/`, or `~/.local/state/auto-moniter/` when unset. |
 | `AUTO_MONITER_STATE_DIR` | Override the CLI state and managed worktree root. |
 | `--run-dir` | Choose a CLI task's record directory. |
-| Console `--data-dir` | Defaults to `<cwd>/.auto-moniter/console`; contains agent settings, task definitions, and console-launched runs. |
+| Console `--data-dir` | Defaults to `<cwd>/.auto-monitor/console`; contains agent settings, task definitions, and console-launched runs. |
 | Console `--runs-dir` | Add a location to scan for existing runs; repeat as needed. |
 
 Each run stores its original requirement in `requirement.md`, its checkpoint in `state.json`, its final status in `report.json`, and role output in `NNN-worker.log` / `NNN-reviewer.log`. Executed acceptance checks also have logs and result records. Keep these files when diagnosing or resuming a run.

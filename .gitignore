@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 .auto-moniter/
+.auto-monitor/
 *.egg-info/
 .venv/
 dist/

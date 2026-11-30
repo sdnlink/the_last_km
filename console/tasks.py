@@ -18,7 +18,7 @@ from pathlib import Path
 
 from auto_monitor.health import confirms_follow_up_wait, delivery_recovery_warning, read_run_snapshot, run_health
 from auto_monitor.control import ControlError, read_control
-from auto_monitor.paths import state_root
+from auto_monitor.paths import LEGACY_PROJECT_STATE, PROJECT_STATE, PROJECT_STATE_NAMES, state_root
 from auto_monitor.processes import process_identity
 from auto_monitor.providers import discover_providers
 from auto_monitor.providers import DEFAULT_PASEO_BACKEND, ProviderError
@@ -140,10 +140,12 @@ class TaskStore:
         self.cwd = cwd.resolve()
         self.tasks_dir = self.data_dir / 'tasks'
         self.runs_dir = self.data_dir / 'runs'
+        if self.data_dir == self.cwd / LEGACY_PROJECT_STATE / 'console':
+            self.runs_dir = self.cwd / PROJECT_STATE / 'console' / 'runs'
         self.deleted_dir = self.data_dir / 'deleted'
         for path in (self.data_dir, self.tasks_dir, self.runs_dir, self.deleted_dir):
             path.mkdir(parents=True, exist_ok=True, mode=0o700)
-        self.runs_dirs = [state_root(), self.cwd / '.auto-moniter', *(runs_dirs or [])]
+        self.runs_dirs = [state_root(), *(self.cwd / name for name in PROJECT_STATE_NAMES), *(runs_dirs or [])]
         self.metrics = Metrics(self.data_dir)
         self.activity = ActivityReader()
         self._lock = threading.RLock()

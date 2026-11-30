@@ -22,7 +22,7 @@ def read_git_record(project: Path, history: dict, checkpoint: dict) -> dict:
     if not re.fullmatch(r'refs/(?:heads/)?auto-moniter/[0-9a-f]{20}', ref):
         raise GitRecordError('任务未保存有效的 Git 审计分支')
     key = ref.rsplit('/', 1)[-1]
-    if not re.fullmatch(r'\.auto-moniter/history/' + key + r'/\d+-(worker|reviewer)\.json', record):
+    if not re.fullmatch(r'\.auto-monit[oe]r/history/' + key + r'/\d+-(worker|reviewer)\.json', record):
         raise GitRecordError('结论文件不属于本次运行')
     project = project.resolve()
 

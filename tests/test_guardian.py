@@ -55,7 +55,7 @@ class GuardianTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             worker = self._command(root, f'''
-marker=Path('.auto-moniter/first')
+marker=Path('.auto-monitor/first')
 if not marker.exists():
     marker.write_text('started')
     while not Path('run/guardian.json').exists():
@@ -151,7 +151,7 @@ time.sleep(30)
     def test_cli_signal_stops_guardian_and_monitor_without_restart(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            worker = self._command(root, "Path('.auto-moniter/agent.pid').write_text(str(os.getpid()))\ntime.sleep(30)\n")
+            worker = self._command(root, "Path('.auto-monitor/agent.pid').write_text(str(os.getpid()))\ntime.sleep(30)\n")
             process = subprocess.Popen([
                 sys.executable, "-m", "auto_monitor", "run", "task", "--cwd", str(root),
                 "--provider", "command", "--exec", worker.start_template, "--no-review",
@@ -159,11 +159,11 @@ time.sleep(30)
             ], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
                 deadline = time.monotonic() + 5
-                while time.monotonic() < deadline and not (root / ".auto-moniter/agent.pid").exists():
+                while time.monotonic() < deadline and not (root / ".auto-monitor/agent.pid").exists():
                     if process.poll() is not None:
                         self.fail(str(process.communicate()))
                     time.sleep(0.02)
-                self.assertTrue((root / ".auto-moniter/agent.pid").exists())
+                self.assertTrue((root / ".auto-monitor/agent.pid").exists())
                 process.terminate()
                 stdout, stderr = process.communicate(timeout=10)
                 self.assertEqual(process.returncode, 1, stdout + stderr)

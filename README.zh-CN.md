@@ -394,7 +394,7 @@ Web 中先停止任务，再通过“临时调整角色”更换受支持的原�
 | CLI 状态目录 | `$XDG_STATE_HOME/auto-moniter/`；未设置时使用 `~/.local/state/auto-moniter/`。 |
 | `AUTO_MONITER_STATE_DIR` | 指定 CLI 状态及受管工作副本的根目录。 |
 | `--run-dir` | 指定单个 CLI 任务的运行记录目录。 |
-| 控制台 `--data-dir` | 默认 `<cwd>/.auto-moniter/console`，保存 Agent 配置、任务定义及控制台启动任务的记录。 |
+| 控制台 `--data-dir` | 默认 `<cwd>/.auto-monitor/console`，保存 Agent 配置、任务定义及控制台启动任务的记录。 |
 | 控制台 `--runs-dir` | 额外扫描已有任务的目录，可重复指定。 |
 
 每次运行将原始需求保存为 `requirement.md`，检查点保存为 `state.json`，结束状态保存为 `report.json`，角色输出保存为 `NNN-worker.log`、`NNN-reviewer.log`；已执行的验收检查另有日志和结果记录。诊断和恢复时保留这些文件。

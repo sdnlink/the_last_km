@@ -36,7 +36,7 @@ class BusinessRecoveryTests(unittest.TestCase):
         self.run.mkdir()
         self.git('init', '-q')
         (self.project/'app.py').write_text('original\n')
-        (self.project/'.gitignore').write_text('.auto-moniter/\n')
+        (self.project/'.gitignore').write_text('.auto-monitor/\n')
         (self.project/'.github/workflows').mkdir(parents=True)
         (self.project/'.github/workflows/check.yml').write_text('original check\n')
         self.git('add', '.')

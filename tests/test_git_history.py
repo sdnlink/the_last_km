@@ -294,10 +294,22 @@ class GitSupervisorTests(GitProjectFixture):
                                       keep_rounds=1, run_dir=run, retry_delay_s=0), log=lambda _: None).run()
         self.assertEqual(report.status, 'max_rounds')
         history = GitHistory.open(self.project, run)
-        records = git(self.project, 'ls-tree', '-r', '--name-only', history.ref, '--', '.auto-moniter/history').decode()
+        records = git(self.project, 'ls-tree', '-r', '--name-only', history.ref, '--', '.auto-monitor/history').decode()
         for index in range(1, 4):
             self.assertIn(f'{index:03d}-worker.json', records)
         self.assertFalse((run / '001-worker.log').exists())
+
+    def test_old_history_directory_keeps_run_identity_and_existing_records(self):
+        run = self.project / 'run'
+        run.mkdir()
+        history = GitHistory.open(self.project, run)
+        legacy = self.project / '.auto-moniter' / 'history' / history.key
+        legacy.parent.mkdir(parents=True)
+        history.directory.rename(legacy)
+        restored = GitHistory.open(self.project, run)
+        self.assertEqual(restored.directory, legacy)
+        self.assertEqual(restored.ref, history.ref)
+        self.assertEqual(restored.head, history.head)
 
     def test_stop_resume_extends_same_branch_and_round_numbers(self):
         run = self.project / 'run'
@@ -339,7 +351,7 @@ class GitSupervisorTests(GitProjectFixture):
     def test_console_exposes_checkpoints_for_running_and_finished_tasks(self):
         from console.tasks import TaskStore
 
-        run = self.project / '.auto-moniter/runs/example'
+        run = self.project / '.auto-monitor/runs/example'
         worker = ScriptedProvider('worker', [{'verdict': _verdict('continue')}])
         report = Supervisor(RunConfig('Implement', self.project, worker, no_review=True, run_dir=run,
                                       max_rounds=1, retry_delay_s=0), log=lambda _: None).run()

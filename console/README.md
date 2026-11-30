@@ -26,7 +26,7 @@
 ./restart.sh --cwd /path/to/project --data-dir /path/to/console-data
 ```
 
-`restart.sh` 可从任意目录调用，默认管理仓库的 `.auto-moniter/console`。未运行时直接启动；已有实例未显式覆盖的端口、项目目录和额外扫描目录沿用原配置。自定义数据目录必须指定相同的 `--data-dir`，只指定 `--cwd` 时使用该项目的默认数据目录。脚本根据数据目录锁确认控制台进程，仅停止该进程，保留已启动任务、任务记录和排队顺序；启动就绪后输出地址、PID 和日志路径，日志追加保存到 `<data-dir>/console-server.log`。支持通过 `start.sh`、`python -m console` 或 `auto-monitor-console` 启动的实例；不会按端口批量杀进程。重启完成后刷新浏览器页面。
+`restart.sh` 可从任意目录调用，默认管理仓库的 `.auto-monitor/console`。未运行时直接启动；已有实例未显式覆盖的端口、项目目录和额外扫描目录沿用原配置。自定义数据目录必须指定相同的 `--data-dir`，只指定 `--cwd` 时使用该项目的默认数据目录。脚本根据数据目录锁确认控制台进程，仅停止该进程，保留已启动任务、任务记录和排队顺序；启动就绪后输出地址、PID 和日志路径，日志追加保存到 `<data-dir>/console-server.log`。支持通过 `start.sh`、`python -m console` 或 `auto-monitor-console` 启动的实例；不会按端口批量杀进程。重启完成后刷新浏览器页面。
 
 打开 **http://127.0.0.1:8765**。安装本项目后也可执行 `auto-monitor-console`。
 
@@ -140,10 +140,10 @@ python3 -m console --runs-dir /path/to/custom/runs --runs-dir /other/runs
 | --- | --- | --- |
 | `--port` | `8765` | 监听端口 |
 | `--cwd` | 当前目录 | 新建任务默认目录、项目内记录发现根目录 |
-| `--data-dir` | `<cwd>/.auto-moniter/console` | 任务定义、运行记录与控制台单实例锁 |
+| `--data-dir` | `<cwd>/.auto-monitor/console` | 任务定义、运行记录与控制台单实例锁 |
 | `--runs-dir` | 无，可重复 | 额外发现已有任务的运行目录 |
 
-自动扫描 `$AUTO_MONITER_STATE_DIR`（或原有默认状态目录）和 `<cwd>/.auto-moniter/`，以及显式指定的根目录，最多向下扫描 5 层，每个根目录最多访问 2000 个目录，不跟随目录软链接。历史记录不复制。自定义层级更深时，将 `--runs-dir` 指向更接近运行记录的位置。
+自动扫描 `$AUTO_MONITER_STATE_DIR`（或原有默认状态目录）、`<cwd>/.auto-monitor/`、旧版 `<cwd>/.auto-moniter/` 以及显式指定的根目录，最多向下扫描 5 层，每个根目录最多访问 2000 个目录，不跟随目录软链接。升级后继续使用原有控制台任务目录和任务锁，新任务的运行记录保存到 `<cwd>/.auto-monitor/console/runs`。自定义层级更深时，将 `--runs-dir` 指向更接近运行记录的位置。
 
 任务定义保存在 `tasks/<id>.json`，新任务运行记录在 `runs/<id>/`。运行记录与定义会持久化；控制台重启后重新识别仍在执行的任务。关闭控制台后任务继续执行，重新启动控制台可再次查看和控制。
 

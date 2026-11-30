@@ -994,7 +994,7 @@ export default {
   "auto-monitor 本地 Web 控制台（无需额外依赖）": "auto-monitor local web console (no additional dependencies)",
   "监听端口，默认 8765": "Listening port (default: 8765)",
   "新建任务的默认项目目录": "Default project directory for new tasks",
-  "任务定义和运行记录目录，默认 <cwd>/.auto-moniter/console": "Task definitions and run records (default: <cwd>/.auto-moniter/console)",
+  "任务定义和运行记录目录，默认 <cwd>/.auto-monitor/console": "Task definitions and run records (default: <cwd>/.auto-monitor/console)",
   "额外扫描的已有运行目录，可重复指定": "Additional run directories to scan; may be specified multiple times",
   "项目目录必须存在，端口必须在 0 到 65535 之间": "The project directory must exist and the port must be between 0 and 65535.",
   "该数据目录已有控制台运行，请使用原实例或另一个 --data-dir": "A console is already running with this data directory. Use that instance or a different --data-dir.",

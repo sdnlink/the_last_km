@@ -231,7 +231,7 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
 
     def unready_console(self):
         source = self.fixture.source
-        data = source / '.auto-moniter' / 'console'
+        data = source / '.auto-monitor' / 'console'
         data.mkdir(parents=True)
         marker = data / 'replacement.json'
         root = Path(__file__).resolve().parents[1]
@@ -456,7 +456,7 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
         competing.mkdir(parents=True)
         for name in ('__init__.py', '__main__.py', 'server.py'):
             (competing / name).write_bytes((source / 'console' / name).read_bytes())
-        data = source / '.auto-moniter' / 'console'
+        data = source / '.auto-monitor' / 'console'
         data.mkdir(parents=True)
         process_file = data / 'console-process.json'
         old = subprocess.Popen([sys.executable, '-m', 'console', '--cwd', str(source),

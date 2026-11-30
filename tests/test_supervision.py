@@ -18,7 +18,7 @@ class SupervisionTests(unittest.TestCase):
         for no_review in (False, True):
             with self.subTest(no_review=no_review), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
-                code = "from pathlib import Path; p=Path('.auto-moniter/check-count'); n=int(p.read_text()) if p.exists() else 0; p.write_text(str(n+1)); print('assertion failed' if n == 0 else 'passed'); raise SystemExit(1 if n == 0 else 0)"
+                code = "from pathlib import Path; p=Path('.auto-monitor/check-count'); n=int(p.read_text()) if p.exists() else 0; p.write_text(str(n+1)); print('assertion failed' if n == 0 else 'passed'); raise SystemExit(1 if n == 0 else 0)"
                 command = shlex.join([sys.executable, "-c", code])
                 worker = ScriptedProvider("worker", [
                     {"verdict": _verdict("done", evidence=["app.py"]), "touch": "app.py"},
@@ -147,7 +147,7 @@ class SupervisionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             worker = ScriptedProvider("worker", [])
-            with file_lock(root / ".auto-moniter/workspace.lock"):
+            with file_lock(root / ".auto-monitor/workspace.lock"):
                 result = Supervisor(RunConfig("task", root, worker, no_review=True, run_dir=root / "other-run"), log=lambda _: None).run()
             self.assertEqual(result.status, "locked")
             self.assertEqual(worker.calls, [])

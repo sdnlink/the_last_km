@@ -51,7 +51,7 @@ class ControlsTests(unittest.TestCase):
     def test_pause_boundary_and_continue_without_restarting_monitor(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            body = f'''p=Path('.auto-moniter/first')
+            body = f'''p=Path('.auto-monitor/first')
 if not p.exists():
     p.write_text('yes')
     Path('run/control.json').write_text(json.dumps({{'action':'pause'}}))
@@ -77,9 +77,9 @@ else:
         for guard in (False, True):
             with self.subTest(guard=guard), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
-                process = self._start(root, "Path('.auto-moniter/started').write_text('yes')\ntime.sleep(30)\n", guard)
+                process = self._start(root, "Path('.auto-monitor/started').write_text('yes')\ntime.sleep(30)\n", guard)
                 try:
-                    self._wait(lambda: (root / ".auto-moniter/started").exists(), process)
+                    self._wait(lambda: (root / ".auto-monitor/started").exists(), process)
                     with contextlib.redirect_stdout(io.StringIO()):
                         self.assertEqual(main(["stop", str(root / "run")]), 0)
                     stdout, stderr = process.communicate(timeout=8)

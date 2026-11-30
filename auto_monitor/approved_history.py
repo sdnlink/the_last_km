@@ -1,6 +1,7 @@
 """Stage immutable review trees; create commits only after joint acceptance."""
 import json
 from pathlib import Path
+from auto_monitor.paths import PROJECT_STATE_EXCLUDES, history_directory
 from auto_monitor.git_history import GitHistory, GitHistoryError
 from auto_monitor.business_recovery import BusinessHeadChanged, validate_change
 
@@ -11,10 +12,10 @@ class ApprovedHistory(GitHistory):
         self.cwd,self.run_dir=cwd.resolve(),run_dir.resolve()
         self.key=hashlib.sha256(os.fsencode(self.run_dir)).hexdigest()[:20]
         self.ref='refs/auto-moniter/'+self.key
-        self.directory=self.cwd/'.auto-moniter/history'/self.key
+        self.directory=history_directory(self.cwd, self.key)
         self.state_path=self.run_dir/'git-history.json'
         self.root=Path(self.git('rev-parse','--show-toplevel').decode().strip()).resolve()
-        for p in (self.cwd/'.auto-moniter',self.cwd/'.auto-moniter/history',self.directory):
+        for p in (self.directory.parent.parent, self.directory.parent, self.directory):
             if p.is_symlink():raise GitHistoryError('History directory cannot be a symlink')
         self.directory.mkdir(parents=True,exist_ok=True)
         self.head=self.initial='';self.last_worker={};self.last_record={};self.candidate={}
@@ -187,9 +188,9 @@ class ApprovedHistory(GitHistory):
         head = candidate['commit']
         base = self.last_reviewed.get('tree') or self.initial
         patch = self.git('diff', '--no-ext-diff', '--no-textconv', '--stat', base, head,
-                         '--', '.', ':(exclude).auto-moniter').decode(errors='replace')
+                         '--', '.', *PROJECT_STATE_EXCLUDES).decode(errors='replace')
         changes = self.git('diff', '--no-ext-diff', '--no-textconv', base, head,
-                           '--', '.', ':(exclude).auto-moniter').decode(errors='replace')
+                           '--', '.', *PROJECT_STATE_EXCLUDES).decode(errors='replace')
         from auto_monitor.runlog import clipped
         from auto_monitor.review_impact import python_impact
         impact = python_impact(self.git, base, head)

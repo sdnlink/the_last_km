@@ -195,8 +195,8 @@ class CommandShapeTests(unittest.TestCase):
             long_prompt = cwd / "long.md"
             long_prompt.write_text("x" * 120_000, encoding="utf-8")
             long_start = provider.start_command(long_prompt, cwd, schema)
-            self.assertIn(".auto-moniter/inbox-prompt.md", long_start.argv[-1])
-            self.assertTrue((cwd / ".auto-moniter" / "inbox-prompt.md").exists())
+            self.assertIn(".auto-monitor/inbox-prompt.md", long_start.argv[-1])
+            self.assertTrue((cwd / ".auto-monitor" / "inbox-prompt.md").exists())
         self.assertNotIn("--output-schema", start.argv)
         self.assertIn("--no-wait", start.argv)
         self.assertIn("--no-wait", resume.argv)
@@ -292,7 +292,7 @@ class ModeCompatibilityTests(unittest.TestCase):
                 report = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, reviewer_extra_args=extra), log=lambda _: None).run()
                 self.assertEqual(report.status, "invalid")
                 self.assertEqual(worker.calls, [])
-                self.assertFalse((root / ".auto-moniter").exists())
+                self.assertFalse((root / ".auto-monitor").exists())
 
     def test_grok_acp_uses_default_and_reports_unsupported_mode(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -316,7 +316,7 @@ class ModeCompatibilityTests(unittest.TestCase):
                 with patch("auto_monitor.supervisor.run_command") as run, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(main(["run", "--cwd", tmp, "--provider", "codex", *arguments, "task"]), 2)
                     run.assert_not_called()
-                self.assertFalse((Path(tmp) / ".auto-moniter").exists())
+                self.assertFalse((Path(tmp) / ".auto-monitor").exists())
 
     def test_custom_paseo_mode_ids_are_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -336,7 +336,7 @@ class ModeCompatibilityTests(unittest.TestCase):
                     self.assertEqual(main(["run", "--cwd", tmp, "--no-review", *mode_args, "task"]), 2)
                     supervisor.assert_not_called()
                 self.assertTrue(error.getvalue().strip())
-                self.assertFalse((Path(tmp) / ".auto-moniter").exists())
+                self.assertFalse((Path(tmp) / ".auto-monitor").exists())
 
     def test_cli_passes_worker_and_reviewer_modes_independently(self):
         with tempfile.TemporaryDirectory() as tmp:

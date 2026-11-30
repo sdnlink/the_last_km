@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from auto_monitor.paths import console_data_dir
 from auto_monitor.redaction import redact
 from auto_monitor.processes import process_identity
 from auto_monitor.storage import write_json
@@ -223,7 +224,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description='auto-monitor 本地 Web 控制台（无需额外依赖）')
     parser.add_argument('--port', type=int, default=8765, help='监听端口，默认 8765')
     parser.add_argument('--cwd', type=Path, default=Path.cwd(), help='新建任务的默认项目目录')
-    parser.add_argument('--data-dir', type=Path, help='任务定义和运行记录目录，默认 <cwd>/.auto-moniter/console')
+    parser.add_argument('--data-dir', type=Path, help='任务定义和运行记录目录，默认 <cwd>/.auto-monitor/console')
     parser.add_argument('--runs-dir', type=Path, action='append', default=[], help='额外扫描的已有运行目录，可重复指定')
     return parser
 
@@ -238,7 +239,7 @@ def main(argv=None) -> int:
     cwd = args.cwd.expanduser().resolve()
     if not cwd.is_dir() or not 0 <= args.port <= 65535:
         parser.error('项目目录必须存在，端口必须在 0 到 65535 之间')
-    data_dir = (args.data_dir or cwd / '.auto-moniter/console').expanduser().resolve()
+    data_dir = (args.data_dir or console_data_dir(cwd)).expanduser().resolve()
     data_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     # One writer per catalog; multiple HTTP request threads use the store's RLock.
     with (data_dir / 'console.lock').open('a') as lock:

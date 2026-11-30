@@ -95,7 +95,7 @@ def _recorded_approval(workspace, row, history):
     name = checkpoint.get('record', '')
     if (ref != history.get('ref') or not ref.startswith('refs/auto-moniter/')
             or not re.fullmatch(r'[0-9a-f]{40,64}', oid)
-            or not re.fullmatch(r'\.auto-moniter/history/[a-f0-9]+/[0-9]+-reviewer\.json', name)
+            or not re.fullmatch(r'\.auto-monit[oe]r/history/[a-f0-9]+/[0-9]+-reviewer\.json', name)
             or git(workspace, '--no-replace-objects', 'merge-base', oid, ref, check=False) != oid):
         return None
     record = json.loads(git(workspace, '--no-replace-objects', 'show', oid + ':' + name))

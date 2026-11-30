@@ -31,7 +31,7 @@
 {
   "assignment_inputs": {
     "APP-DEVICE": [{
-      "path": ".auto-moniter/device-ready.json",
+      "path": ".auto-monitor/device-ready.json",
       "environment": "android-35",
       "executor": "android-ui",
       "max_age_s": 300

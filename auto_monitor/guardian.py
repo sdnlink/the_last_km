@@ -14,7 +14,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 from auto_monitor.storage import write_json
-from auto_monitor.paths import default_run_dir, private_directory, state_root
+from auto_monitor.paths import default_run_dir, private_directory, state_root, project_workspace_lock
 from auto_monitor.redaction import redact
 from auto_monitor.health import confirms_follow_up_wait, delivery_recovery_warning, valid_report
 from auto_monitor.control import ControlError, read_control
@@ -89,7 +89,7 @@ class Guardian:
         try:
             with file_lock(self.run_dir / "guardian.lock"):
                 # Refuse to wrap an already-running independent monitor.
-                with workspace_lease(self.config.cwd), file_lock(self.config.cwd / ".auto-moniter/workspace.lock"), file_lock(self.run_dir / "supervisor.lock"):
+                with workspace_lease(self.config.cwd), file_lock(project_workspace_lock(self.config.cwd)), file_lock(self.run_dir / "supervisor.lock"):
                     if not self.config.resume:
                         if not recovery_wait.startup_allowed(self.run_dir, self.config.cwd, self.config.requirement):
                             return RunReport("invalid", 0, "Run directory already contains a run. Use --resume or a new --run-dir.", "invalid")

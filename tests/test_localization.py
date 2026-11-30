@@ -96,7 +96,7 @@ class LocalizationTests(unittest.TestCase):
         self.assertEqual(result['checks'][0]['command'],'echo 执行失败')
 
     def test_http_locale_applies_to_pages_fragments_and_errors_but_not_logs(self):
-        store = SimpleNamespace(cwd=Path('/tmp/项目'), data_dir=Path('/tmp/项目/.auto-moniter/console'),
+        store = SimpleNamespace(cwd=Path('/tmp/项目'), data_dir=Path('/tmp/项目/.auto-monitor/console'),
                                 agents=SimpleNamespace(initialized=lambda:True),
                                 log_text=lambda *_:'执行失败\n原始日志',
                                 detail=lambda *_:{'requirement':'任务未完成','error':'任务不存在或运行目录已不可用'})

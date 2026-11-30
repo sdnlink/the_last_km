@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
+from auto_monitor.paths import PROJECT_STATE_NAMES, console_data_dir
 from auto_monitor.processes import process_identity
 from console.server import build_parser
 
@@ -47,7 +48,12 @@ def running_options(pid: int, data_dir: Path):
         path = path.expanduser()
         return (path if path.is_absolute() else process_cwd / path).resolve()
     args.cwd = resolve(args.cwd)
-    args.data_dir = resolve(args.data_dir) if args.data_dir else args.cwd / '.auto-moniter/console'
+    if args.data_dir:
+        args.data_dir = resolve(args.data_dir)
+    elif data_dir in {args.cwd / name / 'console' for name in PROJECT_STATE_NAMES}:
+        args.data_dir = data_dir
+    else:
+        raise ValueError('持锁控制台的数据目录不匹配，未停止该进程')
     if args.data_dir != data_dir:
         raise ValueError('持锁控制台的数据目录不匹配，未停止该进程')
     args.runs_dir = [resolve(path) for path in args.runs_dir]
@@ -65,7 +71,7 @@ def restart(options, *, stop_timeout=15, start_timeout=60, supervised=False) -> 
         raise ValueError('控制台重启仅支持 Linux 平台（需要 /proc 和文件锁）')
     import fcntl
     cwd = (options.cwd or Path.cwd()).expanduser().resolve()
-    data_dir = (options.data_dir or cwd / '.auto-moniter/console').expanduser().resolve()
+    data_dir = (options.data_dir or console_data_dir(cwd)).expanduser().resolve()
     if not cwd.is_dir() or options.port is not None and not 0 <= options.port <= 65535:
         raise ValueError('项目目录必须存在，端口必须在 0 到 65535 之间')
     if supervised and not all((cwd / 'console' / name).is_file() for name in ('__init__.py', '__main__.py')):

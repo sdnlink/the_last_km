@@ -56,7 +56,7 @@ struct Service { func run() -> Int { return 123 }; func other() -> Int { return 
 
 
 @unittest.skipUnless(importlib.util.find_spec('tree_sitter_language_pack'),
-                     'Install auto-moniter[languages] to verify optional grammar rules')
+                     'Install auto-monitor[languages] to verify optional grammar rules')
 class LanguageScopeTests(unittest.TestCase):
     def test_verification_planning_rejects_missing_symbol_before_dispatch(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -270,7 +270,7 @@ return 123'''))
 class ParserAvailabilityTests(unittest.TestCase):
     def test_missing_parser_has_actionable_message_without_fallback(self):
         with patch.dict('sys.modules', {'tree_sitter': None}):
-            with self.assertRaisesRegex(ValueError, r'Go parser unavailable.*auto-moniter\[languages\]'):
+            with self.assertRaisesRegex(ValueError, r'Go parser unavailable.*auto-monitor\[languages\]'):
                 function_languages.parser('go')
 
     def test_missing_parser_rejects_a_new_target_before_dispatch(self):

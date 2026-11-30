@@ -105,7 +105,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                 record = context['path']
                 before = record.read_bytes()
                 control = monitor.parent / 'control.json'
-                source_lock = fixture.source / '.auto-moniter/workspace.lock'
+                source_lock = fixture.source / '.auto-monitor/workspace.lock'
                 acquisitions = 0
                 written_control = []
 
@@ -145,7 +145,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                 exhausted = datetime.fromisoformat(usage['recorded_at']) + timedelta(
                     seconds=usage['max_runtime_s'] - usage['elapsed_s'] + .000001)
                 heartbeat = monitor / 'heartbeat'
-                source_lock = fixture.source / '.auto-moniter/workspace.lock'
+                source_lock = fixture.source / '.auto-monitor/workspace.lock'
                 acquisitions = 0
                 written_heartbeat = []
 
@@ -194,7 +194,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                 heartbeat = monitor / 'heartbeat'
                 write_json(heartbeat, {'at': recorded.isoformat()})
                 engine, context = self.phases.resumer(fixture)
-                source_lock = fixture.source / '.auto-moniter/workspace.lock'
+                source_lock = fixture.source / '.auto-monitor/workspace.lock'
                 now = 1000
                 acquisitions = 0
 
@@ -235,7 +235,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
         archived = record.parent / 'monitor-retained'
         names = ['state.json', 'report.json']
         review = [(monitor / name).read_bytes() for name in names]
-        source_lock = fixture.source / '.auto-moniter/workspace.lock'
+        source_lock = fixture.source / '.auto-monitor/workspace.lock'
         acquisitions = 0
 
         @contextmanager
@@ -267,7 +267,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
         before = record.read_bytes()
         state = (monitor / 'state.json').read_bytes()
         archived = monitor.with_name('monitor-retained')
-        source_lock = fixture.source / '.auto-moniter/workspace.lock'
+        source_lock = fixture.source / '.auto-monitor/workspace.lock'
         acquisitions = 0
 
         @contextmanager
@@ -409,7 +409,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                 state = (monitor / 'state.json').read_bytes()
                 archived = monitor.with_name('monitor-retained')
                 target_lock = (engine.directory / 'evolution.lock' if lock_kind == 'cycle'
-                               else fixture.source / '.auto-moniter/workspace.lock')
+                               else fixture.source / '.auto-monitor/workspace.lock')
                 acquisitions = 0
 
                 @contextmanager
@@ -444,7 +444,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                 before = record.read_bytes()
                 marker = record.parent / 'monitor' / transaction
                 contents = b'{"fixture": "pending transaction"}\n'
-                source_lock = fixture.source / '.auto-moniter/workspace.lock'
+                source_lock = fixture.source / '.auto-monitor/workspace.lock'
                 acquisitions = 0
 
                 @contextmanager

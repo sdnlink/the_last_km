@@ -33,7 +33,7 @@
 - **有任务具备独立推进条件**。固定输入或跨仓前置受阻时，Watcher 可从获准计划中选择依赖已满足的独立派单。现场交接等待期间可启动显式关联的独立工作区任务。有改动的待审候选和未通过复核的依赖仍需保留。
 - **用户停止、预算用尽或缺少实际执行条件**。保留当前检查点并记录原因。后续恢复继续使用同一候选和已核对的证据，输入变化时重新校验。
 
-运行进度以运行目录的 `state.json` 和 `events.jsonl` 为准。结束结论在 `report.json`，后续需求在 `requirement-queue.json`，现场待办和回执在 `field-handoff.json`，裁判决策在 `referee-decisions.json`。控制台默认存放在 `.auto-moniter/console/runs/<任务编号>/`，导入任务沿用原运行目录。
+运行进度以运行目录的 `state.json` 和 `events.jsonl` 为准。结束结论在 `report.json`，后续需求在 `requirement-queue.json`，现场待办和回执在 `field-handoff.json`，裁判决策在 `referee-decisions.json`。控制台新任务默认存放在 `.auto-monitor/console/runs/<任务编号>/`，已有任务沿用原运行目录。
 
 ## 默认流程细节
 

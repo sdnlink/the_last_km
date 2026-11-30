@@ -24,7 +24,7 @@ class RecoveryTests(unittest.TestCase):
             script = root / "agent.py"
             script.write_text(
                 "import json, os, time\nfrom pathlib import Path\n"
-                "marker=Path('.auto-moniter/first.pid')\n"
+                "marker=Path('.auto-monitor/first.pid')\n"
                 "if not marker.exists():\n"
                 "    marker.write_text(str(os.getpid()))\n"
                 "    time.sleep(30)\n"
@@ -44,7 +44,7 @@ class RecoveryTests(unittest.TestCase):
             try:
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
-                    if (root / ".auto-moniter/first.pid").exists() and (run / "process.json").exists():
+                    if (root / ".auto-monitor/first.pid").exists() and (run / "process.json").exists():
                         saved = json.loads((run / "process.json").read_text())
                         break
                     if monitor.poll() is not None:

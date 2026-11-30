@@ -3,6 +3,7 @@
 import ast
 import os
 
+from auto_monitor.paths import PROJECT_STATE_EXCLUDES
 from auto_monitor.function_gate import python_functions
 
 
@@ -24,7 +25,7 @@ def _definitions(git, revision, path):
 
 def python_impact(git, base, head):
     raw = git('diff', '--relative', '--name-only', '--no-renames', '-z',
-              base, head, '--', '*.py', ':(exclude).auto-moniter')
+              base, head, '--', '*.py', *PROJECT_STATE_EXCLUDES)
     files = [os.fsdecode(item) for item in raw.split(b'\0') if item]
     targets = []
     for path in files[:12]:
@@ -44,7 +45,7 @@ def python_impact(git, base, head):
     names = {name for name, _ in targets}
     patterns = [part for name in sorted(names) for part in ('-e', name)]
     matched = git('grep', '-F', '-l', '-z', *patterns, head,
-                  '--', '*.py', ':(exclude).auto-moniter', check=False)
+                  '--', '*.py', *PROJECT_STATE_EXCLUDES, check=False)
     paths = [os.fsdecode(item.split(b':', 1)[1]) for item in matched.split(b'\0') if b':' in item]
     paths.sort(key=lambda path: (not any(part == 'tests' or part.startswith('test_')
                                          for part in path.split('/')), path not in files, path))

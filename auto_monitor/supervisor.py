@@ -27,7 +27,7 @@ from auto_monitor.verdict import VERDICT_SCHEMA, Verdict, parse_verdict
 from auto_monitor.modules import ModuleLedger
 from auto_monitor.storage import write_json
 from auto_monitor.run_storage import maintain_run_storage
-from auto_monitor.paths import default_run_dir, private_directory, state_root
+from auto_monitor.paths import default_run_dir, private_directory, state_root, project_workspace_lock
 from auto_monitor.processes import process_identity, recover_process
 from auto_monitor.events import record as record_event
 from auto_monitor.failures import classify, daily_model_limit
@@ -188,7 +188,7 @@ class Supervisor(
     def stop_interrupted(self, reason: str) -> RunReport:
         """Stop owned work after a dead monitor, without launching any new turn."""
         try:
-            with workspace_lease(self.config.cwd), file_lock(self.config.cwd / ".auto-moniter/workspace.lock"), file_lock(self.run_dir / "supervisor.lock"):
+            with workspace_lease(self.config.cwd), file_lock(project_workspace_lock(self.config.cwd)), file_lock(self.run_dir / "supervisor.lock"):
                 loaded = self._load_resume()
                 if self._resume_refused or loaded is None:
                     return RunReport("invalid", 0, "Run is not resumable; no cleanup attempted.", "invalid")
@@ -226,7 +226,7 @@ class Supervisor(
         private_directory(state_root())
         previous_signals = self._install_signals()
         try:
-            with workspace_lease(self.config.cwd), file_lock(self.config.cwd / ".auto-moniter" / "workspace.lock"), file_lock(self.run_dir / "supervisor.lock"):
+            with workspace_lease(self.config.cwd), file_lock(project_workspace_lock(self.config.cwd)), file_lock(self.run_dir / "supervisor.lock"):
                 try:
                     while True:
                         try:

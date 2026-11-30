@@ -65,7 +65,7 @@ class AcceptanceTests(unittest.TestCase):
             (root / 'outside.md').write_text('outside')
             baseline = file_snapshot(project)
             for evidence in ['unchanged.md:12：已核对', '../outside.md:12：已修复',
-                             'missing.md:12：已修复', '.auto-moniter/history/record.json:1：结论']:
+                             'missing.md:12：已修复', '.auto-monitor/history/record.json:1：结论']:
                 with self.subTest(evidence=evidence):
                     self.assertTrue(acceptance_problems(project, [evidence], baseline=baseline))
 

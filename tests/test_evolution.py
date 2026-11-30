@@ -52,8 +52,8 @@ class IgnoredDependencyWorker(EvolutionWorker):
         command=super()._command(session,prompt,read_only)
         script=Path(command.argv[-1])
         runtime=('def repair_target():\n    from pathlib import Path\n'
-                 '    return int((Path(__file__).parents[1]/".auto-moniter/value.txt").read_text())\n')
-        extra=("Path('.auto-moniter/value.txt').write_text('42')\n"
+                 '    return int((Path(__file__).parents[1]/".auto-monitor/value.txt").read_text())\n')
+        extra=("Path('.auto-monitor/value.txt').write_text('42')\n"
                f"Path('auto_monitor/supervisor.py').write_text({runtime!r})\n")
         script.write_text(script.read_text().replace('sys.exit(',extra+'sys.exit(',1))
         return command
@@ -75,7 +75,7 @@ class EvolutionTests(unittest.TestCase):
         (self.source/'tests/test_baseline.py').write_text(
             'import unittest\nfrom auto_monitor.supervisor import repair_target\n'
             'class Baseline(unittest.TestCase):\n def test_api(self): self.assertTrue(callable(repair_target))\n')
-        (self.source/'.gitignore').write_text('.auto-moniter/\n__pycache__/\n*.pyc\n.venv/\n')
+        (self.source/'.gitignore').write_text('.auto-monitor/\n__pycache__/\n*.pyc\n.venv/\n')
         git(self.source,'init','-q');git(self.source,'add','.')
         git(self.source,'-c','user.name=Fixture','-c','user.email=fixture@local','commit','-qm','baseline')
         self.base=git(self.source,'rev-parse','HEAD')
@@ -145,8 +145,8 @@ class EvolutionTests(unittest.TestCase):
         record=self.engine.run()
         self.assertEqual(record['monitor_status'],'done',record.get('summary'))
         self.assertEqual(record['phase'],'candidate_failed',record.get('summary'))
-        self.assertTrue((Path(record['workspace'])/'.auto-moniter/value.txt').is_file())
-        self.assertFalse((Path(record['validation_workspace'])/'.auto-moniter/value.txt').exists())
+        self.assertTrue((Path(record['workspace'])/'.auto-monitor/value.txt').is_file())
+        self.assertFalse((Path(record['validation_workspace'])/'.auto-monitor/value.txt').exists())
         self.assertEqual(git(self.source,'rev-parse','HEAD'),self.base)
 
     def test_local_source_changes_during_evolution_are_preserved(self):

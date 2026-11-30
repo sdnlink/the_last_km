@@ -17,7 +17,7 @@
 | --- | --- | --- |
 | `--port PORT` | `8765` | 监听本机端口，范围 0–65535；0 由系统分配。服务固定绑定 `127.0.0.1`，没有 `--host` 参数 |
 | `--cwd DIR` | 当前目录；经 start.sh 启动时是本项目目录 | 新建任务默认项目目录，不表示立即开始开发 |
-| `--data-dir DIR` | `<cwd>/.auto-moniter/console` | 保存任务定义及 Web 管理的运行记录；严格 worker 隔离需将此目录放到目标项目之外 |
+| `--data-dir DIR` | `<cwd>/.auto-monitor/console` | 保存任务定义及 Web 管理的运行记录；严格 worker 隔离需将此目录放到目标项目之外 |
 | `--runs-dir DIR` | 无额外目录 | 额外扫描的历史运行目录，可重复；不是本次任务的 `--run-dir` |
 | `-h`, `--help` | — | 查看 Web 帮助 |
 

@@ -94,7 +94,7 @@ class EvidenceContractTests(unittest.TestCase):
             (root / "obsolete.py").write_text("old implementation")
             pending = _verdict("continue", ["remove obsolete implementation"])
             complete = _verdict("done", evidence=["obsolete.py"])
-            code = ("from pathlib import Path; import json; marker=Path('.auto-moniter/attempt'); "
+            code = ("from pathlib import Path; import json; marker=Path('.auto-monitor/attempt'); "
                     "first=not marker.exists(); marker.touch(); "
                     "Path('obsolete.py').unlink() if not first else None; "
                     f"print(json.dumps({pending!r} if first else {complete!r}))")

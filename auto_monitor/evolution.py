@@ -25,7 +25,8 @@ from auto_monitor import stop_incident
 from auto_monitor.evolution_checkpoint import CheckpointError, _PROMOTION, _bytes, _hash, _object, _path, _usage, load_checkpoint
 from auto_monitor.health import _lock_held, delivery_recovery_warning, read_run_snapshot, valid_report
 from auto_monitor.locking import workspace_lease
-from auto_monitor.paths import private_directory, project_runs_dir
+from auto_monitor.paths import (PROJECT_STATE_NAMES, console_data_dir, private_directory,
+                                project_runs_dir, project_workspace_lock)
 from auto_monitor.providers import PreparedCommand
 from auto_monitor.processes import process_identity, reap_background, _members
 from auto_monitor.quality import test_asset, policy as quality_policy
@@ -118,7 +119,8 @@ class Evolution:
         self.config=config
         self._directory_path=Path(directory or project_runs_dir(self.source).parent/'evolution').absolute()
         self.directory=self._directory_path.resolve()
-        self.roots=list(evidence_roots) or [self.source/'.auto-moniter/console/runs',project_runs_dir(self.source)]
+        self.roots=list(evidence_roots) or [*(self.source / name / 'console' / 'runs' for name in PROJECT_STATE_NAMES),
+                                          project_runs_dir(self.source)]
         self.log=log or (lambda text:print(text,flush=True))
         self.stop=threading.Event()
         self._shared_budget_started=shared_budget_started
@@ -340,7 +342,7 @@ class Evolution:
         return tip
 
     def _promote(self,candidate, *, recovering=False, recovery_started=None):
-        with workspace_lease(self.source), file_lock(self.source/'.auto-moniter/workspace.lock'):
+        with workspace_lease(self.source), file_lock(project_workspace_lock(self.source)):
             if recovering:
                 refusal=self._recovery_handoff(self.path,self.record['base'],recovery_started,candidate=candidate)
                 if refusal:
@@ -377,7 +379,7 @@ class Evolution:
         return True
 
     def _complete_promotion(self,candidate):
-        with workspace_lease(self.source),file_lock(self.source/'.auto-moniter/workspace.lock'):
+        with workspace_lease(self.source),file_lock(project_workspace_lock(self.source)):
             if (self._identity()!= {'ref':self.record['base']['ref'],'commit':candidate}
                     or not self._clean(self.source)):
                 self._save('recovery_required',summary='Source changed during activation; no upgrade success confirmed')
@@ -385,7 +387,7 @@ class Evolution:
             self._save('promoted',summary='Independent review, full regression and activation passed; source upgraded')
 
     def _activate(self, *, recovering=False):
-        data=self.source/'.auto-moniter/console'
+        data=console_data_dir(self.source)
         held=_lock_held(data/'console.lock',missing=False)
         timeout=90
         should_stop=self.stop.is_set
@@ -421,7 +423,7 @@ class Evolution:
         return passed
 
     def _rollback(self,candidate, *, recovering=False):
-        with workspace_lease(self.source),file_lock(self.source/'.auto-moniter/workspace.lock'):
+        with workspace_lease(self.source),file_lock(project_workspace_lock(self.source)):
             expected={'ref':self.record['base']['ref'],'commit':candidate}
             if self._identity()!=expected or not self._clean(self.source):
                 self._save('stopped' if recovering and self.stop.is_set() else 'recovery_required',
@@ -546,7 +548,7 @@ class Evolution:
 
     @staticmethod
     def _workspace_lock(workspace):
-        path=_path(workspace/'.auto-moniter/workspace.lock','workspace lock')
+        path=_path(project_workspace_lock(workspace),'workspace lock')
         if path.exists() and not path.is_file():
             raise ValueError('Unsafe evolution workspace lock')
         return path
@@ -1095,11 +1097,11 @@ class Evolution:
             try:
                 with ExitStack() as locks:
                     locks.enter_context(workspace_lease(self.source))
-                    locks.enter_context(file_lock(self.source/'.auto-moniter/workspace.lock'))
+                    locks.enter_context(file_lock(project_workspace_lock(self.source)))
                     self._validate_recovery_worktree(context)
                     if work.exists():
                         locks.enter_context(workspace_lease(work))
-                        locks.enter_context(file_lock(work/'.auto-moniter/workspace.lock'))
+                        locks.enter_context(file_lock(project_workspace_lock(work)))
                     if monitor.exists():
                         for name in ('guardian.lock','supervisor.lock'):
                             path=monitor/name
@@ -1179,7 +1181,7 @@ class Evolution:
                         or path.is_symlink() or path.stat().st_size>16*1024*1024
                         or hashlib.sha256(path.read_bytes()).hexdigest()!=row.get('sha256')):
                     raise ValueError('Evolution recovery check evidence changed')
-            with workspace_lease(self.source),file_lock(self.source/'.auto-moniter/workspace.lock'):
+            with workspace_lease(self.source),file_lock(project_workspace_lock(self.source)):
                 actual=self._identity()
                 if allow_implementation:
                     refusal=self._recovery_handoff(self.path,actual,entered,candidate=candidate)
@@ -1434,7 +1436,7 @@ class Evolution:
         try:
             if context is None and session_id is None:
                 self._save('selected')
-            with workspace_lease(self.source),file_lock(self._workspace_lock(self.source) if session_id else self.source/'.auto-moniter/workspace.lock'):
+            with workspace_lease(self.source),file_lock(self._workspace_lock(self.source) if session_id else project_workspace_lock(self.source)):
                 if session_id is not None:
                     admission=self._new_session_plan(base,plan_only=False)
                     if admission['phase']!='planned':

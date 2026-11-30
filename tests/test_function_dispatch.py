@@ -2319,7 +2319,7 @@ class DispatchTests(unittest.TestCase):
             self.assertEqual(state['function_tasks']['accepted'][0]['verification'], {'check:1':'002-check-01.log'})
 
     @unittest.skipUnless(importlib.util.find_spec('tree_sitter_language_pack'),
-                         'Install auto-moniter[languages] for tree-sitter scope verification')
+                         'Install auto-monitor[languages] for tree-sitter scope verification')
     def test_registered_language_scope_is_selected_from_file_extension(self):
         from auto_monitor.function_gate import target_state
         with tempfile.TemporaryDirectory() as d:

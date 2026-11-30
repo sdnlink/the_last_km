@@ -468,7 +468,7 @@ class AgentExecution:
                            else self.git_history.ref)
             prompt += (('\n\nDo not commit, push, stage or change Git refs. Only the watcher may create local commits AFTER independent approval and checks.\n' if self.config.workflow=='review-first' else '\n\nThe monitor records this round in Git.\n')+
                        f'Approved code destination: {destination}. Audit reference: {self.git_history.ref}. Keep edits in {self.config.cwd}. '
-                       'Do not alter .auto-moniter/history, the audit branch, or previous audit records. '
+                       'Do not alter monitor history directories, the audit branch, or previous audit records. '
                        'Report changed files, actual validation results, remaining gaps and failures precisely.\n')
         if not (role=='worker' and self.config.function_dispatch):
             self._direction_ids[role] = [item['id'] for item in messages]

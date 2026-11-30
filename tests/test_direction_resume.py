@@ -166,13 +166,13 @@ if 'independent requirement reviewer' in prompt:
         result.update(status='needs_input',blockers=['Need the additional instruction'])
     else:
         result['refined_requirement'] += ' ' + {integrated!r}
-    Path('.auto-moniter').mkdir(exist_ok=True)
-    Path('.auto-moniter/review-input.txt').write_text(prompt)
+    Path('.auto-monitor').mkdir(exist_ok=True)
+    Path('.auto-monitor/review-input.txt').write_text(prompt)
 else:
     Path('app.py').write_text('fixture implementation\\n')
     result={_verdict('done',evidence=['app.py'])!r}
     if 'implementation agent' in prompt:
-        Path('.auto-moniter/worker-input.txt').write_text(prompt)
+        Path('.auto-monitor/worker-input.txt').write_text(prompt)
 print(json.dumps({{'type':'result','result':json.dumps(result)}}),flush=True)
 ''')
         fake.chmod(0o700)
@@ -194,8 +194,8 @@ print(json.dumps({{'type':'result','result':json.dumps(result)}}),flush=True)
             result=self.store.add_direction(ident,{'text':''})
             self.assertEqual(result['direction_submission']['status'],'resuming')
             until(lambda:ident not in self.store._children)
-            self.assertIn(marker,(self.project/'.auto-moniter/review-input.txt').read_text())
-            worker_input=(self.project/'.auto-moniter/worker-input.txt').read_text()
+            self.assertIn(marker,(self.project/'.auto-monitor/review-input.txt').read_text())
+            worker_input=(self.project/'.auto-monitor/worker-input.txt').read_text()
             self.assertIn(integrated,worker_input)
             self.assertNotIn(marker,worker_input)
             saved=Directions(run).snapshot()

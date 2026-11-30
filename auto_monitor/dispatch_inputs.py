@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import time
 
+from auto_monitor.paths import PROJECT_STATE_NAMES
 from auto_monitor import candidate_checks, readiness_proof
 from auto_monitor.quality import relative_path
 from auto_monitor.workspace import workspace_fingerprint
@@ -18,8 +19,9 @@ def validate_readiness(spec):
         raise ValueError('环境准备回执须配置路径、环境、执行方和有效期。')
     path = spec['path']
     relative_path(path)
-    if len(path) > 2000 or Path(path).parts[:1] != ('.auto-moniter',) or len(Path(path).parts) < 2:
-        raise ValueError('环境准备回执须保存在工作区的 .auto-moniter 目录内。')
+    parts = Path(path).parts
+    if len(path) > 2000 or len(parts) < 2 or parts[0] not in PROJECT_STATE_NAMES:
+        raise ValueError('环境准备回执须保存在工作区的 .auto-monitor 目录内。')
     if (not all(isinstance(spec[key], str) and 0 < len(spec[key].strip()) <= 100
                 and not any(ord(char) < 32 for char in spec[key]) for key in ('environment', 'executor'))
             or type(spec['max_age_s']) is not int or not 1 <= spec['max_age_s'] <= 86400):

@@ -2,6 +2,7 @@
 import os
 import subprocess
 from pathlib import Path
+from auto_monitor.paths import LEGACY_PROJECT_STATE, PROJECT_STATE
 
 
 def tree_bytes(root: Path) -> int:
@@ -19,7 +20,10 @@ def tree_bytes(root: Path) -> int:
 
 
 def history_roots(cwd: Path) -> list[Path]:
-    roots = [cwd / '.auto-moniter/history']
+    roots = [cwd / PROJECT_STATE / 'history']
+    legacy = cwd / LEGACY_PROJECT_STATE / 'history'
+    if legacy.is_dir() and not legacy.is_symlink():
+        roots.append(legacy)
     env = {**os.environ, 'GIT_OPTIONAL_LOCKS': '0', 'GIT_TERMINAL_PROMPT': '0'}
     try:
         result = subprocess.run(['git', '-C', str(cwd), 'rev-parse', '--git-common-dir'],

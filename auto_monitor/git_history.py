@@ -11,6 +11,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from auto_monitor.paths import PROJECT_STATE_EXCLUDES, PROJECT_STATE_NAMES, history_directory
 from auto_monitor.redaction import safe
 from auto_monitor.runlog import clipped
 from auto_monitor.storage import write_json
@@ -26,7 +27,7 @@ class GitHistory:
         self.cwd, self.run_dir = cwd.resolve(), run_dir.resolve()
         self.key = hashlib.sha256(os.fsencode(self.run_dir)).hexdigest()[:20]
         self.ref = 'refs/auto-moniter/' + self.key
-        self.directory = self.cwd / '.auto-moniter/history' / self.key
+        self.directory = history_directory(self.cwd, self.key)
         self.state_path = self.run_dir / 'git-history.json'
         self.root = Path(self.git('rev-parse', '--show-toplevel').decode().strip()).resolve()
         if not self.cwd.is_relative_to(self.root):
@@ -35,7 +36,7 @@ class GitHistory:
         self.initial = ''
         self.last_worker = {}
         self.last_record = {}
-        for path in (self.cwd / '.auto-moniter', self.cwd / '.auto-moniter/history', self.directory):
+        for path in (self.directory.parent.parent, self.directory.parent, self.directory):
             if path.is_symlink():
                 raise GitHistoryError('Git history directory must not be a symbolic link')
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -109,8 +110,10 @@ class GitHistory:
                          data=b''.join(os.fsencode(p) + b'\0' for p in files), env=env)
             if self.head:
                 # Carry immutable older records from Git, not writable project files.
+                paths = ((self.cwd / name / 'history' / self.key).relative_to(self.root).as_posix()
+                         for name in PROJECT_STATE_NAMES)
                 records = self.git('-C', str(self.root), '--literal-pathspecs', 'ls-tree', '-r', '-z',
-                                   self.head, '--', self.directory.relative_to(self.root).as_posix())
+                                   self.head, '--', *paths)
                 lines = []
                 for entry in records.split(b'\0'):
                     if entry:
@@ -160,7 +163,7 @@ class GitHistory:
         commit = self._commit(tree, title + '\n\n' +
                               str(safe(data.get('summary', '')))[:1000])
         changed = self.git('diff', '--no-ext-diff', '--no-textconv', '--relative', '--name-only', '-z', before, commit,
-                           '--', '.', ':(exclude).auto-moniter').split(b'\0')
+                           '--', '.', *PROJECT_STATE_EXCLUDES).split(b'\0')
         result = {'ref': self.ref, 'base': before, 'commit': commit, 'record': str(path.relative_to(self.cwd)),
                   'round': index, 'role': role, 'changed_files': [os.fsdecode(name) for name in changed if name],
                   'diff_command': self.diff_command(before, commit)}
@@ -172,16 +175,16 @@ class GitHistory:
 
     def diff_command(self, base: str, head: str) -> str:
         return shlex.join(['git', '-C', str(self.cwd), 'diff', '--no-ext-diff', '--no-textconv', base, head,
-                           '--', '.', ':(exclude).auto-moniter'])
+                           '--', '.', *PROJECT_STATE_EXCLUDES])
 
     def review_context(self) -> str:
         self.verify()
         worker = self.last_worker
         base, head = worker['base'], worker['commit']
         patch = self.git('diff', '--no-ext-diff', '--no-textconv', '--stat', base, head,
-                         '--', '.', ':(exclude).auto-moniter').decode(errors='replace')
+                         '--', '.', *PROJECT_STATE_EXCLUDES).decode(errors='replace')
         changes = self.git('diff', '--no-ext-diff', '--no-textconv', base, head,
-                           '--', '.', ':(exclude).auto-moniter').decode(errors='replace')
+                           '--', '.', *PROJECT_STATE_EXCLUDES).decode(errors='replace')
         return '\n'.join(['Git review in the target project is required.',
                           f'Project directory: {self.cwd}', f'Worker conclusion: {worker["record"]}',
                           f'Worker checkpoint: {head}', f'Round baseline: {base}',

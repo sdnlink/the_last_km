@@ -144,7 +144,7 @@ class ExplicitNewSessionTests(unittest.TestCase):
         @contextmanager
         def request_pause(lock):
             with file_lock(lock):
-                if lock == self.source / '.auto-moniter/workspace.lock':
+                if lock == self.source / '.auto-monitor/workspace.lock':
                     write_json(path.parent / 'monitor/control.json', {'action': 'pause'})
                 yield
 

@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from auto_monitor.health import read_run_snapshot
-from auto_monitor.paths import state_root
+from auto_monitor.paths import state_root, PROJECT_STATE_NAMES
 from auto_monitor.storage import write_json
 from auto_monitor.workspace import file_lock, file_snapshot, _file_token, _ignored
 
@@ -70,7 +70,7 @@ def validate_scope(scope):
         name = name.strip()
         path = Path(name)
         if (path.is_absolute() or '..' in path.parts or not path.parts or name in ('.', './')
-                or any(part in {'.git', '.auto-moniter'} for part in path.parts)
+                or any(part in {'.git', *PROJECT_STATE_NAMES} for part in path.parts)
                 or any(c in name for c in '*?[]')):
             raise ValueError('任务范围只能指定项目相对文件或目录，不能是整个项目、Git 元数据或通配符')
         normalized = path.as_posix() + ('/' if name.endswith('/') else '')

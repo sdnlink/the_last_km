@@ -20,7 +20,7 @@ class ShutdownFailureTests(unittest.TestCase):
 import json,sys
 from pathlib import Path
 args=sys.argv[1:]
-with Path('.auto-moniter/calls').open('a') as out:
+with Path('.auto-monitor/calls').open('a') as out:
     out.write(json.dumps(args)+'\\n')
 if args[0] in ('run', 'send'):
     print(json.dumps({{'agentId':'11111111-1111-1111-1111-111111111111'}}))
@@ -37,7 +37,7 @@ elif args[0] == 'logs':
             result = Supervisor(RunConfig("task", root, provider, no_review=True, max_rounds=2,
                                           retry_delay_s=0, run_dir=root / "run"), log=lambda _: None).run()
             self.assertEqual(result.status, "recovery_failed")
-            calls = [json.loads(line) for line in (root / ".auto-moniter/calls").read_text().splitlines()]
+            calls = [json.loads(line) for line in (root / ".auto-monitor/calls").read_text().splitlines()]
             self.assertEqual(len([call for call in calls if call[0] in {"run", "send"}]), 1)
             state = json.loads((root / "run/state.json").read_text())
             self.assertEqual(state["session_id"], "11111111-1111-1111-1111-111111111111")

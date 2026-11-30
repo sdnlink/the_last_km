@@ -19,7 +19,7 @@ class ExplicitNewSessionVerificationTests(unittest.TestCase):
         self.addCleanup(self.session.doCleanups)
         self.session.setUp()
         self.source = self.session.source
-        self.source_lock = self.source / '.auto-moniter/workspace.lock'
+        self.source_lock = self.source / '.auto-monitor/workspace.lock'
         self.cycle_lock = self.session.directory / 'evolution.lock'
 
     def saved_evolution(self):

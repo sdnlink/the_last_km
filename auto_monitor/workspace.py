@@ -12,11 +12,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 from urllib.parse import unquote
+from auto_monitor.paths import PROJECT_STATE_NAMES
 
 
 _IGNORED_PARTS = {
     ".git",
-    ".auto-moniter",
+    *PROJECT_STATE_NAMES,
     "__pycache__",
     "node_modules",
     ".venv",

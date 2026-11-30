@@ -71,7 +71,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
         git(self.source,'config','user.email','fixture@local')
         for name in ['app.py','other.py','shared.py']:
             (self.source/name).write_text('original\n')
-        (self.source/'.gitignore').write_text('.auto-moniter/\n')
+        (self.source/'.gitignore').write_text('.auto-monitor/\n')
         git(self.source,'add','.')
         git(self.source,'commit','-qm','baseline')
         self.baseline = git(self.source,'rev-parse','HEAD')

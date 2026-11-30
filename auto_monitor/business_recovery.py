@@ -1,6 +1,7 @@
 """Recognize a new business input without reusing approval of the previous HEAD."""
 import re
 
+from auto_monitor.paths import PROJECT_STATE_EXCLUDES
 from auto_monitor.git_history import GitHistoryError
 
 
@@ -81,7 +82,7 @@ def update_baseline(history, quality, before, current):
     empty = history.git('hash-object', '-t', 'tree', '--stdin', data=b'').decode().strip()
     changed = [name.decode(errors='surrogateescape') for name in history.git(
         'diff', '--name-only', '-z', before.get('commit') or empty, history.business_head['commit'],
-        '--', '.', ':(exclude).auto-moniter').split(b'\0') if name]
+        '--', '.', *PROJECT_STATE_EXCLUDES).split(b'\0') if name]
     proposed = dict(quality.baseline)
     for name in changed:
         absolute = str(history.cwd / name)

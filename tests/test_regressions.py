@@ -101,7 +101,7 @@ class OutputRegressionTests(unittest.TestCase):
             prompt.write_text("需求" * 25_000)
             command = resolve_provider("paseo").start_command(prompt, root, prompt)
             self.assertLess(len(command.argv[-1].encode("utf-8")), 100_000)
-            self.assertEqual((root / ".auto-moniter/inbox-prompt.md").read_text(), prompt.read_text())
+            self.assertEqual((root / ".auto-monitor/inbox-prompt.md").read_text(), prompt.read_text())
 
 
 class WorkspaceRegressionTests(unittest.TestCase):

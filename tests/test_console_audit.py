@@ -36,7 +36,7 @@ class ConsoleAuditTests(unittest.TestCase):
         import fcntl
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'AUTO_MONITER_STATE_DIR': tmp + '/standard'}):
             root = Path(tmp)
-            run = root / '.auto-moniter/run'
+            run = root / '.auto-monitor/run'
             run.mkdir(parents=True)
             write_json(run / 'state.json', {'cwd': str(root), 'status': 'running', 'rounds': [], 'usage': {}})
             (run / 'requirement.md').write_text('Task with damaged receipt')

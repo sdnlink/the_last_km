@@ -22,9 +22,9 @@ class AcceptanceVersionTests(unittest.TestCase):
             def observe(message):
                 if "reviewer status=done" in message:
                     (root / "app.py").write_text("changed after conclusion")
-            result = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, checks=["touch .auto-moniter/check-ran"], run_dir=root / "run", max_rounds=1, retry_delay_s=0), log=observe).run()
+            result = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, checks=["touch .auto-monitor/check-ran"], run_dir=root / "run", max_rounds=1, retry_delay_s=0), log=observe).run()
             self.assertEqual(result.status, "max_rounds")
-            self.assertFalse((root / ".auto-moniter/check-ran").exists())
+            self.assertFalse((root / ".auto-monitor/check-ran").exists())
             self.assertIn("acceptance evidence is stale", " ".join(result.records[-1].verdict.gaps))
 
     def test_successful_check_modifying_source_requires_another_review(self):

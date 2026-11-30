@@ -21,7 +21,7 @@ class ReleaseTests(unittest.TestCase):
             result = Supervisor(RunConfig("task", root, worker, no_review=True), log=lambda _: None).run()
             self.assertEqual(result.status, "invalid")
             self.assertIn("executable not found", result.summary)
-            self.assertFalse((root / ".auto-moniter").exists())
+            self.assertFalse((root / ".auto-monitor").exists())
 
     def test_bad_configuration_fails_before_creating_run(self):
         cases = [{"check_timeout_s": 0}, {"turn_timeout_s": float("nan")}, {"retry_delay_s": -1},
@@ -31,7 +31,7 @@ class ReleaseTests(unittest.TestCase):
                 root = Path(tmp)
                 result = Supervisor(RunConfig("task", root, ScriptedProvider("worker", []), no_review=True, **values), log=lambda _: None).run()
                 self.assertEqual(result.status, "invalid")
-                self.assertFalse((root / ".auto-moniter").exists())
+                self.assertFalse((root / ".auto-monitor").exists())
 
     def test_selftest_runs_without_paid_provider_and_cleans_project(self):
         with contextlib.redirect_stdout(io.StringIO()) as output:

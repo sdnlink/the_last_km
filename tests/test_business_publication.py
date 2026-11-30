@@ -204,14 +204,14 @@ class BusinessPublicationTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
-        (self.root / '.gitignore').write_text('.auto-moniter/\n')
+        (self.root / '.gitignore').write_text('.auto-monitor/\n')
         (self.root / 'app.py').write_text('baseline\n')
         (self.root / 'other.py').write_text('other\n')
         subprocess.run(['git', '-C', str(self.root), 'add', '.'], check=True)
         subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=Fixture', '-c',
                         'user.email=fixture@local', 'commit', '-qm', 'initial'], check=True)
         self.before = git(self.root, 'rev-parse', 'HEAD')
-        self.run = self.root / '.auto-moniter/runs/test'
+        self.run = self.root / '.auto-monitor/runs/test'
         self.run.mkdir(parents=True)
 
     def history(self, project=None):
@@ -235,7 +235,7 @@ class BusinessPublicationTests(unittest.TestCase):
         self.assertNotEqual(after, self.before)
         self.assertEqual(git(self.root, 'show', 'HEAD:app.py'), 'reviewed code')
         self.assertEqual(git(self.root, 'show', ':app.py'), 'reviewed code')
-        self.assertNotIn('.auto-moniter', git(self.root, 'ls-tree', '-r', '--name-only', 'HEAD'))
+        self.assertNotIn('.auto-monitor', git(self.root, 'ls-tree', '-r', '--name-only', 'HEAD'))
         self.assertEqual(git(self.root, 'status', '--porcelain'), '')
         self.assertTrue(history.ref.startswith('refs/auto-moniter/'))
         self.assertNotIn('auto-moniter/', git(self.root, 'branch', '--format=%(refname)'))
@@ -243,7 +243,7 @@ class BusinessPublicationTests(unittest.TestCase):
         self.assertNotEqual(second['commit'], after)
         audit_files=git(self.root,'ls-tree','-r','--name-only',history.ref).splitlines()
         self.assertTrue(audit_files)
-        self.assertTrue(all(name.startswith('.auto-moniter/history/') for name in audit_files))
+        self.assertTrue(all(name.startswith('.auto-monitor/history/') for name in audit_files))
         self.assertEqual(ApprovedHistory(self.root, self.run).business_head['commit'], after)
         self.assertEqual(self.submit(history), (first, second))
         self.assertEqual(git(self.root, 'rev-list', '--count', 'HEAD'), '2')

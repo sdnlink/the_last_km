@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 
 from auto_monitor.git_history import GitHistory, GitHistoryError
 from auto_monitor.locking import workspace_lease
-from auto_monitor.paths import project_runs_dir
+from auto_monitor.paths import project_runs_dir, PROJECT_STATE_NAMES, history_directory
 from auto_monitor.retention import _FLAGS, _locks, _json_at, _check_mounts, _root_path
 from auto_monitor.storage import write_json
 from auto_monitor.health import valid_report
@@ -174,7 +174,7 @@ def archive(git, run, docs, key):
     git.git('update-ref', '--stdin', data=transaction.encode())
     # Only remove monitor-owned flat record files. No project or arbitrary
     # nested directory is eligible for deletion here.
-    records = git.cwd / '.auto-moniter/history' / key
+    records = history_directory(git.cwd, key)
     if not records.is_symlink() and records.is_dir():
         _check_mounts(records)
         for path in records.iterdir():
@@ -187,7 +187,8 @@ def archive(git, run, docs, key):
 def maintenance(cwd, *, runs_dirs=None, operation='list', apply=False, older_than=7*86400,
                 keep_runs=5, include_failed=False, keep_archives=10, archive_older_than=90*86400):
     git = handle(cwd)
-    roots = runs_dirs or [project_runs_dir(git.cwd), git.cwd/'.auto-moniter/runs', git.cwd/'.auto-moniter/console/runs']
+    roots = runs_dirs or [project_runs_dir(git.cwd), *(git.cwd / name / relative for name in PROJECT_STATE_NAMES
+                                                  for relative in ('runs', 'console/runs'))]
     if operation not in {'list', 'migrate', 'cleanup'}:
         raise ValueError('Invalid Git history operation')
     if min(older_than, keep_runs, keep_archives, archive_older_than) < 0:

@@ -280,7 +280,7 @@ class ScopedConclusionTests(unittest.TestCase):
             root = Path(tmp)
             subprocess.run(['git', 'init', '-q', str(root)], check=True)
             (root / 'app.py').write_text('baseline\n')
-            run = root / '.auto-moniter/run'
+            run = root / '.auto-monitor/run'
             run.mkdir(parents=True)
             history = ApprovedHistory(root, run)
             base = history.begin_round(1)

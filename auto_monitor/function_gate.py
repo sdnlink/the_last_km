@@ -11,6 +11,7 @@ import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
 
+from auto_monitor.paths import PROJECT_STATE_NAMES
 from auto_monitor.function_tasks import GATE_FIELDS, targets, writable_files
 from auto_monitor.function_languages import GRAMMARS, parser as language_parser, spans as language_spans
 from auto_monitor.quality import test_asset
@@ -265,7 +266,7 @@ def _path(root, name):
     relative = Path(name)
     path = root / relative
     if (relative.is_absolute() or str(relative) != name or '..' in relative.parts
-            or any(p in {'.git', '.auto-moniter'} for p in relative.parts)
+            or any(p in {'.git', *PROJECT_STATE_NAMES} for p in relative.parts)
             or path.resolve() != path or '\0' in name):
         raise ValueError('Function files must be exact, non-symlink paths inside the project: ' + name)
     return path

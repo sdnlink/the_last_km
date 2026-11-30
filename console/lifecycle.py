@@ -8,6 +8,7 @@ from auto_monitor.control import read_control
 from auto_monitor.directions import Directions
 from auto_monitor.redaction import redact
 from auto_monitor.storage import write_json
+from console import runtime_authorization
 
 
 def presentation(run, status, control):
@@ -110,6 +111,14 @@ def recover(store, meta, run):
             return False  # Keep the backoff or failure recorded for this checkpoint.
         condition = 'delivery_cleanup' if recovery_wait.cleanup_marker(run, state) else 'orphaned_monitor'
         wait = {'action': 'resume', 'condition': condition, 'detail': '', 'phase': 'orphaned'}
+    if not wait and runtime_authorization.available(store, meta, state):
+        previous = read_json(intent_file)
+        grant = meta['runtime_resume_authorization']['binding']
+        if (previous.get('condition') == 'authorized_runtime' and previous.get('authorization') == grant
+                and matches(run, previous, state)):
+            return False
+        wait = {'action': 'resume', 'condition': 'authorized_runtime', 'detail': state['summary'],
+                'authorization': grant}
     if not wait:
         if state.get('status') not in stop_incident.STATUSES or state.get('referee', {}).get('enabled') is not True:
             return False
@@ -204,6 +213,9 @@ def recover(store, meta, run):
         expected = view['status'] == 'action_required'
     elif action == 'resume' and condition == 'agent_storage':
         expected = view['status'] == 'budget_exceeded' and wait.get('detail') == state.get('summary')
+    elif action == 'resume' and condition == 'authorized_runtime':
+        expected = (view['status'] == 'budget_exceeded' and runtime_authorization.available(store, meta, state)
+                    and wait.get('authorization') == meta['runtime_resume_authorization']['binding'])
     elif action == 'resume' and condition in {'delivery_readiness', 'dispatch_inputs'}:
         expected = view['status'] == 'action_required'
     elif action == 'resume' and condition == 'guardian_crash':

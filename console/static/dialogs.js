@@ -217,6 +217,8 @@ export async function openResume(id){
   $('#resume-usage').textContent=i18n`累计运行 ${Math.ceil((u.elapsed_s||0)/60)} 分钟，已调用 ${u.agent_calls||0} 轮。`;
   const form=$('#resume-form');
   form.reset();
+  const authorization=$('#runtime-authorization');
+  if(authorization)authorization.hidden=!['runtime_budget','runtime_handoff'].includes(task.failure?.code);
   for(const name of ['assignment_workspaces','assignment_deliveries']){
    const field=form.elements[name];
    if(field)field.value=field.defaultValue=(task[name]||[]).join('\n');
@@ -433,6 +435,23 @@ function bind(name){
   });return;
  }
  if(name==='resume'){
+  const authorize=$('#runtime-authorize');
+  authorize?.addEventListener('click',async ()=>{
+   const view=taskDialogs.resume,{target:id,sequence}=view;
+   if(!id||view.pending.has(id))return;
+   const limit=$('#runtime-authorized-minutes');
+   if(!limit.value){limit.focus();return;}
+   if(!limit.reportValidity())return;
+   view.pending.add(id);authorize.disabled=true;$('#resume-error').hidden=true;
+   try{
+    await api(`/api/tasks/${id}/runtime-authorization`,{allow_model_access:true,max_runtime_minutes:limit.valueAsNumber});
+    if(currentTaskDialog('resume',sequence,id))$('#resume-dialog').close();
+    toast(i18n('运行授权已保存，Watcher 将自动恢复任务。'));await refresh();
+   }catch(error){
+    if(currentTaskDialog('resume',sequence,id)){$('#resume-error').hidden=false;$('#resume-error').textContent=error.message;}
+    else toast(error.message,true);
+   }finally{authorize.disabled=false;settleTaskDialog('resume',id);}
+  });
   $('#resume-form').elements.referee_model?.addEventListener('change',()=>{
    const form=$('#resume-form');form.elements.referee_model_custom.hidden=form.elements.referee_model.value!==CUSTOM_MODEL;
   });

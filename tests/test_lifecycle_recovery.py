@@ -18,6 +18,59 @@ from tests.test_function_dispatch import CHECK, result, verification_task
 
 
 class LifecycleRecoveryTests(unittest.TestCase):
+    def test_runtime_authorization_resumes_only_the_approved_task_configuration(self):
+        from console import runtime_authorization
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store = TaskStore(root / 'console', root)
+            created = store.create({'title': 'Runtime budget', 'cwd': str(root), 'requirement': 'Verify the app'})
+            ident = created['id']
+            run = Path(created['run_dir'])
+            run.mkdir(exist_ok=True)
+            state = {'status': 'budget_exceeded', 'summary': 'Total active runtime budget exhausted',
+                     'cwd': str(root), 'requirement_revision': {'sha256': 'current'}, 'checks': [],
+                     'usage': {'elapsed_s': 3601, 'max_runtime_s': 3600, 'agent_calls': 7, 'max_agent_calls': 1000}}
+            write_json(run / 'state.json', state)
+            view = {'status': 'budget_exceeded', 'actions': ['resume']}
+
+            def arguments(meta, saved):
+                return meta.get('resume_argv', ['run', '--max-runtime=3600', '--max-agent-calls=1000'])
+
+            with patch.object(store, '_view', return_value=view), patch.object(store, '_resume_args', side_effect=arguments):
+                meta = store._get(ident)
+                self.assertFalse(lifecycle.recover(store, meta, run))
+                with self.assertRaisesRegex(TaskError, '请确认现有模型'):
+                    store.action(ident, 'runtime-authorization', {'max_runtime_minutes': 120})
+                with patch.object(store, '_view', return_value={'status': 'running', 'actions': ['stop']}):
+                    write_json(run / 'state.json', {**state, 'status': 'running'})
+                    result = store.action(ident, 'runtime-authorization',
+                                          {'allow_model_access': True, 'max_runtime_minutes': 120})
+                    with patch.object(store, 'action') as action:
+                        lifecycle.recover(store, store._get(ident), run)
+                        action.assert_not_called()
+                write_json(run / 'state.json', state)
+                self.assertEqual(result, {'authorized': True, 'max_runtime_s': 7200})
+                meta = store._get(ident)
+                self.assertTrue(runtime_authorization.available(store, meta, state))
+                self.assertFalse(runtime_authorization.available(store, meta, {**state, 'checks': ['git diff --check']}))
+                self.assertFalse(runtime_authorization.available(store, meta, {**state, 'summary': 'Model call budget exhausted'}))
+                self.assertFalse(runtime_authorization.available(
+                    store, {**meta, 'resume_argv': [*meta['resume_argv'], '--reviewer-model=changed']}, state))
+                write_json(run / 'control.json', {'action': 'stop'})
+                self.assertFalse(lifecycle.recover(store, meta, run))
+                (run / 'control.json').unlink()
+                with patch.object(store, 'action') as action:
+                    self.assertTrue(lifecycle.recover(store, meta, run))
+                    with patch.object(store, '_view', return_value={'status': 'starting', 'actions': []}):
+                        self.assertTrue(lifecycle.recover(store, meta, run))
+                    action.assert_called_once_with(ident, 'resume')
+                self.assertEqual(store.action(ident, 'runtime-authorization', {'allow_model_access': False}),
+                                 {'authorized': False})
+                self.assertFalse(runtime_authorization.available(store, store._get(ident), state))
+                self.assertFalse(lifecycle.recover(store, store._get(ident), run))
+                self.assertIn('--max-runtime=7200', store._get(ident)['resume_argv'])
+
     def test_referee_wait_resumes_once_after_an_approved_registration_changes(self):
         from auto_monitor import candidate_checks, field_executors, referee_wait
 

@@ -200,6 +200,11 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(self.server.store.queued_requirements(parts[2], data), 201)
                 elif parts[3] == 'supervision':
                     self._json(self.server.supervision.change(data, self.server.store.supervision_target(parts[2])))
+                elif parts[3] == 'runtime-authorization':
+                    result = self.server.store.action(parts[2], parts[3], data)
+                    if result['authorized']:
+                        self.server.scan_field_handoffs_soon()
+                    self._json(result)
                 else:
                     self._json(self.server.store.action(parts[2], parts[3], data))
         except (BrokenPipeError, ConnectionResetError):

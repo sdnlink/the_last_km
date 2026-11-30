@@ -1742,6 +1742,8 @@ class TaskStore:
         with self._lock:
             meta = self._get(ident)
             view = self._view(meta, {})
+            if action == 'runtime-authorization' and meta.get('managed'):
+                return self._authorize_runtime_resume(meta, view, data or {})
             if action not in view['actions']:
                 raise TaskError('当前状态不支持此操作，请刷新后重试', 409)
             run = Path(meta['run_dir'])
@@ -2010,6 +2012,43 @@ class TaskStore:
                     raise TaskError('停止或暂停原因必须为 500 字以内的文字')
                 write_json(run / 'control.json', {'action': action, **({'reason': reason.strip()} if reason.strip() else {})}, durable=True)
             return self.detail(ident)
+
+    def _authorize_runtime_resume(self, meta, view, data):
+        from contextlib import nullcontext
+        from auto_monitor.cli import _parse_duration, build_parser
+        from console import runtime_authorization
+
+        access = data.get('allow_model_access')
+        if data == {'allow_model_access': False}:
+            self._save({key: value for key, value in meta.items() if key != 'runtime_resume_authorization'})
+            return {'authorized': False}
+        minutes = data.get('max_runtime_minutes')
+        if (access is not True or set(data) != {'allow_model_access', 'max_runtime_minutes'}
+                or type(minutes) is not int or not 1 <= minutes <= 100000):
+            raise TaskError('请确认现有模型可读取此任务所需的项目资料，并填写累计运行上限（分钟）。')
+        run = Path(meta['run_dir'])
+        active = view['status'] == 'running'
+        with (nullcontext() if active else inactive_run(run)):
+            state = Directions(run).read('state.json', 32 * 1024 * 1024)
+            if not (active and state.get('status') == 'running'
+                    or 'resume' in view['actions'] and runtime_authorization.runtime_stop(state)):
+                raise TaskError('仅能为运行中或因时间额度停止且可恢复的任务登记授权。', 409)
+            arguments = self._resume_args(meta, state)
+            limit = minutes * 60
+            usage = state['usage']
+            saved_limit = _parse_duration(build_parser().parse_args(arguments).max_runtime)
+            if limit < saved_limit or limit <= max(usage['elapsed_s'], usage['max_runtime_s']):
+                raise TaskError('累计运行上限须高于本次用尽的上限，并达到已保存的恢复额度。', 409)
+            if usage['max_agent_calls'] and usage['agent_calls'] >= usage['max_agent_calls']:
+                raise TaskError('模型调用额度也已耗尽，请先在恢复窗口追加调用次数。', 409)
+            arguments = [arg for arg in arguments if not arg.startswith('--max-runtime=')]
+            arguments.append('--max-runtime=' + str(limit))
+            updated = {**meta, 'resume_argv': arguments}
+            # Bind the launch after normalizing the saved configuration exactly as resume will.
+            normalized = self._resume_args(updated, state)
+            grant = {'binding': runtime_authorization.binding(updated, state, normalized), 'max_runtime_s': limit}
+            self._save({**updated, 'runtime_resume_authorization': grant})
+        return {'authorized': True, 'max_runtime_s': limit}
 
     def _log_selection(self, ident: str, name: str):
         run = Path(self._get(ident)['run_dir'])

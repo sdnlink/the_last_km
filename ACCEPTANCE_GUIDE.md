@@ -48,6 +48,23 @@
 
 ### 现场执行器
 
+控制台的数据目录可以预先授权 Watcher 在只读验证派单中运行本地测试。把以下配置保存到 `approved-local-checks.json`，其中 `workspace` 填任务的实际工作区，`task_id` 填控制台任务编号，`module_id` 填派单所属模块。
+
+```json
+{
+  "checks": [{
+    "workspace": "/path/to/project",
+    "task_id": "0123456789abcdef0123456789abcdef",
+    "module_id": "Storage",
+    "path": "tests/test_storage.py",
+    "test_blob": "1234567890abcdef1234567890abcdef12345678",
+    "from_round": 14
+  }]
+}
+```
+
+在登记前可通过 `git rev-parse <发布树>:tests/test_storage.py` 取得测试的 Git 对象。可选的 `from_round` 用于让既有检查点沿用此前的验收配置。Watcher 从派单绑定的发布树导出隔离副本，核对测试对象，运行原测试，并把实际结果和日志交给 Reviewer。若匹配的发布树缺少该版本测试，控制台会显示校验错误，由管理员核对测试变动后更新登记。
+
 控制台数据目录的 `field-executors.json` 可以登记已经创建并批准的执行任务。例如：
 
 ```json

@@ -230,6 +230,19 @@ class AcceptanceChecks:
                 context['publication_checks'] = bound
                 replacements = candidate_checks.publication_commands(context)
                 context['commands'] = list(dict.fromkeys(replacements.get(command, command) for command in commands))
+        if self._verification_only() and 'publication_check_error' not in context:
+            from auto_monitor.automatic_checks import publication_checks
+
+            try:
+                approved = publication_checks(self.config.cwd, self.run_dir, task['module_id'],
+                                              context.get('publication_tree'), record.index)
+            except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                context['publication_check_error'] = '无法执行已授权的本地补验。' + str(exc)
+            else:
+                if approved:
+                    context['automatic_checks'] = approved
+                    context['commands'] = list(dict.fromkeys([*context['commands'],
+                                                              *(item['command'] for item in approved)]))
         if not fixed_only:
             supplemental = record.watcher_result.get('supplemental_checks', [])
             if supplemental:
@@ -326,7 +339,8 @@ class AcceptanceChecks:
 
     def _candidate_receipt_summary(self, receipt):
         context = receipt['context']
-        additions = [*context.get('supplemental_checks', []), *context.get('publication_checks', [])]
+        additions = [*context.get('supplemental_checks', []), *context.get('publication_checks', []),
+                     *context.get('automatic_checks', [])]
         manifest = self._check_manifest(context.get('task'), context['commands'], additions)
         return candidate_checks.review_summary(receipt, manifest)
 
@@ -336,7 +350,8 @@ class AcceptanceChecks:
         approved = set(self.quality.config.get('reusable_check_ids', []))
         if not approved:
             return {}
-        additions = [*context.get('publication_checks', []), *context.get('supplemental_checks', [])]
+        additions = [*context.get('publication_checks', []), *context.get('supplemental_checks', []),
+                     *context.get('automatic_checks', [])]
         checks = self._check_manifest(context['task'], context['commands'], additions)
         declared = self.quality.config.get('check_inputs', {})
         reusable = {}

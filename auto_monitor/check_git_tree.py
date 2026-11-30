@@ -327,7 +327,7 @@ def run_bound(args, runner):
             flags.extend(['--expect-rust-test', name])
         if args.runner == 'unittest':
             flags.append('--record-cargo-root')
-            if args.observations or os.environ.get('AUTO_MONITER_CAPTURE_DATABASE') == '1':
+            if args.show_cargo_output or args.observations or os.environ.get('AUTO_MONITER_CAPTURE_DATABASE') == '1':
                 flags.append('--show-cargo-output')
         status = 0
         for tree, blob, entries in candidates:

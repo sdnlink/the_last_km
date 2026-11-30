@@ -1,4 +1,4 @@
-import json,re,subprocess,tempfile,unittest
+import json,re,subprocess,tempfile,time,unittest
 from pathlib import Path
 from unittest.mock import patch
 from auto_moniter.supervisor import RunConfig,Supervisor
@@ -132,6 +132,21 @@ class ReviewFirstTests(unittest.TestCase):
   self.assertEqual(result.status,'action_required',result.summary)
   self.assertEqual(len(reviewer.calls),1)
   self.assertEqual(worker.calls,[])
+
+ def test_daily_usage_limit_preserves_planning_and_schedules_a_delayed_resume(self):
+  worker=ScriptedProvider('worker',[])
+  reviewer=ScriptedProvider('reviewer',[self.brief(),{'verdict':{},'exit_code':1,
+   'stderr':'403 Forbidden: daily usage limit exceeded'}])
+  with patch.object(Supervisor,'_consult_referee',side_effect=AssertionError('service capacity is not a planning defect')):
+   result=self.run_loop(worker,reviewer,requirement='跨角色复查权限。',referee=True)
+  self.assertEqual(result.status,'action_required',result.summary)
+  self.assertEqual(len(reviewer.calls),2)
+  self.assertEqual(worker.calls,[])
+  run=self.root/'run'
+  self.assertTrue((run/'requirement-review-context.json').is_file())
+  wait=json.loads((run/'recovery-wait.json').read_text())
+  self.assertEqual(wait['condition'],'model_transport')
+  self.assertGreater(wait['retry_at'],time.time()+3500)
 
  def test_user_amendment_during_transport_backoff_invalidates_the_old_prompt(self):
   from auto_moniter.directions import Directions

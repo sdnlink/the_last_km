@@ -17,7 +17,36 @@ MAX_CONTEXT_BYTES = 16 * 1024 * 1024
 MAX_SNAPSHOT_FILES = 50000
 
 
+def resolve_next_task(response, approved_plan=None):
+    """Expand the wire reference for existing validators and checkpoint readers."""
+    if not isinstance(response, dict) or 'next_task_id' not in response:
+        return response
+    response = dict(response)
+    ident = response.pop('next_task_id')
+    backlog = response.get('function_plan')
+    if 'next_task' in response or not isinstance(backlog, list):
+        raise ValueError('完整方案只接受派单编号引用和一份派单列表。')
+    saved = {task['id']: task for task in (approved_plan or {}).get('tasks', [])}
+    expanded = []
+    for row in backlog:
+        if isinstance(row, dict) and set(row) == {'id'}:
+            if not isinstance(row['id'], str) or row['id'] not in saved:
+                raise ValueError('沿用派单须引用批准台账中的原编号。')
+            row = saved[row['id']]
+        expanded.append(row)
+    response['function_plan'] = backlog = expanded
+    if response.get('status') == 'needs_input' and ident is None and not backlog:
+        response['next_task'] = None
+    elif (response.get('status') == 'ready' and isinstance(ident, str) and backlog
+            and isinstance(backlog[0], dict) and backlog[0].get('id') == ident):
+        response['next_task'] = backlog[0]
+    else:
+        raise ValueError('下一派单编号必须与计划首项一致。等待输入时将编号留空，派单列表填空数组。')
+    return response
+
+
 def parsed_response(value):
+    value = resolve_next_task(value)
     if not isinstance(value, dict):
         raise ValueError('Requirement response must be an object')
     fields = set(requirements_review.SCHEMA['required'])

@@ -27,7 +27,8 @@ def save(run, workspace, context, decision):
     handoff = field_handoff.read(run)
     current_id = (context['task'] or {}).get('id', '')
     conflict = context.get('candidate_conflict') or {}
-    task_id = conflict.get('task_id', current_id)
+    prerequisite = decision.get('prerequisite') or {}
+    task_id = conflict.get('task_id') or prerequisite.get('task_id') or current_id
     binding = handoff.get('binding') or {}
     if (binding.get('task_id'), binding.get('tree')) != (task_id, context['tree']):
         handoff = {}
@@ -39,8 +40,17 @@ def save(run, workspace, context, decision):
               'missing': [{'id': item['id'], 'detail': redact(item.get('evidence_needed') or item['title']),
                            'owner': redact(item.get('owner') or '执行器管理员')}
                           for item in handoff.get('items', []) if not item.get('receipt')],
-              'detail': redact(decision['instructions']), 'owner': '任务或执行环境管理员',
+              'detail': redact(decision['instructions']),
+              'owner': redact(prerequisite.get('owner', '任务或执行环境管理员')),
               'condition': 'execution_registration_or_approved_input'}
+    if prerequisite:
+        record['trigger'] = prerequisite['trigger']
+        record['evidence_needed'] = redact(prerequisite['evidence_needed'])
+        record['directions'] = candidate_checks.digest(Directions(run).messages())
+        if task_id == current_id and task_id:
+            record['task_sha256'] = candidate_checks.digest(context['task'])
+        elif task_id in context.get('pending_assignments', {}):
+            record['task_sha256'] = context['pending_assignments'][task_id]
     if task_id != current_id:
         record['current_task_id'] = current_id
     if conflict:
@@ -56,16 +66,26 @@ def configuration_token(workspace, executor_dir, browser_file):
 
 
 def changed(run, state, data_dir, wait):
+    if wait.get('task_sha256') and wait['tree'] != state.get('tree'):
+        return False
     task = (state.get('function_tasks') or {}).get('current') or {}
     if wait.get('current_task_id', wait.get('task_id')) != task.get('id', ''):
         return False
     if wait.get('task_id') != task.get('id', ''):
-        if not any(row['id'] == wait['task_id'] for row in (state.get('function_plan') or {}).get('tasks', [])):
+        task = next((row for row in (state.get('function_plan') or {}).get('tasks', [])
+                     if row['id'] == wait['task_id']), None)
+        if task is None:
             return False
-    if (wait['inputs'] != recovery_wait.inputs(run)
-            or wait['checks'] != candidate_checks.digest(state.get('checks', []))):
+    if wait.get('task_sha256') and candidate_checks.digest(task) != wait['task_sha256']:
+        return False
+    trigger = wait.get('trigger')
+    if trigger is None and wait['inputs'] != recovery_wait.inputs(run):
         return True
-    if wait['handoff_revision']:
+    if trigger == 'user_input_changed' and wait['directions'] != candidate_checks.digest(Directions(run).messages()):
+        return True
+    if trigger in (None, 'checks_changed') and wait['checks'] != candidate_checks.digest(state.get('checks', [])):
+        return True
+    if wait['handoff_revision'] or trigger not in (None, 'registration_changed'):
         # The field collector owns dispatch and receipt validation for this wait.
         return False
     token = configuration_token(Path(state['cwd']), data_dir, data_dir / browser_execution.CONFIG)

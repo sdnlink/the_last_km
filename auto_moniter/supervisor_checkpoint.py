@@ -214,9 +214,18 @@ class RunCheckpoint:
             return
         first = max(record.index for record in records) - self.config.keep_rounds + 1
         protected_rounds = set()
+        evidence_rounds = set()
         if self.config.full_function_plan and self.function_plan:
-            accepted = {row['task']['id'] for row in self.function_tasks.accepted}
+            accepted = {row['task']['id']: row['round'] for row in self.function_tasks.accepted}
             pending = {task['id']: task for task in self.function_plan['tasks'] if task['id'] not in accepted}
+            source_ids = {task.get('publication_source_task') for task in pending.values()}
+            for row in self._plan_changes:
+                proposal = row['proposal']
+                ident = (proposal['assignment'] or {}).get('id')
+                if (row['cycle'] == self.function_plan['cycle'] and row['status'] == 'applied'
+                        and proposal['kind'] == 'evidence_gap' and ident in pending):
+                    source_ids.update([row['source_task_id'], *pending[ident]['depends_on']])
+            evidence_rounds = {accepted[ident] for ident in source_ids if ident in accepted}
             blocked_reviews = {record.verdict.task_id: record.index for record in records
                                if record.role == 'reviewer' and record.verdict.task_id in pending
                                and (pending[record.verdict.task_id].get('kind') == 'verification'
@@ -228,13 +237,14 @@ class RunCheckpoint:
             if record.role in {'worker', 'reviewer'} and record.verdict.summary:
                 self._event('round_concluded', round=record.index, role=record.role, status=record.verdict.status,
                             summary=record.verdict.summary, task_id=record.verdict.task_id,
+                            task_status=record.verdict.task_status, tree=record.tree,
                             concluded_at=record.concluded_at,
                             watcher_status=record.watcher_result.get('status', ''))
             self._pruned_failures[record.role] = self._pruned_failures.get(record.role, 0) + 1 if record.failure else 0
             self._pruned_worker_rounds += record.role == "worker"
         self._pruned_records += len(removed)
         records[:] = [record for record in records if record.index >= first or record.index in protected_rounds]
-        files = prune_files(self.run_dir, first, protected_rounds=protected_rounds)
+        files = prune_files(self.run_dir, first, protected_rounds=protected_rounds | evidence_rounds)
         if removed or files:
             self._event("history_pruned", records=len(removed), files=files, first_round=first)
 

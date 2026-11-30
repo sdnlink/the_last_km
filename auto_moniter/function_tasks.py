@@ -46,6 +46,7 @@ def identity(task):
             sorted(task['test_files']) if task.get('kind') == 'integration' else None,
             task.get('review_test'),
             task.get('dispatch_requirements'),
+            task.get('publication_source_task'),
             sorted(task.get('edit_files', [])))
 
 
@@ -90,12 +91,14 @@ def validate_identifiers(value):
 
 
 def validate(value, modules=None):
-    if not isinstance(value,dict) or set(value) - {'edit_files', 'review_test', 'publication_check_ids', 'dispatch_requirements'} not in (
+    if not isinstance(value,dict) or set(value) - {
+        'edit_files', 'review_test', 'publication_check_ids', 'dispatch_requirements', 'publication_source_task'} not in (
             FIELDS, FIELDS | GATE_FIELDS, INTEGRATION_TASK_FIELDS, VERIFICATION_TASK_FIELDS):
         raise ValueError('Function assignment requires id/module_id/file/symbol/objective/inputs/outputs/boundaries/verification/depends_on/delivery_scope')
     value = copy.deepcopy(value)
     review_test = value.pop('review_test', None)
     publication_checks = value.pop('publication_check_ids', [])
+    publication_source = value.pop('publication_source_task', None)
     dispatch_requirements = value.pop('dispatch_requirements', None)
     validate_identifiers(value)
     for key in ['objective','inputs','outputs']:
@@ -149,6 +152,12 @@ def validate(value, modules=None):
         raise ValueError('发布树检查须选用当前派单已批准的检查编号。')
     if publication_checks:
         value['publication_check_ids'] = publication_checks
+    if publication_source is not None:
+        if (not identifier(publication_source) or publication_source not in value['depends_on']
+                or value.get('kind') != 'verification' or value['delivery_scope'] != 'function'
+                or not publication_checks):
+            raise ValueError('历史发布补验须引用一个前置派单，并选用已批准的发布树检查。')
+        value['publication_source_task'] = publication_source
     if dispatch_requirements is not None:
         from auto_moniter.dispatch_preflight import validate as validate_preflight
 
@@ -294,6 +303,11 @@ def schema(base, *, planning=False, gate=False, integration=False, full_plan=Fal
                            'properties': {'path': {'type': 'string'}, 'source': {'type': 'string'}},
                            'required': ['path', 'source']}
             verification_only = variant is verification
+            if verification_only:
+                variant['properties']['publication_source_task'] = {'type': ['string', 'null'],
+                    'description': 'Direct prerequisite whose accepted business commit supplies the exact tree '
+                                   'for publication_check_ids. Use null for current candidate checks.'}
+                variant['required'].append('publication_source_task')
             variant['properties']['dispatch_requirements'] = ({'type': 'null'} if verification_only else
                 {'anyOf': [{'type': 'null'}, PREFLIGHT_SCHEMA], 'description':
                  'Required before any write. Use project_worktree and fixed publication check bindings when the assignment requires isolation or exact protected tests. This does not grant permissions.'})
@@ -305,8 +319,14 @@ def schema(base, *, planning=False, gate=False, integration=False, full_plan=Fal
     if planning:
         additions={'next_task':next_schema,'modules':module_schema()}
         if full_plan:
+            additions.pop('next_task')
+            additions['next_task_id'] = {'type': ['string', 'null'],
+                'description': 'ID of the first assignment in function_plan. Use null for needs_input.'}
+            reference = {'type': 'object', 'additionalProperties': False, 'required': ['id'],
+                         'properties': {'id': copy.deepcopy(IDENTIFIER_SCHEMA)},
+                         'description': 'Carry forward the unchanged assignment from the approved backlog.'}
             additions['function_plan'] = {'type':'array', 'maxItems':MAX_PLAN_TASKS,
-                'items':{'anyOf':copy.deepcopy(next_schema['anyOf'][1:])}}
+                'items':{'anyOf':[*copy.deepcopy(next_schema['anyOf'][1:]), reference]}}
     else:
         additions={'task_id':{'type':'string'},'task_status':{'type':'string',
                    'enum':['done','incomplete','accepted','changes_required']},'next_task':next_schema}

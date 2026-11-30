@@ -278,6 +278,7 @@ class RequirementPlanning:
         from auto_moniter.modules import definitions
         if next_function:
             assignment, backlog = self._retain_linked_contracts(assignment, backlog)
+            assignment, backlog = self._merge_planned_follow_ups(assignment, backlog, brief.get('cycle', 1))
             assignment, backlog = self._replace_stale_verification(assignment, backlog, tree)
         contracts = self.config.assignment_contracts or {}
         if contracts:
@@ -368,7 +369,7 @@ class RequirementPlanning:
             raise ValueError('Integration, verification and reviewer-authored tests require the verified function gate')
         complete = (self._validate_complete_function_plan(backlog, dispatch, staged.items, brief)
                     if self.config.full_function_plan else None)
-        if complete:
+        if complete and not next_function:
             self._preserve_planned_follow_ups(complete, dispatch)
         if not self.config.full_function_plan and not self.function_tasks.current:
             problems = function_plan.assertion_problems(dispatch.current)
@@ -621,6 +622,7 @@ class RequirementPlanning:
         return artifact + '-text.md'
 
     def _invoke_planning_reviewer(self, prompt, index, *, directions, tree):
+        from auto_moniter.failures import daily_model_limit
         from auto_moniter.runtime_policy import transient_model_failure
 
         for attempt in range(4):
@@ -638,6 +640,10 @@ class RequirementPlanning:
                 return None
             if not (turn.exit_code or turn.timed_out or turn.interruption):
                 return turn
+            if daily_model_limit(turn.stderr):
+                self._model_retry_delay = 3600
+                raise _PlanningTransportFailure(
+                    f'Reviewer 的模型服务日用量已达上限。已保存当前方案，一小时后自动检查。请查看 {turn.output_path.name}。')
             if not transient_model_failure(turn.interruption, turn.stderr):
                 return turn
             if (self.directions.messages() != directions
@@ -682,7 +688,7 @@ class RequirementPlanning:
         schema = self.schema_path
         self.schema_path = self.run_dir / 'requirement-coverage.schema.json'
         try:
-            write_json(self.schema_path, requirement_coverage.DISPATCH_SCHEMA if scoped_dispatch else requirement_coverage.SCHEMA)
+            write_json(self.schema_path, requirement_coverage.QUEUE_DISPATCH_SCHEMA if scoped_dispatch else requirement_coverage.SCHEMA)
             for attempt in range(2):
                 self._close_requirement_reviewer()
                 index = 2000000 + self._agent_calls
@@ -770,8 +776,11 @@ class RequirementPlanning:
                 record = requirement_context.read(path, limit=128 * 1024)
                 if not isinstance(record, dict) or any(record.get(k) != v for k, v in binding.items()):
                     continue
-                schema = (requirement_coverage.DISPATCH_SCHEMA if 'independent_next_task' in record
-                          else requirement_coverage.SCHEMA)
+                schema = requirement_coverage.SCHEMA
+                if 'independent_task_ids' in record:
+                    schema = requirement_coverage.QUEUE_DISPATCH_SCHEMA
+                elif 'independent_next_task' in record:
+                    schema = requirement_coverage.DISPATCH_SCHEMA
                 review = requirement_coverage.parse(json.dumps(
                     {key: record[key] for key in schema['required']}), sources)
             except (OSError, KeyError, ValueError, RecursionError):
@@ -854,6 +863,11 @@ class RequirementPlanning:
             staged_plan = None
             try:
                 plan = json.loads(turn.text)
+                if self.config.full_function_plan:
+                    try:
+                        plan = requirement_context.resolve_next_task(plan, self.function_plan)
+                    except ValueError as error:
+                        raise requirements_review.RequirementReportRepair(str(error)) from error
                 if isinstance(plan,dict):
                     typed = {key:plan[key] for key in requirements_review.SCHEMA['required'] if key in plan}
                     try:
@@ -997,17 +1011,27 @@ class RequirementPlanning:
                             return None
                         review, receipt = outcome
                         if review['status'] == 'revise':
-                            task = reviewed_plan.get('next_task')
-                            if (not revised_environment and self._function_gate and self.config.full_function_plan
-                                    and requirement_coverage.independent_dispatch(
-                                        review, reviewed_plan, self.function_tasks.accepted)
-                                    and not self._assignment_repository_conflict(task)
-                                    and not self._missing_dispatch_inputs(task)):
-                                self._limited_coverage_dispatch = {'task_id': task['id'], 'receipt': receipt,
-                                    'task_sha256': requirement_coverage.digest(task), 'tree': tree,
-                                    'checks': requirement_context.checks_digest(checks),
-                                    'affected_tasks': review['affected_tasks']}
-                                return turn
+                            if not revised_environment and self._function_gate and self.config.full_function_plan:
+                                independent = requirement_coverage.independent_tasks(
+                                    review, reviewed_plan, self.function_tasks.accepted)
+                                for task in reviewed_plan['function_plan']:
+                                    if (task['id'] not in independent or self._assignment_repository_conflict(task)
+                                            or self._missing_dispatch_inputs(task)):
+                                        continue
+                                    if task != reviewed_plan['next_task']:
+                                        backlog = [task, *(row for row in reviewed_plan['function_plan'] if row != task)]
+                                        try:
+                                            self._stage_requirement_plan(task, plan['modules'], backlog, brief,
+                                                                         tree=tree, next_function=next_function)
+                                        except ValueError:
+                                            continue
+                                        turn.text = json.dumps({**plan, 'next_task': task, 'function_plan': backlog},
+                                                               ensure_ascii=False)
+                                    self._limited_coverage_dispatch = {'task_id': task['id'], 'receipt': receipt,
+                                        'task_sha256': independent[task['id']], 'tree': tree,
+                                        'checks': requirement_context.checks_digest(checks),
+                                        'approved_tasks': independent, 'affected_tasks': review['affected_tasks']}
+                                    return turn
                             missing = '\n'.join(item['gap'] for item in review['findings'])[:1800]
                             rejected_plans[plan_key] = receipt, missing
                             if attempt >= 4 or not journal.admit(recovery_context, missing):
@@ -1111,7 +1135,7 @@ class RequirementPlanning:
                     if self._queued_cycle_can_add_modules() else
                     'Declare original modules once in modules (files=[]; no commands); use modules=[] when the ledger is already populated. ')
                 prompt += ('\n\n'+function_tasks.IDENTIFIER_CONTRACT+
-                           'You own function decomposition. Propose exactly one next_task, normally for a single named function, '
+                           'You own function decomposition. Select the next assignment, normally for a single named function, '
                            'with objective, inputs, outputs, boundaries, focused verification and only already accepted dependencies. '
                            'Use delivery_scope=function for intermediate work, including read-only verification that records standalone evidence. '
                            'Use module or requirement only when accepting the whole module or requirement. '
@@ -1119,14 +1143,18 @@ class RequirementPlanning:
                            'Distinguish planning input from execution evidence. When the user has defined the scope '
                            'and an approved execution path exists, keep its pending verification in the plan and '
                            'use ready. Missing observations to be produced by that execution do not prevent planning. '
-                           'For needs_input use next_task=null. '
+                           + ('Define each assignment once in function_plan. Use next_task_id for its first entry. '
+                            'For needs_input use next_task_id=null and function_plan=[]. '
+                            if self.config.full_function_plan else 'For needs_input use next_task=null. ')
                            + (function_plan.planning_contract() if self.config.full_function_plan else 'Do not assign the full backlog. ')+
                            'Accepted function records: ' + json.dumps(self.function_tasks.accepted, ensure_ascii=False))
                 if self.config.full_function_plan and self.function_plan and not saved_revision:
                     prompt += '\nPreviously approved function plan (revise remaining entries only with concrete findings):\n'+json.dumps(self.function_plan,ensure_ascii=False)
+                    prompt += ('\nWatcher 从批准台账保留已登记待验补项及其依赖。需改变其检查或证据来源时，'
+                               '保留该派单，并为额外取证提出独立只读补验。')
                     prompt += self._plan_change_context()
                 if previous_brief.get('limited_dispatch'):
-                    prompt += ('\n上一轮仅批准了一个独立派单。根据下列未关闭缺项及原始复核记录重新安排后续任务，'
+                    prompt += ('\n上一轮批准了部分独立派单。根据下列未关闭缺项及原始复核记录重新安排后续任务，'
                                '保留已验收工作及所有验收要求。\n'
                                + json.dumps(previous_brief['limited_dispatch'], ensure_ascii=False))
                 if self.config.assignment_contracts:
@@ -1206,7 +1234,7 @@ class RequirementPlanning:
                                        'existing test, or select a regression ID already listed in the catalog. '
                                        'The presence of a test file does not create a regression ID. Keep all other '
                                        'assignment fields and the rest of the plan unchanged. '
-                                       'Keep next_task and the plan first entry equal.')
+                                       + ('Set next_task_id to the first entry.' if self.config.full_function_plan else ''))
                         prompt += '\nExact unfinished assignment:\n' + json.dumps(self.function_tasks.current, ensure_ascii=False)
                         if self.function_plan:
                             pending = function_plan.waiting(self.function_plan, self.function_tasks)
@@ -1273,6 +1301,8 @@ class RequirementPlanning:
                 raise ValueError('Requirement reviewer failed: '+(turn.stderr or turn.interruption or str(turn.exit_code)))
             if self.config.function_dispatch:
                 plan = json.loads(turn.text)
+                if self.config.full_function_plan:
+                    plan = requirement_context.resolve_next_task(plan, self.function_plan)
                 if not isinstance(plan, dict) or not {'next_task','modules'} <= plan.keys():
                     raise ValueError('Reviewer must supply a structured function assignment and module plan')
                 response = dict(plan)
@@ -1295,6 +1325,11 @@ class RequirementPlanning:
                 if brief['status']=='ready':
                     staged, dispatch, complete = self._stage_requirement_plan(
                         assignment, modules, backlog, brief, tree=before, next_function=next_function)
+                    if complete and next_function and complete['tasks'] != backlog:
+                        requirement_context.save(self.run_dir, self.config.cwd, self.config.requirement,
+                            len(self.requirement_cycles) + 1,
+                            {**response, 'next_task': dispatch.current, 'function_plan': complete['tasks']},
+                            before_files, review_checks, review_directions)
                     self.function_tasks = dispatch
                     self.function_plan = complete
                     self._planning_rejection = None

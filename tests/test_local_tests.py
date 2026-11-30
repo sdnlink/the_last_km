@@ -3,6 +3,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -55,6 +56,13 @@ class LocalTestTests(unittest.TestCase):
                             if line.startswith('cargo_execution='))
             self.assertEqual(observed, {'cwd': project_root, 'manifest': project_root + '/Cargo.toml',
                                         'subcommand': 'check', 'exit_code': 0})
+            environment = next(json.loads(line.split('=', 1)[1]) for line in result.stdout.splitlines()
+                               if line.startswith('check_environment='))
+            self.assertEqual(environment['git_tree'], tree)
+            if sys.platform == 'linux':
+                self.assertEqual(environment['paths']['project']['path'], project_root)
+                self.assertGreater(environment['memory_bytes'], 0)
+                self.assertTrue(environment['paths']['temporary']['filesystem'])
 
     def test_git_tree_check_runs_both_exact_candidates_and_rejects_wrong_blob(self):
         with tempfile.TemporaryDirectory() as directory:

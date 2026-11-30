@@ -9,7 +9,7 @@ from pathlib import Path
 from auto_moniter.providers import ProviderError
 from auto_moniter.workspace import workspace_fingerprint
 from auto_moniter.storage import write_json
-from auto_moniter.failures import classify
+from auto_moniter.failures import classify, daily_model_limit
 from auto_moniter.redaction import redact
 from auto_moniter import candidate_checks
 from auto_moniter import assignment_delivery, field_executors, field_handoff, recovery_wait, referee, stop_incident
@@ -81,7 +81,7 @@ class RefereeRecovery:
         self._stop = True
         self._stop_reason = 'Referee waiting for prerequisite: ' + decision['instructions']
         condition = decision.get('wait_for')
-        if condition in {None, 'operator'} and context['kind'] in {'planning', 'browser_evidence', 'stopped_incident'}:
+        if condition in {None, 'operator'}:
             referee_wait.save(self.run_dir, self.config.cwd, context, decision)
         if condition == 'check_environment':
             self._stop_reason = 'Acceptance environment unavailable; ' + decision['instructions']
@@ -102,6 +102,10 @@ class RefereeRecovery:
         if kind in {'planning', 'stopped_incident'} and (conflict := self.requirements_review.get('candidate_conflict')):
             if conflict.get('current_tree') == tree:
                 context['candidate_conflict'] = conflict
+        if kind in {'planning', 'stopped_incident'} and self.function_plan:
+            accepted = {row['task']['id'] for row in self.function_tasks.accepted}
+            context['pending_assignments'] = {task['id']: candidate_checks.digest(task)
+                for task in self.function_plan['tasks'] if task['id'] not in accepted}
         if kind == 'browser_evidence':
             context['browser_failure'] = candidate_checks.digest(reason)
         elif kind == 'external_assignment_failure' and current:
@@ -381,7 +385,8 @@ class RefereeRecovery:
                         or self._business_head_changed() or self.project and self.project.needs_review):
                     raise ValueError('Referee inputs changed; decision was not applied')
                 if turn.exit_code or turn.timed_out or turn.interruption:
-                    if transient_model_failure(turn.interruption, turn.stderr):
+                    daily_limit = daily_model_limit(turn.stderr)
+                    if daily_limit or transient_model_failure(turn.interruption, turn.stderr):
                         backup = self.config.provider
                         if (attempt == 0 and self.quality.config.get('referee_transport_fallback')
                                 and backup.name != provider.name and backup.name != 'paseo'):
@@ -389,6 +394,8 @@ class RefereeRecovery:
                             self._event('referee_provider_fallback', decision_id=ticket['id'], provider=provider.name)
                             continue
                         if not archive:
+                            if daily_limit:
+                                self._model_retry_delay = 3600
                             self._stop = True
                             self._stop_reason = '裁判模型服务暂不可用。已保存原任务和裁判请求，服务恢复后继续。'
                             return ''
@@ -403,18 +410,18 @@ class RefereeRecovery:
                         continue
                     items = evidence_options.get('items', [])
                     if items and all(len(item['capabilities']) == 1 for item in items):
-                        decision = {**decision, 'action': 'dispatch_evidence', 'wait_for': '',
+                        decision = {**decision, 'action': 'dispatch_evidence', 'wait_for': '', 'prerequisite': None,
                                     'summary': '按登记的唯一可用能力派发补验。',
                                     'instructions': correction,
                                     'executor_assignments': [
                                         {'item_id': item['item_id'], 'capability': item['capabilities'][0]}
                                         for item in items]}
                     elif context.get('candidate_conflict'):
-                        decision = {**decision, 'action': 'replan', 'wait_for': '',
+                        decision = {**decision, 'action': 'replan', 'wait_for': '', 'prerequisite': None,
                                     'summary': '对候选冲突安排新编号的复验。',
                                     'instructions': correction}
                     elif 'field_receipt' in diagnosis['available_wait_conditions']:
-                        decision = {**decision, 'wait_for': 'field_receipt',
+                        decision = {**decision, 'wait_for': 'field_receipt', 'prerequisite': None,
                                     'summary': '等待已登记执行路径返回同一候选的回执。',
                                     'instructions': correction}
                     else:
@@ -622,6 +629,12 @@ class RefereeRecovery:
                         except ValueError:
                             continue
                         return '保存候选有可执行的登记检查，请先使用 run_git_tree_checks 生成正式回执。'
+        if 'prerequisite' in decision and decision['prerequisite'] is None:
+            return '请明确等待的责任方、所需证据，以及可检测的恢复条件。'
+        prerequisite = decision.get('prerequisite') or {}
+        ident = prerequisite.get('task_id')
+        if ident and (ident != (context['task'] or {}).get('id') and ident not in context.get('pending_assignments', {})):
+            return '等待的派单编号须对应当前派单或已批准的待验派单。'
         return ''
 
     def _apply_referee_archive(self, journal, ticket, archive, records, candidate):

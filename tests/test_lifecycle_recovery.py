@@ -19,7 +19,7 @@ from tests.test_function_dispatch import CHECK, result, verification_task
 
 class LifecycleRecoveryTests(unittest.TestCase):
     def test_referee_wait_resumes_once_after_an_approved_registration_changes(self):
-        from auto_moniter import field_executors, referee_wait
+        from auto_moniter import candidate_checks, field_executors, referee_wait
 
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -27,21 +27,36 @@ class LifecycleRecoveryTests(unittest.TestCase):
             run.mkdir()
             data = root / 'console'
             data.mkdir()
+            pending = {'id': 'VERIFY', 'verification': ['Check the originally approved snapshot.']}
             state = {'status': 'action_required', 'cwd': str(root), 'tree': 'a' * 64,
-                     'checks': [], 'function_tasks': {'current': {'id': 'VERIFY'}}, 'referee': {'enabled': True}}
+                     'checks': [], 'function_tasks': {'current': {'id': 'CURRENT'}},
+                     'function_plan': {'tasks': [pending]}, 'referee': {'enabled': True}}
             write_json(run / 'state.json', state)
             with patch.dict('os.environ', {field_executors.ENV: str(data)}):
-                referee_wait.save(run, root, {'task': {'id': 'VERIFY'}, 'tree': state['tree'], 'checks': []},
-                                  {'instructions': '等待登记可检查冻结候选的执行器。'})
+                referee_wait.save(run, root, {'task': state['function_tasks']['current'], 'tree': state['tree'],
+                                 'checks': [], 'pending_assignments': {'VERIFY': candidate_checks.digest(pending)}},
+                                  {'instructions': '等待登记可检查冻结候选的执行器。',
+                                   'prerequisite': {'owner': '测试环境管理员',
+                                                    'evidence_needed': '候选专项执行能力',
+                                                    'trigger': 'registration_changed', 'task_id': 'VERIFY'}})
+            recovery = lifecycle.presentation(run, 'action_required', '')
+            self.assertEqual(recovery['task_id'], 'VERIFY')
+            self.assertEqual(recovery['owner'], '测试环境管理员')
+            self.assertEqual(recovery['evidence_needed'], '候选专项执行能力')
             store = Mock(data_dir=data)
             store._view.return_value = {'status': 'action_required', 'actions': ['resume']}
             parent = {'id': 'parent'}
             with patch.object(lifecycle.stop_incident, 'capture', return_value={}):
                 self.assertFalse(lifecycle.recover(store, parent, run))
                 store.action.assert_not_called()
+                write_json(run / 'state.json', {**state, 'checks': ['git diff --check']})
+                self.assertFalse(lifecycle.recover(store, parent, run))
                 write_json(data / field_executors.CONFIG, {'executors': [{
                     'workspace': str(root), 'task_id': 'c' * 32, 'kind': 'observation',
                     'capability': 'candidate-probe', 'resource': 'test-disk'}]})
+                write_json(run / 'state.json', {**state, 'function_plan': {'tasks': [{'id': 'VERIFY'}]}})
+                self.assertFalse(lifecycle.recover(store, parent, run))
+                write_json(run / 'state.json', state)
                 self.assertTrue(lifecycle.recover(store, parent, run))
                 store.action.assert_called_once_with('parent', 'resume')
     def test_stopped_checkpoint_automatically_reaches_referee_and_reuses_worker(self):

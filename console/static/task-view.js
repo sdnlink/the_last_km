@@ -25,6 +25,13 @@ function failureHTML(task){
 }
 function automaticRecoveryHTML(task){
  const recovery=task.automatic_recovery;
+ if(recovery?.owner){
+   const triggers={registration_changed:i18n('获准执行环境登记更新'),checks_changed:i18n('已批准检查更新'),user_input_changed:i18n('用户输入更新')};
+   const facts=[[i18n('受阻派单'),recovery.task_id],[i18n('负责处理'),recovery.owner],
+     [i18n('所需证据'),recovery.evidence_needed],[i18n('恢复条件'),triggers[recovery.trigger]]];
+   return '<div class="detail-alert" role="status"><p>'+escape(recovery.detail||'')+'</p><dl>'+
+     facts.filter(([,value])=>value).map(([label,value])=>'<dt>'+escape(label)+'</dt><dd>'+escape(value)+'</dd>').join('')+'</dl></div>';
+ }
  if(!recovery?.action)return '';
  if(recovery.blocked)return i18nHTML`<p class="detail-alert" role="status">自动恢复遇到阻塞。 ${escape(recovery.error)}</p>`;
  const retryAt=Number(recovery.retry_at)*1000;
@@ -130,6 +137,7 @@ const stageStatus={
   ready:'已就绪', needs_input:'需要补充信息', failed:'执行失败', pass:'已通过', passed:'已通过', approved:'已通过',
   revise:'需要修改', rejected:'未通过', done:'已完成', continue:'继续处理', blocked:'验收受阻',
   action_required:'待处理', interrupted:'已中断', stopped:'已停止', budget_exceeded:'预算已用尽',
+  candidate_submitted:'候选已提交', review_passed:'独立复核通过', delivery_accepted:'Watcher 已登记验收',
 };
 let selectedStage=null;
 function selectWorkflowStage(stage){
@@ -147,6 +155,7 @@ function milestoneHTML(item){
   if(item.cycle)metadata.push(i18n`需求第 ${item.cycle} 批`);
   if(item.round)metadata.push(i18n`第 ${item.round} 轮`);
   if(item.task_id)metadata.push(item.task_id);
+  if(item.tree)metadata.push(i18n('候选')+' '+item.tree.slice(0,12));
   if(item.status)metadata.push(Object.hasOwn(stageStatus,item.status)?i18n(stageStatus[item.status]):item.status);
   const summary=checks?i18n`通过 ${checks.passed} 项，共 ${checks.total} 项`+(checks.source_changed?i18n('。检查期间源码发生变化。'):''):item.summary;
   return `<li><div class="work-event-meta">${workflowTime(item.at)}${metadata.map(value=>`<span>${escape(value)}</span>`).join('')}</div><p>${escape(summary)}${commit?` <code title="${escape(commit)}">${escape(commit.slice(0,12))}</code>`:''}</p></li>`;

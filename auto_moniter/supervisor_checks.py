@@ -219,9 +219,13 @@ class AcceptanceChecks:
                                and publication.get('commit') == last_publication.get('candidate_tree')
                                and last_publication.get('commit') == self.git_history.business_head['commit'])
             try:
+                if task.get('publication_source_task'):
+                    source = self._historical_publication(task, self.function_tasks)
+                    context['publication_tree'] = source['tree']
+                    context['publication_source'] = source
                 bound = self._publication_check_plan(task, context.get('publication_tree'),
                     base=last_publication['parent'] if published_round else None, ids=publication_ids)
-            except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            except (OSError, ValueError, GitHistoryError, subprocess.SubprocessError) as exc:
                 context['publication_check_error'] = '无法在实际发布树执行派单检查。' + str(exc)
             else:
                 context['publication_checks'] = bound
@@ -240,6 +244,39 @@ class AcceptanceChecks:
             if reusable := self._bound_reuse_keys(context):
                 context['bound_reuse_keys'] = reusable
         return context
+
+    def _historical_publication(self, task, ledger):
+        """Resolve an accepted prerequisite through its saved business publication."""
+        history = self.git_history
+        source_id = task['publication_source_task']
+        source = next((row for row in ledger.accepted if row['task']['id'] == source_id), None)
+        if not isinstance(history, ApprovedHistory) or not history.business_commits or not source:
+            raise ValueError(f'前置派单 {source_id} 缺少已验收的本地发布记录。')
+        index = source['round']
+        path = (history.directory / f'{index:03d}-reviewer.json').relative_to(history.root).as_posix()
+        try:
+            data = json.loads(history.git('--no-replace-objects', 'show', f'{history.head}:{path}'))
+        except GitHistoryError as exc:
+            raise ValueError(f'前置派单 {source_id} 缺少第 {index} 轮的 Git 审核记录。') from exc
+        review = data.get('result', {})
+        business = review.get('business_commit', {})
+        commit = business.get('commit', '')
+        if (data.get('project') != str(history.cwd) or data.get('round') != index or data.get('role') != 'reviewer'
+                or review.get('task_id') != source_id or review.get('task_status') != 'accepted'
+                or review.get('tree') != source['tree'] or business.get('round') != index
+                or business.get('ref') != history.business_head['ref']
+                or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', commit)
+                or history.git('--no-replace-objects', 'merge-base', commit, history.business_head['commit'],
+                               check=False).decode().strip() != commit):
+            raise ValueError(f'前置派单 {source_id} 的审核、工作区或业务提交无法相互核对。')
+        tree = history.git('--no-replace-objects', 'rev-parse', commit + '^{tree}').decode().strip()
+        catalog = self._function_check_catalog(task)
+        for check_id in task['publication_check_ids']:
+            args = check_git_tree.registered_runner(self.config.cwd, catalog[check_id])
+            if (not args or args.path not in source['task']['test_files']
+                    or args.setup_revision or args.observations or (args.git_tree and args.git_tree != [tree])):
+                raise ValueError(f'检查 {check_id} 须使用前置派单 {source_id} 已验收的原测试。')
+        return {'task_id': source_id, 'round': index, 'commit': commit, 'tree': tree}
 
     def _publication_check_plan(self, task, tree, *, base=None, ids=None):
         if not tree or not isinstance(self.git_history, ApprovedHistory):
@@ -1237,9 +1274,15 @@ class AcceptanceChecks:
         attempt = f'-attempt-{log_attempt:03d}' if log_attempt else ''
         path = self.run_dir / f"{index:03d}-check-{number:02d}{attempt}.log"
         environment = f"FRONTEND_ROOT={source_alias}\ncwd={self.config.cwd}\n" if source_alias else ''
+        runner = check_git_tree.registered_runner(self.config.cwd, command)
+        if runner and runner.git_tree and runner.test_blob:
+            stdout, stderr = redact(result.stdout), redact(result.stderr)
+        else:
+            stdout = clipped(redact(result.stdout[-16000:]), 16000)
+            stderr = clipped(redact(result.stderr[-8000:]), 8000)
         path.write_text(
             f"$ {redact(command)}\nexit={result.exit_code} timed_out={result.timed_out} interruption={result.interruption or '-'}\n"
-            + environment + clipped(redact(result.stdout[-16000:]), 16000) + "\n" + clipped(redact(result.stderr[-8000:]), 8000), encoding="utf-8",
+            + environment + stdout + "\n" + stderr, encoding="utf-8",
         )
         if result.exit_code or result.timed_out or result.interruption:
             failures.append(f"Acceptance check failed: {command} (exit={result.exit_code}, interruption={result.interruption or '-'}). See {path}.")
@@ -1262,9 +1305,10 @@ class AcceptanceChecks:
             'source_changed':source_changed,
             'note':'This is a check snapshot, not final delivery approval. Unexecuted behavior remains unverified.'}, durable=True)
         if not incomplete and check_results:
+            task = self.function_tasks.current or {}
             self._event('acceptance_checks_concluded', round=index, status='passed' if complete else 'failed',
                         total=len(check_results), passed=sum(item.get('status') == 'passed' for item in check_results),
-                        source_changed=source_changed)
+                        source_changed=source_changed, task_id=task.get('id', ''), tree=tree)
 
     def _scope_replan_candidate(self, records):
         """Route a verified out-of-scope submission to planning."""

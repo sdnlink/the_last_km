@@ -150,6 +150,9 @@ def run_command(
                             if kept and on_output:
                                 on_output(key.data, kept)
                             output_size += len(kept)
+                            if len(kept) != len(chunk):
+                                interruption = "output limit"
+                                break
                     break
                 for key, _mask in selector.select(0.05):
                     if key.data == -1:

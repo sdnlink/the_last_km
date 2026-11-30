@@ -18,6 +18,7 @@ from auto_moniter.storage import write_json
 from auto_moniter.redaction import redact, safe
 from auto_moniter import candidate_checks, check_git_tree, dispatch_preflight, function_gate, function_tasks
 from auto_moniter.approved_history import ApprovedHistory
+from auto_moniter.git_history import GitHistoryError
 from auto_moniter.quality import cited
 from auto_moniter import requirements_review, requirement_context, requirement_coverage
 from auto_moniter import function_plan
@@ -207,6 +208,10 @@ class FunctionDispatch(PlanChanges):
                 'Use auto:N in check_ids for the Nth test_files entry (one-based); no shell commands or test installation. '
                 'For verification-only delivery with test_files=[], select regression:N from previously accepted tests. '
                 'Current test files become eligible for regression:N only after this assignment is accepted. '
+                'For evidence from a prior business publication, select its accepted prerequisite ID in '
+                'publication_source_task and its original approved regression IDs in publication_check_ids. '
+                'Watcher resolves the commit from Git audit records and runs the approved tests on an isolated export. '
+                'Never ask an operator for an export directory when these records are available. '
                 'These local tests need no manually supplied check command. The worker implements the feature against '
                 'the reviewer-authored test and can provide additional focused regressions within its scope. '
                 'Watcher rejects missing, empty or entirely skipped test suites and reruns accepted regressions at delivery. '
@@ -538,9 +543,10 @@ class FunctionDispatch(PlanChanges):
                     if not head:
                         raise ValueError('只读发布树检查需要已登记的业务版本。')
                     try:
-                        tree = self.git_history.git('rev-parse', head + '^{tree}').decode().strip()
+                        tree = (self._historical_publication(task, ledger)['tree'] if task.get('publication_source_task')
+                                else self.git_history.git('rev-parse', head + '^{tree}').decode().strip())
                         self._publication_check_plan(task, tree)
-                    except (OSError, ValueError, subprocess.SubprocessError, KeyError) as exc:
+                    except (OSError, ValueError, GitHistoryError, subprocess.SubprocessError, KeyError) as exc:
                         raise ValueError('当前发布树检查无法派发。' + str(exc)) from exc
             commands = None
             if task['delivery_scope'] == 'function' and task.get('kind') != 'verification':
@@ -1014,12 +1020,15 @@ class FunctionDispatch(PlanChanges):
 
     def _advance_local_assignment(self, records, *, missing_inputs=False, field_waiting=False,
                                   implementation_evidence=False, preflight_waiting=False):
-        if (self.requirements_review.get('limited_dispatch') or not self._complete_function_plan_ready()
-                or self._unplanned_directions()):
+        if not self._complete_function_plan_ready() or self._unplanned_directions():
             return False
+        limited = self.requirements_review.get('limited_dispatch')
         blocked = self.function_tasks.current
         snapshot = file_snapshot(self.config.cwd, ignore_dir=self.run_dir)
         tree = snapshot_fingerprint(self.config.cwd, snapshot)
+        if limited and (limited['tree'] != tree or not limited.get('approved_tasks')
+                        or limited['checks'] != requirement_context.checks_digest(self.config.checks)):
+            return False
         waiting_ids = set()
         if field_waiting or implementation_evidence or preflight_waiting:
             if blocked['delivery_scope'] == 'requirement' or field_waiting and not self._verification_only():
@@ -1036,6 +1045,8 @@ class FunctionDispatch(PlanChanges):
         waiting = function_plan.waiting(self.function_plan, self.function_tasks)
         ready = self._ready_deferred_tasks(tree)
         for task in sorted(waiting, key=lambda item: item['id'] not in ready):
+            if limited and limited['approved_tasks'].get(task['id']) != requirement_coverage.digest(task):
+                continue
             if (task['delivery_scope'] == 'requirement' or self._assignment_repository_conflict(task)
                     or self._plan_dependency_blocker(task)):
                 continue
@@ -1517,7 +1528,8 @@ class FunctionDispatch(PlanChanges):
         staged.accept(worker, review, review_record.index, tree)
         if self._function_gate:
             self._stage_function_verification(staged.accepted[-1], task, worker_record, review_record)
-        if self.requirements_review.get('limited_dispatch'):
+        if limited := self.requirements_review.get('limited_dispatch'):
+            self._select_independent_successor(staged, limited, tree)
             return staged
         if self._deferred_replan_applies():
             return staged  # Apply the saved replan before selecting a successor.
@@ -1567,6 +1579,35 @@ class FunctionDispatch(PlanChanges):
                 staged.assign(candidate, self.modules.items)
         return staged
 
+    def _select_independent_successor(self, ledger, approval, tree):
+        if tree != approval['tree'] or not approval.get('approved_tasks'):
+            return
+        waiting = function_plan.waiting(self.function_plan, ledger)
+        accepted = {row['task']['id'] for row in ledger.accepted}
+        for task in waiting:
+            ident = task['id']
+            if (approval['approved_tasks'].get(ident) != requirement_coverage.digest(task)
+                    or not set(task['depends_on']) <= accepted
+                    or self._plan_dependency_blocker(task)
+                    or self._assignment_repository_conflict(task)
+                    or self._missing_dispatch_inputs(task)):
+                continue
+            try:
+                ledger.assign(task, self.modules.items)
+                self._validate_function_plan(ledger, self.modules.items, self.requirements_review)
+                self._validate_new_assignment_tests(task)
+                if dispatch_preflight.problems(task, self.config.cwd, self.run_dir, self.config.checks,
+                                               project=self.project):
+                    ledger.current = None
+                    continue
+                self._validate_complete_function_plan(
+                    [task, *(row for row in waiting if row['id'] != ident)],
+                    ledger, self.modules.items, self.requirements_review)
+            except ValueError:
+                ledger.current = None
+                continue
+            return
+
     def _stage_function_verification(self, accepted, task, worker, reviewer):
         receipt = worker.watcher_result.get('candidate_checks', {})
         replacements = candidate_checks.publication_commands(receipt.get('context', {}))
@@ -1606,7 +1647,8 @@ class FunctionDispatch(PlanChanges):
         review_record.watcher_result['function'] = {'status': 'accepted', 'task_id': task['id'],
                                                      'tree': review_record.tree}
         self._progress_reset |= self.quality.milestone('function:' + task['id'])
-        self._event('function_accepted', task_id=task['id'], tree=review_record.tree)
+        self._event('function_accepted', task_id=task['id'], tree=review_record.tree, round=review_record.index,
+                    checks_digest=review_record.watcher_result.get('candidate_approval', {}).get('checks_digest', ''))
         from auto_moniter.experience import Experience
         try:
             Experience(self.config.cwd,self.run_dir).confirm(task['id'],review_record.tree,

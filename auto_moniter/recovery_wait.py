@@ -58,11 +58,11 @@ def progress(run, state):
     )}, inputs(run)])
 
 
-def schedule(run, condition, action, *, detail='', terminal_status=''):
+def schedule(run, condition, action, *, detail='', terminal_status='', minimum_delay=0):
     old = Directions(run).read(FILE)
     attempts = old.get('attempts', 0) + 1 if old.get('condition') == condition else 1
     wait = {'condition': condition, 'action': action, 'detail': detail, 'attempts': attempts,
-            'retry_at': time.time() + min(15 * 2 ** min(attempts - 1, 5), 300), 'inputs': inputs(run),
+            'retry_at': time.time() + max(minimum_delay, min(15 * 2 ** min(attempts - 1, 5), 300)), 'inputs': inputs(run),
             'checkpoint_version': 2}
     if action == 'resume':
         wait['checkpoint'] = checkpoint(run)

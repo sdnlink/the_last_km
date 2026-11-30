@@ -349,6 +349,43 @@ class RefereeTests(unittest.TestCase):
         committed = subprocess.check_output(['git', '-C', str(self.root), 'show', 'HEAD:test_fresh.py'], text=True)
         self.assertEqual(committed, source)
 
+    def test_read_only_evidence_reexecutes_original_test_on_its_accepted_publication(self):
+        _, _, checks, _ = self.git_tree_scenario()
+        source = ('import unittest\nfrom app import parse_input\n'
+                  'class Published(unittest.TestCase):\n'
+                  '    def test_value(self):\n'
+                  '        print(f"publication_value={parse_input()}")\n'
+                  '        print("sample " * 2600)\n'
+                  '        self.assertIn(parse_input(), [0, 42])\n')
+        first = {**task('BUILD', 'app.py'), 'test_files': ['test_fresh.py'], 'check_ids': ['check:1', 'auto:1']}
+        newer = {**task('NEWER', 'app.py', depends=['BUILD']),
+                 'check_ids': ['check:2'],
+                 'verification': ['Given the rebuilt version | When parsing input | Then return 42']}
+        evidence = {**verification_task('PROOF', depends=['BUILD', 'NEWER']), 'delivery_scope': 'function',
+                    'publication_source_task': 'BUILD', 'publication_check_ids': ['regression:1'],
+                    'check_ids': ['regression:1']}
+        final = {**verification_task('FINAL', depends=['PROOF']), 'check_ids': ['check:2']}
+        worker = FunctionWorker('worker', [
+            {**result('BUILD', 'done'), 'writes': {'app.py': 'def parse_input(): return 0\n', 'test_fresh.py': source}},
+            {**result('NEWER', 'done'), 'writes': {'app.py': 'def parse_input(): return 42\n'}},
+            result('PROOF', 'done')])
+        reviewer = ScriptedProvider('reviewer', [planning(first, [first, newer, evidence, final]),
+            result('BUILD', 'accepted'), result('NEWER', 'accepted'), result('PROOF', 'accepted')])
+        monitor = self.monitor(worker, reviewer, checks=checks[:2], git_history='required', max_rounds=3)
+        report = monitor.run()
+        self.assertEqual(report.status, 'max_rounds', report.summary)
+        self.assertEqual([row['task']['id'] for row in monitor.function_tasks.accepted], ['BUILD', 'NEWER', 'PROOF'])
+        candidate = next(row for row in report.records if row.role == 'worker' and row.index == 3)
+        receipt = candidate.watcher_result['candidate_checks']
+        self.assertTrue(receipt['passed'])
+        binding = receipt['context']['publication_source']
+        self.assertEqual(binding['task_id'], 'BUILD')
+        self.assertNotEqual(binding['commit'], monitor.git_history.business_head['commit'])
+        log = monitor.function_tasks.accepted[-1]['verification']['regression:1']
+        output = (self.run_dir / log).read_text()
+        self.assertIn('publication_value=0', output)
+        self.assertIn(f"git_tree={binding['tree']} exit_code=0 source_verified=true", output)
+
     def test_final_publication_receipt_survives_cleanup_and_a_missing_log(self):
         from auto_moniter import recovery_wait
 

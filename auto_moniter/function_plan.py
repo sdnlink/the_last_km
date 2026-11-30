@@ -145,8 +145,9 @@ def planning_contract():
     return ('\nBefore implementation, return function_plan: the COMPLETE ordered list of remaining function assignments '
             'through final requirement verification, including the exact unfinished assignment. Keep it first '
             'unless Watcher lists an independent read-only assignment that can be proposed for coverage review. '
-            'Set next_task to function_plan[0]. Each entry needs the same precise fields, focused checks, criteria and '
-            'boundaries as next_task. Use unique IDs and only dependencies accepted already or appearing earlier in this plan. '
+            'Set next_task_id to the ID of function_plan[0]. Each entry needs precise fields, focused checks, criteria and '
+            'boundaries. Use unique IDs and only dependencies accepted already or appearing earlier in this plan. '
+            'Carry unchanged approved entries as objects containing only their id. Supply full fields for new or changed entries. '
             'Cover every original module and requirement criterion; conclude with delivery_scope=requirement. '
             'A module delivery requires its prerequisite modules to have been accepted; accepted implementation '
             'functions alone do not confirm a module. Include prerequisite module verification milestones first. '
@@ -156,4 +157,4 @@ def planning_contract():
             'when its behavior integrates them; these references grant no additional edit scope or check commands. '
             'Preserve accepted work and the current assignment identity. Do not execute the backlog or bundle it into one worker turn. '
             'Future entries are a plan, not acceptance; the watcher revalidates each entry before dispatch. '
-            'For needs_input return next_task=null and function_plan=[].\n\n' + guidance('task-decomposition'))
+            'For needs_input return next_task_id=null and function_plan=[].\n\n' + guidance('task-decomposition'))

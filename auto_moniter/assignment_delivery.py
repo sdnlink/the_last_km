@@ -13,7 +13,7 @@ from auto_moniter.workspace import workspace_fingerprint
 
 CONTRACT_FIELDS = ('module_id', 'kind', 'delivery_scope', 'objective', 'inputs', 'outputs',
                    'boundaries', 'verification', 'edit_files', 'test_files', 'review_test', 'publication_check_ids',
-                   'dispatch_requirements')
+                   'dispatch_requirements', 'publication_source_task')
 FAILURE_FILE = 'external-assignment-failure.json'
 _FAILED = {'failed', 'stopped', 'interrupted', 'action_required', 'recovery_failed', 'blocked', 'stalled',
            'budget_exceeded', 'max_rounds', 'cancelled'}

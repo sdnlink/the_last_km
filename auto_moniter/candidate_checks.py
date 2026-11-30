@@ -153,6 +153,8 @@ def review_summary(receipt, manifest=None):
         summary['task_id'] = context['task']['id']
     if context.get('publication_tree'):
         summary['publication_tree'] = context['publication_tree']
+    if context.get('publication_source'):
+        summary['publication_source'] = context['publication_source']
     if receipt.get('reused_from'):
         summary['reused_from'] = receipt['reused_from']
     if receipt.get('scope_gaps'):

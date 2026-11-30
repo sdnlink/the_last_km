@@ -123,7 +123,50 @@ def change_backlog(backlog, ledger, proposal, *, source_task_id, final_task_id=N
     return tasks
 
 
-def retain_regression_paths(before, after, accepted_local, accepted_remote, *, is_remote):
+def merge_registered_follow_ups(saved, proposed, accepted, registered):
+    """Carry approved follow-ups and their prerequisite contracts into a revised queue."""
+    previous = {task['id']: task for task in saved}
+    retained = set(registered)
+    pending = list(registered)
+    while pending:
+        ident = pending.pop()
+        for dependency in previous[ident]['depends_on']:
+            if dependency not in accepted and dependency in previous and dependency not in retained:
+                retained.add(dependency)
+                pending.append(dependency)
+
+    terminal = proposed[-1]['id']
+    order = [task['id'] for task in proposed]
+    revised = {task['id']: deepcopy(previous[task['id']] if task['id'] in retained else task)
+               for task in proposed}
+    anchor = terminal
+    for ident in reversed(previous):
+        if ident in retained and ident not in revised:
+            revised[ident] = deepcopy(previous[ident])
+            order.insert(order.index(anchor), ident)
+        if ident in revised:
+            anchor = ident
+    for ident, task in revised.items():
+        required = [key for key in previous.get(ident, {}).get('depends_on', []) if key in registered]
+        if ident == terminal:
+            required.extend(key for key in previous if key in registered)
+        task['depends_on'] = list(dict.fromkeys([*task['depends_on'], *required]))
+
+    # Preserve the proposed order wherever the restored dependencies permit it.
+    ready = set(accepted)
+    ordered = []
+    while revised:
+        ident = next((key for key in order if (key != terminal or len(order) == 1)
+                      and set(revised[key]['depends_on']) <= ready), None)
+        if ident is None:
+            raise ValueError('恢复已登记补项后，剩余派单存在缺失或循环依赖。' + '、'.join(revised))
+        ordered.append(revised.pop(ident))
+        order.remove(ident)
+        ready.add(ident)
+    return ordered, retained
+
+
+def retain_regression_paths(before, after, accepted_local, accepted_remote, *, is_remote, only=None):
     """Keep existing regression IDs pointing to the same files after insertion."""
     def catalogs(tasks):
         local, remote = list(accepted_local), list(accepted_remote)
@@ -135,7 +178,7 @@ def retain_regression_paths(before, after, accepted_local, accepted_remote, *, i
 
     old, new = dict(catalogs(before)), dict(catalogs(after))
     for task in after:
-        if task['id'] not in old:
+        if task['id'] not in old or only is not None and task['id'] not in only:
             continue
         previous, current = old[task['id']], new[task['id']]
         if previous == current:

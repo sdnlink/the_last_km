@@ -30,7 +30,7 @@ from auto_moniter.run_storage import maintain_run_storage
 from auto_moniter.paths import default_run_dir, private_directory, state_root
 from auto_moniter.processes import process_identity, recover_process
 from auto_moniter.events import record as record_event
-from auto_moniter.failures import classify
+from auto_moniter.failures import classify, daily_model_limit
 from auto_moniter.isolation import ReviewIsolation, WorkerIsolation
 from auto_moniter.preflight import validate
 from auto_moniter.redaction import redact, safe
@@ -618,7 +618,9 @@ class Supervisor(
                 task = self.function_tasks.current
                 if self._function_gate and task:
                     limited = self.requirements_review.get('limited_dispatch')
-                    if limited and (requirement_coverage.digest(task) != limited['task_sha256']
+                    approved = (limited.get('approved_tasks', {limited['task_id']: limited['task_sha256']})
+                                if limited else {})
+                    if limited and (requirement_coverage.digest(task) != approved.get(task['id'])
                             or limited['checks'] != requirement_context.checks_digest(self.config.checks)
                             or self._assignment_repository_conflict(task)
                             or not self._assignment_worker_started(task)
@@ -898,6 +900,11 @@ class Supervisor(
                     break
 
                 if failure and not checkpoint_due:
+                    if daily_model_limit(turn.stderr):
+                        self._model_transport_wait = True
+                        self._model_retry_delay = 3600
+                        return self._finish('action_required', 'Worker 的模型服务日用量已达上限。一小时后自动检查。',
+                                            records, verdict)
                     if turn.interruption == 'network retry budget':
                         if self._consult_referee('worker_failure', failure, records, candidate=record):
                             continue
@@ -1337,6 +1344,11 @@ class Supervisor(
                 review_record.verdict = last_review
                 self._write_state(records, "running", stall, previous_gap_key, tree)
                 self.log(f"round {round_index}: reviewer failure {reviewer_failures}: {review_failure}")
+                if daily_model_limit(review_turn.stderr):
+                    self._model_transport_wait = True
+                    self._model_retry_delay = 3600
+                    return self._finish('action_required', 'Reviewer 的模型服务日用量已达上限。一小时后自动检查。',
+                                        records, verdict)
                 if self.config.workflow == 'review-first':
                     if self._consult_referee('reviewer_failure', review_failure, records, candidate=record):
                         continue

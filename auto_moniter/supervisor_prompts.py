@@ -63,6 +63,8 @@ class AgentPrompts:
                            ensure_ascii=False) if last_review and last_review.task_id == task['id']
                            and (not last_review.repair_steps or repair) else '(none)',
                 'Preserve earlier accepted functions and test assertions. Do not execute prose as watcher checks.',
+                'done 仅写本轮实际完成的工作。evidence 先写本轮观测。必须引用历史记录时，注明原派单、'
+                '轮次、受测版本及日志引用，不复制旧报告或沿用旧轮次的通过状态。',
             ])
         snapshot = workspace_snapshot(self.config.cwd, ignore_dir=self.run_dir)
         if (index == 1 or self.requirement_cycles) and last_worker is None and last_review is None:
@@ -238,7 +240,9 @@ class AgentPrompts:
                 *(['Fixed checks executed BEFORE this review for the exact submitted candidate:',
                    json.dumps(safe(self._candidate_receipt_summary(receipt)), ensure_ascii=False),
                    'Match check_ids and log for each report. git_trees describes the inputs of recognized Git-bound checks. '
-                   'publication_tree identifies the proposed publication separately. Verify the execution root in the log.',
+                   'publication_tree identifies the Git tree used for the published-source checks. '
+                   'When publication_source is present, verify its accepted assignment, commit, original test and isolated execution root. '
+                   'Base your conclusion on the actual output and record which requested observations it establishes.',
                    'Each log starts with the executed command. Inspect failed or relevant logs as needed, '
                    'and use the worker round in state.json for the complete receipt. '
                    'Assess the requirement, implementation and observed failures in this review. '
@@ -376,6 +380,8 @@ class AgentPrompts:
                 "",
                 "Worker conclusion:",
                 json.dumps(worker.to_dict(), ensure_ascii=False, indent=2),
+                *(['Worker 引用的历史结果须按原派单、版本和检查日志核对。判定本轮验收时使用上方 Watcher 的正式回执。']
+                  if receipt and task else []),
                 "",
                 "Previous independent review and monitor acceptance feedback:",
                 json.dumps(last_review.to_dict(), ensure_ascii=False, indent=2) if last_review else "(no previous review)",

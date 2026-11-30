@@ -105,7 +105,8 @@ class Publication:
                 or summary.startswith('Continuous model connection failures exceeded')):
             condition = 'model_transport'
         if condition:
-            wait = recovery_wait.schedule(self.run_dir, condition, 'resume', detail=summary, terminal_status=status)
+            wait = recovery_wait.schedule(self.run_dir, condition, 'resume', detail=summary, terminal_status=status,
+                minimum_delay=getattr(self, '_model_retry_delay', 0) if condition == 'model_transport' else 0)
             if condition == 'publication_resolution':
                 write_json(self.run_dir / recovery_wait.FILE,
                            {**wait, 'seen_resolution': self._publication_resolution_seen}, durable=True)

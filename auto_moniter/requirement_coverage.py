@@ -58,17 +58,43 @@ DISPATCH_SCHEMA = {
 }
 
 
+QUEUE_DISPATCH_SCHEMA = {
+    **DISPATCH_SCHEMA,
+    'properties': {
+        **{key: spec for key, spec in DISPATCH_SCHEMA['properties'].items() if key != 'independent_next_task'},
+        'independent_task_ids': {'type': 'array', 'maxItems': 200, 'items': {'type': 'string'}},
+    },
+    'required': [*SCHEMA['required'], 'independent_task_ids', 'affected_tasks'],
+}
+
+
+def independent_tasks(review, plan, accepted):
+    """Return the reviewed functions whose prerequisites can be delivered independently."""
+    if review['status'] != 'revise' or not review.get('affected_tasks'):
+        return {}
+    items = review['affected_tasks']
+    if any(not row['task_ids'] for row in items):
+        return {}
+    affected = {ident for item in items for ident in item['task_ids']}
+    backlog = plan.get('function_plan') or []
+    planned = {task['id'] for task in backlog}
+    legacy = review.get('independent_next_task')
+    approved = set(review.get('independent_task_ids', [legacy] if legacy else []))
+    if not affected <= planned or not approved <= planned:
+        return {}
+    available = {item['task']['id'] for item in accepted}
+    ready = {}
+    for task in backlog:
+        ident = task['id']
+        if (ident in approved and ident not in affected and task['delivery_scope'] == 'function'
+                and set(task['depends_on']) <= available):
+            ready[ident] = digest(task)
+            available.add(ident)
+    return ready
+
+
 def independent_dispatch(review, plan, accepted):
-    """An explicit exception for the exact reviewed next function only."""
-    task = plan.get('next_task') or {}
-    if (review['status'] != 'revise' or not task
-            or review.get('independent_next_task') != task['id']
-            or task['delivery_scope'] != 'function'
-            or not set(task['depends_on']) <= {item['task']['id'] for item in accepted}):
-        return False
-    planned = {item['id'] for item in plan.get('function_plan', [])}
-    affected = {ident for item in review['affected_tasks'] for ident in item['task_ids']}
-    return bool(affected and affected <= planned and task['id'] not in affected)
+    return (plan.get('next_task') or {}).get('id') in independent_tasks(review, plan, accepted)
 
 
 def requires_review(sources, modules, workspace_bindings):
@@ -103,9 +129,9 @@ def prompt(sources, plan, *, modules, checks, accepted, scoped_dispatch=False):
         + json.dumps({'modules': modules, 'checks': checks, 'accepted': accepted}, ensure_ascii=False)
         + ('\n对 revise 的每条缺项，在 affected_tasks 按相同顺序填写受影响的正式派单编号、'
            '需要补齐的证据和责任方。涉及整份方案时，task_ids 填空数组。'
-           '只有已逐项核对首个 next_task 的原文覆盖、真实检查输入和前置依赖，确认该任务与所有缺项独立、'
-           '不会改变缺项所需的条件或证据，并且只交付单个功能时，才在 independent_next_task 写其编号。'
-           '任何缺项无法定位或首项无法独立执行时填空字符串。pass 时两个字段分别填空字符串和空数组。'
+           '将已逐项核对原文覆盖、检查输入和前置依赖的独立功能派单编号写入 independent_task_ids。'
+           '这些派单须独立于所有缺项，前置须已验收或也在这组派单内。'
+           '任何缺项无法定位时填空数组。pass 时两个字段都填空数组。'
            if scoped_dispatch else '')
     )
 
@@ -133,7 +159,7 @@ def parse(text, sources):
     except json.JSONDecodeError as exc:
         raise ValueError('需求覆盖复核未返回有效的 JSON 结论') from exc
     if (not isinstance(result, dict) or set(result) not in (
-            set(SCHEMA['required']), set(DISPATCH_SCHEMA['required']))
+            set(SCHEMA['required']), set(DISPATCH_SCHEMA['required']), set(QUEUE_DISPATCH_SCHEMA['required']))
             or result['status'] not in ('pass', 'revise')
             or not isinstance(result['summary'], str) or not result['summary'].strip()
             or len(result['summary']) > 2000):
@@ -152,10 +178,17 @@ def parse(text, sources):
             invalid_sources.append(index)
     if invalid_sources:
         raise InvalidSource(invalid_sources)
-    if 'independent_next_task' in result:
-        ident = result['independent_next_task']
+    if 'affected_tasks' in result:
+        ids = result.get('independent_task_ids')
+        if 'independent_next_task' in result:
+            ident = result['independent_next_task']
+            ids = [ident] if ident else []
+            if not isinstance(ident, str):
+                raise ValueError('需求覆盖复核的独立派单编号填写有误')
         affected = result['affected_tasks']
-        if (not isinstance(ident, str) or len(ident) > 120
+        if (not isinstance(ids, list) or len(ids) > 200
+                or any(not isinstance(ident, str) or not ident.strip() or len(ident) > 120 for ident in ids)
+                or len(set(ids)) != len(ids)
                 or not isinstance(affected, list) or len(affected) != len(findings)
                 or any(not isinstance(row, dict) or set(row) != {'task_ids', 'evidence_needed', 'owner'}
                        or not isinstance(row['task_ids'], list) or len(row['task_ids']) > 200
@@ -163,6 +196,6 @@ def parse(text, sources):
                               for key in row['task_ids'])
                        or any(not isinstance(row[key], str) or not row[key].strip() or len(row[key]) > 1000
                               for key in ('evidence_needed', 'owner')) for row in affected)
-                or ident and (not affected or any(not row['task_ids'] for row in affected))):
+                or ids and (not affected or any(not row['task_ids'] for row in affected))):
             raise ValueError('需求覆盖复核的派单、证据或责任方填写有误')
     return result

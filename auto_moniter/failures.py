@@ -9,10 +9,17 @@ _AUTH_RE = re.compile(
 )
 _SESSION_RE = re.compile(r"session.*(not found|expired|invalid)|thread.*not found|context.*(length|limit|exceed)", re.I)
 _RATE_LIMIT_RE = re.compile(r"\b429\b|rate.limit|too many requests|quota", re.I)
+_DAILY_LIMIT_RE = re.compile(r'\bdaily (?:usage|request) limit (?:has been )?(?:exceeded|reached)\b', re.I)
 _NETWORK_RE = re.compile(r"connection|network|timed?.out|\b50[234]\b|temporarily unavailable", re.I)
 
 
+def daily_model_limit(text):
+    return bool(_DAILY_LIMIT_RE.search(text))
+
+
 def classify(text: str) -> tuple[str, str]:
+    if daily_model_limit(text):
+        return "rate_limit", "backoff"
     if _AUTH_RE.search(text):
         return "authentication", "stop"
     if _SESSION_RE.search(text):

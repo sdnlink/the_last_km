@@ -12,6 +12,7 @@ def transient_model_failure(interruption, error):
         return False
     return bool(re.search(
         r'stream disconnected before completion|idle timeout waiting for SSE|upstream request failed|'
+        r'\b429 Too Many Requests\b|(?:unexpected |http )status(?: code)?[ :]+429\b|'
         r'\b(?:502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout)\b|'
         r'(?:unexpected |http )status(?: code)?[ :]+50[234]\b|'
         r'connection (?:reset|refused|closed)|error sending request for url',

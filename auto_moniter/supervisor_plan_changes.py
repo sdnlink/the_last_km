@@ -278,6 +278,33 @@ class PlanChanges:
             if addition not in plan['tasks'][-1]['depends_on']:
                 raise ValueError(f'最终验收须等待已登记的补项 {addition}。')
 
+    def _merge_planned_follow_ups(self, assignment, backlog, cycle):
+        if (not self.function_plan or self.function_plan['cycle'] != cycle or self._unplanned_directions()
+                or not isinstance(backlog, list) or not backlog or not isinstance(assignment, dict)
+                or backlog[0] != assignment):
+            return assignment, backlog
+        accepted = {row['task']['id'] for row in self.function_tasks.accepted}
+        saved = [task for task in self.function_plan['tasks'] if task['id'] not in accepted]
+        registered = {task['id'] for task in saved} & {
+            (row['proposal']['assignment'] or {}).get('id') for row in self._plan_changes
+            if row['cycle'] == cycle and row['status'] == 'applied'}
+        if not registered:
+            return assignment, backlog
+        proposed = [function_tasks.validate(task) for task in backlog]
+        if len({task['id'] for task in proposed}) != len(proposed):
+            raise ValueError('剩余派单重复使用编号，无法恢复已登记补项。')
+        revised, retained = plan_changes.merge_registered_follow_ups(saved, proposed, accepted, registered)
+        local = [*self._local_test_paths, *(name for row in self.function_tasks.accepted if 'external_delivery' not in row
+                                           for name in row['task'].get('test_files', []))]
+        remote = [name for row in self.function_tasks.accepted if 'external_delivery' in row
+                  for name in row['task'].get('test_files', [])]
+        revised_ids = {task['id'] for task in revised}
+        plan_changes.retain_regression_paths(saved, revised, local, remote,
+            is_remote=self._assignment_repository_conflict, only=retained)
+        plan_changes.retain_regression_paths(proposed, revised, local, remote,
+            is_remote=self._assignment_repository_conflict, only=revised_ids - retained)
+        return revised[0], revised
+
     def _plan_change_context(self):
         active = {row['id']: row for row in self._unresolved_final_changes()}
         active.update((row['id'], row) for row in self._plan_changes

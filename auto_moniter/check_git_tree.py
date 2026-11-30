@@ -1,6 +1,7 @@
 """Bind an approved local test to immutable Git contents."""
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -57,8 +58,8 @@ def describe_check(project, command):
     args = registered_runner(project, command)
     if args:
         return {'test_path': args.path, **({'git_trees': args.git_tree} if args.git_tree else {}),
-                **({'observation_points': len(args.observations), 'test_blob': args.test_blob}
-                   if args.observations else {})}
+                **({'test_blob': args.test_blob} if args.test_blob else {}),
+                **({'observation_points': len(args.observations)} if args.observations else {})}
     try:
         argv = shlex.split(command)
     except ValueError:
@@ -245,6 +246,41 @@ def inspect_checks(project, checks, commands=None):
     return reports
 
 
+def execution_environment(root):
+    """Record the machine and mounts available to the exact bound check process."""
+    paths = {'project': root, 'temporary': root / os.environ.get('TMPDIR', tempfile.gettempdir())}
+    record = {'captured_at': datetime.now(timezone.utc).isoformat(), 'logical_cpus': os.cpu_count(), 'paths': {}}
+    try:
+        cpu = Path('/proc/cpuinfo').read_text(errors='replace')
+        model = re.search(r'^model name\s*:\s*(.+)$', cpu, re.M)
+        if model:
+            record['cpu_model'] = model[1]
+        memory = Path('/proc/meminfo').read_text()
+        total = re.search(r'^MemTotal:\s*(\d+) kB$', memory, re.M)
+        if total:
+            record['memory_bytes'] = int(total[1]) * 1024
+        record['mount_namespace'] = os.readlink('/proc/self/ns/mnt')
+        mounts = []
+        for line in Path('/proc/self/mountinfo').read_text(errors='replace').splitlines():
+            before, _, after = line.partition(' - ')
+            fields, detail = before.split(), after.split()
+            if len(fields) >= 6 and len(detail) >= 3:
+                mount = Path(re.sub(r'\\([0-7]{3})', lambda match: chr(int(match[1], 8)), fields[4]))
+                mounts.append((mount, {'mount': str(mount), 'device': fields[2], 'filesystem': detail[0],
+                                       'mount_options': fields[5]}))
+        mounts.reverse()
+        for name, path in paths.items():
+            path = path.resolve()
+            matching = [(mount, info) for mount, info in mounts if path.is_relative_to(mount)]
+            if matching and path.exists():
+                record['paths'][name] = {'path': str(path), **max(matching, key=lambda item: len(item[0].parts))[1]}
+            else:
+                record['paths'][name] = {'path': str(path), 'mount_status': 'unavailable'}
+    except (OSError, RuntimeError) as exc:
+        record['capture_error'] = str(exc)
+    return record
+
+
 def run_bound(args, runner):
     try:
         candidates = bindings(args)
@@ -262,6 +298,7 @@ def run_bound(args, runner):
                 root = Path(location).resolve()
                 materialize(args.project, tree, root, entries)
                 print(f'git_tree={tree} test_blob={blob} project_root={root}', flush=True)
+                environment = execution_environment(root)
                 if args.setup_revision is not None:
                     path = root / args.path
                     source = test_setup_revision.revised_source(path.read_bytes(), args.setup_revision, blob)
@@ -282,6 +319,7 @@ def run_bound(args, runner):
                     result_code = _run_observations(argv, root, len(args.observations))
                 else:
                     result_code = subprocess.run(argv, cwd=root).returncode
+                print('check_environment=' + json.dumps({'git_tree': tree, 'test_blob': blob, **environment}), flush=True)
                 verify(root, entries)
                 print(f'git_tree={tree} exit_code={result_code} source_verified=true', flush=True)
                 status = status or int(result_code != 0)

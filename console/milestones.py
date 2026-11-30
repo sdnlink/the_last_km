@@ -16,10 +16,13 @@ EVENT_STAGES = {
     'requirement_coverage_reviewed': ('refining_requirements', 'reviewer', '已复核需求覆盖范围。'),
     'acceptance_checks_concluded': ('validating', 'watcher', ''),
     'approved_local_commit': ('publishing', 'watcher', '已保存审核通过的提交。'),
+    'function_accepted': ('publishing', 'watcher', 'Watcher 已登记派单验收。'),
     'run_finished': ('closing_agents', 'watcher', '已保存本次运行结论。'),
     'referee_decision': ('refereeing', 'referee', '已安排恢复路径。'),
     'referee_rejected': ('refereeing', 'referee', '恢复决策未通过执行校验。'),
 }
+
+HANDOFF_STATUS = {('worker', 'done'): 'candidate_submitted', ('reviewer', 'accepted'): 'review_passed'}
 
 
 def _events(run: Path):
@@ -70,9 +73,11 @@ def _round_log_time(run, output_path, role, index):
 def stage_history(run, state, conclusions, acceptance):
     stages = defaultdict(list)
 
-    def add(stage, role, summary, *, round=None, cycle=None, status='', at='', commit='', checks=None, task_id=''):
+    def add(stage, role, summary, *, round=None, cycle=None, status='', at='', commit='', checks=None,
+            task_id='', tree='', checks_digest=''):
         stages[stage].append({'role': role, 'summary': present_summary(summary), 'round': round, 'cycle': cycle,
-                              'status': status, 'at': at, 'commit': commit, 'checks': checks, 'task_id': task_id})
+                              'status': status, 'at': at, 'commit': commit, 'checks': checks, 'task_id': task_id,
+                              'tree': tree, 'checks_digest': checks_digest})
 
     rows = {(row.get('at'), row['event'], row.get('role'), row.get('round')): row for row in _events(run)}
     events = [row for row in rows.values() if row['event'] in CONCLUSION_EVENTS]
@@ -116,6 +121,7 @@ def stage_history(run, state, conclusions, acceptance):
             return
         add('validating', 'watcher', '', round=index, task_id=task_id,
             status=status,
+            tree=receipt.get('context', {}).get('tree', receipt.get('tree', '')), checks_digest=receipt.get('digest', ''),
             checks={'passed': passed, 'total': len(checks), 'source_changed': bool(receipt.get('source_changed'))})
 
     for item in conclusions:
@@ -128,8 +134,9 @@ def stage_history(run, state, conclusions, acceptance):
                 at = _round_log_time(run, paths[0], role, index)
                 if not at and role == 'reviewer':
                     at = review_time(index)
-            add(stage, item['role'], item['summary'], round=item.get('index'),
-                status=item.get('status'), task_id=item.get('task_id'), at=at)
+            status = HANDOFF_STATUS.get((role, item.get('task_status')), item.get('status'))
+            add(stage, item['role'], item['summary'], round=item.get('index'), status=status,
+                task_id=item.get('task_id'), tree=item.get('tree', ''), at=at)
         checkpoint = item.get('git_checkpoint') or {}
         business = checkpoint.get('business_commit') or {}
         commit = business.get('commit')
@@ -171,12 +178,16 @@ def stage_history(run, state, conclusions, acceptance):
         if not summary and name == 'requirement_coverage_reviewed':
             summary = _coverage_summary(run, row.get('receipt'))
         at = row.get('at')
+        status = row.get('status') or {
+            'referee_rejected': 'rejected', 'function_accepted': 'delivery_accepted'}.get(name, '')
         if name == 'round_concluded':
             # An older row's event time reflects pruning, after the conclusion.
             at = row.get('concluded_at') or (review_time(row.get('round')) if role == 'reviewer' else '')
+            status = HANDOFF_STATUS.get((role, row.get('task_status')), status)
         add(stage, role, summary or fallback, round=row.get('round'),
-            cycle=row.get('cycle'), status=row.get('status') or ('rejected' if name == 'referee_rejected' else ''),
-            at=at, commit=row.get('commit'), checks=checks, task_id=row.get('task_id'))
+            cycle=row.get('cycle'), status=status,
+            at=at, commit=row.get('commit'), checks=checks, task_id=row.get('task_id'),
+            tree=row.get('tree'), checks_digest=row.get('checks_digest'))
     if not stages['closing_agents'] and state.get('summary') and state.get('stop_reason'):
         add('closing_agents', 'watcher', state['summary'], status=state.get('status'), at=state.get('updated_at'))
     decision = (state.get('referee') or {}).get('decision') or {}

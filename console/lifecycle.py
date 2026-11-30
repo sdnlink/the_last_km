@@ -19,7 +19,9 @@ def presentation(run, status, control):
         if not wait and status == 'action_required':
             prerequisite = Directions(run).read(referee_wait.FILE)
             if prerequisite:
-                return {key: prerequisite[key] for key in ('condition', 'owner', 'missing', 'detail')}
+                return {key: prerequisite[key] for key in (
+                    'condition', 'owner', 'missing', 'detail', 'task_id', 'tree', 'evidence_needed', 'trigger')
+                        if key in prerequisite}
         if not wait or not matches(run, wait, _state(run)):
             return {}
     except (OSError, ValueError):

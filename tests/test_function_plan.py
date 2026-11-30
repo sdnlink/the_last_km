@@ -57,7 +57,11 @@ class CompleteFunctionPlanTests(unittest.TestCase):
                 self.assertEqual([task['id'] for task in saved['function_plan']['tasks']], ['F1', 'F2'])
                 return super()._command(*args, **kwargs)
         worker = ObservingWorker('worker', self.worker().scripts)
-        reviewer = ScriptedProvider('reviewer', [complete_plan(first, final),
+        first_review = complete_plan(first, final)
+        body = json.loads(first_review['text'])
+        body['next_task_id'] = body.pop('next_task')['id']
+        first_review['text'] = json.dumps(body)
+        reviewer = ScriptedProvider('reviewer', [first_review,
             result('F1', 'accepted', file='a.py'), result('F2', 'accepted', file='b.py', status='done')])
         report = self.monitor(worker, reviewer).run()
         self.assertEqual(report.status, 'done', report.summary)
@@ -68,6 +72,133 @@ class CompleteFunctionPlanTests(unittest.TestCase):
         saved = json.loads((self.run / 'state.json').read_text())
         self.assertEqual([item['task']['id'] for item in saved['function_tasks']['accepted']], ['F1', 'F2'])
         self.assertTrue(saved['full_function_plan'])
+
+    def test_coverage_keeps_independent_successors_moving_without_waiting_for_unrelated_work(self):
+        from auto_moniter import requirement_coverage
+        from auto_moniter.function_tasks import validate
+        from tests.test_function_dispatch import verification_task
+
+        head = {**verification_task('FIRST'), 'delivery_scope': 'function'}
+        blocked = {**verification_task('BLOCKED'), 'delivery_scope': 'function'}
+        dependent = {**verification_task('DEPENDENT', depends=['BLOCKED']), 'delivery_scope': 'function'}
+        independent = {**verification_task('SECOND', depends=['FIRST']), 'delivery_scope': 'function'}
+        final = verification_task('FINAL', depends=['DEPENDENT', 'SECOND'])
+        head, blocked, dependent, independent, final = map(validate, (head, blocked, dependent, independent, final))
+        planned = {'next_task': head, 'function_plan': [head, blocked, dependent, independent, final]}
+        reviewed = {'status': 'revise', 'affected_tasks': [{'task_ids': ['BLOCKED']}],
+                    'independent_task_ids': ['FIRST', 'DEPENDENT', 'SECOND', 'FINAL']}
+        approvals = requirement_coverage.independent_tasks(reviewed, planned, [])
+        self.assertEqual(list(approvals), ['FIRST', 'SECOND'])
+        monitor = self.monitor(FunctionWorker('worker', []), ScriptedProvider('reviewer', []))
+        monitor.modules = ModuleLedger([{'id': 'main', 'title': 'Main', 'acceptance': ['Verify the result.']}])
+        monitor.function_plan = {'tasks': planned['function_plan']}
+        ledger = FunctionTasks({'accepted': [{'task': head, 'round': 1, 'tree': 'a' * 64, 'evidence': []}],
+                                'current': None})
+        limited = {'approved_tasks': approvals, 'tree': 'a' * 64}
+        with (patch.object(monitor, '_validate_function_plan'),
+              patch.object(monitor, '_validate_complete_function_plan') as validate):
+            monitor._select_independent_successor(ledger, limited, 'b' * 64)
+            self.assertIsNone(ledger.current)
+            monitor._select_independent_successor(ledger, limited, 'a' * 64)
+            self.assertEqual(ledger.current['id'], 'SECOND')
+            self.assertEqual([item['id'] for item in validate.call_args.args[0]],
+                             ['SECOND', 'BLOCKED', 'DEPENDENT', 'FINAL'])
+
+    def test_replanning_restores_registered_follow_ups_from_the_approved_queue(self):
+        from auto_moniter.function_tasks import validate
+        from auto_moniter.requirement_context import resolve_next_task
+        from tests.test_function_dispatch import verification_task
+
+        monitor = self.monitor(FunctionWorker('worker', []), ScriptedProvider('reviewer', []))
+        baseline = validate({**task('BASE', 'a.py'), 'test_files': ['test_a.py']})
+        accepted = validate({**task('ACCEPTED', 'b.py'), 'test_files': ['test_b.py']})
+        monitor.function_tasks = FunctionTasks({'current': None, 'accepted': [
+            {'task': accepted, 'round': 1, 'tree': 'a' * 64, 'evidence': []}]})
+        supplement = validate({**verification_task('SUPPLEMENT', depends=['BASE', 'ACCEPTED']),
+            'delivery_scope': 'function', 'check_ids': ['regression:1'], 'publication_check_ids': ['regression:1']})
+        omitted = validate({**verification_task('OMITTED', depends=['BASE']), 'delivery_scope': 'function'})
+        dependent = validate({**verification_task('DEPENDENT', depends=['SUPPLEMENT']), 'delivery_scope': 'function'})
+        ready = validate({**verification_task('READY'), 'delivery_scope': 'function'})
+        final = validate(verification_task('FINAL', depends=['DEPENDENT', 'READY', 'OMITTED', 'SUPPLEMENT']))
+        saved = [ready, baseline, supplement, omitted, dependent, final]
+        monitor.function_plan = {'version': 1, 'cycle': 1, 'tasks': copy.deepcopy(saved)}
+        monitor._plan_changes = [{'cycle': 1, 'status': 'applied',
+            'proposal': {'assignment': item}} for item in (supplement, omitted)]
+
+        rewritten = {**supplement, 'publication_source_task': 'ACCEPTED', 'verification': ['Rewritten assertion.']}
+        response = {'status': 'ready', 'next_task_id': 'READY', 'function_plan': [
+            {'id': 'READY'}, rewritten, {**dependent, 'depends_on': []}, {**final, 'depends_on': ['DEPENDENT', 'READY']}]}
+        with self.assertRaisesRegex(ValueError, '批准台账'):
+            resolve_next_task(response)
+        normalized = resolve_next_task(response, monitor.function_plan)
+        proposed = normalized['function_plan']
+        head, merged = monitor._merge_planned_follow_ups(normalized['next_task'], proposed, 1)
+        self.assertEqual(head, ready)
+        self.assertEqual(merged, saved)
+        self.assertEqual(monitor.function_plan['tasks'], saved)
+        self.assertEqual(proposed[1], rewritten)
+
+    def test_coverage_dispatches_approved_work_when_the_first_plan_item_is_blocked(self):
+        from auto_moniter import requirement_coverage
+        from tests.test_function_dispatch import verification_task
+
+        blocked = {**verification_task('BLOCKED', 'a.py'), 'delivery_scope': 'function'}
+        ready = {**verification_task('READY', 'b.py'), 'delivery_scope': 'function'}
+        final = verification_task('FINAL', 'a.py', depends=['BLOCKED', 'READY'])
+        proposal = plan(blocked)
+        body = json.loads(proposal['text'])
+        body['next_task_id'] = body.pop('next_task')['id']
+        body['function_plan'] = [blocked, ready, final]
+        proposal['text'] = json.dumps(body)
+        coverage = {'status': 'revise', 'summary': '首项缺少检查证据',
+                    'findings': [{'source_id': 'original', 'quote': 'Implement both functions.', 'gap': '首项待补验'}],
+                    'affected_tasks': [{'task_ids': ['BLOCKED'], 'owner': 'Reviewer', 'evidence_needed': '实际输出'}],
+                    'independent_task_ids': ['READY']}
+        worker = FunctionWorker('worker', [result('READY', 'done', file='b.py')])
+        reviewer = ScriptedProvider('reviewer', [proposal, {'text': json.dumps(coverage), 'verdict': {}},
+                                                 result('READY', 'accepted', file='b.py')])
+        monitor = self.monitor(worker, reviewer)
+        emit = monitor._event
+
+        def stop_after_acceptance(name, **fields):
+            emit(name, **fields)
+            if name == 'function_accepted':
+                monitor.request_stop()
+
+        with (patch.object(requirement_coverage, 'requires_review', return_value=True),
+              patch.object(monitor, '_event', side_effect=stop_after_acceptance)):
+            report = monitor.run()
+        self.assertEqual(report.status, 'stopped', report.summary)
+        self.assertEqual([item['task']['id'] for item in monitor.function_tasks.accepted], ['READY'])
+        self.assertEqual([item['id'] for item in function_plan.waiting(monitor.function_plan, monitor.function_tasks)],
+                         ['BLOCKED', 'FINAL'])
+
+    def test_blocked_limited_dispatch_can_defer_to_another_approved_assignment(self):
+        from auto_moniter import requirement_context, requirement_coverage
+        from auto_moniter.function_tasks import validate
+        from auto_moniter.workspace import workspace_fingerprint
+        from tests.test_function_dispatch import verification_task
+
+        self.run.mkdir()
+        monitor = self.monitor(FunctionWorker('worker', []), ScriptedProvider('reviewer', []))
+        monitor.modules = ModuleLedger([{'id': 'main', 'title': 'Main', 'acceptance': ['Verify the result.']}])
+        blocked = validate({**verification_task('BLOCKED'), 'delivery_scope': 'function'})
+        unrelated = validate({**verification_task('UNAPPROVED'), 'delivery_scope': 'function'})
+        ready = validate({**verification_task('READY'), 'delivery_scope': 'function'})
+        final = validate(verification_task('FINAL', depends=['BLOCKED', 'UNAPPROVED', 'READY']))
+        monitor.function_tasks.assign(blocked, monitor.modules.items)
+        monitor.function_plan = {'version': 1, 'cycle': 1, 'tasks': [blocked, unrelated, ready, final]}
+        tree = workspace_fingerprint(self.root, ignore_dir=self.run)
+        monitor.requirements_review = {'limited_dispatch': {'tree': tree,
+            'checks': requirement_context.checks_digest(monitor.config.checks),
+            'approved_tasks': {task['id']: requirement_coverage.digest(task) for task in (blocked, ready)}}}
+        with (patch.object(monitor, '_validate_function_plan'),
+              patch.object(monitor, '_validate_complete_function_plan', side_effect=lambda tasks, *args: {'tasks': tasks}),
+              patch.object(monitor, '_record_assignment'), patch.object(monitor, '_write_state')):
+            self.assertTrue(monitor._advance_local_assignment([], missing_inputs=True))
+        self.assertEqual(monitor.function_tasks.current, ready)
+        self.assertEqual([task['id'] for task in monitor.function_plan['tasks']],
+                         ['READY', 'BLOCKED', 'UNAPPROVED', 'FINAL'])
 
     def test_missing_incomplete_or_invalid_full_plan_never_starts_worker(self):
         first, final = tasks()

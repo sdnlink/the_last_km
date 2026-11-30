@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from auto_moniter import function_languages
-from auto_moniter.function_gate import baseline, scope_problems, target_state, validate_task
-from auto_moniter.workspace import file_snapshot
+from auto_monitor import function_languages
+from auto_monitor.function_gate import baseline, scope_problems, target_state, validate_task
+from auto_monitor.workspace import file_snapshot
 
 
 SAMPLES = {
@@ -121,7 +121,7 @@ export const Home = memo(() => {
         self.assertTrue(source[start:end].startswith('const Home = memo'))
         self.assertIn("import('./模块').ModuleItem[]", source[start:end])
         self.assertTrue(source[start:end].endswith('\n})'))
-        from auto_moniter.function_gate import source_state
+        from auto_monitor.function_gate import source_state
         initial = source_state(path, 'Home', source)
         changed = source_state(path, 'Home', source.replace('./模块', './其他'))
         self.assertEqual(initial['outside'], changed['outside'])

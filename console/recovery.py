@@ -8,9 +8,9 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
-from auto_moniter.cli import build_parser
-from auto_moniter.providers import resolve_provider
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.cli import build_parser
+from auto_monitor.providers import resolve_provider
+from auto_monitor.supervisor import RunConfig, Supervisor
 
 
 def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: Path | None = None) -> list[str]:
@@ -19,10 +19,10 @@ def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: P
     if not isinstance(argv, list) or not argv or len(argv) > 1000 or any(
             not isinstance(value, str) or '\x00' in value or len(value) > 128 * 1024 for value in argv):
         raise ValueError('原始启动参数格式不正确')
-    if len(argv) >= 4 and argv[1:4] == ['-m', 'auto_moniter', 'run']:
+    if len(argv) >= 4 and argv[1] == '-m' and argv[2] in {'auto_monitor', 'auto_moniter'} and argv[3] == 'run':
         argv = argv[3:]
     if argv[0] != 'run' or any(value in {'--help', '-h', '--version'} for value in argv):
-        raise ValueError('原始启动配置必须是 auto_moniter run 参数')
+        raise ValueError('原始启动配置必须是 auto_monitor run 参数')
     parser = build_parser()
 
     def invalid(message):
@@ -58,8 +58,8 @@ def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: P
         actual = {'ref': git_value('symbolic-ref', '-q', 'HEAD'),
                   'commit': git_value('rev-parse', '--verify', 'HEAD')}
         if actual != history['business_head']:
-            from auto_moniter.business_recovery import validate_change
-            from auto_moniter.git_history import GitHistoryError
+            from auto_monitor.business_recovery import validate_change
+            from auto_monitor.git_history import GitHistoryError
             def inspect(*options, **_kwargs):
                 return git_value(*options).encode()
             try:
@@ -85,7 +85,7 @@ def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: P
     expected = state.get('provider_config')
     if not isinstance(expected, dict):
         raise ValueError('检查点缺少原始执行器配置')
-    from auto_moniter.role_changes import authorized_change, normalize_provider_config
+    from auto_monitor.role_changes import authorized_change, normalize_provider_config
     expected = normalize_provider_config(expected)
     actual = Supervisor._provider_config(SimpleNamespace(config=config))
     if actual != expected and not authorized_change(run, expected, actual):

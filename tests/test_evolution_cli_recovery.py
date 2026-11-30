@@ -7,10 +7,10 @@ import time
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.cli import main
-from auto_moniter.evolution import Evolution, git
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig
+from auto_monitor.cli import main
+from auto_monitor.evolution import Evolution, git
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig
 from tests import test_evolution_phase_execution as phase_fixtures
 
 
@@ -26,7 +26,7 @@ class EvolutionCLIRecoveryTests(unittest.TestCase):
         refs = git(fixture.source, 'show-ref')
         objects = git(fixture.source, 'count-objects', '-v')
         with patch.object(Evolution, '_activate', side_effect=AssertionError('candidate was reactivated')), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('unexpected dispatch')):
+             patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('unexpected dispatch')):
             for options in (('--plan-only',), (), ('--recover', str(path.parent))):
                 with self.subTest(options=options):
                     code, cycles = self.invoke(*options)
@@ -58,7 +58,7 @@ class EvolutionCLIRecoveryTests(unittest.TestCase):
         def provider(_name, *, role='worker'):
             return fixture.reviewer if role == 'reviewer' else fixture.worker
 
-        with patch('auto_moniter.cli.resolve_provider', side_effect=provider), \
+        with patch('auto_monitor.cli.resolve_provider', side_effect=provider), \
              redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()) as stderr:
             code = main(args)
         self.assertTrue(stdout.getvalue(), stderr.getvalue())
@@ -124,7 +124,7 @@ class EvolutionCLIRecoveryTests(unittest.TestCase):
         self.assertEqual(git(fixture.source, 'rev-parse', 'HEAD'), fixture.base)
 
         with patch.object(Evolution, '_validate', side_effect=AssertionError('checks replayed')), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('accepted work replayed')):
+             patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('accepted work replayed')):
             started = time.monotonic()
             code, cycles = self.invoke()
             resume_time = time.monotonic() - started
@@ -152,7 +152,7 @@ class EvolutionCLIRecoveryTests(unittest.TestCase):
                 child = monitor / 'state.json'
                 write_json(child, {**state, 'usage': {**state['usage'], **limits}})
                 saved = (path.read_bytes(), child.read_bytes())
-                with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('child dispatched')):
+                with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('child dispatched')):
                     code, cycles = self.invoke()
                 self.assertEqual(code, 1, cycles)
                 self.assertIn(message, cycles[0]['summary'].lower())
@@ -171,7 +171,7 @@ class EvolutionCLIRecoveryTests(unittest.TestCase):
                 raise phase_fixtures.PowerLoss('rollback commit saved before fast-forward')
 
         with patch.object(Evolution, '_validate', side_effect=AssertionError('verified checks replayed')), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('implementation replayed')):
+             patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('implementation replayed')):
             with patch.object(Evolution, '_activate', return_value=False), \
                  patch.object(Evolution, '_save', interrupt_before_rollback_merge):
                 with self.assertRaises(phase_fixtures.PowerLoss):

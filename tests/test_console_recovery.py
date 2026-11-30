@@ -11,9 +11,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from auto_moniter.providers import resolve_provider
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.providers import resolve_provider
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
 from console.recovery import resume_arguments
 from console.server import ConsoleServer
 from console.tasks import TaskError, TaskStore
@@ -39,7 +39,7 @@ class ResumeArgumentsTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_preserves_launch_policy_and_uses_saved_requirement_and_modules(self):
-        for prefix in ([], [sys.executable, '-m', 'auto_moniter']):
+        for prefix in ([], [sys.executable, '-m', 'auto_monitor']):
             with self.subTest(prefix=prefix):
                 args = resume_arguments({'argv': prefix + self.argv}, self.root / 'run', self.state)
                 self.assertIn('--resume', args)

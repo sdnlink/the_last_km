@@ -6,10 +6,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.providers import TurnResult
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.verification import outcome as check_outcome
-from auto_moniter.workspace import workspace_fingerprint
+from auto_monitor.providers import TurnResult
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.verification import outcome as check_outcome
+from auto_monitor.workspace import workspace_fingerprint
 from tests.test_modules import PLAN, outcome
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider

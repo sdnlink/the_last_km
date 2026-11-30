@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import build_parser
-from auto_moniter.supervisor import RunConfig, Supervisor, run_command
-from auto_moniter.providers import PreparedCommand
-from auto_moniter.workspace import file_lock
+from auto_monitor.cli import build_parser
+from auto_monitor.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.providers import PreparedCommand
+from auto_monitor.workspace import file_lock
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 

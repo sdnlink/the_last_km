@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.live import LiveOutput, public_events
+from auto_monitor.live import LiveOutput, public_events
 from console.activity import ActivityReader
 
 

@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.directions import Directions
-from auto_moniter.providers import PreparedCommand
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.directions import Directions
+from auto_monitor.providers import PreparedCommand
+from auto_monitor.supervisor import RunConfig, Supervisor
 from console.tasks import TaskStore, TaskError
 from tests.test_supervisor import ScriptedProvider, _verdict
 

@@ -20,7 +20,7 @@ def main():
     started = time.monotonic()
     completed = 0
     while time.monotonic() - started < args.hours * 3600:
-        result = subprocess.run([sys.executable, "-m", "auto_moniter", "selftest"], capture_output=True, text=True, timeout=30)
+        result = subprocess.run([sys.executable, "-m", "auto_monitor", "selftest"], capture_output=True, text=True, timeout=30)
         completed += 1
         summary = {"passed": result.returncode == 0, "iterations": completed,
                    "elapsed_s": round(time.monotonic() - started, 1), "requested_hours": args.hours,

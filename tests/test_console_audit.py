@@ -7,11 +7,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from auto_moniter.directions import Directions
-from auto_moniter.live import LiveOutput, public_events
-from auto_moniter.providers import PreparedCommand, resolve_provider
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.directions import Directions
+from auto_monitor.live import LiveOutput, public_events
+from auto_monitor.providers import PreparedCommand, resolve_provider
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor, run_command
 from console.recovery import resume_arguments
 from console.tasks import TaskStore
 from tests.test_supervisor import ScriptedProvider, _verdict

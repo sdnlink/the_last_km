@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.supervisor import RunConfig, Supervisor, RoundRecord
+from auto_monitor.supervisor import RunConfig, Supervisor, RoundRecord
 from tests.test_function_dispatch import CHECK, FunctionWorker, plan, result, task
 from tests.test_supervisor import ScriptedProvider
 
@@ -34,7 +34,7 @@ def conclusion(ident, decision, ids, *, final=False, file='app.py', next_task=No
 class FunctionModuleDeliveryTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node required')
     def test_module_verification_reuses_passed_local_check_on_same_tree(self):
-        from auto_moniter.local_tests import command
+        from auto_monitor.local_tests import command
 
         regression = 'test_behavior.cjs'
         source = (
@@ -91,8 +91,8 @@ class FunctionModuleDeliveryTests(unittest.TestCase):
         self.assertEqual([call['read_only'] for call in worker.calls],[False,False,True,True,True])
 
     def test_full_plan_rejects_dependent_module_delivery_without_a_prerequisite_milestone(self):
-        from auto_moniter.function_tasks import FunctionTasks
-        from auto_moniter.modules import ModuleLedger
+        from auto_monitor.function_tasks import FunctionTasks
+        from auto_monitor.modules import ModuleLedger
         from tests.test_review_first import BRIEF
         monitor=self.monitor(self.workers(),self.reviewers())
         modules=ModuleLedger(MODULES)
@@ -111,8 +111,8 @@ class FunctionModuleDeliveryTests(unittest.TestCase):
         self.assertEqual(len(planned['tasks']),5)
 
     def test_full_plan_accounts_for_source_edits_invalidating_prior_module_acceptance(self):
-        from auto_moniter.function_tasks import FunctionTasks
-        from auto_moniter.modules import ModuleLedger
+        from auto_monitor.function_tasks import FunctionTasks
+        from auto_monitor.modules import ModuleLedger
         from tests.test_review_first import BRIEF
         monitor=self.monitor(self.workers(),self.reviewers())
         ledger=FunctionTasks();ledger.current=self.first
@@ -127,9 +127,9 @@ class FunctionModuleDeliveryTests(unittest.TestCase):
         self.assertEqual(len(planned['tasks']),4)
 
     def test_legacy_retry_approval_also_obeys_the_current_report_protocol(self):
-        from auto_moniter.modules import ModuleLedger
-        from auto_moniter.workspace import workspace_fingerprint
-        from auto_moniter.verdict import parse_verdict
+        from auto_monitor.modules import ModuleLedger
+        from auto_monitor.workspace import workspace_fingerprint
+        from auto_monitor.verdict import parse_verdict
         monitor=self.monitor(self.workers(),self.reviewers())
         monitor.modules=ModuleLedger(MODULES)
         monitor.function_tasks.current=self.final
@@ -144,7 +144,7 @@ class FunctionModuleDeliveryTests(unittest.TestCase):
         self.assertIsNotNone(monitor._check_retry_review(record))
 
     def test_cached_old_protocol_review_is_refreshed_without_repeating_worker_or_checks(self):
-        from auto_moniter.verdict import parse_verdict
+        from auto_monitor.verdict import parse_verdict
         worker,reviewer=self.workers(),self.reviewers()
         monitor=self.monitor(worker,reviewer)
         invoke=monitor._invoke_review
@@ -226,7 +226,7 @@ class FunctionModuleDeliveryTests(unittest.TestCase):
             if ledger.current['delivery_scope']=='module':
                 # Simulate the old validator: check the function and criteria,
                 # without the new prerequisite-module dispatch guard.
-                from auto_moniter import function_gate
+                from auto_monitor import function_gate
                 function_gate.validate_task(ledger.current,monitor.config.cwd,modules,monitor.config.checks,brief)
                 self.assertEqual(function_gate.coverage(ledger,modules,ledger.current,brief,monitor.config.cwd,
                                                        provisional=kwargs.get('provisional')),[])
@@ -242,8 +242,8 @@ class FunctionModuleDeliveryTests(unittest.TestCase):
         self.assertEqual(last.delivery['status'],'accepted')
 
     def test_module_dependency_validation_allows_a_provisionally_accepted_module(self):
-        from auto_moniter.function_tasks import FunctionTasks
-        from auto_moniter.modules import ModuleLedger
+        from auto_monitor.function_tasks import FunctionTasks
+        from auto_monitor.modules import ModuleLedger
         from tests.test_review_first import BRIEF
         monitor = self.monitor(self.workers(),self.reviewers())
         modules = ModuleLedger(MODULES)
@@ -261,8 +261,8 @@ class FunctionModuleDeliveryTests(unittest.TestCase):
             monitor._validate_function_plan(ledger,modules.items,BRIEF,provisional=provisional)
 
     def test_large_final_criterion_sets_have_matching_schema_and_validation_limits(self):
-        from auto_moniter import function_tasks
-        from auto_moniter.verdict import VERDICT_SCHEMA
+        from auto_monitor import function_tasks
+        from auto_monitor.verdict import VERDICT_SCHEMA
         value=copy.deepcopy(self.final)
         value['criterion_ids']=['B:'+str(index) for index in range(1,45)]
         self.assertEqual(len(function_tasks.validate(value)['criterion_ids']),44)
@@ -345,9 +345,9 @@ class FunctionModuleDeliveryTests(unittest.TestCase):
 
     def test_unknown_or_omitted_modules_do_not_validate_final_worker_completion(self):
         monitor = self.monitor(self.workers(), self.reviewers())
-        from auto_moniter.function_tasks import FunctionTasks
-        from auto_moniter.modules import ModuleLedger
-        from auto_moniter.verdict import parse_verdict
+        from auto_monitor.function_tasks import FunctionTasks
+        from auto_monitor.modules import ModuleLedger
+        from auto_monitor.verdict import parse_verdict
         monitor.modules = ModuleLedger(MODULES)
         monitor.function_tasks = FunctionTasks()
         monitor.function_tasks.current = self.final

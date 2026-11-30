@@ -6,9 +6,9 @@ import unittest
 from http.client import HTTPConnection
 from pathlib import Path
 
-from auto_moniter.live import LiveOutput, public_events
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.live import LiveOutput, public_events
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
 from console.activity import ActivityReader
 from console.diagnostics import diagnose
 from console.server import ConsoleServer

@@ -12,7 +12,7 @@
 读取经验不调用模型，也不创建目录：
 
 ```sh
-auto-moniter experience --cwd /path/to/project
+auto-monitor experience --cwd /path/to/project
 ```
 
 输出包含观察到的失败模式、已验证修复次数及各目标的统计；没有历史经验时返回零值。经验读写失败只记录延期，不影响已获授权任务正常执行。损坏经验文件保留，不覆盖为“空历史”。

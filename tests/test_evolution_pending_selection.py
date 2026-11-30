@@ -5,9 +5,9 @@ import json
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.evolution import Evolution, git
-from auto_moniter.storage import write_json
-from auto_moniter.workspace import LockError, file_lock
+from auto_monitor.evolution import Evolution, git
+from auto_monitor.storage import write_json
+from auto_monitor.workspace import LockError, file_lock
 from tests import test_evolution_phase_execution as phase_fixtures
 
 
@@ -44,7 +44,7 @@ class PendingEvolutionTests(unittest.TestCase):
         path=self.cycle()
         before=self.snapshot()
         with patch('pathlib.Path.mkdir',side_effect=AssertionError('read-only plan created directory')), \
-             patch('auto_moniter.evolution.Supervisor',side_effect=AssertionError('plan called model')):
+             patch('auto_monitor.evolution.Supervisor',side_effect=AssertionError('plan called model')):
             plan=self.engine().run(plan_only=True)
         self.assertEqual(plan['phase'],'planned')
         self.assertEqual(plan['action'],'recover')
@@ -151,7 +151,7 @@ class PendingEvolutionTests(unittest.TestCase):
         before=self.snapshot()
         records=list(engine.directory.glob('*/evolution.json'))
         calls=(len(self.fixture.worker.calls),len(self.fixture.reviewer.calls))
-        with patch('auto_moniter.evolution.Supervisor',side_effect=AssertionError('refused cycle dispatched')), \
+        with patch('auto_monitor.evolution.Supervisor',side_effect=AssertionError('refused cycle dispatched')), \
              patch.object(engine,'_run',side_effect=AssertionError('refused history started execution')):
             plan=engine.run(plan_only=True)
             self.assertEqual(self.snapshot(),before)
@@ -264,9 +264,9 @@ class PendingEvolutionTests(unittest.TestCase):
                     with file_lock(path):
                         yield
 
-                with patch('auto_moniter.evolution.file_lock',side_effect=changed_at_lock), \
+                with patch('auto_monitor.evolution.file_lock',side_effect=changed_at_lock), \
                      patch.object(engine,'_recovery_quiesce',side_effect=AssertionError('refused cycle reached cleanup')), \
-                     patch('auto_moniter.evolution.Supervisor',side_effect=AssertionError('refused cycle dispatched')):
+                     patch('auto_monitor.evolution.Supervisor',side_effect=AssertionError('refused cycle dispatched')):
                     result=engine.run()
                 self.assertIn(result['phase'],{'stopped','deferred'})
                 self.assertEqual({p:p.read_bytes() for p in engine.directory.glob('*/evolution.json')},records)
@@ -287,9 +287,9 @@ class PendingEvolutionTests(unittest.TestCase):
                     write_json(monitor/'control.json',{'action':'stop'})
                 yield
 
-        with patch('auto_moniter.evolution.file_lock',side_effect=stop_at_child_lock), \
+        with patch('auto_monitor.evolution.file_lock',side_effect=stop_at_child_lock), \
              patch.object(engine,'_recovery_quiesce',side_effect=AssertionError('stopped cycle reached cleanup')), \
-             patch('auto_moniter.evolution.Supervisor',side_effect=AssertionError('stopped cycle dispatched')):
+             patch('auto_monitor.evolution.Supervisor',side_effect=AssertionError('stopped cycle dispatched')):
             result=engine.run()
         self.assertEqual(result['phase'],'stopped')
         self.assertEqual(record.read_bytes(),before)

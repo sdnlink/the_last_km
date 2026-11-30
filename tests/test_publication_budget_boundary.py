@@ -8,9 +8,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.git_history import GitHistoryError
-from auto_moniter.publication import PublicationRefused, publish
-from auto_moniter.supervisor import BudgetExceeded, RunConfig, Supervisor
+from auto_monitor.git_history import GitHistoryError
+from auto_monitor.publication import PublicationRefused, publish
+from auto_monitor.supervisor import BudgetExceeded, RunConfig, Supervisor
 from tests.test_business_publication import BusinessPublicationTests
 from tests.test_modules import PLAN, outcome
 from tests.test_review_first import BRIEF
@@ -179,7 +179,7 @@ class PublicationBudgetBoundaryTests(unittest.TestCase):
                 clock = Clock()
                 monitor = self._monitor(clock)
                 launched = {'checks': 0}
-                import auto_moniter.supervisor as supervisor_module
+                import auto_monitor.supervisor as supervisor_module
                 original = supervisor_module.run_command
 
                 def counting(prepared, cwd, **kwargs):
@@ -193,7 +193,7 @@ class PublicationBudgetBoundaryTests(unittest.TestCase):
                             clock.now = 10
                         if boundary == 'stop-before-start':
                             (monitor.run_dir / 'control.json').write_text(json.dumps({'action': 'stop'}))
-                    from auto_moniter.workspace import workspace_fingerprint as real
+                    from auto_monitor.workspace import workspace_fingerprint as real
                     return real(cwd, ignore_dir=ignore_dir)
 
                 original_publish = None
@@ -221,22 +221,22 @@ class PublicationBudgetBoundaryTests(unittest.TestCase):
                     kwargs['boundary'] = sequenced
                     return original_publish(*args, **kwargs)
 
-                from auto_moniter import publication as publication_module
+                from auto_monitor import publication as publication_module
                 original_publish = publication_module.publish
                 patches = [
-                    patch('auto_moniter.supervisor.run_command', side_effect=counting),
-                    patch('auto_moniter.supervisor.workspace_fingerprint', side_effect=fingerprint),
+                    patch('auto_monitor.supervisor.run_command', side_effect=counting),
+                    patch('auto_monitor.supervisor.workspace_fingerprint', side_effect=fingerprint),
                     patch.object(monitor, '_prepare_candidate_checks', side_effect=enter_checks),
                 ]
                 if boundary in {'prepare', 'transaction'}:
-                    patches.append(patch('auto_moniter.publication.publish', side_effect=wrapped_publish))
+                    patches.append(patch('auto_monitor.publication.publish', side_effect=wrapped_publish))
                 if boundary == 'stop-file':
                     def write_stop(prepared, cwd, **kwargs):
                         if prepared.argv[:2] == ['sh', '-c']:
                             launched['checks'] += 1
                             (monitor.run_dir / 'control.json').write_text(json.dumps({'action': 'stop'}))
                         return original(prepared, cwd, **kwargs)
-                    patches[0] = patch('auto_moniter.supervisor.run_command', side_effect=write_stop)
+                    patches[0] = patch('auto_monitor.supervisor.run_command', side_effect=write_stop)
                 started = [item.start() for item in patches]
                 try:
                     report = monitor.run()
@@ -262,7 +262,7 @@ class PublicationBudgetBoundaryTests(unittest.TestCase):
                 monitor = self._monitor(clock)
                 before_audit = git(self.root, 'show-ref')
                 launched = {'checks': 0}
-                import auto_moniter.supervisor as supervisor_module
+                import auto_monitor.supervisor as supervisor_module
                 original = supervisor_module.run_command
 
                 def counting(prepared, cwd, **kwargs):
@@ -275,7 +275,7 @@ class PublicationBudgetBoundaryTests(unittest.TestCase):
                 def fingerprint(cwd, *, ignore_dir=None):
                     if boundary == 'commit-fingerprint' and entered['commit'] and ignore_dir == monitor.run_dir:
                         clock.now = 10
-                    from auto_moniter.workspace import workspace_fingerprint as real
+                    from auto_monitor.workspace import workspace_fingerprint as real
                     return real(cwd, ignore_dir=ignore_dir)
 
                 original_commit = monitor._commit_approved_locked
@@ -284,7 +284,7 @@ class PublicationBudgetBoundaryTests(unittest.TestCase):
                     entered['commit'] = True
                     return original_commit(*args, **kwargs)
 
-                from auto_moniter import publication as publication_module
+                from auto_monitor import publication as publication_module
                 original_publish = publication_module.publish
 
                 def stop_during_prepare(*args, **kwargs):
@@ -301,12 +301,12 @@ class PublicationBudgetBoundaryTests(unittest.TestCase):
                     return original_publish(*args, **kwargs)
 
                 patches = [
-                    patch('auto_moniter.supervisor.run_command', side_effect=counting),
-                    patch('auto_moniter.supervisor_publication.workspace_fingerprint', side_effect=fingerprint),
+                    patch('auto_monitor.supervisor.run_command', side_effect=counting),
+                    patch('auto_monitor.supervisor_publication.workspace_fingerprint', side_effect=fingerprint),
                     patch.object(monitor, '_commit_approved_locked', side_effect=enter_then_commit),
                 ]
                 if boundary == 'prepare-stop':
-                    patches.append(patch('auto_moniter.publication.publish', side_effect=stop_during_prepare))
+                    patches.append(patch('auto_monitor.publication.publish', side_effect=stop_during_prepare))
                 started = [item.start() for item in patches]
                 try:
                     report = monitor.run()

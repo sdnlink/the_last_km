@@ -1,9 +1,9 @@
 """Validate native provider/model overrides for a single stopped task."""
 import argparse
 from types import SimpleNamespace
-from auto_moniter.cli import build_parser
-from auto_moniter.providers import resolve_provider
-from auto_moniter.supervisor import RunConfig,Supervisor
+from auto_monitor.cli import build_parser
+from auto_monitor.providers import resolve_provider
+from auto_monitor.supervisor import RunConfig,Supervisor
 
 FLAGS={'-p','--provider','--reviewer','--model','--reviewer-model','--mode','--reviewer-mode'}
 

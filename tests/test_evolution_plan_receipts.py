@@ -4,8 +4,8 @@ import json
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.evolution import git
-from auto_moniter.storage import write_json
+from auto_monitor.evolution import git
+from auto_monitor.storage import write_json
 from tests import test_evolution_phase_execution as phase_fixtures
 
 
@@ -22,7 +22,7 @@ class EvolutionPlanReceiptTests(unittest.TestCase):
                         git(path.parent / 'workspace', 'checkout', '--detach', 'HEAD')
                         reason = 'implementation branch changed'
                     else:
-                        tracked = fixture.source / 'auto_moniter' / 'supervisor.py'
+                        tracked = fixture.source / 'auto_monitor' / 'supervisor.py'
                         tracked.write_text(tracked.read_text() + '\n# Local source change\n')
                         reason = 'publication source has local changes'
 
@@ -33,7 +33,7 @@ class EvolutionPlanReceiptTests(unittest.TestCase):
 
                     before = snapshot()
                     with patch.object(engine, 'recover', side_effect=AssertionError('plan started recovery')), \
-                         patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
+                         patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
                         plan = engine.run(plan_only=True)
                     self.assertEqual(plan['phase'], 'deferred', plan)
                     self.assertIn(reason, plan['summary'])
@@ -55,7 +55,7 @@ class EvolutionPlanReceiptTests(unittest.TestCase):
                         (monitor / 'requirement.md').write_text('interrupted monitor creation')
                         reason = 'no resumable checkpoint'
                     else:
-                        source = fixture.source / 'auto_moniter' / 'supervisor.py'
+                        source = fixture.source / 'auto_monitor' / 'supervisor.py'
                         source.write_text(source.read_text() + '\n# Local edit\n')
                         reason = 'recovery source changed'
 
@@ -66,7 +66,7 @@ class EvolutionPlanReceiptTests(unittest.TestCase):
 
                     before = snapshot()
                     with patch.object(engine, 'recover', side_effect=AssertionError('plan started recovery')), \
-                         patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
+                         patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
                         plan = engine.run(plan_only=True)
                     self.assertEqual(plan['phase'], 'deferred', plan)
                     self.assertIn(reason, plan['summary'])
@@ -91,7 +91,7 @@ class EvolutionPlanReceiptTests(unittest.TestCase):
                     }
 
                 with patch.object(engine, 'recover', side_effect=AssertionError('plan started recovery')), \
-                     patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
+                     patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
                     before = snapshot()
                     plan = engine.run(plan_only=True)
                     self.assertEqual(plan['action'], 'recover')
@@ -127,7 +127,7 @@ class EvolutionPlanReceiptTests(unittest.TestCase):
 
         before = snapshot()
         with patch.object(engine, 'recover', side_effect=AssertionError('plan started recovery')), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
+             patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
             plan = engine.run(plan_only=True)
         self.assertEqual(plan['phase'], 'deferred', plan)
         self.assertIn('lacks complete candidate checks', plan['summary'])
@@ -142,7 +142,7 @@ class EvolutionPlanReceiptTests(unittest.TestCase):
         fixture = phases.fixture()
         path = phases.interrupt(fixture, 'ready')
         engine, _ = phases.resumer(fixture)
-        tracked = path.parent / 'workspace' / 'auto_moniter' / 'supervisor.py'
+        tracked = path.parent / 'workspace' / 'auto_monitor' / 'supervisor.py'
         tracked.write_text(tracked.read_text() + '\n# Local edit after independent review\n')
 
         def snapshot():
@@ -154,7 +154,7 @@ class EvolutionPlanReceiptTests(unittest.TestCase):
 
         before = snapshot()
         with patch.object(engine, 'recover', side_effect=AssertionError('plan started recovery')), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
+             patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
             plan = engine.run(plan_only=True)
         self.assertEqual(plan['phase'], 'deferred', plan)
         self.assertIn('candidate is not a clean continuation', plan['summary'])
@@ -182,7 +182,7 @@ class EvolutionPlanReceiptTests(unittest.TestCase):
 
         before = snapshot()
         with patch.object(engine, 'recover', side_effect=AssertionError('plan started recovery')), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
+             patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('plan dispatched')):
             plan = engine.run(plan_only=True)
         self.assertEqual(plan['phase'], 'deferred', plan)
         self.assertIn('rollback evidence changed', plan['summary'])

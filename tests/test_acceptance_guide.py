@@ -12,8 +12,8 @@ from types import SimpleNamespace
 from console.acceptance import scan,select,preflight
 from console.tasks import TaskStore,TaskError
 from console.server import ConsoleServer
-from auto_moniter.cli import build_parser
-from auto_moniter.supervisor import RunConfig,Supervisor
+from auto_monitor.cli import build_parser
+from auto_monitor.supervisor import RunConfig,Supervisor
 from tests.test_supervisor import ScriptedProvider,_verdict
 
 
@@ -60,7 +60,7 @@ class AcceptanceGuideTests(unittest.TestCase):
   self.fixture();plan=select(self.project,self.plan(['python-unittest'],python='/no/such/python'))
   self.assertFalse(preflight(plan)['ready'])
   plan=select(self.project,self.plan(['python-unittest']))
-  plan['selected'][0]['dependencies']=['auto_moniter_fake_dependency_xyz']
+  plan['selected'][0]['dependencies']=['auto_monitor_fake_dependency_xyz']
   self.assertIn('缺少依赖',preflight(plan)['checks'][0]['errors'][0])
  def test_changed_entry_or_fake_ids_cannot_inject_commands(self):
   self.fixture();plan=self.plan(['python-unittest']);plan['selected']=[{'command':'rm -rf /'}]
@@ -111,13 +111,13 @@ class AcceptanceGuideTests(unittest.TestCase):
   self.assertNotIn('check_docs.py',[c['id'] for c in scan(self.project)['checks']])
  def test_runtime_missing_dependency_stops_as_environment_unavailable(self):
   worker=ScriptedProvider('worker',[{'verdict':_verdict('done',evidence=['app.py']),'touch':'app.py'}])
-  check=__import__('shlex').join([sys.executable,'-c','import auto_moniter_fake_dependency_xyz'])
+  check=__import__('shlex').join([sys.executable,'-c','import auto_monitor_fake_dependency_xyz'])
   result=Supervisor(RunConfig('task',self.project,worker,no_review=True,run_dir=self.project/'run',checks=[check],git_history='off',retry_delay_s=0,max_rounds=3),log=lambda _:None).run()
   self.assertEqual(result.status,'action_required');self.assertEqual(len(worker.calls),1)
   evidence=json.loads((self.project/'run/acceptance-results.json').read_text())
   self.assertEqual(evidence['checks'][0]['status'],'environment_unavailable');self.assertFalse(evidence['complete'])
  def test_runtime_assertion_failure_is_not_environment_error(self):
-  from auto_moniter.verification import outcome
+  from auto_monitor.verification import outcome
   def result(**kw):return SimpleNamespace(timed_out=False,interruption='',exit_code=1,stdout='',stderr='AssertionError',**kw)
   self.assertEqual(outcome(result()),'check_failed')
  def test_authenticated_scan_api_and_no_task_mutation(self):

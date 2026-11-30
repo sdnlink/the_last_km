@@ -6,7 +6,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from auto_moniter import candidate_checks
+from auto_monitor import candidate_checks
 from tests import test_requirement_follow_up as follow_up
 from tests.test_module_revalidation_progress import module_report
 from tests.test_review_first import BRIEF

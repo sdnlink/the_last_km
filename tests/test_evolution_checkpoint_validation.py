@@ -8,11 +8,11 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.evolution import Evolution
-from auto_moniter.evolution_checkpoint import CheckpointError, load_checkpoint
-from auto_moniter.providers import Provider
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig
+from auto_monitor.evolution import Evolution
+from auto_monitor.evolution_checkpoint import CheckpointError, load_checkpoint
+from auto_monitor.providers import Provider
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig
 
 
 class EvolutionCheckpointValidationTests(unittest.TestCase):
@@ -37,7 +37,7 @@ class EvolutionCheckpointValidationTests(unittest.TestCase):
         self.engine.record = {'version': 1, 'source': str(self.source),
                               'base': {'ref': 'refs/heads/main', 'commit': 'a' * 40},
                               'workspace': str(self.cycle / 'workspace')}
-        clock = patch('auto_moniter.evolution.time.monotonic', return_value=105)
+        clock = patch('auto_monitor.evolution.time.monotonic', return_value=105)
         clock.start()
         self.addCleanup(clock.stop)
         self.engine._save('selected')
@@ -71,8 +71,8 @@ class EvolutionCheckpointValidationTests(unittest.TestCase):
                    'status': 'done', 'git_history': history, 'usage': usage})
         write_json(monitor / 'report.json', {'status': 'done', 'rounds': 1, 'summary': 'accepted',
                    'stop_reason': 'done', 'git_history': history, 'usage': usage})
-        commands = ['python -m compileall -q auto_moniter console tests',
-                    'python -m unittest discover -q', 'python -m auto_moniter selftest',
+        commands = ['python -m compileall -q auto_monitor console tests',
+                    'python -m unittest discover -q', 'python -m auto_monitor selftest',
                     'git diff --check ' + 'a' * 40 + '..HEAD']
         rows = []
         for index, command in enumerate(commands, 1):
@@ -268,7 +268,7 @@ class EvolutionCheckpointValidationTests(unittest.TestCase):
         with patch.dict(os.environ, {'AUTO_MONITER_STATE_DIR': str(state)}), \
              patch('pathlib.Path.mkdir', side_effect=AssertionError('reader must not create directories')), \
              patch('subprocess.run', side_effect=AssertionError('reader must not execute commands')), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('reader must not call a model')):
+             patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('reader must not call a model')):
             first = load_checkpoint(self.path, self.source, purpose='inspect')
             second = load_checkpoint(self.path, self.source, purpose='inspect')
             self.assertEqual(first, second)
@@ -276,7 +276,7 @@ class EvolutionCheckpointValidationTests(unittest.TestCase):
                 load_checkpoint(state / 'cycle' / 'evolution.json', self.source, purpose='inspect')
         self.assertFalse(state.exists())
         self.assertEqual(self.snapshot(), before)
-        with patch('auto_moniter.evolution_checkpoint.os.open', side_effect=PermissionError('injected read failure')):
+        with patch('auto_monitor.evolution_checkpoint.os.open', side_effect=PermissionError('injected read failure')):
             self.reject(pattern='Cannot read')
 
     def test_arbitrary_historical_commands_are_not_fixed_gate_evidence_or_executed(self):

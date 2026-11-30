@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter import function_gate, function_tasks
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor import function_gate, function_tasks
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_function_assignment_ids import final_task
 from tests.test_function_dispatch import FunctionWorker, plan, result
 from tests.test_review_first import BRIEF
@@ -98,7 +98,7 @@ class AssignmentEditScopeTests(unittest.TestCase):
             function_tasks.validate(value)
 
     def test_scope_repair_cannot_change_the_primary_target_or_weaken_checks(self):
-        from auto_moniter.modules import ModuleLedger
+        from auto_monitor.modules import ModuleLedger
         current=final_task()
         monitor=self.monitor(FunctionWorker('worker',[]),ScriptedProvider('reviewer',[]))
         monitor.modules=ModuleLedger([{'id':'main','title':'Original behavior','acceptance':['Original behavior']}])

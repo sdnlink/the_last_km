@@ -5,7 +5,7 @@ description: Inspect Auto Monitor tasks on a Paseo schedule or heartbeat, verify
 
 # 巡检 Auto Monitor
 
-在 Auto Monitor 源码目录执行 `auto-moniter watch --console-port 8000`。源码安装可使用 `.venv/bin/python -m auto_moniter`。端口以当前控制台配置为准。
+在 Auto Monitor 源码目录执行 `auto-monitor watch --console-port 8000`。源码安装可使用 `.venv/bin/python -m auto_monitor`。端口以当前控制台配置为准。
 
 1. 读取任务清单，记录任务 ID、工作区、阶段、轮次、模块进度和累计预算。优先检查验收失败、心跳异常、恢复等待以及多轮没有可验证进展的任务。
 2. 按需读取 `/api/tasks/<id>`，核对运行目录的 `state.json`、`events.jsonl` 或保留的报告和检查日志。记录最近业务提交、当前候选、AUD 和通过或失败的实际检查。通过 Git 验证提交已进目标分支，通过回执验证检查属于同一候选。一次定向测试通过、Worker 自述完成和 Reviewer 的局部认可都不足以证明最终交付。

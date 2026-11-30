@@ -55,10 +55,10 @@ Activate `.venv` to use the installed CLI. Check the installation and available 
 
 ```sh
 . .venv/bin/activate
-auto-moniter --version
-auto-moniter providers
-auto-moniter doctor --cwd /path/to/project
-auto-moniter selftest
+auto-monitor --version
+auto-monitor providers
+auto-monitor doctor --cwd /path/to/project
+auto-monitor selftest
 ```
 
 `providers` checks CLI discovery. `doctor` checks local prerequisites. Neither verifies authentication or model access. `selftest` uses local fixtures and makes no model calls.
@@ -93,7 +93,7 @@ The table describes the adapters included in this project. Use the identifier in
 
 Copilot, Hermes, Kimi, and CodeBuddy start a new CLI session for each turn; the watcher supplies the current assignment and previous feedback. Other adapters can resume worker sessions where supported. Native reviewers enforce their supported review modes; `strict` isolation adds an OS-level read-only boundary using Bubblewrap.
 
-`auto-moniter providers` lists discovery results on your machine. Install and authenticate each role you select; a discovered executable alone does not confirm that it can reach a model.
+`auto-monitor providers` lists discovery results on your machine. Install and authenticate each role you select; a discovered executable alone does not confirm that it can reach a model.
 
 ## Configure agents
 
@@ -123,7 +123,7 @@ Start from the repository root:
 
 The web console supports English and Simplified Chinese. Use the language selector in the top bar to pick a language or restore the browser default. Dates and numbers use the browser's regional preference for the interface language, such as English (United Kingdom). Task timestamps use the browser's time zone. New Paseo schedules default to that zone, and schedule previews show the zone configured for the schedule. Task names, requirements, AI output, code, and raw logs keep their original language.
 
-Open `http://127.0.0.1:8765`. You can also run `python3 -m console`, or `auto-moniter-console` after installation. To choose a port, default project, and external data directory:
+Open `http://127.0.0.1:8765`. You can also run `python3 -m console`, or `auto-monitor-console` after installation. To choose a port, default project, and external data directory:
 
 ```sh
 ./start.sh --port 9000 --cwd /path/to/project \
@@ -157,7 +157,7 @@ ssh -L 8765:127.0.0.1:8765 user@server
 Replace the project path, agents, and check command with those for your environment:
 
 ```sh
-auto-moniter run \
+auto-monitor run \
   --cwd /path/to/project \
   --provider claude \
   --reviewer codex \
@@ -183,27 +183,27 @@ The reviewer breaks new review-first tasks into function assignments by default.
 | `--worker-isolation strict --protect tests` | Protect validation files with Bubblewrap; use a run directory outside the target project. |
 | `--guard` | Restart the supervisor after an unexpected exit, within the configured restart limit. |
 
-Run `auto-moniter run --help` for all options. From an uninstalled source checkout, use `python3 -m auto_moniter` in place of `auto-moniter`.
+Run `auto-monitor run --help` for all options. From an uninstalled source checkout, use `python3 -m auto_monitor` in place of `auto-monitor`.
 
 ### Supply requirements and select models
 
 Read a requirement from a UTF-8 file:
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider claude --reviewer codex \
   --file requirements.md \
   --check 'python3 -m unittest discover -s tests -q'
 ```
 
-You can also pipe text into `auto-moniter run` when the requirement argument and `--file` are omitted. Use `--model worker-model-id` and `--reviewer-model reviewer-model-id` to choose models available to each account. An agent identifier selects the adapter; a model ID selects the model within that agent.
+You can also pipe text into `auto-monitor run` when the requirement argument and `--file` are omitted. Use `--model worker-model-id` and `--reviewer-model reviewer-model-id` to choose models available to each account. An agent identifier selects the adapter; a model ID selects the model within that agent.
 
 ### Native CLI modes
 
 Set worker permissions with `--mode` and reviewer permissions with `--reviewer-mode`. For example, run Grok with Claude reviewing:
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider grok --mode bypass \
   --reviewer claude --reviewer-mode plan \
   --check 'python3 -m unittest discover -s tests -q' \
@@ -227,7 +227,7 @@ Pass extra CLI arguments with repeated `--extra-arg=VALUE` or `--reviewer-extra-
 Prepare the Paseo daemon and authenticate its backends first. Select the backend explicitly. For a Paseo Claude worker with a native Codex reviewer:
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider paseo --paseo-backend claude --mode bypass \
   --reviewer codex \
   --check 'python3 -m unittest discover -s tests -q' \
@@ -237,7 +237,7 @@ auto-moniter run --cwd /path/to/project \
 To run both roles through Paseo, use Claude for the reviewer:
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider paseo --paseo-backend codex --mode full-access \
   --reviewer paseo --reviewer-paseo-backend claude \
   --reviewer-mode plan --review-isolation provider \
@@ -254,7 +254,7 @@ Paseo Claude workers default to `bypass`; Paseo Codex workers default to `full-a
 Use a wrapper you provide to translate the task and schema for another agent:
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider command \
   --exec 'python3 /path/to/agent_wrapper.py --prompt-file {prompt_file} --schema {schema}' \
   --reviewer codex \
@@ -271,7 +271,7 @@ Use `--workflow legacy --no-review` only when you deliberately want to rely on t
 `--accept` adds written completion criteria. `--check` supplies an executable shell command for the watcher to run in the target project. Add multiple checks separately:
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider claude --reviewer codex \
   --accept 'Valid requests succeed; invalid requests are rejected with a clear error.' \
   --check 'python3 -m unittest discover -s tests -q' \
@@ -348,7 +348,7 @@ The watcher observes shared inputs and peer changes, usually every three seconds
 
 ## 无人值守补验
 
-控制台发现启用裁判的任务异常结束时，会保存停止原因、当前派单、候选及检查摘要，将可恢复的停点交给裁判。裁判可以安排复审、重试或重排。明确的暂停、停止和已有专项等待继续遵循原控制规则。经裁判识别的 Auto Monitor 自身异常会写入 `evolution-incident-*.json`，供 `auto_moniter evolve` 的隔离实现、独立审查及回归流程读取，进化使用单独授权的预算。
+控制台发现启用裁判的任务异常结束时，会保存停止原因、当前派单、候选及检查摘要，将可恢复的停点交给裁判。裁判可以安排复审、重试或重排。明确的暂停、停止和已有专项等待继续遵循原控制规则。经裁判识别的 Auto Monitor 自身异常会写入 `evolution-incident-*.json`，供 `auto_monitor evolve` 的隔离实现、独立审查及回归流程读取，进化使用单独授权的预算。
 
 实施派单可用 `dispatch_requirements` 申明派前条件。`workspace` 可要求已登记的独立 Git 工作区。`tests` 可指定 `check_id`、项目内 `path` 和原测试对象 `blob`，对应检查同时列入 `publication_check_ids`。Watcher 先核对实际工作区和对象，条件未齐时保留原派单，继续可独立完成的验证。控制台会重新核对待准备的条件，并在条件齐备后恢复。
 
@@ -378,17 +378,17 @@ The watcher observes shared inputs and peer changes, usually every three seconds
 Each run prints its record directory. Use that path to inspect or control it:
 
 ```sh
-auto-moniter status /path/to/run
-auto-moniter watch /path/to/run --once
-auto-moniter pause /path/to/run
-auto-moniter continue /path/to/run
-auto-moniter stop /path/to/run
+auto-monitor status /path/to/run
+auto-monitor watch /path/to/run --once
+auto-monitor pause /path/to/run
+auto-monitor continue /path/to/run
+auto-monitor stop /path/to/run
 ```
 
 Pause takes effect at a turn boundary. To resume a stopped or interrupted run, use the original project path and role configuration, including any model, backend, mode, or isolation options:
 
 ```sh
-auto-moniter run --resume \
+auto-monitor run --resume \
   --run-dir /path/to/run \
   --cwd /path/to/project \
   --provider claude --reviewer codex
@@ -425,9 +425,9 @@ Each run stores its original requirement in `requirement.md`, its checkpoint in 
 Inspect storage and preview cleanup:
 
 ```sh
-auto-moniter runs --cwd /path/to/project
-auto-moniter cleanup --cwd /path/to/project --older-than 7d --keep-runs 5
-auto-moniter history list --cwd /path/to/project
+auto-monitor runs --cwd /path/to/project
+auto-monitor cleanup --cwd /path/to/project --older-than 7d --keep-runs 5
+auto-monitor history list --cwd /path/to/project
 ```
 
 Add `--apply` to cleanup after reviewing the selection. `--keep-rounds` controls retained round details; `--max-run-bytes`, `--max-history-bytes`, and `--max-agent-state-bytes` set storage limits. Configuring a zero limit disables the corresponding budget where supported.

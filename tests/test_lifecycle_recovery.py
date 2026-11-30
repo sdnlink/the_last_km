@@ -5,10 +5,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from auto_moniter import candidate_checks, dispatch_inputs, field_handoff, recovery_wait, referee
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.supervisor_dispatch import FunctionDispatch
+from auto_monitor import candidate_checks, dispatch_inputs, field_handoff, recovery_wait, referee
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.supervisor_dispatch import FunctionDispatch
 from console import lifecycle
 from console.tasks import TaskError, TaskStore
 from tests.test_function_dispatch import FunctionWorker
@@ -19,7 +19,7 @@ from tests.test_function_dispatch import CHECK, result, verification_task
 
 class LifecycleRecoveryTests(unittest.TestCase):
     def test_referee_wait_resumes_once_after_an_approved_registration_changes(self):
-        from auto_moniter import candidate_checks, field_executors, referee_wait
+        from auto_monitor import candidate_checks, field_executors, referee_wait
 
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -59,8 +59,30 @@ class LifecycleRecoveryTests(unittest.TestCase):
                 write_json(run / 'state.json', state)
                 self.assertTrue(lifecycle.recover(store, parent, run))
                 store.action.assert_called_once_with('parent', 'resume')
+
+    def test_verification_evidence_wait_persists_operator_prerequisite(self):
+        from auto_monitor import referee_wait
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            monitor = Supervisor(RunConfig('核对候选证据', root, ScriptedProvider('worker', []), run_dir=root / 'run',
+                                           git_history='off'), log=lambda _: None)
+            action = {'action': 'wait', 'wait_for': 'operator', 'instructions': '等待登记执行器', 'summary': '等待执行器',
+                      'prerequisite': {'trigger': 'registration_changed', 'owner': '执行环境管理员',
+                                       'evidence_needed': '获准执行器', 'task_id': 'VERIFY'}}
+            context = {'kind': 'verification_evidence', 'task': {'id': 'VERIFY'}, 'tree': 'a' * 64,
+                       'checks': [], 'cycle': 1}
+            ticket = {'id': 1, 'key': 'case', 'decision': action, 'output_file': 'referee.log'}
+            monitor.run_dir.mkdir()
+            with (patch.object(monitor, '_referee_executor_options', return_value={}),
+                  patch.object(monitor, '_write_state')):
+                monitor._apply_recovery_decision(Mock(), ticket, context, [], None)
+            wait = json.loads((monitor.run_dir / referee_wait.FILE).read_text())
+            self.assertEqual(wait['task_id'], 'VERIFY')
+            self.assertEqual(wait['trigger'], 'registration_changed')
+            self.assertTrue(monitor._stop)
     def test_stopped_checkpoint_automatically_reaches_referee_and_reuses_worker(self):
-        from auto_moniter import stop_incident
+        from auto_monitor import stop_incident
         from tests.test_referee import decision, planning
 
         with TemporaryDirectory() as tmp:
@@ -101,7 +123,7 @@ class LifecycleRecoveryTests(unittest.TestCase):
             self.assertEqual(json.loads((run / stop_incident.FILE).read_text())['phase'], 'handled')
 
     def test_terminal_stop_notification_stays_handled_and_respects_explicit_pause(self):
-        from auto_moniter import stop_incident
+        from auto_monitor import stop_incident
 
         with TemporaryDirectory() as tmp:
             run = Path(tmp)
@@ -119,8 +141,8 @@ class LifecycleRecoveryTests(unittest.TestCase):
             store.action.assert_not_called()
 
     def test_referee_queues_monitor_failure_for_reviewed_evolution(self):
-        from auto_moniter import stop_incident
-        from auto_moniter.evolution import issues
+        from auto_monitor import stop_incident
+        from auto_monitor.evolution import issues
         from tests.test_referee import decision, planning
 
         with TemporaryDirectory() as tmp:
@@ -149,7 +171,7 @@ class LifecycleRecoveryTests(unittest.TestCase):
             self.assertIn(str(evidence), issues([run.parent])[0]['evidence'])
 
     def test_cross_repo_failure_wakes_parent_once_for_referee(self):
-        from auto_moniter import assignment_delivery
+        from auto_monitor import assignment_delivery
 
         with TemporaryDirectory() as tmp:
             run = Path(tmp)
@@ -174,7 +196,7 @@ class LifecycleRecoveryTests(unittest.TestCase):
                 store.action.assert_called_once_with('parent', 'resume')
 
     def test_dispatch_preflight_rechecks_after_authorized_inputs_change(self):
-        from auto_moniter import dispatch_preflight
+        from auto_monitor import dispatch_preflight
 
         with TemporaryDirectory() as tmp:
             run = Path(tmp)
@@ -198,12 +220,12 @@ class LifecycleRecoveryTests(unittest.TestCase):
                 store.action.assert_called_once_with('parent', 'resume')
 
     def test_direct_cli_waits_for_active_child_while_console_uses_persisted_recovery(self):
-        from auto_moniter.supervisor_dispatch import FunctionDispatch
+        from auto_monitor.supervisor_dispatch import FunctionDispatch
 
         monitor = Mock(_stop=False)
         monitor._unplanned_directions.return_value = False
         task = {'id': 'BACKEND'}
-        with patch('auto_moniter.assignment_delivery.linked_status', side_effect=['active', 'done']) as status:
+        with patch('auto_monitor.assignment_delivery.linked_status', side_effect=['active', 'done']) as status:
             with patch.dict('os.environ', {recovery_wait.CONTROLLER_ENV: 'console'}):
                 self.assertFalse(FunctionDispatch._poll_external_assignment(monitor, task))
                 status.assert_not_called()
@@ -223,7 +245,7 @@ class LifecycleRecoveryTests(unittest.TestCase):
             write_json(run / recovery_wait.FILE, {**wait, 'retry_at': 0})
             store = Mock()
             store._view.return_value = {'status': 'action_required', 'actions': ['resume']}
-            with patch('auto_moniter.assignment_delivery.run_health', side_effect=[
+            with patch('auto_monitor.assignment_delivery.run_health', side_effect=[
                     {'status': 'done', 'delivery_confirmed': False}, {'status': 'done', 'delivery_confirmed': True}]):
                 self.assertTrue(lifecycle.recover(store, {'id': 'parent'}, run))
                 store.action.assert_not_called()
@@ -231,8 +253,8 @@ class LifecycleRecoveryTests(unittest.TestCase):
                 store.action.assert_called_once_with('parent', 'resume')
 
     def test_reviewer_cleanup_reuses_the_saved_conclusion(self):
-        from auto_moniter.providers import TurnResult
-        from auto_moniter.supervisor_models import _CompletedTurn
+        from auto_monitor.providers import TurnResult
+        from auto_monitor.supervisor_models import _CompletedTurn
         from tests.test_review_first import BRIEF
 
         with TemporaryDirectory() as tmp:
@@ -260,8 +282,8 @@ class LifecycleRecoveryTests(unittest.TestCase):
 
             with (patch.object(monitor, '_invoke', side_effect=elaborate),
                   patch.object(monitor, '_invoke_review', side_effect=concluded),
-                  patch('auto_moniter.supervisor._paseo_stop', return_value=True),
-                  patch('auto_moniter.supervisor._paseo_archive', return_value=False)):
+                  patch('auto_monitor.supervisor._paseo_stop', return_value=True),
+                  patch('auto_monitor.supervisor._paseo_archive', return_value=False)):
                 report = monitor.run()
             self.assertEqual(report.status, 'recovery_failed', report.summary)
             self.assertEqual(json.loads((run / recovery_wait.FILE).read_text())['condition'], 'session_cleanup')
@@ -270,7 +292,7 @@ class LifecycleRecoveryTests(unittest.TestCase):
             reviewer = ScriptedProvider('paseo', [])
             monitor = Supervisor(RunConfig('Deliver the requirement', root, worker, reviewer=reviewer,
                                            resume=True, **settings), log=lambda _: None)
-            with patch('auto_moniter.supervisor.run_command',
+            with patch('auto_monitor.supervisor.run_command',
                        return_value=TurnResult('', exit_code=0, stdout='{"status":"archived"}')):
                 report = monitor.run()
             self.assertEqual(report.status, 'done', report.summary)
@@ -311,7 +333,7 @@ class LifecycleRecoveryTests(unittest.TestCase):
             store._view.return_value = {'status': 'action_required', 'actions': ['resume']}
             project = Mock()
             project.waiting.side_effect = [['peer'], []]
-            with patch('auto_moniter.project_workspace.ProjectWorkspace.open', return_value=project):
+            with patch('auto_monitor.project_workspace.ProjectWorkspace.open', return_value=project):
                 self.assertTrue(lifecycle.recover(store, {'id': 'dependent'}, run))
                 store.action.assert_not_called()
                 self.assertTrue(lifecycle.recover(store, {'id': 'dependent'}, run))
@@ -330,15 +352,15 @@ class LifecycleRecoveryTests(unittest.TestCase):
             wait = recovery_wait.schedule(run, 'agent_storage', 'resume', detail=state['summary'])
             write_json(run / recovery_wait.FILE, {**wait, 'retry_at': 0})
             store._view.return_value = {'status': 'budget_exceeded', 'actions': ['resume']}
-            with (patch('auto_moniter.quota.agent_roots', return_value=[root]),
-                  patch('auto_moniter.quota.tree_bytes', side_effect=[100, 75])):
+            with (patch('auto_monitor.quota.agent_roots', return_value=[root]),
+                  patch('auto_monitor.quota.tree_bytes', side_effect=[100, 75])):
                 self.assertTrue(lifecycle.recover(store, meta, run))
                 store.action.assert_not_called()
                 self.assertTrue(lifecycle.recover(store, meta, run))
                 store.action.assert_called_once_with('task', 'resume')
 
     def test_input_wait_wakes_an_independent_ready_handoff_and_keeps_old_receipts(self):
-        from auto_moniter.workspace import workspace_fingerprint
+        from auto_monitor.workspace import workspace_fingerprint
 
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -379,6 +401,20 @@ class LifecycleRecoveryTests(unittest.TestCase):
             with patch.object(store, 'action') as action:
                 store.recover_field_handoffs()
                 action.assert_called_once_with('test', 'resume', {'deferred_handoff': True})
+            from auto_monitor import requirement_context
+            approval = {'tree': tree, 'checks': requirement_context.checks_digest([]),
+                        'approved_tasks': {'DEFERRED': binding['task_sha256']}}
+            approved = {**state, 'requirements_review': {'limited_dispatch': approval}}
+            self.assertTrue(lifecycle.ready_deferred_handoff(run, approved))
+            approval['approved_tasks']['DEFERRED'] = 'another contract'
+            self.assertFalse(lifecycle.ready_deferred_handoff(run, approved))
+            approval['approved_tasks']['DEFERRED'] = binding['task_sha256']
+            fallback = {**handoff, 'fallback': {'key': 'executor-failed', 'revision': revision, 'status': 'pending'}}
+            write_json(run / filename, fallback)
+            self.assertTrue(lifecycle.ready_deferred_handoff(run, approved))
+            write_json(run / filename, {**fallback, 'fallback': {**fallback['fallback'], 'status': 'handled'}})
+            self.assertFalse(lifecycle.ready_deferred_handoff(run, approved))
+            field_handoff.submit(run, prior, request, executor='existing-executor', filename=filename)
             write_json(run / field_handoff.FILE, {**handoff, 'revision': 'b' * 32, 'binding': {
                 **binding, 'task_id': 'OLDER',
             }})
@@ -398,6 +434,7 @@ class LifecycleRecoveryTests(unittest.TestCase):
                 action.assert_not_called()
                 bind.assert_not_called()
             self.assertTrue(field_handoff.ready(field_handoff.read(run, filename)))
+            self.assertEqual(field_handoff.read(run, filename)['resume']['status'], 'stale')
 
     def test_console_adopts_a_running_checkpoint_after_both_processes_exit(self):
         for with_old_start in (False, True):
@@ -569,7 +606,7 @@ class LifecycleRecoveryTests(unittest.TestCase):
                 raise SimulatedCrash()
 
             store.action = Mock(side_effect=crash_after_start)
-            with patch('auto_moniter.recovery_wait.time.time', return_value=10**12):
+            with patch('auto_monitor.recovery_wait.time.time', return_value=10**12):
                 with self.assertRaises(SimulatedCrash):
                     lifecycle.recover(store, {'id': 'task'}, run)
                 recovery_wait.adopted(run)
@@ -637,13 +674,13 @@ class LifecycleRecoveryTests(unittest.TestCase):
             store._view = Mock(return_value={'status': 'action_required', 'actions': ['resume']})
             report = []
             store.action = lambda *args: report.append(resume(*args))
-            with patch('auto_moniter.recovery_wait.time.time', return_value=wait['retry_at'] + 1):
+            with patch('auto_monitor.recovery_wait.time.time', return_value=wait['retry_at'] + 1):
                 self.assertTrue(lifecycle.recover(store, {'id': 'task'}, run))
             self.assertEqual(report[0].status, 'done', report[0].summary)
             self.assertFalse(worker.calls or reviewer.calls)
 
     def test_paused_time_is_excluded_from_runtime_and_restored_after_exit(self):
-        from auto_moniter.run_timing import restore
+        from auto_monitor.run_timing import restore
 
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -664,7 +701,7 @@ class LifecycleRecoveryTests(unittest.TestCase):
                 self.assertEqual(monitor._elapsed(), 10.0)
                 write_json(run / 'control.json', {'action': 'continue'})
 
-            with patch('auto_moniter.run_timing.time.monotonic', side_effect=lambda: now[0]), \
+            with patch('auto_monitor.run_timing.time.monotonic', side_effect=lambda: now[0]), \
                  patch.object(monitor._stop_event, 'wait', side_effect=advance):
                 monitor._process_control()
                 self.assertEqual(monitor._elapsed(), 10.0)
@@ -677,15 +714,15 @@ class LifecycleRecoveryTests(unittest.TestCase):
             store._view = Mock(return_value={'status': 'queued', 'actions': ['start']})
             store.action = Mock(side_effect=[TaskError('工作区暂时占用', 409, retryable=True), {}])
             store._save = Mock()
-            with patch('auto_moniter.recovery_wait.time.time', return_value=100) as clock:
+            with patch('auto_monitor.recovery_wait.time.time', return_value=100) as clock:
                 recovery_wait.schedule(run, 'startup', 'start')
-                self.assertFalse(store._recover_lifecycle({'id': 'task'}, run))
+                self.assertFalse(lifecycle.recover(store, {'id': 'task'}, run))
                 clock.return_value = 115
-                self.assertTrue(store._recover_lifecycle({'id': 'task'}, run))
+                self.assertTrue(lifecycle.recover(store, {'id': 'task'}, run))
                 self.assertEqual(store.action.call_count, 1)
-                self.assertFalse(store._recover_lifecycle({'id': 'task'}, run))
+                self.assertFalse(lifecycle.recover(store, {'id': 'task'}, run))
                 clock.return_value = 145
-                self.assertTrue(store._recover_lifecycle({'id': 'task'}, run))
+                self.assertTrue(lifecycle.recover(store, {'id': 'task'}, run))
             self.assertEqual(store.action.call_count, 2)
 
     def test_auto_start_intent_survives_console_exit_before_spawning(self):
@@ -719,7 +756,7 @@ class LifecycleRecoveryTests(unittest.TestCase):
             run = Path(tmp)
             state = {'status': 'action_required', 'summary': 'unavailable', 'next_round': 3}
             write_json(run / 'state.json', state)
-            with patch('auto_moniter.recovery_wait.time.time', side_effect=[100, 200]):
+            with patch('auto_monitor.recovery_wait.time.time', side_effect=[100, 200]):
                 recovery_wait.schedule(run, 'model_transport', 'resume', detail=state['summary'])
                 self.assertEqual(lifecycle.presentation(run, 'action_required', '')['retry_at'], 115)
                 self.assertEqual(lifecycle.presentation(run, 'action_required', 'pause'), {})
@@ -727,11 +764,11 @@ class LifecycleRecoveryTests(unittest.TestCase):
                 self.assertEqual(lifecycle.presentation(run, 'action_required', ''), {})
                 store = object.__new__(TaskStore)
                 store.action = Mock()
-                self.assertFalse(store._recover_lifecycle({'id': 'task'}, run))
+                self.assertFalse(lifecycle.recover(store, {'id': 'task'}, run))
                 store.action.assert_not_called()
 
     def test_queued_requirement_changes_invalidate_pending_recovery(self):
-        from auto_moniter.requirement_queue import RequirementQueue
+        from auto_monitor.requirement_queue import RequirementQueue
 
         with TemporaryDirectory() as tmp:
             run = Path(tmp)

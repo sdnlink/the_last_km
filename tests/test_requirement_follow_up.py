@@ -7,8 +7,8 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from auto_moniter.requirements_review import requests_follow_up
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.requirements_review import requests_follow_up
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
 
@@ -268,7 +268,7 @@ class RequirementFollowUpTests(unittest.TestCase):
     def test_cycle_limit_stops_before_new_review_and_keeps_checkpoint_resumable(self):
         worker = ScriptedProvider('worker', [self.done(touch='app.py')])
         reviewer = CitingReviewer([{'verdict': {}, 'text': json.dumps(BRIEF)}, self.done(cite=True)], self.root)
-        with patch('auto_moniter.requirements_review.MAX_CYCLES', 1):
+        with patch('auto_monitor.requirements_review.MAX_CYCLES', 1):
             result = self.loop(worker, reviewer)
             self.assertEqual(result.status, 'action_required', result.summary)
             self.assertEqual((len(worker.calls),len(reviewer.calls)),(1,2))

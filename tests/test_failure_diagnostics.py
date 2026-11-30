@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
 from console.diagnostics import console_result, diagnose
 from console.tasks import TaskStore
 from tests.test_supervisor import ScriptedProvider, _verdict

@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import main
-from auto_moniter.providers import resolve_provider
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.cli import main
+from auto_monitor.providers import resolve_provider
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_supervisor import ScriptedProvider
 
 

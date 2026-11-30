@@ -5,13 +5,13 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from auto_moniter.quality import Quality, policy
-from auto_moniter.metering import UsageMeter
-from auto_moniter.modules import ModuleLedger
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.providers import PreparedCommand
-from auto_moniter.verdict import Verdict
-from auto_moniter.workspace import file_snapshot
+from auto_monitor.quality import Quality, policy
+from auto_monitor.metering import UsageMeter
+from auto_monitor.modules import ModuleLedger
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.providers import PreparedCommand
+from auto_monitor.verdict import Verdict
+from auto_monitor.workspace import file_snapshot
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 PLAN = _verdict('done')['modules']
@@ -41,7 +41,7 @@ class QualityPolicyTests(unittest.TestCase):
    self.assertEqual(quality.baseline_errors(root,current={}),['tests/test_api.py'])
 
  def test_swift_test_directories_are_protected_case_insensitively(self):
-  from auto_moniter.quality import test_asset
+  from auto_monitor.quality import test_asset
   names=['StockTianjiApp/Tests/StockTianjiTests/QuoteTests.swift',
          'StockTianjiApp/PortableTests/QuoteObservationFieldRegression/main.swift']
   for name in names:
@@ -160,8 +160,8 @@ class QualityPolicyTests(unittest.TestCase):
   self.assertEqual(result.status,'done');self.assertEqual(result.rounds,2)
   self.assertIn('integration-check',(self.root/'run/002-check-01.log').read_text())
  def test_files_only_reviewer_cannot_be_selected_without_strict_boundary(self):
-  from auto_moniter.preflight import validate
-  from auto_moniter.providers import resolve_provider
+  from auto_monitor.preflight import validate
+  from auto_monitor.providers import resolve_provider
   config=RunConfig('task',self.root,resolve_provider('claude'),reviewer=resolve_provider('claude'),
                    quality_policy={'review_tools':'files_only'},review_isolation='provider')
   with self.assertRaisesRegex(ValueError,'requires strict'):validate(config)
@@ -180,12 +180,12 @@ class QualityPolicyTests(unittest.TestCase):
   self.assertEqual(result.status,'action_required');self.assertEqual(worker.calls,[])
  def test_files_only_disables_mcp_hooks_shell_and_deployment_credentials(self):
   import os
-  from auto_moniter.selftest import FixtureProvider
+  from auto_monitor.selftest import FixtureProvider
   worker,reviewer=FixtureProvider(),FixtureProvider(True);reviewer.name='claude'
   seen=[]
   def wrap(boundary,command,provider):seen.append(command.argv);return command
   # This checks tool flags and credential scrubbing, not the host mount probe.
-  with patch('auto_moniter.isolation.ReviewIsolation.__init__',return_value=None),patch('auto_moniter.isolation.ReviewIsolation.verify'),patch('auto_moniter.isolation.ReviewIsolation.wrap',wrap),patch.dict(os.environ,{'AWS_SECRET_ACCESS_KEY':'fake-fixture'}):
+  with patch('auto_monitor.isolation.ReviewIsolation.__init__',return_value=None),patch('auto_monitor.isolation.ReviewIsolation.verify'),patch('auto_monitor.isolation.ReviewIsolation.wrap',wrap),patch.dict(os.environ,{'AWS_SECRET_ACCESS_KEY':'fake-fixture'}):
    result=Supervisor(RunConfig('fixture',self.root,worker,reviewer=reviewer,
     modules=[{'id':'fixture','title':'Fixture','acceptance':['content is ok']}],quality_policy={'review_tools':'files_only'},
     review_isolation='strict',run_dir=self.root/'run',git_history='off',max_rounds=2,retry_delay_s=0),log=lambda _:None).run()
@@ -195,8 +195,8 @@ class QualityPolicyTests(unittest.TestCase):
    self.assertEqual(argv[0],'env');self.assertIn('-u',argv)
  def test_strict_worker_mounts_original_test_files_without_blocking_new_tests(self):
   import shutil
-  from auto_moniter.isolation import WorkerIsolation
-  from auto_moniter.storage import write_json
+  from auto_monitor.isolation import WorkerIsolation
+  from auto_monitor.storage import write_json
   if not shutil.which('bwrap'):self.skipTest('bwrap unavailable')
   project=self.root/'project';project.mkdir();tests=project/'tests';tests.mkdir()
   test=tests/'test_api.py';test.write_text('assert False')
@@ -210,7 +210,7 @@ class QualityPolicyTests(unittest.TestCase):
   self.assertTrue((tests/'test_new.py').exists());self.assertIn('Read-only file system',result.stderr)
  def test_web_quality_policy_is_normalized_and_passed_to_cli(self):
   from console.tasks import TaskStore, TaskError
-  from auto_moniter.cli import build_parser
+  from auto_monitor.cli import build_parser
   store=TaskStore(self.root/'catalog',self.root)
   request={'title':'task','requirement':'implement API','provider':'codex','reviewer':'codex',
            'modules':PLAN,'quality_policy':{'verified_progress':True,'requirements':[{'id':'R1','text':'API','module_ids':['main'],'evidence_paths':['app.py']}]}}
@@ -228,12 +228,12 @@ class QualityPolicyTests(unittest.TestCase):
   supervisor=Supervisor(RunConfig('task',self.root,worker,no_review=True,git_history='off',run_dir=self.root/'run'),log=lambda _:None)
   supervisor.quality=Quality({'verified_progress':True},{})
   supervisor.quality.milestone('module:main');supervisor._no_progress=5
-  from auto_moniter.workspace import workspace_fingerprint
+  from auto_monitor.workspace import workspace_fingerprint
   supervisor._delivery_tree=workspace_fingerprint(self.root,ignore_dir=self.root/'run')
   with patch.object(supervisor,'_event'),patch.object(supervisor,'_close_delivered_sessions',return_value=[]):
    supervisor._complete_module(Verdict('done',scope='module',module_ids=['main']))
   self.assertEqual(supervisor._no_progress,5);self.assertFalse(supervisor._progress_reset)
  def test_requirement_evidence_does_not_accept_filename_substrings(self):
-  from auto_moniter.quality import cited
+  from auto_monitor.quality import cited
   self.assertFalse(cited(['app.py'],['not_app.py','other/app.py']))
   self.assertTrue(cited(['app.py'],['checked `app.py:12`']))

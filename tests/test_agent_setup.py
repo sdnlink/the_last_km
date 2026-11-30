@@ -11,10 +11,10 @@ import unittest
 from http.client import HTTPConnection
 from unittest.mock import patch
 
-from auto_moniter.agent_settings import AGENTS, read_settings
-from auto_moniter.providers import ProviderError, resolve_provider
-from auto_moniter.redaction import redact
-from auto_moniter.supervisor import run_command
+from auto_monitor.agent_settings import AGENTS, read_settings
+from auto_monitor.providers import ProviderError, resolve_provider
+from auto_monitor.redaction import redact
+from auto_monitor.supervisor import run_command
 from console.agents import AgentManager
 from console.server import ConsoleServer
 from console.tasks import TaskStore
@@ -147,8 +147,8 @@ else:
         with self.assertRaises(AttributeError):getattr(restored,'missing_attribute')
 
     def test_guardian_spawns_configured_worker_and_reviewer_and_saves_delivery(self):
-        from auto_moniter.guardian import Guardian
-        from auto_moniter.supervisor import RunConfig
+        from auto_monitor.guardian import Guardian
+        from auto_monitor.supervisor import RunConfig
         from tests.test_supervisor import _verdict
         profiles=[]
         payload=json.dumps({'type':'result','result':json.dumps(_verdict('done',evidence=['app.py']))})
@@ -184,8 +184,8 @@ print({payload!r})
     def test_user_install_outside_path_is_available_for_task_launch(self):
         target=self.root/'.local/bin/gemini';target.parent.mkdir(parents=True)
         target.symlink_to(self.binary('gemini'))
-        from auto_moniter.providers import discover_providers
-        with patch.dict(os.environ,{'PATH':''}),patch('auto_moniter.agent_settings.Path.home',return_value=self.root):
+        from auto_monitor.providers import discover_providers
+        with patch.dict(os.environ,{'PATH':''}),patch('auto_monitor.agent_settings.Path.home',return_value=self.root):
             available=self.manager.providers(discover_providers())
             self.assertTrue(available['gemini'])
             self.assertTrue(next(row for row in self.manager.snapshot()['agents'] if row['id']=='gemini')['installed'])
@@ -201,7 +201,7 @@ prefix=Path(sys.argv[sys.argv.index('--prefix')+1]);target=prefix/'bin/copilot';
 target.write_text('#!/bin/sh\\necho fixture-installed\\n');target.chmod(0o700)
 print('fixture installation completed')
 ''');npm.chmod(0o700)
-        from auto_moniter.agent_settings import executable as real_executable
+        from auto_monitor.agent_settings import executable as real_executable
         def local_executable(name,profile,tools=None):
             candidate=Path(profile['executable']) if profile.get('executable') else (tools/'npm/bin/copilot' if tools else self.root/'missing')
             return str(candidate) if candidate.is_file() else ''

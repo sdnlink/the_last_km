@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.processes import process_identity
+from auto_monitor.processes import process_identity
 from console.launch import abort_start
 from console.tasks import TaskStore
 

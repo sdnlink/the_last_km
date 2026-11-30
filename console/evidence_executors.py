@@ -5,10 +5,10 @@ import shlex
 import subprocess
 from tempfile import TemporaryDirectory
 
-from auto_moniter import candidate_checks, check_git_tree
-from auto_moniter.directions import Directions
-from auto_moniter.locking import workspaces_overlap
-from auto_moniter.paths import state_root
+from auto_monitor import candidate_checks, check_git_tree
+from auto_monitor.directions import Directions
+from auto_monitor.locking import workspaces_overlap
+from auto_monitor.paths import state_root
 from console.settings import DEFAULTS
 
 

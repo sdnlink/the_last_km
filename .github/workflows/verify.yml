@@ -15,7 +15,7 @@ jobs:
         with:
           node-version: '22'
       - run: python -m pip install 'setuptools>=68' wheel '.[languages]'
-      - run: python -m compileall -q auto_moniter console tests
+      - run: python -m compileall -q auto_monitor console tests
       - name: Run offline tests without installed AI CLIs
         env:
           GIT_CONFIG_GLOBAL: /dev/null
@@ -37,9 +37,9 @@ jobs:
           python -m venv /tmp/monitor-release
           /tmp/monitor-release/bin/pip install --no-index dist/*.whl
           cd /tmp
-          /tmp/monitor-release/bin/auto-moniter --version
-          /tmp/monitor-release/bin/auto-moniter doctor --cwd /tmp
-          /tmp/monitor-release/bin/auto-moniter selftest
+          /tmp/monitor-release/bin/auto-monitor --version
+          /tmp/monitor-release/bin/auto-monitor doctor --cwd /tmp
+          /tmp/monitor-release/bin/auto-monitor selftest
       - uses: actions/upload-artifact@v4
         with:
           name: wheel-python-${{ matrix.python }}

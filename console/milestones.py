@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from auto_moniter.events import CONCLUSION_EVENTS
+from auto_monitor.events import CONCLUSION_EVENTS
 from console.activity import json_lines, parse_time
 from console.diagnostics import present_summary
 

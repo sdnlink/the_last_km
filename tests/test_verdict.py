@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from auto_moniter.verdict import parse_verdict
+from auto_monitor.verdict import parse_verdict
 
 
 class VerdictTests(unittest.TestCase):

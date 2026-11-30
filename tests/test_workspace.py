@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.workspace import acceptance_problems, evidence_paths, file_snapshot, preserve_tree, restore_reviewer_writes
+from auto_monitor.workspace import acceptance_problems, evidence_paths, file_snapshot, preserve_tree, restore_reviewer_writes
 
 
 class AcceptanceTests(unittest.TestCase):

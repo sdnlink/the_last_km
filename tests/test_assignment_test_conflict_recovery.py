@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests import test_function_plan as planning
 from tests.test_function_dispatch import CHECK, FunctionWorker, plan, result
 from tests.test_supervisor import ScriptedProvider

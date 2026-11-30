@@ -7,8 +7,8 @@ import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from auto_moniter.providers import PreparedCommand, Provider, TurnResult, resolve_provider
-from auto_moniter.supervisor import BudgetExceeded, RunConfig, Supervisor
+from auto_monitor.providers import PreparedCommand, Provider, TurnResult, resolve_provider
+from auto_monitor.supervisor import BudgetExceeded, RunConfig, Supervisor
 from console.tasks import TaskStore, tail
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
@@ -81,7 +81,7 @@ class BudgetStopEvidenceTests(unittest.TestCase):
             run_dir=run, git_history='off', max_runtime_s=0.05, retry_delay_s=0,
         ), log=lambda _: None)
         monitor._elapsed = lambda: clock['now']
-        original = monitor.run_command if False else __import__('auto_moniter.supervisor', fromlist=['run_command']).run_command
+        original = monitor.run_command if False else __import__('auto_monitor.supervisor', fromlist=['run_command']).run_command
 
         def expire(prepared, cwd, **kwargs):
             # Advance the clock before the interrupted result returns, so the
@@ -100,7 +100,7 @@ class BudgetStopEvidenceTests(unittest.TestCase):
             result.stdout = 'partial diagnostic before budget\n' + result.stdout
             return result
 
-        import auto_moniter.supervisor as supervisor_module
+        import auto_monitor.supervisor as supervisor_module
         supervisor_module.run_command = expire
         try:
             report = monitor.run()
@@ -123,7 +123,7 @@ class BudgetStopEvidenceTests(unittest.TestCase):
             run_dir=run, git_history='off', max_runtime_s=10, retry_delay_s=0,
         ), log=lambda _: None)
         monitor._elapsed = lambda: clock['now']
-        import auto_moniter.supervisor as supervisor_module
+        import auto_monitor.supervisor as supervisor_module
         original = supervisor_module.run_command
         seen = {'worker': 0}
 
@@ -170,7 +170,7 @@ class BudgetStopEvidenceTests(unittest.TestCase):
             run_dir=run, git_history='off', max_runtime_s=10, retry_delay_s=0,
         ), log=lambda _: None)
         monitor._elapsed = lambda: clock['now']
-        import auto_moniter.supervisor as supervisor_module
+        import auto_monitor.supervisor as supervisor_module
         original = supervisor_module.run_command
 
         def expire(prepared, cwd, **kwargs):
@@ -228,7 +228,7 @@ class BudgetStopEvidenceTests(unittest.TestCase):
         # Worker startup time must not prevent reaching the boundary under test.
         clock = {'elapsed':0.0}
         monitor._elapsed = lambda: clock['elapsed']
-        import auto_moniter.supervisor as supervisor_module
+        import auto_monitor.supervisor as supervisor_module
         original_command = supervisor_module.run_command
         def expire_after_output(prepared, cwd, **kwargs):
             if prepared.argv[:2] == ['sh','-c']:
@@ -239,7 +239,7 @@ class BudgetStopEvidenceTests(unittest.TestCase):
                 kwargs['on_output'] = output
             return original_command(prepared,cwd,**kwargs)
         started = time.monotonic()
-        with patch('auto_moniter.supervisor.run_command',side_effect=expire_after_output):
+        with patch('auto_monitor.supervisor.run_command',side_effect=expire_after_output):
             report = monitor.run()
         self.assertLess(time.monotonic() - started, 5)
         results = json.loads((run / 'acceptance-results.json').read_text())
@@ -264,7 +264,7 @@ class BudgetStopEvidenceTests(unittest.TestCase):
                     max_rounds=1, failure_limit=1,
                 ), log=lambda _: None)
                 monitor._elapsed = lambda: clock['now']
-                from auto_moniter import supervisor as supervisor_module, supervisor_agents
+                from auto_monitor import supervisor as supervisor_module, supervisor_agents
                 original_command = supervisor_module.run_command
                 original_transcript = supervisor_agents.paseo_transcript
                 original_stop = supervisor_module._paseo_stop
@@ -318,7 +318,7 @@ class BudgetStopEvidenceTests(unittest.TestCase):
         self._paseo_edge(empty_after_capture=False, stop_ok=False)
 
     def _paseo_edge(self, *, empty_after_capture, stop_ok):
-        from auto_moniter import supervisor as supervisor_module, supervisor_agents
+        from auto_monitor import supervisor as supervisor_module, supervisor_agents
         before_stop = supervisor_module._paseo_stop
         before_agent_stop = supervisor_agents._paseo_stop
         before_transcript = supervisor_agents.paseo_transcript

@@ -11,9 +11,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.cli import build_parser, _run
-from auto_moniter.preflight import validate_task_type
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.cli import build_parser, _run
+from auto_monitor.preflight import validate_task_type
+from auto_monitor.supervisor import RunConfig, Supervisor
 from console.acceptance import scan
 from console.tasks import TaskError, TaskStore
 from tests.test_supervisor import ScriptedProvider, _verdict
@@ -78,8 +78,8 @@ class DocumentationTaskTests(unittest.TestCase):
     def test_cli_defaults_documentation_to_document_delivery_and_rejects_explicit_function_gate(self):
         args = build_parser().parse_args(['run', self.payload['requirement'], '--cwd', str(self.project),
                                          '--task-type=documentation', '--reviewer=claude'])
-        with patch('auto_moniter.cli.resolve_provider', return_value=ScriptedProvider('worker', [])), \
-                patch('auto_moniter.cli.Supervisor') as runner, contextlib.redirect_stdout(io.StringIO()):
+        with patch('auto_monitor.cli.resolve_provider', return_value=ScriptedProvider('worker', [])), \
+                patch('auto_monitor.cli.Supervisor') as runner, contextlib.redirect_stdout(io.StringIO()):
             result = runner.return_value.run.return_value
             result.status, result.stop_reason, result.rounds, result.summary = 'done', 'done', 1, 'Fixture'
             self.assertEqual(_run(args), 0)

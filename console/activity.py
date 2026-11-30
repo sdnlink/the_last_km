@@ -9,9 +9,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from auto_moniter.live import public_events
-from auto_moniter.redaction import safe
-from auto_moniter.run_storage import available_log
+from auto_monitor.live import public_events
+from auto_monitor.redaction import safe
+from auto_monitor.run_storage import available_log
 from console.diagnostics import present_summary
 
 

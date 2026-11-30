@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.project_workspace import git, task_status
+from auto_monitor.project_workspace import git, task_status
 from console.acceptance import scan
 from console.tasks import TaskError, TaskStore
 from tests import test_project_workspace as fixtures

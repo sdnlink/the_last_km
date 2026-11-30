@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.adaptive_recovery import RecoveryJournal
-from auto_moniter.experience import Experience
+from auto_monitor.adaptive_recovery import RecoveryJournal
+from auto_monitor.experience import Experience
 from tests.test_function_assignment_ids import final_task
 
 
@@ -97,7 +97,7 @@ class AdaptiveRecoveryTests(unittest.TestCase):
             self.experience.read()
 
     def test_experience_cli_is_read_only_and_does_not_create_state(self):
-        from auto_moniter.cli import main
+        from auto_monitor.cli import main
         directory=self.experience.directory
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(main(['experience','--cwd',str(self.root)]),0)

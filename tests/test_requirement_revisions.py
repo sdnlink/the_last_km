@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.directions import Directions
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.directions import Directions
+from auto_monitor.supervisor import RunConfig, Supervisor
 from console.tasks import TaskStore
 from tests.test_supervisor import ScriptedProvider, _verdict
 

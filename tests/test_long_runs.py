@@ -7,12 +7,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import _progress_text
-from auto_moniter.health import run_health
-from auto_moniter.history import prune_files
-from auto_moniter.providers import PreparedCommand
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.cli import _progress_text
+from auto_monitor.health import run_health
+from auto_monitor.history import prune_files
+from auto_monitor.providers import PreparedCommand
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor, run_command
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 
@@ -98,7 +98,7 @@ class PersistenceAndProcessTests(unittest.TestCase):
             root = Path(tmp)
             target = root / "state.json"
             target.write_text('{"original":true}')
-            with patch("auto_moniter.storage.os.fsync", side_effect=OSError("disk error")):
+            with patch("auto_monitor.storage.os.fsync", side_effect=OSError("disk error")):
                 with self.assertRaises(OSError):
                     write_json(target, {"new": True}, durable=True)
             self.assertEqual(json.loads(target.read_text()), {"original": True})
@@ -107,7 +107,7 @@ class PersistenceAndProcessTests(unittest.TestCase):
     def test_durable_write_syncs_file_and_parent_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "state.json"
-            with patch("auto_moniter.storage.os.fsync", wraps=os.fsync) as sync:
+            with patch("auto_monitor.storage.os.fsync", wraps=os.fsync) as sync:
                 write_json(target, {"persisted": True}, durable=True)
             self.assertEqual(sync.call_count, 2)
             self.assertEqual(json.loads(target.read_text()), {"persisted": True})

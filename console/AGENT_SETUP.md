@@ -36,4 +36,4 @@ Kimi 的 API Key 模式需要填写模型 ID；“接口类型”支持 `kimi`�
 
 配置保存在 `<data-dir>/agents.json`，权限为 `0600`。模型进程启动前按所选 Agent 注入环境变量，API Key 不进入命令参数，worker 与 reviewer 分别使用各自的配置，控制台 API 不返回密钥。安装和版本检测不验证账户额度或实际模型调用能力。
 
-控制台启动的任务会自动加载配置。如需在命令行使用同一份配置，可显式设置 `AUTO_MONITER_AGENT_SETTINGS` 为该文件的绝对路径，再运行 `python3 -m auto_moniter run ...`。未指定该变量的既有 CLI 用法继续沿用本机配置。
+控制台启动的任务会自动加载配置。如需在命令行使用同一份配置，可显式设置 `AUTO_MONITER_AGENT_SETTINGS` 为该文件的绝对路径，再运行 `python3 -m auto_monitor run ...`。未指定该变量的既有 CLI 用法继续沿用本机配置。

@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.audit import AuditLedger, MAX_OPEN
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.audit import AuditLedger, MAX_OPEN
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_audit_issues import resolution, reviewed
 from tests.test_modules import PLAN, outcome
 from tests.test_supervisor import ScriptedProvider, _verdict
@@ -41,7 +41,7 @@ class CollaborationEdgeTests(unittest.TestCase):
             monitor.run_dir.mkdir()
             monitor._baseline_files = {}
             monitor.audit.record([f"existing-{index}" for index in range(MAX_OPEN)], 1)
-            from auto_moniter.verdict import parse_verdict
+            from auto_monitor.verdict import parse_verdict
             worker = parse_verdict(json.dumps(_verdict("done", evidence=["app.py"])))
             review = parse_verdict(json.dumps(reviewed("continue", ["newly discovered issue"], ["AUD-1"])))
             monitor._record_audit(review, worker, 2, "a" * 64)
@@ -100,7 +100,7 @@ class CollaborationEdgeTests(unittest.TestCase):
             monitor.run_dir.mkdir()
             monitor._baseline_files = {}
             monitor.audit.record(["missing rejection case"], 1, ["A"])
-            from auto_moniter.verdict import parse_verdict
+            from auto_monitor.verdict import parse_verdict
             worker = parse_verdict(json.dumps(_verdict("done", evidence=["app.py"])))
             review = parse_verdict(json.dumps(reviewed("continue", ["AUD-1: assertion still fails"], ["AUD-1"])))
             with self.assertRaisesRegex(ValueError, "cannot be closed"):
@@ -117,7 +117,7 @@ class CollaborationEdgeTests(unittest.TestCase):
             monitor._baseline_files = {}
             monitor.audit.record(["issue"], 1)
             monitor.audit.resolve([resolution()], 2, "a" * 64, lambda _: [])
-            from auto_moniter.verdict import parse_verdict
+            from auto_monitor.verdict import parse_verdict
             worker = parse_verdict(json.dumps(_verdict("done", evidence=["app.py"])))
             review = parse_verdict(json.dumps(reviewed("continue", ids=["AUD-1"])))
             monitor._record_audit(review, worker, 3, "a" * 64)
@@ -130,7 +130,7 @@ class CollaborationEdgeTests(unittest.TestCase):
                                            no_review=True, run_dir=root / "run"), log=lambda _: None)
             monitor._no_progress = 2
             monitor._progress_reset = True
-            from auto_moniter.verdict import parse_verdict
+            from auto_monitor.verdict import parse_verdict
             verdict = parse_verdict(json.dumps(reviewed("continue", ["same remaining issue"])))
             with patch.object(monitor, "_close_delivered_sessions", return_value=[]) as close:
                 stall, _, _ = monitor._track_stall(2, "same remaining issue", "a" * 64, verdict, "a" * 64)

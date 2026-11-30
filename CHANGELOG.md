@@ -1,3 +1,10 @@
+# 0.4.3
+
+- 统一 Python 包和命令的命名，兼容旧任务和原有检查入口。
+- 固定角色工作范围，恢复时沿用已保存的派单、候选和有效检查回执。
+- 拦截已验收实现的重复派单，将核实且可延后处理的遗漏追加到需求队尾。
+- 修复归档日志回执校验、内部补验后续跑和方案修订时沿用派单编号的问题。
+
 # 0.4.2
 
 - Add optional read-only Referee role (`--referee`, `--referee-model`) to diagnose interrupted, failing, or stalled runs and direct bounded retries, review resumption, or remaining-plan replanning without overriding requirements, checks, or budgets.

@@ -1,8 +1,8 @@
 """Validated task execution settings shared by creation and launch."""
 from pathlib import Path
-from auto_moniter.modules import ModuleLedger
-from auto_moniter.quality import policy
-from auto_moniter.providers import DEFAULT_PASEO_BACKEND
+from auto_monitor.modules import ModuleLedger
+from auto_monitor.quality import policy
+from auto_monitor.providers import DEFAULT_PASEO_BACKEND
 
 DEFAULTS = {'review_isolation': 'strict', 'worker_isolation': 'provider',
             'turn_timeout': 1800, 'idle_timeout': 900, 'check_timeout': 600,

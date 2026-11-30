@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter import function_tasks, requirements_review
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.verdict import VERDICT_SCHEMA
+from auto_monitor import function_tasks, requirements_review
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.verdict import VERDICT_SCHEMA
 from tests.test_function_dispatch import CHECK, FunctionWorker, plan, result, task
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider

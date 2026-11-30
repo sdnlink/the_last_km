@@ -1,4 +1,4 @@
-# auto-moniter 0.4.2 运维说明
+# auto-monitor 0.4.3 运维说明
 
 本版本提供单机 Linux CLI 和 Web 控制台：对一份原始需求持续推动 worker 实现、reviewer 只读验收，完成全部模块后收尾退出。目标是保留现有代码和进度、明确记录失败、不凭 AI 自述直接交付。Web 启动与管理见 `console/README.md`。
 
@@ -6,15 +6,15 @@
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install /path/to/auto_moniter-0.4.2-py3-none-any.whl
-.venv/bin/auto-moniter --version
-.venv/bin/auto-moniter doctor --cwd /path/to/project
-.venv/bin/auto-moniter selftest
+.venv/bin/python -m pip install /path/to/auto_monitor-0.4.3-py3-none-any.whl
+.venv/bin/auto-monitor --version
+.venv/bin/auto-monitor doctor --cwd /path/to/project
+.venv/bin/auto-monitor selftest
 ```
 
 也可以从源码 `pip install .`。要求 Python 3.11+、Linux `/proc`、POSIX 进程组和文件锁；完整测试在 Python 3.12 完成。无需第三方 Python 运行时依赖。agent CLI 需另行安装并配置登录；monitor 在创建运行记录或启动 worker 前检查所选内置 CLI 可执行文件是否存在。
 
-其他语言的函数范围校验使用可选依赖：在 monitor 的 Python 环境安装 `pip install 'auto-moniter[languages]'`（源码安装用 `pip install '.[languages]'`）。`doctor` 的 `function_languages` 显示已注册语言的可用状态；Reviewer 同样会收到解析器目录。Watcher 按扩展名选择本地语法规则，不执行目标代码、不在任务运行时安装或下载解析器。函数语法错误、重名或缺少解析器会明确拒绝，不会降级为整文件修改。离线部署可事先下载带依赖的 wheel，再使用 `pip install --no-index --find-links=/path/to/wheels 'auto-moniter[languages]'`。
+其他语言的函数范围校验使用可选依赖：在 monitor 的 Python 环境安装 `pip install 'auto-monitor[languages]'`（源码安装用 `pip install '.[languages]'`）。`doctor` 的 `function_languages` 显示已注册语言的可用状态；Reviewer 同样会收到解析器目录。Watcher 按扩展名选择本地语法规则，不执行目标代码、不在任务运行时安装或下载解析器。函数语法错误、重名或缺少解析器会明确拒绝，不会降级为整文件修改。离线部署可事先下载带依赖的 wheel，再使用 `pip install --no-index --find-links=/path/to/wheels 'auto-monitor[languages]'`。
 
 恢复时若出现 `Cannot resume checkpoint`，检查 `resume-error.json` 和控制台的具体异常。保护覆盖检查点载入、Git 历史初始化及遗留进程回收：全部成功前不会用不完整运行状态覆盖原 `state.json`、报告、交接或文件哈希基线；修复后继续使用原检查点。追加运行时间或模型调用额度只能解决预算不足，不能修复程序异常。恢复窗口中的“调用轮次”指 worker、reviewer 及需求完善的模型调度次数，不是 worker 开发轮数。
 
@@ -88,7 +88,7 @@ CLI 退出并回收后，收尾先探测原进程组是否还存在；确认不�
 
 ```bash
 python3 -m unittest discover -q
-python3 -m compileall -q auto_moniter tests
+python3 -m compileall -q auto_monitor tests
 git diff --check
 python3 -m pip wheel --no-deps --no-build-isolation --wheel-dir dist .
 ```

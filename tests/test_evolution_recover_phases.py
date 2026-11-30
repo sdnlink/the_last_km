@@ -7,12 +7,12 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from auto_moniter import evolution
-from auto_moniter.evolution import Evolution, git
-from auto_moniter.processes import process_identity, recover_process
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import Supervisor
-from auto_moniter.workspace import LockError, file_lock
+from auto_monitor import evolution
+from auto_monitor.evolution import Evolution, git
+from auto_monitor.processes import process_identity, recover_process
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import Supervisor
+from auto_monitor.workspace import LockError, file_lock
 from tests import test_evolution_phase_execution as phase_fixtures
 
 
@@ -38,7 +38,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
         engine = self.recovery(fixture)
         original = fixture.engine.path.read_bytes()
         checkpoint = (monitor / 'state.json').read_bytes()
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('default dispatched a model')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('default dispatched a model')):
             with self.assertRaisesRegex(ValueError, 'implementation recovery is disabled'):
                 engine.recover(monitor.parent)
         self.assertEqual(fixture.engine.path.read_bytes(), original)
@@ -50,7 +50,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
             configurations.append(config)
             return Supervisor(config, **kwargs)
 
-        with patch('auto_moniter.evolution.Supervisor', side_effect=controller):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=controller):
             result = engine.recover(monitor.parent, allow_implementation=True)
         self.assertEqual(result['phase'], 'promoted', result.get('summary'))
         self.assertEqual(len(configurations), 1)
@@ -75,7 +75,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
         fixture = self.fixture()
         directory = self.ready(fixture)
         engine = self.recovery(fixture)
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('publication dispatched a model')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('publication dispatched a model')):
             result = engine.recover(directory)
             self.assertEqual(result['phase'], 'promoted', result.get('summary'))
             head = git(fixture.source, 'rev-parse', 'HEAD')
@@ -98,12 +98,12 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
                 raise OSError('interrupted after fast forward')
             return result
 
-        with patch('auto_moniter.evolution.git', side_effect=interrupt):
+        with patch('auto_monitor.evolution.git', side_effect=interrupt):
             stopped = fixture.engine.run()
         self.assertEqual(stopped['phase'], 'recovery_required')
         engine = self.recovery(fixture)
         head = git(fixture.source, 'rev-parse', 'HEAD')
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('publication dispatched a model')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('publication dispatched a model')):
             result = engine.recover(fixture.engine.path.parent)
         self.assertEqual(result['phase'], 'promoted', result.get('summary'))
         self.assertEqual(git(fixture.source, 'rev-parse', 'HEAD'), head)
@@ -130,12 +130,12 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
                     return value
 
                 with patch.object(engine, '_activate', return_value=False), \
-                     patch('auto_moniter.evolution.git', side_effect=interrupt):
+                     patch('auto_monitor.evolution.git', side_effect=interrupt):
                     with self.assertRaisesRegex(OSError, 'rollback merge'):
                         engine.recover(directory)
                 saved = json.loads(engine.path.read_text())
                 rollback = saved['rollback_commit']
-                with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('rollback dispatched a model')):
+                with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('rollback dispatched a model')):
                     result = engine.recover(directory)
                     self.assertEqual(result['phase'], 'rolled_back')
                     original = engine.path.read_bytes()
@@ -176,7 +176,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
                 original = fixture.engine.path.read_bytes()
                 state_before = (monitor / 'state.json').read_bytes()
                 engine = self.recovery(fixture)
-                with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('tampering dispatched a model')):
+                with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('tampering dispatched a model')):
                     with self.assertRaises(ValueError):
                         engine.recover(directory)
                 self.assertEqual(fixture.engine.path.read_bytes(), original)
@@ -191,7 +191,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
         state_before = (monitor / 'state.json').read_bytes()
         engine = self.recovery(fixture)
         with file_lock(monitor / 'supervisor.lock'), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('active monitor replayed')):
+             patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('active monitor replayed')):
             with self.assertRaises(LockError):
                 engine.recover(monitor.parent, allow_implementation=True)
         self.assertEqual(fixture.engine.path.read_bytes(), original)
@@ -223,7 +223,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
             self.assertTrue(config.resume)
             return Supervisor(config, **kwargs)
 
-        with patch('auto_moniter.evolution.Supervisor', side_effect=controller):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=controller):
             result = engine.recover(monitor.parent, allow_implementation=True)
         self.assertEqual(result['phase'], 'promoted', result.get('summary'))
         self.assertFalse((monitor / 'process.json').exists())
@@ -239,7 +239,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
         original = fixture.engine.path.read_bytes()
         process_before = (monitor / 'process.json').read_bytes()
         engine = self.recovery(fixture)
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('unverified process replayed')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('unverified process replayed')):
             with self.assertRaisesRegex(ValueError, 'process ownership'):
                 engine.recover(monitor.parent, allow_implementation=True)
         self.assertIsNone(process.poll())
@@ -258,7 +258,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
         write_json(fixture.engine.path, legacy)
         original = fixture.engine.path.read_bytes()
         engine = self.recovery(fixture)
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('legacy publication dispatched a model')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('legacy publication dispatched a model')):
             result = engine.recover(fixture.engine.path.parent)
         self.assertEqual(result, legacy)
         self.assertEqual(fixture.engine.path.read_bytes(), original)
@@ -276,7 +276,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
         original = fixture.engine.path.read_bytes()
         process_before = (monitor / 'process.json').read_bytes()
         engine = self.recovery(fixture)
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('bad review dispatched a model')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('bad review dispatched a model')):
             with self.assertRaisesRegex(ValueError, 'review'):
                 engine.recover(monitor.parent, allow_implementation=True)
         self.assertIsNone(process.poll())
@@ -289,7 +289,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
         (path.parent / 'baseline-01.log').write_text('changed after baseline passed')
         original = path.read_bytes()
         engine = self.recovery(fixture)
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('bad evidence dispatched a model')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('bad evidence dispatched a model')):
             with self.assertRaisesRegex(ValueError, 'evidence'):
                 engine.recover(path.parent, allow_implementation=True)
         self.assertEqual(path.read_bytes(), original)
@@ -323,9 +323,9 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
             self.assertIsNone(process.poll())
             return Supervisor(config, **kwargs)
 
-        with patch('auto_moniter.supervisor.recover_process', side_effect=kernel), \
-             patch('auto_moniter.processes.os.killpg', side_effect=signal_group), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=controller):
+        with patch('auto_monitor.supervisor.recover_process', side_effect=kernel), \
+             patch('auto_monitor.processes.os.killpg', side_effect=signal_group), \
+             patch('auto_monitor.evolution.Supervisor', side_effect=controller):
             result = engine.recover(monitor.parent, allow_implementation=True)
         self.assertEqual(results, ['previous_boot'])
         self.assertIsNone(process.poll())
@@ -354,7 +354,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
                 engine = self.recovery(fixture)
                 with patch.object(evolution._RecoverySupervisor, '_recover_interrupted_run',
                                   side_effect=AssertionError('invalid configuration reached cleanup')) as cleanup, \
-                     patch('auto_moniter.evolution.Supervisor',
+                     patch('auto_monitor.evolution.Supervisor',
                            side_effect=AssertionError('invalid configuration constructed Supervisor')) as actor:
                     with self.assertRaisesRegex(ValueError, 'execution settings'):
                         engine.recover(monitor.parent, allow_implementation=True)
@@ -387,7 +387,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
         commits = git(fixture.source, 'rev-list', '--count', 'HEAD')
         checkpoint = (monitor / 'state.json').read_bytes()
         engine = self.recovery(fixture)
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('completed no-change model replayed')), \
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('completed no-change model replayed')), \
              patch.object(engine, '_validate', side_effect=AssertionError('no-change candidate validated')), \
              patch.object(engine, '_promote', side_effect=AssertionError('no-change candidate published')):
             result = engine.recover(monitor.parent, allow_implementation=True)
@@ -409,7 +409,7 @@ class EvolutionRecoveryPhaseTests(unittest.TestCase):
         original = fixture.engine.path.read_bytes()
         report_before = (monitor / 'report.json').read_bytes()
         engine = self.recovery(fixture)
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('bad no-change review replayed')), \
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('bad no-change review replayed')), \
              patch.object(engine, '_recovery_quiesce', side_effect=AssertionError('bad review reached cleanup')):
             with self.assertRaisesRegex(ValueError, 'review'):
                 engine.recover(monitor.parent, allow_implementation=True)

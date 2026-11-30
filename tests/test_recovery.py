@@ -10,9 +10,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.processes import process_identity, recover_process
-from auto_moniter.providers import resolve_provider
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.processes import process_identity, recover_process
+from auto_monitor.providers import resolve_provider
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 
@@ -37,7 +37,7 @@ class RecoveryTests(unittest.TestCase):
                 "    Path('app.py').write_text('delivered')\n"
                 f"    print(json.dumps({_verdict('done', evidence=['app.py'])!r}))\n"
             )
-            args = [sys.executable, "-m", "auto_moniter", "run", "--cwd", str(root), "--run-dir", str(run),
+            args = [sys.executable, "-m", "auto_monitor", "run", "--cwd", str(root), "--run-dir", str(run),
                     "--provider", "command", "--exec", shlex.join([sys.executable, str(script)]), "--no-review", "--retry-delay", "0"]
             monitor = subprocess.Popen([*args, "task"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             saved = None
@@ -73,7 +73,7 @@ class RecoveryTests(unittest.TestCase):
         try:
             saved = process_identity(child.pid)
             saved["started"] -= 1
-            with patch("auto_moniter.processes.os.killpg") as kill:
+            with patch("auto_monitor.processes.os.killpg") as kill:
                 self.assertEqual(recover_process(saved), "pid_reused")
                 kill.assert_not_called()
             self.assertIsNone(child.poll())
@@ -141,7 +141,7 @@ else:
             self.assertEqual(supervisor.run().status, "stopped")
             changed = resolve_provider("command", command="echo changed")
             before = (root / "run/state.json").read_text()
-            with patch("auto_moniter.supervisor.run_command") as run:
+            with patch("auto_monitor.supervisor.run_command") as run:
                 result = Supervisor(RunConfig("task", root, changed, no_review=True, run_dir=root / "run", resume=True), log=lambda _: None).run()
                 run.assert_not_called()
             self.assertEqual(result.status, "invalid")

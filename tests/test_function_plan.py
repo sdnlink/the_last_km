@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter import function_plan
-from auto_moniter.function_tasks import FunctionTasks
-from auto_moniter.modules import ModuleLedger
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor import function_plan
+from auto_monitor.function_tasks import FunctionTasks
+from auto_monitor.modules import ModuleLedger
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_function_dispatch import FunctionWorker, task, plan, result, CHECK
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
@@ -74,8 +74,8 @@ class CompleteFunctionPlanTests(unittest.TestCase):
         self.assertTrue(saved['full_function_plan'])
 
     def test_coverage_keeps_independent_successors_moving_without_waiting_for_unrelated_work(self):
-        from auto_moniter import requirement_coverage
-        from auto_moniter.function_tasks import validate
+        from auto_monitor import requirement_coverage
+        from auto_monitor.function_tasks import validate
         from tests.test_function_dispatch import verification_task
 
         head = {**verification_task('FIRST'), 'delivery_scope': 'function'}
@@ -104,9 +104,23 @@ class CompleteFunctionPlanTests(unittest.TestCase):
             self.assertEqual([item['id'] for item in validate.call_args.args[0]],
                              ['SECOND', 'BLOCKED', 'DEPENDENT', 'FINAL'])
 
+    def test_saved_single_dispatch_receipt_uses_the_current_queue_fields(self):
+        from auto_monitor import requirement_coverage
+
+        record = {'status': 'revise', 'summary': '采集下一项所需的回执', 'tree': 'a' * 64,
+                  'findings': [{'source_id': 'original', 'quote': '保留结果', 'gap': '缺少结果回执'}],
+                  'affected_tasks': [{'task_ids': ['FINAL'], 'evidence_needed': '结果回执', 'owner': 'Watcher'}],
+                  'independent_next_task': 'READY'}
+        restored = requirement_coverage.parse_receipt(record, {'original': '验证并保留结果'})
+        self.assertEqual(restored['independent_task_ids'], ['READY'])
+        self.assertEqual(restored['affected_tasks'], record['affected_tasks'])
+        self.assertNotIn('independent_next_task', restored)
+        self.assertNotIn('tree', restored)
+        self.assertEqual(record['independent_next_task'], 'READY')
+
     def test_replanning_restores_registered_follow_ups_from_the_approved_queue(self):
-        from auto_moniter.function_tasks import validate
-        from auto_moniter.requirement_context import resolve_next_task
+        from auto_monitor.function_tasks import validate
+        from auto_monitor.requirement_context import resolve_next_task
         from tests.test_function_dispatch import verification_task
 
         monitor = self.monitor(FunctionWorker('worker', []), ScriptedProvider('reviewer', []))
@@ -132,14 +146,15 @@ class CompleteFunctionPlanTests(unittest.TestCase):
             resolve_next_task(response)
         normalized = resolve_next_task(response, monitor.function_plan)
         proposed = normalized['function_plan']
-        head, merged = monitor._merge_planned_follow_ups(normalized['next_task'], proposed, 1)
+        with patch.object(monitor, '_unplanned_directions', return_value=True):
+            head, merged = monitor._merge_planned_follow_ups(normalized['next_task'], proposed, 1)
         self.assertEqual(head, ready)
         self.assertEqual(merged, saved)
         self.assertEqual(monitor.function_plan['tasks'], saved)
         self.assertEqual(proposed[1], rewritten)
 
     def test_coverage_dispatches_approved_work_when_the_first_plan_item_is_blocked(self):
-        from auto_moniter import requirement_coverage
+        from auto_monitor import requirement_coverage
         from tests.test_function_dispatch import verification_task
 
         blocked = {**verification_task('BLOCKED', 'a.py'), 'delivery_scope': 'function'}
@@ -173,10 +188,55 @@ class CompleteFunctionPlanTests(unittest.TestCase):
         self.assertEqual([item['id'] for item in function_plan.waiting(monitor.function_plan, monitor.function_tasks)],
                          ['BLOCKED', 'FINAL'])
 
+    def test_coverage_revision_can_reference_unchanged_tasks_from_its_own_draft(self):
+        from auto_monitor import requirement_coverage
+
+        first, final = tasks()
+        proposal = complete_plan(first, final)
+        body = json.loads(proposal['text'])
+        body['next_task_id'] = body.pop('next_task')['id']
+        body['function_plan'] = [
+            {**first, 'verification': ['Verify parse_input returns 42.']},
+            {'id': final['id']},
+        ]
+        coverage = {'status': 'revise', 'summary': '首项验收描述需要明确结果',
+                    'findings': [{'source_id': 'original', 'quote': 'Implement both functions.',
+                                  'gap': '首项应明确预期返回结果'}],
+                    'affected_tasks': [{'task_ids': ['F1'], 'owner': 'Reviewer', 'evidence_needed': '预期返回值'}],
+                    'independent_task_ids': []}
+        approved = {'status': 'pass', 'summary': '验收描述已补齐', 'findings': [], 'affected_tasks': [],
+                    'independent_task_ids': []}
+        reviewer = ScriptedProvider('reviewer', [proposal, {'text': json.dumps(coverage), 'verdict': {}},
+            {'text': json.dumps(body), 'verdict': {}}, {'text': json.dumps(approved), 'verdict': {}},
+            result('F1', 'accepted', file='a.py'), result('F2', 'accepted', file='b.py', status='done')])
+        with patch.object(requirement_coverage, 'requires_review', return_value=True):
+            report = self.monitor(self.worker(), reviewer).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        state = json.loads((self.run / 'state.json').read_text())
+        accepted = [entry['task'] for entry in state['function_tasks']['accepted']]
+        self.assertEqual([row['id'] for row in accepted], ['F1', 'F2'])
+        self.assertEqual(accepted[0]['verification'], body['function_plan'][0]['verification'])
+
+    def test_complete_plan_rejects_an_accepted_implementation_reissued_under_a_new_id(self):
+        from auto_monitor.function_tasks import validate
+
+        first, final = tasks()
+        first = validate({**first, 'test_files': []})
+        ledger = FunctionTasks({'current': None, 'accepted': [
+            {'task': first, 'round': 1, 'tree': 'a' * 64, 'evidence': []}]})
+        modules = ModuleLedger([{'id': 'main', 'title': 'Main', 'acceptance': ['Verify the result.']}])
+        renamed = {**first, 'id': 'REISSUED', 'depends_on': ['F1']}
+
+        with self.assertRaisesRegex(ValueError, 'REISSUED 与已验收派单 F1'):
+            function_plan.validate([renamed, final], ledger, modules.items, BRIEF)
+        changed = {**renamed, 'verification': ['Verify a rejected input raises a validation error.']}
+        self.assertEqual(function_plan.validate([changed, final], ledger, modules.items, BRIEF)['tasks'][0]['id'],
+                         'REISSUED')
+
     def test_blocked_limited_dispatch_can_defer_to_another_approved_assignment(self):
-        from auto_moniter import requirement_context, requirement_coverage
-        from auto_moniter.function_tasks import validate
-        from auto_moniter.workspace import workspace_fingerprint
+        from auto_monitor import requirement_context, requirement_coverage
+        from auto_monitor.function_tasks import validate
+        from auto_monitor.workspace import workspace_fingerprint
         from tests.test_function_dispatch import verification_task
 
         self.run.mkdir()
@@ -370,7 +430,7 @@ class CompleteFunctionPlanTests(unittest.TestCase):
 
 
     def test_known_cross_module_references_are_valid_without_expanding_scope(self):
-        from auto_moniter.function_gate import validate_task
+        from auto_monitor.function_gate import validate_task
         first,final=tasks()
         modules={item['id']:item for item in _verdict('continue')['modules']}
         modules['recap']={'id':'recap','title':'Recap','acceptance':['Record goals'],

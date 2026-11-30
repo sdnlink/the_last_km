@@ -1,9 +1,9 @@
 """Rebuild acceptance evidence when a historical log disappears during reuse."""
 
-from pathlib import Path
 import unittest
 from unittest.mock import patch
 
+from auto_monitor import candidate_checks
 from tests import test_repair_convergence as convergence
 from tests.test_supervisor import ScriptedProvider
 
@@ -23,30 +23,28 @@ class CandidateCheckLogFallbackTests(unittest.TestCase):
         monitor.config.checks.append('true')
         source = fixture.run/'001-check-02.log'
         prepare = monitor._prepare_candidate_checks
-        read_bytes = Path.read_bytes
-        source_reads = 0
+        verified_log = candidate_checks.verified_log
+        removed = False
 
-        def read_with_removal(path):
-            nonlocal source_reads
+        def read_with_removal(path, digest):
+            nonlocal removed
             if path == source:
-                source_reads += 1
-                # Receipt and reviewer approval both verified the log.
-                if source_reads == 3:
-                    source.unlink()
-                    self.assertFalse((fixture.run/'002-check-01.log').exists())
-            return read_bytes(path)
+                source.unlink()
+                removed = True
+                self.assertFalse((fixture.run/'002-check-01.log').exists())
+            return verified_log(path, digest)
 
         def prepare_with_removal(record):
             if record.index != 2:
                 return prepare(record)
-            with patch.object(Path, 'read_bytes', read_with_removal):
+            with patch.object(candidate_checks, 'verified_log', read_with_removal):
                 return prepare(record)
 
         with patch.object(monitor, '_prepare_candidate_checks', side_effect=prepare_with_removal):
             report = monitor.run()
 
         self.assertEqual(report.status, 'done', report.summary)
-        self.assertEqual(source_reads, 3)
+        self.assertTrue(removed)
         self.assertEqual(fixture.counter.read_text(), '2')
         self.assertEqual(len(reviewer.calls), 3)
         final = next(r for r in report.records if r.index == 2 and r.role == 'worker')

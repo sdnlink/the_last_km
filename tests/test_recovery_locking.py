@@ -3,10 +3,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.guardian import Guardian
-from auto_moniter.paths import workspace_lock
-from auto_moniter.supervisor import RunConfig, RunReport, Supervisor
-from auto_moniter.workspace import file_lock
+from auto_monitor.guardian import Guardian
+from auto_monitor.paths import workspace_lock
+from auto_monitor.supervisor import RunConfig, RunReport, Supervisor
+from auto_monitor.workspace import file_lock
 from tests.test_supervisor import ScriptedProvider
 
 

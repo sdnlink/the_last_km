@@ -8,10 +8,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import main
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.cli import main
+from auto_monitor.supervisor import RunConfig, Supervisor
 
-from auto_moniter.providers import (
+from auto_monitor.providers import (
     extract_session_id,
     extract_text,
     extract_error,
@@ -59,7 +59,7 @@ class ProviderParseTests(unittest.TestCase):
         self.assertEqual(extract_session_id(blob), agent_id)
 
     def test_paseo_text_transcript_keeps_last_section(self) -> None:
-        from auto_moniter.providers import _last_transcript_section
+        from auto_monitor.providers import _last_transcript_section
 
         blob = "\n".join(
             [
@@ -74,7 +74,7 @@ class ProviderParseTests(unittest.TestCase):
         self.assertNotIn("old", latest)
 
     def test_paseo_transcript_uses_assistant_message(self) -> None:
-        from auto_moniter.providers import _assistant_texts
+        from auto_monitor.providers import _assistant_texts
 
         blob = json.dumps(
             [
@@ -313,7 +313,7 @@ class ModeCompatibilityTests(unittest.TestCase):
         ]
         for arguments in configurations:
             with self.subTest(arguments=arguments), tempfile.TemporaryDirectory() as tmp:
-                with patch("auto_moniter.supervisor.run_command") as run, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                with patch("auto_monitor.supervisor.run_command") as run, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(main(["run", "--cwd", tmp, "--provider", "codex", *arguments, "task"]), 2)
                     run.assert_not_called()
                 self.assertFalse((Path(tmp) / ".auto-moniter").exists())
@@ -332,7 +332,7 @@ class ModeCompatibilityTests(unittest.TestCase):
             ["--provider", "command", "--exec", "echo task", "--mode", "plan"],
         ]:
             with self.subTest(args=mode_args), tempfile.TemporaryDirectory() as tmp:
-                with patch("auto_moniter.cli.Supervisor") as supervisor, contextlib.redirect_stderr(io.StringIO()) as error:
+                with patch("auto_monitor.cli.Supervisor") as supervisor, contextlib.redirect_stderr(io.StringIO()) as error:
                     self.assertEqual(main(["run", "--cwd", tmp, "--no-review", *mode_args, "task"]), 2)
                     supervisor.assert_not_called()
                 self.assertTrue(error.getvalue().strip())
@@ -340,7 +340,7 @@ class ModeCompatibilityTests(unittest.TestCase):
 
     def test_cli_passes_worker_and_reviewer_modes_independently(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with patch("auto_moniter.cli.Supervisor") as supervisor, contextlib.redirect_stdout(io.StringIO()):
+            with patch("auto_monitor.cli.Supervisor") as supervisor, contextlib.redirect_stdout(io.StringIO()):
                 supervisor.return_value.run.return_value.status = "done"
                 supervisor.return_value.run.return_value.stop_reason = "done"
                 supervisor.return_value.run.return_value.rounds = 1

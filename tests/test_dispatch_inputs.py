@@ -8,13 +8,13 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from auto_moniter import dispatch_inputs, field_handoff
-from auto_moniter.directions import Directions
-from auto_moniter.quality import policy
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.supervisor_checks import AcceptanceChecks
-from auto_moniter.supervisor_planning import RequirementPlanning
+from auto_monitor import dispatch_inputs, field_handoff
+from auto_monitor.directions import Directions
+from auto_monitor.quality import policy
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.supervisor_checks import AcceptanceChecks
+from auto_monitor.supervisor_planning import RequirementPlanning
 from console.tasks import TaskError, TaskStore
 from tests.test_function_dispatch import CHECK, FunctionWorker, result, verification_task
 from tests.test_referee import final_task, planning
@@ -23,8 +23,8 @@ from tests.test_supervisor import ScriptedProvider
 
 class DispatchInputTests(unittest.TestCase):
     def test_dispatch_preflight_uses_original_publication_test_object(self):
-        from auto_moniter import dispatch_preflight
-        from auto_moniter.local_tests import command
+        from auto_monitor import dispatch_preflight
+        from auto_monitor.local_tests import command
         from tests.test_function_dispatch import task
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -49,10 +49,10 @@ class DispatchInputTests(unittest.TestCase):
             self.assertTrue(dispatch_preflight.problems(assignment, root, root / 'run', [check]))
 
     def test_approved_template_provisions_a_new_isolated_executor_per_handoff(self):
-        from auto_moniter import field_executors
-        from auto_moniter.check_git_tree import registered_runner
-        from auto_moniter.local_tests import command
-        from auto_moniter.workspace import workspace_fingerprint
+        from auto_monitor import field_executors
+        from auto_monitor.check_git_tree import registered_runner
+        from auto_monitor.local_tests import command
+        from auto_monitor.workspace import workspace_fingerprint
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -206,8 +206,8 @@ class DispatchInputTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('ssh-keygen', path=os.defpath), 'OpenSSH signature verification requires ssh-keygen')
     def test_device_receipt_requires_approved_signature_current_candidate_and_freshness(self):
         import time
-        from auto_moniter import readiness_proof
-        from auto_moniter.workspace import workspace_fingerprint
+        from auto_monitor import readiness_proof
+        from auto_monitor.workspace import workspace_fingerprint
 
         with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as trusted:
             root, trust = Path(tmp).resolve(), Path(trusted)
@@ -259,7 +259,7 @@ class DispatchInputTests(unittest.TestCase):
         self.assertEqual(field_handoff.dependency_error(value, value['items'][2]), '')
 
     def test_changed_candidate_waits_for_fresh_preparation_before_running_checks(self):
-        from auto_moniter.workspace import workspace_fingerprint
+        from auto_monitor.workspace import workspace_fingerprint
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -277,7 +277,7 @@ class DispatchInputTests(unittest.TestCase):
 
             worker = FunctionWorker('worker', [{**result('F1', 'done', status='done'), 'touch': 'app.py'}])
             reviewer = ScriptedProvider('reviewer', [planning(final_task())])
-            with patch('auto_moniter.dispatch_inputs.missing', side_effect=missing):
+            with patch('auto_monitor.dispatch_inputs.missing', side_effect=missing):
                 first = Supervisor(RunConfig('Deliver application', root, worker, reviewer=reviewer, **settings),
                                    log=lambda _: None).run()
                 self.assertEqual(first.status, 'action_required', first.summary)
@@ -308,7 +308,7 @@ class DispatchInputTests(unittest.TestCase):
             def missing(workspace, inputs, *, run):
                 return inputs if len(reviewer.calls) > 1 else []
 
-            with patch('auto_moniter.dispatch_inputs.missing', side_effect=missing):
+            with patch('auto_monitor.dispatch_inputs.missing', side_effect=missing):
                 first = Supervisor(RunConfig('Deliver application', root, worker, reviewer=reviewer, **settings),
                                    log=lambda _: None).run()
             self.assertEqual(first.status, 'action_required', first.summary)
@@ -316,14 +316,14 @@ class DispatchInputTests(unittest.TestCase):
             self.assertFalse(any(record.delivery.get('status') == 'accepted' for record in first.records))
             worker = FunctionWorker('worker', [])
             reviewer = ScriptedProvider('reviewer', [result('F1', 'accepted', status='done')])
-            with patch('auto_moniter.dispatch_inputs.missing', return_value=[]):
+            with patch('auto_monitor.dispatch_inputs.missing', return_value=[]):
                 resumed = Supervisor(RunConfig('Deliver application', root, worker, reviewer=reviewer, resume=True,
                                                **settings), log=lambda _: None).run()
             self.assertEqual(resumed.status, 'done', resumed.summary)
             self.assertFalse(worker.calls)
 
     def test_registered_executor_waits_for_device_and_then_binds(self):
-        from auto_moniter import field_executors
+        from auto_monitor import field_executors
 
         with tempfile.TemporaryDirectory() as tmp:
             run = Path(tmp)
@@ -350,8 +350,8 @@ class DispatchInputTests(unittest.TestCase):
             self.assertEqual(field_handoff.read(run)['items'][0]['executor_task'], second['id'])
 
     def test_failed_browser_executor_is_replaced_after_process_release(self):
-        from auto_moniter import field_executors
-        from auto_moniter.workspace import file_lock
+        from auto_monitor import field_executors
+        from auto_monitor.workspace import file_lock
 
         with tempfile.TemporaryDirectory() as tmp:
             run = Path(tmp)
@@ -391,7 +391,7 @@ class DispatchInputTests(unittest.TestCase):
             self.assertFalse(field_executors.request_current(store, old['id'], old_request))
 
     def test_terminal_preflight_failure_releases_queued_executor_for_backup(self):
-        from auto_moniter import field_executors
+        from auto_monitor import field_executors
 
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp)

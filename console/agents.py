@@ -9,9 +9,9 @@ import uuid
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from auto_moniter.agent_settings import AGENTS, executable, read_settings
-from auto_moniter.storage import write_json
-from auto_moniter.redaction import redact, redactor, register_secrets
+from auto_monitor.agent_settings import AGENTS, executable, read_settings
+from auto_monitor.storage import write_json
+from auto_monitor.redaction import redact, redactor, register_secrets
 
 
 class AgentManager:
@@ -111,8 +111,8 @@ class AgentManager:
         if not isinstance(name,str) or name not in AGENTS:raise ValueError('Agent 类型不支持')
         binary=executable(name,read_settings(self.path).get('agents',{}).get(name,{}),self.tools)
         if not binary:return {'id':name,'installed':False,'message':'未发现 CLI，可安装或填写可执行文件位置。'}
-        from auto_moniter.providers import PreparedCommand
-        from auto_moniter.supervisor import run_command
+        from auto_monitor.providers import PreparedCommand
+        from auto_monitor.supervisor import run_command
         result=run_command(PreparedCommand([binary,'--version']),self.cwd,timeout_s=8,max_output_bytes=65536,detect_input_requests=False)
         return {'id':name,'installed':result.exit_code==0,'executable':binary,'message':redact((result.stdout or result.stderr)[-3000:]) or 'CLI 检测完成。'}
 
@@ -142,8 +142,8 @@ class AgentManager:
             job.update(fields)
 
     def _install(self, job):
-        from auto_moniter.providers import PreparedCommand
-        from auto_moniter.supervisor import run_command
+        from auto_monitor.providers import PreparedCommand
+        from auto_monitor.supervisor import run_command
         name=job['agent'];spec=AGENTS[name]
         self._update_job(job, status='running', message='正在安装 '+spec['label'])
         try:

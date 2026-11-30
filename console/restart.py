@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
-from auto_moniter.processes import process_identity
+from auto_monitor.processes import process_identity
 from console.server import build_parser
 
 
@@ -30,10 +30,11 @@ def lock_owner(path: Path) -> int | None:
 def running_options(pid: int, data_dir: Path):
     """Read the actual command as well as metadata to support older console instances."""
     command = Path(f'/proc/{pid}/cmdline').read_bytes().decode().strip('\0').split('\0')
+    console_commands = {'auto-monitor-console', 'auto-moniter-console'}
     if ['-m', 'console'] == command[1:3]:
         arguments = command[3:]
-    elif any(Path(item).name == 'auto-moniter-console' for item in command[:2]):
-        index = next(i for i, item in enumerate(command[:2]) if Path(item).name == 'auto-moniter-console')
+    elif any(Path(item).name in console_commands for item in command[:2]):
+        index = next(i for i, item in enumerate(command[:2]) if Path(item).name in console_commands)
         arguments = command[index + 1:]
     else:
         raise ValueError('数据目录锁由其他程序持有，未停止该进程')

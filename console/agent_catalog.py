@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
-from auto_moniter.providers import PreparedCommand, _which
+from auto_monitor.providers import PreparedCommand, _which
 
 LIMIT = 2 * 1024 * 1024
 
@@ -47,7 +47,7 @@ def model_rows(value, source):
 
 
 def query(argv, cwd):
-    from auto_moniter.supervisor import run_command
+    from auto_monitor.supervisor import run_command
     result = run_command(PreparedCommand(['env', 'NO_COLOR=1', *argv]), cwd, timeout_s=4,
                          max_output_bytes=LIMIT, detect_input_requests=False)
     if result.exit_code or result.timed_out or result.interruption:

@@ -3,10 +3,10 @@
 import time
 from pathlib import Path
 
-from auto_moniter import browser_execution, candidate_checks, field_handoff
-from auto_moniter.control import ControlError, read_control
-from auto_moniter.directions import Directions
-from auto_moniter.workspace import workspace_fingerprint
+from auto_monitor import browser_execution, candidate_checks, field_handoff
+from auto_monitor.control import ControlError, read_control
+from auto_monitor.directions import Directions
+from auto_monitor.workspace import workspace_fingerprint
 
 
 def handoffs(run, state, status):

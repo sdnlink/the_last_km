@@ -62,7 +62,7 @@ if ! "$venv_python" -m pip install -e "$package"; then
     printf '%s\n' '安装未完成。请根据上方 pip 输出检查包索引或构建依赖，再重新运行本脚本。' >&2
     exit 1
 fi
-"$venv_python" -m auto_moniter --version
+"$venv_python" -m auto_monitor --version
 
 if ! command -v git >/dev/null; then
     printf '%s\n' '启动开发任务前，请通过系统包管理器安装 Git。'

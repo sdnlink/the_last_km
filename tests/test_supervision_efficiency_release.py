@@ -5,12 +5,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.audit import AuditLedger
-from auto_moniter.modules import ModuleLedger
-from auto_moniter.providers import PreparedCommand
-from auto_moniter.runtime_policy import RetryWatch, reserve_seconds
-from auto_moniter.supervisor import Supervisor, RunConfig, run_command
-from auto_moniter.verdict import Verdict
+from auto_monitor.audit import AuditLedger
+from auto_monitor.modules import ModuleLedger
+from auto_monitor.providers import PreparedCommand
+from auto_monitor.runtime_policy import RetryWatch, reserve_seconds
+from auto_monitor.supervisor import Supervisor, RunConfig, run_command
+from auto_monitor.verdict import Verdict
 from tests.test_supervisor import ScriptedProvider, _verdict
 from tests.test_review_first import BRIEF
 
@@ -84,9 +84,9 @@ class RetryAndBudgetTests(unittest.TestCase):
 
     def test_retry_timer_recovers_only_after_substantive_output(self):
         watch=RetryWatch(10)
-        with patch('auto_moniter.runtime_policy.time.monotonic',return_value=1):
+        with patch('auto_monitor.runtime_policy.time.monotonic',return_value=1):
             watch.feed(1,b'Reconnect');watch.feed(1,b'ing... 1/5\n')
-        with patch('auto_moniter.runtime_policy.time.monotonic',return_value=12):
+        with patch('auto_monitor.runtime_policy.time.monotonic',return_value=12):
             watch.feed(0,b'{"type":"turn.started"}\n');self.assertTrue(watch.exhausted())
             watch.feed(0,b'{"type":[]}\n{"type":"item.completed","item":{"type":"error","message":"502 upstream"}}\n')
             self.assertTrue(watch.exhausted())

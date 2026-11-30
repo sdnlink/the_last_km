@@ -2,11 +2,11 @@
 
 from collections import Counter
 
-from auto_moniter.function_plan import restore, waiting
-from auto_moniter.function_tasks import FunctionTasks
-from auto_moniter.function_gate import requirement_criteria
-from auto_moniter.redaction import safe
-from auto_moniter.plan_changes import plan_revision
+from auto_monitor.function_plan import restore, waiting
+from auto_monitor.function_tasks import FunctionTasks
+from auto_monitor.function_gate import requirement_criteria
+from auto_monitor.redaction import safe
+from auto_monitor.plan_changes import plan_revision
 
 
 def page(state, number=1, size=10, status='all'):

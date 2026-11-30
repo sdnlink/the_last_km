@@ -2,8 +2,8 @@
 
 import math
 
-from auto_moniter.function_plan import restore, waiting
-from auto_moniter.function_tasks import FunctionTasks
+from auto_monitor.function_plan import restore, waiting
+from auto_monitor.function_tasks import FunctionTasks
 
 
 def estimate(state, status, elapsed_s):

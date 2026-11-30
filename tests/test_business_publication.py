@@ -8,11 +8,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.approved_history import ApprovedHistory
-from auto_moniter.git_history import GitHistory, GitHistoryError
-from auto_moniter.publication import publish, index_path, check_unborn_staging
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import workspace_fingerprint
+from auto_monitor.approved_history import ApprovedHistory
+from auto_monitor.git_history import GitHistory, GitHistoryError
+from auto_monitor.publication import publish, index_path, check_unborn_staging
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import workspace_fingerprint
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
 
@@ -40,7 +40,7 @@ class UnbornPublicationTests(unittest.TestCase):
                    'commit', '-qm', 'input baseline')
 
     def test_publication_replays_only_current_assignment_changes_in_shared_file(self):
-        from auto_moniter.workspace import file_snapshot
+        from auto_monitor.workspace import file_snapshot
 
         app = self.root / 'app.py'
         original = 'first = 1\n' + ''.join(f'# line {i}\n' for i in range(10)) + 'last = 1\n'
@@ -66,9 +66,9 @@ class UnbornPublicationTests(unittest.TestCase):
         self.assertEqual(app.read_text(), previous_work.replace('last = 1', 'last = 2'))
 
     def test_conflict_recovery_retains_candidate_and_only_applies_bound_resolution(self):
-        from auto_moniter.publication_merge import RESOLUTION, resolution_key
-        from auto_moniter.storage import write_json
-        from auto_moniter.workspace import file_snapshot
+        from auto_monitor.publication_merge import RESOLUTION, resolution_key
+        from auto_monitor.storage import write_json
+        from auto_monitor.workspace import file_snapshot
 
         app = self.root / 'app.py'
         self.stage_baseline()
@@ -163,7 +163,7 @@ class UnbornPublicationTests(unittest.TestCase):
         self.stage_baseline()
         worker = ScriptedProvider('worker', [{'verdict':_verdict('done', evidence=['new.py']), 'touch':'project/new.py'}])
         # Reproduce a run started before the startup preflight was added.
-        with patch('auto_moniter.supervisor.check_unborn_staging'):
+        with patch('auto_monitor.supervisor.check_unborn_staging'):
             result = self.monitor(worker, self.reviewer()).run()
         self.assertEqual(result.status, 'action_required', result.summary)
         self.assertTrue((self.run/'approval-ready.json').exists())
@@ -266,8 +266,8 @@ class BusinessPublicationTests(unittest.TestCase):
             if descriptor in descriptors:
                 raise error('fixture index-lock setup failure')
             return real_fsync(descriptor)
-        with patch('auto_moniter.publication.os.write', side_effect=write), \
-             patch('auto_moniter.publication.os.fsync', side_effect=fsync):
+        with patch('auto_monitor.publication.os.write', side_effect=write), \
+             patch('auto_monitor.publication.os.fsync', side_effect=fsync):
             with self.assertRaisesRegex(error, 'fixture index-lock setup failure'):
                 self.submit(history)
         leaked = False
@@ -304,7 +304,7 @@ class BusinessPublicationTests(unittest.TestCase):
             lock.unlink()
             lock.write_bytes(b'owned by another Git operation')
             raise OSError('fixture preparation failed after replacement')
-        with patch('auto_moniter.publication.business_tree', side_effect=replaced):
+        with patch('auto_monitor.publication.business_tree', side_effect=replaced):
             with self.assertRaisesRegex(OSError, 'fixture preparation failed'):
                 self.submit(history)
         self.assertEqual(lock.read_bytes(), b'owned by another Git operation')
@@ -473,7 +473,7 @@ class BusinessPublicationTests(unittest.TestCase):
 
     def test_web_resume_accepts_durable_approved_head_ahead_of_state(self):
         from console.recovery import resume_arguments
-        from auto_moniter.providers import resolve_provider
+        from auto_monitor.providers import resolve_provider
         from types import SimpleNamespace
         history=self.history()
         prior=history.export()
@@ -490,7 +490,7 @@ class BusinessPublicationTests(unittest.TestCase):
         self.assertIn('--resume',resume_arguments({'argv':args},self.run,state))
 
     def test_archive_removes_temporary_candidate_ref_but_preserves_business_code(self):
-        from auto_moniter.git_maintenance import maintenance, restore
+        from auto_monitor.git_maintenance import maintenance, restore
         from console.git_records import read_git_record
         history=self.history();first,second=self.submit(history)
         state={'cwd':str(self.root),'state_version':1,'status':'done','git_history':history.export()}
@@ -580,7 +580,7 @@ class BusinessPublicationTests(unittest.TestCase):
                 sync(fd)
                 raise OSError('interrupted in partial Git index write')
             return sync(fd)
-        with patch('auto_moniter.publication.os.fsync',side_effect=partial_sync):
+        with patch('auto_monitor.publication.os.fsync',side_effect=partial_sync):
             with self.assertRaisesRegex(OSError,'partial Git index'):
                 self.submit(history)
         restored=ApprovedHistory(self.root,self.run)

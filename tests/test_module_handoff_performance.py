@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.git_history import GitHistory
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import file_snapshot, snapshot_fingerprint, workspace_fingerprint
+from auto_monitor.git_history import GitHistory
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import file_snapshot, snapshot_fingerprint, workspace_fingerprint
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
 
@@ -103,7 +103,7 @@ class ModuleHandoffTests(unittest.TestCase):
                 calls.append(args)
                 return original(history,*args,**kwargs)
             # Git handles content hashing; Python must not pre-read all content too.
-            with patch.object(GitHistory,'git',call), patch('auto_moniter.workspace._file_token',side_effect=AssertionError('duplicate content read')):
+            with patch.object(GitHistory,'git',call), patch('auto_monitor.workspace._file_token',side_effect=AssertionError('duplicate content read')):
                 history=GitHistory.open(project,run,'required')
             self.assertEqual(len([a for a in calls if a==('update-index','--add','-z','--stdin')]),1)
             self.assertEqual(index_before,git('ls-files','--stage','-z'))
@@ -118,7 +118,7 @@ class ModuleHandoffTests(unittest.TestCase):
 
 class AuditScopeTests(unittest.TestCase):
     def test_future_module_findings_keep_ids_and_do_not_block_current_module(self):
-        from auto_moniter.audit import AuditLedger
+        from auto_monitor.audit import AuditLedger
         audit=AuditLedger()
         audit.update(['M1／missing check','M2/summary missing','M3:detail missing'],[],1,'tree',['M1'],
                      lambda _: [],known_modules={'M1','M2','M3'})
@@ -132,7 +132,7 @@ class AuditScopeTests(unittest.TestCase):
         self.assertEqual(reported,['AUD-2'])
 
     def test_legacy_scope_repair_retains_states_and_ambiguous_or_unknown_ownership(self):
-        from auto_moniter.audit import AuditLedger
+        from auto_monitor.audit import AuditLedger
         audit=AuditLedger()
         audit.record(['M2／future page missing','M9/unknown','Shared issue mentions M2 elsewhere'],1,['M1'])
         before=[(i['id'],i['summary'],i['status']) for i in audit.items]
@@ -145,7 +145,7 @@ class AuditScopeTests(unittest.TestCase):
 class RequirementNewlineResumeTests(unittest.TestCase):
     def test_crlf_legacy_and_new_hashes_resume_but_changed_requirement_is_rejected(self):
         import hashlib
-        from auto_moniter.requirements_review import requirement_hash
+        from auto_monitor.requirements_review import requirement_hash
         for legacy, tamper in [(False,False),(True,False),(True,True)]:
             with self.subTest(legacy=legacy,tamper=tamper), tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp);run=root/'run';original='Implement A\r\nThen verify B'

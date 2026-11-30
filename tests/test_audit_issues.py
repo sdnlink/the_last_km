@@ -5,10 +5,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.audit import AuditCapacityError, AuditLedger, KEEP_CLOSED, MAX_BYTES, MAX_OPEN
-from auto_moniter.health import run_health
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.verdict import parse_verdict
+from auto_monitor.audit import AuditCapacityError, AuditLedger, KEEP_CLOSED, MAX_BYTES, MAX_OPEN
+from auto_monitor.health import run_health
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.verdict import parse_verdict
 from tests.test_modules import PLAN, outcome
 from tests.test_supervisor import ScriptedProvider, _verdict
 
@@ -140,7 +140,7 @@ class AuditLedgerTests(unittest.TestCase):
         ledger = AuditLedger()
         ledger.record(["keep original"], 1)
         before = ledger.export()
-        with patch("auto_moniter.audit.MAX_BYTES", 100), self.assertRaises(AuditCapacityError):
+        with patch("auto_monitor.audit.MAX_BYTES", 100), self.assertRaises(AuditCapacityError):
             ledger.record(["new issue"], 2)
         self.assertEqual(ledger.export(), before)
         with self.assertRaises(AuditCapacityError):
@@ -335,7 +335,7 @@ class AuditWorkflowTests(unittest.TestCase):
             root = Path(tmp)
             worker = ScriptedProvider("worker", self.workers(1))
             reviewer = ScriptedProvider("reviewer", [{"verdict": reviewed("continue", ["one", "two"])}])
-            with patch("auto_moniter.audit.MAX_OPEN", 1):
+            with patch("auto_monitor.audit.MAX_OPEN", 1):
                 result = Supervisor(RunConfig("task", root, worker, reviewer=reviewer,
                                               retry_delay_s=0, run_dir=root / "run"), log=lambda _: None).run()
             self.assertEqual(result.status, "budget_exceeded")

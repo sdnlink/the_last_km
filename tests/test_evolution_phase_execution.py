@@ -7,10 +7,10 @@ import time
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.evolution import Evolution, git
-from auto_moniter.evolution_checkpoint import load_checkpoint
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import Supervisor
+from auto_monitor.evolution import Evolution, git
+from auto_monitor.evolution_checkpoint import load_checkpoint
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import Supervisor
 from tests import test_evolution as evolution_fixtures
 from tests.test_function_dispatch import result as task_result
 from tests.test_supervisor import ScriptedProvider
@@ -58,7 +58,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
                 self.controller.run()
                 raise PowerLoss('Supervisor finished before outer accounting')
 
-        with patch('auto_moniter.evolution.Supervisor', FinishThenLosePower):
+        with patch('auto_monitor.evolution.Supervisor', FinishThenLosePower):
             with self.assertRaises(PowerLoss):
                 fixture.engine.run()
         self.assertEqual(fixture.engine.record['phase'], 'implementing')
@@ -80,7 +80,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
                 path = self.interrupt(fixture, phase)
                 engine, context = self.resumer(fixture)
                 if phase in {'reviewed', 'validating'}:
-                    with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('completed task replayed')):
+                    with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('completed task replayed')):
                         result = self.continue_cycle(engine, context)
                 else:
                     result = self.continue_cycle(engine, context)
@@ -93,7 +93,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
         accepted = json.loads(state_before)['function_tasks']['accepted']
         self.assertTrue(accepted)
         engine, context = self.resumer(fixture)
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('completed task replayed')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('completed task replayed')):
             result = self.continue_cycle(engine, context)
         self.assert_promoted_once(fixture, engine, result, fixture.engine.path)
         self.assertEqual((monitor / 'state.json').read_bytes(), state_before)
@@ -144,7 +144,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
             configurations.append(config)
             return Supervisor(config, **kwargs)
 
-        with patch('auto_moniter.evolution.Supervisor', side_effect=controller):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=controller):
             result = self.continue_cycle(engine, context)
         self.assertEqual(result['phase'], 'promoted', result.get('summary'))
         self.assertEqual(engine.path, fixture.engine.path)
@@ -153,7 +153,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
         self.assertEqual((len(fixture.worker.calls), len(fixture.reviewer.calls)), (2, 3))
         self.assertIn('task_id=F1', fixture.worker.calls[0]['prompt'])
         self.assertIn('task_id=F2', fixture.worker.calls[1]['prompt'])
-        self.assertEqual((fixture.source / 'auto_moniter/supervisor.py').read_text(), evolution_fixtures.FIX)
+        self.assertEqual((fixture.source / 'auto_monitor/supervisor.py').read_text(), evolution_fixtures.FIX)
         self.assertEqual(len(configurations), 1)
         self.assertTrue(configurations[0].resume)
         self.assertEqual(configurations[0].run_dir, monitor)
@@ -212,7 +212,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
             return original(cwd, stage)
 
         with patch.object(engine, '_validate', side_effect=validate), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('accepted implementation replayed')):
+             patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('accepted implementation replayed')):
             result = self.continue_cycle(engine, context)
         self.assertEqual(observations[0], ('baseline', engine.path.parent / 'baseline-verification', fixture.base))
         self.assertEqual(observations[1], ('candidate', engine.path.parent / 'validation', candidate))
@@ -224,7 +224,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
         path = self.interrupt(fixture, 'candidate', lambda fields: fields.get('candidate_checks_complete') is True)
         engine, context = self.resumer(fixture)
         with patch.object(engine, '_validate', side_effect=AssertionError('verified checks replayed')), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('accepted implementation replayed')):
+             patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('accepted implementation replayed')):
             result = self.continue_cycle(engine, context)
         self.assert_promoted_once(fixture, engine, result, path)
 
@@ -254,7 +254,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
         self.interrupt(fixture, 'validating')
         (fixture.source / 'user-note.txt').write_text('preserve concurrent user changes')
         engine, context = self.resumer(fixture)
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('completed task replayed')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('completed task replayed')):
             result = self.continue_cycle(engine, context)
         self.assertEqual(result['phase'], 'deferred')
         self.assertEqual(result['resume_phase'], 'validating')
@@ -280,7 +280,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
         write_json(monitor / 'state.json', state)
         original = (monitor / 'state.json').read_bytes()
         engine, context = self.resumer(fixture)
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('exhausted cycle replayed')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('exhausted cycle replayed')):
             result = self.continue_cycle(engine, context)
         self.assertEqual(result['phase'], 'stopped')
         self.assertGreaterEqual(result['elapsed_s'], fixture.config.max_runtime_s)
@@ -299,7 +299,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
 
             return Supervisor(config, **{**kwargs, 'log': lose_power})
 
-        with patch('auto_moniter.evolution.Supervisor', side_effect=controller):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=controller):
             with self.assertRaises(PowerLoss):
                 fixture.engine.run()
         monitor = fixture.engine.path.parent / 'monitor'
@@ -335,7 +335,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
             configurations.append(config)
             return Supervisor(config, **kwargs)
 
-        with patch('auto_moniter.evolution.Supervisor', side_effect=controller):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=controller):
             self.interrupt_after_accounting(engine, context)
         usage = json.loads((monitor / 'state.json').read_text())['usage']
         expected = fixture.config.max_runtime_s - usage['max_runtime_s'] + usage['elapsed_s']
@@ -348,7 +348,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
         previous = engine.record['elapsed_s']
         repeated, repeated_context = self.resumer(fixture)
         started = time.monotonic()
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('completed Supervisor replayed')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('completed Supervisor replayed')):
             self.interrupt_after_accounting(repeated, repeated_context)
         self.assertGreaterEqual(repeated.record['elapsed_s'], previous)
         self.assertLessEqual(repeated.record['elapsed_s'] - previous, time.monotonic() - started + .05)
@@ -376,7 +376,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
                 remaining_at_validation.append(engine._remaining())
             return original_validate(cwd, stage)
 
-        with patch('auto_moniter.evolution.Supervisor', side_effect=controller), \
+        with patch('auto_monitor.evolution.Supervisor', side_effect=controller), \
              patch.object(engine, '_validate', side_effect=validate):
             result = self.continue_cycle(engine, context)
         self.assert_promoted_once(fixture, engine, result, fixture.engine.path)
@@ -393,7 +393,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
             write_json(monitor / 'heartbeat', {'at': (recorded + timedelta(seconds=90)).isoformat()})
             return Supervisor(config, **kwargs)
 
-        with patch('auto_moniter.evolution.Supervisor', side_effect=controller), \
+        with patch('auto_monitor.evolution.Supervisor', side_effect=controller), \
              patch.object(engine, '_validate', side_effect=AssertionError('exhausted validation started')):
             result = self.continue_cycle(engine, context)
         self.assertEqual(len(configurations), 1)
@@ -404,7 +404,7 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
         previous = result['elapsed_s']
         repeated, repeated_context = self.resumer(fixture)
         started = time.monotonic()
-        with patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('exhausted Supervisor replayed')):
+        with patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('exhausted Supervisor replayed')):
             again = self.continue_cycle(repeated, repeated_context)
         self.assertEqual(again['phase'], 'stopped')
         self.assertGreaterEqual(again['elapsed_s'], previous)

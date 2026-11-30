@@ -9,7 +9,7 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.storage import write_json
+from auto_monitor.storage import write_json
 from console.server import ConsoleServer
 from console.tasks import TaskStore
 
@@ -182,7 +182,7 @@ class ConsolePageTests(unittest.TestCase):
                         self.assertNotIn('directions', task)
 
     def test_watch_console_snapshot_reports_health_without_loading_task_details(self):
-        from auto_moniter.cli import main
+        from auto_monitor.cli import main
 
         (self.run / 'supervisor.lock').touch()
         output = StringIO()

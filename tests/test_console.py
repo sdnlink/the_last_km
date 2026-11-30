@@ -11,7 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.storage import write_json
+from auto_monitor.storage import write_json
 from console.metrics import Metrics, process_tree
 from console.server import ConsoleServer
 from console.tasks import TaskError, TaskStore
@@ -72,7 +72,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(self.store.overview()['tasks'], [])
 
     def test_review_frequency_is_validated_saved_and_forwarded_to_cli(self):
-        from auto_moniter.cli import build_parser
+        from auto_monitor.cli import build_parser
 
         for frequency in (0, 1, 2, 5):
             with self.subTest(frequency=frequency):
@@ -90,7 +90,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(build_parser().parse_args(self.store._new_args(legacy)).review_every, 5)
 
     def test_legacy_resume_without_manifest_keeps_saved_review_frequency(self):
-        from auto_moniter.cli import build_parser
+        from auto_monitor.cli import build_parser
 
         task = self.create()
         meta = dict(self.store._get(task['id']))
@@ -170,10 +170,10 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(self.store.detail(task['id'])['time_estimate'], {'status': 'plan_pending'})
 
     def test_migrate_remaining_work_preserves_pending_queue_acceptance_and_remaining_budget(self):
-        from auto_moniter.cli import build_parser
-        from auto_moniter.directions import Directions
-        from auto_moniter.migration import read
-        from auto_moniter.requirement_queue import RequirementQueue
+        from auto_monitor.cli import build_parser
+        from auto_monitor.directions import Directions
+        from auto_monitor.migration import read
+        from auto_monitor.requirement_queue import RequirementQueue
         from tests.test_function_dispatch import task as assignment
 
         original = self.create(workflow='review-first', checks=['git diff --check'],

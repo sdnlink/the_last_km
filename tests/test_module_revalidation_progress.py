@@ -6,8 +6,8 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from auto_moniter import candidate_checks, publication
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor import candidate_checks, publication
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests import test_requirement_follow_up as follow_up
 from tests.test_review_first import BRIEF, approve_requirement_coverage
 from tests.test_supervisor import ScriptedProvider, _verdict

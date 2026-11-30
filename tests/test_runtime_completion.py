@@ -7,13 +7,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from auto_moniter.cli import build_parser
-from auto_moniter.locking import workspace_lease, workspaces_overlap
-from auto_moniter.providers import resolve_provider
-from auto_moniter.selftest import selftest
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import LockError
+from auto_monitor.cli import build_parser
+from auto_monitor.locking import workspace_lease, workspaces_overlap
+from auto_monitor.providers import resolve_provider
+from auto_monitor.selftest import selftest
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import LockError
 from tests.test_supervisor import ScriptedProvider
 from console.tasks import TaskStore, TaskError
 
@@ -120,7 +120,7 @@ class RuntimeCompletionTests(unittest.TestCase):
 
     def test_history_quota_stops_before_any_agent_call(self):
         provider = ScriptedProvider('worker', [])
-        with patch('auto_moniter.quota.account', return_value={'history_bytes': 100, 'agent_state_bytes': 0}):
+        with patch('auto_monitor.quota.account', return_value={'history_bytes': 100, 'agent_state_bytes': 0}):
             result = Supervisor(RunConfig('task', self.project, provider, no_review=True,
                                  git_history='off', max_history_bytes=10, run_dir=self.root/'run'), log=lambda _:None).run()
         self.assertEqual(result.status, 'budget_exceeded')

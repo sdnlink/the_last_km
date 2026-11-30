@@ -1,1 +1,1 @@
-"""Local web console for auto-moniter."""
+"""Local web console for Auto Monitor."""

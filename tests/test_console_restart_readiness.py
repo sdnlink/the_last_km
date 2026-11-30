@@ -7,8 +7,8 @@ import unittest
 from unittest.mock import patch
 
 from tests import test_console_restart as fixtures
-from auto_moniter.processes import process_identity
-from auto_moniter.supervisor import PreparedCommand, run_command
+from auto_monitor.processes import process_identity
+from auto_monitor.supervisor import PreparedCommand, run_command
 
 
 class ConsoleRestartReadinessTests(unittest.TestCase):

@@ -10,11 +10,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.guardian import Guardian
-from auto_moniter.processes import recover_process
-from auto_moniter.providers import resolve_provider
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import file_lock
+from auto_monitor.guardian import Guardian
+from auto_monitor.processes import recover_process
+from auto_monitor.providers import resolve_provider
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import file_lock
 from tests.test_supervisor import _verdict
 
 
@@ -24,7 +24,7 @@ def finish_then_crash(config, sender):
 
 
 def crash_before_checkpoint_once(config, sender):
-    from auto_moniter.guardian import _monitor
+    from auto_monitor.guardian import _monitor
 
     requirement = config.run_dir / 'requirement.md'
     if not requirement.exists():
@@ -39,7 +39,7 @@ class GuardianTests(unittest.TestCase):
             root = Path(tmp)
             worker = self._command(root, f"Path('app.py').write_text('delivered')\nprint(json.dumps({_verdict('done', evidence=['app.py'])!r}))\n")
             config = RunConfig('task', root, worker, no_review=True, run_dir=root / 'run')
-            with patch('auto_moniter.guardian._monitor', crash_before_checkpoint_once):
+            with patch('auto_monitor.guardian._monitor', crash_before_checkpoint_once):
                 result = Guardian(config, delay_s=0, log=lambda _: None).run()
             self.assertEqual(result.status, 'done', result.summary)
             state = json.loads((config.run_dir / 'state.json').read_text())
@@ -118,7 +118,7 @@ time.sleep(30)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             worker = self._command(root, f"Path('app.py').write_text('delivered')\nprint(json.dumps({_verdict('done', evidence=['app.py'])!r}))\n")
-            with patch("auto_moniter.guardian._monitor", finish_then_crash):
+            with patch("auto_monitor.guardian._monitor", finish_then_crash):
                 result = Guardian(RunConfig("task", root, worker, no_review=True, run_dir=root / "run"), delay_s=0, log=lambda _: None).run()
             self.assertEqual(result.status, "done")
             self.assertEqual(json.loads((root / "run/guardian.json").read_text())["restarts"], 0)
@@ -153,7 +153,7 @@ time.sleep(30)
             root = Path(tmp)
             worker = self._command(root, "Path('.auto-moniter/agent.pid').write_text(str(os.getpid()))\ntime.sleep(30)\n")
             process = subprocess.Popen([
-                sys.executable, "-m", "auto_moniter", "run", "task", "--cwd", str(root),
+                sys.executable, "-m", "auto_monitor", "run", "task", "--cwd", str(root),
                 "--provider", "command", "--exec", worker.start_template, "--no-review",
                 "--run-dir", str(root / "run"), "--guard", "--guard-delay", "0",
             ], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

@@ -1,9 +1,9 @@
 import json,re,subprocess,tempfile,time,unittest
 from pathlib import Path
 from unittest.mock import patch
-from auto_moniter.supervisor import RunConfig,Supervisor
-from auto_moniter.requirements_review import parse
-from auto_moniter.approved_history import ApprovedHistory
+from auto_monitor.supervisor import RunConfig,Supervisor
+from auto_monitor.requirements_review import parse
+from auto_monitor.approved_history import ApprovedHistory
 from tests.test_supervisor import ScriptedProvider,_verdict
 
 BRIEF={'status':'ready','summary':'Requirement clarified','refined_requirement':'Implement original behavior and reject invalid inputs.',
@@ -149,7 +149,7 @@ class ReviewFirstTests(unittest.TestCase):
   self.assertGreater(wait['retry_at'],time.time()+3500)
 
  def test_user_amendment_during_transport_backoff_invalidates_the_old_prompt(self):
-  from auto_moniter.directions import Directions
+  from auto_monitor.directions import Directions
   worker=ScriptedProvider('worker',[{'verdict':_verdict('done',evidence=['app.py']),'touch':'app.py'}])
   reviewer=ScriptedProvider('reviewer',[
    {'verdict':{},'exit_code':1,'stderr':'502 Bad Gateway'},
@@ -197,7 +197,7 @@ class ReviewFirstTests(unittest.TestCase):
   self.assertEqual(worker.calls,[])
 
  def test_direction_arriving_during_coverage_review_forces_a_new_plan(self):
-  from auto_moniter.directions import Directions
+  from auto_monitor.directions import Directions
   run=self.root/'run'
 
   class Reviewer(ScriptedProvider):
@@ -270,7 +270,7 @@ class ReviewFirstTests(unittest.TestCase):
   result=self.run_loop(w,r)
   self.assertEqual(result.status,'action_required');self.assertEqual(w.calls,[])
  def test_worker_cannot_advance_business_head_without_detection(self):
-  from auto_moniter.git_history import GitHistoryError
+  from auto_monitor.git_history import GitHistoryError
   subprocess.run(['git','init','-q',str(self.root)],check=True)
   run=self.root/'run';run.mkdir();history=ApprovedHistory(self.root,run)
   subprocess.run(['git','-C',str(self.root),'-c','user.name=Fixture','-c','user.email=test@local','commit','--allow-empty','-qm','unauthorized'],check=True)

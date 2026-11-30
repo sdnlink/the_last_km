@@ -10,9 +10,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.git_history import GitHistory
-from auto_moniter.git_maintenance import maintenance, restore, archive_path, handle, replace_ref
-from auto_moniter.retention import run_storage
+from auto_monitor.git_history import GitHistory
+from auto_monitor.git_maintenance import maintenance, restore, archive_path, handle, replace_ref
+from auto_monitor.retention import run_storage
 from console.git_records import read_git_record
 
 
@@ -219,7 +219,7 @@ class GitMaintenanceTests(unittest.TestCase):
                         self.fail('Pending recovery cannot be deleted')
 
     def unapproved_task(self):
-        from auto_moniter.approved_history import ApprovedHistory
+        from auto_monitor.approved_history import ApprovedHistory
         run=self.runs/'unapproved';run.mkdir()
         history=ApprovedHistory(self.root,run)
         before=history.begin_round(1)

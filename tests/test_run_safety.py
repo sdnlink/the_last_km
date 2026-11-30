@@ -10,10 +10,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import main
-from auto_moniter.providers import PreparedCommand, resolve_provider
-from auto_moniter.supervisor import RunConfig, Supervisor, run_command
-from auto_moniter.workspace import file_snapshot, preserve_tree, restore_reviewer_writes, workspace_fingerprint
+from auto_monitor.cli import main
+from auto_monitor.providers import PreparedCommand, resolve_provider
+from auto_monitor.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.workspace import file_snapshot, preserve_tree, restore_reviewer_writes, workspace_fingerprint
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 
@@ -54,7 +54,7 @@ class WorkspaceScopeTests(unittest.TestCase):
             (root / "app.py").write_text("worker content")
             backup = preserve_tree(root, root / ".auto-moniter")
             (root / "app.py").write_text("reviewer content")
-            with patch("auto_moniter.workspace.shutil.copy2", side_effect=OSError("restore failed")):
+            with patch("auto_monitor.workspace.shutil.copy2", side_effect=OSError("restore failed")):
                 with self.assertRaisesRegex(RuntimeError, "Backup retained"):
                     restore_reviewer_writes(root, backup)
             self.assertTrue(backup.root.exists())
@@ -106,7 +106,7 @@ class RunLifecycleTests(unittest.TestCase):
                 {"verdict": _verdict("done", evidence=["app.py"])},
             ])
             reviewer = ScriptedProvider("reviewer", [{"verdict": _verdict("done", evidence=["app.py"])}])
-            with patch("auto_moniter.workspace.shutil.copy2", side_effect=AssertionError("must not copy workspace")) as backup:
+            with patch("auto_monitor.workspace.shutil.copy2", side_effect=AssertionError("must not copy workspace")) as backup:
                 report = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, run_dir=root / "run", retry_delay_s=0), log=lambda _: None).run()
             self.assertEqual(report.status, "done")
             self.assertEqual([r.index for r in report.records if r.role == "reviewer"], [3])
@@ -122,7 +122,7 @@ class RunLifecycleTests(unittest.TestCase):
             root = Path(tmp)
             worker = ScriptedProvider("worker", [{"verdict": _verdict("done", evidence=["app.py"]), "touch": "app.py"}])
             reviewer = ScriptedProvider("reviewer", [{"verdict": _verdict("done", evidence=["app.py"])}])
-            from auto_moniter.workspace import workspace_fingerprint as fingerprint
+            from auto_monitor.workspace import workspace_fingerprint as fingerprint
             calls = 0
             def fail_after_review(*args, **kwargs):
                 nonlocal calls
@@ -130,7 +130,7 @@ class RunLifecycleTests(unittest.TestCase):
                 if calls == 3:
                     raise OSError("review fingerprint failed")
                 return fingerprint(*args, **kwargs)
-            with patch("auto_moniter.supervisor.workspace_fingerprint", side_effect=fail_after_review):
+            with patch("auto_monitor.supervisor.workspace_fingerprint", side_effect=fail_after_review):
                 report = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, run_dir=root / "run", retry_delay_s=0), log=lambda _: None).run()
             self.assertEqual(report.status, "failed")
             self.assertIn("review fingerprint failed", report.summary)

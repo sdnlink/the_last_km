@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.supervisor import RunConfig, Supervisor, run_command
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
 
@@ -31,7 +31,7 @@ class WorkerTimeManagementTests(unittest.TestCase):
         def observed(*args, **kwargs):
             limits.append(kwargs['timeout_s'])
             return run_command(*args, **kwargs)
-        with patch('auto_moniter.supervisor.run_command', observed):
+        with patch('auto_monitor.supervisor.run_command', observed):
             report = self.monitor(worker, reviewer, max_rounds=1, turn_timeout_s=900, max_runtime_s=3600,
                 quality_policy={'review_interval_s': 600}).run()
         self.assertEqual(report.status, 'done', report.summary)

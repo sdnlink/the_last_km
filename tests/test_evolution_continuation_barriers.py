@@ -8,9 +8,9 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.evolution import git
-from auto_moniter.storage import write_json
-from auto_moniter.workspace import file_lock
+from auto_monitor.evolution import git
+from auto_monitor.storage import write_json
+from auto_monitor.workspace import file_lock
 from tests import test_evolution_phase_execution as phase_fixtures
 from tests import test_evolution_recover_phases as recovery_fixtures
 
@@ -39,7 +39,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                 records = list(engine.directory.glob('*/evolution.json'))
                 with patch.object(engine, '_recovery_quiesce', side_effect=AssertionError('cleanup started')), \
                      patch.object(engine, '_run', side_effect=AssertionError('evolution dispatched')), \
-                     patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('Supervisor dispatched')):
+                     patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('Supervisor dispatched')):
                     plan = engine.run(plan_only=True)
                     self.assertEqual(before, {
                         p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None)
@@ -86,7 +86,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                     with patch.object(engine, '_recovery_quiesce', side_effect=request_during_cleanup) as cleanup, \
                          patch.object(engine, '_run', side_effect=AssertionError('evolution dispatched')), \
                          patch.object(engine, '_promote', side_effect=AssertionError('publication started')), \
-                         patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('Supervisor dispatched')):
+                         patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('Supervisor dispatched')):
                         result = engine.run()
                     cleanup.assert_called_once()
                     self.assertEqual(result['phase'], phase, result)
@@ -120,8 +120,8 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                                 written_control.append(control.read_bytes())
                         yield
 
-                with patch('auto_moniter.evolution.file_lock', side_effect=request_at_handoff), \
-                     patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('Supervisor dispatched')) as supervisor:
+                with patch('auto_monitor.evolution.file_lock', side_effect=request_at_handoff), \
+                     patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('Supervisor dispatched')) as supervisor:
                     result = engine.run()
                 supervisor.assert_not_called()
                 self.assertEqual(acquisitions, 2)
@@ -160,7 +160,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                                 written_heartbeat.append(heartbeat.read_bytes())
                         yield
 
-                with patch('auto_moniter.evolution.file_lock', side_effect=exhaust_at_handoff), \
+                with patch('auto_monitor.evolution.file_lock', side_effect=exhaust_at_handoff), \
                      patch.object(engine, '_activate', return_value=True) as activate:
                     result = engine.run()
                 self.assertEqual(result['phase'], 'stopped', result)
@@ -211,11 +211,11 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                                 write_json(heartbeat, {'at': (recorded + timedelta(seconds=child_elapsed - 20)).isoformat()})
                         yield
 
-                with patch('auto_moniter.evolution.time', SimpleNamespace(monotonic=lambda: now)), \
-                     patch('auto_moniter.evolution.file_lock', side_effect=update_at_publication), \
+                with patch('auto_monitor.evolution.time', SimpleNamespace(monotonic=lambda: now)), \
+                     patch('auto_monitor.evolution.file_lock', side_effect=update_at_publication), \
                      patch.object(engine, '_activate', return_value=True) as activate, \
                      patch.object(engine, '_validate', side_effect=AssertionError('checks replayed')), \
-                     patch('auto_moniter.evolution.Supervisor') as supervisor:
+                     patch('auto_monitor.evolution.Supervisor') as supervisor:
                     result = engine.run()
                 supervisor.assert_not_called()
                 self.assertEqual(result['phase'], expected_phase, result.get('summary'))
@@ -248,7 +248,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                         monitor.rename(archived)
                 yield
 
-        with patch('auto_moniter.evolution.file_lock', side_effect=remove_evidence_at_publication), \
+        with patch('auto_monitor.evolution.file_lock', side_effect=remove_evidence_at_publication), \
              patch.object(engine, '_activate', return_value=True) as activate:
             result = engine.run()
         self.assertEqual(result['phase'], 'deferred', result.get('summary'))
@@ -280,8 +280,8 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                         monitor.rename(archived)
                 yield
 
-        with patch('auto_moniter.evolution.file_lock', side_effect=remove_monitor_at_handoff), \
-             patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('Supervisor dispatched')) as supervisor:
+        with patch('auto_monitor.evolution.file_lock', side_effect=remove_monitor_at_handoff), \
+             patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('Supervisor dispatched')) as supervisor:
             result = engine.run()
         supervisor.assert_not_called()
         self.assertEqual(result['phase'], 'deferred', result.get('summary'))
@@ -299,7 +299,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
         monitor = record.parent / 'monitor'
         self.assertFalse(monitor.exists())
 
-        with patch('auto_moniter.evolution.Supervisor', wraps=phase_fixtures.Supervisor) as supervisor:
+        with patch('auto_monitor.evolution.Supervisor', wraps=phase_fixtures.Supervisor) as supervisor:
             result = engine.run()
 
         supervisor.assert_called_once()
@@ -316,7 +316,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
         self.assertFalse(monitor.exists())
         self.assertEqual(engine.run(plan_only=True)['action'], 'recover')
 
-        with patch('auto_moniter.evolution.Supervisor', wraps=phase_fixtures.Supervisor) as supervisor:
+        with patch('auto_monitor.evolution.Supervisor', wraps=phase_fixtures.Supervisor) as supervisor:
             result = engine.run()
 
         supervisor.assert_called_once()
@@ -346,7 +346,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                         engine, _ = self.phases.resumer(fixture)
                         with patch.object(engine, '_recovery_quiesce',
                                           side_effect=AssertionError('cleanup started')) as cleanup, \
-                             patch('auto_moniter.evolution.Supervisor',
+                             patch('auto_monitor.evolution.Supervisor',
                                    side_effect=AssertionError('Supervisor dispatched')) as supervisor:
                             result = engine.run(plan_only=plan_only)
                         cleanup.assert_not_called()
@@ -384,7 +384,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                 engine, _ = self.phases.resumer(fixture)
                 with patch.object(engine, '_recovery_quiesce',
                                   side_effect=AssertionError('cleanup started')) as cleanup, \
-                     patch('auto_moniter.evolution.Supervisor',
+                     patch('auto_monitor.evolution.Supervisor',
                            side_effect=AssertionError('Supervisor dispatched')) as supervisor:
                     result = engine.run(plan_only=plan_only)
                 cleanup.assert_not_called()
@@ -422,8 +422,8 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                                 monitor.rename(archived)
                         yield
 
-                with patch('auto_moniter.evolution.file_lock', side_effect=remove_monitor_at_handoff), \
-                     patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('Supervisor dispatched')) as supervisor:
+                with patch('auto_monitor.evolution.file_lock', side_effect=remove_monitor_at_handoff), \
+                     patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('Supervisor dispatched')) as supervisor:
                     result = engine.run()
                 supervisor.assert_not_called()
                 self.assertEqual(result['phase'], 'deferred', result.get('summary'))
@@ -457,7 +457,7 @@ class EvolutionContinuationBarrierTests(unittest.TestCase):
                                 marker.write_bytes(contents)
                         yield
 
-                with patch('auto_moniter.evolution.file_lock', side_effect=leave_transaction_at_handoff), \
+                with patch('auto_monitor.evolution.file_lock', side_effect=leave_transaction_at_handoff), \
                      patch.object(engine, '_activate', return_value=True) as activate:
                     result = engine.run()
                 self.assertEqual(result['phase'], 'deferred', result.get('summary'))

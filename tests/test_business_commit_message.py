@@ -4,10 +4,10 @@ import shutil
 import unittest
 from unittest.mock import patch
 
-from auto_moniter import candidate_checks, publication
-from auto_moniter.approved_history import ApprovedHistory
-from auto_moniter.supervisor import Supervisor
-from auto_moniter.workspace import workspace_fingerprint
+from auto_monitor import candidate_checks, publication
+from auto_monitor.approved_history import ApprovedHistory
+from auto_monitor.supervisor import Supervisor
+from auto_monitor.workspace import workspace_fingerprint
 from tests import test_requirement_follow_up as follow_up
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict

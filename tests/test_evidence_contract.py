@@ -6,9 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.providers import resolve_provider
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import acceptance_problems, file_snapshot
+from auto_monitor.providers import resolve_provider
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import acceptance_problems, file_snapshot
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 

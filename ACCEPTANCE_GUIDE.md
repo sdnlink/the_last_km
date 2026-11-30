@@ -44,7 +44,7 @@
 
 管理员在工作区外设置 `AUTO_MONITOR_READINESS_TRUST_DIRECTORY`，并在该目录内创建 `dispatch-readiness-executors.json`。文件以 `executors` 数组登记每个执行方的 `workspace`、`environment`、`executor`、`resource` 和 `public_key`（不含注释的 OpenSSH Ed25519 公钥）。控制台和独立启动的 Watcher 均从各自的服务环境读取该目录。
 
-执行方用 `auto_moniter.readiness_proof.signing_bytes(payload)` 序列化上述字段，以 `ssh-keygen -Y sign -f <执行方私钥> -n auto-moniter-readiness <序列化文件>` 生成签名。将完整的 SSH 签名文本写入回执 JSON 的 `signature` 字段。私钥由执行方保管。Watcher 在派单、候选验收和提交时核对签名、资源、候选和有效期。Worker 修改源码后，获准执行方须为新候选签发回执，控制台收到后从已保存的候选继续检查。已有结构化回执也须按签名格式重新签发。其他依赖已满足的派单可以先执行。应用的实际行为继续通过正式检查和回执验收。
+执行方用 `auto_monitor.readiness_proof.signing_bytes(payload)` 序列化上述字段，以 `ssh-keygen -Y sign -f <执行方私钥> -n auto-moniter-readiness <序列化文件>` 生成签名。将完整的 SSH 签名文本写入回执 JSON 的 `signature` 字段。私钥由执行方保管。Watcher 在派单、候选验收和提交时核对签名、资源、候选和有效期。Worker 修改源码后，获准执行方须为新候选签发回执，控制台收到后从已保存的候选继续检查。已有结构化回执也须按签名格式重新签发。其他依赖已满足的派单可以先执行。应用的实际行为继续通过正式检查和回执验收。
 
 ### 现场执行器
 

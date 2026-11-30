@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_function_assignment_ids import final_task
 from tests.test_function_dispatch import CHECK, FunctionWorker, plan, result, task
 from tests.test_supervisor import ScriptedProvider

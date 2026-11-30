@@ -10,9 +10,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter import candidate_checks, field_handoff
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor import candidate_checks, field_handoff
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_function_assignment_ids import final_task
 from tests.test_function_dispatch import FunctionWorker, plan, result, task
 from tests.test_supervisor import ScriptedProvider
@@ -181,7 +181,7 @@ class CandidateHandoffTests(unittest.TestCase):
         self.assertEqual(git(self.root,'rev-list','--count',self.initial+'..HEAD'),'1')
 
     def test_watcher_reconsiders_wrong_approval_then_repairs_and_learns(self):
-        from auto_moniter.experience import Experience
+        from auto_monitor.experience import Experience
         fixed=result('F1','accepted',status='done')
         fixed['verdict']['issue_resolutions']=[{'id':'AUD-1','summary':'Independent check confirms return value 42',
                                                'evidence':['app.py']}]
@@ -195,8 +195,8 @@ class CandidateHandoffTests(unittest.TestCase):
             invoke=monitor._invoke_review
             def stale_approval(provider,prompt,session_id,**kwargs):
                 if kwargs['index']==1:
-                    from auto_moniter.supervisor import RoundRecord
-                    from auto_moniter.verdict import parse_verdict
+                    from auto_monitor.supervisor import RoundRecord
+                    from auto_monitor.verdict import parse_verdict
                     submitted=next(r for r in reversed(monitor._records) if r.role=='worker')
                     receipt=submitted.watcher_result['candidate_checks']
                     old=parse_verdict(json.dumps(result('F1','accepted',status='done')['verdict']),function_gate=True)

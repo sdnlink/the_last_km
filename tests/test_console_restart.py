@@ -12,7 +12,7 @@ import unittest
 from http.client import HTTPConnection
 from pathlib import Path
 
-from auto_moniter.processes import process_identity
+from auto_monitor.processes import process_identity
 from console.restart import lock_owner
 
 

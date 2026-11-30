@@ -1,9 +1,9 @@
 import json,tempfile,unittest
 from pathlib import Path
-from auto_moniter.failures import classify
-from auto_moniter.supervisor import Supervisor,RunConfig
-from auto_moniter.providers import resolve_provider
-from auto_moniter.live import public_events
+from auto_monitor.failures import classify
+from auto_monitor.supervisor import Supervisor,RunConfig
+from auto_monitor.providers import resolve_provider
+from auto_monitor.live import public_events
 from tests.test_supervisor import ScriptedProvider,_verdict
 from console.tasks import TaskStore
 
@@ -28,7 +28,7 @@ class GrokAuthenticationTests(unittest.TestCase):
   self.assertTrue(any(e['kind']=='command' and e['text']=='pwd' for e in events))
   self.assertNotIn('private',json.dumps(events));self.assertIn('正在检查项目',json.dumps(events,ensure_ascii=False))
  def test_stopped_grok_task_explains_real_auth_failure_in_web(self):
-  from auto_moniter.storage import write_json
+  from auto_monitor.storage import write_json
   with tempfile.TemporaryDirectory() as t:
    root=Path(t);store=TaskStore(root/'data',root)
    task=store.create({'title':'Grok fixture','requirement':'task','provider':'grok','reviewer':'codex','workflow':'legacy'})

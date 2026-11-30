@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.delivery_diagnosis import diagnose
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.delivery_diagnosis import diagnose
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_review_first import BRIEF, approve_requirement_coverage
 from tests.test_supervisor import ScriptedProvider, _verdict
 
@@ -61,7 +61,7 @@ def plan(first):
 
 class DispatchTests(unittest.TestCase):
     def test_waiting_implementation_keeps_identity_when_new_authorized_check_unblocks_independent_work(self):
-        from auto_moniter.function_tasks import FunctionTasks
+        from auto_monitor.function_tasks import FunctionTasks
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -207,8 +207,77 @@ class DispatchTests(unittest.TestCase):
             self.assertIn('001-dispatch-execution.json', reviewer.calls[3]['prompt'])
             self.assertEqual(git('rev-list', '--count', 'HEAD'), '2')
 
+    def test_accepted_internal_check_resumes_original_review_without_referee_or_new_worker(self):
+        from auto_monitor import field_handoff
+        from tests.test_referee import planning
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'app.py').write_text('def parse_input(): return 42\n')
+            original = {**verification_task('ORIGINAL'), 'delivery_scope': 'function'}
+            evidence = {**verification_task('EVIDENCE'), 'delivery_scope': 'function'}
+            final = verification_task('FINAL', depends=['ORIGINAL', 'EVIDENCE'])
+            blocked = result('ORIGINAL', 'changes_required')
+            blocked['verdict'].update(blockers=['等待同一版本的检查回执'], field_handoffs=[{
+                'kind': 'observation', 'title': '补齐检查回执', 'owner': 'Reviewer',
+                'evidence_needed': '正式检查输出', 'source_task_id': 'EVIDENCE', 'source_check_id': 'check:1',
+            }])
+            worker = FunctionWorker('worker', [result('ORIGINAL', 'done'), result('EVIDENCE', 'done'),
+                                                result('FINAL', 'done', status='done')])
+            reviewer = ScriptedProvider('reviewer', [planning(original, [original, evidence, final]), blocked,
+                result('EVIDENCE', 'accepted'), result('ORIGINAL', 'accepted'), result('FINAL', 'accepted', status='done')])
+            with patch.object(Supervisor, '_consult_referee', side_effect=AssertionError('补验续审不应叫裁判')):
+                report = self.run_monitor(root, worker, reviewer, full_function_plan=True, referee=True)
+            self.assertEqual(report.status, 'done', report.summary)
+            self.assertEqual([row.verdict.task_id for row in report.records if row.role == 'worker'],
+                             ['ORIGINAL', 'EVIDENCE', 'FINAL'])
+            handoff = field_handoff.read(root / 'run')
+            receipt = handoff['items'][0]['receipt']
+            self.assertEqual(receipt['source_task_id'], 'EVIDENCE')
+            self.assertEqual(receipt['log'], '002-check-01.log')
+            self.assertIn('handoff:' + handoff['revision'], reviewer.calls[3]['prompt'])
+
+    def test_review_queues_proven_discovery_once_without_replacing_next_assignment(self):
+        from auto_monitor.plan_changes import plan_revision
+        from tests.test_referee import planning
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'app.py').write_text('def parse_input(): return 42\n')
+            first = {**verification_task('FIRST'), 'delivery_scope': 'function'}
+            final = verification_task('FINAL', depends=['FIRST'])
+            worker = FunctionWorker('worker', [result('FIRST', 'done')])
+            reviewed = result('FIRST', 'accepted')
+            reviewer = ScriptedProvider('reviewer', [planning(first, [first, final]), reviewed])
+            monitor = Supervisor(RunConfig('核对输入处理', root, worker, reviewer=reviewer, workflow='review-first',
+                function_dispatch=True, full_function_plan=True, git_history='off', checks=['echo 实测值为42'],
+                run_dir=root / 'run', max_rounds=1, retry_delay_s=0), log=lambda _: None)
+            existing = monitor.requirement_queue.append('此前登记的后续需求')
+            invoke = monitor._invoke
+
+            def include_discovery(*args, **kwargs):
+                if kwargs['role'] == 'reviewer' and kwargs['index'] == 1:
+                    proposal = {'kind': 'discovered_requirement', 'base_revision': plan_revision(monitor.function_plan),
+                        'summary': '补充输入结果说明', 'criterion_id': 'main:1', 'source_id': 'original',
+                        'quote': '输入处理', 'affected_task_ids': [], 'assignment': None, 'prerequisite_id': '',
+                        'evidence_log': '001-check-01.log', 'observed': '实测值为42', 'expected': '说明该返回值的含义'}
+                    reviewed['verdict']['plan_changes'] = [proposal, {**proposal, 'summary': '同一个发现'},
+                                                           {**proposal, 'observed': '未实际记录的结果'}]
+                return invoke(*args, **kwargs)
+
+            with patch.object(monitor, '_invoke', side_effect=include_discovery):
+                report = monitor.run()
+            self.assertEqual(report.status, 'max_rounds', report.summary)
+            waiting = monitor.requirement_queue.snapshot()['waiting']
+            self.assertEqual(len(waiting), 2)
+            self.assertEqual(waiting[0]['id'], existing['id'])
+            self.assertIn('实测值为42', waiting[1]['text'])
+            self.assertEqual(monitor.function_tasks.current['id'], 'FINAL')
+            self.assertEqual([row['status'] for row in monitor._plan_changes], ['queued', 'queued', 'rejected'])
+            self.assertIn('Watcher 固定当前主线及交接边界', worker.calls[0]['prompt'])
+
     def test_review_amends_queue_after_acceptance_and_preserves_current_and_unapproved_scope(self):
-        from auto_moniter.plan_changes import plan_revision
+        from auto_monitor.plan_changes import plan_revision
         from console.dispatch import page
 
         with tempfile.TemporaryDirectory() as directory:
@@ -275,7 +344,7 @@ class DispatchTests(unittest.TestCase):
 
     def test_plan_insertion_keeps_existing_regression_paths_and_references(self):
         from copy import deepcopy
-        from auto_moniter.plan_changes import retain_regression_paths
+        from auto_monitor.plan_changes import retain_regression_paths
 
         old = {**task('ADD', 'app.py'), 'test_files': ['test_saved.py']}
         final = {**verification_task('FINAL'), 'check_ids': ['regression:1', 'regression:2'],
@@ -289,7 +358,7 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(after[-1]['verification'], ['按 regression:3 检查业务回归，保留 regression:1。'])
 
     def test_read_only_final_waits_for_required_follow_up(self):
-        from auto_moniter.plan_changes import plan_revision
+        from auto_monitor.plan_changes import plan_revision
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -325,7 +394,7 @@ class DispatchTests(unittest.TestCase):
                              [('PROOF', 2), ('FINAL', 3)])
 
     def test_final_rejected_supplement_stays_open_across_resume(self):
-        from auto_moniter.plan_changes import plan_revision
+        from auto_monitor.plan_changes import plan_revision
         from tests.test_referee import planning
 
         with tempfile.TemporaryDirectory() as directory:
@@ -379,7 +448,7 @@ class DispatchTests(unittest.TestCase):
             self.assertEqual(len(worker.calls), 2)
 
     def test_invalid_first_supplement_leaves_the_number_available(self):
-        from auto_moniter.plan_changes import plan_revision
+        from auto_monitor.plan_changes import plan_revision
         from tests.test_referee import planning
 
         for delayed in (False, True):
@@ -419,12 +488,12 @@ class DispatchTests(unittest.TestCase):
 
     def test_waiting_browser_does_not_lock_an_unchanged_read_only_assignment(self):
         from types import SimpleNamespace
-        from auto_moniter import field_handoff, candidate_checks
-        from auto_moniter.storage import write_json
+        from auto_monitor import field_handoff, candidate_checks
+        from auto_monitor.storage import write_json
 
         with tempfile.TemporaryDirectory() as directory:
             run = Path(directory)
-            from auto_moniter.function_tasks import validate
+            from auto_monitor.function_tasks import validate
 
             waiting = validate({**verification_task('WAITING'), 'delivery_scope': 'function'})
             independent = validate({**verification_task('LOCAL'), 'delivery_scope': 'function'})
@@ -481,7 +550,7 @@ class DispatchTests(unittest.TestCase):
                 result('INITIAL', 'accepted', next_task=blocked),
                 *[{'verdict': {}, 'text': json.dumps(blocked_proposal)} for _ in range(2)],
             ])
-            with patch('auto_moniter.requirement_coverage.requires_review', return_value=True):
+            with patch('auto_monitor.requirement_coverage.requires_review', return_value=True):
                 report = self.run_monitor(root, worker, reviewer, full_function_plan=True)
             self.assertEqual(report.status, 'action_required', report.summary)
             self.assertEqual(len(worker.calls), 1)
@@ -492,7 +561,7 @@ class DispatchTests(unittest.TestCase):
             self.assertIn('构建记录', reviewer.calls[3]['prompt'])
 
     def test_field_handoff_reopens_only_missing_evidence(self):
-        from auto_moniter import field_handoff
+        from auto_monitor import field_handoff
 
         with tempfile.TemporaryDirectory() as directory:
             run = Path(directory)
@@ -560,7 +629,7 @@ class DispatchTests(unittest.TestCase):
             self.assertFalse(worker.calls)
 
     def test_resume_reviews_checked_candidate_before_pending_replan(self):
-        from auto_moniter.directions import Directions
+        from auto_monitor.directions import Directions
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -653,8 +722,8 @@ class DispatchTests(unittest.TestCase):
             self.assertIn(f'FRONTEND_ROOT={root}/run/check-source-2/frontend_tig', log.read_text())
 
     def test_declaration_only_change_requires_primary_file_in_edit_scope(self):
-        from auto_moniter.function_gate import baseline, scope_problems
-        from auto_moniter.workspace import file_snapshot
+        from auto_monitor.function_gate import baseline, scope_problems
+        from auto_monitor.workspace import file_snapshot
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / 'project'
@@ -731,7 +800,7 @@ class DispatchTests(unittest.TestCase):
                 result('REPAIR', 'accepted', file='model.py', next_task=refreshed), approve_refresh,
                 result('DONE', 'accepted', status='done', file='model.py')])
             backend_run = backend/'run'
-            from auto_moniter.assignment_delivery import contracts
+            from auto_monitor.assignment_delivery import contracts
             child = Supervisor(RunConfig('Verify backend behavior', backend, worker, reviewer=reviewer,
                 workflow='review-first', function_dispatch=True, full_function_plan=True, git_history='required',
                 run_dir=backend_run, checks=[CHECK], retry_delay_s=0, assignment_contracts=contracts([foreign])),
@@ -780,7 +849,7 @@ class DispatchTests(unittest.TestCase):
             worker_record = next(row for row in state['rounds'] if row['role']=='worker')
             local_checks = worker_record['watcher_result']['candidate_checks']['context']['commands']
             self.assertFalse(any(test_path in command for command in local_checks))
-            from auto_moniter.assignment_delivery import verified
+            from auto_monitor.assignment_delivery import verified
             child_state = json.loads((backend_run/'state.json').read_text())
             self.assertIsNotNone(verified(backend_run, backend, milestone, child_state['modules'][0],
                                           child_state['requirements_review']))
@@ -831,7 +900,7 @@ class DispatchTests(unittest.TestCase):
             run = root / 'run'
             self.assertEqual(json.loads((run / 'recovery-wait.json').read_text())['condition'], 'external_assignment')
 
-            from auto_moniter.directions import Directions
+            from auto_monitor.directions import Directions
             marker = 'Repair the independent frontend behavior'
             Directions(run).append(marker)
             reviewer = ScriptedProvider('reviewer', [
@@ -990,8 +1059,8 @@ class DispatchTests(unittest.TestCase):
             approval = {'approved': True, 'summary': 'Same assertion retained'}
             later_reviews = []
             if pending_replan:
-                from auto_moniter import requirement_context, requirement_coverage
-                from auto_moniter.directions import Directions
+                from auto_monitor import requirement_context, requirement_coverage
+                from auto_monitor.directions import Directions
                 run = root/'run'
                 approved_file = run/'reviewed-requirement.json'
                 saved_brief = json.loads(approved_file.read_text())
@@ -1207,7 +1276,7 @@ class DispatchTests(unittest.TestCase):
             self.assertEqual(saved['requirements_review']['acceptance_criteria'],BRIEF['acceptance_criteria'])
 
     def test_format_check_alone_cannot_accept_a_function(self):
-        from auto_moniter.function_gate import validate_task
+        from auto_monitor.function_gate import validate_task
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ValueError,'requires a behavioral check'):
                 validate_task(task('F1','app.py'),Path(directory),
@@ -1627,7 +1696,7 @@ class DispatchTests(unittest.TestCase):
             self.assertNotIn('verification_waiting', events)
 
     def test_field_wait_runs_independent_checks_then_resumes_original_review(self):
-        from auto_moniter import field_handoff
+        from auto_monitor import field_handoff
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -1689,7 +1758,7 @@ class DispatchTests(unittest.TestCase):
             self.assertEqual(state['function_tasks']['current']['id'],'VERIFY')
             self.assertEqual(state['function_tasks']['accepted'],[])
 
-            from auto_moniter import field_handoff
+            from auto_monitor import field_handoff
             from datetime import datetime, timezone
             run = root/'run'
             self.assertTrue(field_handoff.read(run)['automatic'])
@@ -1761,7 +1830,7 @@ class DispatchTests(unittest.TestCase):
             self.assertEqual([item['task']['id'] for item in resumed['function_tasks']['accepted']], ['VERIFY'])
 
     def test_waiting_handoff_dispatches_only_explicitly_linked_tasks_once(self):
-        from auto_moniter import field_handoff
+        from auto_monitor import field_handoff
         from console.tasks import TaskError, TaskStore
 
         with tempfile.TemporaryDirectory() as directory:
@@ -1803,8 +1872,8 @@ class DispatchTests(unittest.TestCase):
                 self.assertIn('session_reference',field_handoff.executor_prompt(root/'browser',root/'browser-run'))
 
     def test_field_result_collection_rejects_stale_executor_output_and_resumes_once(self):
-        from auto_moniter import field_handoff
-        from auto_moniter.workspace import workspace_fingerprint
+        from auto_monitor import field_handoff
+        from auto_monitor.workspace import workspace_fingerprint
         from console.tasks import TaskStore
 
         with tempfile.TemporaryDirectory() as directory:
@@ -1884,7 +1953,7 @@ class DispatchTests(unittest.TestCase):
             reviewer=ScriptedProvider('reviewer',[plan(task('F1','app.py')),result('F1','accepted')])
             self.run_monitor(root,worker,reviewer,checks=['exit 1'],max_rounds=1)
             state=json.loads((root/'run/state.json').read_text())
-            from auto_moniter.supervisor import _record_from_state
+            from auto_monitor.supervisor_checkpoint import _record_from_state
             monitor=Supervisor(RunConfig('',root,FunctionWorker('worker',[]),reviewer=ScriptedProvider('reviewer',[]),
                 workflow='review-first',run_dir=root/'run',resume=True),log=lambda _:None)
             monitor._load_resume()
@@ -2176,7 +2245,7 @@ class DispatchTests(unittest.TestCase):
             self.assertIn('regression:1',state['function_tasks']['accepted'][-1]['verification'])
 
     def test_portable_swift_regression_path_is_accepted_as_a_new_test(self):
-        from auto_moniter.function_gate import validate_task
+        from auto_monitor.function_gate import validate_task
         with tempfile.TemporaryDirectory() as directory:
             assignment=task('F1','app.py')
             assignment['test_files']=['StockTianjiApp/PortableTests/QuoteObservationFieldRegression/main.swift']
@@ -2252,7 +2321,7 @@ class DispatchTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec('tree_sitter_language_pack'),
                          'Install auto-moniter[languages] for tree-sitter scope verification')
     def test_registered_language_scope_is_selected_from_file_extension(self):
-        from auto_moniter.function_gate import target_state
+        from auto_monitor.function_gate import target_state
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
             source = 'package api\n\nfunc Run() int { return 1 }\n'

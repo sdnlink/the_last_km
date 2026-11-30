@@ -6,10 +6,10 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.evolution import Evolution, git
-from auto_moniter.locking import workspace_lease
-from auto_moniter.storage import write_json
-from auto_moniter.workspace import file_lock
+from auto_monitor.evolution import Evolution, git
+from auto_monitor.locking import workspace_lease
+from auto_monitor.storage import write_json
+from auto_monitor.workspace import file_lock
 from tests import test_evolution_explicit_new_session as fixtures
 
 
@@ -179,7 +179,7 @@ class ExplicitNewSessionVerificationTests(unittest.TestCase):
                     after_change = self.saved_evolution()
                 yield
 
-        with patch('auto_moniter.evolution.file_lock', side_effect=change_source_at_lock):
+        with patch('auto_monitor.evolution.file_lock', side_effect=change_source_at_lock):
             code, result = self.session.invoke('--new-session')
 
         self.assertEqual((code, result['agent_calls']), (1, 0), result)
@@ -207,7 +207,7 @@ class ExplicitNewSessionVerificationTests(unittest.TestCase):
                     after_stop = self.saved_evolution()
                 yield
 
-        with patch('auto_moniter.evolution.file_lock', side_effect=request_stop):
+        with patch('auto_monitor.evolution.file_lock', side_effect=request_stop):
             code, result = self.session.invoke('--new-session')
 
         self.assertEqual((code, result['agent_calls']), (1, 0), result)
@@ -245,9 +245,9 @@ class ExplicitNewSessionVerificationTests(unittest.TestCase):
                     now = 1091
                 yield
 
-        with patch('auto_moniter.cli.time', clock), patch('auto_moniter.evolution.time', clock), \
+        with patch('auto_monitor.cli.time', clock), patch('auto_monitor.evolution.time', clock), \
              patch.object(Evolution, 'run', advance_between_cycles), \
-             patch('auto_moniter.evolution.file_lock', side_effect=expire_at_lock):
+             patch('auto_monitor.evolution.file_lock', side_effect=expire_at_lock):
             code, result = self.session.invoke('--new-session', '--cycles', '2', calls='7')
 
         self.assertEqual((code, result['agent_calls'], result['elapsed_s']), (1, 3, 91), result)

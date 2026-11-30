@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import build_parser
-from auto_moniter.health import run_health
-from auto_moniter.storage import write_json
+from auto_monitor.cli import build_parser
+from auto_monitor.health import run_health
+from auto_monitor.storage import write_json
 from console.recovery import resume_arguments
 from console.tasks import TaskStore, TaskError
 from console.workflow import work_details
@@ -63,7 +63,7 @@ class RefereeConfigurationTests(unittest.TestCase):
                                       'note': 'round 920001: referee running'})
         health = run_health(run)
         self.assertEqual(health['phase'], 'monitor_exited')
-        from auto_moniter.workspace import file_lock
+        from auto_monitor.workspace import file_lock
         with file_lock(run / 'supervisor.lock'):
             health = run_health(run)
             self.assertEqual(health['phase'], 'refereeing')

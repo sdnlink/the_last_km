@@ -9,9 +9,9 @@ import time
 import unittest
 from unittest.mock import patch
 
-from auto_moniter import browser_execution, candidate_checks, field_handoff
-from auto_moniter.storage import write_json
-from auto_moniter.workspace import workspace_fingerprint
+from auto_monitor import browser_execution, candidate_checks, field_handoff
+from auto_monitor.storage import write_json
+from auto_monitor.workspace import workspace_fingerprint
 from console import browser_captcha
 from console.tasks import TaskError, TaskStore
 
@@ -67,7 +67,7 @@ class BrowserExecutionTests(unittest.TestCase):
 
     def test_tig_session_reuses_connected_role_pages(self):
         from unittest.mock import Mock
-        from auto_moniter import tig_browser_case
+        from auto_monitor import tig_browser_case
 
         origin = 'https://example.test'
         browser = Mock()
@@ -87,7 +87,7 @@ class BrowserExecutionTests(unittest.TestCase):
         self.assertEqual(result['receipt']['version'], '1')
 
     def test_tig_session_waits_through_handoff_and_closes_after_completion(self):
-        from auto_moniter import tig_browser_session
+        from auto_monitor import tig_browser_session
 
         with tempfile.TemporaryDirectory() as directory:
             run = Path(directory)
@@ -451,7 +451,7 @@ class BrowserExecutionTests(unittest.TestCase):
             adapter.chmod(0o700)
             with patch.object(browser_execution, 'find_spec', return_value=True):
                 first = load()
-                self.assertEqual(first['argv'][1:3], ['-m', 'auto_moniter.tig_browser_case'])
+                self.assertEqual(first['argv'][1:3], ['-m', 'auto_monitor.tig_browser_case'])
                 write_json(settings, {'captcha_command': [str(adapter), '--demo']}, mode=0o600)
                 self.assertNotEqual(first['settings_digest'], load()['settings_digest'])
 

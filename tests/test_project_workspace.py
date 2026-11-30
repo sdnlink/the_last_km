@@ -9,11 +9,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.locking import workspace_lease
-from auto_moniter.project_workspace import ProjectWorkspace, create, dirty_state, git, task_status, validate_scope
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import file_lock, file_snapshot
+from auto_monitor.locking import workspace_lease
+from auto_monitor.project_workspace import ProjectWorkspace, create, dirty_state, git, task_status, validate_scope
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import file_lock, file_snapshot
 from tests.test_business_recovery import SnapshotReviewer
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
@@ -21,7 +21,7 @@ from tests.test_supervisor import ScriptedProvider, _verdict
 
 class ProjectWorkspaceTests(unittest.TestCase):
     def test_isolated_project_can_dispatch_disjoint_implementation_while_waiting(self):
-        from auto_moniter.function_tasks import validate
+        from auto_monitor.function_tasks import validate
         from tests.test_function_dispatch import CHECK, FunctionWorker, result, task, verification_task
         from tests.test_referee import planning
 
@@ -127,7 +127,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
             self.assertEqual(kwargs.get('env', {}).get('GIT_OPTIONAL_LOCKS'), '0')
             return original(*args, **kwargs)
         with patch.dict(os.environ, {'GIT_OPTIONAL_LOCKS': '1'}), patch(
-                'auto_moniter.project_workspace.subprocess.check_output', side_effect=observed):
+                'auto_monitor.project_workspace.subprocess.check_output', side_effect=observed):
             result = dirty_state(project.cwd)
         self.assertIn('other.py', result['files'])
         self.assertEqual(index.read_bytes(), before)
@@ -474,7 +474,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
         from unittest.mock import Mock
         store = Mock()
         store._view.return_value = {'status': 'action_required', 'actions': ['resume']}
-        with patch('auto_moniter.recovery_wait.time.time', return_value=10**10):
+        with patch('auto_monitor.recovery_wait.time.time', return_value=10**10):
             self.assertTrue(lifecycle.recover(store, {'id': 'parent'}, a.run))
         store.action.assert_called_once_with('parent', 'resume')
 
@@ -516,7 +516,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
             return self.monitor(project,worker,reviewer).run()
         # Peer lifecycle changes intentionally trigger re-review in live runs;
         # freeze only status to isolate concurrency from the separate recovery tests.
-        with patch('auto_moniter.project_workspace.task_status',return_value='running'):
+        with patch('auto_monitor.project_workspace.task_status',return_value='running'):
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                 futures=[pool.submit(run,a,'app.py'),pool.submit(run,b,'app.py')]
                 results=[f.result(timeout=40) for f in futures]

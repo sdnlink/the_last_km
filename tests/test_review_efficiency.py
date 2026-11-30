@@ -7,10 +7,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.approved_history import ApprovedHistory
-from auto_moniter.audit import AuditLedger
-from auto_moniter.modules import ModuleLedger
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.approved_history import ApprovedHistory
+from auto_monitor.audit import AuditLedger
+from auto_monitor.modules import ModuleLedger
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_supervisor import ScriptedProvider, _verdict
 from tests.test_review_first import BRIEF
 
@@ -99,7 +99,7 @@ class ReviewEfficiencyTests(unittest.TestCase):
 
     def test_new_human_instruction_prevents_pending_candidate_reuse(self):
         self.stopped_review()
-        from auto_moniter.directions import Directions
+        from auto_monitor.directions import Directions
         Directions(self.run).append('Also validate the new input case')
         report = self.monitor(ScriptedProvider('worker', []), ScriptedProvider('reviewer', []), resume=True).run()
         self.assertEqual(report.status, 'max_rounds')
@@ -304,7 +304,7 @@ class ResumeBusinessHeadTests(unittest.TestCase):
     def test_web_resume_recognizes_external_commit_before_launch(self):
         from console.recovery import resume_arguments
         from types import SimpleNamespace
-        from auto_moniter.providers import resolve_provider
+        from auto_monitor.providers import resolve_provider
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             subprocess.run(['git', 'init', '-q', str(root)], check=True)

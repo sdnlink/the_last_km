@@ -8,7 +8,7 @@ import shlex
 import shutil
 import subprocess
 import sys
-from auto_moniter.task_types import TASK_TYPES
+from auto_monitor.task_types import TASK_TYPES
 
 KINDS = set(TASK_TYPES)
 

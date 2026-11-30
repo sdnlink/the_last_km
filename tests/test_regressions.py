@@ -14,11 +14,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import _parse_duration, main
-from auto_moniter.providers import PreparedCommand, extract_session_id, extract_text, resolve_provider
-from auto_moniter.supervisor import RunConfig, Supervisor, run_command
-from auto_moniter.verdict import parse_verdict
-from auto_moniter.workspace import (
+from auto_monitor.cli import _parse_duration, main
+from auto_monitor.providers import PreparedCommand, extract_session_id, extract_text, resolve_provider
+from auto_monitor.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.verdict import parse_verdict
+from auto_monitor.workspace import (
     acceptance_problems,
     file_lock,
     file_snapshot,
@@ -343,8 +343,8 @@ class ProcessAndCliRegressionTests(unittest.TestCase):
             helper = textwrap.dedent('''
                 import os, signal, sys, time
                 from pathlib import Path
-                from auto_moniter.providers import PreparedCommand
-                from auto_moniter.supervisor import run_command
+                from auto_monitor.providers import PreparedCommand
+                from auto_monitor.supervisor import run_command
                 code = "import os, signal, time; pid=os.fork(); signal.signal(signal.SIGTERM, signal.SIG_IGN) if pid == 0 else None; time.sleep(30) if pid == 0 else None"
                 result = run_command(PreparedCommand([sys.executable, '-c', code]), Path(sys.argv[1]), timeout_s=0.3,
                     on_child=lambda child: Path(sys.argv[2]).write_text(str(child.pid)))
@@ -369,7 +369,7 @@ class ProcessAndCliRegressionTests(unittest.TestCase):
             import shlex
 
             process = subprocess.Popen([
-                sys.executable, "-m", "auto_moniter", "run", "task", "--cwd", str(root),
+                sys.executable, "-m", "auto_monitor", "run", "task", "--cwd", str(root),
                 "--run-dir", str(root / "run"), "--provider", "command", "--no-review", "--failure-limit", "1",
                 "--exec", shlex.join([sys.executable, str(worker)]),
             ], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -409,7 +409,7 @@ class ProcessAndCliRegressionTests(unittest.TestCase):
         self.assertNotIn("Traceback", error.getvalue())
 
     def test_resume_does_not_wait_on_stdin(self):
-        with patch("auto_moniter.cli.sys.stdin") as stdin, contextlib.redirect_stderr(io.StringIO()):
+        with patch("auto_monitor.cli.sys.stdin") as stdin, contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main(["run", "--resume", "--no-review"]), 2)
             stdin.read.assert_not_called()
 

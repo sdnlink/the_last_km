@@ -9,9 +9,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.directions import Directions
-from auto_moniter.history import prune_files
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.directions import Directions
+from auto_monitor.history import prune_files
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
 

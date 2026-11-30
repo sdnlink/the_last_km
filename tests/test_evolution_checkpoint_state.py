@@ -7,10 +7,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.evolution import Evolution
-from auto_moniter.providers import CommandProvider, Provider
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig
+from auto_monitor.evolution import Evolution
+from auto_monitor.providers import CommandProvider, Provider
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig
 
 
 class EvolutionCheckpointStateTests(unittest.TestCase):
@@ -34,7 +34,7 @@ class EvolutionCheckpointStateTests(unittest.TestCase):
         self.engine.record = {'version': 1, 'source': str(self.source),
                               'base': {'ref': 'refs/heads/main', 'commit': 'a' * 40},
                               'workspace': str(self.cycle / 'workspace')}
-        clock = patch('auto_moniter.evolution.time.monotonic', return_value=110)
+        clock = patch('auto_monitor.evolution.time.monotonic', return_value=110)
         self.clock = clock.start()
         self.addCleanup(clock.stop)
 
@@ -134,8 +134,8 @@ class EvolutionCheckpointStateTests(unittest.TestCase):
         original = self.engine.path.read_bytes()
         record = copy.deepcopy(self.engine.record)
         source = {p.relative_to(self.source): p.read_bytes() for p in self.source.rglob('*') if p.is_file()}
-        with patch('auto_moniter.evolution.write_json', side_effect=OSError('injected persistence failure')), \
-             patch('auto_moniter.evolution.git', side_effect=AssertionError('checkpoint must not operate on Git')):
+        with patch('auto_monitor.evolution.write_json', side_effect=OSError('injected persistence failure')), \
+             patch('auto_monitor.evolution.git', side_effect=AssertionError('checkpoint must not operate on Git')):
             with self.assertRaisesRegex(OSError, 'injected persistence failure'):
                 self.engine._save('implementing', agent_calls=7)
         self.assertEqual(self.engine.path.read_bytes(), original)
@@ -152,7 +152,7 @@ class EvolutionCheckpointStateTests(unittest.TestCase):
             write_json(*args, **kwargs)
             raise OSError('directory sync failed after replace')
 
-        with patch('auto_moniter.evolution.write_json', side_effect=fail_after_publish):
+        with patch('auto_monitor.evolution.write_json', side_effect=fail_after_publish):
             with self.assertRaisesRegex(OSError, 'directory sync failed'):
                 self.engine._save('promoting', candidate='b' * 40)
         self.assertEqual(self.engine.path.read_bytes(), original)
@@ -166,7 +166,7 @@ class EvolutionCheckpointStateTests(unittest.TestCase):
             write_json(*args, **kwargs)
             raise OSError('first save interrupted')
 
-        with patch('auto_moniter.evolution.write_json', side_effect=fail_after_publish):
+        with patch('auto_monitor.evolution.write_json', side_effect=fail_after_publish):
             with self.assertRaisesRegex(OSError, 'first save interrupted'):
                 self.engine._save('selected')
         self.assertFalse(self.engine.path.exists())
@@ -207,7 +207,7 @@ class EvolutionCheckpointStateTests(unittest.TestCase):
         self.config.max_runtime_s = 999
         self.config.max_agent_calls = 999
         source = {p.relative_to(self.source): p.read_bytes() for p in self.source.rglob('*') if p.is_file()}
-        with patch('auto_moniter.evolution.write_json', wraps=write_json) as persist:
+        with patch('auto_monitor.evolution.write_json', wraps=write_json) as persist:
             with self.assertRaisesRegex(ValueError, 'Cannot verify evolution checkpoint'):
                 self.engine._save('activating')
             persist.assert_not_called()
@@ -240,7 +240,7 @@ class EvolutionCheckpointStateTests(unittest.TestCase):
                 self.engine.record = self.load()
                 original = self.engine.path.read_bytes()
                 record = copy.deepcopy(self.engine.record)
-                with patch('auto_moniter.evolution.write_json', wraps=write_json) as persist:
+                with patch('auto_monitor.evolution.write_json', wraps=write_json) as persist:
                     with self.assertRaisesRegex(ValueError, 'Cannot verify evolution checkpoint'):
                         self.engine._save('activating')
                     persist.assert_not_called()

@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.providers import resolve_provider
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.providers import resolve_provider
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 
@@ -199,7 +199,7 @@ else:
             import shlex
 
             result = subprocess.run([
-                sys.executable, "-m", "auto_moniter", "run", "task", "--cwd", str(root),
+                sys.executable, "-m", "auto_monitor", "run", "task", "--cwd", str(root),
                 "--provider", "command", "--exec", shlex.join([sys.executable, "-c", code]), "--no-review",
             ], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr)

@@ -16,26 +16,26 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from auto_moniter.health import confirms_follow_up_wait, delivery_recovery_warning, read_run_snapshot, run_health
-from auto_moniter.control import ControlError, read_control
-from auto_moniter.paths import state_root
-from auto_moniter.processes import process_identity
-from auto_moniter.providers import discover_providers
-from auto_moniter.providers import DEFAULT_PASEO_BACKEND, ProviderError
-from auto_moniter.locking import workspaces_overlap
-from auto_moniter.workspace import LockError
-from auto_moniter.check_history import configurations
+from auto_monitor.health import confirms_follow_up_wait, delivery_recovery_warning, read_run_snapshot, run_health
+from auto_monitor.control import ControlError, read_control
+from auto_monitor.paths import state_root
+from auto_monitor.processes import process_identity
+from auto_monitor.providers import discover_providers
+from auto_monitor.providers import DEFAULT_PASEO_BACKEND, ProviderError
+from auto_monitor.locking import workspaces_overlap
+from auto_monitor.workspace import LockError
+from auto_monitor.check_history import configurations
 from console.settings import settings, DEFAULTS
 from console import browser_captcha, lifecycle
 from console.deletion import run_key, inactive_run, purge_run_logs, validate_log_location
 from console.acceptance import scan as scan_acceptance, select as select_acceptance, preflight as acceptance_preflight
 from console.acceptance import validate_commands
-from auto_moniter.redaction import redact, safe
-from auto_moniter.run_storage import open_log
-from auto_moniter.storage import write_json
-from auto_moniter.directions import Directions
-from auto_moniter import browser_execution, candidate_checks, dispatch_inputs, field_executors, field_handoff, recovery_wait, referee, stop_incident
-from auto_moniter.requirement_queue import RequirementQueue
+from auto_monitor.redaction import redact, safe
+from auto_monitor.run_storage import open_log
+from auto_monitor.storage import write_json
+from auto_monitor.directions import Directions
+from auto_monitor import browser_execution, candidate_checks, dispatch_inputs, field_executors, field_handoff, recovery_wait, referee, stop_incident
+from auto_monitor.requirement_queue import RequirementQueue
 from console.metrics import Metrics, process_tree
 from console.activity import ActivityReader
 from console.recovery import resume_arguments
@@ -45,7 +45,7 @@ from console.conclusions import present_conclusion
 from console.logs import LogReader, PUBLIC_LOG_NAME
 from console.task_timing import estimate as estimate_task_time
 from console.agents import AgentManager
-from auto_moniter.agent_settings import AGENTS, read_settings
+from auto_monitor.agent_settings import AGENTS, read_settings
 from console.diagnostics import diagnose, console_result, present_summary
 from console.launch import abort_start
 from console import debug_preview, migration
@@ -402,7 +402,7 @@ class TaskStore:
         if control_error:
             control_message = (control_message + ' ' if control_message else '') + (
                 '控制请求暂不可用：' + control_error + '；请重新发送暂停、恢复或停止指令。')
-        from auto_moniter.failures import classify
+        from auto_monitor.failures import classify
         failure_records=state.get('rounds') if isinstance(state.get('rounds'),list) else state.get('records',[])
         latest_failure = next((r.get('failure') or ' '.join(r.get('gaps', [])) for r in reversed(failure_records)
                                if r.get('role') == 'worker'), '')
@@ -449,7 +449,7 @@ class TaskStore:
         delivery_diagnosis = state.get('delivery_diagnosis') or {}
         if (include_details and not delivery_diagnosis and status=='budget_exceeded'
                 and failure and failure['code'] in {'runtime_budget','runtime_handoff'}):
-            from auto_moniter.delivery_diagnosis import diagnose as diagnose_delivery
+            from auto_monitor.delivery_diagnosis import diagnose as diagnose_delivery
             delivery_diagnosis = diagnose_delivery(rounds, acceptance=acceptance_results)
         removable_checks = {}
         if include_details and 'checks' in actions:
@@ -750,7 +750,7 @@ class TaskStore:
                 raise TaskError(str(exc), 409) from exc
 
     def field_handoff(self, ident: str, data: dict) -> dict:
-        from auto_moniter.workspace import workspace_fingerprint
+        from auto_monitor.workspace import workspace_fingerprint
 
         with self._lock:
             meta = self._get(ident)
@@ -863,8 +863,8 @@ class TaskStore:
         return field_handoff.public(value)
 
     def _executor_field_result(self, child, item):
-        from auto_moniter import deployment, requirement_context
-        from auto_moniter.workspace import evidence_paths, workspace_fingerprint
+        from auto_monitor import deployment, requirement_context
+        from auto_monitor.workspace import evidence_paths, workspace_fingerprint
 
         run, cwd = Path(child['run_dir']), Path(child['cwd']).resolve()
         state = Directions(run).read('state.json', 32 * 1024 * 1024)
@@ -895,7 +895,7 @@ class TaskStore:
         if path.is_symlink() or not evidence_paths(cwd, [path.name], ignore_dir=run, include_git_ignored=False):
             raise ValueError('执行回执须为工作区内经过验收的普通文件。')
         if child.get('evidence_template'):
-            from auto_moniter.quality import cited
+            from auto_monitor.quality import cited
 
             accepted = next((row for row in reversed(state.get('rounds') or []) if row.get('role') == 'reviewer'
                              and row.get('tree') == state['tree']
@@ -924,6 +924,9 @@ class TaskStore:
                 continue
             try:
                 if not ident:
+                    if item.get('source_task_id'):
+                        errors[item['id']] = f'等待关联派单 {item["source_task_id"]} 的正式检查回执。'
+                        continue
                     if item.get('claim'):
                         errors[item['id']] = '等待认领人提交现场回执。'
                         continue
@@ -1014,9 +1017,10 @@ class TaskStore:
             write_json(run / filename, value, durable=True)
         return value
 
-    def _route_browser_failure(self, meta, run, value, *, referee_enabled=False):
-        from auto_moniter import referee_wait
+    def _route_browser_failure(self, meta, run, value, *, referee_enabled=False, filename=None, resume=True):
+        from auto_monitor import referee_wait
 
+        filename = filename or field_handoff.FILE
         missing = [item for item in value['items'] if not item.get('receipt')]
         failures = {item['id']: value['failed_cases'][item['id']] for item in missing
                     if item['id'] in (value.get('failed_cases') or {})
@@ -1043,7 +1047,7 @@ class TaskStore:
         history = value.get('fallback_history', [])
         previous = value.get('fallback') or {}
         pending = previous.get('key') == key and previous.get('status') in {'pending', 'launched'}
-        if key in history or (pending and previous.get('retry_at', 0) > time.time()):
+        if key in history or (pending and (not resume or previous.get('retry_at', 0) > time.time())):
             return
         waiting = {item['id']: value.get('executor_status', {}).get(item['id'], '等待回执。')
                    for item in missing if item['id'] not in failures}
@@ -1052,7 +1056,9 @@ class TaskStore:
                                          'waiting': waiting,
                                          'key':key, 'status':'pending', 'attempts':attempts,
                                          **({'registration': registration} if registration else {})}}
-        write_json(run / field_handoff.FILE, updated, durable=True)
+        write_json(run / filename, updated, durable=True)
+        if not resume:
+            return
         try:
             self.action(meta['id'], 'resume')
         except (TaskError, OSError, ValueError) as exc:
@@ -1128,12 +1134,9 @@ class TaskStore:
         if current.get('revision') == value['revision'] and current.get('archive_resume') == pending:
             write_json(run / field_handoff.FILE, {**current, 'archive_resume': finished}, durable=True)
 
-    def _recover_lifecycle(self, meta, run):
-        return lifecycle.recover(self, meta, run)
-
     def recover_field_handoffs(self, *, retry_failed=True):
         """Collect receipts and resume eligible checkpoints even without an open task page."""
-        from auto_moniter.workspace import workspace_fingerprint
+        from auto_monitor.workspace import workspace_fingerprint
 
         with self._lock:
             for meta in self._catalog().values():
@@ -1141,7 +1144,7 @@ class TaskStore:
                     continue
                 run = Path(meta['run_dir'])
                 try:
-                    if self._recover_lifecycle(meta, run):
+                    if lifecycle.recover(self, meta, run):
                         ready = lifecycle.collect_deferred_handoffs(self, meta, run)
                         if ready:
                             current = self._view(meta, {}, include_details=False)
@@ -1194,6 +1197,12 @@ class TaskStore:
                         continue
                     if lifecycle.wake_for_deferred_handoff(self, meta, run, state, view, value, deferred_ready):
                         continue
+                    if any(item.get('source_task_id') for item in value['items']):
+                        with Directions(run).lock():
+                            latest = field_handoff.read(run)
+                            if latest.get('revision') != value.get('revision'):
+                                continue
+                            value = field_handoff.collect_internal(run, state, latest)
                     if not field_handoff.ready(value):
                         waiting = field_executors.bind(self, meta, run, value)
                         value = self._collect_field_results(meta, run, state, value, executor_waiting=waiting)
@@ -1279,7 +1288,7 @@ class TaskStore:
                     'reviewer_paseo_backend': text('reviewer_paseo_backend', '', 200)}
         workflow=text('workflow','review-first')
         if workflow not in ('review-first','legacy'):raise TaskError('工作流程无效')
-        from auto_moniter.task_types import TASK_TYPES, NON_FUNCTION_TASK_TYPES
+        from auto_monitor.task_types import TASK_TYPES, NON_FUNCTION_TASK_TYPES
         plan_type = data['acceptance_plan'].get('task_type', 'code') if isinstance(data.get('acceptance_plan'), dict) else 'code'
         task_type = data.get('task_type', plan_type)
         if not isinstance(task_type, str) or task_type not in TASK_TYPES:
@@ -1400,7 +1409,7 @@ class TaskStore:
                 if len(checks)>20:
                     raise TaskError('最多选择或填写 20 条验收检查')
             scopes = execution.get('quality_policy', {}).get('integration_scopes', [])
-            from auto_moniter.quality import validate_check_inputs
+            from auto_monitor.quality import validate_check_inputs
             try:
                 validate_check_inputs(execution.get('quality_policy', {}), checks)
             except ValueError as exc:
@@ -1408,7 +1417,7 @@ class TaskStore:
             if scopes:
                 if not function_dispatch:
                     raise TaskError('集成任务需要开启逐函数派单与执行验收')
-                from auto_moniter.function_gate import validate_approvals
+                from auto_monitor.function_gate import validate_approvals
                 try:
                     validate_approvals(scopes, cwd, {m['id']: m for m in execution['modules']}, checks)
                 except (ValueError, OSError) as exc:
@@ -1440,7 +1449,7 @@ class TaskStore:
                 if verification_mode == 'planning':
                     raise TaskError('并行开发请使用实现与验收模式；只制定验收方案不创建并行工作副本')
                 try:
-                    from auto_moniter.project_workspace import create as create_workspace
+                    from auto_monitor.project_workspace import create as create_workspace
                     def validate_workspace(workspace):
                         nonlocal guided
                         meta.update(project_cwd=str(cwd),cwd=workspace['cwd'],parallel_project=True,
@@ -1528,8 +1537,8 @@ class TaskStore:
                 raise TaskError('验收环境不可用（未执行业务检查）：'+ '; '.join(
                     error for item in result['checks'] for error in item['errors']), 409, retryable=True)
         if not (Path(meta['run_dir']) / 'state.json').exists():
-            from auto_moniter.isolation import ReviewIsolation, WorkerIsolation
-            from auto_moniter.providers import resolve_provider
+            from auto_monitor.isolation import ReviewIsolation, WorkerIsolation
+            from auto_monitor.providers import resolve_provider
             try:
                 resolve_provider(meta['provider'],settings_path=self.agents.path)
                 reviewer = resolve_provider(meta['reviewer'], role='reviewer',
@@ -1624,7 +1633,7 @@ class TaskStore:
         saved_round = meta.pop('review_saved_round', None)
         if resume and saved_round is not None:
             arguments.append(f'--review-saved-round={saved_round}')
-        argv = [sys.executable, '-m', 'auto_moniter', *arguments]
+        argv = [sys.executable, '-m', 'auto_monitor', *arguments]
         env = os.environ.copy()
         env['AUTO_MONITER_AGENT_SETTINGS']=str(self.agents.path)
         env[browser_execution.ENV] = str(self.data_dir / browser_execution.CONFIG)
@@ -1808,7 +1817,7 @@ class TaskStore:
                             temporary.write_bytes(original)
                             temporary.replace(run / 'state.json')
                             raise
-                    from auto_moniter.events import record
+                    from auto_monitor.events import record
                     if change['added']:
                         record(run, 'acceptance_checks_added', added=change['added'],
                                **(change.get('target') or {}))
@@ -1819,7 +1828,7 @@ class TaskStore:
                 return self.detail(ident)
             if action == 'roles':
                 from console.roles import prepare
-                from auto_moniter.role_changes import normalize_provider_config
+                from auto_monitor.role_changes import normalize_provider_config
                 role_change_path = run / 'role-change.json'
                 # None = not written yet; False = wrote over empty; bytes = prior authorization backup.
                 role_change_backup = None
@@ -1948,12 +1957,12 @@ class TaskStore:
                         if type(value) is not int or not 0 <= value <= 100000:
                             raise TaskError('追加预算必须为 0 至 100000 的整数')
                         if value:
-                            from auto_moniter.cli import build_parser, _parse_duration
+                            from auto_monitor.cli import build_parser, _parse_duration
                             parsed = build_parser().parse_args(arguments)
                             current = _parse_duration(parsed.max_runtime) if scale == 60 else parsed.max_agent_calls
                             total = max(current, int(used) + 1) + value * scale
                             arguments.append(flag + '=' + str(total))
-                    from auto_moniter.cli import build_parser, _parse_duration
+                    from auto_monitor.cli import build_parser, _parse_duration
                     parsed = build_parser().parse_args(arguments)
                     additional_rounds = additions.get('additional_worker_rounds', 0)
                     if type(additional_rounds) is not int or not 0 <= additional_rounds <= 100000:
@@ -1964,9 +1973,9 @@ class TaskStore:
                         arguments.append('--max-rounds=' + str(total_rounds))
                     elif view['status'] == 'max_rounds' and parsed.max_rounds < next_round:
                         raise TaskError('已达到 Worker 执行轮次上限，请明确追加轮次后恢复', 409)
-                    from auto_moniter.project_workspace import assignment_workspaces
-                    from auto_moniter.assignment_delivery import links
-                    from auto_moniter.check_environment import source_aliases
+                    from auto_monitor.project_workspace import assignment_workspaces
+                    from auto_monitor.assignment_delivery import links
+                    from auto_monitor.check_environment import source_aliases
                     for key, flag, validate in (
                             ('assignment_workspaces', '--assignment-workspace=', assignment_workspaces),
                             ('assignment_deliveries', '--assignment-delivery=', links),

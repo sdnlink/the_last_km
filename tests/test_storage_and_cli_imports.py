@@ -11,21 +11,21 @@ from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
 
-from auto_moniter import __version__
-from auto_moniter.adaptive_recovery import RecoveryJournal
-from auto_moniter.cli import build_parser, main
-from auto_moniter.console_watch import MAX_RESPONSE_BYTES, snapshot as console_snapshot
-from auto_moniter.events import record as record_event
-from auto_moniter.failures import classify
-from auto_moniter.health import run_health
-from auto_moniter.live import LiveOutput
-from auto_moniter.metering import UsageMeter
-from auto_moniter.quality import Quality
-from auto_moniter.quota import history_roots
-from auto_moniter.redaction import redact, register_secrets, safe
-from auto_moniter.referee import Journal as RefereeJournal
-from auto_moniter.runlog import diagnostic_summary
-from auto_moniter.storage import write_json
+from auto_monitor import __version__
+from auto_monitor.adaptive_recovery import RecoveryJournal
+from auto_monitor.cli import build_parser, main
+from auto_monitor.console_watch import MAX_RESPONSE_BYTES, snapshot as console_snapshot
+from auto_monitor.events import record as record_event
+from auto_monitor.failures import classify
+from auto_monitor.health import run_health
+from auto_monitor.live import LiveOutput
+from auto_monitor.metering import UsageMeter
+from auto_monitor.quality import Quality
+from auto_monitor.quota import history_roots
+from auto_monitor.redaction import redact, register_secrets, safe
+from auto_monitor.referee import Journal as RefereeJournal
+from auto_monitor.runlog import diagnostic_summary
+from auto_monitor.storage import write_json
 from console.acceptance import preflight as acceptance_preflight
 from console.activity import ActivityReader
 from console.diagnostics import diagnose
@@ -49,7 +49,7 @@ class StorageAndCliImportTests(unittest.TestCase):
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
 
     def test_cli_and_console_parsers_load_and_report_version(self):
-        self.assertEqual(build_parser().prog, "auto-moniter")
+        self.assertEqual(build_parser().prog, "auto-monitor")
         self.assertIsNotNone(build_console_parser())
         output = io.StringIO()
         with redirect_stdout(output), self.assertRaises(SystemExit) as exited:
@@ -371,7 +371,7 @@ class StorageAndCliImportTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with patch("auto_moniter.quota.subprocess.run", side_effect=FileNotFoundError("git")):
+            with patch("auto_monitor.quota.subprocess.run", side_effect=FileNotFoundError("git")):
                 self.assertEqual(history_roots(root), [root / ".auto-moniter/history"])
 
 

@@ -6,9 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.modules import ModuleLedger
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import workspace_fingerprint
+from auto_monitor.modules import ModuleLedger
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import workspace_fingerprint
 from tests.test_modules import PLAN, outcome
 from tests.test_supervisor import ScriptedProvider, _verdict
 
@@ -71,7 +71,7 @@ class AcceptanceVersionTests(unittest.TestCase):
             with self.subTest(plan=plan), self.assertRaises(ValueError):
                 ModuleLedger(plan)
         ledger = ModuleLedger([PLAN[0], {**PLAN[1], "depends_on": ["A"]}])
-        from auto_moniter.verdict import parse_verdict
+        from auto_monitor.verdict import parse_verdict
         value = parse_verdict(json.dumps(outcome(["B"])))
         self.assertIn("dependencies: A", " ".join(ledger.coverage(value)))
         with self.assertRaisesRegex(ValueError, "cannot change"):

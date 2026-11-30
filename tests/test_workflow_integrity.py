@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.cli import build_parser
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.cli import build_parser
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 

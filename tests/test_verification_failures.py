@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.guardian import Guardian
-from auto_moniter.supervisor import RunConfig
-from auto_moniter.workspace import acceptance_problems, file_snapshot
+from auto_monitor.guardian import Guardian
+from auto_monitor.supervisor import RunConfig
+from auto_monitor.workspace import acceptance_problems, file_snapshot
 from tests.test_supervisor import ScriptedProvider
 
 
@@ -23,7 +23,7 @@ class VerificationFailureTests(unittest.TestCase):
                     failure = {"side_effect": subprocess.TimeoutExpired("git", 10)}
                 elif mode == "missing":
                     failure = {"side_effect": FileNotFoundError("git missing")}
-                with patch("auto_moniter.workspace.subprocess.run", **failure):
+                with patch("auto_monitor.workspace.subprocess.run", **failure):
                     problems = acceptance_problems(root, ["app.py"], baseline={})
                 self.assertTrue(problems)
                 self.assertIn("Cannot verify Git", " ".join(problems))
@@ -32,7 +32,7 @@ class VerificationFailureTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "app.py").write_text("changed")
-            with patch("auto_moniter.workspace.subprocess.run", side_effect=FileNotFoundError("git missing")):
+            with patch("auto_monitor.workspace.subprocess.run", side_effect=FileNotFoundError("git missing")):
                 self.assertEqual(acceptance_problems(root, ["app.py"], baseline={}), [])
 
     def test_git_failure_in_repository_subdirectory_is_rejected(self):
@@ -43,7 +43,7 @@ class VerificationFailureTests(unittest.TestCase):
             project = root / "project"
             project.mkdir()
             (project / "app.py").write_text("changed")
-            with patch("auto_moniter.workspace.subprocess.run", side_effect=subprocess.TimeoutExpired("git", 10)):
+            with patch("auto_monitor.workspace.subprocess.run", side_effect=subprocess.TimeoutExpired("git", 10)):
                 self.assertTrue(acceptance_problems(project, ["app.py"], baseline={}))
 
     def test_unrelated_empty_git_directory_does_not_turn_plain_project_into_git_repo(self):
@@ -53,7 +53,7 @@ class VerificationFailureTests(unittest.TestCase):
             project = root / "project"
             project.mkdir()
             (project / "app.py").write_text("changed")
-            with patch("auto_moniter.workspace.subprocess.run", side_effect=FileNotFoundError("git missing")):
+            with patch("auto_monitor.workspace.subprocess.run", side_effect=FileNotFoundError("git missing")):
                 self.assertEqual(acceptance_problems(project, ["app.py"], baseline={}), [])
 
     def test_git_rename_old_path_is_valid_removed_baseline_evidence(self):

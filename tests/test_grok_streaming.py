@@ -3,9 +3,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from auto_moniter.providers import extract_text, extract_session_id
-from auto_moniter.live import LiveOutput, public_events
-from auto_moniter.metering import UsageMeter
+from auto_monitor.providers import extract_text, extract_session_id
+from auto_monitor.live import LiveOutput, public_events
+from auto_monitor.metering import UsageMeter
 
 class GrokStreamingTests(unittest.TestCase):
     def test_structured_terminal_wins_over_fragments_and_tool_content(self):
@@ -51,7 +51,7 @@ class GrokStreamingTests(unittest.TestCase):
             self.assertEqual(len(entries),2)
 
     def test_grok_tool_execution_uses_prompt_contract_without_schema_generation(self):
-        from auto_moniter.providers import resolve_provider
+        from auto_monitor.providers import resolve_provider
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);prompt=root/'prompt.md';schema=root/'schema.json'
             prompt.write_text('Do work, then return the required JSON conclusion.');schema.write_text('{}')

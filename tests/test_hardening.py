@@ -12,14 +12,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.guardian import Guardian
-from auto_moniter.isolation import WorkerIsolation
-from auto_moniter.paths import default_run_dir
-from auto_moniter.paths import workspace_lock
-from auto_moniter.providers import PreparedCommand, ProviderError, resolve_provider
-from auto_moniter.redaction import redact, safe
-from auto_moniter.service import main as service_main
-from auto_moniter.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.guardian import Guardian
+from auto_monitor.isolation import WorkerIsolation
+from auto_monitor.paths import default_run_dir
+from auto_monitor.paths import workspace_lock
+from auto_monitor.providers import PreparedCommand, ProviderError, resolve_provider
+from auto_monitor.redaction import redact, safe
+from auto_monitor.service import main as service_main
+from auto_monitor.supervisor import RunConfig, Supervisor, run_command
 from tests.test_supervisor import _verdict
 
 
@@ -40,10 +40,10 @@ class HardeningTests(unittest.TestCase):
             manifest = root / "task.json"
             manifest.write_text(json.dumps({"argv": ["run", "task", "--run-dir", str(run)]}))
             manifest.chmod(0o600)
-            with patch.object(sys, "argv", ["service", str(manifest)]), patch("auto_moniter.service.os.execv") as execute:
+            with patch.object(sys, "argv", ["service", str(manifest)]), patch("auto_monitor.service.os.execv") as execute:
                 service_main()
                 self.assertIn("--resume", execute.call_args.args[1])
-                self.assertEqual(execute.call_args.args[1][:3], [sys.executable, "-m", "auto_moniter"])
+                self.assertEqual(execute.call_args.args[1][:3], [sys.executable, "-m", "auto_monitor"])
             manifest.chmod(0o666)
             with patch.object(sys, "argv", ["service", str(manifest)]), self.assertRaises(ValueError):
                 service_main()
@@ -59,7 +59,7 @@ class HardeningTests(unittest.TestCase):
             self.assertEqual(json.loads((root / "run/alert.json").read_text())["status"], "budget_exceeded")
 
     def test_external_project_lock_still_blocks_after_project_lock_is_deleted(self):
-        from auto_moniter.workspace import file_lock
+        from auto_monitor.workspace import file_lock
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             worker = resolve_provider("command", command="echo never")
@@ -82,7 +82,7 @@ class HardeningTests(unittest.TestCase):
             started = time.monotonic()
             thread.start()
             try:
-                with patch("auto_moniter.guardian._monitor", ignore_shutdown):
+                with patch("auto_monitor.guardian._monitor", ignore_shutdown):
                     result = guard.run()
                 self.assertEqual(result.status, "stopped")
                 self.assertLess(time.monotonic() - started, 4)

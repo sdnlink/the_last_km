@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.git_history import GitHistory, GitHistoryError
-from auto_moniter.review_impact import python_impact
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import evidence_paths, file_snapshot
+from auto_monitor.git_history import GitHistory, GitHistoryError
+from auto_monitor.review_impact import python_impact
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import evidence_paths, file_snapshot
 from console.git_records import GitRecordError, read_git_record
 from tests.test_supervisor import ScriptedProvider, _verdict
 

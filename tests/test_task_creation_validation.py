@@ -8,7 +8,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import build_parser
+from auto_monitor.cli import build_parser
 from console.server import ConsoleServer
 from console.settings import DEFAULTS
 from console.tasks import TaskError, TaskStore

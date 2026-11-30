@@ -15,9 +15,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from auto_moniter.redaction import redact
-from auto_moniter.processes import process_identity
-from auto_moniter.storage import write_json
+from auto_monitor.redaction import redact
+from auto_monitor.processes import process_identity
+from auto_monitor.storage import write_json
 from console.tasks import TaskError, TaskStore
 from console.pages import page_route, render_page, asset
 from console.localization import select_language, translate_html, localize_response
@@ -220,7 +220,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description='auto-moniter 本地 Web 控制台（无需额外依赖）')
+    parser = argparse.ArgumentParser(description='auto-monitor 本地 Web 控制台（无需额外依赖）')
     parser.add_argument('--port', type=int, default=8765, help='监听端口，默认 8765')
     parser.add_argument('--cwd', type=Path, default=Path.cwd(), help='新建任务的默认项目目录')
     parser.add_argument('--data-dir', type=Path, help='任务定义和运行记录目录，默认 <cwd>/.auto-moniter/console')

@@ -8,11 +8,11 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from auto_moniter.cli import main
-from auto_moniter.health import run_health
-from auto_moniter.providers import PreparedCommand, resolve_provider
-from auto_moniter.supervisor import RunConfig, Supervisor, run_command
-from auto_moniter.workspace import file_lock
+from auto_monitor.cli import main
+from auto_monitor.health import run_health
+from auto_monitor.providers import PreparedCommand, resolve_provider
+from auto_monitor.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.workspace import file_lock
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 
@@ -20,8 +20,8 @@ class BudgetTests(unittest.TestCase):
     def test_budget_warning_survives_restart_and_respects_updated_limit(self):
         from types import SimpleNamespace
         from unittest.mock import Mock
-        from auto_moniter.directions import Directions
-        from auto_moniter.run_timing import warn_budget
+        from auto_monitor.directions import Directions
+        from auto_monitor.run_timing import warn_budget
 
         with tempfile.TemporaryDirectory() as tmp:
             run = Path(tmp)

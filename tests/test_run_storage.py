@@ -1,3 +1,5 @@
+import gzip
+import hashlib
 import os
 from pathlib import Path
 import tempfile
@@ -5,8 +7,8 @@ import time
 from types import SimpleNamespace
 import unittest
 
-from auto_moniter.history import prune_files
-from auto_moniter.run_storage import clean_run_cache, maintain_run_storage, open_log
+from auto_monitor.history import prune_files
+from auto_monitor.run_storage import clean_run_cache, maintain_run_storage, open_log
 from console.logs import LogReader
 from console.tasks import TaskStore
 
@@ -65,6 +67,30 @@ class RunStorageTests(unittest.TestCase):
             {path.name for path in self.run.iterdir()},
             set(names) - {names[0], names[3]} | {'state.json', '.state.json-symlink0'},
         )
+
+    def test_pruning_keeps_named_evidence_from_pending_plan_and_its_archive(self):
+        from auto_monitor.history import referenced_artifacts
+
+        retained = ['118-worker.log.gz', '118-check-02-attempt-001.log']
+        for name in [*retained, '118-check-03.log']:
+            (self.run / name).write_bytes(b'original output')
+        references = referenced_artifacts(['核对 118-worker.log.gz 和 [正式回执](118-check-02-attempt-001.log)'])
+        self.assertEqual(prune_files(self.run, 119, protected_files=references), 1)
+        self.assertEqual(sorted(path.name for path in self.run.iterdir()), sorted(retained))
+
+    def test_formal_check_receipt_verifies_large_and_compressed_output(self):
+        from auto_monitor import candidate_checks
+
+        name = '118-check-01.log'
+        log = self.run / name
+        output = b'raw performance sample\n' * 8000
+        log.write_bytes(output)
+        expected = hashlib.sha256(output).hexdigest()
+        self.assertEqual(candidate_checks.log_hashes(self.run, [{'log': name}]), {name: expected})
+        log.with_suffix('.log.gz').write_bytes(gzip.compress(output))
+        log.unlink()
+        self.assertEqual(candidate_checks.log_hashes(self.run, [{'log': name}]), {name: expected})
+        self.assertEqual(candidate_checks.verified_log(log, expected), output)
 
     def test_special_round_logs_archive_without_touching_active_or_referenced_files(self):
         archived = ['2000009-reviewer-prompt.md', '910003-reviewer-prompt.md', '830003-referee.log']

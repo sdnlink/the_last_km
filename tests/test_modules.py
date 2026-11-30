@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.modules import ModuleLedger, definitions
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.verdict import parse_verdict
+from auto_monitor.modules import ModuleLedger, definitions
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.verdict import parse_verdict
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 

@@ -11,11 +11,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from auto_moniter.directions import Directions
-from auto_moniter.processes import process_identity
-from auto_moniter.providers import resolve_provider
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.directions import Directions
+from auto_monitor.processes import process_identity
+from auto_monitor.providers import resolve_provider
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
 from console.tasks import TaskError, TaskStore
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import _verdict

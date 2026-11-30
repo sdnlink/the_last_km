@@ -11,12 +11,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from auto_moniter import deployment
-from auto_moniter.cli import build_parser
-from auto_moniter.cli import _run
-from auto_moniter.requirements_review import requirement_hash
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.preflight import validate_task_type
+from auto_monitor import deployment
+from auto_monitor.cli import build_parser
+from auto_monitor.cli import _run
+from auto_monitor.requirements_review import requirement_hash
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.preflight import validate_task_type
 from console.acceptance import scan
 from console.tasks import TaskError, TaskStore
 from tests.test_review_first import BRIEF
@@ -90,8 +90,8 @@ class DeploymentTaskTests(unittest.TestCase):
     def test_cli_deployment_disables_default_function_dispatch_and_requires_review(self):
         args = build_parser().parse_args(['run', self.requirement, '--cwd', str(self.project),
                                          '--task-type=deployment', '--reviewer=claude'])
-        with patch('auto_moniter.cli.resolve_provider', return_value=ScriptedProvider('worker', [])), \
-                patch('auto_moniter.cli.Supervisor') as runner, contextlib.redirect_stdout(io.StringIO()):
+        with patch('auto_monitor.cli.resolve_provider', return_value=ScriptedProvider('worker', [])), \
+                patch('auto_monitor.cli.Supervisor') as runner, contextlib.redirect_stdout(io.StringIO()):
             runner.return_value.run.return_value.status = 'done'
             runner.return_value.run.return_value.stop_reason = 'done'
             runner.return_value.run.return_value.rounds = 1
@@ -215,7 +215,7 @@ class DeploymentTaskTests(unittest.TestCase):
         (self.project / '.gitignore').write_text('*.log\n')
         logs = deployment.evidence_path(self.project, self.run).parent
         # Keep the logs out of the workspace fingerprint on all Git versions.
-        with patch('auto_moniter.workspace._git_ignored_paths',
+        with patch('auto_monitor.workspace._git_ignored_paths',
                    return_value={logs / (stage + '.log') for stage in deployment.STAGES}):
             result, _, _ = self.run_deployment(tamper_log=True)
         self.assertNotEqual(result.status, 'done')

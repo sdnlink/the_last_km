@@ -1,6 +1,6 @@
 [project]
-name = "auto-moniter"
-version = "0.4.2"
+name = "auto-monitor"
+version = "0.4.3"
 description = "Supervise coding agents until an independent review accepts the work."
 readme = "README.md"
 license = {file = "LICENSE"}
@@ -23,7 +23,9 @@ languages = [
 ]
 
 [project.scripts]
-auto-moniter = "auto_moniter.cli:main"
+auto-monitor = "auto_monitor.cli:main"
+auto-monitor-console = "console.server:main"
+auto-moniter = "auto_monitor.cli:main"
 auto-moniter-console = "console.server:main"
 
 [build-system]
@@ -31,10 +33,10 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["auto_moniter*", "console*"]
+include = ["auto_monitor*", "auto_moniter", "console*"]
 
 [tool.setuptools.package-data]
-auto_moniter = ["skills/*/SKILL.md"]
+auto_monitor = ["skills/*/SKILL.md"]
 console = ["static/*", "static/pages/*", "static/fragments/*", "debug_preview.mjs"]
 
 [tool.setuptools.data-files]

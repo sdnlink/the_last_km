@@ -8,11 +8,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import build_parser
-from auto_moniter.providers import PreparedCommand, ProviderError, resolve_provider
-from auto_moniter.supervisor import RunConfig, Supervisor, run_command
-from auto_moniter.verdict import parse_verdict
-from auto_moniter.workspace import file_snapshot, preserve_tree, restore_reviewer_writes
+from auto_monitor.cli import build_parser
+from auto_monitor.providers import PreparedCommand, ProviderError, resolve_provider
+from auto_monitor.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.verdict import parse_verdict
+from auto_monitor.workspace import file_snapshot, preserve_tree, restore_reviewer_writes
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 
@@ -119,7 +119,7 @@ class ContinuousLoopTests(unittest.TestCase):
             supervisor.log = messages.append
             with patch.object(supervisor._stop_event, "wait") as wait, \
                  patch.object(supervisor, "_check_budget") as check_budget, \
-                 patch("auto_moniter.supervisor.time.monotonic", side_effect=[0, 0, 0, 60]):
+                 patch("auto_monitor.supervisor.time.monotonic", side_effect=[0, 0, 0, 60]):
                 supervisor._retry_pause(1000, "failure")
                 wait.assert_called_once_with(0.2)
                 check_budget.assert_called_once_with()

@@ -8,13 +8,13 @@ from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter import candidate_checks
-from auto_moniter.directions import Directions
-from auto_moniter.guardian import Guardian
-from auto_moniter.health import read_run_snapshot, run_health
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import file_lock
+from auto_monitor import candidate_checks
+from auto_monitor.directions import Directions
+from auto_monitor.guardian import Guardian
+from auto_monitor.health import read_run_snapshot, run_health
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import file_lock
 from tests.test_requirement_follow_up import BRIEF, FOLLOW, NEXT, CitingReviewer, _git
 from tests.test_supervisor import ScriptedProvider, _verdict
 
@@ -61,7 +61,7 @@ def crash_during_waiting_finish(config, sender, *, before_report=False):
         write_json(path, value, **kwargs)
 
     module = 'supervisor' if before_report else 'supervisor_checkpoint'
-    with patch(f'auto_moniter.{module}.write_json', side_effect=write):
+    with patch(f'auto_monitor.{module}.write_json', side_effect=write):
         result = Supervisor(config, log=lambda _: None).run()
     sender.send({key: getattr(result, key) for key in ('status', 'rounds', 'summary', 'stop_reason')})
     sender.close()
@@ -108,7 +108,7 @@ class GuardianFollowUpNeedsInputTests(unittest.TestCase):
 
     def crash(self, *, before_report=False):
         monitor = partial(crash_during_waiting_finish, before_report=before_report)
-        with patch('auto_moniter.guardian._monitor', monitor):
+        with patch('auto_monitor.guardian._monitor', monitor):
             return self.guardian().run()
 
     def test_lost_terminal_state_write_does_not_restart_waiting_review(self):

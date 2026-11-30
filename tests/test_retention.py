@@ -9,11 +9,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import main
-from auto_moniter.paths import project_runs_dir
-from auto_moniter.retention import run_storage
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.cli import main
+from auto_monitor.paths import project_runs_dir
+from auto_monitor.retention import run_storage
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 
@@ -156,14 +156,14 @@ class RetentionTests(unittest.TestCase):
 
     def test_metadata_is_rechecked_under_locks_before_deletion(self):
         run = self.run_dir("old")
-        from auto_moniter import retention
+        from auto_monitor import retention
         remove = retention._remove
 
         def resumed(*args):
             write_json(run / "state.json", {"cwd": str(self.project), "status": "running"})
             return remove(*args)
 
-        with patch("auto_moniter.retention._remove", side_effect=resumed):
+        with patch("auto_monitor.retention._remove", side_effect=resumed):
             result = self.inspect(keep_runs=0, older_than=0, apply=True)
         self.assertTrue(run.exists())
         self.assertEqual(len(result["errors"]), 1)
@@ -173,7 +173,7 @@ class RetentionTests(unittest.TestCase):
         run = self.run_dir("contains space")
         mounted = str(run / "mounted").replace(" ", r"\040")
         mountinfo = f"36 25 0:32 / {mounted} rw - tmpfs tmpfs rw\n"
-        from auto_moniter import retention
+        from auto_monitor import retention
         original = Path.read_text
 
         def read(path, *args, **kwargs):
@@ -186,7 +186,7 @@ class RetentionTests(unittest.TestCase):
 
     def test_replacement_directory_with_identical_metadata_is_preserved(self):
         run = self.run_dir("old")
-        from auto_moniter import retention
+        from auto_monitor import retention
         remove = retention._remove
 
         def replaced(*args):
@@ -197,14 +197,14 @@ class RetentionTests(unittest.TestCase):
             (run / "important-note").write_text("keep replacement")
             return remove(*args)
 
-        with patch("auto_moniter.retention._remove", side_effect=replaced):
+        with patch("auto_monitor.retention._remove", side_effect=replaced):
             result = self.inspect(keep_runs=0, older_than=0, apply=True)
         self.assertEqual((run / "important-note").read_text(), "keep replacement")
         self.assertEqual(result["errors"][0]["error"], "run_directory_changed")
 
     def test_run_becoming_locked_after_scan_is_preserved(self):
         run = self.run_dir("old")
-        from auto_moniter import retention
+        from auto_monitor import retention
         remove = retention._remove
 
         def locked(*args):
@@ -212,7 +212,7 @@ class RetentionTests(unittest.TestCase):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 return remove(*args)
 
-        with patch("auto_moniter.retention._remove", side_effect=locked):
+        with patch("auto_monitor.retention._remove", side_effect=locked):
             result = self.inspect(keep_runs=0, older_than=0, apply=True)
         self.assertTrue(run.exists())
         self.assertEqual(result["errors"][0]["error"], "active_lock")
@@ -227,13 +227,13 @@ class RetentionTests(unittest.TestCase):
                 raise FileNotFoundError("pruned")
             return original(path, *args, **kwargs)
 
-        with patch("auto_moniter.retention.os.stat", side_effect=disappearing):
+        with patch("auto_monitor.retention.os.stat", side_effect=disappearing):
             result = self.inspect()
         self.assertGreaterEqual(result["total_bytes"], 1024)
 
     def test_cli_reports_deletion_errors_with_nonzero_exit_code(self):
         run = self.run_dir("old")
-        with patch("auto_moniter.retention.shutil.rmtree", side_effect=PermissionError("read-only tree")), contextlib.redirect_stdout(io.StringIO()) as out:
+        with patch("auto_monitor.retention.shutil.rmtree", side_effect=PermissionError("read-only tree")), contextlib.redirect_stdout(io.StringIO()) as out:
             code = main(["cleanup", "-C", str(self.project), "--runs-dir", str(self.runs),
                          "--keep-runs", "0", "--older-than", "0", "--apply"])
         self.assertEqual(code, 1)

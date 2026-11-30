@@ -1,7 +1,5 @@
-"""Unattended supervisor for coding agents.
+"""Compatibility namespace for older Auto Monitor Python imports."""
 
-A person states a requirement once. This package keeps an agent working until
-an independent reviewer agrees the requirement is met, or a hard stop is hit.
-"""
+from auto_monitor import __path__ as _implementation_path, __version__
 
-__version__ = "0.4.2"
+__path__ = [*__path__, *_implementation_path]

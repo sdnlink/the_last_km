@@ -2,11 +2,12 @@
 
 from pathlib import Path
 
-from auto_moniter import dispatch_inputs, dispatch_preflight, field_executors, field_handoff, recovery_wait, referee_wait, stop_incident
-from auto_moniter.control import read_control
-from auto_moniter.directions import Directions
-from auto_moniter.redaction import redact
-from auto_moniter.storage import write_json
+from auto_monitor import dispatch_inputs, dispatch_preflight, field_executors, field_handoff, recovery_wait, referee_wait
+from auto_monitor import requirement_context, requirement_coverage, stop_incident
+from auto_monitor.control import read_control
+from auto_monitor.directions import Directions
+from auto_monitor.redaction import redact
+from auto_monitor.storage import write_json
 
 
 def presentation(run, status, control):
@@ -141,7 +142,7 @@ def recover(store, meta, run):
     action = wait.get('action')
     condition = wait.get('condition')
     if condition == 'agent_storage':
-        from auto_moniter.quota import agent_roots, tree_bytes
+        from auto_monitor.quota import agent_roots, tree_bytes
 
         limit = (state.get('usage') or {}).get('max_agent_state_bytes', 0)
         if limit and sum(tree_bytes(path) for path in agent_roots()) >= limit:
@@ -149,7 +150,7 @@ def recover(store, meta, run):
     if condition in {'delivery_readiness', 'dispatch_inputs'} and not _input_ready(run, state, condition):
         return condition == 'delivery_readiness' and bool(wait.get('checkpoint'))
     if condition == 'project_dependencies':
-        from auto_moniter.project_workspace import ProjectWorkspace
+        from auto_monitor.project_workspace import ProjectWorkspace
 
         project = ProjectWorkspace.open(Path(state['cwd']), run)
         if not project:
@@ -158,7 +159,7 @@ def recover(store, meta, run):
         if project.waiting():
             return True
     if condition == 'external_assignment':
-        from auto_moniter import assignment_delivery
+        from auto_monitor import assignment_delivery
 
         task = (state.get('function_tasks') or {}).get('current') or {}
         if not task:
@@ -176,7 +177,7 @@ def recover(store, meta, run):
         if dispatch_preflight.problems(task, Path(state['cwd']), run, state.get('checks', [])):
             return True
     if condition == 'publication_resolution':
-        from auto_moniter.publication_merge import pending_resolution
+        from auto_monitor.publication_merge import pending_resolution
 
         try:
             resolution = pending_resolution(run, (state.get('git_history') or {}).get('candidate', {}))
@@ -219,7 +220,7 @@ def recover(store, meta, run):
 
 
 def collect_deferred_handoffs(store, meta, run):
-    from auto_moniter.workspace import workspace_fingerprint
+    from auto_monitor.workspace import workspace_fingerprint
 
     directions = Directions(run)
     with directions.lock():
@@ -237,39 +238,55 @@ def collect_deferred_handoffs(store, meta, run):
                 checkpoint = field_handoff.deferred_state(run, state, value, historical=True)
             if not checkpoint:
                 continue
+            if not historical:
+                value = field_handoff.collect_internal(run, checkpoint, value, filename=filename)
             if not field_handoff.ready(value):
                 if historical:
-                    store._collect_field_results(meta, run, checkpoint, value, filename=filename, existing_only=True)
+                    value = store._collect_field_results(meta, run, checkpoint, value, filename=filename, existing_only=True)
                 else:
                     waiting = field_executors.bind(store, meta, run, value, filename=filename)
                     value = store._collect_field_results(meta, run, checkpoint, value, executor_waiting=waiting, filename=filename)
                     store._dispatch_handoff_tasks(meta, value, filename=filename)
-            if not historical and field_handoff.ready(value):
+                    if not field_handoff.ready(value):
+                        store._route_browser_failure(meta, run, value, filename=filename, resume=False,
+                                                     referee_enabled=(state.get('referee') or {}).get('enabled') is True)
+                        value = field_handoff.read(run, filename)
+            if historical and field_handoff.ready(value) and value.get('resume', {}).get('status') != 'stale':
+                field_handoff.update_resume(run, value, 'stale', filename=filename,
+                    error='该回执仍归原候选。新候选须重新核对受影响的验收项。')
+            if not historical and field_handoff.actionable(value):
                 ready.add(value['binding']['task_id'])
         return ready
 
 
 def ready_deferred_handoff(run, state):
-    from auto_moniter.workspace import workspace_fingerprint
+    from auto_monitor.workspace import workspace_fingerprint
 
     current = (state.get('function_tasks') or {}).get('current') or {}
     if ((current.get('kind') != 'verification' and not dispatch_preflight.waiting(run, state))
-            or current.get('delivery_scope') == 'requirement'
-            or (state.get('requirements_review') or {}).get('limited_dispatch')):
+            or current.get('delivery_scope') == 'requirement'):
         return False
     tree = workspace_fingerprint(Path(state['cwd']), ignore_dir=run)
+    limited = (state.get('requirements_review') or {}).get('limited_dispatch')
+    if limited and (limited['tree'] != tree or limited.get('checks') != requirement_context.checks_digest(state.get('checks', []))):
+        return False
+    approved = requirement_coverage.approved_task_digests(limited)
     accepted = {row['task']['id'] for row in state['function_tasks'].get('accepted', [])}
     for _, value in field_handoff.saved_handoffs(run):
-        if field_handoff.ready(value):
+        if field_handoff.actionable(value):
             checkpoint = field_handoff.deferred_state(run, state, value, tree=tree)
-            if checkpoint and set(checkpoint['function_tasks']['current']['depends_on']) <= accepted:
+            if (checkpoint and set(checkpoint['function_tasks']['current']['depends_on']) <= accepted
+                    and (not limited or approved.get(value['binding']['task_id'])
+                         == value['binding']['task_sha256'])):
                 return True
     return False
 
 
 def wake_for_deferred_handoff(store, meta, run, state, view, value, ready):
-    if (ready and 'resume' in view['actions'] and not field_handoff.ready(value)
-            and not field_handoff.pending_fallback(value) and ready_deferred_handoff(run, state)):
+    current = (state.get('function_tasks') or {}).get('current') or {}
+    active = value.get('binding', {}).get('task_id') == current.get('id')
+    if (ready and 'resume' in view['actions'] and (not active or not field_handoff.actionable(value))
+            and ready_deferred_handoff(run, state)):
         store.action(meta['id'], 'resume', {'deferred_handoff': True})
         return True
     return False

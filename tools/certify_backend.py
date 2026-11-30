@@ -40,7 +40,7 @@ def main():
             args.output.parent.mkdir(parents=True, exist_ok=True)
             # Persist evidence rather than deleting it with the temporary project.
             run = args.output.resolve().with_suffix(".run")
-            command = [sys.executable, "-m", "auto_moniter", "run", "Implement calculator.py with add(a,b), preserve tests, verify positive and negative inputs, and deliver the entire requirement.",
+            command = [sys.executable, "-m", "auto_monitor", "run", "Implement calculator.py with add(a,b), preserve tests, verify positive and negative inputs, and deliver the entire requirement.",
                        "--cwd", str(project), "--run-dir", str(run), "--provider", args.worker, "--reviewer", args.reviewer,
                        "--worker-isolation", "strict", "--review-isolation", "strict", "--protect", "tests",
                        "--check", __import__('shlex').join([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-q']),

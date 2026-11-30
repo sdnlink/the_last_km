@@ -11,11 +11,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from auto_moniter import referee
-from auto_moniter.storage import write_json
-from auto_moniter.local_tests import command as local_test_command
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import workspace_fingerprint
+from auto_monitor import referee
+from auto_monitor.storage import write_json
+from auto_monitor.local_tests import command as local_test_command
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import workspace_fingerprint
 from tests.test_function_assignment_ids import final_task
 from tests.test_function_dispatch import CHECK, FunctionWorker, plan, result, task, verification_task
 from tests.test_review_first import approve_requirement_coverage
@@ -78,7 +78,7 @@ class RefereeTests(unittest.TestCase):
         self.assertNotIn('observation_review', review.watcher_result)
 
     def test_bound_observations_keep_original_assertions_and_record_values(self):
-        from auto_moniter import check_git_tree
+        from auto_monitor import check_git_tree
 
         if not shutil.which('cargo'):
             self.skipTest('Cargo is unavailable')
@@ -173,7 +173,7 @@ class RefereeTests(unittest.TestCase):
         self.assertEqual((self.root / path).read_text(), original)
 
     def test_receipt_wait_requires_a_bound_executable_handoff(self):
-        from auto_moniter import field_handoff
+        from auto_monitor import field_handoff
 
         pending = {'id': '1', 'kind': 'observation', 'capability': 'storage-observation'}
         self.assertFalse(field_handoff.has_executable_wait({'items': [pending]}))
@@ -387,7 +387,7 @@ class RefereeTests(unittest.TestCase):
         self.assertIn(f"git_tree={binding['tree']} exit_code=0 source_verified=true", output)
 
     def test_final_publication_receipt_survives_cleanup_and_a_missing_log(self):
-        from auto_moniter import recovery_wait
+        from auto_monitor import recovery_wait
 
         _, initial, checks, _ = self.git_tree_scenario()
         first, final = json.loads(initial['text'])['function_plan']
@@ -551,7 +551,7 @@ class RefereeTests(unittest.TestCase):
         self.assertEqual(self.journal()[-1]['decision']['action'], 'run_local_evidence')
 
     def test_referee_assigns_registered_capability_and_parent_resumes_from_executor_receipt(self):
-        from auto_moniter import field_executors, field_handoff
+        from auto_monitor import field_executors, field_handoff
         from console.tasks import TaskStore
 
         worker, responses = self.archive_scenario()
@@ -769,9 +769,9 @@ class RefereeTests(unittest.TestCase):
         self.assertIn('只读派单 VERIFY-OLDER 的工作区与其原始候选不一致', reviewer.calls[2]['prompt'])
 
     def test_saved_tree_recovery_uses_the_pending_assignment_and_explicit_check(self):
-        from auto_moniter.saved_tree_recovery import capture, resume
-        from auto_moniter.workspace import workspace_fingerprint
-        from auto_moniter.function_tasks import FunctionTasks
+        from auto_monitor.saved_tree_recovery import capture, resume
+        from auto_monitor.workspace import workspace_fingerprint
+        from auto_monitor.function_tasks import FunctionTasks
 
         worker, _, checks, requests = self.git_tree_scenario()
         tree = requests[1]['git_tree']
@@ -822,7 +822,7 @@ class RefereeTests(unittest.TestCase):
         self.check_structured_recovery(historical=True, interrupt=True)
 
     def check_structured_recovery(self, *, interrupt=False, failed=False, historical=False):
-        from auto_moniter import saved_tree_recovery
+        from auto_monitor import saved_tree_recovery
 
         _, _, checks, requests = self.git_tree_scenario()
         tree = requests[1]['git_tree']
@@ -1087,7 +1087,7 @@ class RefereeTests(unittest.TestCase):
         self.assertIn('field-check-archive-', reviewer.calls[0]['prompt'])
 
     def test_resume_applies_saved_field_request_without_repeating_reviewer(self):
-        from auto_moniter import field_handoff
+        from auto_monitor import field_handoff
 
         worker, responses = self.archive_scenario()
         first = ScriptedProvider('reviewer', responses[:2])
@@ -1125,7 +1125,7 @@ class RefereeTests(unittest.TestCase):
         self.assertEqual(len(reviewer.calls), 1)
 
     def test_console_collects_a_parked_executor_receipt_while_another_assignment_runs(self):
-        from auto_moniter import field_handoff
+        from auto_monitor import field_handoff
         from console.lifecycle import collect_deferred_handoffs
         from console.tasks import TaskStore
 
@@ -1169,7 +1169,7 @@ class RefereeTests(unittest.TestCase):
 
     def test_console_resumes_parked_archive_once_without_a_receipt(self):
         import threading
-        from auto_moniter import field_handoff
+        from auto_monitor import field_handoff
         from console.tasks import TaskStore
 
         worker, responses = self.archive_scenario()
@@ -1194,8 +1194,8 @@ class RefereeTests(unittest.TestCase):
         self.assertEqual(handoff['archive_resume']['status'], 'launched')
 
     def test_field_failure_is_acknowledged_after_the_referee_decision(self):
-        from auto_moniter import field_handoff
-        from auto_moniter.storage import write_json
+        from auto_monitor import field_handoff
+        from auto_monitor.storage import write_json
         from console.tasks import TaskStore
 
         worker, responses = self.archive_scenario()
@@ -1490,7 +1490,7 @@ class RefereeTests(unittest.TestCase):
             {**result('F1', 'done', status='done'), 'touch': 'app.py'}])
         reviewer = ScriptedProvider('reviewer', [planning(final_task()), decision('retry_worker'),
             result('F1', 'accepted', status='done')])
-        with patch('auto_moniter.referee.TURN_LIMIT_S', .2):
+        with patch('auto_monitor.referee.TURN_LIMIT_S', .2):
             report = self.monitor(worker, reviewer).run()
         self.assertEqual(report.status, 'done', report.summary)
         self.assertTrue(next(item for item in report.records if item.role == 'worker').timed_out)

@@ -5,9 +5,9 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from auto_moniter.providers import PreparedCommand, Provider
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import workspace_fingerprint
+from auto_monitor.providers import PreparedCommand, Provider
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import workspace_fingerprint
 
 
 class ScriptedProvider(Provider):

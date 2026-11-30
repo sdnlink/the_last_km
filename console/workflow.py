@@ -131,7 +131,7 @@ def work_details(state: dict, health: dict, activity: dict, status: str, heartbe
             'model': referee.get('model', ''), 'decision': referee.get('decision'),
             'pid': heartbeat.get('child_pid') if active and phase == 'refereeing' else None,
             'events': [e for e in workflow if e.get('role') == 'referee'][-16:]}
-    roles['watcher'] = {'role': 'watcher', 'provider': 'auto-moniter',
+    roles['watcher'] = {'role': 'watcher', 'provider': 'auto-monitor',
                         'status': 'monitoring' if active or status == 'paused' else
                                   'not_started' if status == 'queued' else 'stopped',
                         'current_work': health.get('activity', ''), 'health': health.get('health'),

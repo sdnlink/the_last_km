@@ -7,10 +7,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter import recovery_wait
-from auto_moniter.requirement_queue import RequirementQueue
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor import recovery_wait
+from auto_monitor.requirement_queue import RequirementQueue
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
 from console.tasks import TaskError, TaskStore
 from tests.test_requirement_follow_up import CitingReviewer
 from tests.test_review_first import BRIEF
@@ -54,7 +54,7 @@ class RequirementQueueTests(unittest.TestCase):
         self.assertEqual(self.queue.snapshot()['completed'][0]['id'],queued['id'])
 
     def test_queue_module_expansion_is_limited_to_the_new_requirement_boundary(self):
-        from auto_moniter.modules import ModuleLedger
+        from auto_monitor.modules import ModuleLedger
         monitor=self.monitor(ScriptedProvider('worker',[]),ScriptedProvider('reviewer',[]),function_dispatch=True)
         monitor.modules=ModuleLedger([{'id':'main','title':'Original','acceptance':['Original works']}])
         handoff={'round':3,'modules':monitor.modules.export(),'next_queued_requirement':'request-2'}

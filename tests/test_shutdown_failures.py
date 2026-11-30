@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.providers import resolve_provider, TurnResult
-from auto_moniter.supervisor import RecoveryError, RunConfig, Supervisor
+from auto_monitor.providers import resolve_provider, TurnResult
+from auto_monitor.supervisor import RecoveryError, RunConfig, Supervisor
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 
@@ -51,8 +51,8 @@ elif args[0] == 'logs':
             monitor.run_dir.mkdir()
             monitor._write_state([], "running", 0, "", "")
             launch = TurnResult("", exit_code=1, stdout=json.dumps({"agentId": "11111111-1111-1111-1111-111111111111"}))
-            with (patch("auto_moniter.supervisor.run_command", return_value=launch),
-                  patch("auto_moniter.supervisor_agents._paseo_stop", return_value=False)):
+            with (patch("auto_monitor.supervisor.run_command", return_value=launch),
+                  patch("auto_monitor.supervisor_agents._paseo_stop", return_value=False)):
                 with self.assertRaises(RecoveryError):
                     monitor._invoke(provider, "task", "", role="worker", index=1, model="", extra_args=[], read_only=False)
 
@@ -76,7 +76,7 @@ elif args[0] == 'logs':
             self.assertFalse((monitor.run_dir / "process.json").exists())
 
     def test_failed_native_cleanup_preserves_identity_and_can_be_recovered_without_new_work(self):
-        from auto_moniter.supervisor import run_command
+        from auto_monitor.supervisor import run_command
         for role in ("worker", "check"):
             with self.subTest(role=role), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
@@ -97,7 +97,7 @@ elif args[0] == 'logs':
                 monitor = Supervisor(RunConfig("task", root, provider, no_review=True, run_dir=run,
                                                checks=["true"] if role == "check" else [], retry_delay_s=0), log=lambda _: None)
                 try:
-                    with patch("auto_moniter.supervisor.run_command", side_effect=fail_cleanup):
+                    with patch("auto_monitor.supervisor.run_command", side_effect=fail_cleanup):
                         result = monitor.run()
                     self.assertEqual(result.status, "recovery_failed")
                     self.assertEqual(json.loads((run / "process.json").read_text())["pid"], children[0].pid)

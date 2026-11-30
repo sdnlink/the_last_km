@@ -7,8 +7,8 @@ from http.client import HTTPConnection
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.storage import write_json
-from auto_moniter.workspace import file_lock
+from auto_monitor.storage import write_json
+from auto_monitor.workspace import file_lock
 from console.server import ConsoleServer
 from console.tasks import TaskStore, TaskError
 

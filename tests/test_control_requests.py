@@ -7,10 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.guardian import Guardian
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import file_lock
+from auto_monitor.guardian import Guardian
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import file_lock
 from console.tasks import TaskStore
 from tests.test_supervisor import ScriptedProvider, _verdict
 
@@ -46,7 +46,7 @@ class ControlRequestTests(unittest.TestCase):
         self.assertIn('valid request after corruption', self.monitor._stop_reason)
 
     def test_transient_read_failure_does_not_stop_the_guardian(self):
-        with patch('auto_moniter.control.Path.open', side_effect=PermissionError('fixture read unavailable')):
+        with patch('auto_monitor.control.Path.open', side_effect=PermissionError('fixture read unavailable')):
             self.guardian._check_control()
         self.assertFalse(self.guardian._stop.is_set())
         self.assertIn('fixture read unavailable', self.messages[0])

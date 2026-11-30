@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import main
-from auto_moniter.health import run_health
-from auto_moniter.workspace import file_lock
+from auto_monitor.cli import main
+from auto_monitor.health import run_health
+from auto_monitor.workspace import file_lock
 
 
 class ProgressConsistencyTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class ProgressConsistencyTests(unittest.TestCase):
             stack.enter_context(file_lock(self.run / "supervisor.lock"))
             def release(_):
                 stack.close()
-            with patch("auto_moniter.cli.time.sleep", side_effect=release) as sleep, contextlib.redirect_stdout(io.StringIO()):
+            with patch("auto_monitor.cli.time.sleep", side_effect=release) as sleep, contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(main(["watch", str(self.run)]), 0)
             sleep.assert_called_once()
 
@@ -57,12 +57,12 @@ class ProgressConsistencyTests(unittest.TestCase):
                 self.state("done")
                 self.report()
                 stack.close()
-            with patch("auto_moniter.cli.time.sleep", side_effect=finish) as sleep, contextlib.redirect_stdout(io.StringIO()):
+            with patch("auto_monitor.cli.time.sleep", side_effect=finish) as sleep, contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(main(["watch", str(self.run)]), 0)
             sleep.assert_called_once()
 
     def test_dead_monitor_without_final_report_does_not_leave_watch_waiting_forever(self):
-        with patch("auto_moniter.cli.time.sleep", side_effect=AssertionError("must exit")), contextlib.redirect_stdout(io.StringIO()):
+        with patch("auto_monitor.cli.time.sleep", side_effect=AssertionError("must exit")), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(main(["watch", str(self.run)]), 1)
         self.assertEqual(run_health(self.run)["health"], "monitor_exited")
 
@@ -89,8 +89,8 @@ class ProgressConsistencyTests(unittest.TestCase):
         self.assertFalse(run_health(self.run)["delivery_confirmed"])
 
     def test_pending_git_transactions_cannot_confirm_delivery_or_feed_guardian_success(self):
-        from auto_moniter.guardian import Guardian
-        from auto_moniter.supervisor import RunConfig
+        from auto_monitor.guardian import Guardian
+        from auto_monitor.supervisor import RunConfig
         from tests.test_supervisor import ScriptedProvider
         self.state('done')
         self.report()

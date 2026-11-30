@@ -7,10 +7,10 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from auto_moniter import requirements_review
-from auto_moniter.directions import Directions
-from auto_moniter.requirement_queue import RequirementQueue
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor import requirements_review
+from auto_monitor.directions import Directions
+from auto_monitor.requirement_queue import RequirementQueue
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_requirement_follow_up import BRIEF, FOLLOW, NEXT, CitingReviewer, _git
 from tests.test_supervisor import ScriptedProvider, _verdict
 

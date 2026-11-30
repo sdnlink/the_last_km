@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.modules import ModuleLedger
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.modules import ModuleLedger
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
 

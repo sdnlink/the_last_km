@@ -7,12 +7,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.approved_history import ApprovedHistory
-from auto_moniter.git_history import GitHistoryError
-from auto_moniter.quality import Quality
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import file_snapshot
-from auto_moniter.business_recovery import update_baseline
+from auto_monitor.approved_history import ApprovedHistory
+from auto_monitor.git_history import GitHistoryError
+from auto_monitor.quality import Quality
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import file_snapshot
+from auto_monitor.business_recovery import update_baseline
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
 
@@ -337,7 +337,7 @@ class BusinessRecoveryTests(unittest.TestCase):
             history.reconcile_business_head()
 
     def test_commit_at_publication_entry_restarts_verification_without_resetting_calls(self):
-        from auto_moniter.publication import publish
+        from auto_monitor.publication import publish
         monitor, worker, reviewer = self.delivery()
         worker.scripts.append({'verdict':_verdict('done', evidence=['app.py'])})
         reviewer.scripts.append({'verdict':_verdict('done', evidence=['app.py'])})
@@ -346,7 +346,7 @@ class BusinessRecoveryTests(unittest.TestCase):
             if not commits:
                 commits.append(self.external())
             return publish(*args, **kwargs)
-        with patch('auto_moniter.publication.publish', publication):
+        with patch('auto_monitor.publication.publish', publication):
             result = monitor.run()
         self.assertEqual(result.status, 'done', result.summary)
         self.assertEqual(len(worker.calls), 2)

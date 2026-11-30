@@ -10,12 +10,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.cli import main
-from auto_moniter.events import record
-from auto_moniter.failures import classify
-from auto_moniter.isolation import ReviewIsolation
-from auto_moniter.providers import PreparedCommand, ProviderError
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.cli import main
+from auto_monitor.events import record
+from auto_monitor.failures import classify
+from auto_monitor.isolation import ReviewIsolation
+from auto_monitor.providers import PreparedCommand, ProviderError
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 
@@ -43,7 +43,7 @@ class ControlsTests(unittest.TestCase):
         script = root / "agent.py"
         script.write_text("import json,time\nfrom pathlib import Path\n" + body)
         return subprocess.Popen([
-            sys.executable, "-m", "auto_moniter", "run", "task", "--cwd", str(root), "--run-dir", str(root / "run"),
+            sys.executable, "-m", "auto_monitor", "run", "task", "--cwd", str(root), "--run-dir", str(root / "run"),
             "--provider", "command", "--exec", shlex.join([sys.executable, str(script)]), "--no-review", "--retry-delay", "0",
             *(["--guard"] if guard else []),
         ], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -124,7 +124,7 @@ class EventsErrorsIsolationTests(unittest.TestCase):
             root = Path(tmp)
             worker = ScriptedProvider("worker", [])
             reviewer = ScriptedProvider("reviewer", [])
-            with patch("auto_moniter.isolation.shutil.which", return_value="/usr/bin/bwrap"), patch("auto_moniter.isolation.subprocess.run", return_value=subprocess.CompletedProcess([], 1, "", "namespace disabled")):
+            with patch("auto_monitor.isolation.shutil.which", return_value="/usr/bin/bwrap"), patch("auto_monitor.isolation.subprocess.run", return_value=subprocess.CompletedProcess([], 1, "", "namespace disabled")):
                 result = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, review_isolation="strict", run_dir=root / "run"), log=lambda _: None).run()
             self.assertEqual(result.status, "invalid")
             self.assertIn("probe failed", result.summary)
@@ -136,7 +136,7 @@ class EventsErrorsIsolationTests(unittest.TestCase):
             root = Path(tmp)
             run = root / "run"
             run.mkdir()
-            with patch("auto_moniter.isolation.shutil.which", return_value="/usr/bin/bwrap"):
+            with patch("auto_monitor.isolation.shutil.which", return_value="/usr/bin/bwrap"):
                 isolation = ReviewIsolation(root, run)
             command = isolation.wrap(PreparedCommand(["codex", "exec"], stdin_text="prompt"), "codex")
             self.assertIn("--unshare-pid", command.argv)

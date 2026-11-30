@@ -7,9 +7,10 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
-from auto_moniter.check_git_tree import inspect_checks
-from auto_moniter.local_tests import bound_reuse_key, catalog, command, reuse_key
+from auto_monitor.check_git_tree import inspect_checks
+from auto_monitor.local_tests import bound_reuse_key, catalog, command, reuse_key
 
 
 class LocalTestTests(unittest.TestCase):
@@ -39,10 +40,11 @@ class LocalTestTests(unittest.TestCase):
             cargo.write_text('#!/bin/sh\nexit 0\n')
             cargo.chmod(0o755)
             (root / 'test_behavior.py').write_text(
-                'import subprocess, unittest\nfrom pathlib import Path\n'
+                'import json, subprocess, unittest\nfrom pathlib import Path\n'
                 'class Check(unittest.TestCase):\n'
                 ' def test_cargo_root(self):\n'
                 '  root = Path(__file__).parent\n'
+                '  print("watcher_database_path=" + json.dumps(str(root)), flush=True)\n'
                 '  result = subprocess.run([str(root / "cargo"), "check", "--manifest-path", "Cargo.toml"], cwd=root)\n'
                 '  self.assertEqual(result.returncode, 0)\n')
             subprocess.run([*git, 'add', '.'], check=True)
@@ -63,6 +65,30 @@ class LocalTestTests(unittest.TestCase):
                 self.assertEqual(environment['paths']['project']['path'], project_root)
                 self.assertGreater(environment['memory_bytes'], 0)
                 self.assertTrue(environment['paths']['temporary']['filesystem'])
+                from auto_monitor.check_git_tree import environment_problems
+                self.assertEqual(environment['paths']['database']['path'], project_root)
+                self.assertEqual(environment_problems(result.stdout, [tree], ['database']), [])
+                without_evidence = result.stdout.split('check_environment=', 1)[0]
+                self.assertTrue(environment_problems(without_evidence, [tree], ['database']))
+
+    def test_check_with_exit_zero_still_fails_when_required_environment_is_missing(self):
+        from auto_monitor.supervisor import RunConfig, Supervisor
+        from auto_monitor.verdict import Verdict
+        from tests.test_supervisor import ScriptedProvider
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            check = command(root, 'test_example.py') + ' --git-tree ' + 'a' * 40
+            monitor = Supervisor(RunConfig('核对同次运行环境', root, ScriptedProvider('worker', []),
+                run_dir=root / 'run', checks=[check], git_history='off'), log=lambda _: None)
+            monitor.run_dir.mkdir()
+            result = SimpleNamespace(exit_code=0, timed_out=False, interruption='', stdout='', stderr='')
+            results, failures = [], []
+            monitor._record_check_result(1, 1, check, result, 'b' * 64, False, results, failures,
+                                         Verdict('continue'), required_environment=['database'])
+            self.assertEqual(results[0]['status'], 'evidence_missing')
+            self.assertEqual(results[0]['exit_code'], 0)
+            self.assertIn('001-check-01.log', failures[0])
 
     def test_git_tree_check_runs_both_exact_candidates_and_rejects_wrong_blob(self):
         with tempfile.TemporaryDirectory() as directory:

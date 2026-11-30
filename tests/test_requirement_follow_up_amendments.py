@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter.directions import Directions
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.directions import Directions
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_requirement_follow_up import BRIEF, FOLLOW, NEXT, CitingReviewer, _git
 from tests.test_review_first import approve_requirement_coverage
 from tests.test_supervisor import ScriptedProvider, _verdict

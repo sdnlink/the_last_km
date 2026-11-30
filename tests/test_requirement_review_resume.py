@@ -5,11 +5,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_moniter import requirement_context
-from auto_moniter.directions import Directions
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.verdict import Verdict
-from auto_moniter.workspace import file_snapshot
+from auto_monitor import requirement_context
+from auto_monitor.directions import Directions
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.verdict import Verdict
+from auto_monitor.workspace import file_snapshot
 from tests.test_function_dispatch import CHECK, FunctionWorker, plan, result, task
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
@@ -176,6 +176,24 @@ class RequirementReviewResumeTests(unittest.TestCase):
         for request,cycle in [('Different request',1),(self.original,2)]:
             with self.subTest(request=request,cycle=cycle):
                 self.assertIsNone(requirement_context.load(self.run,self.root,request,cycle,snapshot,[CHECK],[]))
+
+    def test_draft_references_require_matching_sources_and_checks(self):
+        self.run.mkdir()
+        final = self.final_task()
+        draft = {**BRIEF, 'next_task': final, 'function_plan': [final], 'modules': []}
+        snapshot = file_snapshot(self.root, ignore_dir=self.run)
+        requirement_context.save(self.run, self.root, self.original, 1, draft, snapshot, [CHECK], [])
+        context = requirement_context.load(self.run, self.root, self.original, 1, snapshot, [CHECK], [])
+        self.assertEqual(context['matching_draft'], [final])
+        direction = Directions(self.run).append('Update the verification environment.')
+        context = requirement_context.load(self.run, self.root, self.original, 1, snapshot, [CHECK], [direction])
+        self.assertNotIn('matching_draft', context)
+        context = requirement_context.load(self.run, self.root, self.original, 1, snapshot, [], [])
+        self.assertNotIn('matching_draft', context)
+        (self.root / 'app.py').write_text('def parse_input():\n    return 42\n')
+        changed = file_snapshot(self.root, ignore_dir=self.run)
+        context = requirement_context.load(self.run, self.root, self.original, 1, changed, [CHECK], [])
+        self.assertNotIn('matching_draft', context)
 
     def test_regular_followup_review_reuses_completed_audit(self):
         monitor=self.monitor(ScriptedProvider('worker',[]),ScriptedProvider('reviewer',[]),

@@ -166,7 +166,7 @@ class StageHistoryTests(unittest.TestCase):
         from pathlib import Path
         from tempfile import TemporaryDirectory
 
-        from auto_moniter.events import record
+        from auto_monitor.events import record
         from console.milestones import stage_history
 
         with TemporaryDirectory() as tmp:

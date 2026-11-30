@@ -7,7 +7,7 @@ import shlex
 import subprocess
 from pathlib import Path
 
-from auto_moniter.redaction import safe
+from auto_monitor.redaction import safe
 from console.conclusions import present_conclusion
 
 

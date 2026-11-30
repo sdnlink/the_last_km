@@ -1,15 +1,15 @@
 # 启动与运行参数完整说明
 
-本文以当前 `auto_moniter/cli.py`、`console/server.py`、执行器适配器与恢复校验为准。说明区分新任务默认值、Web 默认值与恢复规则；模型名称示例来自本机目录，不保证其他账户可用。
+本文以当前 `auto_monitor/cli.py`、`console/server.py`、执行器适配器与恢复校验为准。说明区分新任务默认值、Web 默认值与恢复规则；模型名称示例来自本机目录，不保证其他账户可用。
 
 ## 先区分两个入口
 
 | 入口 | 作用 | 参数归属 |
 | --- | --- | --- |
 | `./start.sh` 或 `python -m console` | 启动本地 Web 控制台，随后在页面创建任务 | 只接受 Web 服务参数 |
-| `python -m auto_moniter run` 或安装后的 `auto-moniter run` | 直接启动一个监督开发任务 | 接受 worker/reviewer、预算、审核、验收等参数 |
+| `python -m auto_monitor run` 或安装后的 `auto-monitor run` | 直接启动一个监督开发任务 | 接受 worker/reviewer、预算、审核、验收等参数 |
 
-`./start.sh --provider grok` 无效；worker 与 reviewer 应在 Web 新建任务表单中选择，或通过 `auto_moniter run` 指定。下文源码命令使用项目的 `.venv/bin/python`，避免系统 `python3` 版本不匹配。
+`./start.sh --provider grok` 无效；worker 与 reviewer 应在 Web 新建任务表单中选择，或通过 `auto_monitor run` 指定。下文源码命令使用项目的 `.venv/bin/python`，避免系统 `python3` 版本不匹配。
 
 ### Web 服务参数
 
@@ -22,7 +22,7 @@
 | `-h`, `--help` | — | 查看 Web 帮助 |
 
 ```bash
-./start.sh --port 8000 --cwd /path/to/auto_moniter
+./start.sh --port 8000 --cwd /path/to/auto_monitor
 ```
 
 启动仅创建服务。服务启动时会枚举 CLI、Paseo 后端和模型目录；模型、执行器及独立后端在新建任务表单中选择。临时角色调整只对支持的原生任务开放，不改全局设置。
@@ -32,9 +32,9 @@
 在项目根目录执行，目标项目必须存在且有本地业务分支；strict 审核需要可用的 bwrap 和实际探测通过：
 
 ```bash
-.venv/bin/python -m auto_moniter run \
+.venv/bin/python -m auto_monitor run \
   '按条目检查本项目功能，由 reviewer 完善需求；worker 定向修复，审核及固定检查通过后由 watcher 本地提交。' \
-  --cwd /path/to/auto_moniter \
+  --cwd /path/to/auto_monitor \
   --provider grok --model grok-4.7 \
   --reviewer codex --reviewer-model gpt-6.1-sol \
   --workflow review-first --review-isolation strict \
@@ -71,7 +71,7 @@
 默认运行目录根为 `AUTO_MONITER_STATE_DIR`；未设置时使用 `$XDG_STATE_HOME/auto-moniter`，再未设置则为 `~/.local/state/auto-moniter`。实际任务目录为 `<根>/<项目路径哈希>/runs/<时间戳>`。Web 默认目录另见前表。
 
 ```bash
-.venv/bin/python -m auto_moniter run --file requirements.md \
+.venv/bin/python -m auto_monitor run --file requirements.md \
   --provider grok --reviewer codex --cwd /path/to/project
 ```
 
@@ -116,7 +116,7 @@
 Paseo worker + 原生 reviewer：
 
 ```bash
-.venv/bin/python -m auto_moniter run '实现接口并增加回归' \
+.venv/bin/python -m auto_monitor run '实现接口并增加回归' \
   --cwd /path/to/project \
   --provider paseo --paseo-backend grok --model grok-4.7 \
   --reviewer codex --reviewer-model gpt-6.1-sol \
@@ -126,7 +126,7 @@ Paseo worker + 原生 reviewer：
 两个角色都通过 Paseo，但使用不同后端：
 
 ```bash
-.venv/bin/python -m auto_moniter run '实现接口并增加回归' \
+.venv/bin/python -m auto_monitor run '实现接口并增加回归' \
   --cwd /path/to/project \
   --provider paseo --paseo-backend grok --model grok-4.7 \
   --reviewer paseo --reviewer-paseo-backend claude \
@@ -239,8 +239,8 @@ worker strict + 保护测试目录的示例配置片段：
 ## 恢复规则
 
 ```bash
-.venv/bin/python -m auto_moniter run --resume \
-  --cwd /path/to/auto_moniter \
+.venv/bin/python -m auto_monitor run --resume \
+  --cwd /path/to/auto_monitor \
   --run-dir /tmp/auto-moniter-feature-run \
   --provider grok --model grok-4.7 \
   --reviewer codex --reviewer-model gpt-6.1-sol \
@@ -278,33 +278,33 @@ worker strict + 保护测试目录的示例配置片段：
 
 ## 查看、控制与维护命令
 
-以下命令同样可用 `.venv/bin/python -m auto_moniter` 替换 `auto-moniter`。`RUN_DIR` 是任务的实际运行目录，`PROJECT` 是目标项目。
+以下命令同样可用 `.venv/bin/python -m auto_monitor` 替换 `auto-monitor`。`RUN_DIR` 是任务的实际运行目录，`PROJECT` 是目标项目。
 
 | 命令 | 参数与方法 |
 | --- | --- |
-| `auto-moniter --version` | 显示版本；顶层 `-h/--help` 显示全部子命令 |
-| `auto-moniter providers` | 仅检查各 CLI 是否在 PATH，不证明登录和模型调用成功 |
-| `auto-moniter doctor -C PROJECT` | 离线检查 Linux、Python、目录及执行器；`--cwd` 是 `-C` 长写法，不能替代真实认证或 bwrap 探测 |
-| `auto-moniter selftest` | 使用离线子进程跑需求完善、实现、审核退回、修复、检查和报告，不调用付费模型 |
-| `auto-moniter status RUN_DIR --stale-after 60s` | 状态、模块、资源及心跳诊断；stale-after 必须大于 0，心跳过期不代表允许删除或已交付 |
-| `auto-moniter watch RUN_DIR --interval 2s` | 持续观察到结束；interval 必须大于 0 |
-| `auto-moniter watch RUN_DIR --once` | 只读取一次；成功读取不表示验收通过，应看 delivery_confirmed |
-| `auto-moniter pause RUN_DIR` | 当前轮次返回后的边界暂停，不是立即杀掉 worker；暂停时间仍计运行预算 |
-| `auto-moniter continue RUN_DIR` | 清除暂停/停止控制请求；不能复活已经退出的 monitor，已退出需 run --resume |
-| `auto-moniter stop RUN_DIR` | 停止当前任务并保存检查点，不自动延长预算或重启开发 |
-| `auto-moniter runs -C PROJECT --runs-dir ROOT` | 列出运行目录及空间；runs-dir 可省略，指父目录 |
-| `auto-moniter cleanup -C PROJECT --runs-dir ROOT --older-than 7d --keep-runs 5` | 预览清理旧结束任务；`--apply` 才执行，`--include-failed` 才纳入 failed/stalled/max_rounds；活动和可恢复现场保留 |
+| `auto-monitor --version` | 显示版本；顶层 `-h/--help` 显示全部子命令 |
+| `auto-monitor providers` | 仅检查各 CLI 是否在 PATH，不证明登录和模型调用成功 |
+| `auto-monitor doctor -C PROJECT` | 离线检查 Linux、Python、目录及执行器；`--cwd` 是 `-C` 长写法，不能替代真实认证或 bwrap 探测 |
+| `auto-monitor selftest` | 使用离线子进程跑需求完善、实现、审核退回、修复、检查和报告，不调用付费模型 |
+| `auto-monitor status RUN_DIR --stale-after 60s` | 状态、模块、资源及心跳诊断；stale-after 必须大于 0，心跳过期不代表允许删除或已交付 |
+| `auto-monitor watch RUN_DIR --interval 2s` | 持续观察到结束；interval 必须大于 0 |
+| `auto-monitor watch RUN_DIR --once` | 只读取一次；成功读取不表示验收通过，应看 delivery_confirmed |
+| `auto-monitor pause RUN_DIR` | 当前轮次返回后的边界暂停，不是立即杀掉 worker；暂停时间仍计运行预算 |
+| `auto-monitor continue RUN_DIR` | 清除暂停/停止控制请求；不能复活已经退出的 monitor，已退出需 run --resume |
+| `auto-monitor stop RUN_DIR` | 停止当前任务并保存检查点，不自动延长预算或重启开发 |
+| `auto-monitor runs -C PROJECT --runs-dir ROOT` | 列出运行目录及空间；runs-dir 可省略，指父目录 |
+| `auto-monitor cleanup -C PROJECT --runs-dir ROOT --older-than 7d --keep-runs 5` | 预览清理旧结束任务；`--apply` 才执行，`--include-failed` 才纳入 failed/stalled/max_rounds；活动和可恢复现场保留 |
 
 所有子命令支持 `-h/--help`。`status/watch/pause/stop/continue` 的运行目录是位置参数，不写 `--run-dir`。
 
 Git 审计维护：
 
 ```bash
-auto-moniter history list -C PROJECT
-auto-moniter history migrate -C PROJECT                    # 先预览
-auto-moniter history migrate -C PROJECT --apply
-auto-moniter history cleanup -C PROJECT --older-than 7d --keep-runs 5
-auto-moniter history restore RUN_DIR -C PROJECT --apply
+auto-monitor history list -C PROJECT
+auto-monitor history migrate -C PROJECT                    # 先预览
+auto-monitor history migrate -C PROJECT --apply
+auto-monitor history cleanup -C PROJECT --older-than 7d --keep-runs 5
+auto-monitor history restore RUN_DIR -C PROJECT --apply
 ```
 
 `history` 省略 operation 时为 list；支持 `--runs-dir ROOT` 重复指定扫描根、`--include-failed`、`--keep-archives 10`、`--archive-older-than 90d`。cleanup 归档后再删除对应引用，恢复只恢复审计引用，不切换业务分支；restore 必须带 RUN_DIR 和 `--apply`。保留年龄和数量共同约束，过期归档可能不可恢复。
@@ -313,8 +313,8 @@ auto-moniter history restore RUN_DIR -C PROJECT --apply
 
 ## 项目经验查询
 
-`auto-moniter experience --cwd <项目目录>` 只读展示该项目观察到的失败模式和经独立审核、Watcher 接受的修复次数，不调用模型、不创建状态目录。经验自动提供给后续相关任务，但不能替代当前验收，也不授予新增权限。详情见[自动恢复与项目经验](adaptive-recovery.md)。
+`auto-monitor experience --cwd <项目目录>` 只读展示该项目观察到的失败模式和经独立审核、Watcher 接受的修复次数，不调用模型、不创建状态目录。经验自动提供给后续相关任务，但不能替代当前验收，也不授予新增权限。详情见[自动恢复与项目经验](adaptive-recovery.md)。
 
 ## 系统源码自动进化
 
-`auto-moniter evolve --cwd <本系统源码目录>` 自动实施、审核和验证隔离升级候选，通过后更新本地分支并检查控制台启用；失败保留旧版本或自动回退。默认 `--provider codex --reviewer claude --cycles 3 --max-runtime 1h --max-agent-calls 20`，预算由整个循环共享。`--model`、`--reviewer-model` 指定模型，`--evidence-root` 可重复提供运行证据根目录。`--plan-only` 只读选题；`--recover <周期目录>` 核对并恢复已验证的发布事务，不能与 `--plan-only` 同用。完整流程见[自动进化说明](self-evolution.md)。
+`auto-monitor evolve --cwd <本系统源码目录>` 自动实施、审核和验证隔离升级候选，通过后更新本地分支并检查控制台启用；失败保留旧版本或自动回退。默认 `--provider codex --reviewer claude --cycles 3 --max-runtime 1h --max-agent-calls 20`，预算由整个循环共享。`--model`、`--reviewer-model` 指定模型，`--evidence-root` 可重复提供运行证据根目录。`--plan-only` 只读选题；`--recover <周期目录>` 核对并恢复已验证的发布事务，不能与 `--plan-only` 同用。完整流程见[自动进化说明](self-evolution.md)。

@@ -13,7 +13,7 @@ class CIIsolationBoundaryTests(unittest.TestCase):
             root=Path(directory);project=root/'project';project.mkdir()
             store=TaskStore(root/'data',project)
             with patch('console.tasks.discover_providers',return_value={'codex':True}), \
-                    patch('auto_moniter.isolation.shutil.which',return_value=None), \
+                    patch('auto_monitor.isolation.shutil.which',return_value=None), \
                     patch.object(store,'_launch') as launch:
                 with self.assertRaisesRegex(TaskError,'requires bwrap') as error:
                     store.create({'title':'strict','requirement':'Do work','provider':'codex',

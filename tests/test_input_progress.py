@@ -4,9 +4,9 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from auto_moniter.providers import PreparedCommand
-from auto_moniter.supervisor import run_command
-from auto_moniter.verdict import input_request
+from auto_monitor.providers import PreparedCommand
+from auto_monitor.supervisor import run_command
+from auto_monitor.verdict import input_request
 
 
 class InputProgressTests(unittest.TestCase):

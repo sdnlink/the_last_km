@@ -5,10 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter import function_gate
-from auto_moniter.directions import Directions
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.workspace import file_snapshot
+from auto_monitor import function_gate
+from auto_monitor.directions import Directions
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.workspace import file_snapshot
 from tests.test_function_dispatch import CHECK, FunctionWorker, plan, result, task, verification_task
 from tests.test_review_first import approve_requirement_coverage
 from tests.test_supervisor import ScriptedProvider

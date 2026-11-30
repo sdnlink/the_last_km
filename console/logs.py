@@ -6,8 +6,8 @@ from pathlib import Path
 import re
 import threading
 
-from auto_moniter.redaction import redactor
-from auto_moniter.run_storage import open_log
+from auto_monitor.redaction import redactor
+from auto_monitor.run_storage import open_log
 
 PUBLIC_LOG_NAME = re.compile(
     r'console\.log|monitor\.log|events(?:\.previous)?\.jsonl|referee(?:-archive|-browser)?-decisions\.json'

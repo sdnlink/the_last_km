@@ -8,10 +8,10 @@ import threading
 import time
 from urllib.parse import urlsplit
 
-from auto_moniter.directions import Directions
-from auto_moniter.processes import process_identity, recover_process
-from auto_moniter.storage import write_json
-from auto_moniter.workspace import _workspace_files
+from auto_monitor.directions import Directions
+from auto_monitor.processes import process_identity, recover_process
+from auto_monitor.storage import write_json
+from auto_monitor.workspace import _workspace_files
 
 CONFIGS = ('vite.config.ts', 'vite.config.js', 'vite.config.mts', 'vite.config.mjs',
            'vite.config.cts', 'vite.config.cjs')

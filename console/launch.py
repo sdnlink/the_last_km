@@ -3,7 +3,7 @@ import os
 import signal
 import subprocess
 
-from auto_moniter.processes import reap_background
+from auto_monitor.processes import reap_background
 
 
 def abort_start(child, *, timeout=5):

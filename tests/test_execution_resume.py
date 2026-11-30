@@ -9,9 +9,9 @@ import threading
 import unittest
 from pathlib import Path
 
-from auto_moniter.cli import main
-from auto_moniter.supervisor import RunConfig, Supervisor, _EXECUTION_DEFAULTS
-from auto_moniter.providers import resolve_provider
+from auto_monitor.cli import main
+from auto_monitor.supervisor import RunConfig, Supervisor, _EXECUTION_DEFAULTS
+from auto_monitor.providers import resolve_provider
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 
@@ -106,7 +106,7 @@ class ExecutionResumeTests(unittest.TestCase):
             run = self.checkpoint(root)
             state = json.loads((run/'state.json').read_text())
             state['function_issue_ids'] = ['AUD-1']
-            from auto_moniter.audit import AuditLedger
+            from auto_monitor.audit import AuditLedger
             audit = AuditLedger()
             audit.record(['A focused regression remains'], 1)
             state['audit_issues'] = audit.export()
@@ -121,7 +121,7 @@ class ExecutionResumeTests(unittest.TestCase):
 
     def test_unexpected_load_error_never_overwrites_any_recovery_artifact(self):
         from unittest.mock import patch
-        from auto_moniter.health import read_run_snapshot
+        from auto_monitor.health import read_run_snapshot
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             run = self.checkpoint(root)
@@ -161,7 +161,7 @@ class ExecutionResumeTests(unittest.TestCase):
             run=root/'run'
             names=('state.json','report.json','handoff.json','baseline.json.gz','git-history.json')
             before={name:(run/name).read_bytes() for name in names}
-            with patch('auto_moniter.supervisor.ApprovedHistory.open',side_effect=OSError('Temporary Git outage')):
+            with patch('auto_monitor.supervisor.ApprovedHistory.open',side_effect=OSError('Temporary Git outage')):
                 report=monitor(True).run()
             self.assertIn('Temporary Git outage',report.summary)
             self.assertEqual({name:(run/name).read_bytes() for name in names},before)
@@ -173,7 +173,7 @@ class ExecutionResumeTests(unittest.TestCase):
 
     def test_process_recovery_failure_preserves_loaded_checkpoint(self):
         from unittest.mock import patch
-        from auto_moniter.supervisor import RecoveryError
+        from auto_monitor.supervisor import RecoveryError
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)
             run=self.checkpoint(root)

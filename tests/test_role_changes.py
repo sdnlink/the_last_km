@@ -6,12 +6,12 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from auto_moniter.cli import build_parser
-from auto_moniter.providers import resolve_provider
-from auto_moniter.providers import _which
-from auto_moniter.role_changes import authorized_change
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.cli import build_parser
+from auto_monitor.providers import resolve_provider
+from auto_monitor.providers import _which
+from auto_monitor.role_changes import authorized_change
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
 from console.roles import prepare
 from console.tasks import TaskStore, TaskError
 
@@ -29,7 +29,7 @@ class RoleChangeTests(unittest.TestCase):
         fixture = self.root / 'offline-agent'
         fixture.write_text('#!/bin/sh\necho "Unexpected model execution in role fixture" >&2\nexit 97\n')
         fixture.chmod(0o700)
-        discovery = patch('auto_moniter.providers._which',
+        discovery = patch('auto_monitor.providers._which',
                           side_effect=lambda name: str(fixture) if name in {'codex', 'grok', 'claude'} else _which(name))
         discovery.start()
         self.addCleanup(discovery.stop)
@@ -71,7 +71,7 @@ class RoleChangeTests(unittest.TestCase):
     def save_stopped_policy(self, monitor):
         # Test saved strict policy and authorization, not OS namespace support.
         # No role may execute while constructing this stopped checkpoint.
-        with patch('auto_moniter.supervisor.ReviewIsolation') as boundary:
+        with patch('auto_monitor.supervisor.ReviewIsolation') as boundary:
             boundary.return_value.wrap.side_effect = AssertionError('A stopped policy fixture must not execute an agent')
             monitor.request_stop()
             self.assertEqual(monitor.run().status, 'stopped')

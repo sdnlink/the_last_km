@@ -11,11 +11,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.evolution import Evolution, git
-from auto_moniter.processes import _members, _stat, process_identity
-from auto_moniter.providers import PreparedCommand
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import run_command
+from auto_monitor.evolution import Evolution, git
+from auto_monitor.processes import _members, _stat, process_identity
+from auto_monitor.providers import PreparedCommand
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import run_command
 from tests import test_console_restart as console_fixtures
 from tests import test_evolution_cli_recovery as cli_fixtures
 from tests.test_evolution_phase_execution import PowerLoss
@@ -49,7 +49,7 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
             now = started + seconds
             return original(*args, **kwargs)
 
-        with patch('auto_moniter.cli.time', clock), patch('auto_moniter.evolution.time', clock), \
+        with patch('auto_monitor.cli.time', clock), patch('auto_monitor.evolution.time', clock), \
              patch.object(Evolution, method, advance):
             return self.cli.invoke()
 
@@ -61,7 +61,7 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
     def test_child_history_plus_preflight_exhausts_original_grant(self):
         path, child, calls = self.child_checkpoint()
         child_bytes = child.read_bytes()
-        with patch('auto_moniter.evolution.Supervisor') as supervisor:
+        with patch('auto_monitor.evolution.Supervisor') as supervisor:
             code, cycles = self.invoke_with_preflight_time('_recovery_monitor', 6)
         supervisor.assert_not_called()
         self.assertEqual(code, 1, cycles)
@@ -84,7 +84,7 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
                 raise PowerLoss('recovery accounting persisted')
 
         with patch.object(Evolution, '_save', interrupt), \
-             patch('auto_moniter.evolution.Supervisor') as supervisor:
+             patch('auto_monitor.evolution.Supervisor') as supervisor:
             for duration, expected in ((1, 86), (2, 88)):
                 with self.subTest(duration=duration), self.assertRaises(PowerLoss):
                     self.invoke_with_preflight_time('_recovery_monitor', duration)
@@ -103,7 +103,7 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
         self.assert_source_and_cycle(path, saved['candidate'], 2)
 
         with patch.object(Evolution, '_activate', return_value=True) as activate, \
-             patch('auto_moniter.evolution.Supervisor') as supervisor:
+             patch('auto_monitor.evolution.Supervisor') as supervisor:
             code, cycles = self.invoke_with_preflight_time('_confirm_review', 6)
         supervisor.assert_not_called()
         activate.assert_not_called()
@@ -130,9 +130,9 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
                 now += 6
             return result
 
-        with patch('auto_moniter.evolution.time', clock), \
+        with patch('auto_monitor.evolution.time', clock), \
              patch.object(engine, '_pending_cycle', side_effect=select), \
-             patch('auto_moniter.evolution.Supervisor') as supervisor:
+             patch('auto_monitor.evolution.Supervisor') as supervisor:
             result = engine.run()
         supervisor.assert_not_called()
         self.assertEqual(result['phase'], 'stopped', result)
@@ -158,10 +158,10 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
                 now += 1
             return result
 
-        with patch('auto_moniter.cli.time', clock), patch('auto_moniter.evolution.time', clock), \
-             patch('auto_moniter.evolution.git', side_effect=spending_merge), \
+        with patch('auto_monitor.cli.time', clock), patch('auto_monitor.evolution.time', clock), \
+             patch('auto_monitor.evolution.git', side_effect=spending_merge), \
              patch.object(Evolution, '_activate', return_value=True) as activate, \
-             patch('auto_moniter.evolution.Supervisor') as supervisor:
+             patch('auto_monitor.evolution.Supervisor') as supervisor:
             code, cycles = self.cli.invoke()
         supervisor.assert_not_called()
         activate.assert_not_called()
@@ -198,7 +198,7 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
             return SimpleNamespace(stdout='restart', stderr='', exit_code=0,
                                    timed_out=False, interruption='')
 
-        from auto_moniter import evolution
+        from auto_monitor import evolution
         original_lock = evolution._lock_held
 
         def lock_held(lock, **kwargs):
@@ -206,10 +206,10 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
                 return True
             return original_lock(lock, **kwargs)
 
-        with patch('auto_moniter.cli.time', clock), patch('auto_moniter.evolution.time', clock), \
-             patch('auto_moniter.evolution._lock_held', side_effect=lock_held), \
-             patch('auto_moniter.evolution.run_command', side_effect=restart) as command, \
-             patch('auto_moniter.evolution.Supervisor') as supervisor:
+        with patch('auto_monitor.cli.time', clock), patch('auto_monitor.evolution.time', clock), \
+             patch('auto_monitor.evolution._lock_held', side_effect=lock_held), \
+             patch('auto_monitor.evolution.run_command', side_effect=restart) as command, \
+             patch('auto_monitor.evolution.Supervisor') as supervisor:
             code, cycles = self.cli.invoke()
         supervisor.assert_not_called()
         command.assert_called_once()
@@ -236,8 +236,8 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
         marker = data / 'replacement.json'
         root = Path(__file__).resolve().parents[1]
         package = source / 'console'
-        (source / 'auto_moniter' / '__init__.py').write_text(
-            f"__path__.append({str(root / 'auto_moniter')!r})\n")
+        (source / 'auto_monitor' / '__init__.py').write_text(
+            f"__path__.append({str(root / 'auto_monitor')!r})\n")
         (package / 'server.py').write_text(
             "from argparse import ArgumentParser\n"
             "from pathlib import Path\n"
@@ -251,8 +251,8 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
         )
         (package / '__main__.py').write_text(
             "import fcntl, os, time\n"
-            "from auto_moniter.processes import process_identity\n"
-            "from auto_moniter.storage import write_json\n"
+            "from auto_monitor.processes import process_identity\n"
+            "from auto_monitor.storage import write_json\n"
             "from console.server import build_parser\n"
             "data = build_parser().parse_args().data_dir\n"
             "with (data / 'console.lock').open('a') as lock:\n"
@@ -263,7 +263,7 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
             "        write_json(data / 'replacement.json', process_identity(os.getpid()))\n"
             "    time.sleep(60)\n"
         )
-        git(source, 'add', 'auto_moniter/__init__.py', 'console')
+        git(source, 'add', 'auto_monitor/__init__.py', 'console')
         git(source, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@local',
             'commit', '--amend', '--no-edit')
         self.fixture.base = git(source, 'rev-parse', 'HEAD')
@@ -303,9 +303,9 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
         write_json(path, saved)
         source = self.fixture.source
         clock = SimpleNamespace(monotonic=lambda: 1005 if marker.exists() else 1000)
-        with patch.dict(os.environ, env), patch('auto_moniter.cli.time', clock), \
-             patch('auto_moniter.evolution.time', clock), \
-             patch('auto_moniter.evolution.run_command', wraps=run_command) as restart:
+        with patch.dict(os.environ, env), patch('auto_monitor.cli.time', clock), \
+             patch('auto_monitor.evolution.time', clock), \
+             patch('auto_monitor.evolution.run_command', wraps=run_command) as restart:
             code, cycles = self.cli.invoke()
         restart.assert_called_once()
         replacement = json.loads(marker.read_text())
@@ -327,14 +327,14 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
         launch = (
             "import os, sys\n"
             "from unittest.mock import patch\n"
-            "from auto_moniter.cli import main\n"
+            "from auto_monitor.cli import main\n"
             "from tests.test_evolution import EvolutionWorker, EvolutionReviewer\n"
             "os.environ['AUTO_MONITER_STATE_DIR'] = sys.argv.pop(1)\n"
             "def fixture_provider(_name, *, role='worker'):\n"
             "    cls = EvolutionReviewer if role == 'reviewer' else EvolutionWorker\n"
             "    return cls(role, [])\n"
-            "with patch('auto_moniter.cli.resolve_provider', side_effect=fixture_provider), "
-            "patch('auto_moniter.evolution.Supervisor', side_effect=AssertionError('unexpected dispatch')):\n"
+            "with patch('auto_monitor.cli.resolve_provider', side_effect=fixture_provider), "
+            "patch('auto_monitor.evolution.Supervisor', side_effect=AssertionError('unexpected dispatch')):\n"
             "    raise SystemExit(main(sys.argv[1:]))\n"
         )
         args = ['evolve', '--cwd', str(self.fixture.source), '--evidence-root',
@@ -411,8 +411,8 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
             "build_parser().parse_args()\n"
             "raise SystemExit('legacy restart driver should not run')\n"
         )
-        (source / 'auto_moniter' / '__init__.py').write_text(
-            f"__path__.append({str(root / 'auto_moniter')!r})\n")
+        (source / 'auto_monitor' / '__init__.py').write_text(
+            f"__path__.append({str(root / 'auto_monitor')!r})\n")
         (source / 'console' / 'server.py').write_text(
             "from argparse import ArgumentParser\n"
             "from pathlib import Path\n"
@@ -427,8 +427,8 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
         (source / 'console' / '__main__.py').write_text(
             "import fcntl, os, subprocess\n"
             "from http.server import HTTPServer, BaseHTTPRequestHandler\n"
-            "from auto_moniter.processes import process_identity\n"
-            "from auto_moniter.storage import write_json\n"
+            "from auto_monitor.processes import process_identity\n"
+            "from auto_monitor.storage import write_json\n"
             "from console.server import build_parser\n"
             "class Handler(BaseHTTPRequestHandler):\n"
             "    def do_GET(self):\n"
@@ -445,7 +445,7 @@ class EvolutionRecoveryBudgetTests(unittest.TestCase):
             "            'head': subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()})\n"
             "        server.serve_forever()\n"
         )
-        git(source, 'add', 'auto_moniter/__init__.py', 'console')
+        git(source, 'add', 'auto_monitor/__init__.py', 'console')
         git(source, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@local',
             'commit', '--amend', '--no-edit')
         fixture.base = git(source, 'rev-parse', 'HEAD')

@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.providers import ConfiguredProvider
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.providers import ConfiguredProvider
 from tests.test_function_assignment_ids import final_task
 from tests.test_function_dispatch import CHECK, FunctionWorker, plan, result, task, verification_task
 from tests.test_supervisor import ScriptedProvider

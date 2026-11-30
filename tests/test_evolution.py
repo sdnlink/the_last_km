@@ -11,16 +11,16 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.evolution import Evolution, git, issues
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig
+from auto_monitor.evolution import Evolution, git, issues
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig
 from tests.test_function_assignment_ids import final_task
 from tests.test_function_dispatch import plan, result
 from tests.test_supervisor import ScriptedProvider
 
 
 FIX='def repair_target():\n    return 42\n'
-REGRESSION=('import unittest\nfrom auto_moniter.supervisor import repair_target\n'
+REGRESSION=('import unittest\nfrom auto_monitor.supervisor import repair_target\n'
             'class RepairRegression(unittest.TestCase):\n'
             ' def test_result(self): self.assertEqual(repair_target(),42)\n')
 
@@ -34,7 +34,7 @@ class EvolutionWorker(ScriptedProvider):
              f"before=subprocess.run([{sys.executable!r},'-m','unittest','tests.test_evolution_fix'],capture_output=True)\n"
              "assert before.returncode!=0, 'regression must expose the old bug'\n"
              "print('before_fix_exit='+str(before.returncode),flush=True)\n"
-             f"Path('auto_moniter/supervisor.py').write_text({FIX!r})\n")
+             f"Path('auto_monitor/supervisor.py').write_text({FIX!r})\n")
         script.write_text(script.read_text().replace('sys.exit(',fix+'sys.exit(',1))
         return command
 
@@ -54,7 +54,7 @@ class IgnoredDependencyWorker(EvolutionWorker):
         runtime=('def repair_target():\n    from pathlib import Path\n'
                  '    return int((Path(__file__).parents[1]/".auto-moniter/value.txt").read_text())\n')
         extra=("Path('.auto-moniter/value.txt').write_text('42')\n"
-               f"Path('auto_moniter/supervisor.py').write_text({runtime!r})\n")
+               f"Path('auto_monitor/supervisor.py').write_text({runtime!r})\n")
         script.write_text(script.read_text().replace('sys.exit(',extra+'sys.exit(',1))
         return command
 
@@ -66,14 +66,14 @@ class EvolutionTests(unittest.TestCase):
         self.source=self.root/'source';self.source.mkdir()
         env=patch.dict(os.environ,{'AUTO_MONITER_STATE_DIR':str(self.root/'state')})
         env.start();self.addCleanup(env.stop)
-        for name in ('auto_moniter','console','tests'):
+        for name in ('auto_monitor','console','tests'):
             (self.source/name).mkdir()
             (self.source/name/'__init__.py').touch()
-        (self.source/'auto_moniter/supervisor.py').write_text('def repair_target():\n    return missing_name\n')
+        (self.source/'auto_monitor/supervisor.py').write_text('def repair_target():\n    return missing_name\n')
         (self.source/'console/tasks.py').write_text('TASKS = []\n')
-        (self.source/'auto_moniter/__main__.py').write_text('print(\'{"passed":true}\')\n')
+        (self.source/'auto_monitor/__main__.py').write_text('print(\'{"passed":true}\')\n')
         (self.source/'tests/test_baseline.py').write_text(
-            'import unittest\nfrom auto_moniter.supervisor import repair_target\n'
+            'import unittest\nfrom auto_monitor.supervisor import repair_target\n'
             'class Baseline(unittest.TestCase):\n def test_api(self): self.assertTrue(callable(repair_target))\n')
         (self.source/'.gitignore').write_text('.auto-moniter/\n__pycache__/\n*.pyc\n.venv/\n')
         git(self.source,'init','-q');git(self.source,'add','.')
@@ -82,16 +82,16 @@ class EvolutionTests(unittest.TestCase):
         self.evidence=self.root/'evidence';run=self.evidence/'fault';run.mkdir(parents=True)
         write_json(run/'state.json',{'status':'failed','cwd':str(self.source),'rounds':[]})
         write_json(run/'report.json',{'status':'failed','rounds':1,
-            'summary':"NameError: name 'missing_name' is not defined in auto_moniter/supervisor.py",
+            'summary':"NameError: name 'missing_name' is not defined in auto_monitor/supervisor.py",
             'stop_reason':'failed'})
         (run/'supervisor.lock').touch()
-        task=final_task(file='auto_moniter/supervisor.py')
+        task=final_task(file='auto_monitor/supervisor.py')
         task.update(symbol='repair_target',test_files=['tests/test_evolution_fix.py'],check_ids=['auto:1'])
         planning=plan(task)
         payload=json.loads(planning['text']);payload['function_plan']=[task]
         planning['text']=json.dumps(payload)
-        submitted=result('F1','done',status='done',file='auto_moniter/supervisor.py')
-        approved=result('F1','accepted',status='done',file='auto_moniter/supervisor.py')
+        submitted=result('F1','done',status='done',file='auto_monitor/supervisor.py')
+        approved=result('F1','accepted',status='done',file='auto_monitor/supervisor.py')
         self.worker=EvolutionWorker('worker',[submitted])
         self.reviewer=EvolutionReviewer('reviewer',[planning,approved])
         self.config=RunConfig('',self.source,self.worker,reviewer=self.reviewer,
@@ -118,7 +118,7 @@ class EvolutionTests(unittest.TestCase):
         self.assertEqual([head for _,head in observations],[self.base,self.base])
         self.assertEqual((len(self.worker.calls),len(self.reviewer.calls)),(1,2))
         self.assertTrue(all(call['read_only'] for call in self.reviewer.calls))
-        self.assertEqual((self.source/'auto_moniter/supervisor.py').read_text(),FIX)
+        self.assertEqual((self.source/'auto_monitor/supervisor.py').read_text(),FIX)
         self.assertTrue((self.source/'tests/test_evolution_fix.py').is_file())
         self.assertEqual(git(self.source,'rev-parse','HEAD'),record['promoted_commit'])
         self.assertEqual(record['previous_commit'],self.base)
@@ -136,7 +136,7 @@ class EvolutionTests(unittest.TestCase):
             record=self.engine.run()
         self.assertEqual(record['phase'],'candidate_failed',record.get('summary'))
         self.assertEqual(git(self.source,'rev-parse','HEAD'),self.base)
-        self.assertIn('missing_name',(self.source/'auto_moniter/supervisor.py').read_text())
+        self.assertIn('missing_name',(self.source/'auto_monitor/supervisor.py').read_text())
         self.assertTrue(Path(record['workspace']).is_dir())
         self.assertTrue(any(row['exit_code']!=0 for row in record['candidate_checks']))
 
@@ -163,14 +163,14 @@ class EvolutionTests(unittest.TestCase):
         self.assertEqual((self.source/'user-note.txt').read_text(),'keep my work')
 
     def test_interrupted_completed_promotion_recovers_without_duplicate_commit(self):
-        from auto_moniter import evolution
+        from auto_monitor import evolution
         original=evolution.git
         def interrupt(cwd,*args):
             value=original(cwd,*args)
             if Path(cwd)==self.source and args[:1]==('merge',):
                 raise OSError('fixture interruption after fast-forward')
             return value
-        with patch('auto_moniter.evolution.git',side_effect=interrupt):
+        with patch('auto_monitor.evolution.git',side_effect=interrupt):
             record=self.engine.run()
         self.assertEqual(record['phase'],'recovery_required',record.get('summary'))
         recovered=self.engine.recover(self.engine.path.parent)
@@ -269,7 +269,7 @@ class EvolutionTests(unittest.TestCase):
         self.assertEqual(self.engine.recover(directory)['phase'],'promoted')
 
     def test_cli_cycles_share_call_budget_instead_of_resetting_each_iteration(self):
-        from auto_moniter.cli import main
+        from auto_monitor.cli import main
         configurations=[]
         outcomes=[{'phase':'rejected','agent_calls':2},{'phase':'promoted','agent_calls':3}]
         class FakeEvolution:
@@ -277,8 +277,8 @@ class EvolutionTests(unittest.TestCase):
                 configurations.append(config)
             def run(inner,**_kwargs):
                 return outcomes.pop(0)
-        with patch('auto_moniter.evolution.Evolution',FakeEvolution), \
-             patch('auto_moniter.cli.resolve_provider',return_value=self.worker), \
+        with patch('auto_monitor.evolution.Evolution',FakeEvolution), \
+             patch('auto_monitor.cli.resolve_provider',return_value=self.worker), \
              contextlib.redirect_stdout(io.StringIO()) as output:
             code=main(['evolve','--cwd',str(self.source),'--cycles','8','--max-agent-calls','5'])
         self.assertEqual(code,0)
@@ -293,7 +293,7 @@ class EvolutionTests(unittest.TestCase):
         self.assertFalse(self.worker.calls or self.reviewer.calls)
 
     def test_checks_cannot_change_the_validated_commit_and_still_report_success(self):
-        from auto_moniter import evolution
+        from auto_monitor import evolution
         directory=self.root/'verification';directory.mkdir()
         self.engine.path=directory/'evolution.json'
         self.engine.record={'base':{'commit':self.base}}
@@ -301,7 +301,7 @@ class EvolutionTests(unittest.TestCase):
         def change(prepared,cwd,**kwargs):
             git(cwd,'-c','user.name=Fixture','-c','user.email=fixture@local','commit','--allow-empty','-qm','changed during checks')
             return original(prepared,cwd,**kwargs)
-        with patch('auto_moniter.evolution.run_command',side_effect=change):
+        with patch('auto_monitor.evolution.run_command',side_effect=change):
             self.assertFalse(self.engine._validate(self.source,'candidate'))
         self.assertTrue(self.engine.record['candidate_checks'][0]['source_changed'])
 
@@ -332,7 +332,7 @@ class EvolutionTests(unittest.TestCase):
             self.engine._check_command('true',self.source)
 
     def test_active_runs_and_product_check_failures_are_not_monitor_upgrade_evidence(self):
-        from auto_moniter.workspace import file_lock
+        from auto_monitor.workspace import file_lock
         run=self.evidence/'fault'
         with file_lock(run/'supervisor.lock'):
             self.assertEqual(issues([self.evidence]),[])

@@ -12,11 +12,11 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.cli import main
-from auto_moniter.evolution import git, issues
-from auto_moniter.paths import project_runs_dir
-from auto_moniter.storage import write_json
-from auto_moniter.workspace import file_lock
+from auto_monitor.cli import main
+from auto_monitor.evolution import git, issues
+from auto_monitor.paths import project_runs_dir
+from auto_monitor.storage import write_json
+from auto_monitor.workspace import file_lock
 from tests import test_evolution as fixtures
 
 
@@ -42,7 +42,7 @@ class ExplicitNewSessionTests(unittest.TestCase):
                   'workspace': str(work), 'phase': phase, 'elapsed_s': 11,
                   'issue': issues([self.fixture.evidence])[0]}
         if phase == 'baseline_failed':
-            command = shlex.quote(sys.executable) + ' -m compileall -q auto_moniter console tests'
+            command = shlex.quote(sys.executable) + ' -m compileall -q auto_monitor console tests'
             log = directory / 'baseline-01.log'
             log.write_text('$ ' + command + '\nfixture failure\n')
             record['baseline_checks'] = [{'command': command, 'log': log.name, 'exit_code': 1,
@@ -68,7 +68,7 @@ class ExplicitNewSessionTests(unittest.TestCase):
         def provider(_name, *, role='worker'):
             return self.fixture.reviewer if role == 'reviewer' else self.fixture.worker
 
-        with patch('auto_moniter.cli.resolve_provider', side_effect=provider), \
+        with patch('auto_monitor.cli.resolve_provider', side_effect=provider), \
              redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()) as stderr:
             code = main(args)
         self.assertTrue(stdout.getvalue(), stderr.getvalue())
@@ -148,7 +148,7 @@ class ExplicitNewSessionTests(unittest.TestCase):
                     write_json(path.parent / 'monitor/control.json', {'action': 'pause'})
                 yield
 
-        with patch('auto_moniter.evolution.file_lock', side_effect=request_pause):
+        with patch('auto_monitor.evolution.file_lock', side_effect=request_pause):
             code, result = self.invoke('--new-session')
         self.assertEqual((code, result['agent_calls']), (1, 0))
         self.assertEqual(result['cycles'][0]['phase'], 'deferred')
@@ -206,7 +206,7 @@ class ExplicitNewSessionTests(unittest.TestCase):
         other = self.fixture.root / 'other-python'
         other.touch()
         for command in (shlex.quote(sys.executable) + ' -m unittest discover -q',
-                        shlex.quote(str(other)) + ' -m compileall -q auto_moniter console tests'):
+                        shlex.quote(str(other)) + ' -m compileall -q auto_monitor console tests'):
             with self.subTest(command=command):
                 row['command'] = command
                 log.write_text('$ ' + command + '\nfixture failure\n')
@@ -239,7 +239,7 @@ class ExplicitNewSessionTests(unittest.TestCase):
         self.assertEqual((code, expected['agent_calls']), (0, 0))
         self.assertEqual(expected['cycles'][0]['phase'], 'planned')
         self.assertEqual(expected['cycles'][0]['retained_legacy_history'][0]['directory'], str(path.parent))
-        with patch('auto_moniter.evolution.sys.executable', str(alias)):
+        with patch('auto_monitor.evolution.sys.executable', str(alias)):
             code, actual = self.invoke('--new-session', '--plan-only')
 
         self.assertEqual(code, 0, actual)

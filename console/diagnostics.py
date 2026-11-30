@@ -3,8 +3,8 @@ import json
 import re
 from pathlib import Path
 
-from auto_moniter.redaction import redact, safe
-from auto_moniter.run_storage import available_log
+from auto_monitor.redaction import redact, safe
+from auto_monitor.run_storage import available_log
 from console.logs import PUBLIC_LOG_NAME
 
 TERMINAL = {'failed','invalid','action_required','budget_exceeded','recovery_failed',

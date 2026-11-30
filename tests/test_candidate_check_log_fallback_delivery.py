@@ -1,14 +1,13 @@
 """Fresh checks after a reuse failure still gate business publication."""
 
 import json
-from pathlib import Path
 import shlex
 import sys
 import unittest
 from unittest.mock import patch
 
-from auto_moniter import candidate_checks, publication
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor import candidate_checks, publication
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests import test_requirement_follow_up as follow_up
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
@@ -71,24 +70,23 @@ class CandidateCheckLogFallbackDeliveryTests(unittest.TestCase):
         ), log=lambda _: None)
 
         historical_log = self.run_dir / '001-check-02.log'
-        read_bytes = Path.read_bytes
+        verified_log = candidate_checks.verified_log
         prepare = monitor._prepare_candidate_checks
         should_stop = monitor._should_stop
-        historical_reads = 0
+        removed = False
 
-        def read_with_removal(path):
-            nonlocal historical_reads
+        def read_with_removal(path, digest):
+            nonlocal removed
             if path == historical_log:
-                historical_reads += 1
-                if historical_reads == 3:
-                    path.unlink()
-                    self.assertFalse((self.run_dir / '002-check-01.log').exists())
-            return read_bytes(path)
+                path.unlink()
+                removed = True
+                self.assertFalse((self.run_dir / '002-check-01.log').exists())
+            return verified_log(path, digest)
 
         def prepare_with_removal(record):
             if record.index != 2:
                 return prepare(record)
-            with patch.object(Path, 'read_bytes', read_with_removal):
+            with patch.object(candidate_checks, 'verified_log', read_with_removal):
                 return prepare(record)
 
         def stop_running_check():
@@ -104,7 +102,7 @@ class CandidateCheckLogFallbackDeliveryTests(unittest.TestCase):
             report = monitor.run()
 
         self.assertEqual(report.status, 'stopped' if stop else 'action_required', report.summary)
-        self.assertEqual(historical_reads, 3)
+        self.assertTrue(removed)
         self.assertEqual(counter.read_text(), '2')
         self.assertEqual([call.args[1] for call in publish.call_args_list], [1])
         self.assertEqual(follow_up._git(self.root, 'rev-list', '--count', f'{self.base}..HEAD'), '1')

@@ -10,8 +10,8 @@ import sys
 import threading
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from auto_moniter.agent_settings import executable, read_settings
-from auto_moniter.redaction import redact
+from auto_monitor.agent_settings import executable, read_settings
+from auto_monitor.redaction import redact
 from console.tasks import TaskError
 
 
@@ -99,7 +99,7 @@ class SupervisionSchedule:
             return self._view(self._find(names), names, task.get('supervision_preferences') if task else None)
 
     def _prompt(self, task):
-        args = [sys.executable, '-B', '-m', 'auto_moniter', 'watch', '--console-port', str(self.port)]
+        args = [sys.executable, '-B', '-m', 'auto_monitor', 'watch', '--console-port', str(self.port)]
         if task:
             args.extend(['--task-id', task['id']])
         command = shlex.join(args)

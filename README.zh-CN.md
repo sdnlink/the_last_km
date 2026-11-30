@@ -55,17 +55,17 @@ cd the_last_km
 
 ```sh
 . .venv/bin/activate
-auto-moniter --version
-auto-moniter providers
-auto-moniter doctor --cwd /path/to/project
-auto-moniter selftest
+auto-monitor --version
+auto-monitor providers
+auto-monitor doctor --cwd /path/to/project
+auto-monitor selftest
 ```
 
 `providers` 检查是否能找到 CLI，`doctor` 检查本地运行条件，两者均不验证账号认证或模型访问权限。`selftest` 使用本地夹具，不调用模型。
 
-自动恢复会在原运行内修正不同的计划错误，将真实失败检查交回 Reviewer 重评，并把独立验收通过的修复保存为项目经验供后续任务参考。`auto-moniter experience --cwd <项目目录>` 可只读查看学习统计；机制与边界见[自动恢复与项目经验](docs/adaptive-recovery.md)。
+自动恢复会在原运行内修正不同的计划错误，将真实失败检查交回 Reviewer 重评，并把独立验收通过的修复保存为项目经验供后续任务参考。`auto-monitor experience --cwd <项目目录>` 可只读查看学习统计；机制与边界见[自动恢复与项目经验](docs/adaptive-recovery.md)。
 
-`auto-moniter evolve --cwd <本系统源码目录> --provider codex --reviewer claude` 会循环改进系统自身代码：隔离工作副本、独立审核、全量回归、自动更新本地分支及控制台启用检查；启用失败时恢复旧版本，保留已有任务和用户改动。默认 3 个周期共享 1 小时、20 次模型调用预算，详见[系统自动进化](docs/self-evolution.md)。
+`auto-monitor evolve --cwd <本系统源码目录> --provider codex --reviewer claude` 会循环改进系统自身代码：隔离工作副本、独立审核、全量回归、自动更新本地分支及控制台启用检查；启用失败时恢复旧版本，保留已有任务和用户改动。默认 3 个周期共享 1 小时、20 次模型调用预算，详见[系统自动进化](docs/self-evolution.md)。
 
 目标仓库尚未配置提交作者时，先设置：
 
@@ -97,7 +97,7 @@ git -C /path/to/project config user.email "you@example.com"
 
 Copilot、Hermes、Kimi 和 CodeBuddy 每轮启动新的 CLI 会话，Watcher 持续传入当前派单和上轮反馈；其他适配器按各自能力续接 Worker 会话。原生 Reviewer 使用适配器支持的审核模式；`strict` 隔离通过 Bubblewrap 增加操作系统只读边界。
 
-运行 `auto-moniter providers` 查看本机发现结果。实际选择的两个角色均需完成安装和认证；找到可执行文件不代表已能访问模型。
+运行 `auto-monitor providers` 查看本机发现结果。实际选择的两个角色均需完成安装和认证；找到可执行文件不代表已能访问模型。
 
 ## 配置 Agent
 
@@ -127,7 +127,7 @@ export AUTO_MONITER_AGENT_SETTINGS=/path/to/console-data/agents.json
 
 Web 控制台支持简体中文和英文，顶部语言菜单可固定界面语言或恢复跟随浏览器。日期和数字采用浏览器中与界面语言匹配的区域格式。任务时间按浏览器时区显示，新建 Paseo 日程也默认使用该时区。日程预览显示该日程配置的时区。任务名称、需求正文、AI 输出、代码及原始日志保留原文。
 
-打开 `http://127.0.0.1:8765`。也可运行 `python3 -m console`，安装后可使用 `auto-moniter-console`。指定端口、默认项目和外部数据目录：
+打开 `http://127.0.0.1:8765`。也可运行 `python3 -m console`，安装后可使用 `auto-monitor-console`。指定端口、默认项目和外部数据目录：
 
 ```sh
 ./start.sh --port 9000 --cwd /path/to/project \
@@ -161,7 +161,7 @@ ssh -L 8765:127.0.0.1:8765 user@server
 将项目路径、执行器、审查器和检查命令替换为实际配置：
 
 ```sh
-auto-moniter run \
+auto-monitor run \
   --cwd /path/to/project \
   --provider claude \
   --reviewer codex \
@@ -187,14 +187,14 @@ auto-moniter run \
 | `--worker-isolation strict --protect tests` | 使用 Bubblewrap 保护验收文件，运行记录目录须位于目标项目外。 |
 | `--guard` | 监督进程意外退出后，在配置的次数上限内自动重启。 |
 
-全部参数见 `auto-moniter run --help`。未安装时，可在本项目根目录用 `python3 -m auto_moniter` 替换 `auto-moniter`。
+全部参数见 `auto-monitor run --help`。未安装时，可在本项目根目录用 `python3 -m auto_monitor` 替换 `auto-monitor`。
 
 ### 从文件读取需求与指定模型
 
 通过 UTF-8 文件提供需求：
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider claude --reviewer codex \
   --file requirements.md \
   --check 'python3 -m unittest discover -s tests -q'
@@ -207,7 +207,7 @@ auto-moniter run --cwd /path/to/project \
 `--mode` 设置 Worker 权限，`--reviewer-mode` 设置 Reviewer 权限。例如使用 Grok 实现、Claude 审查：
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider grok --mode bypass \
   --reviewer claude --reviewer-mode plan \
   --check 'python3 -m unittest discover -s tests -q' \
@@ -231,7 +231,7 @@ auto-moniter run --cwd /path/to/project \
 先准备 Paseo daemon 并完成所选后端认证，启动时明确选择后端。Paseo Claude 负责实现、原生 Codex 负责审查：
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider paseo --paseo-backend claude --mode bypass \
   --reviewer codex \
   --check 'python3 -m unittest discover -s tests -q' \
@@ -241,7 +241,7 @@ auto-moniter run --cwd /path/to/project \
 两个角色都通过 Paseo 时，Reviewer 选择 Claude：
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider paseo --paseo-backend codex --mode full-access \
   --reviewer paseo --reviewer-paseo-backend claude \
   --reviewer-mode plan --review-isolation provider \
@@ -258,7 +258,7 @@ Paseo Claude Worker 默认 `bypass`，Paseo Codex Worker 默认 `full-access`。
 可以自行编写包装脚本，将任务和结论 schema 转换给其他 Agent：
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider command \
   --exec 'python3 /path/to/agent_wrapper.py --prompt-file {prompt_file} --schema {schema}' \
   --reviewer codex \
@@ -275,7 +275,7 @@ auto-moniter run --cwd /path/to/project \
 `--accept` 补充文字完成标准，`--check` 指定 Watcher 在目标项目中执行的 shell 命令，多条检查分别填写：
 
 ```sh
-auto-moniter run --cwd /path/to/project \
+auto-monitor run --cwd /path/to/project \
   --provider claude --reviewer codex \
   --accept '合法请求成功，非法请求被拒绝并返回明确错误。' \
   --check 'python3 -m unittest discover -s tests -q' \
@@ -355,17 +355,17 @@ Watcher 通常每三秒观察共享输入及同伴变更。发现变化后使过
 每次启动会打印运行记录目录，用实际路径查看或控制任务：
 
 ```sh
-auto-moniter status /path/to/run
-auto-moniter watch /path/to/run --once
-auto-moniter pause /path/to/run
-auto-moniter continue /path/to/run
-auto-moniter stop /path/to/run
+auto-monitor status /path/to/run
+auto-monitor watch /path/to/run --once
+auto-monitor pause /path/to/run
+auto-monitor continue /path/to/run
+auto-monitor stop /path/to/run
 ```
 
 暂停在当前轮结束后生效。停止或中断后恢复时，使用原项目路径和角色配置，保留原有模型、后端、模式及隔离参数：
 
 ```sh
-auto-moniter run --resume \
+auto-monitor run --resume \
   --run-dir /path/to/run \
   --cwd /path/to/project \
   --provider claude --reviewer codex
@@ -402,9 +402,9 @@ Web 中先停止任务，再通过“临时调整角色”更换受支持的原�
 查看占用并预览清理：
 
 ```sh
-auto-moniter runs --cwd /path/to/project
-auto-moniter cleanup --cwd /path/to/project --older-than 7d --keep-runs 5
-auto-moniter history list --cwd /path/to/project
+auto-monitor runs --cwd /path/to/project
+auto-monitor cleanup --cwd /path/to/project --older-than 7d --keep-runs 5
+auto-monitor history list --cwd /path/to/project
 ```
 
 清理范围核对后再增加 `--apply` 执行。`--keep-rounds` 控制保留的轮次详情；`--max-run-bytes`、`--max-history-bytes`、`--max-agent-state-bytes` 设置存储上限，支持关闭的预算项设为 `0` 可禁用对应上限。

@@ -3,10 +3,10 @@
 import json
 import math
 
-from auto_moniter.function_plan import restore, waiting
-from auto_moniter.function_tasks import FunctionTasks, targets
-from auto_moniter.migration import read
-from auto_moniter.requirement_queue import RequirementQueue
+from auto_monitor.function_plan import restore, waiting
+from auto_monitor.function_tasks import FunctionTasks, targets
+from auto_monitor.migration import read
+from auto_monitor.requirement_queue import RequirementQueue
 from console.settings import DEFAULTS
 
 

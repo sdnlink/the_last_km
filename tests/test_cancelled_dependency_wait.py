@@ -1,8 +1,8 @@
 """Cancelled dependencies cannot consume the dependent task's entire budget."""
 import unittest
 
-from auto_moniter.storage import write_json
-from auto_moniter.supervisor import RunConfig, Supervisor
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
 from tests import test_project_workspace as projects
 from tests.test_supervisor import ScriptedProvider
 

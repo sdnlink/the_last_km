@@ -6,9 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.audit import resolutions
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.verdict import VERDICT_SCHEMA, parse_verdict, verdict_instructions
+from auto_monitor.audit import resolutions
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.verdict import VERDICT_SCHEMA, parse_verdict, verdict_instructions
 from tests.test_supervisor import ScriptedProvider, _verdict
 
 

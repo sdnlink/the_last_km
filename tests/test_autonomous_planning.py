@@ -3,10 +3,10 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from auto_moniter.supervisor import RunConfig, Supervisor
-from auto_moniter.directions import Directions
-from auto_moniter import requirements_review, requirement_context
-from auto_moniter.workspace import file_snapshot
+from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.directions import Directions
+from auto_monitor import requirements_review, requirement_context
+from auto_monitor.workspace import file_snapshot
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict
 

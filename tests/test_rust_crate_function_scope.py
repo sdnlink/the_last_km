@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from auto_moniter.function_gate import baseline, scope_problems, source_state, target_state
-from auto_moniter.workspace import file_snapshot
+from auto_monitor.function_gate import baseline, scope_problems, source_state, target_state
+from auto_monitor.workspace import file_snapshot
 
 
 SOURCE = 'fn run() -> i32 { 123 }\nfn other() -> i32 { 456 }\n'

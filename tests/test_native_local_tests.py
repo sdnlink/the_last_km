@@ -10,8 +10,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from auto_moniter.local_tests import command, catalog
-from auto_moniter import native_test_runner
+from auto_monitor.local_tests import command, catalog
+from auto_monitor import native_test_runner
 
 
 SCHEME = '''<Scheme><TestAction><Testables><TestableReference skipped="NO"><BuildableReference BlueprintName="AppTests" BuildableName="AppTests.xctest" ReferencedContainer="container:App.xcodeproj"/></TestableReference></Testables></TestAction></Scheme>'''
@@ -46,11 +46,11 @@ class NativeLocalTests(unittest.TestCase):
     def test_swift_package_filters_to_declared_classes_and_empty_file_cannot_use_old_tests(self):
         (self.root/'Package.swift').write_text('// swift-tools-version: 5.9\n')
         args=SimpleNamespace(runner='swift',manifest='Package.swift',executable='swift')
-        with patch('auto_moniter.native_test_runner.stream',return_value=0) as stream:
+        with patch('auto_monitor.native_test_runner.stream',return_value=0) as stream:
             self.assertEqual(native_test_runner.run(args,self.root,self.test),0)
         self.assertEqual(stream.call_args.args[0][-2:],['--filter','GoalTests'])
         self.test.write_text('import XCTest\n')
-        with patch('auto_moniter.native_test_runner.stream') as stream,contextlib.redirect_stdout(io.StringIO()):
+        with patch('auto_monitor.native_test_runner.stream') as stream,contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(native_test_runner.run(args,self.root,self.test),1)
         stream.assert_not_called()
 
@@ -63,15 +63,20 @@ class NativeLocalTests(unittest.TestCase):
         self.assertIsNone(command(self.root,'ios/AppTests/GoalTests.swift'))
 
     def test_missing_mac_is_honest_failure_without_executing_xcode(self):
-        with patch('auto_moniter.native_test_runner.platform.system',return_value='Linux'), \
-                patch('auto_moniter.native_test_runner.subprocess.run') as run, contextlib.redirect_stdout(io.StringIO()):
+        with patch('auto_monitor.native_test_runner.platform.system',return_value='Linux'), \
+                patch('auto_monitor.native_test_runner.subprocess.run') as run, contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(native_test_runner.run(self.args(),self.root,self.test),127)
         run.assert_not_called()
         # The actual executable wrapper also reports platform absence, not success.
         if sys.platform=='linux':
-            result=subprocess.run(shlex.split(command(self.root,'ios/AppTests/GoalTests.swift')),capture_output=True,text=True)
-            self.assertEqual(result.returncode,127,result.stdout+result.stderr)
-            self.assertIn('requires macOS',result.stdout)
+            argv = shlex.split(command(self.root, 'ios/AppTests/GoalTests.swift'))
+            runner = Path(argv[1])
+            legacy_runner = runner.parents[1] / 'auto_moniter' / runner.name
+            for entry in (runner, legacy_runner):
+                with self.subTest(entry=entry):
+                    result = subprocess.run([argv[0], str(entry), *argv[2:]], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 127, result.stdout + result.stderr)
+                    self.assertIn('requires macOS', result.stdout)
 
     def test_xcode_runner_binds_file_classes_and_rejects_failed_or_skipped_summary(self):
         summaries=[({'totalTestCount':2,'passedTests':2,'failedTests':0,'skippedTests':0},0),
@@ -84,9 +89,9 @@ class NativeLocalTests(unittest.TestCase):
                 result=({'devices':{'com.apple.CoreSimulator.SimRuntime.iOS-18-2':[
                     {'udid':DEVICE,'isAvailable':True,'name':'iPhone 16'}]}} if 'simctl' in argv else summary)
                 return subprocess.CompletedProcess(argv,0,stdout=json.dumps(result))
-            with patch('auto_moniter.native_test_runner.platform.system',return_value='Darwin'), \
-                    patch('auto_moniter.native_test_runner.subprocess.run',side_effect=fake_run), \
-                    patch('auto_moniter.native_test_runner.stream',return_value=0) as stream, \
+            with patch('auto_monitor.native_test_runner.platform.system',return_value='Darwin'), \
+                    patch('auto_monitor.native_test_runner.subprocess.run',side_effect=fake_run), \
+                    patch('auto_monitor.native_test_runner.stream',return_value=0) as stream, \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(native_test_runner.run(self.args(),self.root,self.test),expected)
             argv=stream.call_args.args[0]
@@ -96,7 +101,7 @@ class NativeLocalTests(unittest.TestCase):
 
     def test_missing_test_classes_and_failed_test_command_cannot_pass(self):
         self.test.write_text('import Foundation\n')
-        with patch('auto_moniter.native_test_runner.platform.system',return_value='Darwin'),contextlib.redirect_stdout(io.StringIO()):
+        with patch('auto_monitor.native_test_runner.platform.system',return_value='Darwin'),contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(native_test_runner.run(self.args(),self.root,self.test),1)
 
     def test_empty_native_output_cannot_count_as_behavioral_success(self):

@@ -7,8 +7,8 @@ import shutil
 import sys
 import unittest
 
-from auto_moniter import candidate_checks, publication
-from auto_moniter.approved_history import ApprovedHistory
+from auto_monitor import candidate_checks, publication
+from auto_monitor.approved_history import ApprovedHistory
 from tests import test_requirement_follow_up as follow_up
 from tests.test_review_first import BRIEF
 from tests.test_supervisor import ScriptedProvider, _verdict

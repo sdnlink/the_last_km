@@ -22,7 +22,7 @@ class GitMaintenanceTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         subprocess.run(['git','init','-q',str(self.root)],check=True)
-        (self.root/'.gitignore').write_text('.auto-moniter/\n')
+        (self.root/'.gitignore').write_text('.auto-monitor/\n.auto-moniter/\n')
         (self.root/'app.py').write_text('baseline\n')
         subprocess.run(['git','-C',str(self.root),'add','.'],check=True)
         subprocess.run(['git','-C',str(self.root),'-c','user.name=Fixture','-c','user.email=f@local',

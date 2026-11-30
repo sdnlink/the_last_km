@@ -1539,7 +1539,7 @@ class TaskStore:
                 raise TaskError('验收环境不可用（未执行业务检查）：'+ '; '.join(
                     error for item in result['checks'] for error in item['errors']), 409, retryable=True)
         if not (Path(meta['run_dir']) / 'state.json').exists():
-            from auto_monitor.isolation import ReviewIsolation, WorkerIsolation
+            from auto_monitor.isolation import ReviewIsolation
             from auto_monitor.providers import resolve_provider
             try:
                 resolve_provider(meta['provider'],settings_path=self.agents.path)

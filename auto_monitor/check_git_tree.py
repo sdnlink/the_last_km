@@ -44,7 +44,7 @@ def registered_runner(project, command):
     try:
         argv = shlex.split(command)
         runner = Path(__file__).with_name('local_test_runner.py').resolve()
-        if (len(argv) < 2 or Path(argv[1]) not in {runner, runner.parent.parent / 'auto_moniter' / runner.name}
+        if (len(argv) < 2 or Path(argv[1]) != runner
                 or not Path(argv[0]).is_absolute()
                 or Path(argv[0]).resolve() != Path(sys.executable).resolve()):
             return None
@@ -229,7 +229,7 @@ def inspect_checks(project, checks, commands=None):
             argv = shlex.split(command)
         except ValueError:
             continue
-        if (len(argv) < 2 or Path(argv[1]) not in {runner, runner.parent.parent / 'auto_moniter' / runner.name}
+        if (len(argv) < 2 or Path(argv[1]) != runner
                 or not any(flag == '--git-tree' or flag.startswith('--git-tree=') for flag in argv[2:])):
             continue
         report = {'check_id': f'check:{index}'}

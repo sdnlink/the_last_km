@@ -312,7 +312,6 @@ class RefereeRecovery:
         if self._stop or (kind in {'worker_failure', 'reviewer_failure'} and classify(reason)[1] == 'stop'):
             return ''
         context = saved_context or self._recovery_context(kind, reason, archive, candidate)
-        tree = context['tree']
         browser_recovery = kind == 'browser_evidence'
         journal = referee.Journal(self.run_dir, archive=bool(archive), browser=browser_recovery)
         try:

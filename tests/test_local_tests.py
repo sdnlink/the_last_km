@@ -153,6 +153,15 @@ class LocalTestTests(unittest.TestCase):
                 result=subprocess.run(command(root,path.name),shell=True,capture_output=True,text=True)
                 self.assertEqual(result.returncode,code,result.stdout+result.stderr)
 
+    def test_missing_test_executable_reports_the_path_and_exits_127(self):
+        from auto_monitor.local_test_runner import run_native
+
+        with tempfile.TemporaryDirectory() as directory:
+            executable = str(Path(directory) / 'missing-cargo')
+            with patch('builtins.print') as output:
+                self.assertEqual(run_native([executable, 'test']), 127)
+            output.assert_called_once_with('Local test executable not found: ' + executable, flush=True)
+
     def test_paths_cannot_inject_shell_or_escape_project(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory)

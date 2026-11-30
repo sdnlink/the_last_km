@@ -70,13 +70,9 @@ class NativeLocalTests(unittest.TestCase):
         # The actual executable wrapper also reports platform absence, not success.
         if sys.platform=='linux':
             argv = shlex.split(command(self.root, 'ios/AppTests/GoalTests.swift'))
-            runner = Path(argv[1])
-            legacy_runner = runner.parents[1] / 'auto_moniter' / runner.name
-            for entry in (runner, legacy_runner):
-                with self.subTest(entry=entry):
-                    result = subprocess.run([argv[0], str(entry), *argv[2:]], capture_output=True, text=True)
-                    self.assertEqual(result.returncode, 127, result.stdout + result.stderr)
-                    self.assertIn('requires macOS', result.stdout)
+            result = subprocess.run(argv, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 127, result.stdout + result.stderr)
+            self.assertIn('requires macOS', result.stdout)
 
     def test_xcode_runner_binds_file_classes_and_rejects_failed_or_skipped_summary(self):
         summaries=[({'totalTestCount':2,'passedTests':2,'failedTests':0,'skippedTests':0},0),

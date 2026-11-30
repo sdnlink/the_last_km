@@ -137,7 +137,7 @@ def run_native(argv):
                     passed += int(match[1] or match[2])
             code = child.wait()
     except FileNotFoundError:
-        print('Local test executable not found: ' + str(args.executable), flush=True)
+        print('Local test executable not found: ' + str(argv[0]), flush=True)
         return 127
     if code:
         return code if code > 0 else 1

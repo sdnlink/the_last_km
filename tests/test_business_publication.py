@@ -110,6 +110,44 @@ class UnbornPublicationTests(unittest.TestCase):
                                assignment_files=files)
         self.assertEqual(history.candidate['publication_conflict']['paths'], ['app.py'])
 
+    def test_automatically_repairs_publication_and_runs_normal_acceptance(self):
+        from tests.test_business_recovery import SnapshotReviewer
+        from tests.test_function_dispatch import FunctionWorker, plan, result, task
+
+        app = self.root / 'app.py'
+        app.write_text('def parse_input():\n    return 0\n')
+        self.stage_baseline()
+        self.commit_baseline()
+        app.write_text('def parse_input():\n    return 1\n')
+        (self.root / 'view.html').write_text('<main>draft</main>\n')
+        (self.root / 'unrelated.txt').write_text('out of scope\n')
+        assignment = {**task('F1', 'app.py', scope='requirement'),
+                      'criterion_ids': ['main:1', 'req:1:1', 'req:1:2'],
+                      'edit_files': ['app.py', 'view.html']}
+        worker = FunctionWorker('worker', [{**result('F1', 'done', status='done'), 'touch': str(app)}])
+        repair = {'verdict': {'files': [{'path': 'app.py', 'content': None}]}}
+        reviewer = SnapshotReviewer('reviewer', [plan(assignment), repair,
+                                                 result('F1', 'accepted', status='done')])
+        monitor = self.monitor(worker, reviewer, function_dispatch=True)
+        monitor.config.checks = ["python3 -c 'from app import parse_input; assert parse_input() == 42'"]
+
+        report = monitor.run()
+
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 1)
+        self.assertEqual(len(reviewer.calls), 3)
+        self.assertTrue(reviewer.calls[1]['read_only'])
+        self.assertIn('Watcher 请求解决发布冲突', reviewer.calls[1]['prompt'])
+        self.assertEqual(reviewer.calls[2]['session_id'], '')
+        self.assertNotIn('Watcher 请求解决发布冲突', reviewer.calls[2]['prompt'])
+        self.assertIn('return 42', git(self.root, 'show', 'HEAD:app.py'))
+        self.assertEqual(git(self.root, 'show', 'HEAD:view.html'), '<main>draft</main>')
+        self.assertNotIn('unrelated.txt', git(self.root, 'ls-tree', '--name-only', 'HEAD'))
+        state = json.loads((self.run / 'state.json').read_text())
+        self.assertEqual(state['usage']['agent_calls'], 4)
+        self.assertTrue((self.run / '001-reviewer-publication-repair-1.log').exists())
+        self.assertTrue((self.run / '001-reviewer.log').exists())
+
     def monitor(self, worker=None, reviewer=None, **options):
         return Supervisor(RunConfig('task', self.root, worker or ScriptedProvider('worker', []),
             reviewer=reviewer or ScriptedProvider('reviewer', []), workflow='review-first',

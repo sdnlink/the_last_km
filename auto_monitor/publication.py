@@ -99,7 +99,14 @@ def business_tree(history, code_index):
     if baseline := history.candidate.get('assignment_base'):
         if not selected:
             return history.git('write-tree', env=env).decode().strip()
-        resolve(history, env, selected, entries(history, baseline), committed, candidate, b'0 ' + zero + b'\t')
+        assignment = entries(history, baseline)
+        # The first assignment can include unchanged assets from the user's
+        # unpublished starting snapshot. Include only explicitly scoped files.
+        initial_drafts = (assignment.keys() - committed.keys()
+                          if baseline == history.initial and not history.last_business_commit
+                          and not history.business_update_count else ())
+        resolve(history, env, selected, assignment, committed, candidate, b'0 ' + zero + b'\t',
+                initial_drafts=initial_drafts)
         return history.git('write-tree', env=env).decode().strip()
     changes = b''.join(candidate.get(p, b'0 ' + zero + b'\t' + p + b'\0') for p in sorted(selected))
     if changes:

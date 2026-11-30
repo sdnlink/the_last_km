@@ -508,7 +508,13 @@ class ProjectWorkspaceTests(unittest.TestCase):
         worker=FunctionWorker('worker',[
             {**result('F1','done'),'touch':str(a.cwd/'app.py'),'source':'def parse_input():\n    return 42\n'},
             {**result('F2','done',status='done'),'touch':str(a.cwd/'app.py'),'source':'def parse_input():\n    return 43\n'}])
-        reviewer=SnapshotReviewer('reviewer',[plan(first),plan(final),result('F2','accepted',status='done')])
+        class ConflictReviewer(SnapshotReviewer):
+            def _command(self, session, prompt, read_only):
+                if 'publication-repair-' in prompt.name:
+                    self.scripts.insert(0, {'verdict': {'files': []}})
+                return super()._command(session, prompt, read_only)
+
+        reviewer=ConflictReviewer('reviewer',[plan(first),plan(final),result('F2','accepted',status='done')])
         original=worker._command
         commits=[]
         def command(*args):
@@ -520,6 +526,8 @@ class ProjectWorkspaceTests(unittest.TestCase):
         monitor.config.checks=["python3 -c 'from app import parse_input; assert parse_input() == 43'"]
         report=monitor.run()
         self.assertEqual(report.status, 'action_required')
+        self.assertIn('自动修复未通过', report.summary)
+        self.assertTrue(any('模型必须逐个处理' in call['prompt'] for call in reviewer.calls))
         conflict = json.loads((a.run / 'publication-conflict.json').read_text())
         self.assertEqual(conflict['paths'], ['app.py'])
         self.assertEqual(git(a.cwd, 'show', 'HEAD:app.py'), 'original')

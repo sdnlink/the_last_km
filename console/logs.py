@@ -15,7 +15,7 @@ PUBLIC_LOG_NAME = re.compile(
     r'|saved-tree-check-[a-f0-9]{64}\.(?:json|log)'
     r'|verification-recovery\.json'
     r'|requirements-workspace-change\.json|assignment-preflight\.log'
-    r'|\d+-(?:(?:worker|referee|reviewer(?:-repair-\d+|-preflight)?)(?:-text)?\.(?:log|md)'
+    r'|\d+-(?:(?:worker|referee|reviewer(?:-repair-\d+|-preflight|-publication-repair-\d+)?)(?:-text)?\.(?:log|md)'
     r'|check-\d+(?:-attempt-\d+)?\.log)'
 )
 

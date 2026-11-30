@@ -64,6 +64,8 @@ EVENT_LABELS = {
     'check_finished': '验收检查结束', 'run_finished': '本次运行结束', 'paused': '任务已暂停',
     'pause_ended': '结束暂停', 'stagnation_recovery': '恢复停滞任务', 'review_rejected': '交付审查未通过',
     'business_head_adopted': '识别业务新提交，继续开发并重新验收',
+    'publication_repair_started': '正在调用模型修复发布冲突',
+    'publication_repair_applied': '已生成合并候选，继续原验收',
     'function_next_assignment_rejected': '下一函数派单被拒绝',
     'requirements_assignment_repair': '派单编号格式无效，Reviewer 正在修正',
     'requirements_review_continued': '复用需求审查记录，仅复核待处理项和输入变化',

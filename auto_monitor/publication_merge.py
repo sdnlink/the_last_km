@@ -12,6 +12,13 @@ from auto_monitor.git_history import GitHistoryError
 
 RESOLUTION = 'publication-resolution.json'
 CONFLICT = 'publication-conflict.json'
+REPAIR_SCHEMA = {
+    'type': 'object', 'additionalProperties': False, 'required': ['files'],
+    'properties': {'files': {'type': 'array', 'items': {
+        'type': 'object', 'additionalProperties': False, 'required': ['path', 'content'],
+        'properties': {'path': {'type': 'string'}, 'content': {'type': ['string', 'null']}},
+    }}},
+}
 
 
 def resolution_key(binding):
@@ -72,12 +79,67 @@ def _merge_blob(history, original, published, submitted):
         return merge.stdout if merge.returncode == 0 else None
 
 
-def resolve(history, env, paths, original, published, submitted, deletion):
+def repair_patch(history, binding, proposal):
+    """Convert model-proposed file contents to a patch based on the published tree."""
+    if not isinstance(proposal, dict) or set(proposal) != {'files'} or not isinstance(proposal['files'], list):
+        raise ValueError('模型未返回冲突文件内容。')
+    files = {}
+    for row in proposal['files']:
+        if (not isinstance(row, dict) or set(row) != {'path', 'content'}
+                or not isinstance(row['path'], str) or row['path'] in files
+                or row['content'] is not None and not isinstance(row['content'], str)):
+            raise ValueError('模型返回的冲突文件格式无效。')
+        files[row['path']] = row['content']
+    if files.keys() != set(binding['paths']):
+        raise ValueError('模型必须逐个处理记录中的冲突文件。')
+    from auto_monitor.publication import entries
+
+    original = entries(history, binding['business_head'])
+    candidate = entries(history, binding['candidate'])
+    with tempfile.TemporaryDirectory(prefix='auto-moniter-publication-repair-') as folder:
+        root = Path(folder)
+        for side, source in (('published', original), ('resolved', candidate)):
+            directory = root / side
+            directory.mkdir()
+            for name, content in files.items():
+                key = os.fsencode(name)
+                entry = source.get(key)
+                if side == 'published' and not entry:
+                    continue
+                if side == 'resolved':
+                    entry = entry or original.get(key)
+                if not entry:
+                    raise ValueError('无法核对冲突文件的原始模式。')
+                mode, oid = entry.split(b'\t', 1)[0].split(b' ')
+                if mode not in (b'100644', b'100755'):
+                    raise ValueError('自动修复只处理普通文件。')
+                dest = directory / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                if side == 'resolved' and content is not None:
+                    dest.write_text(content, encoding='utf-8', newline='')
+                elif key in source:
+                    dest.write_bytes(history.git('--no-replace-objects', 'cat-file', 'blob', oid.decode()))
+                else:
+                    raise ValueError('候选删除了该文件，请返回合并后的文件内容。')
+                dest.chmod(int(mode, 8) & 0o777)
+        diff = subprocess.run(['git', '-C', folder, 'diff', '--no-index', '--binary', '--no-prefix',
+                               '--no-ext-diff', '--no-textconv', '--', 'published', 'resolved'],
+                              capture_output=True, timeout=30)
+    if diff.returncode != 1 or not diff.stdout or len(diff.stdout) > 900 * 1024:
+        raise ValueError('模型结果未生成可用的发布补丁。')
+    return diff.stdout.decode('utf-8')
+
+
+def resolve(history, env, paths, original, published, submitted, deletion, *, initial_drafts=()):
     entries = {}
     conflicts = []
     for name in sorted(paths):
         base, head, work = (contents.get(name) for contents in (original, published, submitted))
-        if work == base or work == head:
+        if work == head:
+            continue
+        if work == base:
+            if name in initial_drafts:
+                entries[name] = work
             continue
         if head == base:
             entries[name] = work or deletion + name + b'\0'

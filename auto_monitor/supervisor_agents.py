@@ -275,6 +275,7 @@ class AgentExecution:
         read_only: bool,
         report_only: bool = False,
         direction_snapshot: list[dict] | None = None,
+        artifact_suffix: str = '',
     ) -> "_CompletedTurn":
         task = self.function_tasks.current
         active = self.active_queued_requirement
@@ -359,7 +360,8 @@ class AgentExecution:
             prompt += Experience(self.config.cwd,self.run_dir).prompt(self.function_tasks.current if role=='worker' else None)
         except (OSError, ValueError, LockError):
             pass  # Damaged/unavailable advisory memory never blocks the task.
-        prompt_path = self.run_dir / f"{index:03d}-{role}-prompt.md"
+        artifact_role = role + artifact_suffix
+        prompt_path = self.run_dir / f"{index:03d}-{artifact_role}-prompt.md"
         if self.requirements_review.get("status")=="ready" and not (role=='worker' and self.config.function_dispatch):
             prompt += ("\n\nWatcher-approved requirement elaboration (historical reviewed snapshot; "
                        "later explicit user amendments take precedence where they conflict):\n"
@@ -564,7 +566,7 @@ class AgentExecution:
         found = extract_session_id(result.stdout, result.stderr) or session_id
         # Persist captured output before session cleanup or the post-turn budget
         # check. A forced stop must not erase the interrupted round.
-        output_path = self._write_turn_log(provider, prepared, role, index, found, result, text, elapsed)
+        output_path = self._write_turn_log(provider, prepared, artifact_role, index, found, result, text, elapsed)
         if provider.name == "paseo" and found:
             if role == "worker":
                 self.worker_session_id = found
@@ -584,7 +586,7 @@ class AgentExecution:
                     result.exit_code = result.exit_code or 1
                     result.interruption = result.interruption or self._stop_reason or "paseo stop failed"
                     result.stderr = (result.stderr + "\n" if result.stderr else "") + f"Cannot stop interrupted Paseo {role} {found}; no new turn will start"
-                    self._write_turn_log(provider, prepared, role, index, found, result, text, elapsed)
+                    self._write_turn_log(provider, prepared, artifact_role, index, found, result, text, elapsed)
                     raise RecoveryError(f"Cannot stop interrupted Paseo {role} {found}; no new turn will start")
         elif provider.name == "paseo" and result.exit_code == 0:
             result.exit_code = 1
@@ -601,7 +603,7 @@ class AgentExecution:
         if provider.name == "paseo" and found:
             # Launch output is not the turn. Rewrite the round log with the
             # waited result and transcript before any budget or stop exception.
-            output_path = self._write_turn_log(provider, prepared, role, index, found, result, text, elapsed)
+            output_path = self._write_turn_log(provider, prepared, artifact_role, index, found, result, text, elapsed)
         if "Cannot stop interrupted Paseo" in (result.stderr or ""):
             raise RecoveryError(next(line for line in result.stderr.splitlines() if "Cannot stop interrupted Paseo" in line))
         tokens_before = self.meter.state['tokens']

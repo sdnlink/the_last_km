@@ -10,7 +10,7 @@ import stat
 import tempfile
 import time
 
-_ROUND_OUTPUT = re.compile(r'(\d+)-(worker|referee|reviewer(?:-repair-\d+|-preflight)?)(\.log|-(?:text|prompt)\.md)')
+_ROUND_OUTPUT = re.compile(r'(\d+)-(worker|referee|reviewer(?:-repair-\d+|-preflight|-publication-repair-\d+)?)(\.log|-(?:text|prompt)\.md)')
 _TEMP_JSON = re.compile(r'\.(state\.json|report\.json|alert\.json|acceptance-results\.json|heartbeat)-[a-z0-9_]{8}')
 _ARCHIVE_TEMP = re.compile(r'\.log-archive-[a-z0-9_]{8}')
 _MIN_SIZE = 4096

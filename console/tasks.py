@@ -1888,17 +1888,17 @@ class TaskStore:
                         marker = self.deleted_dir / (run_key(run) + '.json')
                         write_json(marker, {'id': ident, 'run_dir': str(run.resolve()),
                                           'deleted_at': timestamp(), 'logs_cleaned': True, **cleanup}, durable=True)
-                        lifecycle = run / 'project-lifecycle.json'
-                        previous_lifecycle = read_json(lifecycle) if meta.get('parallel_project') else None
+                        lifecycle_file = run / 'project-lifecycle.json'
+                        previous_lifecycle = read_json(lifecycle_file) if meta.get('parallel_project') else None
                         try:
                             if previous_lifecycle is not None:
-                                write_json(lifecycle,{'status':'deleted'},durable=True)
+                                write_json(lifecycle_file,{'status':'deleted'},durable=True)
                             # A started follow-up has already taken ownership of the source budget.
                             if not (meta.get('migrated_from') and meta.get('started_at')):
                                 (self.tasks_dir / (ident + '.json')).unlink(missing_ok=True)
                         except OSError:
                             if previous_lifecycle is not None:
-                                write_json(lifecycle,previous_lifecycle,durable=True)
+                                write_json(lifecycle_file,previous_lifecycle,durable=True)
                             marker.unlink(missing_ok=True)
                             raise
                 except (ValueError, RuntimeError) as exc:

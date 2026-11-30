@@ -436,6 +436,30 @@ class LifecycleRecoveryTests(unittest.TestCase):
             self.assertTrue(field_handoff.ready(field_handoff.read(run, filename)))
             self.assertEqual(field_handoff.read(run, filename)['resume']['status'], 'stale')
 
+    def test_deferred_handoff_resume_checks_readiness_before_launching(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = root / 'run'
+            run.mkdir()
+            state = {'status': 'action_required', 'cwd': str(root), 'next_round': 1}
+            write_json(run / 'state.json', state)
+            store = TaskStore(root / 'console', root)
+            meta = {'id': 'a' * 32, 'run_dir': str(run), 'managed': True}
+            with (patch.object(store, '_get', return_value=meta),
+                  patch.object(store, '_view', return_value={'status': 'action_required', 'actions': ['resume']}),
+                  patch.object(store, '_check_start'), patch.object(store, 'detail'),
+                  patch.object(store, '_resume_args', return_value=['run', '--cwd', str(root)]),
+                  patch.object(store, '_field_handoff_view', return_value={'binding': {'directions': []}}),
+                  patch.object(lifecycle, 'ready_deferred_handoff', side_effect=[False, True]) as ready,
+                  patch.object(store, '_launch') as launch):
+                with self.assertRaisesRegex(TaskError, '现场回执尚未齐备'):
+                    store.action(meta['id'], 'resume', {'deferred_handoff': True})
+                launch.assert_not_called()
+                store.action(meta['id'], 'resume', {'deferred_handoff': True})
+                ready.assert_called_with(run, state)
+                launch.assert_called_once()
+                self.assertTrue(launch.call_args.kwargs['resume'])
+
     def test_console_adopts_a_running_checkpoint_after_both_processes_exit(self):
         for with_old_start in (False, True):
             with self.subTest(with_old_start=with_old_start), TemporaryDirectory() as tmp:

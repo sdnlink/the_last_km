@@ -279,6 +279,7 @@ class RequirementPlanning:
         if next_function:
             if not modules and (self.function_plan or {}).get('cycle') == brief.get('cycle', 1):
                 backlog = function_plan.carry_forward(backlog, assignment, self.function_plan, self.function_tasks)
+            backlog = function_plan.order_remaining(backlog, assignment, self.function_tasks, self.function_plan)
             assignment, backlog = self._retain_linked_contracts(assignment, backlog)
             assignment, backlog = self._merge_planned_follow_ups(assignment, backlog, brief.get('cycle', 1))
             assignment, backlog = self._replace_stale_verification(assignment, backlog, tree)
@@ -348,9 +349,10 @@ class RequirementPlanning:
                     raise ValueError(problems[0])
             elif function_tasks.identity(revised) != function_tasks.identity(dispatch.current):
                 repairing_scope = bool((self._planning_rejection or {}).get('scope_repair'))
-                if (not repairing_scope or function_tasks.identity(revised)[:-1] != function_tasks.identity(dispatch.current)[:-1]
-                        or any(revised.get(key) != dispatch.current.get(key)
-                               for key in ('test_files', 'criterion_ids', 'check_ids'))):
+                if (not self._can_continue_started_assignment(dispatch.current, revised)
+                        and (not repairing_scope or function_tasks.identity(revised)[:-1] != function_tasks.identity(dispatch.current)[:-1]
+                             or any(revised.get(key) != dispatch.current.get(key)
+                                    for key in ('test_files', 'criterion_ids', 'check_ids')))):
                     raise ValueError('Updated instructions must preserve the current assignment identity and target scope')
             dispatch.current = None
         dispatch.assign(assignment, staged.items)
@@ -505,8 +507,12 @@ class RequirementPlanning:
     def _can_continue_started_assignment(previous, revised):
         if revised == previous:
             return True
-        return (previous.get('kind') == 'verification'
-                and function_tasks.identity(revised) == function_tasks.identity(previous)
+        narrowed_final = (previous.get('kind') is None and revised.get('kind') == 'verification'
+                          and previous['delivery_scope'] == 'requirement'
+                          and not any(previous.get(key) or revised.get(key) for key in ('edit_files', 'test_files'))
+                          and function_tasks.identity(revised) == function_tasks.identity({**previous, 'kind': 'verification'}))
+        return ((narrowed_final or previous.get('kind') == 'verification'
+                 and function_tasks.identity(revised) == function_tasks.identity(previous))
                 and set(previous['check_ids']) <= set(revised['check_ids'])
                 and set(previous.get('publication_check_ids', [])) <= set(revised.get('publication_check_ids', []))
                 and set(previous['criterion_ids']) <= set(revised['criterion_ids']))
@@ -906,6 +912,11 @@ class RequirementPlanning:
                                 checks,[item for item in self.directions.messages()
                                                     if item['id'] in self._direction_ids['reviewer']])
                         raise requirements_review.RequirementReportRepair(str(error))
+                    if self.config.full_function_plan:
+                        # A rejected dependency/order does not erase the complete
+                        # definitions the reviewer just supplied. The next repair
+                        # may reference them, but must still pass every validator.
+                        draft_rows = plan.get('function_plan') or ()
                 assignment = plan.get('next_task') if isinstance(plan,dict) else None
                 if isinstance(plan, dict) and plan.get('status') == 'needs_input' and not attempt:
                     brief = requirements_review.parse(json.dumps({key:plan[key] for key in requirements_review.SCHEMA['required'] if key in plan}))

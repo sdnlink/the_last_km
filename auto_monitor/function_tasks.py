@@ -179,6 +179,10 @@ def validate(value, modules=None):
                 or '\0' in review_test['source'] or len(review_test['source'].encode()) > 8192):
             raise ValueError('Reviewer test must provide one declared test path and 1–8192 bytes of test source')
         value['review_test'] = review_test
+    if value.get('edit_files') and value.get('kind') not in ('verification', 'integration'):
+        # Declared tests already have their own ownership and protection checks.
+        # Listing them twice does not grant additional source-file permissions.
+        value['edit_files'] = [name for name in value['edit_files'] if name not in value.get('test_files', [])]
     if len(json.dumps(value,ensure_ascii=False).encode())>16000:
         raise ValueError('Function assignment exceeds 16 KiB')
     return value

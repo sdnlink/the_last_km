@@ -30,6 +30,61 @@ def complete_plan(first, final):
 
 
 class CompleteFunctionPlanTests(unittest.TestCase):
+    def test_final_assignment_can_narrow_to_read_only_without_dropping_checks(self):
+        final = tasks()[1]
+        readonly = {**final, 'kind': 'verification'}
+        self.assertTrue(Supervisor._can_continue_started_assignment(final, readonly))
+        for changed in ({**readonly, 'check_ids': []}, {**readonly, 'criterion_ids': []},
+                        {**readonly, 'symbol': 'other'}, {**readonly, 'edit_files': ['a.py']},
+                        {**readonly, 'test_files': ['tests/test_cost.py']}):
+            self.assertFalse(Supervisor._can_continue_started_assignment(final, changed))
+        self.assertFalse(Supervisor._can_continue_started_assignment({**final, 'edit_files': ['a.py']}, readonly))
+        self.assertFalse(Supervisor._can_continue_started_assignment(readonly, final))
+
+    def test_remaining_plan_orders_dependencies_and_omits_identical_accepted_replays(self):
+        first, final = tasks()
+        done = task('DONE', 'a.py')
+        ledger = FunctionTasks({'current': None, 'accepted': [
+            {'task': done, 'round': 1, 'tree': 'a' * 64, 'evidence': []}]})
+        middle = task('MIDDLE', 'a.py', depends=['F1'])
+        final = {**final, 'depends_on': ['MIDDLE']}
+        rows = [first, final, done, middle, copy.deepcopy(middle)]
+        before = copy.deepcopy(rows)
+        ordered = function_plan.order_remaining(rows, first, ledger)
+        self.assertEqual([row['id'] for row in ordered], ['F1', 'MIDDLE', 'F2'])
+        self.assertEqual(rows, before)
+        prerequisite = task('PREREQUISITE', 'b.py', depends=['F1'])
+        needs_saved = {**middle, 'depends_on': ['PREREQUISITE']}
+        restored = function_plan.order_remaining([first, final, needs_saved], first, ledger,
+                                                {'tasks': [prerequisite]})
+        self.assertEqual([row['id'] for row in restored], ['F1', 'PREREQUISITE', 'MIDDLE', 'F2'])
+        for invalid in ([first, {**middle, 'depends_on': ['MISSING']}, final],
+                        [first, {**middle, 'depends_on': ['F2']}, final],
+                        [first, {**done, 'objective': 'Changed accepted work'}, middle, final],
+                        [first, middle, {**middle, 'outputs': 'Conflicting definition'}, final]):
+            self.assertEqual(function_plan.order_remaining(invalid, first, ledger), invalid)
+
+    def test_chinese_expected_result_variants_retain_concrete_assertions(self):
+        for expected in ['应输出 snapshot_copy 独立耗时', '应该输出独立耗时', '应当输出独立耗时', '则输出独立耗时',
+                         '每次输出应恰有一个 snapshot_copy 数值字段']:
+            self.assertEqual(function_plan.assertion_problems({**tasks()[0],
+                'verification': ['给定 256 行数据 | 当执行基准 | ' + expected]}), [])
+        self.assertTrue(function_plan.assertion_problems({**tasks()[0],
+            'verification': ['给定 256 行数据 | 当执行基准 | 应测试通过']}))
+
+    def test_declared_test_repeated_in_edit_manifest_keeps_its_separate_permissions(self):
+        from auto_monitor.function_tasks import validate
+
+        source = {**tasks()[0], 'edit_files': ['a.py', 'tests/test_costs.py'],
+                  'test_files': ['tests/test_costs.py']}
+        saved = copy.deepcopy(source)
+        normalized = validate(source)
+        self.assertEqual(normalized['edit_files'], ['a.py'])
+        self.assertEqual(normalized['test_files'], ['tests/test_costs.py'])
+        self.assertEqual(source, saved)
+        unowned = validate({**source, 'test_files': []})
+        self.assertIn('tests/test_costs.py', unowned['edit_files'])
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -251,6 +306,32 @@ class CompleteFunctionPlanTests(unittest.TestCase):
         accepted = [entry['task'] for entry in state['function_tasks']['accepted']]
         self.assertEqual([row['id'] for row in accepted], ['F1', 'F2'])
         self.assertEqual(accepted[0]['verification'], body['function_plan'][0]['verification'])
+
+    def test_plan_validation_repair_can_reference_new_definitions_from_rejected_draft(self):
+        first, final = tasks()
+        proposal = complete_plan(first, final)
+        repaired = json.loads(proposal['text'])
+        repaired['next_task_id'] = repaired.pop('next_task')['id']
+        repaired['function_plan'] = [{'id': first['id']}, {'id': final['id']}]
+        reviewer = ScriptedProvider('reviewer', [proposal, {'text': json.dumps(repaired), 'verdict': {}},
+            result('F1', 'accepted', file='a.py'), result('F2', 'accepted', file='b.py', status='done')])
+        monitor = self.monitor(self.worker(), reviewer)
+        stage = monitor._stage_requirement_plan
+        attempts = []
+
+        def reject_first(*args, **kwargs):
+            attempts.append(args[0]['id'])
+            if len(attempts) == 1:
+                raise ValueError('Correct the pending dependency order')
+            return stage(*args, **kwargs)
+
+        with patch.object(monitor, '_stage_requirement_plan', side_effect=reject_first):
+            report = monitor.run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(monitor.config.provider.calls), 2)
+        self.assertEqual(len(reviewer.calls), 4)
+        self.assertIn('Correct the pending dependency order', reviewer.calls[1]['prompt'])
+        self.assertEqual([row['task']['id'] for row in monitor.function_tasks.accepted], ['F1', 'F2'])
 
     def test_complete_plan_rejects_an_accepted_implementation_reissued_under_a_new_id(self):
         from auto_monitor.function_tasks import validate

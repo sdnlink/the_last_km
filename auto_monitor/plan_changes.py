@@ -41,6 +41,26 @@ def valid(items):
         for row in items))
 
 
+def report_problem(items):
+    """Explain a malformed proposal so a report repair can change the exact field."""
+    if valid(items):
+        return ''
+    if not isinstance(items, list) or len(items) > MAX_PROPOSALS:
+        return 'plan_changes 须为最多 8 项的数组。'
+    for index, row in enumerate(items, 1):
+        if valid([row]):
+            continue
+        prefix = f'plan_changes 第 {index} 项：'
+        if not isinstance(row, dict):
+            return prefix + '须提供变更对象。'
+        if not FIELDS <= row.keys() <= FIELDS | DISCOVERY_FIELDS:
+            return prefix + '字段缺失或包含未知字段。'
+        if not isinstance(row['base_revision'], str) or not re.fullmatch(r'[a-f0-9]{64}', row['base_revision']):
+            return prefix + 'base_revision 须引用当前派单计划的 64 位摘要，不能填写 Git tree。'
+        return prefix + '类型、编号、文本长度或 assignment 不符合变更结构，请按 schema 修正。'
+    return 'plan_changes 结构无效。'
+
+
 def plan_revision(plan):
     return candidate_checks.digest(plan) if plan else ''
 

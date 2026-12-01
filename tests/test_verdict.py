@@ -5,6 +5,32 @@ from auto_monitor.verdict import parse_verdict
 
 
 class VerdictTests(unittest.TestCase):
+    def test_plan_change_reports_the_git_tree_used_as_a_plan_revision(self):
+        from tests.test_supervisor import _verdict
+
+        proposal = {'kind': 'evidence_gap', 'base_revision': 'a' * 40, 'summary': '补采观察',
+                    'criterion_id': 'req:1:1', 'source_id': 'original', 'quote': '',
+                    'affected_task_ids': ['FINAL'], 'assignment': None, 'prerequisite_id': '',
+                    'observed': '缺少观察', 'expected': '取得观察', 'evidence_log': ''}
+        payload = {**_verdict('continue'), 'task_id': 'FINAL', 'task_status': 'changes_required',
+                   'next_task': None, 'plan_changes': [proposal]}
+        verdict = parse_verdict(json.dumps(payload), function_gate=True)
+        self.assertIn('base_revision', verdict.parse_error)
+        self.assertIn('64 位摘要', verdict.parse_error)
+        self.assertEqual(verdict.plan_changes, [])
+        payload['plan_changes'][0]['base_revision'] = 'b' * 64
+        valid = parse_verdict(json.dumps(payload), function_gate=True)
+        self.assertEqual(valid.parse_error, '')
+        self.assertEqual(valid.plan_changes, [payload['plan_changes'][0]])
+
+    def test_malformed_plan_change_diagnostics_do_not_raise_or_accept_the_proposal(self):
+        from tests.test_supervisor import _verdict
+
+        for invalid in (None, {}, ['invalid'], [{}], [{'base_revision': []}]):
+            verdict = parse_verdict(json.dumps({**_verdict('continue'), 'plan_changes': invalid}), function_gate=True)
+            self.assertIn('plan_changes', verdict.parse_error)
+            self.assertEqual(verdict.plan_changes, [])
+
     def test_completion_requires_explicit_valid_scope(self) -> None:
         from tests.test_supervisor import _verdict
 

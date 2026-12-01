@@ -285,7 +285,8 @@ def _normalize(data: dict[str, Any], raw: str, *, structured: bool, function_gat
         invalid.append('repair_steps')
         verdict.repair_steps = None
     from auto_monitor import plan_changes
-    if not plan_changes.valid(verdict.plan_changes) or verdict.plan_changes and (not function_gate or worker_submission):
+    plan_error = plan_changes.report_problem(verdict.plan_changes)
+    if plan_error or verdict.plan_changes and (not function_gate or worker_submission):
         invalid.append('plan_changes')
         verdict.plan_changes = []
     if not isinstance(data.get("summary"), str) or not verdict.summary:
@@ -317,6 +318,8 @@ def _normalize(data: dict[str, Any], raw: str, *, structured: bool, function_gat
             verdict.parse_error = 'invalid conclusion fields: ' + ', '.join(labels)
             if handoff_error:
                 verdict.parse_error += '. ' + handoff_error
+            if plan_error:
+                verdict.parse_error += '. ' + plan_error
         if verdict.status == "done":
             verdict.status = "continue"
             detail = ", ".join(labels)

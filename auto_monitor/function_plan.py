@@ -29,7 +29,9 @@ def assertion_problems(task):
             continue
         parts = re.fullmatch(r'given\s+(.+?)\s*\|\s*when\s+(.+?)\s*\|\s*then\s+(.+)', text)
         if parts is None:
-            parts = re.fullmatch(r'给定\s*(.+?)\s*\|\s*当\s*(.+?)\s*\|\s*应当\s*(.+)', text)
+            parts = re.fullmatch(r'给定\s*(.+?)\s*\|\s*当\s*(.+?)\s*\|\s*(?:应当|应该|应|则)\s*(.+)', text)
+        if parts is None and text.startswith('给定'):
+            parts = re.fullmatch(r'给定\s*(.+?)\s*\|\s*当\s*(.+?)\s*\|\s*(.+)', text)
         if parts is None or any(part in GENERIC_ASSERTIONS or not part.strip() for part in parts.groups()):
             return [task['id'] + '.verification: fill in the setup, operation and observable expected result']
     return []
@@ -183,6 +185,48 @@ def carry_forward(value, head, plan, ledger):
             and list(replayed.values()) == remaining[:len(replayed)]):
         return remaining
     return value
+
+
+def order_remaining(value, head, ledger, approved_plan=None):
+    """Remove exact historical replays and order declared dependencies, without changing contracts."""
+    if not isinstance(value, list) or not value or value[0] != head:
+        return value
+    accepted = {row['task']['id']: row['task'] for row in ledger.accepted}
+    remaining = {}
+    try:
+        for row in value:
+            task = function_tasks.validate(row)
+            ident = task['id']
+            if ident in accepted:
+                if task != function_tasks.validate(accepted[ident]):
+                    return value
+                continue
+            if ident in remaining and task != function_tasks.validate(remaining[ident]):
+                return value
+            remaining.setdefault(ident, row)
+    except (ValueError, KeyError, TypeError):
+        return value
+    if head['id'] not in remaining or not set(head['depends_on']) <= accepted.keys():
+        return value
+    approved = {row['id']: row for row in (approved_plan or {}).get('tasks', [])}
+    pending = list(remaining.values())
+    while pending:
+        row = pending.pop()
+        for ident in row['depends_on']:
+            if ident in accepted or ident in remaining:
+                continue
+            if ident not in approved:
+                return value
+            remaining[ident] = copy.deepcopy(approved[ident])
+            pending.append(remaining[ident])
+    ordered, ready = [], set(accepted)
+    while remaining:
+        ident = next((key for key, row in remaining.items() if set(row['depends_on']) <= ready), None)
+        if ident is None:
+            return value  # Keep missing dependencies and cycles visible to the validator.
+        ordered.append(remaining.pop(ident))
+        ready.add(ident)
+    return ordered
 
 
 def planning_contract():

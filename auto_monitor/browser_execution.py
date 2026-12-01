@@ -11,7 +11,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from auto_monitor import candidate_checks, field_handoff
 from auto_monitor.directions import Directions
@@ -102,8 +102,10 @@ def cases(path, workspace):
         settings = entry.get('tig_settings')
         handoff_ids, revision = entry.get('handoff_ids'), entry.get('handoff_revision')
         scoped = task_id is not None or tree is not None
+        local_file = url.scheme == 'file'
         if (not isinstance(case, str) or not CASE_ID.fullmatch(case) or case in result
-                or url.scheme not in ('https', 'http') or not url.hostname or url.username or url.password
+                or (not local_file and (url.scheme not in ('https', 'http') or not url.hostname))
+                or url.username or url.password
                 or url.query or url.fragment or '\\' in address or any(ch.isspace() for ch in address)
                 or not isinstance(version, str) or not version.strip() or len(version) > 500
                 or scoped and (
@@ -122,6 +124,14 @@ def cases(path, workspace):
                     or not isinstance(revision, str) or not re.fullmatch(r'[a-f0-9]{32}', revision)):
                 raise ValueError('批量浏览器用例须绑定交接版本和待办编号。')
             config.update(handoff_ids=handoff_ids, handoff_revision=revision)
+        if local_file:
+            target = Path(unquote(url.path))
+            if (settings is not None or not config.get('handoff_ids') or url.netloc
+                    or len(address) > 500 or '\0' in str(target)
+                    or not target.is_absolute() or target.suffix.lower() not in {'.html', '.htm'}
+                    or target.as_uri() != address or target.resolve() != target
+                    or target.is_relative_to(Path(workspace).resolve()) or not target.is_file()):
+                raise ValueError('本地浏览器用例须绑定派单、候选和交接待办，并使用独立副本中的 HTML 文件。')
         reuse = entry.get('reuse_on_reopen', False)
         if type(reuse) is not bool or reuse and not config.get('handoff_ids'):
             raise ValueError('自动续接须登记派单、候选及首批浏览器待办。')

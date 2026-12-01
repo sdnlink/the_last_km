@@ -914,9 +914,12 @@ class FunctionDispatch(PlanChanges):
         with self.directions.lock():
             state = requirement_context.read(self.run_dir / 'state.json', limit=32 * 1024 * 1024)
             binding = field_handoff.binding(state)
-            if reopen and handoff and handoff['binding'] == binding:
-                field_handoff.reopen(self.run_dir, handoff, review.blockers, review.field_handoffs)
-            elif field_handoff.read(self.run_dir).get('binding') != binding:
+            current = field_handoff.read(self.run_dir)
+            if (reopen and handoff and handoff['binding'] == binding and current.get('binding') == binding
+                    and current.get('revision') == handoff['revision']):
+                # The fallback has been acknowledged since the reviewer received its input.
+                field_handoff.reopen(self.run_dir, current, review.blockers, review.field_handoffs)
+            elif current.get('binding') != binding:
                 field_handoff.configure(self.run_dir, state, review.field_handoffs or [
                     {'kind': 'observation', 'title': blocker[:300], 'owner': '任务负责人'}
                     for blocker in review.blockers[:12]

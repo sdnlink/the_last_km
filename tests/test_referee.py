@@ -1366,6 +1366,35 @@ class RefereeTests(unittest.TestCase):
             store._route_browser_failure(meta, self.run_dir, handled, referee_enabled=True)
             launch.assert_called_once_with('task', 'resume')
 
+    def test_reviewer_reopening_handoff_does_not_repeat_the_same_browser_failure(self):
+        from auto_monitor import field_handoff
+        from console.tasks import TaskStore
+
+        worker, responses = self.archive_scenario()
+        responses[1]['verdict']['field_handoffs'][0].update(kind='browser', case_id='')
+        reviewer = ScriptedProvider('reviewer', responses[:2])
+        self.assertEqual(self.monitor(worker, reviewer, referee=False, max_rounds=1).run().status, 'action_required')
+        original = field_handoff.read(self.run_dir)
+        failures = {'1': {'case_id': '', 'reason': '尚未关联获准的执行任务。', 'role': 'reviewer'}}
+        original['failed_cases'] = failures
+        write_json(self.run_dir / field_handoff.FILE, original)
+        store = object.__new__(TaskStore)
+        meta = {'id': 'task', 'cwd': str(self.root)}
+        with patch.object(store, 'action') as launch:
+            store._route_browser_failure(meta, self.run_dir, original)
+            launched = field_handoff.read(self.run_dir)
+            reviewer = ScriptedProvider('reviewer', [responses[1]])
+            worker = FunctionWorker('worker', [])
+            report = self.monitor(worker, reviewer, referee=False, max_rounds=1, resume=True).run()
+            self.assertEqual(report.status, 'action_required', report.summary)
+            self.assertFalse(worker.calls)
+            self.assertEqual(len(reviewer.calls), 1)
+            reopened = field_handoff.read(self.run_dir)
+            self.assertNotEqual(reopened['revision'], launched['revision'])
+            self.assertEqual(reopened['fallback_history'], [launched['fallback']['key']])
+            store._route_browser_failure(meta, self.run_dir, {**reopened, 'failed_cases': failures})
+            launch.assert_called_once_with('task', 'resume')
+
     def test_failed_field_referee_waits_for_executor_registration_instead_of_relaunching(self):
         from auto_monitor import field_executors, field_handoff, referee_wait
         from console.tasks import TaskStore

@@ -690,7 +690,10 @@ def _proof(item, data):
             raise ValueError('请提交同一标签页的 URL、观察时间和会话引用。')
         url = urlsplit(_text(value['url'], 500))
         expected = urlsplit(item['url'])
-        if ((url.scheme, url.hostname, url.port) != (expected.scheme, expected.hostname, expected.port)
+        if expected.scheme == 'file':
+            if value['url'] != item['url']:
+                raise ValueError('浏览器观察地址与已登记的本地 HTML 入口不一致。')
+        elif ((url.scheme, url.hostname, url.port) != (expected.scheme, expected.hostname, expected.port)
                 or url.username or url.password or url.query or url.fragment or '\\' in value['url']):
             raise ValueError('浏览器观察地址与已登记入口不同源。')
         try:

@@ -17,6 +17,39 @@ from console.tasks import TaskError, TaskStore
 
 
 class BrowserExecutionTests(unittest.TestCase):
+    def test_local_html_requires_scoped_registration_and_exact_proof_url(self):
+        from datetime import datetime, timezone
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            workspace = root / 'project'
+            workspace.mkdir()
+            page = root / '隔离原型.html'
+            page.write_text('<title>Preview</title>')
+            case = {'workspace': str(workspace), 'case_id': 'local-preview',
+                    'task_id': 'VERIFY', 'candidate_tree': 'a' * 64, 'url': page.as_uri(),
+                    'expected_version': 'saved-tree', 'handoff_revision': 'b' * 32,
+                    'handoff_ids': ['1'], 'argv': [sys.executable]}
+            path = root / browser_execution.CONFIG
+            write_json(path, {'cases': [case]}, mode=0o600)
+            config = browser_execution.cases(path, workspace)['local-preview']
+            self.assertEqual(config['url'], page.as_uri())
+            item = {'browser_proof': True, 'url': config['url']}
+            proof = {'url': config['url'], 'observed_at': datetime.now(timezone.utc).isoformat(),
+                     'session_reference': 'local-session'}
+            receipt = {'receipt': {'session_reference': 'local-session'}, 'proof': proof}
+            self.assertEqual(field_handoff._proof(item, receipt), proof)
+            for address in (page.with_name('other.html').as_uri(), page.as_uri() + '#other', 'file://other/tmp/a.html'):
+                with self.assertRaisesRegex(ValueError, '本地 HTML'):
+                    field_handoff._proof(item, {**receipt, 'proof': {**proof, 'url': address}})
+            inside = workspace / 'index.html'
+            inside.touch()
+            for invalid in ({key: value for key, value in case.items() if key not in ('handoff_ids', 'handoff_revision')},
+                            {**case, 'url': inside.as_uri()}, {**case, 'url': 'file://remote/tmp/a.html'}):
+                write_json(path, {'cases': [invalid]}, mode=0o600)
+                with self.assertRaisesRegex(ValueError, '独立副本'):
+                    browser_execution.cases(path, workspace)
+
     def test_planning_lists_only_available_cases_for_the_current_candidate(self):
         with tempfile.TemporaryDirectory() as directory:
             workspace = Path(directory)

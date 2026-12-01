@@ -27,7 +27,7 @@ from auto_monitor.locking import workspaces_overlap
 from auto_monitor.workspace import LockError
 from auto_monitor.check_history import configurations
 from console.settings import settings, DEFAULTS
-from console import browser_captcha, lifecycle
+from console import browser_captcha, lifecycle, review_authorization
 from console.deletion import run_key, inactive_run, purge_run_logs, validate_log_location
 from console.acceptance import scan as scan_acceptance, select as select_acceptance, preflight as acceptance_preflight
 from console.acceptance import validate_commands
@@ -535,6 +535,10 @@ class TaskStore:
                      'field_handoff': self._field_handoff_view(run, state) if include_details else {},
                      'browser_captcha_handoffs': browser_captcha.presentation(run, state, status) if include_details else [],
                      'automatic_recovery': lifecycle.presentation(run, status, control) if include_details else {},
+                     'review_authorization_available': bool(include_details and meta.get('managed')
+                         and 'resume' in actions and review_authorization.format_stop(state)),
+                     'review_authorization_active': bool(include_details and meta.get('review_resume_authorization')
+                         and not meta['review_resume_authorization'].get('used')),
                      'local_preview': self._local_preview_view(meta) if include_details else {},
                      'activity': progress,
                      'work': work,
@@ -1665,6 +1669,7 @@ class TaskStore:
         # Requirement is supplied by stdin, so even text beginning with '-' stays literal.
         arguments = self._resume_args(meta) if resume else self._new_args(meta)
         saved_round = meta.pop('review_saved_round', None)
+        review_grant = meta.pop('_consume_review_authorization', None)
         if resume and saved_round is not None:
             arguments.append(f'--review-saved-round={saved_round}')
         argv = [sys.executable, '-m', 'auto_monitor', *arguments]
@@ -1696,6 +1701,8 @@ class TaskStore:
                                          cwd=package_root, env=env, start_new_session=True)
                 # Ownership must survive identity lookup or bookkeeping failures.
                 self._children[meta['id']] = child
+                if review_grant:
+                    meta['review_resume_authorization'] = {**review_grant, 'used': True}
             # communicate() runs off the request thread and reaps the detached CLI on exit.
             meta.update(status='starting', started_at=timestamp(), launcher=process_identity(child.pid))
             meta.pop('error', None)
@@ -1776,6 +1783,8 @@ class TaskStore:
             view = self._view(meta, {})
             if action == 'runtime-authorization' and meta.get('managed'):
                 return self._authorize_runtime_resume(meta, view, data or {})
+            if action == 'review-authorization' and meta.get('managed'):
+                return self._authorize_review_resume(meta, view, data or {})
             if action not in view['actions']:
                 raise TaskError('当前状态不支持此操作，请刷新后重试', 409)
             run = Path(meta['run_dir'])
@@ -1972,6 +1981,11 @@ class TaskStore:
                         raise TaskError('现场回执尚未齐备，请在任务详情中补交。', 409)
                     usage = saved_state.get('usage', {})
                     additions = data or {}
+                    if 'review_authorization' in additions:
+                        key = review_authorization.available(self, meta, saved_state)
+                        if not key or additions != {'review_authorization': key}:
+                            raise TaskError('续审授权已失效，请核对当前候选和恢复配置。', 409)
+                        meta = {**meta, '_consume_review_authorization': meta['review_resume_authorization']}
                     if 'review_saved_round' in additions:
                         saved_round = additions['review_saved_round']
                         if type(saved_round) is not int or saved_round < 1:
@@ -2044,6 +2058,30 @@ class TaskStore:
                     raise TaskError('停止或暂停原因必须为 500 字以内的文字')
                 write_json(run / 'control.json', {'action': action, **({'reason': reason.strip()} if reason.strip() else {})}, durable=True)
             return self.detail(ident)
+
+    def _authorize_review_resume(self, meta, view, data):
+        from contextlib import nullcontext
+
+        if data == {'allow_model_access': False}:
+            self._save({key: value for key, value in meta.items() if key != 'review_resume_authorization'})
+            return {'authorized': False}
+        if data != {'allow_model_access': True} or data.get('allow_model_access') is not True:
+            raise TaskError('请确认现有模型可读取当前候选和验收材料。')
+        run = Path(meta['run_dir'])
+        active = view['status'] == 'running'
+        with (nullcontext() if active else inactive_run(run)):
+            state = Directions(run).read('state.json', 32 * 1024 * 1024)
+            if not (active and state.get('status') == 'running'
+                    or 'resume' in view['actions'] and review_authorization.format_stop(state)):
+                raise TaskError('当前任务没有可登记自动续审授权的候选。', 409)
+            key = review_authorization.fingerprint(self, meta, state)
+            if not key:
+                raise TaskError('无法核对候选、验收回执或剩余额度，请检查任务详情。', 409)
+            self._save({**meta, 'review_resume_authorization': {'binding': key, 'at': timestamp()}})
+            wait = Directions(run).read(recovery_wait.FILE)
+            if wait.get('condition') == 'reviewer_report' and wait.get('blocked'):
+                (run / recovery_wait.FILE).unlink(missing_ok=True)
+        return {'authorized': True}
 
     def _authorize_runtime_resume(self, meta, view, data):
         from contextlib import nullcontext

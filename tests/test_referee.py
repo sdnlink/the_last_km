@@ -754,7 +754,7 @@ class RefereeTests(unittest.TestCase):
 
     def test_console_retries_invalid_reviewer_report_once_on_the_saved_candidate(self):
         from auto_monitor import recovery_wait
-        from console import lifecycle
+        from console import lifecycle, review_authorization
         from console.tasks import TaskStore
 
         worker = self.worker()
@@ -764,7 +764,7 @@ class RefereeTests(unittest.TestCase):
         with patch.dict(os.environ, {recovery_wait.CONTROLLER_ENV: 'console'}):
             first = self.monitor(worker, reviewer, referee=False).run()
             self.assertEqual(first.status, 'action_required', first.summary)
-            self.assertIn('将自动补审一次', first.summary)
+            self.assertIn('可授权自动补审一次', first.summary)
             self.assertIn('field_handoffs 第 1 项', reviewer.calls[-1]['prompt'])
             wait = json.loads((self.run_dir / recovery_wait.FILE).read_text())
             self.assertEqual(wait['condition'], 'reviewer_report')
@@ -772,15 +772,72 @@ class RefereeTests(unittest.TestCase):
             with (patch.object(store, '_view', return_value={'status': 'action_required', 'actions': ['resume']}),
                   patch.object(store, 'action') as launch,
                   patch('console.lifecycle.recovery_wait.time.time', return_value=wait['retry_at'] + 1)):
-                self.assertTrue(lifecycle.recover(store, {'id': 'task'}, self.run_dir))
-                launch.assert_called_once_with('task', 'resume')
+                self.assertFalse(lifecycle.recover(store, {'id': 'task'}, self.run_dir))
+                launch.assert_not_called()
+                with patch.object(review_authorization, 'available', return_value='test-approval'):
+                    self.assertTrue(lifecycle.recover(store, {'id': 'task'}, self.run_dir))
+                launch.assert_called_once_with('task', 'resume', {'review_authorization': 'test-approval'})
             worker = FunctionWorker('worker', [])
             reviewer = ScriptedProvider('reviewer', [invalid, invalid])
             second = self.monitor(worker, reviewer, referee=False, resume=True).run()
             self.assertEqual(second.status, 'action_required', second.summary)
-            self.assertNotIn('将自动补审一次', second.summary)
+            self.assertNotIn('可授权自动补审一次', second.summary)
             self.assertFalse((self.run_dir / recovery_wait.FILE).exists())
             self.assertFalse(worker.calls)
+
+    def test_review_authorization_is_bound_to_candidate_receipts_models_and_budget(self):
+        from console import lifecycle, review_authorization
+        from console.tasks import TaskError, TaskStore
+
+        invalid = result('F1', 'accepted')
+        invalid['verdict']['field_handoffs'] = [{}]
+        reviewer = ScriptedProvider('reviewer', [planning(final_task()), invalid, invalid])
+        self.assertEqual(self.monitor(self.worker(), reviewer, referee=False).run().status, 'action_required')
+        saved = json.loads((self.run_dir / 'state.json').read_text())
+        with tempfile.TemporaryDirectory() as directory:
+            store = TaskStore(Path(directory), self.root)
+            meta = store.create({'title': 'Reviewer recovery', 'cwd': str(self.root), 'requirement': 'Test recovery'})
+            ident = meta['id']
+            meta = {**store._get(ident), 'run_dir': str(self.run_dir)}
+            store._save(meta)
+            view = {'status': 'action_required', 'actions': ['resume']}
+            args = ['run', '--max-runtime=3600', '--max-agent-calls=100']
+            with (patch.object(store, '_view', return_value=view),
+                  patch.object(store, '_resume_args', return_value=args),
+                  patch.object(store, '_check_start'),
+                  patch.object(store, '_launch') as launch,
+                  patch.object(store, 'detail', return_value=view)):
+                with self.assertRaises(TaskError):
+                    store.action(ident, 'review-authorization', {})
+                self.assertEqual(store.action(ident, 'review-authorization', {'allow_model_access': True}),
+                                 {'authorized': True})
+                meta = store._get(ident)
+                key = review_authorization.available(store, meta, saved)
+                self.assertTrue(key)
+                self.assertFalse(review_authorization.available(store, meta, {**saved, 'checks': ['different']}))
+                self.assertFalse(review_authorization.available(store, meta, {
+                    **saved, 'usage': {**saved['usage'], 'agent_calls': 100}}))
+                with patch.object(store, '_resume_args', return_value=[*args, '--reviewer-model=changed']):
+                    self.assertFalse(review_authorization.available(store, meta, saved))
+                write_json(self.run_dir / 'control.json', {'action': 'pause'})
+                self.assertFalse(review_authorization.available(store, meta, saved))
+                (self.run_dir / 'control.json').unlink()
+                receipt = next(row['watcher_result']['candidate_checks'] for row in saved['rounds']
+                               if row['role'] == 'worker')
+                log = self.run_dir / receipt['checks'][0]['log']
+                original = log.read_bytes()
+                log.write_bytes(original + b'changed')
+                self.assertFalse(review_authorization.available(store, meta, saved))
+                log.write_bytes(original)
+                with self.assertRaisesRegex(TaskError, '续审授权已失效'):
+                    store.action(ident, 'resume', {'review_authorization': key, 'additional_agent_calls': 1})
+                self.assertTrue(lifecycle.recover(store, meta, self.run_dir))
+                launch.assert_called_once()
+                self.assertEqual(launch.call_args.args[0]['_consume_review_authorization']['binding'], key)
+                self.assertFalse(lifecycle.recover(store, meta, self.run_dir))
+                self.assertEqual(store.action(ident, 'review-authorization', {'allow_model_access': False}),
+                                 {'authorized': False})
+                self.assertFalse(review_authorization.available(store, store._get(ident), saved))
 
     def test_stale_read_only_candidate_returns_to_planning_before_running_checks(self):
         original = {**verification_task('VERIFY'), 'delivery_scope': 'function'}

@@ -33,6 +33,8 @@ function automaticRecoveryHTML(task){
      facts.filter(([,value])=>value).map(([label,value])=>'<dt>'+escape(label)+'</dt><dd>'+escape(value)+'</dd>').join('')+'</dl></div>';
  }
  if(!recovery?.action)return '';
+ if(recovery.condition==='reviewer_report'&&!task.review_authorization_active)
+   return i18nHTML('<p class="control-hint" role="status">等待授权自动续审。</p>');
  if(recovery.blocked)return i18nHTML`<p class="detail-alert" role="status">自动恢复遇到阻塞。 ${escape(recovery.error)}</p>`;
  const retryAt=Number(recovery.retry_at)*1000;
  const label=retryAt>Date.now()

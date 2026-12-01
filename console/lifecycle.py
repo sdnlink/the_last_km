@@ -1,6 +1,7 @@
 """Resume pending task lifecycle actions after a control-plane restart."""
 
 from pathlib import Path
+import time
 
 from auto_monitor import dispatch_inputs, dispatch_preflight, field_executors, field_handoff, recovery_wait, referee_wait
 from auto_monitor import requirement_context, requirement_coverage, stop_incident
@@ -8,7 +9,7 @@ from auto_monitor.control import read_control
 from auto_monitor.directions import Directions
 from auto_monitor.redaction import redact
 from auto_monitor.storage import write_json
-from console import runtime_authorization
+from console import review_authorization, runtime_authorization
 
 
 def presentation(run, status, control):
@@ -67,9 +68,14 @@ def matches(run, wait, state):
 def launch(store, meta, run, wait, state, action):
     from console.tasks import TaskError
 
+    if wait.get('condition') == 'reviewer_report':
+        wait = {**wait, 'retry_at': time.time() + 15}
     wait = recovery_wait.starting(run, {**wait, 'action': action}, state)
     try:
-        store.action(meta['id'], action)
+        if wait.get('condition') == 'reviewer_report':
+            store.action(meta['id'], action, {'review_authorization': wait['authorization']})
+        else:
+            store.action(meta['id'], action)
     except (OSError, TaskError) as exc:
         error = redact(str(exc))
         if isinstance(exc, OSError) or exc.retryable or exc.status == 503:
@@ -105,6 +111,12 @@ def recover(store, meta, run):
     state = _state(run)
     if wait and not matches(run, wait, state):
         wait = {}
+    if not wait and (authorization := review_authorization.available(store, meta, state)):
+        previous = read_json(intent_file)
+        if previous and matches(run, previous, state):
+            return False  # Keep the same checkpoint's backoff or blocked result.
+        wait = {'action': 'resume', 'condition': 'reviewer_report', 'detail': state['summary'],
+                'authorization': authorization}
     if not wait and state.get('status') == 'running':
         previous = read_json(intent_file)
         if previous and matches(run, previous, state):
@@ -204,7 +216,13 @@ def recover(store, meta, run):
         expected = view['status'] == 'recovery_failed' and (run / 'delivery-cleanup.json').is_file()
     elif action == 'resume' and condition in {'referee_cleanup', 'session_cleanup'}:
         expected = view['status'] == 'recovery_failed' and bool(wait.get('checkpoint'))
-    elif action == 'resume' and condition in {'model_transport', 'reviewer_report'}:
+    elif action == 'resume' and condition == 'reviewer_report':
+        authorization = review_authorization.available(store, meta, state)
+        if not authorization:
+            return False
+        wait = {**wait, 'authorization': authorization}
+        expected = view['status'] == 'action_required'
+    elif action == 'resume' and condition == 'model_transport':
         expected = (view['status'] == 'action_required'
                     and (wait.get('checkpoint') or view.get('summary') == wait.get('detail')))
     elif action == 'resume' and condition in {'check_environment', 'publication_resolution', 'referee_prerequisite'}:

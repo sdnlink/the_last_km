@@ -21,6 +21,12 @@
    <label>累计运行上限（分钟）<input id="runtime-authorized-minutes" type="number" min="1" max="100000"></label>
    <button type="button" class="button secondary" id="runtime-authorize">保存授权并自动恢复</button>
   </fieldset>
+  <fieldset id="review-authorization" hidden>
+   <legend>授权本次自动续审</legend>
+   <p>允许当前配置的模型读取此候选和验收材料。Watcher 在候选、模型和检查配置一致时自动恢复一次，沿用原预算。</p>
+   <button type="button" class="button secondary" id="review-authorize">授权并自动续审</button>
+   <button type="button" class="button secondary" id="review-revoke" hidden>撤销续审授权</button>
+  </fieldset>
   <p>验收命令会在目标项目目录执行。检查配置先保存，恢复失败后也会保留。</p>
   <p id="resume-error" role="alert" hidden></p>
   <div class="dialog-footer"><button type="button" class="button secondary" data-close="resume-dialog">返回</button><button class="button primary" id="resume-submit">确认恢复</button></div>

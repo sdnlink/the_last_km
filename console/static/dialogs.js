@@ -219,6 +219,12 @@ export async function openResume(id){
   form.reset();
   const authorization=$('#runtime-authorization');
   if(authorization)authorization.hidden=!['runtime_budget','runtime_handoff'].includes(task.failure?.code);
+  const reviewAuthorization=$('#review-authorization');
+  if(reviewAuthorization){
+   reviewAuthorization.hidden=!(task.review_authorization_available||task.review_authorization_active);
+   $('#review-authorize').disabled=!task.review_authorization_available;
+   $('#review-revoke').hidden=!task.review_authorization_active;
+  }
   for(const name of ['assignment_workspaces','assignment_deliveries']){
    const field=form.elements[name];
    if(field)field.value=field.defaultValue=(task[name]||[]).join('\n');
@@ -435,6 +441,22 @@ function bind(name){
   });return;
  }
  if(name==='resume'){
+  const reviewAuthorization=async allow=>{
+   const {target:id,sequence,pending}=taskDialogs.resume;
+   if(!id||pending.has(id))return;
+   pending.add(id);$('#resume-error').hidden=true;
+   try{
+    await api(`/api/tasks/${id}/review-authorization`,{allow_model_access:allow});
+    if(currentTaskDialog('resume',sequence,id))$('#resume-dialog').close();
+    toast(i18n(allow?'续审授权已保存，Watcher 将自动恢复。':'续审授权已撤销。'));
+    await refresh();
+   }catch(error){
+    if(currentTaskDialog('resume',sequence,id)){$('#resume-error').hidden=false;$('#resume-error').textContent=error.message;}
+    else toast(error.message,true);
+   }finally{settleTaskDialog('resume',id);}
+  };
+  $('#review-authorize')?.addEventListener('click',()=>reviewAuthorization(true));
+  $('#review-revoke')?.addEventListener('click',()=>reviewAuthorization(false));
   const authorize=$('#runtime-authorize');
   authorize?.addEventListener('click',async ()=>{
    const view=taskDialogs.resume,{target:id,sequence}=view;

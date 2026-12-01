@@ -1371,6 +1371,15 @@ class AcceptanceChecks:
         worker = next((r for r in reversed(records) if r.role == 'worker'), None)
         if not worker:
             return None
+        task = self.function_tasks.current
+        if (self._function_gate and task and worker.verdict.task_id != task['id'] and records
+                and records[-1].role == 'reviewer' and records[-1].failure.startswith('invalid conclusion:')):
+            prior = next((row for row in reversed(records) if row.role == 'worker'
+                          and row.index == records[-1].index and row.verdict.task_id == task['id']), None)
+            receipt = prior.watcher_result.get('candidate_checks') if prior else None
+            if (receipt and receipt.get('passed') and prior.tree == records[-1].tree
+                    and candidate_checks.valid(receipt, self.run_dir, self._candidate_check_context(prior))):
+                worker = prior
         route = worker.watcher_result.get('referee_route', {})
         history_candidate = getattr(self.git_history, 'candidate', {})
         if (history_candidate.get('round') == worker.index and history_candidate.get('publication_conflict')

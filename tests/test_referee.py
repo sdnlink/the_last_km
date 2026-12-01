@@ -730,6 +730,58 @@ class RefereeTests(unittest.TestCase):
         self.assertEqual(item['owner'], '现场测试执行方')
         self.assertEqual(item['evidence_needed'], '返回值、记录时间和候选版本')
 
+    def test_field_handoff_preserves_long_evidence_and_lets_watcher_choose_the_approved_successor(self):
+        verification = {**verification_task('VERIFY'), 'delivery_scope': 'function'}
+        successor = {**verification_task('NEXT'), 'delivery_scope': 'function'}
+        final = verification_task('FINAL', depends=['VERIFY', 'NEXT'])
+        echoed_successor = {**successor, 'dispatch_requirements': None}
+        blocked = result('VERIFY', 'changes_required', next_task=echoed_successor)
+        evidence = '核对实际浏览器回执。' * 35
+        blocked['verdict'].update(blockers=['缺少现场回执'], field_handoffs=[{
+            'kind': 'browser', 'title': '现场浏览器核验', 'owner': '浏览器执行方',
+            'evidence_needed': evidence,
+        }])
+        worker = FunctionWorker('worker', [result('VERIFY', 'done')])
+        reviewer = ScriptedProvider('reviewer', [planning(verification, [verification, successor, final]), blocked])
+        monitor = self.monitor(worker, reviewer, max_rounds=1, referee=False)
+        report = monitor.run()
+        self.assertEqual(report.status, 'max_rounds', report.summary)
+        self.assertEqual(len(reviewer.calls), 2)
+        self.assertEqual(monitor.function_tasks.current['id'], 'NEXT')
+        value = json.loads((self.run_dir / 'field-handoff.json').read_text())
+        self.assertEqual(value['binding']['task_id'], 'VERIFY')
+        self.assertEqual(value['items'][0]['evidence_needed'], evidence)
+
+    def test_console_retries_invalid_reviewer_report_once_on_the_saved_candidate(self):
+        from auto_monitor import recovery_wait
+        from console import lifecycle
+        from console.tasks import TaskStore
+
+        worker = self.worker()
+        invalid = result('F1', 'accepted')
+        invalid['verdict']['field_handoffs'] = [{}]
+        reviewer = ScriptedProvider('reviewer', [planning(final_task()), invalid, invalid])
+        with patch.dict(os.environ, {recovery_wait.CONTROLLER_ENV: 'console'}):
+            first = self.monitor(worker, reviewer, referee=False).run()
+            self.assertEqual(first.status, 'action_required', first.summary)
+            self.assertIn('将自动补审一次', first.summary)
+            self.assertIn('field_handoffs 第 1 项', reviewer.calls[-1]['prompt'])
+            wait = json.loads((self.run_dir / recovery_wait.FILE).read_text())
+            self.assertEqual(wait['condition'], 'reviewer_report')
+            store = object.__new__(TaskStore)
+            with (patch.object(store, '_view', return_value={'status': 'action_required', 'actions': ['resume']}),
+                  patch.object(store, 'action') as launch,
+                  patch('console.lifecycle.recovery_wait.time.time', return_value=wait['retry_at'] + 1)):
+                self.assertTrue(lifecycle.recover(store, {'id': 'task'}, self.run_dir))
+                launch.assert_called_once_with('task', 'resume')
+            worker = FunctionWorker('worker', [])
+            reviewer = ScriptedProvider('reviewer', [invalid, invalid])
+            second = self.monitor(worker, reviewer, referee=False, resume=True).run()
+            self.assertEqual(second.status, 'action_required', second.summary)
+            self.assertNotIn('将自动补审一次', second.summary)
+            self.assertFalse((self.run_dir / recovery_wait.FILE).exists())
+            self.assertFalse(worker.calls)
+
     def test_stale_read_only_candidate_returns_to_planning_before_running_checks(self):
         original = {**verification_task('VERIFY'), 'delivery_scope': 'function'}
         final = verification_task('FINAL', depends=['VERIFY'])
@@ -1221,6 +1273,47 @@ class RefereeTests(unittest.TestCase):
             self.assertEqual(handled['fallback']['status'], 'handled')
             store._route_browser_failure(meta, self.run_dir, handled, referee_enabled=True)
             launch.assert_called_once_with('task', 'resume')
+
+    def test_failed_field_referee_waits_for_executor_registration_instead_of_relaunching(self):
+        from auto_monitor import field_executors, field_handoff, referee_wait
+        from console.tasks import TaskStore
+
+        worker, responses = self.archive_scenario()
+        responses[1]['verdict']['field_handoffs'][0].pop('case_id')
+        reviewer = ScriptedProvider('reviewer', responses[:2])
+        self.assertEqual(self.monitor(worker, reviewer, max_rounds=1).run().status, 'action_required')
+        value = field_handoff.read(self.run_dir)
+        value['failed_cases'] = {'1': {'case_id': '', 'kind': 'observation',
+                                       'reason': '现场观察缺少获准执行任务。', 'role': 'reviewer'}}
+        write_json(self.run_dir / field_handoff.FILE, value)
+        store = object.__new__(TaskStore)
+        with tempfile.TemporaryDirectory() as directory:
+            store.data_dir = Path(directory)
+            meta = {'id': 'task', 'cwd': str(self.root)}
+            worker = FunctionWorker('worker', [])
+            reviewer = ScriptedProvider('reviewer', [{'verdict': {}, 'exit_code': 1, 'text': 'no output'}])
+            with (patch.dict(os.environ, {field_executors.ENV: directory}),
+                  patch.object(store, 'action') as launch):
+                store._route_browser_failure(meta, self.run_dir, value, referee_enabled=True)
+                report = self.monitor(worker, reviewer, max_rounds=1, resume=True).run()
+                self.assertEqual(report.status, 'action_required', report.summary)
+                self.assertIn('等待可用执行器登记', report.summary)
+                self.assertEqual(len(reviewer.calls), 1)
+                self.assertFalse(worker.calls)
+                handled = field_handoff.read(self.run_dir)
+                self.assertEqual(handled['fallback']['status'], 'handled')
+                self.assertEqual(handled['fallback_history'], [handled['fallback']['key']])
+                wait = json.loads((self.run_dir / referee_wait.FILE).read_text())
+                self.assertEqual(wait['trigger'], 'registration_changed')
+                self.assertEqual(wait['handoff_revision'], handled['revision'])
+                store._route_browser_failure(meta, self.run_dir, handled, referee_enabled=True)
+                launch.assert_called_once_with('task', 'resume')
+                write_json(store.data_dir / field_executors.CONFIG, {'executors': [{
+                    'task_id': 'a' * 32, 'workspace': str(self.root), 'kind': 'observation',
+                    'capability': 'mysql-comparison', 'resource': 'mysql-test',
+                }]})
+                store._route_browser_failure(meta, self.run_dir, handled, referee_enabled=True)
+                self.assertEqual(launch.call_count, 2)
 
     def test_review_interruption_reuses_worker_candidate_and_requires_fresh_review(self):
         worker = self.worker()

@@ -1362,6 +1362,11 @@ class Supervisor(
                     return self._finish('action_required', 'Reviewer 的模型服务日用量已达上限。一小时后自动检查。',
                                         records, verdict)
                 if self.config.workflow == 'review-first':
+                    if (review_failure.startswith('invalid conclusion:') and not review_turn.interruption
+                            and not review_turn.timed_out and review_turn.exit_code == 0
+                            and self._schedule_reviewer_report_retry(record, review_record, records)):
+                        return self._finish('action_required', 'Reviewer 回报未通过结构校验。'
+                                            '已保留候选和检查回执，将自动补审一次。' + review_failure, records, verdict)
                     if self._consult_referee('reviewer_failure', review_failure, records, candidate=record):
                         continue
                     if self._stop_requested:

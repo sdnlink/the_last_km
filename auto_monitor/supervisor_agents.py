@@ -28,7 +28,7 @@ from auto_monitor.redaction import redact, safe
 from auto_monitor.audit import AuditCapacityError
 from auto_monitor import candidate_checks
 from auto_monitor.live import LiveOutput
-from auto_monitor import requirement_context
+from auto_monitor import recovery_wait, requirement_context
 from auto_monitor import function_plan
 from auto_monitor.requirement_queue import prompt_block as queued_requirement_prompt
 from auto_monitor import referee
@@ -45,6 +45,22 @@ from auto_monitor.command_runner import _paseo_stop
 
 class AgentExecution:
     """Invoke model providers and track their sessions."""
+
+    def _schedule_reviewer_report_retry(self, worker, review, records):
+        if (os.environ.get(recovery_wait.CONTROLLER_ENV) != 'console' or not self._function_gate
+                or self._stop_requested or self._pending_directions() or self._business_head_changed()):
+            return False
+        receipt = worker.watcher_result.get('candidate_checks')
+        if (not receipt or worker.tree != review.tree
+                or not candidate_checks.valid(receipt, self.run_dir, self._candidate_check_context(worker))):
+            return False
+        key = candidate_checks.digest([receipt['digest'], self._provider_config(), self._reviewer_model()])
+        if any(row.role == 'reviewer' and row.watcher_result.get('report_retry_key') == key for row in records):
+            return False
+        review.watcher_result['report_retry_key'] = key
+        self._reviewer_report_wait = True
+        self._event('reviewer_report_retry_scheduled', round=review.index, tree=review.tree, reason=review.failure)
+        return True
 
     def _invoke_review(self, provider, prompt, session_id, **kwargs):
         """Repair reviewer reports on the saved candidate within the retry budget."""
@@ -135,6 +151,7 @@ class AgentExecution:
             if errors:
                 prompt += '\nCorrect the prior verification repair assignment on the same candidate: ' + '; '.join(errors)
         audit_repair_attempted = False
+        format_error = ''
         if previous and previous.tree == tree and previous.watcher_result.get('status') == 'rejected':
             prompt += ('\n上次报告未通过 Watcher 校验。请逐项核对以下原因。'
                        '缺少合格关闭证据的审计项继续保留为待处理。\n'
@@ -163,6 +180,11 @@ class AgentExecution:
             if (self.config.function_dispatch and self.function_tasks.current and not review.parse_error
                     and not (turn.exit_code or turn.timed_out or turn.interruption)
                     and workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) == tree):
+                successor = (review.next_task or {}).get('id')
+                if self._normalize_field_successor(review):
+                    turn.text = json.dumps(review.to_dict(), ensure_ascii=False)
+                    self._event('field_handoff_successor_normalized', round=kwargs['index'], task_id=review.task_id,
+                                successor=successor)
                 errors = self._function_reviewer_report_errors(review, worker_record)
                 if errors:
                     review.status = 'continue'
@@ -221,9 +243,13 @@ class AgentExecution:
             if not invalid or self._stop or self.config.workflow != 'review-first':
                 return turn
             # The format repair can expose a previously unvalidated audit error.
-            if (attempt == 2 or (attempt and (not audit_error or audit_repair_attempted))
+            new_format_error = bool(review.parse_error and review.parse_error.startswith('invalid conclusion fields')
+                                    and not (turn.exit_code or turn.timed_out or turn.interruption)
+                                    and review.parse_error != format_error)
+            if (attempt == 2 or (attempt and not new_format_error and (not audit_error or audit_repair_attempted))
                     or (failure and classify(failure)[1] == 'stop')):
                 return turn
+            format_error = review.parse_error
             audit_repair_attempted |= audit_error
             if (self._pending_directions()
                     or workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) != tree):

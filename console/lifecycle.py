@@ -204,7 +204,7 @@ def recover(store, meta, run):
         expected = view['status'] == 'recovery_failed' and (run / 'delivery-cleanup.json').is_file()
     elif action == 'resume' and condition in {'referee_cleanup', 'session_cleanup'}:
         expected = view['status'] == 'recovery_failed' and bool(wait.get('checkpoint'))
-    elif action == 'resume' and condition == 'model_transport':
+    elif action == 'resume' and condition in {'model_transport', 'reviewer_report'}:
         expected = (view['status'] == 'action_required'
                     and (wait.get('checkpoint') or view.get('summary') == wait.get('detail')))
     elif action == 'resume' and condition in {'check_environment', 'publication_resolution', 'referee_prerequisite'}:

@@ -24,11 +24,14 @@ FIELDS = {
 }
 
 REQUEST_FIELDS = {'kind', 'title', 'owner', 'evidence_needed'}
+REQUEST_TEXT_LIMITS = {'title': 300, 'owner': 200, 'evidence_needed': 1000}
 REQUEST_SCHEMA = {'type': 'array', 'maxItems': 12, 'items': {
     'type': 'object', 'additionalProperties': False,
     'properties': {key: {'type': 'string'} for key in sorted(REQUEST_FIELDS)},
     'required': sorted(REQUEST_FIELDS),
 }}
+for field, limit in REQUEST_TEXT_LIMITS.items():
+    REQUEST_SCHEMA['items']['properties'][field].update(minLength=1, maxLength=limit)
 REQUEST_SCHEMA['items']['properties']['case_id'] = {'type': 'string'}
 REQUEST_SCHEMA['items']['required'].append('case_id')
 REQUEST_SCHEMA['items']['properties']['kind']['enum'] = list(FIELDS)
@@ -66,17 +69,32 @@ def valid_capability(value):
 
 
 def requests_valid(requests):
-    return (isinstance(requests, list) and len(requests) <= 12
-            and all(isinstance(row, dict) and REQUEST_FIELDS <= row.keys() <= REQUEST_FIELDS | SOURCE_FIELDS | {'case_id', 'depends_on', 'capability'}
-                    and all(isinstance(v, str) and 0 < len(v.strip()) <= 300 and '\0' not in v
-                            for k, v in row.items() if k in REQUEST_FIELDS)
-                    and isinstance(row.get('case_id', ''), str)
-                    and _valid_case(row['kind'], row.get('case_id', ''))
-                    and row['kind'] in FIELDS
-                    and _valid_source(row)
-                    and ('depends_on' not in row or valid_dependencies(row['depends_on'], index))
-                    and (row.get('capability', '') == '' or valid_capability(row['capability']))
-                    for index, row in enumerate(requests, 1)))
+    return not request_problem(requests)
+
+
+def request_problem(requests):
+    if not isinstance(requests, list) or len(requests) > 12:
+        return 'field_handoffs 必须是数组，最多 12 项。'
+    allowed = REQUEST_FIELDS | SOURCE_FIELDS | {'case_id', 'depends_on', 'capability'}
+    for index, row in enumerate(requests, 1):
+        prefix = f'field_handoffs 第 {index} 项'
+        if not isinstance(row, dict) or not REQUEST_FIELDS <= row.keys() <= allowed:
+            return prefix + '缺少必填字段或有未定义字段。'
+        for field, limit in REQUEST_TEXT_LIMITS.items():
+            value = row[field]
+            if not isinstance(value, str) or not value.strip() or len(value) > limit or '\0' in value:
+                return f'{prefix}的 {field} 必须为非空文本，最多 {limit} 字。'
+        if not isinstance(row['kind'], str) or row['kind'] not in FIELDS:
+            return prefix + '的 kind 无效。'
+        if not isinstance(row.get('case_id', ''), str) or not _valid_case(row['kind'], row.get('case_id', '')):
+            return prefix + '的 case_id 与交接类型不符。'
+        if not _valid_source(row):
+            return prefix + '的 source_task_id 或 source_check_id 无效。'
+        if 'depends_on' in row and not valid_dependencies(row['depends_on'], index):
+            return prefix + '的 depends_on 须引用编号更小的待办，且不得重复。'
+        if row.get('capability', '') != '' and not valid_capability(row['capability']):
+            return prefix + '的 capability 须填写已登记的能力编号或留空。'
+    return ''
 
 
 def _valid_case(kind, case_id):
@@ -498,10 +516,11 @@ def configure(run, state, items, *, automatic=False, replace_revision=None, inde
         if not isinstance(item, dict) or item.get('kind') not in FIELDS:
             raise ValueError('交接类型无效。')
         kind = item['kind']
-        row = {'id': str(index), 'kind': kind, 'title': _text(item.get('title'), 300),
-               'owner': _text(item.get('owner'), 200)}
+        row = {'id': str(index), 'kind': kind,
+               'title': _text(item.get('title'), REQUEST_TEXT_LIMITS['title']),
+               'owner': _text(item.get('owner'), REQUEST_TEXT_LIMITS['owner'])}
         if 'evidence_needed' in item:
-            row['evidence_needed'] = _text(item['evidence_needed'], 300)
+            row['evidence_needed'] = _text(item['evidence_needed'], REQUEST_TEXT_LIMITS['evidence_needed'])
         if 'depends_on' in item:
             if not valid_dependencies(item['depends_on'], index):
                 raise ValueError('交接依赖须引用编号更小的待办，且不得重复。')

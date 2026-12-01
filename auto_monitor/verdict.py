@@ -275,8 +275,9 @@ def _normalize(data: dict[str, Any], raw: str, *, structured: bool, function_gat
     if not git_tree_requests_valid(verdict.git_tree_checks) or verdict.git_tree_checks and not function_gate:
         invalid.append('git_tree_checks')
         verdict.git_tree_checks = []
-    from auto_monitor.field_handoff import requests_valid
-    if not requests_valid(verdict.field_handoffs) or verdict.field_handoffs and not function_gate:
+    from auto_monitor.field_handoff import request_problem
+    handoff_error = request_problem(verdict.field_handoffs)
+    if handoff_error or verdict.field_handoffs and not function_gate:
         invalid.append('field_handoffs')
         verdict.field_handoffs = []
     if 'repair_steps' in data and (not repair_steps_valid(verdict.repair_steps)
@@ -313,7 +314,9 @@ def _normalize(data: dict[str, Any], raw: str, *, structured: bool, function_gat
             if feedback not in verdict.gaps:
                 verdict.gaps.append(feedback)
         else:
-            verdict.parse_error = "invalid conclusion fields"
+            verdict.parse_error = 'invalid conclusion fields: ' + ', '.join(labels)
+            if handoff_error:
+                verdict.parse_error += '. ' + handoff_error
         if verdict.status == "done":
             verdict.status = "continue"
             detail = ", ".join(labels)

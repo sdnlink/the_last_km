@@ -226,9 +226,24 @@ class RefereeRecovery:
         if (route.get('action') == 'retry_reviewer' and route.get('fallback_key') == fallback.get('key')
                 and decision.get('incident') == 'browser_evidence' and decision.get('id') == route.get('id')):
             return '' if decision.get('handoff') else decision['instructions'], evidence
-        action = self._consult_referee('browser_evidence', reason, records, candidate=candidate)
+        context = self._recovery_context('browser_evidence', reason, candidate=candidate)
+        action = self._consult_referee('browser_evidence', reason, records, candidate=candidate, saved_context=context)
         if action in referee.LOCAL_CHECK_ACTIONS | {'replan'} or self._stop_reason.startswith('Referee waiting for prerequisite:'):
             field_handoff.finish_fallback(self.run_dir, fallback)
+        elif self._stop and not self._stop_requested:
+            journal = referee.Journal(self.run_dir, browser=True)
+            key = referee.incident_key(context)
+            ticket = next((item for item in reversed(journal.read()['decisions']) if item['key'] == key), {})
+            if ticket.get('status') == 'failed':
+                instructions = '现场补验尚未完成，裁判未能安排恢复。等待可用执行器登记或收到有效回执后继续。'
+                referee_wait.save(self.run_dir, self.config.cwd, context, {
+                    'instructions': instructions,
+                    'prerequisite': {'task_id': (context['task'] or {}).get('id', ''),
+                                     'trigger': 'registration_changed', 'owner': '执行环境管理员',
+                                     'evidence_needed': '与当前候选和交接修订匹配的补验回执'},
+                })
+                field_handoff.finish_fallback(self.run_dir, fallback)
+                self._stop_reason = instructions
         if action in referee.LOCAL_CHECK_ACTIONS | {'replan'}:
             raise RefereeRedirect(reason)
         if self._stop and not self._stop_reason:

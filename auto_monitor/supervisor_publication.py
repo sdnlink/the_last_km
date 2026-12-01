@@ -177,6 +177,8 @@ class Publication:
             outcomes = [item['status'] for item in snapshot.get('checks', [])]
             if outcomes and outcomes[-1] == 'environment_unavailable' and set(outcomes) <= {'passed', 'environment_unavailable'}:
                 condition = 'check_environment'
+        elif status == 'action_required' and getattr(self, '_reviewer_report_wait', False):
+            condition = 'reviewer_report'
         elif status == 'action_required' and (
                 self.requirements_review.get('failure_kind') == 'model_transport'
                 or getattr(self, '_model_transport_wait', False)

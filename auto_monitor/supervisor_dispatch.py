@@ -1406,6 +1406,27 @@ class FunctionDispatch(PlanChanges):
         self._validate_function_plan(staged, self.modules.items, self.requirements_review)
         return staged
 
+    def _normalize_field_successor(self, review):
+        """Keep a valid field handoff when the report echoes an approved successor."""
+        current = self.function_tasks.current
+        next_task = review.next_task
+        if not (self._verification_only() and review.task_id == current['id']
+                and review.task_status == 'changes_required' and review.status == 'continue'
+                and review.field_handoffs and review.blockers and not (review.plan_changes or review.repair_steps
+                    or review.git_tree_checks or review.supplemental_checks)
+                and next_task and next_task.get('kind') == 'verification'
+                and next_task.get('delivery_scope') == 'function' and self._complete_function_plan_ready()):
+            return False
+        try:
+            next_task = function_tasks.validate(next_task)
+        except ValueError:
+            return False
+        if next_task not in function_plan.waiting(self.function_plan, self.function_tasks):
+            return False
+        # The normal scheduler still checks dependencies, bindings and readiness.
+        review.next_task = None
+        return True
+
     def _function_reviewer_report_errors(self, review, worker=None):
         """Check the report protocol before entering the function handoff."""
         task = self.function_tasks.current
@@ -1444,7 +1465,9 @@ class FunctionDispatch(PlanChanges):
         if review.field_handoffs and (task.get('kind') != 'verification'
                 or review.task_status != 'changes_required' or not review.blockers
                 or review.next_task or local_checks):
-            return ['证据交接仅用于等待补验证据的只读派单。']
+            return ['现场补验须由当前只读派单以 changes_required 提交，填写 blockers，'
+                    '设置 next_task=null，并将 supplemental_checks 和 git_tree_checks 留空。'
+                    '后续已批准派单由 Watcher 调度。']
         if any(item.get('source_task_id') for item in review.field_handoffs):
             approved = {row['id']: row for row in (self.function_plan or {}).get('tasks', [])}
             approved.update((row['task']['id'], row['task']) for row in self.function_tasks.accepted)

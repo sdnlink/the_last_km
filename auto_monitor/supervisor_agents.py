@@ -201,6 +201,7 @@ class AgentExecution:
                 self._merge_modules(review, reviewer=True, apply=False)
             if (not failure and not review.parse_error and not turn.interruption
                     and self.config.workflow == 'review-first'
+                    and not (self._review_approved(review) or review.task_status == 'accepted')
                     and workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir) == tree):
                 # Validate ledger operations inside the existing reviewer-only
                 # repair loop, not after its retry opportunity has already passed.

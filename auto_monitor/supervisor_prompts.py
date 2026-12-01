@@ -400,8 +400,12 @@ class AgentPrompts:
                 "Only IDs present in this ledger may be used in issue_resolutions; never invent or transplant closures.",
                 "For each fixed or invalid finding, return issue_resolutions with its exact AUD ID, an explanation and current file evidence. "
                 "Cite a project file path, optionally with a line number, or a passing check as check:<log filename> "
-                "using the saved results above. Free-form observations alone cannot close an AUD. "
+                "using the saved results above, or the exact handoff:<revision>:<item ID> from a submitted field receipt. "
+                "You may append an explanation after the citation. Free-form observations alone cannot close an AUD. "
                 "Do not mark an issue resolved based only on a worker claim. Unresolved issues remain open across turns and resume.",
+                "Watcher dispatches work and records your acceptance decision. Audit bookkeeping is separate from "
+                "task completion: if the assignment meets its criteria, accept it even if an audit entry needs "
+                "citation correction. Watcher retains rejected audit updates for follow-up without redispatching accepted work.",
                 "A finding about completion report formatting or waiting for automatic checks does not require source edits. "
                 "If current code and evidence satisfy the assignment, close that invalid finding in this same review, "
                 "accept the function so Watcher can dispatch the next task. Do not require the worker to send the same candidate again.",

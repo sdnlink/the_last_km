@@ -100,32 +100,53 @@ class FunctionReportAcceptanceTests(unittest.TestCase):
         self.assertEqual((len(worker.calls), len(reviewer.calls)), (1, 2))
         self.assertEqual(monitor.audit.items[0]['status'], 'open')
 
-    def test_reviewer_corrects_missing_evidence_with_a_current_check_without_redispatch(self):
+    def test_missing_closure_evidence_is_deferred_without_repeating_accepted_work(self):
         worker = FunctionWorker('worker', [submission(final=True)])
         rejected = approval(close=True)
         rejected['verdict']['issue_resolutions'][0]['evidence'] = ['not-present.py']
-        approved = approval(close=True)
-        approved['verdict']['issue_resolutions'][0]['evidence'] = ['check:001-check-01.log']
-        reviewer = ScriptedProvider('reviewer', [plan(final_task()), rejected, approved])
+        reviewer = ScriptedProvider('reviewer', [plan(final_task()), rejected])
         monitor = self.monitor(worker, reviewer)
         self.seed_report_issue(monitor)
         report = monitor.run()
         self.assertEqual(report.status, 'done', report.summary)
-        self.assertEqual((len(worker.calls), len(reviewer.calls)), (1, 3))
-        self.assertIn('Cite an existing project file', reviewer.calls[-1]['prompt'])
-        self.assertEqual(monitor.audit.items[0]['status'], 'resolved')
+        self.assertEqual((len(worker.calls), len(reviewer.calls)), (1, 2))
+        self.assertEqual(monitor.audit.items[0]['status'], 'open')
+        followup = json.loads((self.run_dir/'001-audit-follow-up.json').read_text())
+        self.assertEqual(followup['issue_resolutions'], rejected['verdict']['issue_resolutions'])
+        self.assertEqual(followup['task_id'], 'F1')
+        self.assertIn('Cite an existing project file', followup['reason'])
+        self.assertEqual(report.records[-1].watcher_result['audit_status'], 'deferred')
 
     def test_reviewer_cannot_close_an_issue_using_an_unrecorded_check(self):
         worker = FunctionWorker('worker', [submission(final=True)])
         approved = approval(close=True)
         approved['verdict']['issue_resolutions'][0]['evidence'] = ['check:999-check-01.log']
-        reviewer = ScriptedProvider('reviewer', [plan(final_task()), approved, approved])
+        reviewer = ScriptedProvider('reviewer', [plan(final_task()), approved])
         monitor = self.monitor(worker, reviewer)
         self.seed_report_issue(monitor)
         report = monitor.run()
-        self.assertEqual(report.status, 'action_required', report.summary)
-        self.assertEqual(len(worker.calls), 1)
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual((len(worker.calls), len(reviewer.calls)), (1, 2))
         self.assertEqual(monitor.audit.items[0]['status'], 'open')
+
+    def test_deferred_audit_update_dispatches_the_next_assignment(self):
+        second = final_task('F2', 'next.py', depends=['F1'])
+        worker = FunctionWorker('worker', [submission(),
+            {**result('F2', 'done', status='done', file='next.py'), 'touch': 'next.py'}])
+        accepted = approval(close=True, next_task=second)
+        accepted['verdict']['issue_resolutions'][0]['evidence'] = ['handoff:unknown:1 观察记录']
+        reviewer = ScriptedProvider('reviewer', [plan(task('F1', 'app.py')), accepted,
+            result('F2', 'accepted', status='done', file='next.py')])
+        monitor = self.monitor(worker, reviewer, max_rounds=2)
+        self.seed_report_issue(monitor)
+        report = monitor.run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual((len(worker.calls), len(reviewer.calls)), (2, 3))
+        self.assertEqual([row['task']['id'] for row in monitor.function_tasks.accepted], ['F1', 'F2'])
+        self.assertEqual(monitor.audit.items[0]['status'], 'open')
+        first = next(row for row in report.records if row.role == 'reviewer' and row.index == 1)
+        self.assertEqual(first.verdict.task_status, 'accepted')
+        self.assertEqual(first.watcher_result['audit_status'], 'deferred')
 
     def test_legacy_report_downgrade_resumes_review_without_worker_resubmission(self):
         completed = submission(final=True)

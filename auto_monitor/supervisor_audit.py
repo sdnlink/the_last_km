@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import re
 from auto_monitor.providers import ConfiguredProvider, ProviderError
 from auto_monitor.workspace import acceptance_problems, evidence_paths, workspace_fingerprint
 from auto_monitor.verdict import Verdict
@@ -11,6 +12,13 @@ from auto_monitor.modules import ModuleLedger
 from auto_monitor import candidate_checks, function_tasks
 from auto_monitor import documentation_tasks
 from auto_monitor.supervisor_models import RoundRecord, RunReport, _accepted, _audit_findings, _failure_reason
+from auto_monitor.storage import write_json
+
+
+def _audit_citations(evidence, kind):
+    """Read citation tokens without treating the accompanying explanation as an ID."""
+    pattern = r'(?<![A-Za-z0-9_:/.-])' + kind + r':([A-Za-z0-9_.:-]+)'
+    return {match.rstrip('.') for text in evidence for match in re.findall(pattern, text)}
 
 
 class ReviewAudit:
@@ -25,9 +33,9 @@ class ReviewAudit:
         def check_evidence(evidence):
             from auto_monitor import field_handoff
 
-            handoffs = {item for item in evidence if item.startswith('handoff:')}
+            handoffs = {'handoff:' + item for item in _audit_citations(evidence, 'handoff')}
             paths = [item for item in evidence if not item.startswith(('check:', 'handoff:'))]
-            checks = {item.removeprefix('check:') for item in evidence if item.startswith('check:')}
+            checks = _audit_citations(evidence, 'check')
             if handoffs:
                 value = field_handoff.read(self.run_dir)
                 if (not record or record.watcher_result.get('field_handoff_revision') != value.get('revision')
@@ -56,9 +64,27 @@ class ReviewAudit:
             self._event('audit_issue_scope_corrected', changes=corrections)
         findings, references = self.audit.local_findings(_audit_findings(review))
         open_before = {item["id"] for item in self.audit.pending()}
-        reported, closed = self.audit.update(findings, review.issue_resolutions, index, tree, modules,
-                                            self._audit_evidence_guard(record, tree), known_modules=self.modules.items,
-                                            check_paths=lambda item, evidence: self._audit_check_paths(record, item, evidence))
+        try:
+            reported, closed = self.audit.update(findings, review.issue_resolutions, index, tree, modules,
+                                                self._audit_evidence_guard(record, tree), known_modules=self.modules.items,
+                                                check_paths=lambda item, evidence: self._audit_check_paths(record, item, evidence))
+        except ValueError as exc:
+            if (self.config.workflow != 'review-first'
+                    or not (self._review_approved(review) or review.task_status == 'accepted')):
+                raise
+            # The reviewer owns acceptance. A ledger bookkeeping problem must
+            # neither overturn that decision nor redispatch completed work.
+            name = f'{index:03d}-audit-follow-up.json'
+            write_json(self.run_dir / name, {
+                'round': index, 'tree': tree, 'task_id': review.task_id,
+                'reason': str(exc), 'issue_resolutions': review.issue_resolutions,
+                'findings': findings, 'status': 'pending',
+            }, durable=True)
+            self._event('audit_update_deferred', round=index, task_id=review.task_id,
+                        reason=str(exc), artifact=name)
+            return {'status': 'applied', 'audit_status': 'deferred', 'closed': [],
+                    'reasons': [f'审计台账更新待核对，沿用 Reviewer 验收结论。详见 {name}：{exc}'],
+                    'issues': {item['id']: item['status'] for item in self.audit.items}}
         if references:
             for reference in references:
                 reference['local_ids'] = [item['id'] for item in self.audit.items if item['summary'] == reference['finding']]
@@ -77,7 +103,7 @@ class ReviewAudit:
     def _audit_check_paths(self, record, item, evidence):
         from auto_monitor.local_tests import command
 
-        cited_logs = {value.removeprefix('check:') for value in evidence if value.startswith('check:')}
+        cited_logs = _audit_citations(evidence, 'check')
         task = self.function_tasks.current
         if (not cited_logs or not record or not self._function_gate or not task
                 or item['module_ids'] != [task['module_id']]

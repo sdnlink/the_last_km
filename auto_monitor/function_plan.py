@@ -202,7 +202,17 @@ def order_remaining(value, head, ledger, approved_plan=None):
                     return value
                 continue
             if ident in remaining and task != function_tasks.validate(remaining[ident]):
-                return value
+                previous = function_tasks.validate(remaining[ident])
+                descriptions = {'objective', 'boundaries', 'verification'}
+                if ({key: field for key, field in previous.items() if key not in descriptions}
+                        != {key: field for key, field in task.items() if key not in descriptions}):
+                    return value
+                combined = copy.deepcopy(previous)
+                for key in ('boundaries', 'verification'):
+                    combined[key] = list(dict.fromkeys([*previous[key], *task[key]]))
+                if previous['objective'] != task['objective']:
+                    combined['objective'] = previous['objective'] + '；' + task['objective']
+                remaining[ident] = function_tasks.validate(combined)
             remaining.setdefault(ident, row)
     except (ValueError, KeyError, TypeError):
         return value
@@ -221,7 +231,10 @@ def order_remaining(value, head, ledger, approved_plan=None):
             pending.append(remaining[ident])
     ordered, ready = [], set(accepted)
     while remaining:
-        ident = next((key for key, row in remaining.items() if set(row['depends_on']) <= ready), None)
+        available = [key for key, row in remaining.items() if set(row['depends_on']) <= ready]
+        ident = (head['id'] if not ordered else
+                 next((key for key in available if remaining[key]['delivery_scope'] == 'function'),
+                      available[0] if available else None))
         if ident is None:
             return value  # Keep missing dependencies and cycles visible to the validator.
         ordered.append(remaining.pop(ident))

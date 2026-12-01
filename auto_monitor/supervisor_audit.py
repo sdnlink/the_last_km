@@ -70,7 +70,8 @@ class ReviewAudit:
                                                 check_paths=lambda item, evidence: self._audit_check_paths(record, item, evidence))
         except ValueError as exc:
             if (self.config.workflow != 'review-first'
-                    or not (self._review_approved(review) or review.task_status == 'accepted')):
+                    or not (self._review_approved(review) or review.task_status == 'accepted'
+                            or self.config.function_dispatch and review.task_status == 'changes_required')):
                 raise
             # The reviewer owns acceptance. A ledger bookkeeping problem must
             # neither overturn that decision nor redispatch completed work.
@@ -83,7 +84,7 @@ class ReviewAudit:
             self._event('audit_update_deferred', round=index, task_id=review.task_id,
                         reason=str(exc), artifact=name)
             return {'status': 'applied', 'audit_status': 'deferred', 'closed': [],
-                    'reasons': [f'审计台账更新待核对，沿用 Reviewer 验收结论。详见 {name}：{exc}'],
+                    'reasons': [f'审计台账更新待核对，沿用 Reviewer 派单结论。详见 {name}：{exc}'],
                     'issues': {item['id']: item['status'] for item in self.audit.items}}
         if references:
             for reference in references:

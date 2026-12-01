@@ -324,8 +324,12 @@ def validate_task(task, root, modules, checks, brief, *, approvals=(), regressio
         approved.update({f'auto:{i}':'planned local behavior check' for i, _ in enumerate(task['test_files'], 1)})
         approved.update({f'regression:{i}':'accepted/planned regression check' for i, _ in enumerate(regressions, 1)})
     if not set(task['check_ids']) <= approved.keys():
+        unavailable = ', '.join(sorted(set(task['check_ids']) - approved.keys()))
+        references = ', '.join(f'regression:{index}={name}' for index, name in enumerate(regressions, 1))
         raise ValueError('Function assignment must select approved check IDs or auto:N for declared local test files, '
-                         'or regression:N for accepted tests; no agent commands')
+                         'or regression:N for accepted tests; no agent commands. '
+                         f'Unavailable IDs: {unavailable}. '
+                         f'Declared local tests: {task["test_files"]}. Available regression files: {references}')
     if (all(re.fullmatch(r'\s*git\s+diff\s+--check\s*', approved[ident]) for ident in task['check_ids'])
             and not any(key.startswith('auto:') for key in approved)):
         raise ValueError('Function acceptance requires a behavioral check; git diff --check alone cannot verify functionality. '

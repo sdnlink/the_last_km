@@ -8,6 +8,7 @@ from unittest.mock import patch
 from auto_monitor.supervisor import RunConfig, Supervisor
 from tests.test_function_assignment_ids import final_task
 from tests.test_function_dispatch import CHECK, FunctionWorker, plan, result, task
+from auto_monitor import field_handoff
 from tests.test_supervisor import ScriptedProvider
 
 
@@ -147,6 +148,30 @@ class FunctionReportAcceptanceTests(unittest.TestCase):
         first = next(row for row in report.records if row.role == 'reviewer' and row.index == 1)
         self.assertEqual(first.verdict.task_status, 'accepted')
         self.assertEqual(first.watcher_result['audit_status'], 'deferred')
+
+    def test_bad_historical_closure_does_not_prevent_browser_handoff(self):
+        verification = {**final_task(), 'kind': 'verification'}
+        (self.root/'app.py').write_text(SOURCE)
+        submission = result('F1', 'incomplete', gaps=['等待浏览器操作'])
+        submission['verdict']['blockers'] = ['本轮浏览器回执尚未收齐']
+        worker = FunctionWorker('worker', [submission])
+        review = result('F1', 'changes_required', gaps=['需要本轮浏览器操作回执'])
+        review['verdict'].update(blockers=['浏览器实测待补齐'],
+            issue_resolutions=[{'id': 'AUD-1', 'summary': '历史模块检查已通过',
+                                'evidence': ['handoff:old-revision:1 历史模块回执']}],
+            field_handoffs=[{'kind': 'browser', 'title': '最终交互核对', 'owner': 'Chrome',
+                             'evidence_needed': '打开当前候选并切换方案，刷新后核对状态'}])
+        reviewer = ScriptedProvider('reviewer', [plan(verification), review])
+        monitor = self.monitor(worker, reviewer)
+        self.seed_report_issue(monitor)
+        report = monitor.run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        self.assertEqual((len(worker.calls), len(reviewer.calls)), (1, 2))
+        handoff = field_handoff.read(self.run_dir)
+        self.assertEqual(handoff['binding']['task_id'], 'F1')
+        self.assertEqual(handoff['items'][0]['kind'], 'browser')
+        self.assertEqual(monitor.audit.items[0]['status'], 'open')
+        self.assertEqual(report.records[-1].watcher_result['audit_status'], 'deferred')
 
     def test_legacy_report_downgrade_resumes_review_without_worker_resubmission(self):
         completed = submission(final=True)

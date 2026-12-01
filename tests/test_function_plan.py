@@ -53,6 +53,17 @@ class CompleteFunctionPlanTests(unittest.TestCase):
         ordered = function_plan.order_remaining(rows, first, ledger)
         self.assertEqual([row['id'] for row in ordered], ['F1', 'MIDDLE', 'F2'])
         self.assertEqual(rows, before)
+        milestone = {**middle, 'id': 'MODULE', 'delivery_scope': 'module', 'depends_on': ['F1']}
+        late_work = {**middle, 'id': 'LATE', 'depends_on': ['F1']}
+        end = {**final, 'depends_on': ['MODULE', 'LATE']}
+        milestones_after_work = function_plan.order_remaining([first, milestone, late_work, end], first, ledger)
+        self.assertEqual([row['id'] for row in milestones_after_work], ['F1', 'LATE', 'MODULE', 'F2'])
+        described = {**middle, 'objective': '保留另一项说明',
+                     'verification': ['记录另一项实际观察'], 'boundaries': ['保留附加限制']}
+        merged = function_plan.order_remaining([first, final, middle, described], first, ledger)
+        self.assertEqual([row['id'] for row in merged], ['F1', 'MIDDLE', 'F2'])
+        self.assertEqual(merged[1]['verification'], middle['verification'] + described['verification'])
+        self.assertEqual(merged[1]['boundaries'], middle['boundaries'] + described['boundaries'])
         prerequisite = task('PREREQUISITE', 'b.py', depends=['F1'])
         needs_saved = {**middle, 'depends_on': ['PREREQUISITE']}
         restored = function_plan.order_remaining([first, final, needs_saved], first, ledger,
@@ -332,6 +343,67 @@ class CompleteFunctionPlanTests(unittest.TestCase):
         self.assertEqual(len(reviewer.calls), 4)
         self.assertIn('Correct the pending dependency order', reviewer.calls[1]['prompt'])
         self.assertEqual([row['task']['id'] for row in monitor.function_tasks.accepted], ['F1', 'F2'])
+
+    def test_inserting_a_test_keeps_carried_regression_checks_bound_to_the_original_file(self):
+        monitor = self.monitor(FunctionWorker('worker', []), ScriptedProvider('reviewer', []))
+        first, final = tasks()
+        first = {**first, 'test_files': ['test_original.py'], 'check_ids': ['check:1', 'auto:1']}
+        final = {**final, 'kind': 'verification', 'check_ids': ['check:1', 'regression:1']}
+        introduced = {**task('METRICS', 'b.py'), 'test_files': ['test_metrics.py'],
+                      'check_ids': ['check:1', 'auto:1']}
+        monitor.function_tasks = FunctionTasks()
+        monitor.function_plan = {'version': 1, 'cycle': 1, 'tasks': [first, final]}
+        monitor.modules = ModuleLedger([{'id': 'main', 'title': 'Main', 'acceptance': ['Verify result']}])
+        proposal = [introduced, first, final]
+        original = copy.deepcopy(proposal)
+        with patch.object(monitor, '_validate_new_assignment_tests'):
+            _, _, complete = monitor._stage_requirement_plan(introduced, [], proposal,
+                {**BRIEF, 'cycle': 1}, tree='a' * 64, next_function=True)
+        carried = complete['tasks'][-1]
+        self.assertEqual(carried['check_ids'], ['check:1', 'regression:2'])
+        self.assertEqual(proposal, original)
+
+    def test_read_only_auto_reference_binds_only_to_a_unique_pending_test_owner(self):
+        from auto_monitor import plan_changes
+
+        producer = {**task('METRICS', 'a.py'), 'test_files': ['test_metrics.py']}
+        verify = {**task('VERIFY', 'a.py', depends=['METRICS', 'ACCEPTED']), 'kind': 'verification',
+                  'check_ids': ['check:1', 'auto:1', 'regression:1'], 'test_files': [],
+                  'publication_check_ids': ['auto:1'], 'verification': ['核对 auto:1 的实际结果']}
+        rows = [producer, copy.deepcopy(verify)]
+        plan_changes.bind_dependency_tests(rows, ['test_old.py'], [], is_remote=lambda task: False)
+        self.assertEqual(rows[1]['check_ids'], ['check:1', 'regression:2', 'regression:1'])
+        self.assertEqual(rows[1]['publication_check_ids'], ['regression:2'])
+        self.assertEqual(rows[1]['verification'], ['核对 regression:2 的实际结果'])
+        other = {**producer, 'id': 'OTHER', 'test_files': ['test_other.py']}
+        ambiguous = [producer, other, {**verify, 'depends_on': ['METRICS', 'OTHER']}]
+        plan_changes.bind_dependency_tests(ambiguous, [], [], is_remote=lambda task: False)
+        self.assertIn('auto:1', ambiguous[-1]['check_ids'])
+        missing = [{**verify, 'depends_on': ['ACCEPTED']}]
+        plan_changes.bind_dependency_tests(missing, [], [], is_remote=lambda task: False)
+        self.assertIn('auto:1', missing[0]['check_ids'])
+
+    def test_interrupted_planning_revalidates_the_same_input_draft_before_reusing_it(self):
+        monitor = self.monitor(FunctionWorker('worker', []), ScriptedProvider('reviewer', []))
+        monitor.config.resume = True
+        self.run.mkdir(exist_ok=True)
+        (self.run/'910001-reviewer.log').write_text('saved planner transcript')
+        first, final = tasks()
+        body = json.loads(complete_plan(first, final)['text'])
+        context = {'source': 'saved requirement analysis', 'previous_response': body,
+                   'workspace_changed': False, 'checks_changed': False, 'directions_changed': False}
+        with patch.object(monitor, '_stage_requirement_plan') as validate:
+            turn = monitor._saved_ready_dispatch(context, {'status': 'reviewing'}, index=910001,
+                                                tree='a' * 64, next_function=True)
+            self.assertEqual(json.loads(turn.text), body)
+            validate.assert_called_once()
+        with patch.object(monitor, '_stage_requirement_plan', side_effect=ValueError('still invalid')):
+            self.assertIsNone(monitor._saved_ready_dispatch(context, {'status': 'reviewing'}, index=910001,
+                                                          tree='a' * 64, next_function=True))
+        with patch.object(monitor, '_stage_requirement_plan') as validate:
+            self.assertIsNone(monitor._saved_ready_dispatch({**context, 'directions_changed': True},
+                {'status': 'reviewing'}, index=910001, tree='a' * 64, next_function=True))
+            validate.assert_not_called()
 
     def test_complete_plan_rejects_an_accepted_implementation_reissued_under_a_new_id(self):
         from auto_monitor.function_tasks import validate

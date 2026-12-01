@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import json
 import re
+import copy
 
 from auto_monitor.workspace import file_snapshot, snapshot_fingerprint, workspace_fingerprint
 from auto_monitor.modules import ModuleLedger
@@ -280,8 +281,28 @@ class RequirementPlanning:
             if not modules and (self.function_plan or {}).get('cycle') == brief.get('cycle', 1):
                 backlog = function_plan.carry_forward(backlog, assignment, self.function_plan, self.function_tasks)
             backlog = function_plan.order_remaining(backlog, assignment, self.function_tasks, self.function_plan)
+            if isinstance(backlog, list) and backlog and backlog[0].get('id') == assignment.get('id'):
+                assignment = backlog[0]
             assignment, backlog = self._retain_linked_contracts(assignment, backlog)
             assignment, backlog = self._merge_planned_follow_ups(assignment, backlog, brief.get('cycle', 1))
+            if self.function_plan and isinstance(backlog, list) and backlog:
+                from auto_monitor import plan_changes
+
+                backlog = copy.deepcopy(backlog)
+                previous = {task['id']: task for task in self.function_plan['tasks']}
+                retained = {task['id'] for task in backlog if task['id'] in previous
+                            and task.get('check_ids') == previous[task['id']].get('check_ids')
+                            and task.get('test_files') == previous[task['id']].get('test_files')}
+                local = list(dict.fromkeys([*self._local_test_paths,
+                    *(name for row in self.function_tasks.accepted if 'external_delivery' not in row
+                      for name in row['task'].get('test_files', []))]))
+                remote = [name for row in self.function_tasks.accepted if 'external_delivery' in row
+                          for name in row['task'].get('test_files', [])]
+                plan_changes.retain_regression_paths(self.function_plan['tasks'], backlog, local, remote,
+                    is_remote=self._assignment_repository_conflict, only=retained)
+                plan_changes.bind_dependency_tests(backlog, local, remote,
+                    is_remote=self._assignment_repository_conflict)
+                assignment = backlog[0]
             assignment, backlog = self._replace_stale_verification(assignment, backlog, tree)
         contracts = self.config.assignment_contracts or {}
         if contracts:
@@ -808,7 +829,7 @@ class RequirementPlanning:
 
     def _saved_ready_dispatch(self, continuation, previous, *, index, tree, next_function):
         if (not self.config.resume or not self.config.function_dispatch or not next_function
-                or previous.get('status') != 'failed' or not continuation
+                or previous.get('status') not in {'failed', 'reviewing'} or not continuation
                 or continuation['source'] != 'saved requirement analysis'
                 or any(continuation.get(key) for key in ('workspace_changed', 'checks_changed', 'directions_changed'))):
             return None

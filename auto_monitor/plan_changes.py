@@ -235,3 +235,30 @@ def retain_regression_paths(before, after, accepted_local, accepted_remote, *, i
         task['verification'] = [re.sub(r'(?<![A-Za-z0-9_:-])regression:[0-9]+(?![A-Za-z0-9_:-])',
                                      lambda match: mapped.get(match[0], match[0]), text)
                                 for text in task['verification']]
+
+
+def bind_dependency_tests(tasks, accepted_local, accepted_remote, *, is_remote):
+    """Resolve a read-only task's auto:N only when one pending prerequisite owns the test."""
+    planned = {task['id']: task for task in tasks}
+    local, remote = list(accepted_local), list(accepted_remote)
+    for task in tasks:
+        foreign = is_remote(task)
+        paths = list(dict.fromkeys([*local, *remote] if foreign else local))
+        producers = [planned[key] for key in task['depends_on']
+                     if key in planned and planned[key].get('test_files')]
+        if task.get('kind') == 'verification' and not task['test_files'] and len(producers) == 1:
+            mapped = {}
+            for key in task['check_ids']:
+                if not re.fullmatch(r'auto:[1-9][0-9]*', key):
+                    continue
+                index = int(key.split(':')[1]) - 1
+                tests = producers[0]['test_files']
+                if index < len(tests) and tests[index] in paths:
+                    mapped[key] = f'regression:{paths.index(tests[index]) + 1}'
+            for field in ('check_ids', 'publication_check_ids'):
+                if field in task:
+                    task[field] = list(dict.fromkeys(mapped.get(key, key) for key in task[field]))
+            task['verification'] = [re.sub(r'(?<![A-Za-z0-9_:-])auto:[0-9]+(?![A-Za-z0-9_:-])',
+                                         lambda match: mapped.get(match[0], match[0]), text)
+                                    for text in task['verification']]
+        (remote if foreign else local).extend(task['test_files'])

@@ -874,6 +874,27 @@ class RefereeTests(unittest.TestCase):
                                  {'authorized': False})
                 self.assertFalse(review_authorization.available(store, store._get(ident), saved))
 
+    def test_incomplete_read_only_report_with_valid_checks_can_authorize_reviewer_repair(self):
+        from console import review_authorization
+
+        pending = result('VERIFY', 'incomplete')
+        pending['verdict']['blockers'] = ['等待实际浏览器回执']
+        worker = FunctionWorker('worker', [pending])
+        invalid = result('VERIFY', 'changes_required')
+        invalid['verdict']['field_handoffs'] = [{}]
+        reviewer = ScriptedProvider('reviewer', [planning(verification_task('VERIFY')), invalid, invalid])
+        report = self.monitor(worker, reviewer, referee=False).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        state = json.loads((self.run_dir / 'state.json').read_text())
+        saved = review_authorization.candidate(state, self.run_dir)
+        self.assertIsNotNone(saved)
+        self.assertEqual(saved['task_id'], 'VERIFY')
+        record = next(row for row in state['rounds'] if row['role'] == 'worker')
+        self.assertEqual(record['task_status'], 'incomplete')
+        self.assertTrue(record['watcher_result']['candidate_checks']['passed'])
+        record['exit_code'] = 1
+        self.assertIsNone(review_authorization.candidate(state, self.run_dir))
+
     def test_stale_read_only_candidate_returns_to_planning_before_running_checks(self):
         original = {**verification_task('VERIFY'), 'delivery_scope': 'function'}
         final = verification_task('FINAL', depends=['VERIFY'])

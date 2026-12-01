@@ -52,6 +52,18 @@ class ModuleReportRepairTests(unittest.TestCase):
             self.assertEqual(monitor.modules.items['A']['acceptance'], ['Preserve failure behavior'])
             self.assertEqual(monitor.modules.items['A']['status'], 'pending')
 
+    def test_new_module_error_after_format_repair_gets_the_remaining_bounded_attempt(self):
+        changed = {'id': 'A', 'title': 'A reformatted', 'acceptance': ['Preserve failure behavior']}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report, worker, reviewer, monitor = self.run_case(root, ['invalid modules field', [changed], []])
+            self.assertEqual(report.status, 'done', report.summary)
+            self.assertEqual((len(worker.calls), len(reviewer.calls)), (1, 4))
+            self.assertTrue(all(call['read_only'] for call in reviewer.calls))
+            self.assertIn('title: saved="A", proposed="A reformatted"', reviewer.calls[-1]['prompt'])
+            self.assertEqual(monitor.modules.items['A']['title'], 'A')
+            self.assertEqual(monitor.modules.items['A']['status'], 'accepted')
+
     def test_repair_cannot_bypass_existing_call_budget(self):
         changed = {'id': 'A', 'title': 'A', 'acceptance': ['weakened']}
         with tempfile.TemporaryDirectory() as tmp:

@@ -133,7 +133,7 @@ class ReviewAudit:
                 staged.review_scope(key, paths)
         except ValueError as exc:
             verdict.status = "continue"
-            verdict.parse_error = "invalid module plan"
+            verdict.parse_error = "invalid module plan: " + str(exc)
             verdict.gaps.append(f"Module plan rejected: {exc}")
         else:
             if apply:

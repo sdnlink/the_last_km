@@ -26,7 +26,9 @@ def candidate(state, run):
                    and item.get('task_id') == task['id']), {})
     receipt = (worker.get('watcher_result') or {}).get('candidate_checks') or {}
     context = receipt.get('context') or {}
-    if (not worker or worker.get('tree') != state['tree'] or worker.get('task_status') != 'done'
+    submitted = (worker.get('task_status') == 'done'
+                 or task.get('kind') == 'verification' and worker.get('task_status') == 'incomplete')
+    if (not worker or worker.get('tree') != state['tree'] or not submitted
             or any(worker.get(key) for key in ('failure', 'interruption', 'timed_out', 'exit_code'))
             or context.get('task') != task or context.get('tree') != worker['tree']
             or context.get('configured_checks') != state.get('checks')

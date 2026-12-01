@@ -243,7 +243,9 @@ class AgentExecution:
             if not invalid or self._stop or self.config.workflow != 'review-first':
                 return turn
             # The format repair can expose a previously unvalidated audit error.
-            new_format_error = bool(review.parse_error and review.parse_error.startswith('invalid conclusion fields')
+            new_format_error = bool(review.parse_error and review.parse_error.startswith((
+                                        'invalid conclusion fields', 'invalid module plan',
+                                        'invalid function handoff report:'))
                                     and not (turn.exit_code or turn.timed_out or turn.interruption)
                                     and review.parse_error != format_error)
             if (attempt == 2 or (attempt and not new_format_error and (not audit_error or audit_repair_attempted))
@@ -283,6 +285,8 @@ class AgentExecution:
                        'Retain already verified substantive findings; correct only the failed conclusion '
                        'or complete the interrupted audit. Do not invent implementation work.\n'
                        '缺少本轮有效关闭证据时，从 issue_resolutions 撤回对应的关闭申请，审计项继续保留。\n'
+                       '没有新增模块时 modules 填空数组。已有模块的编号、标题、验收条目和依赖须沿用原文，'
+                       '修改排版或省略空格也会改变固定定义。\n'
                        + json.dumps(review.to_dict(), ensure_ascii=False) + '\nValidation error: ' + str(invalid)
                        + '\nAuthoritative current-run audit ledger after preserving findings:\n'
                        + json.dumps(self.audit.prompt(), ensure_ascii=False))

@@ -81,14 +81,23 @@ class DispatchInputTests(unittest.TestCase):
             store._save(template)
             write_json(store.data_dir / field_executors.CONFIG, {'executors': [
                 {'task_id': template['id'], 'workspace': str(project), 'kind': 'observation',
-                 'capability': 'storage-observation', 'resource': 'local-disk', 'template_tree': tree}]})
+                 'capability': 'storage-observation', 'resource': 'local-disk', 'template_tree': tree,
+                 'observation': {'parent_task': parent['id'], 'assignment': 'VERIFY', 'title': '采集数据',
+                                 'evidence_needed': '记录原始值和运行目录'}}]})
             run = Path(parent['run_dir'])
             run.mkdir()
 
             def handoff(revision):
-                return {'revision': revision, 'binding': {'tree': revision}, 'items': [
-                    {'id': '1', 'kind': 'observation', 'title': '采集数据', 'capability': 'storage-observation'}]}
+                return {'revision': revision, 'binding': {'tree': revision, 'task_id': 'VERIFY'}, 'items': [
+                    {'id': '1', 'kind': 'observation', 'title': '采集数据',
+                     'evidence_needed': '记录原始值和运行目录'}]}
 
+            altered = handoff('1')
+            altered['items'][0].update(evidence_needed='读取其他数据', capability='storage-observation')
+            self.assertFalse(field_executors.bind(store, parent, run, altered))
+            self.assertNotIn('executor_task', altered['items'][0])
+            self.assertFalse(field_executors.bind(store, {**parent, 'id': 'd' * 32}, run, altered))
+            self.assertNotIn('executor_task', altered['items'][0])
             first = handoff('1')
             self.assertFalse(field_executors.bind(store, parent, run, first))
             self.assertIn('executor_task', first['items'][0], first)

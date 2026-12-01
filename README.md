@@ -373,6 +373,8 @@ The watcher observes shared inputs and peer changes, usually every three seconds
 
 复用模板使用独立的 Git 仓库，启用严格隔离的 Worker 和 Reviewer，选用已登记的本地测试，并采用执行验收模式。控制台按原派单、候选、交接版本和条目创建独立任务，沿用模板预算。`resource` 相同的执行任务依次运行。执行任务独立验收后，控制台核对回执绑定并自动恢复原派单。部署、浏览器及外部资源继续使用各自获准的执行能力。缺少授权、资源或历史原始记录时，裁判可安排仍可执行的独立工作，保留原验收条件。
 
+为固定的观察待办预先授权时，在该执行器条目增加 `observation`，填写 `parent_task`（控制台原任务编号）、`assignment`（派单编号）、`title` 和 `evidence_needed`（待办标题和完整取证要求）。Watcher 在这四项和工作区一致时直接安排补验。执行任务中的 AI 根据实测记录写入回执，独立验收通过后由控制台自动收取和续审。
+
 ## Inspect, pause, and resume
 
 Each run prints its record directory. Use that path to inspect or control it:

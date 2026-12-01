@@ -8,6 +8,7 @@ import time
 
 from auto_monitor import field_handoff
 from auto_monitor.directions import Directions
+from auto_monitor.function_tasks import identifier
 from auto_monitor.health import _lock_held, delivery_recovery_warning
 from auto_monitor.redaction import redact
 from auto_monitor.storage import write_json
@@ -25,7 +26,7 @@ def _entries(directory):
     if not isinstance(entries, list) or len(entries) > 100:
         raise ValueError('执行器目录最多登记 100 项。')
     for row in entries:
-        if (not isinstance(row, dict) or set(row) - {'template_tree'} != {'task_id', 'workspace', 'kind', 'capability', 'resource'}
+        if (not isinstance(row, dict) or set(row) - {'template_tree', 'observation'} != {'task_id', 'workspace', 'kind', 'capability', 'resource'}
                 or not isinstance(row.get('task_id'), str) or not re.fullmatch(r'[a-f0-9]{32}', row['task_id'])
                 or not isinstance(row.get('workspace'), str) or not Path(row['workspace']).is_absolute()
                 or not isinstance(row.get('kind'), str)
@@ -35,6 +36,16 @@ def _entries(directory):
         if 'template_tree' in row and (row['kind'] != 'observation' or not isinstance(row['template_tree'], str)
                 or not re.fullmatch(r'[a-f0-9]{40}|[a-f0-9]{64}', row['template_tree'])):
             raise ValueError('复用执行模板仅用于本地观察，须登记完整的 Git 树标识。')
+        if 'observation' in row:
+            match = row['observation']
+            if (row['kind'] != 'observation' or not isinstance(match, dict)
+                    or set(match) != {'parent_task', 'assignment', 'title', 'evidence_needed'}
+                    or not isinstance(match['parent_task'], str) or not re.fullmatch(r'[0-9a-f]{32}', match['parent_task'])
+                    or not identifier(match['assignment'])
+                    or any(not isinstance(match[key], str) or not match[key].strip()
+                           or len(match[key]) > field_handoff.REQUEST_TEXT_LIMITS[key] or '\0' in match[key]
+                           for key in ('title', 'evidence_needed'))):
+                raise ValueError('自动补验登记须指定只读观察派单、待办标题和完整取证要求。')
     return entries
 
 
@@ -43,7 +54,7 @@ def capabilities(cwd):
     if not directory:
         return []
     return sorted({(row['kind'], row['capability']) for row in _entries(Path(directory))
-                   if Path(row['workspace']).resolve() == cwd})
+                   if 'observation' not in row and Path(row['workspace']).resolve() == cwd})
 
 
 def capability_prompt(cwd):
@@ -139,7 +150,8 @@ def collect_failure(value, ident, view):
 def bind(store, parent, run, value, *, filename=field_handoff.FILE):
     requested = []
     for item in value['items']:
-        if (not item.get('capability') or any(item.get(key) for key in ('receipt', 'claim', 'case_id'))
+        if ((not item.get('capability') and item['kind'] != 'observation')
+                or any(item.get(key) for key in ('receipt', 'claim', 'case_id', 'source_task_id', 'allow_manual'))
                 or field_handoff.dependency_error(value, item)):
             continue
         failed = _replacement_failure(store, parent, value, item)
@@ -147,14 +159,18 @@ def bind(store, parent, run, value, *, filename=field_handoff.FILE):
             requested.append((item, failed))
     if not requested:
         return {}
-    entries = _entries(store.data_dir)
+    workspace = Path(parent['cwd']).resolve()
+    entries = [row for row in _entries(store.data_dir) if Path(row['workspace']).resolve() == workspace]
     occupied = {item.get('executor_task') for item in value['items']} | set(value.get('independent_tasks', []))
     waiting = {}
     for item, failed in requested:
         tried = {attempt['executor_task'] for attempt in item.get('executor_failures', [])}
+        capability = item.get('capability')
+        observation = {'parent_task': parent['id'], 'assignment': (value.get('binding') or {}).get('task_id'),
+                       'title': item.get('title'), 'evidence_needed': item.get('evidence_needed')}
         matching = [row for row in entries if row['kind'] == item['kind']
-                    and row['capability'] == item['capability']
-                    and Path(row['workspace']).resolve() == Path(parent['cwd']).resolve()]
+                    and (not capability or row['capability'] == capability)
+                    and (row['observation'] == observation if 'observation' in row else bool(capability))]
         errors = []
         for entry in matching:
             ident = entry['task_id']
@@ -188,10 +204,10 @@ def bind(store, parent, run, value, *, filename=field_handoff.FILE):
                 continue
             if failed:
                 item.setdefault('executor_failures', []).append(failed)
-                value.get('failed_cases', {}).pop(item['id'], None)
-                value.get('executor_status', {}).pop(item['id'], None)
-                if item['id'] in (value.get('fallback') or {}).get('failures', {}):
-                    value.pop('fallback', None)
+            value.get('failed_cases', {}).pop(item['id'], None)
+            value.get('executor_status', {}).pop(item['id'], None)
+            if item['id'] in (value.get('fallback') or {}).get('failures', {}):
+                value.pop('fallback', None)
             item.update(executor_task=child['id'], executor_resource=entry['resource'])
             occupied.add(child['id'])
             waiting.pop(item['id'], None)

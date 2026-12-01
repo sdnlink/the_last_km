@@ -11,17 +11,24 @@ let task,role='all',log='',logSequence=0,logTotal=0;
 let dispatchData=null,dispatchFilter='all',dispatchSequence=0;
 let previewPrompted=false,previewChanging=false;
 let shownCaptcha='', captchaSubmitting=false;
+let receiptTarget=null;
 const seenCaptchas=new Set();
 const previewAPI=()=>`/api/tasks/${encodeURIComponent(id)}/local-preview`;
+
+function loadDialogStyles(){
+ if(!$('#dialog-styles')){
+  const css=document.createElement('link');
+  css.id='dialog-styles';css.rel='stylesheet';css.href='/dialogs.css';
+  document.head.append(css);
+ }
+}
 
 function showPreviewPrompt(preview){
  const dialog=$('#preview-backend-dialog');
  $('#preview-backend-reason').textContent=i18n(preview.message);
  if(dialog.open||$('dialog[open]'))return;
  $('#preview-backend-error').hidden=true;
- if(!$('#dialog-styles')){
-  const css=document.createElement('link');css.id='dialog-styles';css.rel='stylesheet';css.href='/dialogs.css';document.head.append(css);
- }
+ loadDialogStyles();
  previewPrompted=true;
  dialog.showModal();
 }
@@ -95,12 +102,15 @@ function renderFieldHandoff(t){
   const choice=choices.find(value=>value.handoff.revision===revision&&value.challenge.id===item.id);
   const retry=controls.find(value=>value.revision===revision)?.items.find(value=>value.id===item.id)?.retry_captcha;
   const text=choice?'等待填写验证码':status||'验证码已超时';
-  return `<li>${escape(item.title)} · ${escape(text)}
+  return i18nHTML`<li>${escape(item.title)} · ${escape(i18n(text))}
+   ${item.can_submit_observation?i18nHTML`<button type="button" class="button secondary" data-field-receipt="${escape(item.id)}">填写回执</button>`:''}
    ${choice?`<button type="button" class="button secondary" data-browser-captcha="${escape(choice.key)}">填写验证码</button>`:''}
    ${retry?`<button type="button" class="button secondary" data-browser-retry="${escape(item.id)}" data-handoff-revision="${escape(revision)}">重新获取验证码</button>`:''}</li>`;
  };
- const rows=(handoff?.items||[]).filter(item=>!item.receipt).map(item=>{
+ const rows=(handoff?.items||[]).map(item=>{
   const status=
+    item.receipt?'回执已提交':
+    item.can_submit_observation?'等待实测结果':
     item.allow_manual&&!item.case_id&&!item.executor_task?'等待登记可执行此项验证的执行器':
     handoff.executor_status?.[item.id]||(item.executor_task?'等待执行器完成':'等待自动验证');
   return row(item,handoff.revision,status);
@@ -109,7 +119,7 @@ function renderFieldHandoff(t){
   for(const item of deferred.items)rows.push(row(item,deferred.revision));
  }
  const html=(rows.length||error)
-  ?`<section class="detail-alert"><h3>验证进度</h3>${error?`<p>自动续审暂未启动。 ${escape(error)}</p>`:''}${rows.length?`<ul>${rows.join('')}</ul>`:''}</section>`
+  ?i18nHTML`<section class="detail-alert"><h3>现场回执</h3>${error?i18nHTML`<p>自动续审暂未启动。 ${escape(error)}</p>`:''}${rows.length?`<ul>${rows.join('')}</ul>`:''}</section>`
   :'';
  stableHTML(panel,html);
 }
@@ -286,6 +296,20 @@ export function mount(){
   error.hidden=false;
  });
  $('#detail-field-handoff')?.addEventListener('click',async event=>{
+  const receiptButton=event.target.closest('[data-field-receipt]');
+  if(receiptButton){
+   const handoff=task?.field_handoff;
+   const item=handoff?.items.find(row=>row.id===receiptButton.dataset.fieldReceipt);
+   if(!item?.can_submit_observation)return;
+   receiptTarget={id:item.id,binding:handoff.binding,revision:handoff.revision};
+   $('#field-receipt-item').textContent=item.title;
+   $('#field-receipt-evidence').textContent=item.evidence_needed||'';
+   $('#field-receipt-error').hidden=true;
+   $('#field-receipt-form').reset();
+   loadDialogStyles();
+   $('#field-receipt-dialog').showModal();
+   return;
+  }
   const open=event.target.closest('[data-browser-captcha]');
   if(open&&task){renderBrowserCaptcha(task,open.dataset.browserCaptcha);return;}
   const button=event.target.closest('[data-browser-retry]');
@@ -300,6 +324,27 @@ export function mount(){
    toast('浏览器验证已接续，请等待新的验证码。');
   }catch(error){toast(error.message,true);}
   finally{button.disabled=false;}
+ });
+ $('#field-receipt-form')?.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const form=event.currentTarget;
+  const button=form.querySelector('[type=submit]');
+  if(!receiptTarget||button.disabled)return;
+  const error=$('#field-receipt-error');
+  error.hidden=true;
+  button.disabled=true;
+  try{
+   const response=await api(`/api/tasks/${encodeURIComponent(id)}/field-handoff`,{
+    action:'submit_observation',...receiptTarget,receipt:{result:form.elements.result.value.trim()}
+   });
+   $('#field-receipt-dialog').close();
+   if(response.resume_error)toast(i18n`回执已保存，续审未启动：${response.resume_error}`,true);
+   else toast(i18n(response.resuming?'回执已保存，已启动续审。':'回执已保存。'));
+   void refresh();
+  }catch(failure){
+   error.textContent=failure.message;
+   error.hidden=false;
+  }finally{button.disabled=false;}
  });
  $('#browser-captcha-form')?.addEventListener('submit',async event=>{
   event.preventDefault();

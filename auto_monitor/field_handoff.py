@@ -348,9 +348,18 @@ def public(value):
         {**{key: ({k: v for k, v in field.items() if k != 'key_sha256'} if key == 'claim' else field)
             for key, field in row.items() if key != 'expected_resources'},
          **({'resources_expected': len(row['expected_resources'])} if 'expected_resources' in row else {}),
-         'allow_manual': row.get('allow_manual', False)}
+         'allow_manual': row.get('allow_manual', False),
+         'can_submit_observation': can_submit_observation(value, row)}
         for row in value['items']
     ]}
+
+
+def can_submit_observation(value, item):
+    return (item.get('kind') == 'observation'
+            and not any(item.get(key) for key in ('receipt', 'claim', 'executor_task', 'case_id', 'source_task_id',
+                                                  'expected_version'))
+            and 'expected_resources' not in item and not item.get('browser_proof')
+            and not dependency_error(value, item))
 
 
 def matches(value, *, task, round_index, tree, checks_digest, directions):
@@ -431,9 +440,12 @@ def executor_prompt(cwd, run):
     elif item['kind'] == 'browser':
         extra = ('保留原标签页，proof 填同源 url、带时区的 observed_at 和 session_reference。'
                  '只有既有运行环境确实需要人工完成的操作才报告具体阻塞。')
-    elif request.get('candidate_input'):
-        extra = ('仅在独立工作区采集证据。保留实际 Git 树、执行目录、检查结果及对应原始输出。'
+    elif item['kind'] == 'observation':
+        extra = ('依据实际运行取得的原始记录填写回执。可以复用与请求候选及取证要求一致的记录。'
+                 '保留实际版本、执行目录、检查结果及原始输出。'
                  'Reviewer 验收时引用 field-handoff-result.json 和实际证据文件。')
+        if request.get('candidate_input'):
+            extra += '仅在独立工作区采集证据。'
     envelope = {key: request[key] for key in ('binding', 'revision')}
     envelope['id'] = item['id']
     return ('\n\nWatcher 已登记的现场交接输入如下。在原任务的授权范围内执行，并独立核对现场证据。'

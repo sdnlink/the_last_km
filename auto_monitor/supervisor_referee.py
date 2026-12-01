@@ -271,7 +271,7 @@ class RefereeRecovery:
             return {}
         options = []
         for item in value['items']:
-            if any(item.get(key) for key in ('receipt', 'claim', 'case_id', 'executor_task', 'allow_manual')):
+            if any(item.get(key) for key in ('receipt', 'claim', 'case_id', 'executor_task', 'allow_manual', 'source_task_id')):
                 continue
             names = [name for kind, name in capabilities if kind == item['kind']
                      and (not item.get('executor_contract') or item.get('capability') != name)]

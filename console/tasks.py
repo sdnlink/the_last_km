@@ -840,6 +840,11 @@ class TaskStore:
                     return field_handoff.public(field_handoff.bind_browser_case(run, state, data, cases[case_id]))
                 current_handoff = field_handoff.read(run)
                 item = next((row for row in current_handoff.get('items', []) if row['id'] == data.get('id')), {})
+                if data.get('action') == 'submit_observation' and not (
+                        data.get('revision') == current_handoff.get('revision')
+                        and data.get('binding') == current_handoff.get('binding')
+                        and field_handoff.can_submit_observation(current_handoff, item)):
+                    raise ValueError('该回执已提交、已关联执行方或交接条件已变化，请刷新任务详情。')
                 if item.get('executor_task'):
                     raise TaskError('此交接由关联执行任务自动回传，以该任务的正式验收结果为准。', 409)
                 value = field_handoff.submit(run, state, data)
@@ -1978,7 +1983,7 @@ class TaskStore:
                             and not ((data or {}).get('deferred_handoff') is True
                                      and lifecycle.ready_deferred_handoff(run, saved_state))
                             and [row['id'] for row in Directions(run).messages()] == handoff['binding']['directions']):
-                        raise TaskError('现场回执尚未齐备，请在任务详情中补交。', 409)
+                        raise TaskError('现场回执尚未齐备，请在任务详情的「现场回执」查看补交入口和执行状态。', 409)
                     usage = saved_state.get('usage', {})
                     additions = data or {}
                     if 'review_authorization' in additions:

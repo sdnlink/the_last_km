@@ -752,6 +752,41 @@ class RefereeTests(unittest.TestCase):
         self.assertEqual(value['binding']['task_id'], 'VERIFY')
         self.assertEqual(value['items'][0]['evidence_needed'], evidence)
 
+    def test_console_accepts_unassigned_observations_and_resumes_when_both_are_saved(self):
+        from auto_monitor import field_handoff
+        from console.tasks import TaskError, TaskStore
+
+        worker, responses = self.archive_scenario()
+        observation = responses[1]['verdict']['field_handoffs'][0]
+        observation.pop('case_id')
+        responses[1]['verdict']['field_handoffs'].append({
+            **observation, 'title': '第二项实测', 'depends_on': ['1'],
+        })
+        reviewer = ScriptedProvider('reviewer', responses[:2])
+        self.assertEqual(self.monitor(worker, reviewer, max_rounds=1, referee=False).run().status, 'action_required')
+        store = TaskStore(self.run_dir.parent / 'console', self.root)
+        meta = {'id': 'task', 'run_dir': str(self.run_dir)}
+        value = field_handoff.read(self.run_dir)
+        first, second = field_handoff.public(value)['items']
+        self.assertTrue(first['can_submit_observation'])
+        self.assertFalse(second['can_submit_observation'])
+        request = {'action': 'submit_observation', 'binding': value['binding'], 'revision': value['revision'],
+                   'receipt': {'result': '实测结果已记录，原始日志为 evidence.log'}}
+        with (patch.object(store, '_get', return_value=meta),
+              patch.object(store, '_view', return_value={'status': 'action_required'}),
+              patch.object(store, 'action') as resume):
+            with self.assertRaisesRegex(TaskError, '刷新任务详情'):
+                store.field_handoff('task', {**request, 'id': second['id']})
+            with self.assertRaisesRegex(TaskError, '刷新任务详情'):
+                store.field_handoff('task', {**request, 'id': first['id'], 'revision': 'obsolete'})
+            partial = store.field_handoff('task', {**request, 'id': first['id']})
+            self.assertTrue(partial['items'][1]['can_submit_observation'])
+            resume.assert_not_called()
+            complete = store.field_handoff('task', {**request, 'id': second['id']})
+            self.assertTrue(complete['resuming'])
+            self.assertTrue(field_handoff.ready(field_handoff.read(self.run_dir)))
+            resume.assert_called_once_with('task', 'resume')
+
     def test_console_retries_invalid_reviewer_report_once_on_the_saved_candidate(self):
         from auto_monitor import recovery_wait
         from console import lifecycle, review_authorization

@@ -35,8 +35,19 @@ class NumberedCheckInputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '验收阻塞说明'):
             validate_commands(['Verification needs an external prerequisite before it can continue. AUD-8'])
 
+    def test_task_controls_are_rejected_before_saving_or_launching_a_task(self):
+        for command in ('继续', '继续执行', '继续运行。', '恢复', '恢复执行！', ' 恢复运行 '):
+            with (self.subTest(command=command), patch.object(self.store, '_save') as save,
+                  patch.object(self.store, '_launch') as launch):
+                with self.assertRaisesRegex(TaskError, '任务操作文字'):
+                    self.store.create({'title': 'Task control', 'requirement': 'Original',
+                                       'checks': [command]})
+                save.assert_not_called()
+                launch.assert_not_called()
+
     def test_real_commands_with_unicode_paths_and_numbered_arguments_remain_unchanged(self):
-        commands=['cargo test --workspace','python3 "测试/1、回归.py"','echo "2、说明"','./1、测试.sh','v1.2 --check']
+        commands=['cargo test --workspace','python3 "测试/1、回归.py"','echo "2、说明"','./1、测试.sh','v1.2 --check',
+                  './继续', 'echo "继续"']
         validate_commands(commands)
         self.assertEqual(commands[0],'cargo test --workspace')
         task=self.store.create({'title':'Real command','requirement':'Test the behavior','checks':commands})
@@ -50,8 +61,9 @@ class NumberedCheckInputTests(unittest.TestCase):
         (run/'state.json').write_text(json.dumps(state))
         previous=(run/'state.json').read_bytes()
         with patch.object(self.store,'_resume_args',return_value=['run','--resume']):
-            with self.assertRaisesRegex(TaskError,'实际可执行命令'):
-                self.store.action(task['id'],'checks',{'additional_checks':['2、设备角色验收']})
+            for command in ('2、设备角色验收', '继续', '恢复执行'):
+                with self.subTest(command=command), self.assertRaisesRegex(TaskError,'实际可执行命令'):
+                    self.store.action(task['id'],'checks',{'additional_checks':[command]})
         self.assertEqual((run/'state.json').read_bytes(),previous)
         self.assertEqual(self.store._get(task['id'])['checks'],state['checks'])
 

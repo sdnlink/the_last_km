@@ -14,8 +14,11 @@ KINDS = set(TASK_TYPES)
 
 
 def validate_commands(checks):
-    """Reject pasted numbered instructions before approving them as shell checks."""
+    """Reject task controls and pasted instructions before saving shell checks."""
     for number, command in enumerate(checks, 1):
+        if re.fullmatch(r'(?:继续(?:执行|运行)?|恢复(?:执行|运行)?)[。！!]?', command.strip()):
+            raise ValueError(f'第 {number} 条是任务操作文字，请使用「恢复执行」按钮，'
+                             '验收字段只填写实际可执行命令。')
         if command.strip().startswith('Verification needs an external prerequisite before it can continue.'):
             raise ValueError(f'第 {number} 条是验收阻塞说明，请填写实际可执行的补充检查命令')
         if re.match(r'^\s*\d+(?:[、．]|\.\s)', command):

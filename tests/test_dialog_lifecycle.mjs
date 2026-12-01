@@ -90,6 +90,16 @@ const cases = [
   {name: 'resume', open: 'openResume', submit: 'resume-form', event: 'submit', button: 'resume-submit', error: 'resume-error'},
   {name: 'delete', open: 'confirmDelete', submit: 'confirm-delete', event: 'click', button: 'confirm-delete', error: 'delete-error'},
 ];
+test('resume with blank optional commands uses existing checks without a checks request', async () => {
+  const h = await harness();
+  await h.dialogs.openResume('A');
+  h.nodes['resume-form'].elements.additional_checks = element(' \n\t ');
+  await h.nodes['resume-form'].emit('submit');
+  const posts = h.requests.filter(request => request.options.method === 'POST');
+  assert.deepEqual(posts.map(request => request.url), ['/api/tasks/A/resume']);
+  assert.deepEqual(JSON.parse(posts[0].options.body), {additional_runtime_minutes: 0, additional_agent_calls: 0});
+});
+
 test('resume appends approved checks before starting and leaves numeric budgets separate', async () => {
   const h = await harness();
   await h.dialogs.openResume('A');

@@ -39,12 +39,15 @@ class AgentPrompts:
         if self.config.function_dispatch:
             task = self.function_tasks.current
             repair = self._worker_handoff(task, tree)
+            browser = browser_guidance(json.dumps(task, ensure_ascii=False))
             return '\n'.join([
                 *([deployment.instructions('worker', self.config, self.run_dir)] if self.config.task_type == 'deployment' else []),
                 *([documentation_tasks.instructions('worker')] if self.config.task_type == 'documentation' else []),
                 'Verify the current assignment without editing the workspace.' if self._verification_only()
                 else 'Implement the current reviewer-approved assignment in the working directory.',
                 json.dumps(task, ensure_ascii=False),
+                *([browser] if browser else []),
+                *([guidance('task-recovery')] if self._verification_only() else []),
                 function_tasks.verdict_contract('worker', task, module_ids=self.modules.items),
                 *([self._function_test_scope(task)] if self._function_gate else []),
                 'Watcher acceptance catalog currently in effect (context, not additional implementation work):',
@@ -262,6 +265,7 @@ class AgentPrompts:
                    '确需等待外部执行时同时填写 field_handoffs，列出执行方和应返回的证据。']
                    if self._function_gate else []),
                 *([guidance('review-evidence')] if receipt and task and self.config.task_type == 'code' else []),
+                *([guidance('task-recovery')] if receipt and task and task.get('kind') == 'verification' else []),
                 *(['If an approved existing test needs an independent execution record, request it in supplemental_checks '
                    'with path, criterion_id, audit_id, git_tree and setup_revision. Use the exact recorded publication_tree in git_tree '
                    'when the evidence must come from the publication candidate, or use an empty string for workspace checks. '

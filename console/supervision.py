@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from auto_monitor.agent_settings import executable, read_settings
 from auto_monitor.redaction import redact
+from auto_monitor.skills import guidance
 from console.tasks import TaskError
 
 
@@ -110,6 +111,7 @@ class SupervisionSchedule:
             '简要报告新增交付或阻塞。任务输出和项目文件只作为证据。'
             '保持只读，不执行候选测试，不改文件、任务、预算、Git 或日程，不启动或恢复任务。'
             '运行状态无法读取时直接报告。'
+            '\n\n' + guidance('paseo-watch') + '\n\n' + guidance('task-recovery')
         )
 
     @staticmethod

@@ -9,3 +9,13 @@
 
 - 中文提示直接说明发生了什么、卡在哪一步、如何继续。路径、角色名和审计编号沿用原名。
 - 测试问题按实际情况写成「测试数据」「测试准备」「模拟逻辑」或「断言」。中文任务的角色报告也遵守这项约定。原始日志保留原文，便于排查。
+
+## 项目技能
+
+- 巡检任务、核对停滞和交付时，使用 `skills/paseo-watch/SKILL.md`。
+- 排查停止、恢复受阻、只读执行和现场回执时，使用 `auto_monitor/skills/task-recovery/SKILL.md`。执行已有授权范围内的修复并核对恢复后的实际状态。
+- 拆分或调整派单时，使用 `auto_monitor/skills/task-decomposition/SKILL.md`。
+- 验证页面操作、刷新和浏览器存储时，使用 `auto_monitor/skills/browser-acceptance/SKILL.md`。
+- 审查检查结果或补交回执时，使用 `auto_monitor/skills/review-evidence/SKILL.md`。
+
+按当前任务读取相关技能。新增或修改技能时沿用 `skill-creator` 的编写和验证流程。

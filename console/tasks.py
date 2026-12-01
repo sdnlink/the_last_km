@@ -20,6 +20,7 @@ from auto_monitor.health import confirms_follow_up_wait, delivery_recovery_warni
 from auto_monitor.control import ControlError, read_control
 from auto_monitor.paths import LEGACY_PROJECT_STATE, PROJECT_STATE, PROJECT_STATE_NAMES, state_root
 from auto_monitor.processes import process_identity
+from auto_monitor.publication import interrupted_baseline_publication
 from auto_monitor.providers import discover_providers
 from auto_monitor.providers import DEFAULT_PASEO_BACKEND, ProviderError
 from auto_monitor.locking import workspaces_overlap
@@ -296,6 +297,7 @@ class TaskStore:
         run = Path(meta['run_dir'])
         state = {}
         status = meta.get('status', 'unknown')
+        checkpoint = {}
         health = {'health': 'not_started', 'phase': status, 'rounds': 0, 'usage': {}}
         live = self._launcher_alive(meta)
         try:
@@ -303,7 +305,8 @@ class TaskStore:
             health = run_health(run, snapshot=snapshot)
             # A report is authoritative only once the supervisor and guardian have released their locks.
             if snapshot['finished']:
-                state = {**read_json(run / 'state.json'), **snapshot['state']}
+                checkpoint = read_json(run / 'state.json')
+                state = {**checkpoint, **snapshot['state']}
             else:
                 state = dict(snapshot['state'])
             if health['delivery_confirmed']:
@@ -318,6 +321,7 @@ class TaskStore:
                 status = 'interrupted'
         except (OSError, ValueError, TypeError):
             state = read_json(run / 'state.json')
+            checkpoint = state
             if state and not live:
                 raise
             if live:
@@ -356,6 +360,7 @@ class TaskStore:
             status = 'running'
             health = {**health, 'phase': 'resuming'}
         active = status in {'running', 'paused'}
+        recover_publication = status == 'failed' and interrupted_baseline_publication(checkpoint)
         actions = []
         resume_unavailable = ''
         if meta.get('managed') and status == 'queued':
@@ -363,9 +368,10 @@ class TaskStore:
         elif active and control != 'stop':
             actions = ['continue' if status == 'paused' or control == 'pause' else 'pause', 'stop']
         elif (not live and (run / 'state.json').is_file()
-              and (status in RESUMABLE or status in {'failed', 'stalled'} and stop_incident.pending(run, state))):
+              and (status in RESUMABLE or recover_publication
+                   or status in {'failed', 'stalled'} and stop_incident.pending(run, state))):
             try:
-                self._resume_args(meta, state)
+                self._resume_args(meta, checkpoint if recover_publication else state)
                 actions = ['resume']
             except TaskError as exc:
                 resume_unavailable = str(exc)
@@ -1567,6 +1573,7 @@ class TaskStore:
         if state.get('status') == 'done' and delivery_recovery_warning(run):
             raise TaskError('仍有未完成的进程或提交恢复记录，尚不能确认交付；请先核对恢复记录并保留现场', 409)
         if (state.get('status') not in {'running', *RESUMABLE} - {'interrupted'}
+                and not interrupted_baseline_publication(state)
                 and not (state.get('status') in {'failed', 'stalled'} and stop_incident.pending(run, state))):
             raise TaskError('检查点状态不支持恢复，请新建任务', 409)
         if not (run / 'requirement.md').is_file():

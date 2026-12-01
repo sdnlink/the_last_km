@@ -443,10 +443,11 @@ class RunCheckpoint:
             raise ValueError("next_round must be positive")
         has_additional_rounds = status == "max_rounds" and self.config.max_rounds >= next_round
         from auto_monitor import stop_incident
+        from auto_monitor.publication import interrupted_baseline_publication
 
         diagnostic_resume = status in {'failed', 'stalled'} and stop_incident.pending(self.run_dir, state)
         if (status and status not in {"running", "stopped", "blocked", "budget_exceeded", "recovery_failed", "action_required"}
-                and not (has_additional_rounds or diagnostic_resume)):
+                and not (has_additional_rounds or diagnostic_resume or interrupted_baseline_publication(state))):
             self.log(f"resume refused: run already finished with status {status}")
             self._resume_refused = status
             return None

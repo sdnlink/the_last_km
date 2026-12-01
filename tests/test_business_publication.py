@@ -110,6 +110,42 @@ class UnbornPublicationTests(unittest.TestCase):
                                assignment_files=files)
         self.assertEqual(history.candidate['publication_conflict']['paths'], ['app.py'])
 
+    def test_finds_assignment_baseline_older_than_one_hundred_work_snapshots(self):
+        from auto_monitor.publication import assignment_baseline_tree
+        from auto_monitor.workspace import file_snapshot
+
+        self.stage_baseline()
+        self.commit_baseline()
+        app = self.root / 'app.py'
+        app.write_text('approved assignment input\n')
+        self.run.mkdir()
+        history = ApprovedHistory(self.root, self.run)
+        # The original task snapshot and business commit do not contain these bytes.
+        app.write_text('saved assignment baseline\n')
+        snapshot = file_snapshot(self.root, ignore_dir=self.run)
+        original = history._tree()
+        history.work_head = history.git('commit-tree', original, '-p', history.work_head,
+                                       data=b'Assignment start\n').decode().strip()
+        app.write_text('changed candidate\n')
+        changed = history._tree()
+        for index in range(101):
+            history.work_head = history.git('commit-tree', changed, '-p', history.work_head,
+                                           data=f'Candidate {index}\n'.encode()).decode().strip()
+        self.assertEqual(assignment_baseline_tree(history, snapshot, ['app.py']), original)
+        self.assertEqual(assignment_baseline_tree(history, snapshot, ['app.py'], saved_tree=original), original)
+
+    def test_interrupted_publication_is_resumable_only_with_a_matching_submission(self):
+        from auto_monitor.publication import BASELINE_ERROR, interrupted_baseline_publication
+
+        worker = {'role': 'worker', 'task_id': 'DOCS', 'task_status': 'done', 'tree': 'a' * 64}
+        state = {'status': 'failed', 'summary': 'GitHistoryError: ' + BASELINE_ERROR,
+                 'git_history': {'approval_only': True, 'business_commits': True},
+                 'function_tasks': {'current': {'id': 'DOCS'}}, 'tree': worker['tree'], 'rounds': [worker]}
+        self.assertTrue(interrupted_baseline_publication(state))
+        self.assertFalse(interrupted_baseline_publication({**state, 'tree': 'b' * 64}))
+        self.assertFalse(interrupted_baseline_publication({**state, 'rounds': [{**worker, 'exit_code': 1}]}))
+        self.assertFalse(interrupted_baseline_publication({**state, 'summary': 'GitHistoryError: Missing ref'}))
+
     def test_automatically_repairs_publication_and_runs_normal_acceptance(self):
         from tests.test_business_recovery import SnapshotReviewer
         from tests.test_function_dispatch import FunctionWorker, plan, result, task

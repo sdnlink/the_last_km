@@ -128,12 +128,13 @@ class ApprovedHistory(GitHistory):
 
     def prepare_review(self,index,before,*,publication_paths=None,assignment_files=None):
         self.verify()
+        saved_assignment_base = self.candidate.get('assignment_base')
         self.candidate={'base':before,'commit':self._tree(),'round':index,
                         'record':str(self.run_dir/f'{index:03d}-worker-text.md'),'kind':'uncommitted_tree'}
         if self.business_commits:
             if publication_paths is not None:
                 self.candidate['publication_paths'] = list(publication_paths)
-            self._prepare_business_tree(assignment_files)
+            self._prepare_business_tree(assignment_files, saved_assignment_base=saved_assignment_base)
             next_work=self.git('commit-tree',self.candidate['commit'],'-p',self.work_head,
                                data=f'Pending task round {index}\n'.encode()).decode().strip()
             previous=self.work_head
@@ -143,7 +144,7 @@ class ApprovedHistory(GitHistory):
         else:
             self._save()
 
-    def _prepare_business_tree(self, assignment_files):
+    def _prepare_business_tree(self, assignment_files, *, saved_assignment_base=None):
         import os
         import tempfile
         from auto_monitor.publication import assignment_baseline_tree, business_tree, entries
@@ -151,7 +152,8 @@ class ApprovedHistory(GitHistory):
 
         paths = self.candidate.get('publication_paths')
         if paths and assignment_files is not None and self.business_head['commit']:
-            self.candidate['assignment_base'] = assignment_baseline_tree(self, assignment_files, paths)
+            self.candidate['assignment_base'] = assignment_baseline_tree(
+                self, assignment_files, paths, saved_tree=saved_assignment_base or self.candidate.get('assignment_base'))
         for key in ('business_tree', 'publication_conflict', 'resolution_digest', 'assignment_rebased'):
             self.candidate.pop(key, None)
         try:

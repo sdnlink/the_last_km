@@ -35,9 +35,16 @@ def targets(task):
     return ((task['file'], task['symbol']),)
 
 
+def documentation_edits(task):
+    edits = task.get('edit_files', [])
+    return (task.get('kind') not in {'verification', 'integration'} and bool(edits)
+            and all(Path(name).suffix.lower() in {'.md', '.markdown', '.rst', '.adoc'} for name in edits)
+            and task['file'] not in edits)
+
+
 def writable_files(task):
-    return list(dict.fromkeys([*(file for file, _ in targets(task)),
-                               *task.get('edit_files', []), *task.get('test_files', [])]))
+    source = [] if documentation_edits(task) else [file for file, _ in targets(task)]
+    return list(dict.fromkeys([*source, *task.get('edit_files', []), *task.get('test_files', [])]))
 
 
 def identity(task):
@@ -369,6 +376,9 @@ def verdict_contract(role, task, *, report_only=False, module_ids=None, full_pla
                 'declarations, resources and registration. Preserve tests that predate the assignment and all other file/function scopes. '
                 'If the primary function’s file is listed, relevant declaration changes may leave its body unchanged. '
                 'Describe the files actually changed in evidence. ' if task.get('edit_files') else '')
+    if documentation_edits(task):
+        manifest = ('The named function is a read-only reference. Implement the documentation changes only at the '
+                    'listed edit_files and preserve the source of the named function. Cite the changed documents. ')
     delivery_modules = (list(module_ids) if task['delivery_scope'] == 'requirement' and module_ids is not None
                         else [task['module_id']])
     completion = ('For module or requirement delivery, return status=done with scope matching delivery_scope and '

@@ -12,7 +12,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from auto_monitor.paths import PROJECT_STATE_NAMES
-from auto_monitor.function_tasks import GATE_FIELDS, targets, writable_files
+from auto_monitor.function_tasks import GATE_FIELDS, documentation_edits, targets, writable_files
 from auto_monitor.function_languages import GRAMMARS, parser as language_parser, spans as language_spans
 from auto_monitor.quality import test_asset
 from auto_monitor.workspace import file_snapshot
@@ -457,6 +457,12 @@ def scope_problems(root, task, saved, snapshot):
     if not isinstance(states, dict) or set(states) != target_paths.keys() or any(not isinstance(v, dict) for v in states.values()):
         raise ValueError('Saved function scope baseline does not match the assigned targets')
     gaps, hashes = [], {}
+    if documentation_edits(task):
+        if not any(str(_path(root, name)) in changed for name in task['edit_files']):
+            return ['The assigned documentation did not change'], None
+        file, symbol = targets(task)[0]
+        body = target_state(target_paths[file], symbol)['body']
+        return ([], {file: body}) if body is not None else (['Documentation reference target no longer exists'], None)
     for file, symbol in targets(task):
         if str(target_paths[file]) not in changed:
             gaps.append('The assigned source file did not change: ' + file)

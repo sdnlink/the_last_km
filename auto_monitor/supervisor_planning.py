@@ -277,6 +277,8 @@ class RequirementPlanning:
         """Validate on cloned ledgers: no accepted state changes or worker dispatch."""
         from auto_monitor.modules import definitions
         if next_function:
+            if not modules and (self.function_plan or {}).get('cycle') == brief.get('cycle', 1):
+                backlog = function_plan.carry_forward(backlog, assignment, self.function_plan, self.function_tasks)
             assignment, backlog = self._retain_linked_contracts(assignment, backlog)
             assignment, backlog = self._merge_planned_follow_ups(assignment, backlog, brief.get('cycle', 1))
             assignment, backlog = self._replace_stale_verification(assignment, backlog, tree)
@@ -1183,7 +1185,12 @@ class RequirementPlanning:
                            + (function_plan.planning_contract() if self.config.full_function_plan else 'Do not assign the full backlog. ')+
                            'Accepted function records: ' + json.dumps(self.function_tasks.accepted, ensure_ascii=False))
                 if self.config.full_function_plan and self.function_plan and not saved_revision:
-                    prompt += '\nPreviously approved function plan (revise remaining entries only with concrete findings):\n'+json.dumps(self.function_plan,ensure_ascii=False)
+                    pending = function_plan.waiting(self.function_plan, self.function_tasks)
+                    if self.function_tasks.current:
+                        pending.insert(0, self.function_tasks.current)
+                    prompt += ('\nPreviously approved unfinished assignments. Accepted IDs are dependency references only. '
+                               'Carry every unfinished entry through final requirement verification.\n'
+                               + json.dumps(pending, ensure_ascii=False))
                     prompt += ('\nWatcher 从批准台账保留已登记待验补项及其依赖。需改变其检查或证据来源时，'
                                '保留该派单，并为额外取证提出独立只读补验。')
                     prompt += self._plan_change_context()
@@ -1224,7 +1231,7 @@ class RequirementPlanning:
                         prompt += '\n\n' + browser
                 if next_function:
                     prompt += ('\nMerge newly reviewed amendments into the remaining plan and consolidate overlapping work. '
-                               'Preserve the current assignment and all accepted assignments. '
+                               'Preserve the current assignment and refer to accepted assignments only in depends_on. '
                                'Copy the existing acceptance_criteria as an exact prefix, without paraphrasing or renumbering. '
                                'Append additional criteria only for explicitly requested behavior. '
                                'The watcher retains these approved criteria and validates the new task against them. Brief: '

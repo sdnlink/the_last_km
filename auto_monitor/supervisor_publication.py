@@ -27,18 +27,20 @@ class Publication:
         if (not isinstance(history, ApprovedHistory) or not history.business_commits
                 or not self._function_gate or not task or self._verification_only()
                 or self._pending_directions() or self._unplanned_directions()):
-            return
+            return False
         worker = next((row for row in reversed(records) if row.role == 'worker'), None)
         if (not worker or worker.index <= history.candidate.get('round', 0)
                 or worker.verdict.task_id != task['id'] or worker.verdict.task_status != 'done'
                 or worker.failure or worker.interruption or worker.watcher_result.get('candidate_checks')
                 or not (before := history.candidate.get('commit'))
                 or worker.tree != workspace_fingerprint(self.config.cwd, ignore_dir=self.run_dir)):
-            return
+            return False
         paths = self._function_publication_paths()
         history.prepare_review(worker.index, before, publication_paths=paths,
                                 assignment_files=self._prepare_function_baseline()['files'])
+        worker.watcher_result['publication_recovered'] = True
         self._event('publication_candidate_recovered', task_id=task['id'], round=worker.index)
+        return True
 
     def _route_publication_conflict(self, worker, records):
         from auto_monitor.publication_merge import CONFLICT, PublicationConflict, RESOLUTION, pending_resolution, resolution_key

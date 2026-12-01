@@ -159,6 +159,32 @@ def waiting(plan, ledger):
     return [copy.deepcopy(task) for task in plan['tasks'] if task['id'] not in claimed]
 
 
+def carry_forward(value, head, plan, ledger):
+    """Restore a previously approved tail when a response only repeats saved rows."""
+    if not isinstance(value, list) or not value or value[0] != head:
+        return value
+    approved = {task['id']: task for task in plan['tasks']}
+    accepted = {row['task']['id']: row['task'] for row in ledger.accepted}
+    remaining = [task for task in plan['tasks'] if task['id'] not in accepted]
+    replayed = {}
+    for row in value:
+        if not isinstance(row, dict) or not isinstance(row.get('id'), str):
+            return value
+        ident = row['id']
+        if ident in accepted:
+            if row != accepted[ident] and row != approved.get(ident):
+                return value
+        elif row == approved.get(ident):
+            replayed[ident] = row
+        else:
+            return value
+    # A different successor or any changed contract still needs normal planning.
+    if (len(replayed) < len(value) and remaining and head == remaining[0]
+            and list(replayed.values()) == remaining[:len(replayed)]):
+        return remaining
+    return value
+
+
 def planning_contract():
     return ('\nBefore implementation, return function_plan: the COMPLETE ordered list of remaining function assignments '
             'through final requirement verification, including the exact unfinished assignment. Keep it first '

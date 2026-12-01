@@ -743,6 +743,30 @@ class DispatchTests(unittest.TestCase):
             source.write_text('class Schema:\n    negated: bool = False\n')
             self.assertTrue(scope_problems(root, authorized, checkpoint, file_snapshot(root))[0])
 
+    def test_documentation_assignment_accepts_document_changes_with_an_unchanged_reference(self):
+        from auto_monitor.function_gate import baseline, scope_problems
+        from auto_monitor.function_tasks import writable_files
+        from auto_monitor.workspace import file_snapshot
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'project'
+            root.mkdir()
+            source = root / 'app.py'
+            source.write_text('def parse_input():\n    return 42\n')
+            readme = root / 'README.md'
+            readme.write_text('Original instructions\n')
+            assignment = {**task('DOCS', 'app.py'), 'edit_files': ['README.md']}
+            checkpoint = baseline(root.parent / 'baseline.gz', root, assignment, file_snapshot(root), missing_ok=True)
+            self.assertEqual(writable_files(assignment), ['README.md'])
+            self.assertEqual(scope_problems(root, assignment, checkpoint, file_snapshot(root))[0],
+                             ['The assigned documentation did not change'])
+            readme.write_text('Updated instructions\n')
+            self.assertEqual(scope_problems(root, assignment, checkpoint, file_snapshot(root)),
+                             ([], {'app.py': checkpoint['targets']['app.py']['body']}))
+            source.write_text('def parse_input():\n    return 43\n')
+            self.assertEqual(scope_problems(root, assignment, checkpoint, file_snapshot(root))[0],
+                             ['Restore changes outside this assignment: app.py'])
+
     def test_completed_external_assignment_unblocks_frontend_after_resume(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

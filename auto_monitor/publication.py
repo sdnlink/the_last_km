@@ -12,6 +12,7 @@ from auto_monitor.storage import write_json
 from auto_monitor.workspace import _ignored
 
 BUSINESS_MESSAGE_LIMIT = 500
+BASELINE_ERROR = '无法从 Git 历史核对派单开始前的文件，请保留工作区并复核派单基线。'
 
 
 def digest(data):
@@ -33,18 +34,14 @@ def entries(history, tree):
     return result
 
 
-def assignment_baseline_tree(history, files, paths):
+def assignment_baseline_tree(history, files, paths, *, saved_tree=None):
     """Find the saved pre-dispatch bytes for the writable paths."""
     if not paths:
         return None
     cwd, root = history.cwd, history.root
     prefix = cwd.relative_to(root)
     expected = {os.fsencode(prefix / path): files.get(str(cwd / path)) for path in paths}
-    current = history.candidate.get('base')
-    previous = history.git('log', '--first-parent', '-100', '--format=%T', history.work_head).decode().splitlines()
-    for tree in dict.fromkeys([current, *previous, history.initial]):
-        if not tree:
-            continue
+    def matches(tree):
         found = entries(history, tree)
         for name, token in expected.items():
             if name not in found:
@@ -58,8 +55,35 @@ def assignment_baseline_tree(history, files, paths):
             if digest((int(mode, 8) & 0o777).to_bytes(4, 'big') + data) != token:
                 break
         else:
+            return True
+        return False
+
+    known = tuple(filter(None, (saved_tree, history.candidate.get('base'), history.initial)))
+    for tree in dict.fromkeys(known):
+        if matches(tree):
             return tree
-    raise GitHistoryError('无法从 Git 历史核对派单开始前的文件，请保留工作区并复核派单基线。')
+    previous = history.git('log', '--first-parent', '--format=%T', history.work_head).decode().splitlines()
+    for tree in dict.fromkeys(previous):
+        if tree not in known and matches(tree):
+            return tree
+    raise GitHistoryError(BASELINE_ERROR)
+
+
+def interrupted_baseline_publication(state):
+    """Recognize a crash after Worker submission and before staging its Git tree."""
+    if state.get('status') != 'failed' or state.get('summary') != 'GitHistoryError: ' + BASELINE_ERROR:
+        return False
+    task = (state.get('function_tasks') or {}).get('current') or {}
+    history = state.get('git_history') or {}
+    rounds = state.get('rounds')
+    if not isinstance(rounds, list):
+        return False
+    worker = next((row for row in reversed(rounds) if row.get('role') == 'worker'), {})
+    return bool(history.get('approval_only') and history.get('business_commits') and task.get('id')
+                and worker.get('task_id') == task['id'] and worker.get('task_status') == 'done'
+                and state.get('tree') and state['tree'] == worker.get('tree')
+                and not (worker.get('failure') or worker.get('interruption') or worker.get('timed_out')
+                         or worker.get('exit_code') or (worker.get('watcher_result') or {}).get('candidate_checks')))
 
 
 def business_tree(history, code_index):

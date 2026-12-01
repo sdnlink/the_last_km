@@ -153,6 +153,27 @@ class CompleteFunctionPlanTests(unittest.TestCase):
         self.assertEqual(monitor.function_plan['tasks'], saved)
         self.assertEqual(proposed[1], rewritten)
 
+    def test_replanning_restores_unchanged_tail_after_replaying_accepted_and_duplicate_rows(self):
+        monitor = self.monitor(FunctionWorker('worker', []), ScriptedProvider('reviewer', []))
+        accepted, middle = tasks()
+        middle = {**middle, 'delivery_scope': 'function'}
+        final = {**task('FINAL', 'b.py', depends=['F2'], scope='requirement'), 'kind': 'verification'}
+        monitor.function_tasks = FunctionTasks({'current': None, 'accepted': [
+            {'task': accepted, 'round': 1, 'tree': 'a' * 64, 'evidence': []}]})
+        monitor.function_plan = {'version': 1, 'cycle': 1, 'tasks': [accepted, middle, final]}
+        monitor.modules = ModuleLedger([{'id': 'main', 'title': 'Main', 'acceptance': ['Verify the result.']}])
+        brief = {**BRIEF, 'cycle': 1}
+        proposed = [middle, accepted, middle]
+        with patch.object(monitor, '_validate_function_plan'), patch.object(monitor, '_validate_new_assignment_tests'):
+            _, staged, complete = monitor._stage_requirement_plan(
+                middle, [], proposed, brief, tree='a' * 64, next_function=True)
+        self.assertEqual(staged.current['id'], 'F2')
+        self.assertEqual([row['id'] for row in complete['tasks']], ['F2', 'FINAL'])
+        self.assertEqual([row['task']['id'] for row in staged.accepted], ['F1'])
+        changed = {**middle, 'objective': 'A different check'}
+        self.assertEqual(function_plan.carry_forward([changed, accepted], changed, monitor.function_plan,
+                                                      monitor.function_tasks), [changed, accepted])
+
     def test_coverage_dispatches_approved_work_when_the_first_plan_item_is_blocked(self):
         from auto_monitor import requirement_coverage
         from tests.test_function_dispatch import verification_task

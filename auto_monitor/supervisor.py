@@ -38,7 +38,7 @@ from auto_monitor.audit import AuditLedger, AuditCapacityError
 from auto_monitor import candidate_checks, function_gate, function_tasks, recovery_wait, referee, stop_incident, verification_baseline
 from auto_monitor.directions import Directions
 from auto_monitor.git_history import GitHistory, GitHistoryError
-from auto_monitor.publication import StagedChangesConflict, check_unborn_staging
+from auto_monitor.publication import StagedChangesConflict, check_unborn_staging, interrupted_baseline_publication
 from auto_monitor.business_recovery import BusinessHeadChanged
 from auto_monitor.project_workspace import ProjectInputsChanged
 from auto_monitor.locking import workspace_lease
@@ -301,6 +301,7 @@ class Supervisor(
         incident_scope = ''
         self._saved_tree_receipts = []
         previous_summary = ''
+        recover_publication_baseline = False
         if self.config.resume:
             self._resume_loaded = False
             try:
@@ -312,8 +313,9 @@ class Supervisor(
             if not requirement_path.is_file():
                 return RunReport("invalid", 0, "Cannot resume run: requirement.md is missing.", "invalid")
             self._records = loaded[0]
+            previous_state = self.directions.read('state.json', 32 * 1024 * 1024)
+            recover_publication_baseline = interrupted_baseline_publication(previous_state)
             if self.config.referee:
-                previous_state = self.directions.read('state.json', 32 * 1024 * 1024)
                 previous_summary = previous_state.get('summary', '')
                 incident = self.directions.read(stop_incident.FILE)
                 if incident.get('phase') == 'pending':
@@ -430,7 +432,9 @@ class Supervisor(
             if self._stop:
                 return self._finish('stopped' if self._stop_requested else 'action_required',
                                     self._stop_reason, records, last_worker)
-            self._restore_unstaged_publication(records)
+            if not self._restore_unstaged_publication(records) and recover_publication_baseline:
+                return self._finish('action_required', '无法重建中断前的发布候选，请核对当前工作区与保存快照。',
+                                    records, last_worker)
             published_review = self._recover_requirement_handoff(records)
             if published_review:
                 if not self._record_follow_up(records, published_review.verdict, published_review):
@@ -1118,6 +1122,10 @@ class Supervisor(
                         'Candidate and review preserved. Inspect ' + repeated['log'] + ' before resuming.',
                         records, verdict)
             review_prompt = self._review_prompt(round_index, verdict, turn.output_path, tree, last_review)
+            if record.watcher_result.get('publication_recovered'):
+                review_prompt += ('\nWatcher 已重建中断前的发布候选并重新执行适用检查。'
+                                  '请用本轮正式回执逐项核对历史 AUD。对已解决且证据充分的项填写 issue_resolutions，'
+                                  '仍缺证据的项保留原编号。')
             from auto_monitor import field_handoff
             handoff = field_handoff.read(self.run_dir) if pending and self._verification_only() else {}
             handoff_bound = field_handoff.matches_checkpoint(handoff,

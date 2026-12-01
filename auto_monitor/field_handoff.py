@@ -626,8 +626,15 @@ def claim(run, state, data):
 def bind_browser_case(run, state, data, config, *, filename=FILE):
     value, item = _select(run, state, data, filename=filename)
     case_id = data['case_id']
+    previous = item.get('case_id')
+    replacing = (bool(previous) and previous != case_id
+                 and data.get('previous_case_id') == previous
+                 and config.get('task_id') == value['binding']['task_id']
+                 and config.get('candidate_tree') == value['binding']['tree']
+                 and config.get('handoff_revision') == value['revision']
+                 and item['id'] in config.get('handoff_ids', []))
     if (item['kind'] != 'browser' or item.get('receipt') or item.get('claim')
-            or item.get('executor_task') or item.get('case_id') not in (None, '', case_id)):
+            or item.get('executor_task') or previous not in (None, '', case_id) and not replacing):
         raise ValueError('只可为尚未认领或提交的浏览器待办绑定用例。')
     if (item.get('url', config['url']) != config['url']
             or item.get('expected_version', config['expected_version']) != config['expected_version']):

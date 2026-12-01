@@ -62,13 +62,19 @@ def names_case(config, item, case_id):
 
 def matching_case(catalog, value, item):
     """Select an explicitly assigned or uniquely scoped approved browser case."""
-    if item.get('case_id'):
-        return item['case_id']
+    assigned = item.get('case_id')
+    original = for_handoff(catalog.get(assigned), value, assigned) if assigned else None
+    if original and matches_item(original, value, item):
+        return assigned
+    if assigned and any(item.get(key) for key in ('receipt', 'claim', 'executor_task')):
+        return assigned
     single = sum(row['kind'] == 'browser' for row in value['items']) == 1
     matching = [key for key, config in catalog.items()
                 if config.get('task_id') and (config.get('handoff_ids') or single)
-                and matches_item(for_handoff(config, value, key), value, item)]
-    return matching[0] if len(matching) == 1 else ''
+                and matches_item(for_handoff(config, value, key), value, item)
+                and item.get('url', config['url']) == config['url']
+                and item.get('expected_version', config['expected_version']) == config['expected_version']]
+    return matching[0] if len(matching) == 1 else assigned or ''
 
 
 def executable_case(catalog, value, item):
@@ -400,6 +406,11 @@ def run_case(job):
                 result['submission']['receipt']['result'] += f' 原始观察见 {artifact}，摘要 {digest}。'
         except ValueError:
             result = {'status': 'failed', 'reason': '浏览器回执无效或现场版本与配置不符。'}
+    if result['status'] == 'failed':
+        write_json(job / 'diagnostics.json', safe({'exit_code': turn.exit_code,
+            'timed_out': turn.timed_out, 'interruption': turn.interruption,
+            'stdout': turn.stdout[-16000:], 'stderr': turn.stderr[-16000:]}), durable=True, mode=0o600)
+        result['diagnostics'] = 'diagnostics.json'
     write_json(job / 'result.json', result, durable=True, mode=0o600)
 
 

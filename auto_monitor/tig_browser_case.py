@@ -461,8 +461,6 @@ class BrowserSession:
 
 
 def execute(request, settings, *, session=None):
-    from playwright.sync_api import sync_playwright
-
     case = request['case_id']
     if case not in ('role-login', 'login-audit', 'login-routes'):
         raise ValueError('未知 TIG 浏览器用例。')
@@ -474,6 +472,8 @@ def execute(request, settings, *, session=None):
     accounts = settings['accounts']
     adapter = captcha_command(settings)
     if session is None:
+        from playwright.sync_api import sync_playwright
+
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=settings.get('chrome'),
                                                  headless=settings.get('visible_browser') is not True,

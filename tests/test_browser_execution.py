@@ -17,6 +17,55 @@ from console.tasks import TaskError, TaskStore
 
 
 class BrowserExecutionTests(unittest.TestCase):
+    def test_stale_assignment_case_uses_only_a_unique_current_registration(self):
+        item = {'id': '1', 'kind': 'browser', 'case_id': 'old-case'}
+        value = {'revision': 'current', 'binding': {'task_id': 'VU', 'tree': 'a' * 64}, 'items': [item]}
+        current = {'task_id': 'VU', 'candidate_tree': 'a' * 64, 'handoff_revision': 'current',
+                   'handoff_ids': ['1'], 'url': 'https://example.test', 'expected_version': '1'}
+        catalog = {'old-case': {**current, 'task_id': 'VT3'}, 'current-case': current}
+        self.assertEqual(browser_execution.matching_case(catalog, value, item), 'current-case')
+        self.assertEqual(browser_execution.matching_case({**catalog, 'other-case': current}, value, item), 'old-case')
+        self.assertEqual(browser_execution.matching_case(catalog, value, {**item, 'claim': {'name': 'operator'}}), 'old-case')
+        self.assertEqual(browser_execution.matching_case(catalog, value, {**item, 'url': 'https://other.test'}), 'old-case')
+        self.assertEqual(browser_execution.matching_case({'old-case': current}, value, item), 'old-case')
+
+    def test_replacing_stale_case_requires_current_binding_and_previous_case_id(self):
+        task = {'id': 'VU', 'kind': 'verification'}
+        state = {'function_tasks': {'current': task}, 'rounds': [
+            {'role': 'worker', 'index': 9, 'tree': 'a' * 64, 'watcher_result': {
+                'candidate_checks': {'context': {'task': task}, 'digest': 'b' * 64}}},
+            {'role': 'reviewer', 'index': 9, 'blockers': ['现场证据'], 'task_status': 'changes_required',
+             'watcher_result': {'status': 'blocked'}}]}
+        with tempfile.TemporaryDirectory() as directory:
+            run = Path(directory)
+            value = field_handoff.configure(run, state, [
+                {'kind': 'browser', 'title': '导航', 'owner': 'Chrome', 'case_id': 'old-case'}])
+            config = {'task_id': 'VU', 'candidate_tree': 'a' * 64, 'handoff_revision': value['revision'],
+                      'handoff_ids': ['1'], 'url': 'https://example.test', 'expected_version': '1'}
+            request = {'binding': value['binding'], 'revision': value['revision'], 'id': '1',
+                       'case_id': 'current-case', 'previous_case_id': 'old-case'}
+            for invalid in ({**request, 'previous_case_id': 'wrong'}, {**request, 'previous_case_id': None}):
+                with self.assertRaisesRegex(ValueError, '尚未认领或提交'):
+                    field_handoff.bind_browser_case(run, state, invalid, config)
+            with self.assertRaisesRegex(ValueError, '尚未认领或提交'):
+                field_handoff.bind_browser_case(run, state, request, {**config, 'candidate_tree': 'c' * 64})
+            bound = field_handoff.bind_browser_case(run, state, request, config)
+            self.assertEqual(bound['items'][0]['case_id'], 'current-case')
+            self.assertEqual(bound['revision'], value['revision'])
+
+    def test_failed_browser_execution_saves_actual_diagnostics(self):
+        with tempfile.TemporaryDirectory() as directory:
+            job = Path(directory)
+            write_json(job / 'launch.json', {'request': {}, 'argv': [sys.executable, '-c',
+                'import sys; print("step=zone-form"); sys.stderr.write("AssertionError: expected period\\n"); sys.exit(1)']})
+            browser_execution.run_case(job)
+            result = json.loads((job / 'result.json').read_text())
+            diagnostics = json.loads((job / result['diagnostics']).read_text())
+            self.assertEqual(result['status'], 'failed')
+            self.assertIn('step=zone-form', diagnostics['stdout'])
+            self.assertIn('AssertionError: expected period', diagnostics['stderr'])
+            self.assertNotIn('submission', result)
+
     def test_local_html_requires_scoped_registration_and_exact_proof_url(self):
         from datetime import datetime, timezone
 
@@ -400,6 +449,12 @@ class BrowserExecutionTests(unittest.TestCase):
             self.assertEqual(field_handoff.read(run)['items'][1], build)
 
     def test_recovery_auto_binds_for_the_registered_candidate_and_resumes(self):
+        self.check_registered_candidate_recovery('')
+
+    def test_recovery_replaces_stale_case_then_collects_and_resumes(self):
+        self.check_registered_candidate_recovery('old-case')
+
+    def check_registered_candidate_recovery(self, previous_case):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             run = root / 'run'
@@ -419,8 +474,8 @@ class BrowserExecutionTests(unittest.TestCase):
             ]}
             write_json(run / 'state.json', state)
             handoff = field_handoff.configure(run, state, [
-                {'kind': 'browser', 'title': '路由点击', 'owner': '现场执行器'},
-                {'kind': 'browser', 'title': '路由刷新', 'owner': '现场执行器'},
+                {'kind': 'browser', 'title': '路由点击', 'owner': '现场执行器', 'case_id': previous_case},
+                {'kind': 'browser', 'title': '路由刷新', 'owner': '现场执行器', 'case_id': previous_case},
             ])
             command = (
                 'from datetime import datetime, timezone; import json, sys; '

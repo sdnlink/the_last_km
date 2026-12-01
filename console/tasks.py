@@ -1001,10 +1001,11 @@ class TaskStore:
                         result = {'status':'failed', 'reason':'浏览器用例的现场入口或版本与原待办不一致。'}
                     else:
                         if (not existing_only and config.get('task_id')
-                                and (not item.get('case_id') or not item.get('browser_proof'))):
+                                and (item.get('case_id') != case_id or not item.get('browser_proof'))):
                             value = field_handoff.bind_browser_case(run, state, {
                                 'id': item['id'], 'case_id': case_id, 'binding': binding,
                                 'revision': value['revision'],
+                                'previous_case_id': item.get('case_id'),
                             }, config, filename=filename)
                             item = next(row for row in value['items'] if row['id'] == item['id'])
                         if existing_only:

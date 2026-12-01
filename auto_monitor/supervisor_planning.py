@@ -1396,6 +1396,7 @@ class RequirementPlanning:
                 requirement_context.save(self.run_dir,self.config.cwd,self.config.requirement,
                     len(self.requirement_cycles)+1,brief,before_files,review_checks,review_directions)
             brief['cycle']=len(self.requirement_cycles) + 1
+            brief['at']=datetime.now(timezone.utc).isoformat()
             brief['session_id']=turn.session_id
             brief['original_sha256']=requirements_review.requirement_hash(self.config.requirement)
             if self._limited_coverage_dispatch:
@@ -1426,6 +1427,7 @@ class RequirementPlanning:
                 saved_tree_recovery.capture(self, exc.binding)
             self.requirements_review={'status':'failed','summary':redact(str(exc)),
                                       'cycle': len(self.requirement_cycles) + 1,
+                                      'at': datetime.now(timezone.utc).isoformat(),
                                       **({'candidate_conflict': exc.binding}
                                          if isinstance(exc, verification_baseline.CandidateChanged) else {}),
                                       **({'failure_kind': 'model_transport'} if isinstance(exc, _PlanningTransportFailure) else {}),

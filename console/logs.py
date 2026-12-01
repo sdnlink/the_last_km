@@ -2,6 +2,8 @@
 
 from array import array
 from collections import OrderedDict
+from datetime import datetime, timezone
+import json
 from pathlib import Path
 import re
 import threading
@@ -18,6 +20,27 @@ PUBLIC_LOG_NAME = re.compile(
     r'|\d+-(?:(?:worker|referee|reviewer(?:-repair-\d+|-preflight|-publication-repair-\d+)?)(?:-text)?\.(?:log|md)'
     r'|check-\d+(?:-attempt-\d+)?\.log)'
 )
+
+_ISO_TIME = re.compile(r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})(?=\s|\]|$)')
+
+
+def line_time(text: str) -> str | None:
+    value = text.lstrip()
+    if value.startswith('{'):
+        try:
+            entry = json.loads(value)
+            value = entry.get('at') or entry.get('timestamp')
+        except ValueError:
+            return None
+    if not isinstance(value, str):
+        return None
+    match = _ISO_TIME.match(value.removeprefix('['))
+    if match:
+        try:
+            return datetime.fromisoformat(match[0]).isoformat()
+        except ValueError:
+            pass
+    return None
 
 
 class LogReader:
@@ -82,19 +105,21 @@ class LogReader:
                 self._line(stream, 0, offset)
             lines = []
             # A single enormous line must not crowd out all other requested lines.
-            line_limit = max(128, self.limit_bytes // page_size - 64)
+            line_limit = max(128, self.limit_bytes // page_size - 112)
             redact_line = redactor()
             for number in range(start, min(total, start + page_size)):
                 raw, truncated = self._line(stream, line_limit, offset)
                 text = redact_line(raw.decode('utf-8', errors='replace').rstrip('\r\n'))
+                at = line_time(text)
                 text = text.encode('utf-8')[:line_limit].decode('utf-8', errors='ignore')
                 if truncated:
                     text += ' …（本行过长，已截断）'
-                lines.append({'number': number + 1, 'text': text, 'truncated': truncated})
+                lines.append({'number': number + 1, 'text': text, 'truncated': truncated, 'at': at})
             content = '\n'.join(line['text'] for line in lines)
             if lines and raw.endswith(b'\n'):
                 content += '\n'
             return {'content': content, 'lines': lines,
+                    'file_updated_at': datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat(),
                     'page': page, 'page_size': page_size, 'pages': pages, 'total_lines': total,
                     'start_line': start + 1 if total else 0, 'end_line': min(total, start + page_size),
                     'limit_bytes': self.limit_bytes}
@@ -110,5 +135,5 @@ class LogReader:
         return raw[:limit], truncated
 
     def _empty(self, page_size: int) -> dict:
-        return {'content': '', 'lines': [], 'page': 1, 'page_size': page_size, 'pages': 1,
+        return {'content': '', 'lines': [], 'file_updated_at': None, 'page': 1, 'page_size': page_size, 'pages': 1,
                 'total_lines': 0, 'start_line': 0, 'end_line': 0, 'limit_bytes': self.limit_bytes}

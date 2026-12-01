@@ -1,5 +1,5 @@
 import {i18n,i18nHTML,locale} from '../i18n.js';
-import {$,$$,escape,badge,taskButtons,stableHTML,taskNarrativeHTML,stateLabel,duration,newestFirst} from '/ui.js';
+import {$,$$,escape,badge,taskButtons,stableHTML,taskNarrativeHTML,stateLabel,duration,newestFirst,recordTime} from '/ui.js';
 import {api,watch,toast,refresh} from '/core.js';
 import {failureHTML,automaticRecoveryHTML,gitHistoryHTML,renderWorkflow,selectWorkflowStage,renderConclusions,requirementReviewHTML,fullLogURL} from '/task-view.js';
 import {pagedList,resetPage,onPaginationChange,getPager,pageView,controlsHTML} from '/pagination.js';
@@ -146,6 +146,7 @@ function render(t){
  $('#detail-open-requirement-queue').disabled=!t.can_queue_requirements;
  $('#detail-actions').innerHTML=`${badge(t)}${taskButtons(t)}`;
  stableHTML($('#detail-current-state'),taskNarrativeHTML(t));
+ if($('#detail-updated-at'))stableHTML($('#detail-updated-at'),i18nHTML`最近更新 ${recordTime(t.updated_at)}`);
  if(!previewChanging)renderPreview(t.local_preview);
  if(section==='home'){
   renderUsage(t.health.usage||{},t.time_estimate||{});
@@ -224,11 +225,15 @@ function deliveryDiagnosis(t){
    d.watcher.checks.map(c=>c.status).join(i18n('、')):i18n('无可用于确认交付的同轮验收记录')))+'</li></ul></div>';
 }
 function renderRequirements(t){
+ const rounds = t.work?.conclusions || [];
+ const conclusionTime = (index, role) => index
+   ? rounds.findLast(record => record.index === index && record.role === role)?.concluded_at
+   : null;
  const task=t.function_tasks?.current;
  const functions=t.function_tasks?.accepted||[];
  const functionHTML=t.function_dispatch?i18nHTML('<h3>开发任务单</h3><p>已通过 ')+escape(functions.length)+i18nHTML(' 项派单验收</p>')+
   (task?'<p><strong>'+escape(task.id)+'</strong> · '+(task.kind==='integration'?i18n('集成任务 · ')+escape(task.integration_scope):
-     (task.kind==='verification'?i18n('纯验收 · '):'')+escape(task.file)+' · '+escape(task.symbol))+'</p><p>'+escape(task.objective)+'</p>'+
+     (task.kind==='verification'?i18n('纯验收 · '):'')+escape(task.file)+' · '+escape(task.symbol))+' '+recordTime(t.work?.assignment_at)+'</p><p>'+escape(task.objective)+'</p>'+
    (task.kind==='verification'?i18nHTML('<p>核对已有实现，不要求新增代码改动；双方只读检查，Watcher 执行固定验收。</p>'):'')+
    (task.kind==='integration'?'<p>'+escape(task.atomic_reason)+'</p><ul>'+task.targets.map(target=>'<li>'+
      escape(target.file)+' · '+escape(target.symbol)+'</li>').join('')+'</ul>':'')+
@@ -238,21 +243,21 @@ function renderRequirements(t){
     (item.task.kind==='integration'?i18n(' · 集成任务（')+escape(item.task.targets.length)+i18n(' 个函数）'):
      item.task.kind==='verification'?i18n(' · 纯验收'):'')+'</span><span>'+
     escape((item.task.criterion_ids||[]).join(i18n('、')))+'</span><span>'+
-    escape(item.verification?Object.entries(item.verification).map(([id,log])=>id+i18n(' 通过（')+log+i18n('）')).join(i18n('、')):i18n('历史语义审核'))+'</span></li>'):''):'';
+    recordTime(t.work?.accepted_assignment_times?.[item.task.id])+' · '+escape(item.verification?Object.entries(item.verification).map(([id,log])=>id+i18n(' 通过（')+log+i18n('）')).join(i18n('、')):i18n('历史语义审核'))+'</span></li>'):''):'';
  const coverage=t.requirement_coverage;
- const coverageHTML=coverage?.requirements?.length?i18nHTML`<h3>上次需求证据覆盖检查</h3><p>此处为历史检查，不代表当前交付确认。核对版本：${escape(coverage.tree||i18n('未记录'))}；${coverage.complete?i18n('已满足结构化覆盖门禁'):i18n('尚有缺口')}</p>${pagedList('requirement-coverage',coverage.requirements,r=>`<li><span>${escape(r.id)}</span><span>${escape(r.text)} · ${escape((r.evidence||[]).join(i18n('、')))}</span><span>${r.covered?i18n('已覆盖'):i18n('待核对')}</span></li>`)} `:'';
+ const coverageHTML=coverage?.requirements?.length?i18nHTML`<h3>上次需求证据覆盖检查</h3><p>此处为历史检查，不代表当前交付确认。核对版本：${escape(coverage.tree||i18n('未记录'))}；${coverage.complete?i18n('已满足结构化覆盖门禁'):i18n('尚有缺口')}</p>${pagedList('requirement-coverage',coverage.requirements,r=>`<li><span>${escape(r.id)} ${recordTime(coverage.at)}</span><span>${escape(r.text)} · ${escape((r.evidence||[]).join(i18n('、')))}</span><span>${r.covered?i18n('已覆盖'):i18n('待核对')}</span></li>`)} `:'';
  const brief=t.requirements_review;
  const revision=t.requirement_revision;
  const revisionHTML=revision?.version?'<h3>'+i18n('当前需求版本')+'</h3><p>V'+escape(revision.version)+' · '+escape(revision.sha256.slice(0,12))+'</p><p>'+i18n('后续明确的用户变更覆盖此前冲突的要求；其他要求和验收检查继续保留。')+'</p>'+
-  pagedList('requirement-revisions',newestFirst((revision.amendments||[]).slice().reverse()),r=>'<li><span>V'+escape(r.version)+'</span><span>'+escape((t.directions||[]).find(d=>d.id===r.direction_id)?.text||r.direction_id)+'</span></li>'):'';
+  pagedList('requirement-revisions',newestFirst((revision.amendments||[]).slice().reverse()),r=>'<li><span>V'+escape(r.version)+' '+recordTime(r.at||(t.directions||[]).find(d=>d.id===r.direction_id)?.at)+'</span><span>'+escape((t.directions||[]).find(d=>d.id===r.direction_id)?.text||r.direction_id)+'</span></li>'):'';
  const parallelHTML=t.parallel_project?i18nHTML`<h3>同工程并行任务</h3><p>原工程：${escape(t.project_cwd)}</p><p>独立工作副本：${escape(t.cwd)}</p><p>交付分支：${escape(t.task_branch)}</p><p>负责范围：${escape((t.task_scope||[]).join(i18n('、'))||i18n('按任务需求确定'))}</p><p>前置任务：${escape((t.task_dependencies||[]).join(i18n('、'))||i18n('无'))}</p><p>共享输入变化由 watcher 检测并交 reviewer 复核；任务分支保留独立交付记录，不覆盖原工作区。</p>`:'';
  const briefHTML=revisionHTML+parallelHTML+requirementReviewHTML(brief);
  const plan=t.acceptance_plan,results=t.acceptance_results;
  const checkLabels={passed:i18n('检查通过'),check_failed:i18n('检查未通过（需核对输出）'),evidence_missing:i18n('缺少必采证据'),environment_unavailable:i18n('运行环境不可用'),timed_out:i18n('检查超时'),interrupted:i18n('检查被中断')};
- const acceptanceHTML=plan?.criteria?i18nHTML`<h3>完成标准</h3><div class="requirement-text">${escape(plan.criteria)}</div><p>${t.verification_mode==='planning'?i18n('本任务仅制定验收方案，不代表原目标验收。'):t.verification_mode==='review_only'?i18n('仅语义审核：未提供运行测试通过证明。'):i18n('检查通过仍须结合独立审核、模块及审计门禁。')}</p><h3>选定检查</h3>${pagedList('acceptance-selected',plan.selected||[],c=>`<li><span>${escape(c.title)}</span><span>${escape(c.purpose)}</span></li>`,{empty:i18nHTML('<li>未选择项目自动检查；如有高级命令，结果在下面单列。</li>')})}`:'';
- const resultHTML=results?.checks?i18nHTML`<h3>上次实际检查结果 · 第 ${escape(results.round)} 轮</h3><p>这是检查快照，不代表当前版本已经最终交付。版本：${escape(results.tree)}${results.source_changed?i18n('；检查改变源码，原审核证据已失效。'):''}${results.invalidated?i18n('；业务版本已更新，此结果需要重新验收。'):''}</p>${pagedList('acceptance-results',results.checks,c=>i18nHTML`<details><summary>${stateLabel(c.status==='passed'?'complete':c.status==='check_failed'?'error':'attention',checkLabels[c.status]||c.status)} · ${escape((plan?.selected||[]).find(x=>x.command===c.command)?.title||i18n('验收检查'))}</summary><pre class="requirement-text">${escape(c.command)}</pre><p>退出码 ${escape(c.exit_code)}；输出见原始日志 ${escape(c.log)}</p></details>`,{tag:'div',className:'acceptance-results'})}`:'';
- const modules=pagedList('modules',t.modules||[],m=>`<li><span class="module-id">${escape(m.id)}</span><span>${escape(m.title)}</span><span>${stateLabel(m.status==='accepted'?'complete':'waiting',m.status==='accepted'?i18n('已验收'):m.invalidated_reason?.startsWith('Revalidation')?i18n('待复核（历史已验收）'):i18n('待完成'))}</span></li>`);
- stableHTML($('#detail-body'),i18nHTML`${deliveryDiagnosis(t)}${functionHTML}<h3>原始开发需求</h3><div class="requirement-text">${escape(t.requirement)}</div>${t.modules?.length?i18nHTML`<h3>模块验收 · ${t.accepted_modules} / ${t.total_modules}</h3>${modules}`:''}${briefHTML}${t.acceptance_warning?`<p class="detail-alert">${escape(t.acceptance_warning)}</p>`:''}${acceptanceHTML}${resultHTML}${coverageHTML}<h3>审计问题</h3>${pagedList('audit-issues',t.audit_issues?.items||[],i=>`<li><span class="module-id">${escape(i.id)}</span><span>${escape(i.description||i.text||i.summary||'')}</span><span>${stateLabel(['closed','resolved'].includes(i.status)?'complete':'attention',['closed','resolved'].includes(i.status)?i18n('已关闭'):i.status==='needs_review'?i18n('待复核（保留关闭证据）'):i18n('待解决'))}</span></li>`,{empty:i18nHTML('<li>暂无审计问题</li>')})}<h3>运行记录目录</h3><div class="requirement-text">${escape(t.run_dir)}</div>`);
+ const acceptanceHTML=plan?.criteria?i18nHTML`<h3>完成标准</h3><div class="requirement-text">${escape(plan.criteria)}</div><p>${t.verification_mode==='planning'?i18n('本任务仅制定验收方案，不代表原目标验收。'):t.verification_mode==='review_only'?i18n('仅语义审核：未提供运行测试通过证明。'):i18n('检查通过仍须结合独立审核、模块及审计门禁。')}</p><h3>选定检查</h3>${pagedList('acceptance-selected',plan.selected||[],c=>`<li><span>${escape(c.title)} ${recordTime(plan.at||t.requirement_created_at)}</span><span>${escape(c.purpose)}</span></li>`,{empty:i18nHTML('<li>未选择项目自动检查；如有高级命令，结果在下面单列。</li>')})}`:'';
+ const resultHTML=results?.checks?i18nHTML`<h3>上次实际检查结果 · 第 ${escape(results.round)} 轮</h3><p>这是检查快照，不代表当前版本已经最终交付。版本：${escape(results.tree)}${results.source_changed?i18n('；检查改变源码，原审核证据已失效。'):''}${results.invalidated?i18n('；业务版本已更新，此结果需要重新验收。'):''}</p>${pagedList('acceptance-results',results.checks,c=>i18nHTML`<details><summary>${stateLabel(c.status==='passed'?'complete':c.status==='check_failed'?'error':'attention',checkLabels[c.status]||c.status)} · ${escape((plan?.selected||[]).find(x=>x.command===c.command)?.title||i18n('验收检查'))} · ${recordTime(c.at)}</summary><pre class="requirement-text">${escape(c.command)}</pre><p>退出码 ${escape(c.exit_code)}；输出见原始日志 ${escape(c.log)}</p></details>`,{tag:'div',className:'acceptance-results'})}`:'';
+ const modules=pagedList('modules',t.modules||[],m=>`<li><span class="module-id">${escape(m.id)} ${recordTime(conclusionTime(m.round,'reviewer')||conclusionTime(m.round,'worker'))}</span><span>${escape(m.title)}</span><span>${stateLabel(m.status==='accepted'?'complete':'waiting',m.status==='accepted'?i18n('已验收'):m.invalidated_reason?.startsWith('Revalidation')?i18n('待复核（历史已验收）'):i18n('待完成'))}</span></li>`);
+ stableHTML($('#detail-body'),i18nHTML`${deliveryDiagnosis(t)}${functionHTML}<h3>原始开发需求</h3>${recordTime(t.requirement_created_at)}<div class="requirement-text">${escape(t.requirement)}</div>${t.modules?.length?i18nHTML`<h3>模块验收 · ${t.accepted_modules} / ${t.total_modules}</h3>${modules}`:''}${briefHTML}${t.acceptance_warning?`<p class="detail-alert">${escape(t.acceptance_warning)}</p>`:''}${acceptanceHTML}${resultHTML}${coverageHTML}<h3>审计问题</h3>${pagedList('audit-issues',t.audit_issues?.items||[],i=>`<li><span class="module-id">${escape(i.id)} ${recordTime(conclusionTime(i.resolved_round||i.last_seen_round,'reviewer'))}</span><span>${escape(i.description||i.text||i.summary||'')}</span><span>${stateLabel(['closed','resolved'].includes(i.status)?'complete':'attention',['closed','resolved'].includes(i.status)?i18n('已关闭'):i.status==='needs_review'?i18n('待复核（保留关闭证据）'):i18n('待解决'))}</span></li>`,{empty:i18nHTML('<li>暂无审计问题</li>')})}<h3>运行记录目录</h3><div class="requirement-text">${escape(t.run_dir)}</div>`);
 }
 async function loadLogs(){
  const seq=++logSequence;
@@ -266,7 +271,10 @@ async function loadLogs(){
   $('#log-select').value=data.selected;log=data.selected||'';
   $('#log-full').hidden=!log;$('#log-full').href=fullLogURL(id,log);
   const output=$('#log-output'),scroll=output.scrollTop;
-  output.textContent=data.content||i18n('暂无执行日志。');output.scrollTop=$('#log-follow').checked?output.scrollHeight:scroll;
+  const lines=data.lines||[];
+  stableHTML($('#log-file-time'),data.selected?i18nHTML`日志文件最后写入 ${recordTime(data.file_updated_at)}`:'');
+  stableHTML(output,lines.length?lines.map(line=>`<span class="raw-log-line">${recordTime(line.at)}<span class="raw-log-text">${escape(line.text)}</span></span>`).join(''):escape(i18n('暂无执行日志。')));
+  output.scrollTop=$('#log-follow').checked?output.scrollHeight:scroll;
   logTotal=data.total_lines;pager.page=data.page;
   $('#logs-pagination').innerHTML=controlsHTML('logs',pageView('logs',logTotal,{rowHeight:20}),{unit:i18n('行')});
  }catch(error){if(error.status===404&&log){log='';return loadLogs();}throw error;}

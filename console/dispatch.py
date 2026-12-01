@@ -9,12 +9,13 @@ from auto_monitor.redaction import safe
 from auto_monitor.plan_changes import plan_revision
 
 
-def page(state, number=1, size=10, status='all'):
+def page(state, number=1, size=10, status='all', *, times=None):
     if type(number) is not int or number < 1 or type(size) is not int or not 1 <= size <= 100:
         raise ValueError('派单页码必须大于 0，每页数量必须为 1–100')
     if status not in {'all', 'accepted', 'active', 'waiting'}:
         raise ValueError('派单状态筛选无效')
     ledger = FunctionTasks(state.get('function_tasks'))
+    times = times or {}
     plan = restore(state.get('function_plan'))
     enabled = bool(state.get('function_dispatch'))
     cycles = state.get('requirement_cycles') or []
@@ -26,12 +27,16 @@ def page(state, number=1, size=10, status='all'):
         criteria.update(requirement_criteria(cycle['requirements_review']))
     criteria.update(requirement_criteria(state.get('requirements_review') or {}))
     rows = [{'task':item['task'], 'status':'accepted', 'accepted_round':item['round'],
+             'at':times.get(('accepted', item['task']['id'], str(item['round']))),
              'tree':item['tree'], 'evidence':item['evidence'], 'verification':item.get('verification', {})}
             for item in ledger.accepted]
     if ledger.current:
-        rows.append({'task':ledger.current, 'status':'active', 'run_status':state.get('status')})
+        rows.append({'task':ledger.current, 'status':'active', 'run_status':state.get('status'),
+                     'at':times.get(('active', ledger.current['id']))})
     if ready:
-        rows.extend({'task':task, 'status':'waiting'} for task in waiting(plan, ledger))
+        brief = state.get('requirements_review') or {}
+        at = brief.get('at') if brief.get('status') == 'ready' and brief.get('cycle') == plan['cycle'] else None
+        rows.extend({'task':task, 'status':'waiting', 'at':at} for task in waiting(plan, ledger))
     accepted = {item['task']['id'] for item in ledger.accepted}
     changes = []
     revalidation = {}

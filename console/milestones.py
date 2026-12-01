@@ -25,7 +25,7 @@ EVENT_STAGES = {
 HANDOFF_STATUS = {('worker', 'done'): 'candidate_submitted', ('reviewer', 'accepted'): 'review_passed'}
 
 
-def _events(run: Path):
+def milestone_events(run: Path):
     for name in ('events.previous.jsonl', 'events.jsonl'):
         yield from (row for row in json_lines(run / name)
                     if row.get('event') in CONCLUSION_EVENTS or row.get('event') == 'reviewer_usage')
@@ -70,7 +70,7 @@ def _round_log_time(run, output_path, role, index):
     return ''
 
 
-def stage_history(run, state, conclusions, acceptance):
+def stage_history(run, state, conclusions, acceptance, *, events=None):
     stages = defaultdict(list)
 
     def add(stage, role, summary, *, round=None, cycle=None, status='', at='', commit='', checks=None,
@@ -79,8 +79,9 @@ def stage_history(run, state, conclusions, acceptance):
                               'status': status, 'at': at, 'commit': commit, 'checks': checks, 'task_id': task_id,
                               'tree': tree, 'checks_digest': checks_digest})
 
-    rows = {(row.get('at'), row['event'], row.get('role'), row.get('round')): row for row in _events(run)}
-    events = [row for row in rows.values() if row['event'] in CONCLUSION_EVENTS]
+    rows = {(row.get('at'), row['event'], row.get('role'), row.get('round')): row
+            for row in (milestone_events(run) if events is None else events)}
+    events = [row for row in rows.values() if row['event'] in EVENT_STAGES]
     reviewer_times = defaultdict(list)
     for row in rows.values():
         if row['event'] == 'reviewer_usage' and parse_time(row.get('at')):
@@ -99,7 +100,7 @@ def stage_history(run, state, conclusions, acceptance):
     for brief in briefs:
         if brief and brief.get('summary') and str(brief.get('cycle')) not in saved_cycles:
             add('refining_requirements', 'reviewer', brief['summary'], cycle=brief.get('cycle'),
-                status=brief.get('status', ''))
+                status=brief.get('status', ''), at=brief.get('at', ''))
 
     records = state.get('rounds')
     if not isinstance(records, list):
@@ -120,7 +121,7 @@ def stage_history(run, state, conclusions, acceptance):
         if (str(index), str(passed), str(len(checks)), status) in recorded_checks:
             return
         add('validating', 'watcher', '', round=index, task_id=task_id,
-            status=status,
+            status=status, at=max((check.get('at') or '' for check in checks), default=''),
             tree=receipt.get('context', {}).get('tree', receipt.get('tree', '')), checks_digest=receipt.get('digest', ''),
             checks={'passed': passed, 'total': len(checks), 'source_changed': bool(receipt.get('source_changed'))})
 
@@ -134,6 +135,8 @@ def stage_history(run, state, conclusions, acceptance):
                 at = _round_log_time(run, paths[0], role, index)
                 if not at and role == 'reviewer':
                     at = review_time(index)
+            if at and not item.get('concluded_at'):
+                item['concluded_at'] = at
             status = HANDOFF_STATUS.get((role, item.get('task_status')), item.get('status'))
             add(stage, item['role'], item['summary'], round=item.get('index'), status=status,
                 task_id=item.get('task_id'), tree=item.get('tree', ''), at=at)
@@ -197,3 +200,22 @@ def stage_history(run, state, conclusions, acceptance):
     for items in stages.values():
         items.sort(key=lambda item: parse_time(item['at']) or oldest, reverse=True)
     return dict(stages)
+
+
+def dispatch_times(events):
+    times = {}
+    for row in events:
+        kind, at = row['event'], row.get('at')
+        if not parse_time(at):
+            continue
+        if kind == 'function_accepted':
+            key = ('accepted', row.get('task_id'), row.get('round'))
+        elif kind == 'function_assigned':
+            key = ('active', row.get('task_id'))
+        elif kind == 'requirements_reviewed':
+            key = ('review', row.get('cycle'), row.get('status'), row.get('summary', ''))
+        else:
+            continue
+        if at > times.get(key, ''):
+            times[key] = at
+    return times

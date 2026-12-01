@@ -15,6 +15,21 @@ class GitRecordError(ValueError):
     pass
 
 
+def checkpoint_times(project: Path, commits) -> dict[str, str]:
+    hashes = sorted({value for value in commits if isinstance(value, str)
+                     and re.fullmatch(r'[a-f0-9]{40}(?:[a-f0-9]{24})?', value)})
+    if not hashes or not project.is_absolute():
+        return {}
+    try:
+        result = subprocess.run(
+            ['git', '-C', str(project), 'log', '--no-walk', '--ignore-missing', '--format=%H %cI', *hashes, '--'],
+            capture_output=True, text=True, timeout=2,
+        )
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        return {}
+    return dict(line.split(' ', 1) for line in result.stdout.splitlines() if ' ' in line)
+
+
 def read_git_record(project: Path, history: dict, checkpoint: dict) -> dict:
     commit, ref, record = checkpoint.get('commit', ''), history.get('ref', ''), checkpoint.get('record', '')
     if not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', commit):

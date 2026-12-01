@@ -9,7 +9,11 @@ body[data-page="detail"] .page-heading { display:none; }
 .task-workspace .task-detail-heading { padding:12px 20px 16px; margin:0; gap:20px; align-items:center; }
 .task-workspace-title { min-width:0; flex:1; }
 .task-workspace #detail-title { font-size:21px; margin:0; line-height:1.55; letter-spacing:0; overflow-wrap:anywhere; }
-.task-workspace #detail-project { font-size:11px; line-height:1.6; margin:5px 0 0; }
+.task-workspace #detail-project, .task-workspace #detail-updated-at { font-size:11px; line-height:1.6; margin:5px 0 0; }
+.record-time { color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.raw-log-line { display:grid; grid-template-columns: minmax(12rem, max-content) minmax(0, 1fr); gap:12px; min-height:1lh; }
+.raw-log-text { white-space:pre-wrap; overflow-wrap:anywhere; }
+#log-file-time { margin:0 0 8px; font-size:12px; }
 .task-workspace-title a { display:inline-block; margin:4px 12px 0 0; font-size:12px; color:var(--accent); }
 .task-workspace .detail-page-actions { flex-direction:row; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; max-width:52%; }
 .task-workspace #detail-actions { gap:6px; }
@@ -48,7 +52,8 @@ body[data-page="detail"] .page-heading { display:none; }
 #dispatch-plan { padding:0 24px; }
 .dispatch-task { border-top:1px solid var(--line); }
 .dispatch-task summary { display:flex; align-items:baseline; gap:10px; cursor:pointer; padding:17px 0; font-size:13px; line-height:1.7; }
-.dispatch-task summary > span:last-child { min-width:0; overflow-wrap:anywhere; }
+.dispatch-task summary { flex-wrap:wrap; }
+.dispatch-task summary > span { min-width:0; overflow-wrap:anywhere; }
 .dispatch-status { flex-shrink:0; font-size:11px; color:var(--muted); padding:2px 6px; border-radius:4px; background:var(--surface-2); }
 .dispatch-status.active { color:var(--accent); background:var(--accent-soft); }
 .dispatch-status.accepted { color:var(--accent); }
@@ -76,5 +81,5 @@ body[data-page="detail"] .page-heading { display:none; }
  .dispatch-filters,#dispatch-plan { padding-left:16px; padding-right:16px; }
  .dispatch-notice { margin-left:16px; margin-right:16px; }
  .dispatch-task summary { flex-wrap:wrap; gap:6px; }
- .dispatch-task summary > span:last-child { flex-basis:100%; }
+ .dispatch-task summary > span:nth-child(3) { flex-basis:100%; }
 }

@@ -13,6 +13,7 @@ from auto_monitor.workspace import LockError, evidence_paths, snapshot_fingerpri
 from auto_monitor.verdict import Verdict, parse_verdict
 from auto_monitor.runlog import clipped
 from auto_monitor.storage import write_json
+from auto_monitor.directions import now
 from auto_monitor.redaction import redact, safe
 from auto_monitor import candidate_checks, check_git_tree, function_tasks, test_observation, test_setup_revision
 from auto_monitor.live import LiveOutput
@@ -1092,7 +1093,7 @@ class AcceptanceChecks:
             worker = next((r.verdict for r in reversed(self._records) if r.role == 'worker'), verdict)
             rows, coverage_errors = self.quality.coverage(self.config.cwd, self.modules, worker, verdict)
             write_json(self.run_dir / 'requirement-coverage.json', {'tree': before, 'requirements': rows,
-                       'errors': coverage_errors, 'complete': not coverage_errors}, durable=True)
+                       'errors': coverage_errors, 'complete': not coverage_errors, 'at': now()}, durable=True)
             if coverage_errors:
                 verdict.status = 'continue'
                 verdict.gaps.extend(coverage_errors)
@@ -1318,7 +1319,7 @@ class AcceptanceChecks:
             verdict.evidence.append(clipped((result.stderr or result.stdout)[-2000:], 2000))
         self.log(f"acceptance check {number}: {status}")
         self._event("check_finished", command=command, exit=result.exit_code, tree=before, status=status)
-        check_results.append({'command':redact(command),'status':status,'exit_code':result.exit_code,
+        check_results.append({'command':redact(command),'status':status,'exit_code':result.exit_code,'at':now(),
                               'timed_out':bool(result.timed_out),'interruption':result.interruption or '','log':path.name})
         self._write_acceptance_snapshot(index, before, final, check_results, failures, True, False)
         return path

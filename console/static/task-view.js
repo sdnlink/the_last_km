@@ -1,5 +1,5 @@
 import {i18n,i18nHTML} from './i18n.js';
-import {$,$$,escape,duration,active,dateTimeLabel,newestFirst,stableHTML,roleName,rolePresentation,stateLabel,taskMotion,taskNarrative} from './ui.js';
+import {$,$$,escape,duration,active,dateTimeLabel,recordTime,newestFirst,stableHTML,roleName,rolePresentation,stateLabel,taskMotion,taskNarrative} from './ui.js';
 import {paginate,pagedList,resetPage} from './pagination.js';
 function fullLogURL(id,file){
  return `/api/tasks/${encodeURIComponent(id)}/logs?file=${encodeURIComponent(file)}&full=1`;
@@ -14,7 +14,7 @@ function requirementReviewHTML(brief){
  if(!brief?.status)return '';
  const status=({ready:i18n('已就绪'),reviewing:i18n('独立审查中'),failed:i18n('执行失败'),needs_input:i18n('需要补充信息')})[brief.status]||brief.status;
  const fields=[[i18n('验收条件'),'acceptance_criteria'],[i18n('约束'),'constraints'],[i18n('假设'),'assumptions'],[i18n('阻塞条件'),'blockers']];
- return i18nHTML`<h3>reviewer 需求完善 · ${escape(status)}</h3><div class="requirement-text">${escape(brief.summary)}</div>${brief.refined_requirement?`<div class="requirement-text">${escape(brief.refined_requirement)}</div>`:''}${fields.filter(([,key])=>brief[key]?.length).map(([label,key])=>`<h4>${label}</h4>${pagedList('review-'+key,brief[key],c=>`<li>${escape(c)}</li>`)}`).join('')}<p>原始需求保留；这些补充不代表功能已经实现。</p>`;
+ return i18nHTML`<h3>reviewer 需求完善 · ${escape(status)}</h3><div class="requirement-text">${escape(brief.summary)}</div><p>${recordTime(brief.at)}</p>${brief.refined_requirement?`<div class="requirement-text">${escape(brief.refined_requirement)}</div>`:''}${fields.filter(([,key])=>brief[key]?.length).map(([label,key])=>`<h4>${label}</h4>${pagedList('review-'+key,brief[key],c=>`<li>${escape(c)}</li>`)}`).join('')}<p>原始需求保留；这些补充不代表功能已经实现。</p>`;
 }
 function failureHTML(task){
  const f=task.failure;if(!f)return '';
@@ -51,12 +51,12 @@ function watcherHTML(c) {
   if(c.role!=='reviewer'||!result.status)return '';
   const rejected=result.status==='rejected';
   const text=rejected?i18n('系统未接受审计项关闭，仍需复核'):result.closed?.length?i18n`watcher 已登记关闭 ${result.closed.join(i18n('、'))}`:result.status==='applied'?i18n('watcher 已记录本轮审计反馈'):i18n('本轮未应用审计项关闭');
-  return `<div class="watcher-outcome ${rejected?'rejected':'applied'}"><strong>${escape(text)}</strong>${result.reasons?.length?i18nHTML`<details><summary>查看系统处理原因</summary><ul>${result.reasons.map(r=>`<li>${escape(r)}</li>`).join('')}</ul></details>`:''}</div>`;
+  return `<div class="watcher-outcome ${rejected?'rejected':'applied'}"><strong>${escape(text)}</strong> ${recordTime(result.at)}${result.reasons?.length?i18nHTML`<details><summary>查看系统处理原因</summary><ul>${result.reasons.map(r=>`<li>${escape(r)}</li>`).join('')}</ul></details>`:''}</div>`;
 }
 function gitHistoryHTML(task) {
   const history = task.git_history || {};
   const inputs=paginate('business-inputs',newestFirst((history.business_updates||[]).slice().reverse()),{rowHeight:72});
-  const updates=inputs.total?i18nHTML`<section class="business-inputs"><h3>已自动衔接业务新提交 · ${escape(history.business_update_count||inputs.total)} 次</h3><p>原需求和未完成审核问题保留，变更后的代码重新开发、审核和验收。</p><ol data-page-list="business-inputs" start="${inputs.start+1}">${inputs.items.map(change=>`<li><code>${escape(change.before?.commit?.slice(0,12)||i18n('初始分支'))}</code> → <code>${escape(change.after?.commit?.slice(0,12))}</code><p>${escape(dateTimeLabel(change.at))}</p></li>`).join('')}</ol>${inputs.controls}</section>`:'';
+  const updates=inputs.total?i18nHTML`<section class="business-inputs"><h3>已自动衔接业务新提交 · ${escape(history.business_update_count||inputs.total)} 次</h3><p>原需求和未完成审核问题保留，变更后的代码重新开发、审核和验收。</p><ol data-page-list="business-inputs" start="${inputs.start+1}">${inputs.items.map(change=>`<li><code>${escape(change.before?.commit?.slice(0,12)||i18n('初始分支'))}</code> → <code>${escape(change.after?.commit?.slice(0,12))}</code><p>${recordTime(change.at)}</p></li>`).join('')}</ol>${inputs.controls}</section>`:'';
   if(history.approval_only&&!history.head)return updates+i18nHTML('<div class="git-history-empty">尚无审核通过的本地提交。当前改动仅有待审树快照，reviewer 与 watcher 验收通过后才提交业务代码及审计记录；失败反馈保存在任务运行记录。</div>');
   if (!history.enabled)
     return i18nHTML('<div class="git-history-empty">尚无项目 Git 记录；Git 项目使用新版监督器启动或恢复后，将逐轮保存改动和结论。</div>');
@@ -66,8 +66,8 @@ function gitHistoryHTML(task) {
   const branch = (history.ref || "").replace(/^refs\/heads\//, "");
   const business=history.last_business_commit||{};
   const target=history.business_head?.ref?.replace(/^refs\/heads\//,'');
-  const publication=history.business_commits?i18nHTML`<p>业务分支：<code>${escape(target||i18n('尚未绑定'))}</code>；${business.commit?i18nHTML`最近业务提交：<code>${escape(business.commit)}</code>`:i18n('尚无通过验收的业务提交')}</p>`:i18nHTML('<p>历史任务仅保存审计快照；业务代码未自动提交到当前分支。</p>');
-  return i18nHTML`${updates}<div class="git-history"><h3>项目 Git 追溯 · ${worker.commit ? i18n`第 ${worker.round} 轮 · ${escape(worker.commit.slice(0, 12))}` : i18n("已保存初始基线")}</h3>${publication}<p>审计结论保存在独立引用中；下方提交号用于追溯审核记录。</p><div class="git-history-ref">审计引用 <code>${escape(branch)}</code></div><p>记录目录：${escape(history.directory)}</p>${worker.diff_command ? i18nHTML`<p>最近一轮改动</p><pre>${escape(worker.diff_command)}</pre>` : ""}<ol data-page-list="git-history" start="${page.start+1}">${checkpoints.map((item) => i18nHTML`<li><strong>第 ${escape(item.round)} 轮 · ${item.role === "reviewer" ? i18n("reviewer 审查") : i18n("worker 执行")}</strong> · ${escape(item.status)}<p>${escape(item.summary)}</p>${checkpointHTML(task.id,item)}<code>${escape(item.commit)}</code><p>${escape(item.record)}</p>${item.role === "worker" ? i18nHTML`<span>变更文件：${escape((item.changed_files || []).join(i18n("、")) || i18n("本轮无源码变更"))}</span><pre>${escape(item.diff_command)}</pre>` : i18nHTML`<span>审查的 worker 提交：<code>${escape(item.base)}</code></span>`}</li>`).join("")}</ol>${page.controls}<p>更早的轮次可在目标项目目录执行 <code>git log ${escape(branch)}</code> 查看。</p></div>`;
+  const publication=history.business_commits?i18nHTML`<p>业务分支：<code>${escape(target||i18n('尚未绑定'))}</code>；${business.commit?i18nHTML`最近业务提交：<code>${escape(business.commit)}</code> ${recordTime(business.at)}`:i18n('尚无通过验收的业务提交')}</p>`:i18nHTML('<p>历史任务仅保存审计快照；业务代码未自动提交到当前分支。</p>');
+  return i18nHTML`${updates}<div class="git-history"><h3>项目 Git 追溯 · ${worker.commit ? i18n`第 ${worker.round} 轮 · ${escape(worker.commit.slice(0, 12))}` : i18n("已保存初始基线")}</h3>${publication}<p>审计结论保存在独立引用中；下方提交号用于追溯审核记录。</p><div class="git-history-ref">审计引用 <code>${escape(branch)}</code></div><p>记录目录：${escape(history.directory)}</p>${worker.diff_command ? i18nHTML`<p>最近一轮改动</p><pre>${escape(worker.diff_command)}</pre>` : ""}<ol data-page-list="git-history" start="${page.start+1}">${checkpoints.map((item) => i18nHTML`<li><strong>第 ${escape(item.round)} 轮 · ${item.role === "reviewer" ? i18n("reviewer 审查") : i18n("worker 执行")}</strong> · ${escape(item.status)} ${recordTime(item.at)}<p>${escape(item.summary)}</p>${checkpointHTML(task.id,item)}<code>${escape(item.commit)}</code><p>${escape(item.record)}</p>${item.role === "worker" ? i18nHTML`<span>变更文件：${escape((item.changed_files || []).join(i18n("、")) || i18n("本轮无源码变更"))}</span><pre>${escape(item.diff_command)}</pre>` : i18nHTML`<span>审查的 worker 提交：<code>${escape(item.base)}</code></span>`}</li>`).join("")}</ol>${page.controls}<p>更早的轮次可在目标项目目录执行 <code>git log ${escape(branch)}</code> 查看。</p></div>`;
 }
 function roleSceneHTML(name){
   const scenes={
@@ -144,11 +144,6 @@ function selectWorkflowStage(stage){
   selectedStage=stage===selectedStage?null:stage;
   resetPage('workflow');
 }
-function workflowTime(at) {
-  return at && Number.isFinite(Date.parse(at))
-    ? `<time datetime="${escape(at)}">${escape(dateTimeLabel(at))}</time>`
-    : `<span>${i18n('时间未记录')}</span>`;
-}
 function milestoneHTML(item){
   const {checks,commit}=item;
   const metadata=[roleName(item.role)];
@@ -158,7 +153,7 @@ function milestoneHTML(item){
   if(item.tree)metadata.push(i18n('候选')+' '+item.tree.slice(0,12));
   if(item.status)metadata.push(Object.hasOwn(stageStatus,item.status)?i18n(stageStatus[item.status]):item.status);
   const summary=checks?i18n`通过 ${checks.passed} 项，共 ${checks.total} 项`+(checks.source_changed?i18n('。检查期间源码发生变化。'):''):item.summary;
-  return `<li><div class="work-event-meta">${workflowTime(item.at)}${metadata.map(value=>`<span>${escape(value)}</span>`).join('')}</div><p>${escape(summary)}${commit?` <code title="${escape(commit)}">${escape(commit.slice(0,12))}</code>`:''}</p></li>`;
+  return `<li><div class="work-event-meta">${recordTime(item.at)}${metadata.map(value=>`<span>${escape(value)}</span>`).join('')}</div><p>${escape(summary)}${commit?` <code title="${escape(commit)}">${escape(commit.slice(0,12))}</code>`:''}</p></li>`;
 }
 function renderWorkflow(t, {role = "all", currentOnly = false, showRoles = true} = {}) {
   if (showRoles && $("#role-details")) stableHTML($("#role-details"), roleDetailsHTML(t));
@@ -174,7 +169,7 @@ function renderWorkflow(t, {role = "all", currentOnly = false, showRoles = true}
     const complete=t.status==='done'&&count>0&&!skipped;
     const state=skipped?'idle':complete?'complete':current?taskMotion(t):t.status==='paused'?'paused':'idle';
     const label=skipped?i18n('未启用'):current?(state==='running'?i18n('正在执行'):state==='paused'?i18n('已暂停'):i18n('连接待确认')):count?i18n`${count} 条结论`:i18n('暂无结论');
-    const time=count?`<small class="workflow-stage-time">${workflowTime(latest)}</small>`:'';
+    const time=count?`<small class="workflow-stage-time">${recordTime(latest)}</small>`:'';
     return `<button type="button" class="workflow-stage ${complete?'complete':current?'current':''}" data-workflow-stage="${stage}" data-role="${phaseRoles[stage]}" data-motion="${state}"${current?' aria-current="step"':''} aria-pressed="${stage===selectedStage}" aria-controls="detail-live"><span>${skipped?'—':complete?'✓':i+1}</span><span class="workflow-stage-label"><strong>${i18n(stageTitles[stage])}</strong><small>${stateLabel(state,label)}</small>${time}</span></button>`;
   }).join(''));
   const currentRound=Number(t.activity?.round);
@@ -187,7 +182,7 @@ function renderWorkflow(t, {role = "all", currentOnly = false, showRoles = true}
   $$('[data-role-filter]').forEach(el=>el.classList.toggle('active',!selectedStage&&el.dataset.roleFilter===role));
 }
 function conclusionHTML(t, c) {
-  return `<article class="conclusion-item" data-conclusion-role="${escape(c.role)}"><div class="conclusion-heading"><span class="conclusion-role ${escape(c.role)}">${c.role === "reviewer" ? i18n("reviewer · 审查结论") : i18n("worker · 执行结论")}</span><span>${c.index == null ? i18n("最近结论") : i18n`第 ${escape(c.index)} 轮`}</span><span class="subtle-badge">${escape(c.status === "done" ? i18n("完成") : c.status === "continue" ? i18n("继续处理") : c.status)}</span></div><p class="conclusion-summary">${escape(c.summary)}</p>${watcherHTML(c)}${c.reported_summary ? i18nHTML`<details><summary>reviewer 原始表述</summary><p>${escape(c.reported_summary)}</p></details>` : ""}${[[i18n("已完成"),c.done],[i18n("待解决"),c.gaps],[i18n("下一步"),c.next_actions],[i18n("阻塞"),c.blockers]].filter(([,values])=>values?.length).map(([label,values])=>`<div class="conclusion-field"><strong>${label}</strong><ul>${values.map(v=>`<li>${escape(v)}</li>`).join("")}</ul></div>`).join("")}${c.evidence?.length ? i18nHTML`<details data-key="evidence-${escape(c.role)}-${escape(c.index)}"><summary>验证依据 · ${c.evidence.length} 项</summary><ul>${c.evidence.map(e=>`<li>${escape(e)}</li>`).join("")}</ul></details>` : ""}${checkpointHTML(t.id,c)}</article>`;
+  return `<article class="conclusion-item" data-conclusion-role="${escape(c.role)}"><div class="conclusion-heading"><span class="conclusion-role ${escape(c.role)}">${c.role === "reviewer" ? i18n("reviewer · 审查结论") : i18n("worker · 执行结论")}</span><span>${c.index == null ? i18n("最近结论") : i18n`第 ${escape(c.index)} 轮`}</span><span class="subtle-badge">${escape(c.status === "done" ? i18n("完成") : c.status === "continue" ? i18n("继续处理") : c.status)}</span>${recordTime(c.concluded_at)}</div><p class="conclusion-summary">${escape(c.summary)}</p>${watcherHTML(c)}${c.reported_summary ? i18nHTML`<details><summary>reviewer 原始表述</summary><p>${escape(c.reported_summary)}</p></details>` : ""}${[[i18n("已完成"),c.done],[i18n("待解决"),c.gaps],[i18n("下一步"),c.next_actions],[i18n("阻塞"),c.blockers]].filter(([,values])=>values?.length).map(([label,values])=>`<div class="conclusion-field"><strong>${label}</strong><ul>${values.map(v=>`<li>${escape(v)}</li>`).join("")}</ul></div>`).join("")}${c.evidence?.length ? i18nHTML`<details data-key="evidence-${escape(c.role)}-${escape(c.index)}"><summary>验证依据 · ${c.evidence.length} 项</summary><ul>${c.evidence.map(e=>`<li>${escape(e)}</li>`).join("")}</ul></details>` : ""}${checkpointHTML(t.id,c)}</article>`;
 }
 function groupConclusions(items) {
   const groups = new Map();
@@ -206,7 +201,7 @@ function roundHTML(t, group) {
   const badges=roles.map(role=>{
     const record=group.items.filter(c=>c.role===role).at(-1);
     const status=record ? record.status==='done'?i18n('完成'):record.status==='continue'?i18n('继续处理'):record.status||i18n('已记录') : i18n('暂无结论');
-    return `<span class="round-role ${record?role:'missing'}">${role} · ${escape(status)}</span>`;
+    return `<span class="round-role ${record?role:'missing'}">${role} · ${escape(status)}${record?` · ${recordTime(record.concluded_at)}`:""}</span>`;
   }).join('');
   return i18nHTML`<details class="conclusion-round" data-key="round-${escape(group.key)}"><summary><span class="round-title">${title}</span><span class="round-roles">${badges}</span><span class="round-toggle">查看详情</span></summary><div class="round-content">${records.map(c=>conclusionHTML(t,c)).join('')}${roles.filter(role=>!records.some(c=>c.role===role)).map(role=>i18nHTML`<p class="round-empty">此组暂无 ${role} 结论。</p>`).join('')}</div></details>`;
 }

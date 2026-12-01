@@ -41,7 +41,7 @@ from console.metrics import Metrics, process_tree
 from console.activity import ActivityReader
 from console.recovery import resume_arguments
 from console.workflow import work_details
-from console.git_records import read_git_record, GitRecordError
+from console.git_records import checkpoint_times, read_git_record, GitRecordError
 from console.conclusions import present_conclusion
 from console.logs import LogReader, PUBLIC_LOG_NAME
 from console.task_timing import estimate as estimate_task_time
@@ -451,9 +451,32 @@ class TaskStore:
         if failure:
             work['roles']['watcher']['current_work'] = failure['title'] + '：' + failure['reason']
         acceptance_results = read_json(run/'acceptance-results.json') if include_details else {}
+        history = state.get('git_history') or {'enabled': False}
+        checkpoints = [{**item['git_checkpoint'], 'summary': present_conclusion(item).get('summary', ''),
+                        'status': item.get('status', '')} for item in rounds if item.get('git_checkpoint')]
+        brief = state.get('requirements_review') or {}
         if include_details:
-            from console.milestones import stage_history
-            work['stages'] = stage_history(run, state, work['conclusions'], acceptance_results)
+            from console.milestones import dispatch_times, milestone_events, stage_history
+            events = list(milestone_events(run))
+            work['stages'] = stage_history(run, state, work['conclusions'], acceptance_results, events=events)
+            timings = dispatch_times(events)
+            current_assignment = (state.get('function_tasks') or {}).get('current') or {}
+            work['assignment_at'] = timings.get(('active', current_assignment.get('id')))
+            work['accepted_assignment_times'] = {
+                task['id']: timings.get(('accepted', task['id'], str(row['round'])))
+                for row in (state.get('function_tasks') or {}).get('accepted', [])
+                if (task := row.get('task')) and task.get('id') and row.get('round')
+            }
+            key = ('review', str(brief.get('cycle')), brief.get('status'), brief.get('summary') or '')
+            if brief and not brief.get('at'):
+                brief = {**brief, 'at': timings.get(key)}
+            business = history.get('last_business_commit') or {}
+            times = checkpoint_times(Path(meta.get('cwd') or state.get('cwd') or ''),
+                                     [*(row.get('commit') for row in checkpoints), business.get('commit')])
+            for row in checkpoints:
+                row['at'] = times.get(row.get('commit'))
+            if business.get('commit') in times:
+                history = {**history, 'last_business_commit': {**business, 'at': times[business['commit']]}}
         delivery_diagnosis = state.get('delivery_diagnosis') or {}
         if (include_details and not delivery_diagnosis and status=='budget_exceeded'
                 and failure and failure['code'] in {'runtime_budget','runtime_handoff'}):
@@ -491,10 +514,8 @@ class TaskStore:
                      'failure': failure,
                      'acceptance_warning': meta.get('acceptance_warning', ''),
                      'last_worker': state.get('last_worker'), 'last_review': state.get('last_review'),
-                     'git_history': state.get('git_history', {'enabled': False}),
-                     'git_checkpoints': [{**item['git_checkpoint'], 'summary': present_conclusion(item).get('summary', ''),
-                                          'status': item.get('status', '')}
-                                         for item in rounds if item.get('git_checkpoint')],
+                     'git_history': history, 'git_checkpoints': checkpoints,
+                     'requirement_created_at': meta.get('created_at'),
                      'audit_issues': state.get('audit_issues', {}), 'control': control,
                      'acceptance_plan': meta.get('acceptance_plan', {}) if include_details else {},
                      'acceptance_results': acceptance_results,
@@ -506,7 +527,7 @@ class TaskStore:
                      'function_tasks': state.get('function_tasks', {}) if include_details else {},
                      'delivery_diagnosis': delivery_diagnosis if include_details else {},
                      'workflow':state.get('workflow',meta.get('workflow','legacy')),
-                     'requirements_review':state.get('requirements_review',{}) if include_details else {},
+                     'requirements_review':brief if include_details else {},
                      'requirement_revision': requirement_revision,
                      'quality_policy': state.get('quality_policy', meta.get('quality_policy', {})) if include_details else {},
                      'quality_state': state.get('quality_state', {}) if include_details else {},
@@ -694,6 +715,7 @@ class TaskStore:
                                                for change in state.get('check_changes', [])
                                                if change.get('target') and change.get('added')]),
                     'original_requirement': view['requirement'],
+                    'original_at': view.get('requirement_created_at'),
                     'can_append': view.get('can_queue_requirements', False),
                     'delivery': 'restart_required' if state and state.get('requirement_queue_version') != 1 else 'after_acceptance'}
 
@@ -1235,11 +1257,14 @@ class TaskStore:
 
     def dispatch_plan(self, ident: str, page: int = 1, page_size: int = 10, status: str = 'all') -> dict:
         from console.dispatch import page as dispatch_page
+        from console.milestones import dispatch_times, milestone_events
         with self._lock:
             meta = self._get(ident)
             try:
-                state = RequirementQueue(Path(meta['run_dir'])).state()
-                return {**dispatch_page(state, page, page_size, status), 'id':ident, 'at':timestamp()}
+                run = Path(meta['run_dir'])
+                state = RequirementQueue(run).state()
+                times = dispatch_times(milestone_events(run))
+                return {**dispatch_page(state, page, page_size, status, times=times), 'id':ident, 'at':timestamp()}
             except (ValueError, KeyError, TypeError) as exc:
                 raise TaskError(str(exc), 400 if isinstance(exc, ValueError) else 409) from exc
 

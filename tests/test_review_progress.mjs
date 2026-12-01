@@ -54,7 +54,7 @@ test('step history includes earlier rounds and shows only conclusions',()=>{
   assert.ok(stages.indexOf('独立审查')<stages.indexOf('保存提交'));
   assert.ok(stages.indexOf('保存提交')<stages.indexOf('裁判诊断'));
   assert.ok(stages.indexOf('裁判诊断')<stages.indexOf('整理记录'));
-  assert.match(stages, /<time datetime="2026-11-28T00:10:20Z">/);
+  assert.match(stages, /<time[^>]+datetime="2026-11-28T00:10:20Z">/);
   renderWorkflow(task,{showRoles:false});
   let timeline=nodes['#detail-live'].innerHTML;
   assert.ok(timeline.indexOf('当前审查结论')<timeline.indexOf('更新的实现结论'));
@@ -65,7 +65,7 @@ test('step history includes earlier rounds and shows only conclusions',()=>{
   timeline=nodes['#detail-live'].innerHTML;
   assert.match(timeline,/旧轮的实现结论/);
   assert.ok(timeline.indexOf('更新的实现结论')<timeline.indexOf('旧轮的实现结论'));
-  assert.match(timeline,/<time datetime="2026-11-28T00:00:00Z">/);
+  assert.match(timeline,/<time[^>]+datetime="2026-11-28T00:00:00Z">/);
   assert.doesNotMatch(nodes['#detail-live'].innerHTML,/当前审查结论|private command/);
   selectWorkflowStage('working');
   render();

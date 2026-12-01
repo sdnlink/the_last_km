@@ -230,6 +230,13 @@ function dateTimeLabel(value, timeZone) {
   return date.toLocaleString(locale());
 }
 
+export function recordTime(value) {
+  const label = dateTimeLabel(value);
+  return label === '—'
+    ? `<span class="record-time">${i18n('时间未记录')}</span>`
+    : `<time class="record-time" datetime="${escape(value)}">${escape(label)}</time>`;
+}
+
 export function newestFirst(items, timestamp = item => item.at) {
   const time = item => {
     const value = timestamp(item);

@@ -100,7 +100,11 @@ class Supervisor(
             if getattr(config, key) is None:
                 setattr(config, key, value)
         self.config.cwd = config.cwd.expanduser().resolve()
-        sink = log or (lambda message: print(message, flush=True))
+        def timestamped_log(message):
+            at = datetime.now(timezone.utc).isoformat()
+            print('\n'.join(f'[{at}] {line}' for line in message.split('\n')), flush=True)
+
+        sink = log or timestamped_log
         self.log = lambda message: sink(redact(message))
         self.run_dir = (config.run_dir or default_run_dir(self.config.cwd)).expanduser().resolve()
         self.schema_path = self.run_dir / "verdict.schema.json"
@@ -1289,6 +1293,7 @@ class Supervisor(
                         self.git_history.remember_review(round_index)
                     self._rounds_since_review = 0
                     self._worker_seconds_since_review = 0.0
+            watcher_result['at'] = datetime.now(timezone.utc).isoformat()
             review_record = RoundRecord(
                 index=round_index,
                 role="reviewer",

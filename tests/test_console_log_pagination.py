@@ -43,6 +43,17 @@ class LogPaginationTests(unittest.TestCase):
         pages = [self.reader.read(self.path, page, 2)['content'] for page in (1, 2, 3)]
         self.assertEqual(''.join(pages), original)
 
+    def test_line_times_use_only_recorded_timestamps_and_preserve_text(self):
+        lines = ['[2026-11-28T01:02:03+00:00] Worker started',
+                 '{"event":"check_finished","at":"2026-11-28T09:04:05+08:00"}',
+                 'Historical plain output', '{"at":"2026-99-99T00:00:00Z"}']
+        original = '\n'.join(lines) + '\n'
+        self.path.write_text(original)
+        result = self.reader.read(self.path, 1, 10)
+        self.assertEqual(result['content'], original)
+        self.assertEqual([line['at'] for line in result['lines']],
+                         ['2026-11-28T01:02:03+00:00', '2026-11-28T09:04:05+08:00', None, None])
+
     def test_utf8_redaction_empty_and_long_lines_keep_responses_bounded(self):
         self.path.write_text('测试行\r\npassword=secret-value\n' + '界' * 90000 + '\ntail\n')
         result = self.reader.read(self.path, 1, 10)

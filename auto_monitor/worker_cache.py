@@ -3,6 +3,59 @@ from pathlib import Path
 import shutil
 
 from auto_monitor.quota import tree_bytes
+from auto_monitor.directions import Directions
+from auto_monitor.paths import PROJECT_STATE
+from auto_monitor.storage import write_json
+
+LOCATION_FILE = 'worker-cache-location.json'
+
+
+def directory(cwd, run):
+    """Keep build caches in the project; read only this run's migration binding."""
+    cwd = Path(cwd).resolve()
+    base = cwd / PROJECT_STATE / 'worker-cache'
+    saved = Directions(run).read(LOCATION_FILE)
+    if saved and (saved.get('version') != 1 or not isinstance(saved.get('path'), str)):
+        raise ValueError('编译缓存绑定格式无效。')
+    path = Path(saved['path']) if saved else base
+    if saved and (saved.get('version') != 1 or not path.is_absolute()
+                  or not path.is_relative_to(base) or '..' in path.parts):
+        raise ValueError('编译缓存绑定须位于当前项目的 .auto-monitor/worker-cache 内。')
+    for ancestor in (path, *path.parents):
+        if ancestor == cwd:
+            break
+        if ancestor.is_symlink():
+            raise ValueError('项目编译缓存目录不能通过符号链接指向其他位置。')
+    return path
+
+
+def prepare(cwd, run):
+    """Migrate an idle run's old cache without deleting data or invalidating old paths."""
+    import tempfile
+
+    destination = directory(cwd, run)
+    legacy = Path(run) / 'worker-cache'
+    if legacy.is_dir() and not legacy.is_symlink():
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if destination.exists():
+            parent = destination / 'migrated'
+            parent.mkdir(exist_ok=True)
+            destination = Path(tempfile.mkdtemp(prefix=Path(run).name+'-', dir=parent)) / 'cache'
+        write_json(Path(run)/LOCATION_FILE, {'version':1, 'path':str(destination)}, durable=True)
+        shutil.move(str(legacy), str(destination))
+        legacy.symlink_to(destination, target_is_directory=True)
+    else:
+        destination.mkdir(parents=True, exist_ok=True)
+        if not legacy.exists() and not legacy.is_symlink() and Directions(run).read(LOCATION_FILE):
+            legacy.symlink_to(destination, target_is_directory=True)
+    return destination
+
+
+def cargo_target(cwd, run):
+    cache = directory(cwd, run)
+    if not (cache/'target').exists() and (cache/'cargo-target').is_dir():
+        return cache/'cargo-target'
+    return cache/'target'
 
 
 def evidence_paths(state, records=()):

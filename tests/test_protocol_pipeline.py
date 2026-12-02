@@ -84,6 +84,49 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertEqual(report.status,'done',report.summary)
         self.assertIn('metric:bucket-depth',worker.calls[0]['prompt'])
 
+    def test_native_worker_uses_project_compilation_cache_by_default(self):
+        output = self.run/'worker-execution/1/cache-path.txt'
+        expected = self.root/'.auto-monitor/worker-cache'
+        worker = ProtocolProvider('worker', [{**message('submit'),
+            'inspect':lambda context:self.assertEqual(context['execution_cache'], str(expected)),
+            'execute':lambda _:f'import os\nPath({str(output)!r}).write_text(os.environ["CARGO_TARGET_DIR"])'}])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept')])
+        report = self.monitor(worker, reviewer).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(output.read_text(), str(expected/'target'))
+        self.assertFalse((self.run/'worker-cache').exists())
+
+    def test_gateway_outage_with_referee_waits_for_original_review_without_new_diagnosis(self):
+        failed = {'verdict':{}, 'exit_code':1, 'stderr':'HTTP status 503 Service Unavailable'}
+        worker = ProtocolProvider('worker', [message('submit')])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), *[dict(failed) for _ in range(3)]])
+        report = self.monitor(worker, reviewer, referee=True).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        state = json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(state['resume_phase'], 'review')
+        self.assertEqual(json.loads((self.run/'state.json').read_text())['last_invocation']['stage'], 'review')
+        self.assertEqual(json.loads((self.run/'recovery-wait.json').read_text())['condition'], 'model_transport')
+        worker = ProtocolProvider('worker', [])
+        reviewer = ProtocolProvider('reviewer', [message('accept')])
+        report = self.monitor(worker, reviewer, referee=True, resume=True).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 0)
+        self.assertEqual(len(reviewer.calls), 1)
+
+    def test_final_cleanup_retry_preserves_delivery_summary_without_repeating_work(self):
+        worker = ProtocolProvider('worker', [message('submit')])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept', '原需求验收通过')])
+        monitor = self.monitor(worker, reviewer)
+        with patch.object(monitor, '_close_delivered_sessions', side_effect=[[], ['temporary cleanup failure']]):
+            report = monitor.run()
+        self.assertEqual(report.status, 'recovery_failed', report.summary)
+        worker = ProtocolProvider('worker', [])
+        reviewer = ProtocolProvider('reviewer', [])
+        report = self.monitor(worker, reviewer, resume=True).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(report.summary, '原需求验收通过')
+        self.assertFalse(worker.calls or reviewer.calls)
+
     def test_native_role_schema_binds_exact_input_identifiers(self):
         observed = []
         parent = self
@@ -196,6 +239,41 @@ class ProtocolPipelineTests(unittest.TestCase):
             text,structured=extract_text(json.dumps(event))
             self.assertTrue(structured)
             self.assertEqual(json.loads(text),value)
+
+    def test_paseo_format_retry_uses_fresh_source_without_overwriting_previous_evidence(self):
+        from auto_monitor.providers import TurnResult
+        first_source = self.run/'worker-execution/1/source'
+        artifact = first_source/'evidence.txt'
+        def verify_copy(context):
+            return ('assert not Path("stale.py").exists()\n'
+                    f'assert Path.cwd() == Path({context["execution_source"]!r})\n'
+                    f'assert Path({str(artifact)!r}).read_text() == "first evidence"')
+        worker = ProtocolProvider('paseo', [
+            {'verdict':{}, 'execute':lambda _:'Path("stale.py").write_text("old")\nPath("evidence.txt").write_text("first evidence")'},
+            {**message('submit', execution_results=[{'check_id':'copy', 'command':'verify fresh source',
+                'status':'passed', 'exit_code':0, 'stdout':'', 'stderr':'', 'artifacts':[str(artifact)]}]),
+             'execute':verify_copy}])
+        reviewer = ProtocolProvider('paseo', [self.planned({**self.final, 'kind':'verification'}), message('accept')])
+        for prefix, provider in [('11111111', worker), ('22222222', reviewer)]:
+            for index, script in enumerate(provider.scripts):
+                script['session_id'] = f'{prefix}-1111-1111-1111-{index+1:012d}'
+        monitor = self.monitor(worker, reviewer)
+        latest = {}
+        def wait(provider, session, launch, started, role, index):
+            latest['text'] = json.loads(launch.stdout)['result']
+            return TurnResult(text='', stdout='{"status":"idle"}', exit_code=0)
+        with (patch.object(monitor, '_wait_for_paseo', side_effect=wait),
+              patch('auto_monitor.providers.paseo_transcript', side_effect=lambda *args:latest['text']),
+              patch('auto_monitor.command_runner._paseo_stop', return_value=True),
+              patch('auto_monitor.command_runner._paseo_archive', return_value=True),
+              patch('auto_monitor.supervisor._paseo_stop', return_value=True),
+              patch('auto_monitor.supervisor._paseo_archive', return_value=True)):
+            report = monitor.run()
+        self.assertEqual(report.status, 'done', report.summary)
+        state = json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertNotEqual(Path(state['execution_source']), first_source)
+        self.assertEqual(artifact.read_text(), 'first evidence')
+        self.assertEqual(self.source.read_text(), 'def parse_input(): return 42\n')
 
     def test_previously_captured_v1_report_does_not_need_new_retirement_field(self):
         value=pipeline_protocol.empty('submit','历史已捕获结果')

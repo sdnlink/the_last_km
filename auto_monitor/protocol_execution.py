@@ -2,6 +2,8 @@
 from pathlib import Path
 import time
 import shutil
+import json
+import tempfile
 from dataclasses import asdict
 
 from auto_monitor import pipeline_protocol
@@ -11,6 +13,7 @@ from auto_monitor.providers import PreparedCommand, ProviderError, TurnResult, e
 from auto_monitor.storage import write_json
 from auto_monitor.redaction import safe
 from auto_monitor.supervisor_models import _CompletedTurn, SessionCleanupError
+from auto_monitor.worker_cache import cargo_target
 
 
 def invoke(host, stage, prompt, index, *, verification=False):
@@ -63,7 +66,10 @@ def invoke(host, stage, prompt, index, *, verification=False):
         # execution its own copy and keep the real project out of its write scope.
         from auto_monitor.workspace import file_snapshot
         root = Path(host._protocol_state['execution_root']) / 'source'
-        root.mkdir(exist_ok=True)
+        if root.exists() or root.is_symlink():
+            root = Path(tempfile.mkdtemp(prefix='source-', dir=root.parent))
+        else:
+            root.mkdir()
         for name in file_snapshot(host.config.cwd, ignore_dir=host.run_dir):
             source = Path(name)
             if source.is_file() and not source.is_symlink():
@@ -72,6 +78,11 @@ def invoke(host, stage, prompt, index, *, verification=False):
                 shutil.copy2(source, destination)
         execution_cwd = root
         host._protocol_state['execution_source'] = str(root)
+        prefix, marker, body = prompt.partition('本轮结构化输入：\n')
+        if marker:
+            context, end = json.JSONDecoder().raw_decode(body)
+            context['execution_source'] = str(root)
+            prompt = prefix+marker+json.dumps(context, ensure_ascii=False)+body[end:]
         prompt += '\n本轮 daemon Worker 的执行源码副本：' + str(root) + '。只在副本和 execution_root 执行；原项目保持只读。'
     prompt_file.write_text(prompt, encoding='utf-8')
     messages = host.directions.messages()
@@ -109,7 +120,9 @@ def invoke(host, stage, prompt, index, *, verification=False):
             heartbeat=host._heartbeat, heartbeat_note=f'round {index}: {role} {stage} running',
             max_output_bytes=host.config.max_output_bytes,
             memory_bytes=host.config.memory_bytes, file_bytes=host.config.file_bytes,
-            on_output=live.feed, network_retry_s=host.quality.config.get('network_retry_s', 120))
+            on_output=live.feed, network_retry_s=host.quality.config.get('network_retry_s', 120),
+            environment={'CARGO_TARGET_DIR':str(cargo_target(host.config.cwd, host.run_dir))}
+                        if role == 'worker' and provider.name != 'paseo' else None)
         completed = True
     except (OSError, ValueError, ProviderError) as exc:
         result = TurnResult(text='', stderr=str(exc), exit_code=127)

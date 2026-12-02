@@ -14,6 +14,7 @@ from auto_monitor.task_types import guidance as task_guidance
 from auto_monitor.supervisor_models import BudgetExceeded, RoundRecord, RunReport, SessionCleanupError
 from auto_monitor.verdict import Verdict
 from auto_monitor.workspace import file_snapshot, workspace_fingerprint
+from auto_monitor.worker_cache import directory as worker_cache_directory
 
 FILE = 'protocol-pipeline.json'
 
@@ -86,7 +87,7 @@ def _context(host, state, stage):
         'error': state.get('error', ''), 'failed_stage':state.get('failed_stage'),
         'previous_attempt_log': state.get('retry_log', '') if state.get('retry_stage', 'execute') == stage else '',
         'execution_root': state.get('execution_root', ''),
-        'execution_cache': str(host.run_dir/'worker-cache'),
+        'execution_cache': str(worker_cache_directory(host.config.cwd, host.run_dir)),
         'execution_source': state.get('execution_source', str(host.config.cwd)),
         'candidate_git_tree': getattr(history, 'candidate', {}).get('commit', '') if history else '',
         'publication_tree': getattr(history, 'candidate', {}).get('business_tree', '') if history else '',
@@ -118,7 +119,7 @@ def _prompt(host, state, stage):
                     '把实际命令、退出码、stdout/stderr 文件路径及产物写入 execution_results，复用时在 evidence 注明原轮次及适用性。'
                     '动态基准或浏览器操作也由你使用现有工具执行。可写 execution_root 用于脚本、构建、数据库与日志；'
                     '不要要求 Watcher 代跑或等待人工登记可由你完成的本地操作。'
-                    '编译缓存可放 execution_cache，原始 stdout/stderr 和回执产物放本轮 execution_root；保留原测试断言。'
+                    '编译缓存使用项目目录内的 execution_cache，原始 stdout/stderr 和回执产物放本轮 execution_root；保留原测试断言。'
                     '验证任务禁止修改源码，但允许隔离执行和写入取证目录；需要代码修复则向 Reviewer 请求有范围的实现派单。'
                     '先核对 saved_evidence 和已接受报告，保留实际仍有效的观察，旧版本数据不得冒充当前版本。'
                     '返回 submit，已执行失败的结果也原样提交审查；仅有确切不可替代外部条件时返回 wait 并给出实际失败操作。'
@@ -333,7 +334,8 @@ def run(host, records):
             write_json(path, safe({'round': record.index, 'candidate_id': record.tree,
                 'reported_at': record.concluded_at, 'report': message}), durable=True)
     if saved and (state.get('terminal_status') == 'done' or state.get('delivery_complete')):
-        return host._finish('done', state.get('terminal_summary', '本需求已交付。'), records, None)
+        summary = state.get('delivery_summary') or (state.get('reviewer_report') or {}).get('summary') or state.get('terminal_summary', '本需求已交付。')
+        return host._finish('done', summary, records, None)
     for name in ('report.json','alert.json','resume-error.json'):
         (host.run_dir/name).unlink(missing_ok=True)
     # Preserve old receipts for Worker; the legacy console collector no longer
@@ -580,7 +582,8 @@ def run(host, records):
             if transient:
                 host._model_transport_wait = True
                 state['resume_phase'] = phase
-            state.update(error=str(exc), failed_stage=phase, phase='recover' if host.config.referee and phase != 'recover' else 'wait')
+            state.update(error=str(exc), failed_stage=phase,
+                         phase='wait' if transient else 'recover' if host.config.referee and phase != 'recover' else 'wait')
             if state['phase'] == 'wait':
                 _persist(host, state, records)
                 return host._finish('action_required', '角色执行失败，原候选已保存：' + str(exc), records, None)
@@ -592,6 +595,7 @@ def finish(host, status, summary, records):
     state = getattr(host, '_protocol_state', {})
     if status == 'done':
         state['delivery_complete'] = True
+        state['delivery_summary'] = summary
     host._protocol_state = state
     errors = host._close_delivered_sessions() if status == 'done' else host._stop_external_agent()
     if errors:

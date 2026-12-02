@@ -22,6 +22,12 @@ class ProtocolArtifactTests(unittest.TestCase):
         for name in ['69/private.txt', '../state.json', '/etc/passwd']:
             with self.assertRaises(ValueError): read_artifact(self.run, self.state, name)
 
+    def test_dot_prefixed_worker_output_paths_remain_readable(self):
+        (self.root/'raw.txt').write_text('actual output')
+        self.state['rounds'][0]['watcher_result']['protocol']['execution_results'][0]['stdout'] = './raw.txt'
+        self.assertEqual(read_artifact(self.run, self.state, '69/./raw.txt'), b'actual output')
+        with self.assertRaises(ValueError):read_artifact(self.run, self.state, '69/../raw.txt')
+
     def test_symlink_files_and_parent_directories_cannot_escape_execution_root(self):
         secret = Path(self.tmp.name)/'secret'; secret.write_text('outside')
         (self.root/'raw.txt').symlink_to(secret)

@@ -21,6 +21,7 @@ def read_artifact(run, state, name):
     if state.get('pipeline_mode') != 'protocol' or not isinstance(name, str):
         raise ValueError('该任务没有协议流水线 Worker 产物。')
     root = run.resolve() / 'worker-execution'
+    name = Path(name).as_posix()
     allowed = set()
     records = list(state.get('rounds', []))
     parts = Path(name).parts

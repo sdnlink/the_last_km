@@ -76,10 +76,12 @@ def run_command(
     on_output: Callable[[int, bytes], None] | None = None,
     network_retry_s: float = 0,
     keep_background_on_success: bool = False,
+    environment: dict[str, str] | None = None,
 ) -> TurnResult:
     if max_output_bytes <= 0:
         raise ValueError("max_output_bytes must be positive")
     env = os.environ.copy()
+    env.update(environment or {})
     env.setdefault("CI", "1")
     env.pop("PAGER", None)
     argv = prepared.argv

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from auto_monitor.paths import PROJECT_STATE_NAMES
 from auto_monitor.providers import PreparedCommand, ProviderError
+from auto_monitor.worker_cache import directory as worker_cache_directory, cargo_target
 
 
 class ReviewIsolation:
@@ -76,10 +77,11 @@ class WorkerIsolation(ReviewIsolation):
         if root == self.cwd or not root.is_dir():
             raise ProviderError('Worker 产物须保存在单独的执行目录。')
         end = original.argv.index('--chdir')
-        cache = self.run_dir / 'worker-cache'
-        (cache/'target').mkdir(parents=True, exist_ok=True)
+        cache = worker_cache_directory(self.cwd, self.run_dir)
+        target = cargo_target(self.cwd, self.run_dir)
+        target.mkdir(parents=True, exist_ok=True)
         return PreparedCommand(original.argv[:end] + ['--bind', str(root), str(root),
-                               '--bind', str(cache), str(cache), '--setenv', 'CARGO_TARGET_DIR', str(cache/'target')]
+                               '--bind', str(cache), str(cache), '--setenv', 'CARGO_TARGET_DIR', str(target)]
                                + original.argv[end:],
                                original.stdin_text)
 
@@ -154,12 +156,13 @@ class EvidenceIsolation(ReviewIsolation):
         root = self.execution_root
         for name in ('tmp',):
             (root / name).mkdir(exist_ok=True)
-        cache = self.run_dir / 'worker-cache'
-        (cache/'target').mkdir(parents=True, exist_ok=True)
+        cache = worker_cache_directory(self.cwd, self.run_dir)
+        target = cargo_target(self.cwd, self.run_dir)
+        target.mkdir(parents=True, exist_ok=True)
         argv = [self.binary, '--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/',
                 '--proc', '/proc', '--dev', '/dev', '--bind', str(root), str(root),
                 '--bind', str(cache), str(cache),
-                '--setenv', 'TMPDIR', str(root/'tmp'), '--setenv', 'CARGO_TARGET_DIR', str(cache/'target'),
+                '--setenv', 'TMPDIR', str(root/'tmp'), '--setenv', 'CARGO_TARGET_DIR', str(target),
                 '--setenv', 'PYTHONDONTWRITEBYTECODE', '1']
         config_name = {'codex': '.codex', 'claude': '.claude', 'glm': '.claude',
                        'deepseek': '.claude', 'gemini': '.gemini', 'grok': '.grok', 'codebuddy': '.codebuddy'}.get(provider)

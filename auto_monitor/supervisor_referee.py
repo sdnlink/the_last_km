@@ -24,7 +24,11 @@ class RefereeRecovery:
 
     @staticmethod
     def _recovery_candidate(record):
+        context = record.watcher_result.get('candidate_checks', {}).get('context', {})
         return {'round': record.index, 'task_id': record.verdict.task_id or '', 'tree': record.tree,
+                'workspace_fingerprint': record.tree,
+                'candidate_git_tree': context.get('candidate_git_tree', ''),
+                'publication_tree': context.get('publication_tree', ''),
                 'checks': record.watcher_result.get('candidate_checks', {}).get('digest', '')}
 
     def _referee_handoff(self, role, index, tree):

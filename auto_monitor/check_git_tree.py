@@ -21,12 +21,22 @@ else:
 
 _OID = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z')
 
+IDENTITY_INSTRUCTIONS = (
+    '版本字段约定：tree / workspace_fingerprint 是 Watcher 工作区内容指纹，不是 Git 对象。'
+    '执行 Git 树检查时，git_tree 必须使用正式回执中 candidate_git_tree、publication_tree 或获准选项中的真实 Git 树。'
+    '不能把工作区指纹传给 git、--git-tree，不能仅凭哈希长度猜测对象类型。'
+    '指纹与 Git 树可指向同一候选；保留该映射，不把版本字段混用误报为源码丢失。')
+
 REQUEST_SCHEMA = {
     'type': 'array', 'maxItems': 3,
     'items': {'type': 'object', 'additionalProperties': False,
               'properties': {key: {'type': 'string'} for key in ('check_id', 'git_tree', 'base')},
               'required': ['check_id', 'git_tree', 'base']},
 }
+REQUEST_SCHEMA['items']['properties']['git_tree'].update(
+    pattern=r'^(?:[0-9a-f]{40}|[0-9a-f]{64})$',
+    description='Actual immutable Git tree from candidate_git_tree, publication_tree or approved git_trees; '
+                'never the Watcher tree/workspace_fingerprint.')
 
 
 def requests_valid(items):

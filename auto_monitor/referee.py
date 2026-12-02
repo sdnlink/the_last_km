@@ -178,11 +178,13 @@ class Journal:
 
 def prompt(context):
     from auto_monitor.skills import guidance
+    from auto_monitor.check_git_tree import IDENTITY_INSTRUCTIONS
 
     return (
         'You are the task Referee (裁判), the highest scheduling authority among the worker and reviewer. '
         'You are called only for an interruption, repeated failure or stalled progress, not ordinary development. '
         'Remain strictly read-only. Diagnose the saved evidence and issue one concrete recovery decision. '
+        + IDENTITY_INSTRUCTIONS +
         'Your scheduling instructions take precedence over conflicting worker/reviewer recommendations. '
         'Preserve the original user requirement, complete approved development plan, every unfulfilled criterion, '
         'accepted assignments, original module definitions, fixed checks, open audit issues and cumulative budgets. '
@@ -195,7 +197,9 @@ def prompt(context):
         '保留当前工作区和原检查。若必须依赖其他未发布派单，则用 replan 调整依赖并保留当前候选。'
         'Use replan when the assignment/order itself prevents progress. Give precise changes to the REMAINING plan, '
         'including any bounded repair or verification of the preserved candidate. A started assignment needing '
-        'replacement must get a fresh ID. The requirement planner will implement your decision subject to unchanged '
+        'replacement must get a fresh ID. Correcting a missing kind to verification for an existing no-edit assignment '
+        'is a permission narrowing, not a replacement: retain its ID, targets, dependencies, checks and criteria, '
+        'with edit_files=[] and test_files=[]. The requirement planner will implement your decision subject to unchanged '
         'scope, coverage and executable gates. Never delete remaining planned behavior to manufacture completion. '
         'Use wait only for a concrete external prerequisite after independent authorized work is exhausted. '
         'Refer to the registered prerequisite or executor receipt that will wake the task. '

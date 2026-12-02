@@ -528,11 +528,10 @@ class RequirementPlanning:
     def _can_continue_started_assignment(previous, revised):
         if revised == previous:
             return True
-        narrowed_final = (previous.get('kind') is None and revised.get('kind') == 'verification'
-                          and previous['delivery_scope'] == 'requirement'
-                          and not any(previous.get(key) or revised.get(key) for key in ('edit_files', 'test_files'))
-                          and function_tasks.identity(revised) == function_tasks.identity({**previous, 'kind': 'verification'}))
-        return ((narrowed_final or previous.get('kind') == 'verification'
+        narrowed_verification = (previous.get('kind') is None and revised.get('kind') == 'verification'
+                                and not any(previous.get(key) or revised.get(key) for key in ('edit_files', 'test_files'))
+                                and function_tasks.identity(revised) == function_tasks.identity({**previous, 'kind': 'verification'}))
+        return ((narrowed_verification or previous.get('kind') == 'verification'
                  and function_tasks.identity(revised) == function_tasks.identity(previous))
                 and set(previous['check_ids']) <= set(revised['check_ids'])
                 and set(previous.get('publication_check_ids', [])) <= set(revised.get('publication_check_ids', []))

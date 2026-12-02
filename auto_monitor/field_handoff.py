@@ -48,6 +48,39 @@ for field in sorted(SOURCE_FIELDS):
     REQUEST_SCHEMA['items']['properties'][field] = {'type': 'string'}
     REQUEST_SCHEMA['items']['required'].append(field)
 
+# Expose the kind/case/source combinations enforced by runtime to the model.
+_request_item = REQUEST_SCHEMA['items']
+_variants = []
+for _kind, _linked in [('observation', False), ('observation', True), ('browser', False), ('deployment', False)]:
+    _variant = deepcopy(_request_item)
+    _properties = _variant['properties']
+    _properties['kind'] = {'type': 'string', 'enum': [_kind]}
+    _properties['case_id'] = ({'type': 'string', 'pattern': r'^(?:|[a-z][a-z0-9-]{0,63})$'}
+                              if _kind == 'browser' else {'type': 'string', 'enum':
+                              ['', CHECK_ARCHIVE_CASE] if _kind == 'observation' and not _linked else ['']})
+    _properties['capability'] = {'type': 'string', **({'enum': ['']} if _linked else
+                                {'pattern': r'^(?:|[a-z][a-z0-9-]{0,63})$'})}
+    for _field in SOURCE_FIELDS:
+        _properties[_field] = {'type': 'string', **({'pattern':
+            r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$' if _field == 'source_task_id' else
+            r'^(?:check|regression|auto):[1-9][0-9]{0,3}$'} if _linked else {'enum': ['']})}
+    _variants.append(_variant)
+REQUEST_SCHEMA['items'] = {'anyOf': _variants}
+
+
+def request_instructions():
+    return (
+        'field_handoffs 字段约定：普通 observation 的 case_id 填空字符串，不能填写任务编号。'
+        '只有归档当前候选已有通过检查时才用 case_id=watcher-check-archive，不能用于尚未执行的检查。'
+        'browser 的 case_id 填已登记用例编号（小写字母开头，最多64位小写字母、数字或连字符）或空字符串；'
+        'deployment 的 case_id 必须为空。'
+        '引用另一项已批准只读派单的回执时，任务编号放 source_task_id，单个检查编号放 source_check_id，'
+        '例如 source_task_id=VERIFY1、source_check_id=regression:1，此时 case_id 和 capability 均须为空；'
+        '不得把当前派单引用为自己的回执来源。没有另一派单来源时，两个 source 字段均为空。'
+        'depends_on 仅引用前面的交接项序号，独立事项填 []。capability 仅填写已登记能力编号或空字符串。'
+        'kind、title、owner、evidence_needed 须写明交接类型、事项、责任方和实际所需证据。'
+        '没有现场交接时填写 field_handoffs=[]。')
+
 
 def _valid_source(item):
     from auto_monitor.function_tasks import identifier
@@ -87,9 +120,13 @@ def request_problem(requests):
         if not isinstance(row['kind'], str) or row['kind'] not in FIELDS:
             return prefix + '的 kind 无效。'
         if not isinstance(row.get('case_id', ''), str) or not _valid_case(row['kind'], row.get('case_id', '')):
-            return prefix + '的 case_id 与交接类型不符。'
+            return (prefix + '的 case_id 与交接类型不符。普通 observation 和 deployment 请填空字符串；'
+                    'browser 填已登记用例编号或空字符串。任务编号应填写 source_task_id，不能填入 case_id。'
+                    'watcher-check-archive 仅用于 observation 归档已有通过检查。')
         if not _valid_source(row):
-            return prefix + '的 source_task_id 或 source_check_id 无效。'
+            return (prefix + '的 source_task_id 或 source_check_id 无效。没有来源时两个字段均为空；'
+                    '引用另一项只读派单时用 kind=observation，填写任务编号和一个 check:N、regression:N 或 auto:N，'
+                    '并将 case_id、capability 留空。')
         if 'depends_on' in row and not valid_dependencies(row['depends_on'], index):
             return prefix + '的 depends_on 须引用编号更小的待办，且不得重复。'
         if row.get('capability', '') != '' and not valid_capability(row['capability']):

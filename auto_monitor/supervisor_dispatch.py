@@ -174,6 +174,10 @@ class FunctionDispatch(PlanChanges):
                    if self.config.check_source_aliases else '')
                 +
                 'Python symbols are source-local: use a top-level function name or Class.method, not a filename/module prefix. '
+                'For read-only evidence collection, formal-check completion, or acceptance, always use kind=verification, '
+                'including delivery_scope=function. An empty edit_files list alone does not make an implementation read-only. '
+                'For a started assignment with no test_files or edit_files, its type may narrow to verification while '
+                'retaining its ID, target, dependencies, checks and criteria; do not replace it merely to fix this type. '
                 'When implementation is already correct and only module/final acceptance remains, use kind=verification, '
                 'delivery_scope=module or requirement, test_files=[] and an existing function; no source edits are required '
                 'or allowed. The worker and reviewer inspect read-only, and the watcher runs the fixed checks. '
@@ -494,6 +498,11 @@ class FunctionDispatch(PlanChanges):
 
     def _validate_function_plan(self, ledger, modules, brief, *, provisional=None):
         task = ledger.current
+        if (task.get('kind') is None and not function_tasks.documentation_edits(task)
+                and function_tasks.read_only_intent(task)):
+            raise ValueError('派单 ' + task['id'] + ' 明确要求只读核验或禁止修改源码，'
+                             '但缺少 kind=verification。请补齐只读类型，test_files 和 edit_files 均填 []；'
+                             '保留原目标、检查编号和验收条目，不要要求 Worker 为补验修改源码。')
         if task['id'] in self.config.quality_policy.get('operator_preflights', []):
             raise ValueError(f'{task["id"]} 是管理端预检，不能作为正式派单。')
         original = (self.config.assignment_contracts or {}).get(task['id'])

@@ -57,6 +57,15 @@ def identity(task):
             sorted(task.get('edit_files', [])))
 
 
+def read_only_intent(task):
+    """Recognize explicit no-edit boundaries, not merely an empty edit manifest."""
+    boundaries = '\n'.join(task.get('boundaries', []))
+    return bool(re.search(r'只读(?:核验|验证|补验|检查)|(?:不得|禁止)修改源(?:代码|码)|'
+                          r'\b(?:read-only|verification-only)\s+(?:task|assignment|verification|check)|'
+                          r'\b(?:do not|must not)\s+(?:modify|edit|change)\s+(?:the\s+)?(?:source|code|workspace)\b',
+                          boundaries, re.IGNORECASE))
+
+
 def validate_target(file, symbol):
     if any(not isinstance(v, str) or not v.strip() or len(v) > 2000 or '\0' in v for v in (file, symbol)):
         raise ValueError('Missing precise function assignment file or symbol')
@@ -373,6 +382,7 @@ def module_schema():
 
 
 def verdict_contract(role, task, *, report_only=False, module_ids=None, full_plan=False):
+    from auto_monitor.field_handoff import request_instructions
     group = task.get('kind') == 'integration'
     scope = ('the dispatched atomic change, its named primary function and exact edit_files' if task.get('edit_files')
              else 'the dispatched integration and all of its listed functions' if group else 'the dispatched function')
@@ -412,7 +422,7 @@ def verdict_contract(role, task, *, report_only=False, module_ids=None, full_pla
             'describe that handoff in summary rather than next_actions. '
             'For task_status=incomplete, gaps and next_actions describe only this assignment. Use repair_steps=[].')
     return (
-        IDENTIFIER_CONTRACT + manifest + f'Review {scope} and its caller/verification evidence. Cite every target file. Return matching task_id and '
+        IDENTIFIER_CONTRACT + manifest + request_instructions() + '\n' + f'Review {scope} and its caller/verification evidence. Cite every target file. Return matching task_id and '
         'task_status=accepted or changes_required. Base acceptance on the candidate and current evidence. '
         'Independently assess the worker concerns and test evidence. Nonempty worker gaps/next_actions, '
         'or waiting for automatic watcher checks or review, are not by themselves implementation defects. '

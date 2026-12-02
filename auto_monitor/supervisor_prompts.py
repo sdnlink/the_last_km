@@ -9,7 +9,7 @@ from auto_monitor.workspace import workspace_diff, workspace_snapshot
 from auto_monitor.verdict import Verdict, verdict_instructions
 from auto_monitor.runlog import clipped
 from auto_monitor.redaction import safe
-from auto_monitor import function_tasks
+from auto_monitor import function_tasks, check_git_tree
 from auto_monitor.approved_history import ApprovedHistory
 from auto_monitor import deployment, documentation_tasks
 from auto_monitor.skills import browser_guidance, guidance
@@ -46,6 +46,7 @@ class AgentPrompts:
                 'Verify the current assignment without editing the workspace.' if self._verification_only()
                 else 'Implement the current reviewer-approved assignment in the working directory.',
                 json.dumps(task, ensure_ascii=False),
+                check_git_tree.IDENTITY_INSTRUCTIONS,
                 *([browser] if browser else []),
                 *([guidance('task-recovery')] if self._verification_only() else []),
                 function_tasks.verdict_contract('worker', task, module_ids=self.modules.items),
@@ -241,6 +242,7 @@ class AgentPrompts:
                   if task and task.get('kind') == 'verification' and task['delivery_scope'] == 'function' else []),
                 *(['Fixed checks executed BEFORE this review for the exact submitted candidate:',
                    json.dumps(safe(self._candidate_receipt_summary(receipt)), ensure_ascii=False),
+                   check_git_tree.IDENTITY_INSTRUCTIONS,
                    'Match check_ids and log for each report. git_trees describes the inputs of recognized Git-bound checks. '
                    'publication_tree identifies the Git tree used for the published-source checks. '
                    'When publication_source is present, verify its accepted assignment, commit, original test and isolated execution root. '

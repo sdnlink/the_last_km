@@ -93,6 +93,12 @@ worker 被明确禁止自行提交、暂存、推送或改 Git refs。业务分�
 
 ## 恢复与兼容
 
+只读补验、取证和验收派单须明确填写 `kind=verification`，包括函数级派单。Watcher 在派发前检查明确的只读边界与类型是否矛盾，并要求 Reviewer 修正；空的 `edit_files` 不表示实现任务没有写入权限。已开始且没有新增测试或文件写入清单的派单，可以保留编号、目标、依赖、原检查和验收条目，将缺失的类型收窄为只读，不要求 Worker 为补验制造源码差异。
+
+补证交接的 Schema、提示词与运行校验共同约束 `kind`、`case_id` 和来源字段。普通 `observation` 的 `case_id` 为空，任务编号放在 `source_task_id`；引用另一项只读派单时还须填写单个 `source_check_id`，并将 `case_id`、`capability` 留空。格式错误反馈具体字段、允许值和修改方法，沿原候选定向修正。已有通过检查的归档与尚未执行的正式检查分别处理。
+
+回执中的 `tree` / `workspace_fingerprint` 是工作区内容指纹；`candidate_git_tree` 是该候选的实际 Git 快照，`publication_tree` 是发布检查使用的实际 Git 树。三者保留映射，模型不得把工作区指纹传给 `--git-tree`。独立后续派单推进后，原候选回执仍保留其 Git 树映射，恢复时继续核对原证据。
+
 workflow、原始需求哈希及完善结果都在检查点中。恢复时沿用原流程，已就绪的需求完善不会重复运行；完善失败的任务可在解决环境或外部条件后恢复。旧检查点缺少 workflow 字段时按 legacy 处理，不静默升级其每轮 Git 留痕策略。
 
 CLI 新建可显式使用 --workflow review-first；历史兼容可显式选择 --workflow legacy。--no-review 的 CLI 继续使用 legacy，不能声称满足双方审核流程。直接调用 Python RunConfig 的默认值保持 legacy 以兼容既有集成，使用新流程时显式传 workflow='review-first'。

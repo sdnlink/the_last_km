@@ -181,7 +181,15 @@ class AcceptanceChecks:
         publication = getattr(self.git_history, 'candidate', {})
         publication_tree = (publication['business_tree'] if publication.get('round') == record.index
                             and 'publication_paths' in publication else saved_publication_tree)
+        previous_context = record.watcher_result.get('candidate_checks', {}).get('context', {})
+        candidate_git_tree = publication.get('commit') if publication.get('round') == record.index else None
+        if (not candidate_git_tree and previous_context.get('round') == record.index
+                and previous_context.get('tree') == record.tree):
+            # Independent successors may have advanced the live Git preview.
+            # Retain the original candidate's mapping when rechecking its receipt.
+            candidate_git_tree = previous_context.get('candidate_git_tree')
         context = {'round':record.index, 'tree':record.tree, 'task':task, 'final':final,
+                **({'candidate_git_tree': candidate_git_tree} if candidate_git_tree else {}),
                 **({'publication_tree': publication_tree} if publication_tree else {}),
                 'requirement_cycle':len(self.requirement_cycles)+1,
                 'business_update_count':self._business_update_count,
@@ -343,7 +351,11 @@ class AcceptanceChecks:
         additions = [*context.get('supplemental_checks', []), *context.get('publication_checks', []),
                      *context.get('automatic_checks', [])]
         manifest = self._check_manifest(context.get('task'), context['commands'], additions)
-        return candidate_checks.review_summary(receipt, manifest)
+        summary = candidate_checks.review_summary(receipt, manifest)
+        summary['workspace_fingerprint'] = context['tree']
+        if context.get('candidate_git_tree'):
+            summary['candidate_git_tree'] = context['candidate_git_tree']
+        return summary
 
     def _bound_reuse_keys(self, context):
         from auto_monitor.local_tests import bound_reuse_key
@@ -444,6 +456,10 @@ class AcceptanceChecks:
         return {'git_trees': sorted(trees), 'bases': bases, 'checks': checks} if trees and checks else {}
 
     def _git_tree_supplements(self, record, requests):
+        if any(item.get('git_tree') == record.tree for item in requests if isinstance(item, dict)):
+            context = record.watcher_result.get('candidate_checks', {}).get('context', {})
+            raise ValueError('git_tree 误填了工作区指纹 ' + record.tree + '。请使用已登记的实际 Git 树：'
+                             + str(context.get('candidate_git_tree') or context.get('publication_tree') or '见正式回执') + '。')
         context = self._supplemental_check_context(record)
         options = self._git_tree_check_options(record)
         if not options or not requests or not check_git_tree.requests_valid(requests):

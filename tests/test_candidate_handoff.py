@@ -93,7 +93,11 @@ class CandidateHandoffTests(unittest.TestCase):
             self.assertIn('checks executed BEFORE this review',prompt)
             self.assertIn('"status": "passed"',prompt)
             receipt = prompt.split('exact submitted candidate:\n', 1)[1].splitlines()[0]
-            self.assertEqual(json.loads(receipt)['checks'][0]['log'], snapshot['checks'][0]['log'])
+            parsed_receipt = json.loads(receipt)
+            self.assertEqual(parsed_receipt['checks'][0]['log'], snapshot['checks'][0]['log'])
+            self.assertEqual(parsed_receipt['workspace_fingerprint'], snapshot['tree'])
+            self.assertNotEqual(parsed_receipt['candidate_git_tree'], parsed_receipt['workspace_fingerprint'])
+            self.assertEqual(git(self.root, 'cat-file', '-t', parsed_receipt['candidate_git_tree']), 'tree')
             self.assertNotIn('configured_checks', receipt)
             self.assertNotIn('command', json.loads(receipt)['checks'][0])
             inspected.append(int(self.counter.read_text()))

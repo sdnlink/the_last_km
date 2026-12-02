@@ -257,6 +257,28 @@ class ProtocolPipelineTests(unittest.TestCase):
         report=self.monitor(worker,reviewer,resume=True,max_agent_calls=4).run()
         self.assertEqual(report.status,'done',report.summary)
 
+    def test_following_planning_stage_does_not_require_previous_candidate_report(self):
+        first={**self.final,'id':'FIRST','delivery_scope':'function'}
+        final={**self.final,'id':'LAST','depends_on':['FIRST']}
+        def inspect(context):
+            self.assertIsNone(context['worker_report']);self.assertIsNone(context['reviewer_report'])
+            self.assertEqual((context['task_id'],context['candidate_id']),('',''))
+        worker=ProtocolProvider('worker',[message('submit'),message('submit')])
+        reviewer=ProtocolProvider('reviewer',[self.planned(first),message('accept'),
+            {**message('dispatch',plan=[final]),'inspect':inspect},message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+
+    def test_referee_routes_missing_assignment_to_planner_instead_of_unbound_review(self):
+        worker=ProtocolProvider('worker',[message('submit')])
+        reviewer=ProtocolProvider('reviewer',[
+            message('wait',wait_condition='误以为规划前需要 Worker 报告'),
+            message('retry_reviewer'),message('replan',requests=['按原需求继续规划']),
+            self.planned(),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,referee=True).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),1)
+
     def test_protocol_storage_stop_registers_condition_without_changing_granted_limit(self):
         worker=ProtocolProvider('worker',[]);reviewer=ProtocolProvider('reviewer',[])
         report=self.monitor(worker,reviewer,max_run_bytes=1).run()

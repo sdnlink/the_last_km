@@ -73,9 +73,11 @@ def _context(host, state, stage):
         'plan_recovery': state.get('plan_recovery'),
         'requested_check_ids': (task or {}).get('check_ids', []),
         'audit_issues': host.audit.export(), 'approved_check_commands': commands,
-        'requests': state.get('requests', []), 'worker_report': state.get('worker_report'),
-        'reviewer_report': state.get('reviewer_report'), 'error': state.get('error', ''),
-        'previous_attempt_log': state.get('retry_log', ''),
+        'requests': state.get('requests', []),
+        'worker_report': state.get('worker_report') if stage not in ('plan','coverage') else None,
+        'reviewer_report': state.get('reviewer_report') if stage not in ('plan','coverage') else None,
+        'error': state.get('error', ''), 'failed_stage':state.get('failed_stage'),
+        'previous_attempt_log': state.get('retry_log', '') if state.get('retry_stage', 'execute') == stage else '',
         'execution_root': state.get('execution_root', ''),
         'execution_cache': str(host.run_dir/'worker-cache'),
         'execution_source': state.get('execution_source', str(host.config.cwd)),
@@ -96,6 +98,7 @@ def _prompt(host, state, stage):
         state['project_signature'] = host.project.signature
     rules = {
         'plan': ('你是规划 Reviewer。保留原需求和已接受成果；需要修订时返回 dispatch 和完整剩余 plan。'
+                 '这是规划阶段，不需要新的 Worker 报告，task_id 和 candidate_id 按本轮输入留空；input_revision 原样返回。'
                  'plan 中省略的已有待办仍会保留在后面；确需撤销或替换时，将其编号写入 retired_task_ids，并在 summary 说明原因。'
                  '已有派单可用 {"id":"原编号"} 引用，无需重写。明确源码修改范围；仅验证时 kind=verification。'
                  '原计划已可执行时沿用，不为恢复重新审查已完成工作。modules 只在首次声明或确有新增授权范围时填写。'
@@ -120,6 +123,7 @@ def _prompt(host, state, stage):
                    '真正受外部条件阻塞才返回 wait；不要将本地临时目录或未登记执行器当作必须人工处理的前提。'
                    '模块或需求验收通过时用 module_ids 明确已接受模块，保留所有未完成项。'),
         'recover': ('你是只读 Referee。读取 error 与角色报告，选择 retry_worker、retry_reviewer、replan 或 wait。'
+                    '没有当前派单，或异常发生在规划阶段时，应由 replan 返回规划 Reviewer；不能等待一份尚未派单的 Worker 报告。'
                     '测试失败、缺依赖、隔离目录准备、性能采样和取证先交 Worker 处理，requests 写明操作和应返回的真实证据。'
                     '不能执行命令或替代 Reviewer 验收。只有已有 Worker 实际尝试后仍缺不可替代外部条件才 wait。'),
     }
@@ -278,7 +282,8 @@ def _accept(host, message, state, records):
         host._record_assignment(remaining[0])
         return False
     if task['delivery_scope'] != 'requirement':
-        state.update(phase='plan', requests=['请规划原需求剩余派单及最终验收，保留已接受成果。'])
+        state.update(phase='plan', worker_report=None, reviewer_report=None,
+                     requests=['请规划原需求剩余派单及最终验收，保留已接受成果。'])
         return False
     host._delivery_tree = state['candidate_id']
     queued = host.requirement_queue.snapshot(host._requirement_queue_state())['waiting']
@@ -399,8 +404,10 @@ def run(host, records):
         try:
             prompt = '' if reuse_turn else _prompt(host, state, phase)
             if state.get('format_error'):
+                correction = ('按规划阶段协议修正派单报告，不需要等待新的 Worker 报告。' if phase in ('plan','coverage')
+                              else '只修正报告，不重复已完成执行。')
                 prompt += ('\n原角色定向格式修正：' + state['format_error']
-                           + '\n只修正报告，不重复已完成执行。原报告日志：' + state.get('format_log', ''))
+                           + '\n' + correction + '原报告日志：' + state.get('format_log', ''))
             turn = invoke(host, phase, prompt, index,
                           verification=phase == 'execute' and (bool(state.get('format_error')) or
                               (host.function_tasks.current or {}).get('kind') == 'verification'))
@@ -430,13 +437,21 @@ def run(host, records):
                 raise ValueError('只有审核 Reviewer 可以返回 issue_resolutions。')
             if message['retired_task_ids'] and not (phase in ('plan','review') and message['action'] == 'dispatch'):
                 raise ValueError('只有规划或审核 Reviewer 的 dispatch 可以撤销待办编号。')
-            if phase == 'recover' and (message['action'] == 'retry_reviewer' and not state.get('worker_report')
+            current = host.function_tasks.current or {}
+            reviewable = bool(current and (state.get('worker_report') or {}).get('task_id') == current.get('id')
+                              and state.get('worker_report_round') == state.get('round'))
+            if phase == 'recover' and (message['action'] == 'retry_reviewer' and not reviewable
                     or message['action'] == 'retry_worker' and not host.function_tasks.current):
                 raise ValueError('当前没有对应 Worker 报告或派单，请返回 replan，或给出具体等待条件。')
             effective_plan = None
             if phase in ('plan', 'review') and message['action'] == 'dispatch':
                 _, effective_plan = _plan(host, message, state)
             state.pop('format_error', None)
+            state.pop('format_log', None)
+            state.pop('retry_log', None)
+            state.pop('retry_stage', None)
+            if phase != 'recover':
+                state.pop('error', None)
             state['format_attempts'] = 0
             state['transport_attempts'] = 0
             host._model_transport_wait = False
@@ -444,6 +459,7 @@ def run(host, records):
             state.pop('execution_retry', None)
             if phase == 'plan' and message['action'] == 'wait':
                 state.update(phase='recover' if host.config.referee else 'wait', error=message['summary'],
+                             failed_stage='plan',
                              requests=message['requests'], wait_condition=message['wait_condition'])
                 if state['phase'] == 'wait':
                     _persist(host, state, records)
@@ -537,6 +553,7 @@ def run(host, records):
                 state['transport_attempts'] = state.get('transport_attempts', 0)+1
                 if state['transport_attempts'] <= 2:
                     state.update(error=str(exc), execution_retry=phase == 'execute',
+                                 retry_stage=phase,
                                  retry_log=str(turn.output_path) if turn else state.get('retry_log', ''))
                     host._event('protocol_storage_retry' if recovered_storage else 'protocol_transport_retry',
                                 stage=phase, attempt=state['transport_attempts'])

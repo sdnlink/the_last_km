@@ -18,6 +18,22 @@ from tests.test_function_dispatch import CHECK, result, verification_task
 
 
 class LifecycleRecoveryTests(unittest.TestCase):
+    def test_run_storage_recovers_after_owned_cache_cleanup_and_keeps_limit(self):
+        with TemporaryDirectory() as tmp:
+            run=Path(tmp)/'run';run.mkdir()
+            cache=run/'worker-cache/cargo-target/debug/incremental';cache.mkdir(parents=True)
+            (cache/'regenerable').write_bytes(b'x'*12000)
+            output=run/'worker-execution/1/stdout';output.parent.mkdir(parents=True);output.write_text('real output')
+            state={'status':'budget_exceeded','summary':'Run directory storage budget exhausted',
+                   'cwd':tmp,'pipeline_mode':'protocol','usage':{'max_run_bytes':10000}}
+            write_json(run/'state.json',state)
+            wait=recovery_wait.schedule(run,'run_storage','resume',detail=state['summary'])
+            write_json(run/recovery_wait.FILE,{**wait,'retry_at':0})
+            store=Mock();store._view.return_value={'status':'budget_exceeded','actions':['resume']}
+            self.assertTrue(lifecycle.recover(store,{'id':'task'},run))
+            store.action.assert_called_once_with('task','resume')
+            self.assertFalse(cache.exists());self.assertEqual(output.read_text(),'real output')
+            self.assertEqual(json.loads((run/'state.json').read_text())['usage']['max_run_bytes'],10000)
     def test_runtime_authorization_resumes_only_the_approved_task_configuration(self):
         from console import runtime_authorization
 

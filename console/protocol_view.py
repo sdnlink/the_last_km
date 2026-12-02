@@ -22,7 +22,15 @@ def read_artifact(run, state, name):
         raise ValueError('该任务没有协议流水线 Worker 产物。')
     root = run.resolve() / 'worker-execution'
     allowed = set()
-    for record in state.get('rounds', []):
+    records = list(state.get('rounds', []))
+    parts = Path(name).parts
+    if parts and parts[0].isascii() and parts[0].isdecimal() and 0 < len(parts[0]) <= 10:
+        index = int(parts[0])
+        manifest = Directions(run).read(f'{index:03d}-worker-execution.json', 2*1024*1024)
+        if manifest.get('round') == index and isinstance(manifest.get('report'), dict):
+            records.append({'role':'worker', 'index':index,
+                            'watcher_result':{'protocol':manifest['report']}})
+    for record in records:
         if record.get('role') != 'worker':
             continue
         metadata = record.get('watcher_result', {})
@@ -42,7 +50,6 @@ def read_artifact(run, state, name):
                     allowed.add(str(relative))
     if name not in allowed:
         raise ValueError('产物未出现在 Worker 执行报告中。')
-    parts = Path(name).parts
     directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         for part in parts[:-1]:

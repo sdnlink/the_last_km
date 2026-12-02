@@ -165,6 +165,8 @@ class Publication:
             condition = 'publication_resolution'
         elif status == 'budget_exceeded' and getattr(self, '_quota_exceeded', '') == 'agent_state_bytes':
             condition = 'agent_storage'
+        elif status == 'budget_exceeded' and getattr(self, '_space_exceeded', False):
+            condition = 'run_storage'
         elif status == 'action_required' and getattr(self, '_delivery_readiness_missing', False):
             condition = 'delivery_readiness'
         elif status == 'action_required' and summary.startswith('派单 '):

@@ -114,6 +114,16 @@ class BudgetTests(unittest.TestCase):
 
 
 class HealthTests(unittest.TestCase):
+    def test_protocol_plan_and_coverage_are_reported_as_requirement_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run=Path(tmp)
+            with file_lock(run/'supervisor.lock'):
+                for stage in ('plan','coverage','review'):
+                    (run/'state.json').write_text(json.dumps({'status':'running','pipeline_mode':'protocol',
+                        'rounds':[],'last_invocation':{'stage':stage}}))
+                    (run/'heartbeat').write_text(json.dumps({'at':datetime.now(timezone.utc).isoformat(),
+                        'note':f'round 1: reviewer {stage} running'}))
+                    self.assertEqual(run_health(run)['phase'],'reviewing' if stage=='review' else 'refining_requirements')
     def test_requirement_review_does_not_hide_paused_or_waiting_phases(self):
         with tempfile.TemporaryDirectory() as tmp:
             run=Path(tmp)

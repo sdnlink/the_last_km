@@ -250,6 +250,9 @@ class RunCheckpoint:
             if pending:
                 evidence_files.update(log for row in self.function_tasks.accepted
                                       for log in row.get('verification', {}).values())
+        if self.config.pipeline_mode == 'protocol':
+            evidence_files.update(row['protocol_approval']['review_log'] for row in self.function_tasks.accepted
+                                  if 'protocol_approval' in row)
         removed = [record for record in records if record.index < first and record.index not in protected_rounds]
         for record in removed:
             if record.role in {'worker', 'reviewer'} and record.verdict.summary:
@@ -326,6 +329,8 @@ class RunCheckpoint:
                 state.update({key: routing[key] for key in ('function_tasks', 'function_plan', 'modules',
                     'requirements_review', 'requirement_cycles', 'active_queued_requirement', 'next_round', 'audit_issues')})
                 state['rounds'] = routing['records']
+                state['history'] = routing.get('history', state.get('history', {}))
+                self._delivery_tree = routing.get('delivery_tree', '')
                 if state.get('task_type', 'code') not in ('documentation', 'deployment') and routing['function_plan']:
                     state.update(function_dispatch=True, function_gate=True, full_function_plan=True)
         from auto_monitor.task_types import TASK_TYPES
@@ -564,7 +569,7 @@ class RunCheckpoint:
         self.meter = UsageMeter(usage.get('provider_reported'))
         stage_elapsed = usage.get('stage_elapsed_s')
         if isinstance(stage_elapsed, dict):
-            for stage in ('worker', 'reviewer', 'checks'):
+            for stage in ('worker', 'reviewer', 'checks', 'referee'):
                 seconds = stage_elapsed.get(stage)
                 if type(seconds) in (int, float) and 0 <= seconds <= 1e15:
                     self._stage_elapsed[stage] = float(seconds)
@@ -591,7 +596,7 @@ class RunCheckpoint:
                     raise ValueError("module definitions cannot change on resume")
             self.modules = saved_modules
         current = self.function_tasks.current
-        if current and current.get('kind') == 'integration':
+        if current and current.get('kind') == 'integration' and self.config.pipeline_mode != 'protocol':
             function_gate.verify_integration_approval(current, self._integration_scopes())
         self._next_round = next_round
         baseline = state.get("baseline_files")

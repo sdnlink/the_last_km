@@ -18,3 +18,9 @@ test('protocol UI distinguishes Worker results from Reviewer acceptance and esca
 test('legacy tasks do not display protocol execution claims',()=>{
  assert.equal(protocolPipelineHTML({pipeline_mode:'legacy'}),'');
 });
+test('protocol UI shows Referee recovery conclusion with its own time',()=>{
+ const html=protocolPipelineHTML({id:'abc',pipeline_mode:'protocol',protocol_pipeline:{phase:'recover',
+  referee_report:{action:'retry_worker',summary:'复用已有产物 <重试>'},referee_report_at:'2026-12-02T04:00:00Z'}});
+ assert.match(html,/Referee 结论/);assert.match(html,/retry_worker/);
+ assert.match(html,/2026-12-02T04:00:00Z/);assert.match(html,/&lt;重试&gt;/);
+});

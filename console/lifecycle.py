@@ -168,6 +168,10 @@ def recover(store, meta, run):
         limit = (state.get('usage') or {}).get('max_agent_state_bytes', 0)
         if limit and sum(tree_bytes(path) for path in agent_roots()) >= limit:
             return True
+    if condition == 'run_storage':
+        from auto_monitor.worker_cache import ready_to_resume
+        if not ready_to_resume(run, state):
+            return True
     if condition in {'delivery_readiness', 'dispatch_inputs'} and not _input_ready(run, state, condition):
         return condition == 'delivery_readiness' and bool(wait.get('checkpoint'))
     if condition == 'project_dependencies':
@@ -229,7 +233,7 @@ def recover(store, meta, run):
         expected = view['status'] == 'action_required'
     elif action == 'resume' and condition in {'project_dependencies', 'external_assignment', 'dispatch_preflight'}:
         expected = view['status'] == 'action_required'
-    elif action == 'resume' and condition == 'agent_storage':
+    elif action == 'resume' and condition in {'agent_storage', 'run_storage'}:
         expected = view['status'] == 'budget_exceeded' and wait.get('detail') == state.get('summary')
     elif action == 'resume' and condition == 'authorized_runtime':
         expected = (view['status'] == 'budget_exceeded' and runtime_authorization.available(store, meta, state)

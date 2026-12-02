@@ -10,7 +10,7 @@ from auto_monitor.live import LiveOutput
 from auto_monitor.providers import PreparedCommand, ProviderError, TurnResult, extract_error, extract_session_id, extract_text
 from auto_monitor.storage import write_json
 from auto_monitor.redaction import safe
-from auto_monitor.supervisor_models import _CompletedTurn
+from auto_monitor.supervisor_models import _CompletedTurn, SessionCleanupError
 
 
 def invoke(host, stage, prompt, index, *, verification=False):
@@ -33,7 +33,7 @@ def invoke(host, stage, prompt, index, *, verification=False):
         stopped = _paseo_stop(provider.binary, session_id, host.config.cwd)
         archived = _paseo_archive(provider.binary, session_id, host.config.cwd)
         if not stopped or not archived:
-            raise RuntimeError(f'等待关闭上一角色会话 {session_id}：stop={stopped} archive={archived}')
+            raise SessionCleanupError(f'等待关闭上一角色会话 {session_id}：stop={stopped} archive={archived}')
         if role == 'worker':
             host.worker_session_id = ''
         else:
@@ -77,6 +77,7 @@ def invoke(host, stage, prompt, index, *, verification=False):
     started = time.monotonic()
     completed = False
     result = TurnResult(text='', exit_code=127)
+    host._protocol_role_active = True
     try:
         prepared = provider.start_command(prompt_file, execution_cwd, schema, model=model,
                                            extra_args=extra, read_only=role != 'worker')
@@ -105,7 +106,11 @@ def invoke(host, stage, prompt, index, *, verification=False):
     finally:
         live.close()
         host._forget_child(completed=completed)
+        if provider.name != 'paseo':
+            host._protocol_role_active = False
     elapsed = time.monotonic() - started
+    if (result.exit_code and getattr(host, '_space_exceeded', False) and not host._stop_requested):
+        result.interruption = 'run storage budget'
     text, structured = extract_text(result.stdout)
     session = extract_session_id(result.stdout, result.stderr)
     if provider.name == 'paseo' and session:
@@ -123,6 +128,9 @@ def invoke(host, stage, prompt, index, *, verification=False):
         elapsed = time.monotonic() - started
     elif provider.name == 'paseo' and not result.exit_code:
         result.exit_code, result.stderr = 1, 'Paseo 未返回 agentId，无法跟踪已启动角色。'
+    host._protocol_role_active = provider.name == 'paseo' and 'Cannot stop interrupted Paseo' in (result.stderr or '')
+    if result.exit_code and getattr(host, '_space_exceeded', False) and not host._stop_requested:
+        result.interruption = 'run storage budget'
     output = host._write_turn_log(provider, prepared, role + '-' + stage + '-' + str(host._agent_calls),
                                  index, session, result, text, elapsed)
     host.meter.record(result.stdout)
@@ -140,4 +148,6 @@ def invoke(host, stage, prompt, index, *, verification=False):
     host._protocol_state['captured_turn'] = {'stage': stage, 'round': index, 'turn': value}
     write_json(host.run_dir/'protocol-pipeline.json', safe(host._protocol_state), durable=True)
     host._check_budget()
+    if turn.interruption == 'run storage budget' and not host._stop_requested and host._stop_reason == 'runtime budget':
+        host._stop, host._stop_reason = False, ''
     return turn

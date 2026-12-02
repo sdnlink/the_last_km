@@ -179,6 +179,9 @@ def run_health(run_dir: Path, stale_after: float = 60, *, snapshot: dict | None 
     elif ((state.get('requirements_review') or {}).get('status')=='reviewing'
           and health=='active' and phase in {'preparing','reviewing'}):
         phase='refining_requirements'
+    if state.get('pipeline_mode') == 'protocol' and health == 'active' and phase in {'preparing','reviewing'}:
+        if (state.get('last_invocation') or {}).get('stage') in {'plan','coverage'}:
+            phase = 'refining_requirements'
     usage = dict(state.get("usage") or {})
     if held:
         try:

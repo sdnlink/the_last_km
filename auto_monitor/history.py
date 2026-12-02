@@ -4,8 +4,10 @@ import re
 from pathlib import Path
 
 
-_ARTIFACT = re.compile(r"^(\d+)-(?:worker|reviewer(?:-repair-\d+|-preflight)?)(?:-prompt\.md|-text\.md|\.log)$|^(\d+)-(?:check-\d+(?:-attempt-\d+)?\.log|checks-attempt-\d+\.json|dispatch-execution\.json)$")
-_REFERENCE = re.compile(r'(?<![\w.-])(\d+-(?:(?:worker|reviewer(?:-repair-\d+|-preflight)?)(?:-text\.md|\.log)'
+PROTOCOL_ROLE = r'(?:worker-execute|reviewer-(?:plan|coverage|review)|referee-recover)-[1-9][0-9]*'
+ROLE_ARTIFACT = rf'(?:worker|referee|reviewer(?:-repair-\d+|-preflight)?|{PROTOCOL_ROLE})'
+_ARTIFACT = re.compile(rf"^(\d+)-{ROLE_ARTIFACT}(?:-prompt\.md|-text\.md|\.log)$|^(\d+)-(?:check-\d+(?:-attempt-\d+)?\.log|checks-attempt-\d+\.json|dispatch-execution\.json)$")
+_REFERENCE = re.compile(rf'(?<![\w.-])(\d+-(?:{ROLE_ARTIFACT}(?:-text\.md|\.log)'
                         r'|check-\d+(?:-attempt-\d+)?\.log|checks-attempt-\d+\.json|dispatch-execution\.json))(?:\.gz)?(?![\w.-])')
 
 

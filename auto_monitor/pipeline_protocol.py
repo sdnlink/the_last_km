@@ -15,7 +15,7 @@ ACTIONS = {
     'recover': {'retry_worker', 'retry_reviewer', 'replan', 'wait'},
 }
 _STRINGS = ('summary', 'task_id', 'candidate_id', 'wait_condition', 'input_revision')
-_LISTS = ('requests', 'evidence', 'blockers', 'module_ids')
+_LISTS = ('requests', 'evidence', 'blockers', 'module_ids', 'retired_task_ids')
 _EXECUTION_FIELDS = {'check_id', 'command', 'status', 'exit_code', 'stdout', 'stderr', 'artifacts'}
 
 
@@ -52,6 +52,9 @@ def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
         raise ValueError('角色报告超过 2 MiB，请保留具体证据路径并缩短报告。')
     value = json.loads(text)
     required = set(schema(stage)['required'])
+    # Additive v1 field: already captured reports keep their original meaning.
+    if isinstance(value, dict) and 'retired_task_ids' not in value:
+        value['retired_task_ids'] = []
     if not isinstance(value, dict) or set(value) != required:
         raise ValueError('角色报告字段缺失或包含未知字段；请完整返回当前 Schema 所列字段。')
     if (type(value['version']) is not int or value['version'] != VERSION
@@ -104,4 +107,5 @@ def empty(action, summary, **changes):
     return {'version': VERSION, 'action': action, 'summary': summary,
             'task_id': '', 'candidate_id': '', 'wait_condition': '', 'input_revision': '',
             'requests': [], 'evidence': [], 'blockers': [], 'module_ids': [],
+            'retired_task_ids': [],
             'plan': [], 'modules': [], 'execution_results': [], 'issue_resolutions': [], **changes}

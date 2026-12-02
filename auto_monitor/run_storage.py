@@ -9,8 +9,9 @@ import shutil
 import stat
 import tempfile
 import time
+from auto_monitor.history import ROLE_ARTIFACT
 
-_ROUND_OUTPUT = re.compile(r'(\d+)-(worker|referee|reviewer(?:-repair-\d+|-preflight|-publication-repair-\d+)?)(\.log|-(?:text|prompt)\.md)')
+_ROUND_OUTPUT = re.compile(rf'(\d+)-({ROLE_ARTIFACT}|reviewer-publication-repair-\d+)(\.log|-(?:text|prompt)\.md)')
 _TEMP_JSON = re.compile(r'\.(state\.json|report\.json|alert\.json|acceptance-results\.json|heartbeat)-[a-z0-9_]{8}')
 _ARCHIVE_TEMP = re.compile(r'\.log-archive-[a-z0-9_]{8}')
 _MIN_SIZE = 4096
@@ -135,7 +136,10 @@ def maintain_run_storage(monitor) -> None:
             clean_run_cache(monitor.run_dir, now=time.time())
         except OSError:
             pass
-    if not limit or tick - monitor._last_space_check < 1:
+    child = getattr(monitor, '_child', None)
+    idle = not getattr(monitor, '_protocol_role_active', False) and (child is None or child.poll() is not None)
+    if not limit or (tick - monitor._last_space_check < 1
+                     and not (getattr(monitor, '_space_exceeded', False) and idle)):
         return
     monitor._last_space_check = tick
     size = 0
@@ -146,6 +150,12 @@ def maintain_run_storage(monitor) -> None:
                 size += (Path(parent) / name).lstat().st_size
             except FileNotFoundError:
                 continue
+    if idle and getattr(monitor.config, 'pipeline_mode', None) == 'protocol':
+        from auto_monitor.worker_cache import evidence_paths, trim_incremental
+        size, removed = trim_incremental(monitor.run_dir, size, limit,
+            protected=evidence_paths(getattr(monitor, '_protocol_state', {}), getattr(monitor, '_records', ())))
+        if removed:
+            monitor._event('worker_cache_reclaimed', paths=removed, remaining_bytes=size)
     last_archive = getattr(monitor, '_last_archive_check', float('-inf'))
     if size >= limit or tick - last_archive >= 60:
         monitor._last_archive_check = tick

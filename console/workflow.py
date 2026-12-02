@@ -16,11 +16,23 @@ def conclusion_event(event: dict) -> bool:
         value = json.loads(event.get('text', ''))
     except (ValueError, TypeError):
         return False
-    return (isinstance(value, dict) and value.get('status') in {'done', 'continue', 'blocked'}
-            and 'summary' in value)
+    return (isinstance(value, dict) and 'summary' in value and (
+        value.get('status') in {'done', 'continue', 'blocked'} or
+        value.get('version') == 1 and all(key in value for key in ('action','task_id','candidate_id'))))
 
 
 def review_wait(state: dict, health: dict, status: str, rounds: list, current_round: int | None) -> dict:
+    if state.get('pipeline_mode') == 'protocol':
+        phase = health.get('phase')
+        last = next((item for item in reversed(rounds) if item.get('role') == 'reviewer'), {})
+        reason = ('Reviewer 正在规划派单或独立复核需求覆盖。' if phase == 'refining_requirements' else
+                  'Reviewer 正在独立核对 Worker 的代码和实际执行证据。' if phase == 'reviewing' else
+                  'Worker 返回本轮结果后直接进入独立审核。' if status in {'running','starting'} else
+                  '任务已暂停，继续后沿原阶段调度。' if status == 'paused' else
+                  '任务当前未在执行；保留最近一次审核结论。')
+        return {'every_worker_rounds':None, 'rounds_since_review':None, 'due':False,
+                'last_review_round':last.get('index'), 'failed_worker_rounds':[],
+                'wait_reason':reason, 'wait_reason_parts':[reason]}
     schedule = health.get('review_schedule') or state.get('review_schedule') or {}
     every = schedule.get('every_worker_rounds')
     every = every if type(every) is int and every >= 0 else None
@@ -121,6 +133,11 @@ def work_details(state: dict, health: dict, activity: dict, status: str, heartbe
     referee = state.get('referee') or {}
     if referee.get('enabled'):
         decision_summary = (referee.get('decision') or {}).get('summary') or ''
+        decision = referee.get('decision')
+        if state.get('pipeline_mode') == 'protocol':
+            last_referee = next((item for item in reversed(rounds) if item.get('role') == 'referee'), {})
+            decision = last_referee.get('watcher_result', {}).get('protocol')
+            decision_summary = (decision or {}).get('summary', '')
         default_wait = '仅在中断、连续失败或停滞时介入。'
         roles['referee'] = {'role': 'referee', 'provider': reviewer,
             'status': 'running' if active and phase == 'refereeing' else 'waiting' if active else 'stopped',
@@ -128,7 +145,7 @@ def work_details(state: dict, health: dict, activity: dict, status: str, heartbe
             'current_work_generated': True,
             'wait_reason': decision_summary or default_wait,
             **({'wait_reason_parts': [default_wait]} if not decision_summary else {}),
-            'model': referee.get('model', ''), 'decision': referee.get('decision'),
+            'model': referee.get('model', ''), 'decision': decision,
             'pid': heartbeat.get('child_pid') if active and phase == 'refereeing' else None,
             'events': [e for e in workflow if e.get('role') == 'referee'][-16:]}
     roles['watcher'] = {'role': 'watcher', 'provider': 'auto-monitor',

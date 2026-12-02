@@ -1,4 +1,11 @@
 export default {
+  "Referee 结论": "Referee conclusion",
+  "Reviewer 正在规划派单或独立复核需求覆盖。": "Reviewer is planning assignments or independently reviewing coverage.",
+  "Reviewer 正在独立核对 Worker 的代码和实际执行证据。": "Reviewer is independently inspecting Worker code and actual execution evidence.",
+  "Worker 返回本轮结果后直接进入独立审核。": "Worker results go directly to independent review.",
+  "任务已暂停，继续后沿原阶段调度。": "Task paused. Continue to resume the saved stage.",
+  "任务当前未在执行；保留最近一次审核结论。": "Task is not running. The latest review conclusion is retained.",
+  "Reviewer 负责交付判断，Watcher 保存本轮状态与证据。完整记录见执行日志。": "Reviewer decides delivery. Watcher saves state and evidence. See execution logs for full records.",
   "Reviewer 已接收交付": "Reviewer accepted delivery",
   "留空沿用已有验收命令": "Leave blank to retain the existing acceptance commands",
   "裁判": "Referee",

@@ -10,6 +10,7 @@ import threading
 
 from auto_monitor.redaction import redactor
 from auto_monitor.run_storage import open_log
+from auto_monitor.history import PROTOCOL_ROLE
 
 PUBLIC_LOG_NAME = re.compile(
     r'console\.log|monitor\.log|events(?:\.previous)?\.jsonl|referee(?:-archive|-browser)?-decisions\.json'
@@ -19,6 +20,7 @@ PUBLIC_LOG_NAME = re.compile(
     r'|requirements-workspace-change\.json|assignment-preflight\.log'
     r'|\d+-(?:(?:worker|referee|reviewer(?:-repair-\d+|-preflight|-publication-repair-\d+)?)(?:-text)?\.(?:log|md)'
     r'|check-\d+(?:-attempt-\d+)?\.log)'
+    rf'|\d+-{PROTOCOL_ROLE}(?:-text\.md|\.log)'
 )
 
 _ISO_TIME = re.compile(r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})(?=\s|\]|$)')

@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+import json
 from pathlib import Path
 
 from console.protocol_view import read_artifact
@@ -38,3 +39,25 @@ class ProtocolArtifactTests(unittest.TestCase):
         self.assertEqual(read_artifact(self.run,self.state,'69/raw.txt'),b'inside')
         row['stdout']='/etc/passwd'
         with self.assertRaises(ValueError): read_artifact(self.run,self.state,'69/raw.txt')
+
+    def test_pruned_round_still_exposes_only_its_declared_manifest_artifacts(self):
+        (self.root/'raw.txt').write_text('retained original output')
+        manifest={'round':69,'candidate_id':'a'*64,
+                  'report':self.state['rounds'][0]['watcher_result']['protocol']}
+        (self.run/'069-worker-execution.json').write_text(json.dumps(manifest))
+        self.state['rounds']=[]
+        self.assertEqual(read_artifact(self.run,self.state,'69/raw.txt'),b'retained original output')
+        with self.assertRaises(ValueError):read_artifact(self.run,self.state,'69/private.txt')
+
+    def test_protocol_role_logs_are_listed_and_read_in_console(self):
+        from console.tasks import TaskStore
+        name='069-reviewer-review-382.log'
+        (self.run/name).write_text('actual Reviewer result')
+        (self.run/'069-reviewer-review-382-text.md').write_text('full role text')
+        (self.run/'069-reviewer-review-382-prompt.md').write_text('private input')
+        store=TaskStore(self.run/'console',self.run)
+        store._get=lambda _:{'run_dir':str(self.run)}
+        names=store.logs('task')['files']
+        self.assertIn(name,names);self.assertIn('069-reviewer-review-382-text.md',names)
+        self.assertNotIn('069-reviewer-review-382-prompt.md',names)
+        self.assertEqual(store.log_text('task',name),'actual Reviewer result')

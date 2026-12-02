@@ -6,6 +6,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock
 
 from auto_monitor.history import prune_files
 from auto_monitor.run_storage import clean_run_cache, maintain_run_storage, open_log
@@ -18,6 +19,58 @@ class RunStorageTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.run = Path(directory.name)
+
+    def test_protocol_pressure_reclaims_incremental_cache_and_keeps_binaries_and_evidence(self):
+        target=self.run/'worker-cache/cargo-target/debug'
+        incremental=target/'incremental/crate';incremental.mkdir(parents=True)
+        (incremental/'query-cache.bin').write_bytes(b'x'*12000)
+        binary=target/'bench_db';binary.write_bytes(b'executable')
+        output=self.run/'worker-execution/1/stdout.txt';output.parent.mkdir(parents=True);output.write_bytes(b'raw evidence')
+        monitor=SimpleNamespace(run_dir=self.run,_next_round=2,_last_space_check=0,_event=Mock(),
+            config=SimpleNamespace(max_run_bytes=10000,pipeline_mode='protocol'))
+        maintain_run_storage(monitor)
+        self.assertFalse(monitor._space_exceeded)
+        self.assertFalse(incremental.exists())
+        self.assertEqual(binary.read_bytes(),b'executable')
+        self.assertEqual(output.read_bytes(),b'raw evidence')
+        monitor._event.assert_called_once()
+
+    def test_cache_reclamation_waits_for_child_exit_and_respects_declared_evidence(self):
+        incremental=self.run/'worker-cache/target/debug/incremental/crate'
+        incremental.mkdir(parents=True);artifact=incremental/'observed.bin';artifact.write_bytes(b'x'*12000)
+        monitor=SimpleNamespace(run_dir=self.run,_next_round=2,_last_space_check=0,_event=Mock(),
+            _child=SimpleNamespace(poll=lambda:None),
+            config=SimpleNamespace(max_run_bytes=10000,pipeline_mode='protocol'))
+        maintain_run_storage(monitor)
+        self.assertTrue(monitor._space_exceeded);self.assertTrue(artifact.exists())
+        monitor._child=None
+        monitor._protocol_state={'worker_report':{'execution_results':[
+            {'stdout':str(artifact),'stderr':'','artifacts':[]}]}}
+        maintain_run_storage(monitor)
+        self.assertTrue(monitor._space_exceeded);self.assertTrue(artifact.exists())
+        monitor._protocol_state={}
+        maintain_run_storage(monitor)
+        self.assertFalse(monitor._space_exceeded);self.assertFalse(artifact.exists())
+
+    def test_daemon_role_keeps_cache_while_no_cli_child_is_running(self):
+        cache=self.run/'worker-cache/target/debug/incremental';cache.mkdir(parents=True)
+        (cache/'active-build').write_bytes(b'x'*12000)
+        monitor=SimpleNamespace(run_dir=self.run,_next_round=2,_last_space_check=0,_event=Mock(),
+            _child=None,_protocol_role_active=True,
+            config=SimpleNamespace(max_run_bytes=10000,pipeline_mode='protocol'))
+        maintain_run_storage(monitor)
+        self.assertTrue(cache.exists());self.assertTrue(monitor._space_exceeded)
+        monitor._protocol_role_active=False
+        maintain_run_storage(monitor)
+        self.assertFalse(cache.exists());self.assertFalse(monitor._space_exceeded)
+
+    def test_cache_directory_symlink_cannot_delete_external_incremental_data(self):
+        from auto_monitor.worker_cache import trim_incremental
+        external=self.run/'outside';data=external/'debug/incremental';data.mkdir(parents=True)
+        (data/'keep').write_text('keep')
+        cache=self.run/'worker-cache';cache.mkdir();(cache/'cargo-target').symlink_to(external,target_is_directory=True)
+        size,removed=trim_incremental(self.run,12000,10000)
+        self.assertEqual((size,removed),(12000,[]));self.assertEqual((data/'keep').read_text(),'keep')
 
     def test_archive_frees_quota_and_preserves_both_log_views(self):
         log = self.run / '001-reviewer.log'

@@ -2,6 +2,8 @@ import json
 import tempfile
 import threading
 import unittest
+import re
+from urllib.parse import urljoin
 from contextlib import redirect_stdout
 from html.parser import HTMLParser
 from http.client import HTTPConnection
@@ -25,6 +27,18 @@ class IdParser(HTMLParser):
 
 
 class ConsolePageTests(unittest.TestCase):
+    def test_detail_module_and_all_static_imports_load_over_http(self):
+        pending=['/pages/detail.js'];visited=set()
+        while pending:
+            path=pending.pop()
+            if path in visited:continue
+            visited.add(path)
+            status,source=self.get(path)
+            self.assertEqual(status,200,path)
+            for name in re.findall(r'''(?m)^\s*import\s+(?:[^;\n]*?\s+from\s+)?['"]([^'"]+)['"]''',source):
+                pending.append(urljoin(path,name))
+        self.assertIn('/protocol-pipeline.js',visited)
+        self.assertIn('/task-view.js',visited)
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)

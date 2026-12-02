@@ -1,4 +1,5 @@
 import unittest
+import json
 
 from console.workflow import work_details
 
@@ -63,6 +64,15 @@ class WorkDetailsTests(unittest.TestCase):
         review = self.fixture(phase='reviewing')
         self.assertEqual(review['roles']['worker']['status'], 'waiting')
         self.assertEqual(review['roles']['reviewer']['status'], 'running')
+
+    def test_protocol_review_follows_worker_result_without_periodic_threshold(self):
+        from console.workflow import conclusion_event,review_wait
+        state={'pipeline_mode':'protocol','review_schedule':{'every_worker_rounds':5}}
+        result=review_wait(state,{'phase':'working'},'running',[],3)
+        self.assertIsNone(result['every_worker_rounds']);self.assertFalse(result['due'])
+        self.assertIn('直接进入独立审核',result['wait_reason'])
+        self.assertTrue(conclusion_event({'kind':'message','text':json.dumps({
+            'version':1,'action':'accept','summary':'已核对','task_id':'F1','candidate_id':'a'*64})}))
 
     def test_conclusions_contain_only_worker_and_reviewer_results(self):
         work = self.fixture()

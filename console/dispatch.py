@@ -30,6 +30,9 @@ def page(state, number=1, size=10, status='all', *, times=None):
              'at':times.get(('accepted', item['task']['id'], str(item['round']))),
              'tree':item['tree'], 'evidence':item['evidence'], 'verification':item.get('verification', {})}
             for item in ledger.accepted]
+    for row, item in zip(rows, ledger.accepted):
+        if 'protocol_approval' in item:
+            row['protocol_approval'] = item['protocol_approval']
     if ledger.current:
         rows.append({'task':ledger.current, 'status':'active', 'run_status':state.get('status'),
                      'at':times.get(('active', ledger.current['id']))})
@@ -74,7 +77,7 @@ def page(state, number=1, size=10, status='all', *, times=None):
     review_status = (state.get('requirements_review') or {}).get('status')
     planning = ('disabled' if not enabled else 'not_generated' if not ready else
                 'needs_review' if review_status in {'reviewing', 'failed', 'needs_input'}
-                or state.get('planning_rejection') else 'ready')
+                or state.get('pipeline_mode') != 'protocol' and state.get('planning_rejection') else 'ready')
     return safe({'items':filtered[start:start + size], 'page':number, 'pages':pages, 'page_size':size,
                  'total':total, 'start':start, 'end':min(start + size, total), 'counts':counts,
                  'filter':status, 'plan_state':planning, 'complete':ready,

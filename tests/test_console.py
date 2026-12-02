@@ -19,6 +19,14 @@ from console.tasks import TaskError, TaskStore
 
 
 class ConsoleTests(unittest.TestCase):
+    def test_queued_protocol_task_uses_planning_without_retired_periodic_review(self):
+        task = self.create()
+        self.assertEqual(task['pipeline_mode'], 'protocol')
+        reviewer = task['work']['roles']['reviewer']
+        self.assertEqual(reviewer['wait_reason'], '任务尚未启动，启动后由 Reviewer 规划派单。')
+        self.assertIsNone(reviewer['every_worker_rounds'])
+        self.assertFalse((Path(task['run_dir'])/'state.json').exists())
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='auto-moniter-console-')
         self.root = Path(self.temp.name)

@@ -25,7 +25,8 @@ def review_wait(state: dict, health: dict, status: str, rounds: list, current_ro
     if state.get('pipeline_mode') == 'protocol':
         phase = health.get('phase')
         last = next((item for item in reversed(rounds) if item.get('role') == 'reviewer'), {})
-        reason = ('Reviewer 正在规划派单或独立复核需求覆盖。' if phase == 'refining_requirements' else
+        reason = ('任务尚未启动，启动后由 Reviewer 规划派单。' if status == 'queued' else
+                  'Reviewer 正在规划派单或独立复核需求覆盖。' if phase == 'refining_requirements' else
                   'Reviewer 正在独立核对 Worker 的代码和实际执行证据。' if phase == 'reviewing' else
                   'Worker 返回本轮结果后直接进入独立审核。' if status in {'running','starting'} else
                   '任务已暂停，继续后沿原阶段调度。' if status == 'paused' else

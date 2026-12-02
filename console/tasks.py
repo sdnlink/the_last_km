@@ -440,7 +440,9 @@ class TaskStore:
         rounds = state.get('rounds')
         if not isinstance(rounds, list):
             rounds = state.get('records') or []
-        work_state = state if include_details else {**state, 'rounds': [], 'records': []}
+        work_state = {**state, 'pipeline_mode':state.get('pipeline_mode', meta.get('pipeline_mode', 'legacy'))}
+        if not include_details:
+            work_state.update(rounds=[], records=[])
         work = work_details(work_state, health, progress, status, heartbeat, guardian,
                             meta.get('provider') or (provider.get('worker') or {}).get('name', '—'),
                             meta.get('reviewer') or (provider.get('reviewer') or {}).get('name', '—'))

@@ -54,7 +54,6 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
 
     def __init__(self, config: RunConfig, log: LogFn | None = None) -> None:
         self.config = config
-        self._pipeline_override = config.pipeline_mode
         if config.pipeline_mode is None:
             config.pipeline_mode = 'protocol'
         self._referee_override = config.referee
@@ -62,7 +61,6 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
             config.referee = False
         self._referee_decision = None
         self._referee_replan = False
-        self._deferred_replan = ''
         self._execution_overrides = {key for key in _EXECUTION_DEFAULTS if getattr(config, key) is not None}
         for key, value in _EXECUTION_DEFAULTS.items():
             if getattr(config, key) is None:
@@ -89,31 +87,21 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
         self._stop_requested = False
         self._active_reviewer_id = ""
         self._records: list[RoundRecord] = []
-        self._saved_tree_receipts = []
-        self._module_report_attempts: set[tuple[int, str]] = set()
         self._review_feedback: Verdict | None = None
         self._audit_feedback: Verdict | None = None
         self._rounds_since_review = 0
         self._worker_seconds_since_review = 0.0
         self._stop_reason = ""
         self._baseline_saved = False
-        self._module_cleanup_pending = False
         self._recovery_note = ""
         self.modules = ModuleLedger(config.modules)
         self.audit = AuditLedger()
         self.function_tasks = function_tasks.FunctionTasks()
         self.function_plan = None
         self._plan_changes = []
-        self._dispatch_binding = {}
-        self._staged_plan_update = None
         self._function_gate = self.config.function_dispatch
-        self._function_baseline = None
-        self._local_check_receipt = None
         self._local_test_paths = []
-        self._migration_context = {}
         self._dispatch_directions = []
-        self._function_issue_ids = []
-        self._planning_rejection = None
         self._check_changes = []
         self._last_invocation = {}
         self._last_worker_invocation = {}
@@ -268,7 +256,6 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
                 self.run_dir, self.config.cwd, self.config.requirement):
             return RunReport("invalid", 0, "Run directory already contains a run. Use --resume or a new --run-dir.", "invalid")
         loaded = None
-        self._saved_tree_receipts = []
         if self.config.resume:
             self._resume_loaded = False
             try:

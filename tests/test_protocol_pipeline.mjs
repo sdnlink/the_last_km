@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {protocolPipelineHTML} from '../console/static/protocol-pipeline.js';
+import {protocolPipelineHTML,assignmentAcceptanceText} from '../console/static/protocol-pipeline.js';
+
+test('accepted protocol assignments are distinguished from historical semantic reviews',()=>{
+ assert.equal(assignmentAcceptanceText({protocol_approval:{version:1}}),'Reviewer 已接收 Worker 执行报告');
+ assert.equal(assignmentAcceptanceText({}),'历史语义审核');
+ assert.match(assignmentAcceptanceText({verification:{'check:1':'001-check-01.log'}}),/check:1.*001-check-01.log/);
+});
 
 test('protocol UI distinguishes Worker results from Reviewer acceptance and escapes text',()=>{
  const task={id:'abc',pipeline_mode:'protocol',run_dir:'/run/task',updated_at:'2026-12-02T03:00:00Z',

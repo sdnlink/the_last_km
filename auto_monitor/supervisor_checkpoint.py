@@ -140,13 +140,9 @@ class RunCheckpoint:
             "function_tasks": self.function_tasks.export(),
             "function_plan": self.function_plan,
             "plan_changes": self._plan_changes,
-            "dispatch_binding": self._dispatch_binding,
             "full_function_plan": self.config.full_function_plan,
             "referee": self._referee_snapshot(),
-            "deferred_replan": self._deferred_replan,
             "dispatch_directions": self._dispatch_directions,
-            "function_issue_ids": self._function_issue_ids,
-            "planning_rejection": self._planning_rejection,
             "last_invocation": self._last_invocation,
             "last_worker_invocation": self._last_worker_invocation,
             "delivery_diagnosis": self._delivery_diagnosis,
@@ -187,7 +183,6 @@ class RunCheckpoint:
             "session_id": self.worker_session_id,
             "reviewer_session_id": self.reviewer_session_id,
             "active_reviewer_session_id": self._active_reviewer_id,
-            "module_cleanup_pending": self._module_cleanup_pending,
             "next_round": self._next_round,
             "stall": stall,
             "gap_key": gap_key,
@@ -345,7 +340,6 @@ class RunCheckpoint:
         self._function_gate = state.get('function_gate', False)
         if type(self._function_gate) is not bool or self._function_gate and not saved_dispatch:
             raise ValueError('Invalid saved function gate')
-        self._function_baseline = None
         self.function_tasks = function_tasks.FunctionTasks(state.get('function_tasks'))
         saved_full_plan = state.get('full_function_plan', False)
         if type(saved_full_plan) is not bool:
@@ -357,25 +351,10 @@ class RunCheckpoint:
         validate_task_type(self.config)
         self.function_plan = function_plan.restore(state.get('function_plan'))
         self._plan_changes = plan_changes.restore(state.get('plan_changes', []))
-        self._dispatch_binding = state.get('dispatch_binding') or {}
         self._local_test_paths = list(dict.fromkeys(name for accepted in self.function_tasks.accepted
                                                    if 'external_delivery' not in accepted
                                                    for name in accepted['task'].get('test_files', [])))
         self._dispatch_directions = state.get('dispatch_directions', [])
-        self._function_issue_ids = state.get('function_issue_ids', [])
-        self._planning_rejection = state.get('planning_rejection')
-        if self._planning_rejection is not None and (
-                not isinstance(self._planning_rejection, dict)
-                or not {'task_id', 'reason'} <= set(self._planning_rejection)
-                or set(self._planning_rejection) - {'task_id', 'reason', 'scope_repair', 'dispatch_preflight'}
-                or any(not isinstance(self._planning_rejection[k],str) or len(self._planning_rejection[k])>2000
-                       for k in ('task_id','reason'))
-                or any(type(self._planning_rejection[key]) is not bool
-                       for key in ('scope_repair', 'dispatch_preflight') if key in self._planning_rejection)):
-            raise ValueError('Invalid saved function planning rejection')
-        if (not isinstance(self._function_issue_ids, list) or len(self._function_issue_ids)>128
-                or any(not isinstance(x, str) or not re.fullmatch(r'AUD-[1-9][0-9]{0,11}', x) for x in self._function_issue_ids)):
-            raise ValueError('Invalid saved function audit references')
         self._last_invocation = state.get('last_invocation') or {}
         self._last_worker_invocation = state.get('last_worker_invocation') or {}
         if not isinstance(self._last_worker_invocation, dict) or self._last_worker_invocation and (
@@ -409,10 +388,6 @@ class RunCheckpoint:
             raise ValueError('Invalid historical referee report')
         self._referee_decision = decision
         self._referee_replan = bool(self.config.referee and saved_referee['replan'])
-        self._deferred_replan = state.get('deferred_replan', '')
-        if not isinstance(self._deferred_replan, str) or (self._deferred_replan
-                and not re.fullmatch(r'[a-f0-9]{64}', self._deferred_replan)):
-            raise ValueError('保存的派单恢复记录无效')
         self.active_queued_requirement = state.get('active_queued_requirement') or None
         self.requirement_queue.snapshot(self._requirement_queue_state())
         # read_text normalizes CRLF, which would invalidate legacy hashes made
@@ -467,7 +442,6 @@ class RunCheckpoint:
         self.worker_session_id = str(state.get("session_id") or "")
         self.reviewer_session_id = str(state.get("reviewer_session_id") or "")
         self._active_reviewer_id = str(state.get("active_reviewer_session_id") or "")
-        self._module_cleanup_pending = state.get('module_cleanup_pending') is True
         self._role_assignment_id = state.get("role_assignment_id", "")
         if reassignment and reassignment['id'] != self._role_assignment_id:
             if reassignment.get('models') != {'worker': self.config.model or '', 'reviewer': self.config.reviewer_model or ''}:

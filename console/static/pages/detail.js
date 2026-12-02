@@ -5,7 +5,7 @@ import {failureHTML,automaticRecoveryHTML,gitHistoryHTML,renderWorkflow,selectWo
 import {pagedList,resetPage,onPaginationChange,getPager,pageView,controlsHTML} from '/pagination.js';
 import {dispatchPlanHTML} from '/dispatch-plan.js';
 import {mountSupervision} from '/supervision.js';
-import {protocolPipelineHTML} from '/protocol-pipeline.js';
+import {protocolPipelineHTML,assignmentAcceptanceText} from '/protocol-pipeline.js';
 const id=document.body.dataset.taskId;
 const section=$('#detail-page').dataset.section;
 let task,role='all',log='',logSequence=0,logTotal=0;
@@ -181,7 +181,7 @@ function renderRequirements(t){
     (item.task.kind==='integration'?i18n(' · 集成任务（')+escape(item.task.targets.length)+i18n(' 个函数）'):
      item.task.kind==='verification'?i18n(' · 纯验收'):'')+'</span><span>'+
     escape((item.task.criterion_ids||[]).join(i18n('、')))+'</span><span>'+
-    recordTime(t.work?.accepted_assignment_times?.[item.task.id])+' · '+escape(item.verification?Object.entries(item.verification).map(([id,log])=>id+i18n(' 通过（')+log+i18n('）')).join(i18n('、')):i18n('历史语义审核'))+'</span></li>'):''):'';
+    recordTime(t.work?.accepted_assignment_times?.[item.task.id])+' · '+escape(assignmentAcceptanceText(item))+'</span></li>'):''):'';
  const coverage=t.requirement_coverage;
  const coverageHTML=coverage?.requirements?.length?i18nHTML`<h3>上次需求证据覆盖检查</h3><p>此处为历史检查，不代表当前交付确认。核对版本：${escape(coverage.tree||i18n('未记录'))}；${coverage.complete?i18n('已满足结构化覆盖门禁'):i18n('尚有缺口')}</p>${pagedList('requirement-coverage',coverage.requirements,r=>`<li><span>${escape(r.id)} ${recordTime(coverage.at)}</span><span>${escape(r.text)} · ${escape((r.evidence||[]).join(i18n('、')))}</span><span>${r.covered?i18n('已覆盖'):i18n('待核对')}</span></li>`)} `:'';
  const brief=t.requirements_review;

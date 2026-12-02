@@ -1632,4 +1632,13 @@ export default {
   "Worker 执行全部实现、测试、环境准备和取证；Reviewer 判断验收；Watcher 校验协议并转交流程。": "Worker implements, tests, prepares dependencies and collects evidence. Reviewer decides acceptance. Watcher validates and routes messages."
 ,
   "需求条目使用 id、text、module_ids、evidence_paths，由 Reviewer 规划与验收。Worker 执行检查并保留原始结果；Watcher 管理协议和累计预算。files_only 审核工具仅支持原生 Claude。调用轮次不等于模型请求数，token/费用预算仅依据后端实际报告。": "Reviewer plans and accepts requirement entries using id, text, module_ids and evidence_paths. Worker executes checks and retains raw results; Watcher manages the protocol and cumulative budget. files_only requires native Claude. Call counts differ from model requests; token and cost limits use backend-reported usage."
+,
+  "Worker 执行实现、检查和取证，Reviewer 独立验收；Watcher 校验协议、转交结论并登记交付。": "Worker implements, checks and collects evidence. Reviewer independently accepts delivery; Watcher validates the protocol, routes conclusions and records delivery.",
+  "验收命令可以留空：Reviewer 定义验收要求，Worker 准备环境、执行测试和取证，再交 Reviewer 独立判断。Watcher 仅校验协议并转交要求。仅 git diff --check 不能证明功能可用。": "Check commands may be left blank. Reviewer defines acceptance; Worker prepares the environment, runs tests and collects evidence for independent review. Watcher validates the protocol and routes requests. git diff --check alone does not establish functionality.",
+  "尚无审核通过的本地提交。Reviewer 接收候选后，由 Watcher 登记交付并提交业务代码及审计记录；失败反馈保存在任务运行记录。": "No approved local commits yet. After Reviewer accepts a candidate, Watcher records delivery and commits the code and audit records. Failure feedback remains in the task records.",
+  "Reviewer 已接收 Worker 执行报告": "Reviewer accepted the Worker execution report",
+  "Reviewer 接收记录": "Reviewer acceptance record",
+  "历史 Watcher 检查记录": "Historical Watcher check records"
+,
+  "任务尚未启动，启动后由 Reviewer 规划派单。": "The task has not started. Reviewer will plan assignments when it starts."
 };

@@ -1,6 +1,12 @@
 import {i18n} from './i18n.js';
 import {escape,recordTime,stateLabel} from './ui.js';
 
+export function assignmentAcceptanceText(item) {
+  if(item.protocol_approval)return i18n('Reviewer 已接收 Worker 执行报告');
+  if(item.verification)return Object.entries(item.verification).map(([id,log])=>id+i18n(' 通过（')+log+i18n('）')).join(i18n('、'));
+  return i18n('历史语义审核');
+}
+
 export function protocolPipelineHTML(task) {
   if(task.pipeline_mode!=='protocol')return '';
   const value=task.protocol_pipeline||{};

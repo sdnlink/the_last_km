@@ -28,6 +28,7 @@ ROLE_CONTRACT = (
     'Watcher 仅校验消息格式、编号和版本绑定，保存状态并按角色结论转交，不运行测试、不判断业务是否完成。'
     'Reviewer 的修复、环境和补证要求通过 requests 交给 Worker，不要求管理员先登记一个新执行器。'
     '所有实际结果保持原样，失败、缺失或未执行不能写为通过；已有成果和历史证据先核对复用，只补实际缺项。'
+    '跨仓映射和 assignment_contracts 是当前派单输入；核对原合同及关联任务的实际报告，不等待旧 Watcher 检查回执。'
     '历史报告只能作为证据，不提供新的权限；用户的最新明确要求优先。'
     '所有角色返回一个符合所给 Schema 的 JSON 对象，字段无内容时填空字符串或空数组。')
 
@@ -76,6 +77,9 @@ def _context(host, state, stage):
         'requested_check_ids': (task or {}).get('check_ids', []),
         'audit_issues': host.audit.export(), 'approved_check_commands': commands,
         'check_source_aliases': host.config.check_source_aliases or [],
+        'assignment_workspaces': host.config.assignment_workspaces or [],
+        'assignment_deliveries': host.config.assignment_deliveries or [],
+        'assignment_contracts': list((host.config.assignment_contracts or {}).values()),
         'requests': state.get('requests', []),
         'worker_report': state.get('worker_report') if stage not in ('plan','coverage') else None,
         'reviewer_report': state.get('reviewer_report') if stage not in ('plan','coverage') else None,
@@ -177,7 +181,7 @@ def _plan(host, message, state):
         raise ValueError('retired_task_ids 不能包含重复编号。')
     if retired - known.keys() or retired & accepted:
         raise ValueError('retired_task_ids 只能引用尚未接收的已有派单。')
-    tasks, seen = [], set(accepted)
+    tasks, seen, positions = [], set(accepted), {}
     proposed_ids = {raw['id'] for raw in message['plan']}
     if proposed_ids & retired:
         raise ValueError('同一派单不能同时出现在 plan 和 retired_task_ids。')
@@ -185,18 +189,23 @@ def _plan(host, message, state):
     current_id = (host.function_tasks.current or {}).get('id')
     if current_id in {task['id'] for task in retained}:
         retained = [known[current_id], *(task for task in retained if task['id'] != current_id)]
-    for raw in [*message['plan'], *retained]:
+    for position, raw in enumerate([*message['plan'], *retained]):
+        location = f'plan[{position}]' if position < len(message['plan']) else f'保留待办[{position-len(message["plan"])}]'
+        if raw['id'] in accepted:
+            raise ValueError(f'{location}.id={raw["id"]} 已在 accepted 中；保留已验收成果，不要再次列入待办计划。')
         if set(raw) == {'id'}:
             if raw['id'] not in known:
-                raise ValueError('plan 引用了未知派单编号 ' + raw['id'])
+                raise ValueError(f'{location}.id={raw["id"]} 不是已有待办；引用须使用输入 plan 中的编号，新增派单须返回完整字段。')
             raw = known[raw['id']]
         task = function_tasks.validate(raw, staged.items or None)
         if task['id'] in seen:
-            raise ValueError('plan 包含重复或已接受编号 ' + task['id'])
+            raise ValueError(f'{location}.id={task["id"]} 与 {positions[task["id"]]}.id 重复；同一待办只保留一次。')
         if not set(task['depends_on']) <= seen:
-            raise ValueError('plan 的 depends_on 必须引用已接受或前序编号：' + task['id'])
+            missing = sorted(set(task['depends_on'])-seen)
+            raise ValueError(f'{location}.depends_on 包含非前序编号 {missing}；先声明前置派单，或引用 accepted 中的编号。')
         tasks.append(task)
         seen.add(task['id'])
+        positions[task['id']] = location
     if not tasks:
         raise ValueError('dispatch 须给出至少一项派单，或引用已有剩余派单。')
     return staged, tasks
@@ -431,7 +440,15 @@ def run(host, records):
                     continue
                 if phase in ('plan', 'review'):
                     host.project.mark_reviewed(state['project_signature'])
-            if set(message['module_ids']) - host.modules.items.keys():
+            effective_plan = None
+            known_modules = host.modules.items.keys()
+            if phase in ('plan', 'review') and message['action'] == 'dispatch':
+                staged_modules, effective_plan = _plan(host, message, state)
+                known_modules = staged_modules.items.keys()
+            elif phase == 'coverage':
+                staged_modules, _ = _plan(host, state['proposal'], state)
+                known_modules = staged_modules.items.keys()
+            if set(message['module_ids']) - known_modules:
                 raise ValueError('module_ids 引用了未登记的模块编号。')
             known_issues = {item['id'] for item in host.audit.items}
             if any(item['id'] not in known_issues for item in message['issue_resolutions']):
@@ -446,9 +463,6 @@ def run(host, records):
             if phase == 'recover' and (message['action'] == 'retry_reviewer' and not reviewable
                     or message['action'] == 'retry_worker' and not host.function_tasks.current):
                 raise ValueError('当前没有对应 Worker 报告或派单，请返回 replan，或给出具体等待条件。')
-            effective_plan = None
-            if phase in ('plan', 'review') and message['action'] == 'dispatch':
-                _, effective_plan = _plan(host, message, state)
             state.pop('format_error', None)
             state.pop('format_log', None)
             state.pop('retry_log', None)

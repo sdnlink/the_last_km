@@ -51,7 +51,11 @@ def invoke(host, stage, prompt, index, *, verification=False):
                 'input_revision': state['input_revision']}
     if stage in ('plan', 'coverage'):
         bindings.update(task_id='', candidate_id='')
-    write_json(schema, pipeline_protocol.schema(stage, bindings=bindings), durable=True)
+    accepted_ids = {row['task']['id'] for row in host.function_tasks.accepted}
+    reference_ids = {task['id'] for task in (host.function_plan or {}).get('tasks', [])} - accepted_ids
+    if host.function_tasks.current:
+        reference_ids.add(host.function_tasks.current['id'])
+    write_json(schema, pipeline_protocol.schema(stage, bindings=bindings, reference_ids=reference_ids), durable=True)
     prompt_file = host.run_dir / (artifact + '-prompt.md')
     execution_cwd = host.config.cwd
     if role == 'worker' and verification and provider.name == 'paseo':

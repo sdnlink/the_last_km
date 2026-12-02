@@ -59,7 +59,7 @@ function gitHistoryHTML(task) {
   const history = task.git_history || {};
   const inputs=paginate('business-inputs',newestFirst((history.business_updates||[]).slice().reverse()),{rowHeight:72});
   const updates=inputs.total?i18nHTML`<section class="business-inputs"><h3>已自动衔接业务新提交 · ${escape(history.business_update_count||inputs.total)} 次</h3><p>原需求和未完成审核问题保留，变更后的代码重新开发、审核和验收。</p><ol data-page-list="business-inputs" start="${inputs.start+1}">${inputs.items.map(change=>`<li><code>${escape(change.before?.commit?.slice(0,12)||i18n('初始分支'))}</code> → <code>${escape(change.after?.commit?.slice(0,12))}</code><p>${recordTime(change.at)}</p></li>`).join('')}</ol>${inputs.controls}</section>`:'';
-  if(history.approval_only&&!history.head)return updates+i18nHTML('<div class="git-history-empty">尚无审核通过的本地提交。当前改动仅有待审树快照，reviewer 与 watcher 验收通过后才提交业务代码及审计记录；失败反馈保存在任务运行记录。</div>');
+  if(history.approval_only&&!history.head)return updates+i18nHTML('<div class="git-history-empty">尚无审核通过的本地提交。Reviewer 接收候选后，由 Watcher 登记交付并提交业务代码及审计记录；失败反馈保存在任务运行记录。</div>');
   if (!history.enabled)
     return i18nHTML('<div class="git-history-empty">尚无项目 Git 记录；Git 项目使用新版监督器启动或恢复后，将逐轮保存改动和结论。</div>');
   const worker = history.last_worker || {};

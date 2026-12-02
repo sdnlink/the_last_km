@@ -86,7 +86,7 @@
             <p>独立语义审核始终保留。未选择的功能、数据库、HTTP、端到端和性能检查不能推定通过。</p>
             <details><summary>高级：解释器与自定义命令</summary>
               <label>Python 解释器<input name="acceptance_python" placeholder="自动选择项目 .venv 或控制台 Python；也可填绝对路径"></label>
-              <label>额外验收命令<textarea name="checks" rows="3" placeholder="可选：已有检查命令，每行一条"></textarea><small>逐函数模式可留空：Reviewer 设计验收并声明测试路径，Worker 补齐测试，Watcher 自动运行支持的 Python unittest、Node 和 Rust Cargo 测试。部署、真实设备和其他环境检查仍需明确配置。仅 git diff --check 不能证明功能可用。</small></label>
+              <label>额外验收命令<textarea name="checks" rows="3" placeholder="可选：已有检查命令，每行一条"></textarea><small>验收命令可以留空：Reviewer 定义验收要求，Worker 准备环境、执行测试和取证，再交 Reviewer 独立判断。Watcher 仅校验协议并转交要求。仅 git diff --check 不能证明功能可用。</small></label>
               <small>自定义命令会在项目目录执行，其依赖和副作用无法由入口扫描完整确认。</small>
             </details>
             </div>

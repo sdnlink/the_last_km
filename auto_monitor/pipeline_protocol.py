@@ -43,15 +43,19 @@ _LISTS = ('requests', 'evidence', 'blockers', 'module_ids', 'retired_task_ids')
 _EXECUTION_FIELDS = {'check_id', 'command', 'status', 'exit_code', 'stdout', 'stderr', 'artifacts'}
 
 
-def schema(stage, *, bindings=None):
+def schema(stage, *, bindings=None, reference_ids=None):
     assignment = function_tasks.assignment_schema()
     variants = deepcopy(assignment['anyOf'][1:])
     for variant in variants:
         variant['properties']['check_ids']['description'] = (
             'IDs of configured checks or the specific dynamic observations defined in verification. '
             'Worker executes them; dynamic browser, benchmark or environment observations need no manual executor registration.')
-    variants.append({'type': 'object', 'additionalProperties': False,
-                     'properties': {'id': deepcopy(function_tasks.IDENTIFIER_SCHEMA)}, 'required': ['id']})
+    if reference_ids is None or reference_ids:
+        reference = deepcopy(function_tasks.IDENTIFIER_SCHEMA)
+        if reference_ids is not None:
+            reference['enum'] = sorted(set(reference_ids))
+        variants.append({'type': 'object', 'additionalProperties': False,
+                         'properties': {'id': reference}, 'required': ['id']})
     execution = {'type': 'object', 'additionalProperties': False, 'properties': {
         **{key: {'type': 'string'} for key in ('check_id', 'command', 'stdout', 'stderr')},
         'status': {'type': 'string', 'enum': ['passed', 'failed', 'blocked']},

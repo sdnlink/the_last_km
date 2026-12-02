@@ -93,6 +93,14 @@ class ProtocolPipelineTests(unittest.TestCase):
                 properties = json.loads(schema_file.read_text())['properties']
                 for key in ('task_id', 'candidate_id', 'input_revision'):
                     parent.assertEqual(properties[key]['enum'], [context[key]])
+                accepted = {row['task']['id'] for row in context['accepted']}
+                expected = {row['id'] for row in context['plan']} - accepted
+                if context['task']:
+                    expected.add(context['task']['id'])
+                references = [row for row in properties['plan']['items']['anyOf'] if row['required'] == ['id']]
+                parent.assertEqual(len(references), int(bool(expected)))
+                if expected:
+                    parent.assertEqual(references[0]['properties']['id']['enum'], sorted(expected))
                 observed.append(context['stage'])
                 parent.assertIn('quality_policy', context)
                 parent.assertIn('check_source_aliases', context)
@@ -102,6 +110,57 @@ class ProtocolPipelineTests(unittest.TestCase):
         report = self.monitor(worker, reviewer).run()
         self.assertEqual(report.status, 'done', report.summary)
         self.assertEqual(observed, ['plan', 'execute', 'review'])
+
+    def test_duplicate_plan_feedback_identifies_both_positions_before_retry(self):
+        first = {**self.final, 'id':'FIRST', 'delivery_scope':'function'}
+        final = {**self.final, 'depends_on':['FIRST']}
+        worker = ProtocolProvider('worker', [message('submit'), message('submit')])
+        reviewer = ProtocolProvider('reviewer', [
+            message('dispatch', plan=[first, first], modules=_verdict('continue')['modules']),
+            message('dispatch', plan=[first, final], modules=_verdict('continue')['modules']),
+            message('accept'), message('accept', module_ids=['main'])])
+        report = self.monitor(worker, reviewer).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        correction = reviewer.calls[1]['prompt']
+        self.assertIn('plan[1].id=FIRST 与 plan[0].id 重复', correction)
+        self.assertNotIn('重复或已接受', correction)
+        self.assertEqual(len(worker.calls), 2)
+
+    def test_accepted_ids_and_unknown_references_have_distinct_feedback(self):
+        from auto_monitor.protocol_pipeline import _plan
+        monitor = self.monitor(ProtocolProvider('worker', []), ProtocolProvider('reviewer', []))
+        monitor.function_tasks.accepted = [{'task':self.final}]
+        for plan, expected in [([{'id':self.final['id']}], '已在 accepted 中'),
+                               ([{'id':'MISSING'}], '不是已有待办')]:
+            with self.subTest(plan=plan), self.assertRaisesRegex(ValueError, expected):
+                _plan(monitor, message('dispatch', plan=plan)['verdict'], {})
+
+    def test_new_modules_can_be_referenced_during_planning_and_coverage(self):
+        first = {**self.final, 'id':'FIRST', 'delivery_scope':'function'}
+        second = {**first, 'id':'SECOND', 'depends_on':['FIRST']}
+        final = {**self.final, 'depends_on':['SECOND']}
+        worker = ProtocolProvider('worker', [message('submit') for _ in range(3)])
+        reviewer = ProtocolProvider('reviewer', [
+            message('dispatch', plan=[first, second, final], modules=_verdict('continue')['modules'], module_ids=['main']),
+            message('accept', module_ids=['main']),
+            *[message('accept', module_ids=['main']) for _ in range(3)]])
+        report = self.monitor(worker, reviewer).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 3)
+
+    def test_cross_repository_inputs_reach_roles_without_legacy_receipt_gates(self):
+        workspace = f'app.py={self.root}'
+        delivery = f'EXTERNAL={self.root / "external-run"}'
+        contract = {**self.final, 'id':'EXTERNAL', 'delivery_scope':'function'}
+        def inspect(context):
+            self.assertEqual(context['assignment_workspaces'], [workspace])
+            self.assertEqual(context['assignment_deliveries'], [delivery])
+            self.assertEqual(context['assignment_contracts'], [contract])
+        worker = ProtocolProvider('worker', [{**message('submit'), 'inspect':inspect}])
+        reviewer = ProtocolProvider('reviewer', [{**self.planned(), 'inspect':inspect}, message('accept')])
+        report = self.monitor(worker, reviewer, assignment_workspaces=[workspace],
+            assignment_deliveries=[delivery], assignment_contracts={'EXTERNAL':contract}).run()
+        self.assertEqual(report.status, 'done', report.summary)
 
     def test_paseo_reads_completed_transcript_and_preserves_session_before_waiting(self):
         from auto_monitor.providers import TurnResult
@@ -357,13 +416,18 @@ class ProtocolPipelineTests(unittest.TestCase):
         reviewer = ProtocolProvider('reviewer', [self.planned(), message('wait', wait_condition='真实服务恢复')])
         report = self.monitor(worker, reviewer).run()
         self.assertEqual(report.status, 'action_required', report.summary)
-        before = json.loads((self.run/'state.json').read_text())['usage']['agent_calls']
+        checkpoint = json.loads((self.run/'state.json').read_text())
+        before = checkpoint['usage']['agent_calls']
+        retired = {'planning_rejection': {'reason': []}, 'function_issue_ids':'retired',
+                   'deferred_replan':'retired', 'module_cleanup_pending':True, 'dispatch_binding':'retired'}
+        (self.run/'state.json').write_text(json.dumps({**checkpoint, **retired}))
         worker = ProtocolProvider('worker', [message('submit')])
         reviewer = ProtocolProvider('reviewer', [message('accept', module_ids=['main'])])
         report = self.monitor(worker, reviewer, resume=True).run()
         self.assertEqual(report.status, 'done', report.summary)
         state = json.loads((self.run/'state.json').read_text())
         self.assertEqual(state['usage']['agent_calls'], before+2)
+        self.assertFalse(set(retired) & state.keys())
         from auto_monitor.function_tasks import FunctionTasks
         self.assertEqual(len(FunctionTasks(state['function_tasks']).accepted), 1)
 

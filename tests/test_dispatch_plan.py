@@ -30,6 +30,17 @@ def fixture(count=25):
 
 
 class DispatchPlanTests(unittest.TestCase):
+    def test_protocol_acceptance_keeps_reviewer_record_and_ignores_retired_planning_gate(self):
+        state = fixture()
+        state['pipeline_mode'] = 'protocol'
+        state['planning_rejection'] = {'reason':'retired gate'}
+        approval = {'version':1, 'review_log':'001-reviewer-review-3.log',
+                    'candidate_id':'a'*64, 'report_digest':'b'*64}
+        state['function_tasks']['accepted'][0]['protocol_approval'] = approval
+        result = page(state)
+        self.assertEqual(result['items'][0]['protocol_approval'], approval)
+        self.assertEqual(result['plan_state'], 'ready')
+
     def test_full_plan_pagination_preserves_order_and_exact_contents(self):
         state = fixture()
         all_rows = []

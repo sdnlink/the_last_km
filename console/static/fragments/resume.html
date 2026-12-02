@@ -6,6 +6,13 @@
   <label>追加运行时间（分钟）<input name="additional_runtime_minutes" type="number" min="0" max="100000" value="0" required></label>
   <label>追加 worker/reviewer 调用轮次<input name="additional_agent_calls" type="number" min="0" max="100000" value="0" required></label>
   <label>追加 Worker 执行轮次<input name="additional_worker_rounds" type="number" min="0" max="100000" value="0" required></label>
+  <fieldset>
+   <legend>存储上限（MB）</legend>
+   <p>填写新的总上限，留空沿用当前设置。按 1 MB = 1024² 字节换算，最大 20480 MB（20 GiB）；累计用量保留。</p>
+   <label>运行目录上限（MB）<input name="max_run_mb" type="number" min="1" max="20480" placeholder="沿用当前设置"></label>
+   <label>共享 Git 对象与审计历史上限（MB）<input name="max_history_mb" type="number" min="1" max="20480" placeholder="沿用当前设置"></label>
+   <label>本机模型会话目录上限（MB）<input name="max_agent_state_mb" type="number" min="1" max="20480" placeholder="沿用当前设置"></label>
+  </fieldset>
   <label>裁判恢复<select name="referee"><option value="inherit">沿用当前设置</option><option value="on">启用裁判</option><option value="off">关闭裁判</option></select></label>
   <label>裁判模型<select name="referee_model"><option value="">沿用当前设置</option></select><input name="referee_model_custom" hidden maxlength="200" placeholder="自定义模型 ID"><small data-model-note="referee"></small></label>
   <label>追加验收命令（可选，每行一条）<textarea name="additional_checks" rows="4" placeholder="留空沿用已有验收命令"></textarea><small>无需追加检查时直接点击「确认恢复」。</small></label>

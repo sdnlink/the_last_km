@@ -142,9 +142,9 @@
               </div>
               <small>单轮和无输出超时设为 0 表示关闭该超时；单条验收超时必须大于 0。以上时间均以秒计。</small>
               <label>保留最近轮数<input name="keep_rounds" type="number" min="0" max="9007199254740991" value="50" required><small>0 表示保留全部轮次记录，不按轮数裁剪；仍受容量上限约束。</small></label>
-              <label>运行目录字节上限<input name="max_run_bytes" type="number" min="0" max="9007199254740991" value="67108864" required></label>
-              <label>共享 Git 对象与审计历史字节上限<input name="max_history_bytes" type="number" min="0" max="9007199254740991" value="536870912" required></label>
-              <label>本机模型会话目录字节上限<input name="max_agent_state_bytes" type="number" min="0" max="9007199254740991" value="4294967296" required><small>包含已有会话及其他任务；容量每 10 秒采样，超限停止，不自动删除历史。0 关闭对应限制，不是文件系统硬配额。</small></label>
+              <label>运行目录上限（MB）<input name="max_run_mb" type="number" min="0" max="20480" value="64" required></label>
+              <label>共享 Git 对象与审计历史上限（MB）<input name="max_history_mb" type="number" min="0" max="20480" value="512" required></label>
+              <label>本机模型会话目录上限（MB）<input name="max_agent_state_mb" type="number" min="0" max="20480" value="4096" required><small>按 1 MB = 1024² 字节换算，最大 20480 MB（20 GiB）。包含已有会话及其他任务；每 10 秒采样，超限停止。0 表示不限。</small></label>
             </div>
           </details>
           <label class="checkbox-label"

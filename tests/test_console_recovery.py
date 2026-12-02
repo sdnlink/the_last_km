@@ -267,6 +267,25 @@ print(json.dumps({{'status':'continue','scope':'requirement','summary':'继续�
         self.assertIn('--max-rounds=10', arguments)
         self.assertNotIn('--max-rounds=13', arguments)
 
+    def test_resume_storage_limit_uses_mb_keeps_usage_and_survives_retry(self):
+        from auto_monitor.cli import build_parser
+        task,run=self.stopped_task();ident=task['id']
+        checkpoint=(run/'state.json').read_bytes()
+        with patch.object(self.imported,'_launch') as launch:
+            for value in [20481,0,-1,True,1.5,'20480']:
+                with self.subTest(value=value),self.assertRaises(TaskError):
+                    self.imported.action(ident,'resume',{'max_history_mb':value})
+            launch.assert_not_called()
+            self.assertEqual((run/'state.json').read_bytes(),checkpoint)
+            self.imported.action(ident,'resume',{'max_history_mb':20480})
+        meta=launch.call_args.args[0]
+        self.assertEqual(build_parser().parse_args(meta['resume_argv']).max_history_bytes,20*1024**3)
+        self.assertEqual((run/'state.json').read_bytes(),checkpoint)
+        self.imported._save(meta)
+        with patch.object(self.imported,'_launch') as retry:
+            self.imported.action(ident,'resume')
+        self.assertIn('--max-history-bytes=21474836480',retry.call_args.args[0]['resume_argv'])
+
     def test_spawn_failure_preserves_checkpoint_and_stop_control(self):
         task, run = self.stopped_task()
         checkpoint = (run / 'state.json').read_bytes()

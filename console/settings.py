@@ -8,9 +8,33 @@ DEFAULTS = {'review_isolation': 'strict', 'worker_isolation': 'provider',
             'turn_timeout': 1800, 'idle_timeout': 900, 'check_timeout': 600,
             'keep_rounds': 50, 'max_run_bytes': 64 * 1024**2,
             'max_history_bytes': 512 * 1024**2, 'max_agent_state_bytes': 4 * 1024**3}
+MB = 1024**2
+MAX_STORAGE_MB = 20480
+STORAGE_FIELDS = ('max_run_bytes', 'max_history_bytes', 'max_agent_state_bytes')
+
+
+def storage_limits(data, *, resume=False):
+    """Accept MB form inputs while keeping existing byte-based API clients."""
+    result = {}
+    for name in STORAGE_FIELDS:
+        mb_name = name.removesuffix('_bytes') + '_mb'
+        if name in data and mb_name in data:
+            raise ValueError(f'{mb_name} 和 {name} 不能同时填写')
+        if mb_name in data:
+            value = data[mb_name]
+            if type(value) is not int or not (1 if resume else 0) <= value <= MAX_STORAGE_MB:
+                raise ValueError(f'{mb_name} 必须为 {1 if resume else 0} 至 {MAX_STORAGE_MB} MB 的整数（最大 20 GiB）')
+            result[name] = value * MB
+        elif name in data:
+            value = data[name]
+            if type(value) is not int or not (1 if resume else 0) <= value <= MAX_STORAGE_MB * MB:
+                raise ValueError(f'{name} 必须为有效字节数，最大 20 GiB')
+            result[name] = value
+    return result
 
 
 def settings(data, cwd):
+    data = {**data, **storage_limits(data)}
     result = {}
     for name, default in DEFAULTS.items():
         value = data.get(name, default)

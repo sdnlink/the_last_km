@@ -291,6 +291,25 @@ test('create: derives defaults and includes optional task supervision in the sam
   assert.deepEqual(body.supervision, {cron: '*/30 * * * *', timezone: 'UTC', provider: 'codex'});
 });
 
+test('storage forms send MB values and omit unchanged resume storage limits', async () => {
+  const h=await harness();
+  const create=h.nodes['create-form'].elements;
+  for(const key of ['max_run','max_history','max_agent_state'])delete create[key+'_bytes'];
+  Object.assign(create,{max_run_mb:element('64'),max_history_mb:element('512'),max_agent_state_mb:element('4096')});
+  await h.dialogs.openCreate();h.seedScan();await h.nodes['create-form'].emit('submit');
+  const created=JSON.parse(h.requests.find(row=>row.url==='/api/tasks'&&row.options.method==='POST').options.body);
+  assert.equal(created.max_history_mb,512);assert.equal(created.max_run_mb,64);
+  assert.equal('max_history_bytes' in created,false);
+  const resume=h.nodes['resume-form'].elements;
+  Object.assign(resume,{max_run_mb:element(''),max_history_mb:element(''),max_agent_state_mb:element('')});
+  await h.dialogs.openResume('A');
+  resume.max_run_mb.value='';resume.max_agent_state_mb.value='';resume.max_history_mb.value='20480';
+  await h.nodes['resume-form'].emit('submit');
+  const body=JSON.parse(h.requests.find(row=>row.url==='/api/tasks/A/resume').options.body);
+  assert.equal(body.max_history_mb,20480);
+  assert.equal('max_run_mb' in body,false);assert.equal('max_agent_state_mb' in body,false);
+});
+
 test('create: failed POST retains its draft and allows retry', async () => {
   const h = await harness(); await h.dialogs.openCreate(); h.seedScan();
   h.nodes['create-form'].elements.requirement.value = 'retained draft';

@@ -88,6 +88,17 @@ class RuntimeCompletionTests(unittest.TestCase):
                       {'max_history_bytes': True}, {'reviewer': 'paseo', 'review_isolation': 'provider', 'paseo_backend': 'codex'}]:
             with self.subTest(extra=extra), self.assertRaises(TaskError): self.create(**extra)
 
+    def test_mb_storage_settings_convert_once_to_cli_bytes_and_reject_invalid_limits(self):
+        store, task = self.create(max_run_mb=64, max_history_mb=20480, max_agent_state_mb=0)
+        args=build_parser().parse_args(store._new_args(store._get(task['id'])))
+        self.assertEqual(args.max_run_bytes,64*1024**2)
+        self.assertEqual(args.max_history_bytes,20*1024**3)
+        self.assertEqual(args.max_agent_state_bytes,0)
+        for values in ({'max_history_mb':20481},{'max_history_mb':True},{'max_history_mb':1.5},
+                       {'max_history_mb':-1},{'max_history_bytes':20*1024**3+1},
+                       {'max_history_mb':512,'max_history_bytes':512*1024**2}):
+            with self.subTest(values=values),self.assertRaises(TaskError):self.create(**values)
+
     def test_command_verification_can_be_planned_without_user_commands(self):
         self.assertEqual(self.create(verification_mode='executable')[1]['pipeline_mode'], 'protocol')
         store, task = self.create(verification_mode='executable', checks=['python -m unittest'])

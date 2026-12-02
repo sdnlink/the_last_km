@@ -1435,6 +1435,13 @@ class TaskStore:
                     saved_state = read_json(run / 'state.json')
                     usage = saved_state.get('usage', {})
                     additions = data or {}
+                    from console.settings import storage_limits
+                    try:
+                        storage = storage_limits(additions, resume=True)
+                    except ValueError as exc:
+                        raise TaskError(str(exc)) from exc
+                    for name, value in storage.items():
+                        arguments.append('--' + name.replace('_', '-') + '=' + str(value))
                     if 'referee' in additions:
                         if type(additions['referee']) is not bool:
                             raise TaskError('裁判开关必须为布尔值')

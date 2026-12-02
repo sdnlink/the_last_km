@@ -217,6 +217,10 @@ export async function openResume(id){
   $('#resume-usage').textContent=i18n`累计运行 ${Math.ceil((u.elapsed_s||0)/60)} 分钟，已调用 ${u.agent_calls||0} 轮。`;
   const form=$('#resume-form');
   form.reset();
+  for(const key of ['max_run','max_history','max_agent_state']){
+   const field=form.elements[key+'_mb'];
+   if(field)field.placeholder=u[key+'_bytes']?i18n`当前 ${Math.ceil(u[key+'_bytes']/1024**2)} MB`:i18n('当前不限');
+  }
   const authorization=$('#runtime-authorization');
   if(authorization)authorization.hidden=!['runtime_budget','runtime_handoff'].includes(task.failure?.code);
 
@@ -474,6 +478,7 @@ function bind(name){
     delete data[name];
    }
    delete data.additional_checks;delete data.remove_checks;
+   for(const key of ['max_run_mb','max_history_mb','max_agent_state_mb'])if(data[key]==='')delete data[key];
    for(const key of Object.keys(data))data[key]=Number(data[key]);
    Object.assign(data,bindings);
    if(referee==='on'||referee==='off')data.referee=referee==='on';
@@ -546,7 +551,7 @@ function bind(name){
    if(form.elements.function_dispatch)data.function_dispatch=data.verification_mode==='executable'&&form.elements.function_dispatch.checked;
    if(form.elements.parallel_project){data.parallel_project=data.task_type!=='deployment'&&form.elements.parallel_project.checked;data.task_dependencies=String(data.task_dependencies||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);}
    try{selectedModels(form,data);}catch(error){$('#form-error').hidden=false;$('#form-error').textContent=error.message;return;}
-   for(const key of ['max_runtime_minutes','max_agent_calls','max_rounds','turn_timeout','idle_timeout','check_timeout','keep_rounds','max_run_bytes','max_history_bytes','max_agent_state_bytes'])data[key]=Number(data[key]);
+   for(const key of ['max_runtime_minutes','max_agent_calls','max_rounds','turn_timeout','idle_timeout','check_timeout','keep_rounds','max_run_mb','max_history_mb','max_agent_state_mb','max_run_bytes','max_history_bytes','max_agent_state_bytes'])if(key in data)data[key]=Number(data[key]);
    data.protect_paths=(data.protect_paths||'').split('\n').map(s=>s.trim()).filter(Boolean);
    try{data.modules=JSON.parse(data.modules||'[]');}catch(error){$('#form-error').hidden=false;$('#form-error').textContent=i18n('模块清单需要有效 JSON 数组');return;}
    try{data.quality_policy=JSON.parse(data.quality_policy||'{}');}catch(error){$('#form-error').hidden=false;$('#form-error').textContent=i18n('质量策略需要有效 JSON 对象');return;}

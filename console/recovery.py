@@ -99,6 +99,7 @@ def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: P
               '--provider', args.provider, '--worker-isolation', args.worker_isolation,
               '--review-isolation', args.review_isolation, '--git-history', args.git_history]
     result.append('--workflow='+state.get('workflow','legacy'))
+    result.append('--pipeline-mode=' + (args.pipeline_mode or state.get('pipeline_mode', 'legacy')))
     result.append('--task-type='+state.get('task_type','code'))
     if state.get('function_dispatch'):
         result.append('--function-dispatch')

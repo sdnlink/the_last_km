@@ -1,0 +1,62 @@
+"""Present role execution reports and expose only their declared local artifacts."""
+import os
+from pathlib import Path
+import stat
+
+from auto_monitor.directions import Directions
+
+
+def presentation(run, state):
+    if state.get('pipeline_mode') != 'protocol':
+        return {}
+    value = Directions(run).read('protocol-pipeline.json', 16*1024*1024)
+    return {key: value.get(key) for key in ('phase', 'round', 'candidate_id', 'execution_root', 'requests',
+                                          'worker_report_round', 'worker_report_root',
+                                          'worker_report_at', 'reviewer_report_at', 'referee_report_at', 'terminal_status',
+                                          'worker_report', 'reviewer_report', 'referee_report', 'wait_condition')}
+
+
+def read_artifact(run, state, name):
+    """Use a recorded Worker root and no-follow opens; never accept arbitrary paths."""
+    if state.get('pipeline_mode') != 'protocol' or not isinstance(name, str):
+        raise ValueError('该任务没有协议流水线 Worker 产物。')
+    root = run.resolve() / 'worker-execution'
+    allowed = set()
+    for record in state.get('rounds', []):
+        if record.get('role') != 'worker':
+            continue
+        metadata = record.get('watcher_result', {})
+        report = metadata.get('protocol', {})
+        for result in report.get('execution_results', []):
+            for path in [result['stdout'], result['stderr'], *result['artifacts']]:
+                if not path:
+                    continue
+                candidate = Path(path)
+                if not candidate.is_absolute():
+                    candidate = root / str(record['index']) / candidate
+                try:
+                    relative = candidate.relative_to(root)
+                except ValueError:
+                    continue
+                if '..' not in relative.parts and relative.parts:
+                    allowed.add(str(relative))
+    if name not in allowed:
+        raise ValueError('产物未出现在 Worker 执行报告中。')
+    parts = Path(name).parts
+    directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for part in parts[:-1]:
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        descriptor = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        with os.fdopen(descriptor, 'rb') as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 16*1024*1024:
+                raise ValueError('仅支持读取不超过 16 MiB 的普通产物文件。')
+            data = handle.read(16*1024*1024+1)
+            if len(data) > 16*1024*1024:
+                raise ValueError('产物读取期间超过 16 MiB，请直接检查本地文件。')
+            return data
+    finally:
+        os.close(directory)

@@ -1,0 +1,107 @@
+"""Typed role messages. Validation here concerns the wire contract, not acceptance."""
+from copy import deepcopy
+import json
+import re
+
+from auto_monitor import function_tasks
+from auto_monitor.verdict import VERDICT_SCHEMA
+
+VERSION = 1
+ACTIONS = {
+    'plan': {'dispatch', 'wait'},
+    'execute': {'submit', 'wait'},
+    'review': {'accept', 'revise', 'dispatch', 'wait'},
+    'coverage': {'accept', 'revise'},
+    'recover': {'retry_worker', 'retry_reviewer', 'replan', 'wait'},
+}
+_STRINGS = ('summary', 'task_id', 'candidate_id', 'wait_condition', 'input_revision')
+_LISTS = ('requests', 'evidence', 'blockers', 'module_ids')
+_EXECUTION_FIELDS = {'check_id', 'command', 'status', 'exit_code', 'stdout', 'stderr', 'artifacts'}
+
+
+def schema(stage):
+    assignment = function_tasks.schema(VERDICT_SCHEMA, gate=True, integration=True)['properties']['next_task']
+    variants = deepcopy(assignment['anyOf'][1:])
+    for variant in variants:
+        variant['properties']['check_ids']['description'] = (
+            'IDs of configured checks or the specific dynamic observations defined in verification. '
+            'Worker executes them; dynamic browser, benchmark or environment observations need no manual executor registration.')
+    variants.append({'type': 'object', 'additionalProperties': False,
+                     'properties': {'id': deepcopy(function_tasks.IDENTIFIER_SCHEMA)}, 'required': ['id']})
+    execution = {'type': 'object', 'additionalProperties': False, 'properties': {
+        **{key: {'type': 'string'} for key in ('check_id', 'command', 'stdout', 'stderr')},
+        'status': {'type': 'string', 'enum': ['passed', 'failed', 'blocked']},
+        'exit_code': {'type': ['integer', 'null']},
+        'artifacts': {'type': 'array', 'items': {'type': 'string'}}}, 'required': sorted(_EXECUTION_FIELDS)}
+    properties = {
+        'version': {'type': 'integer', 'enum': [VERSION]},
+        'action': {'type': 'string', 'enum': sorted(ACTIONS[stage])},
+        **{key: {'type': 'string'} for key in _STRINGS},
+        **{key: {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 200} for key in _LISTS},
+        'plan': {'type': 'array', 'maxItems': 200, 'items': {'anyOf': variants}},
+        'modules': deepcopy(VERDICT_SCHEMA['properties']['modules']),
+        'execution_results': {'type': 'array', 'maxItems': 200, 'items': execution},
+        'issue_resolutions': deepcopy(VERDICT_SCHEMA['properties']['issue_resolutions']),
+    }
+    return {'type': 'object', 'additionalProperties': False, 'properties': properties,
+            'required': sorted(properties)}
+
+
+def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
+    if len(text.encode('utf-8')) > 2*1024*1024:
+        raise ValueError('角色报告超过 2 MiB，请保留具体证据路径并缩短报告。')
+    value = json.loads(text)
+    required = set(schema(stage)['required'])
+    if not isinstance(value, dict) or set(value) != required:
+        raise ValueError('角色报告字段缺失或包含未知字段；请完整返回当前 Schema 所列字段。')
+    if (type(value['version']) is not int or value['version'] != VERSION
+            or not isinstance(value['action'], str) or value['action'] not in ACTIONS[stage]):
+        raise ValueError('version 或 action 不符合当前阶段的协议。')
+    for key in _STRINGS:
+        if not isinstance(value[key], str) or len(value[key]) > 16000 or '\0' in value[key]:
+            raise ValueError(key + ' 须为不超过 16000 字的字符串。')
+    if not value['summary'].strip():
+        raise ValueError('summary 须说明当前结论。')
+    if (value['task_id'] != task_id or value['candidate_id'] != candidate_id
+            or value['input_revision'] != input_revision):
+        raise ValueError('task_id、candidate_id 或 input_revision 与本轮输入不一致，请原样返回输入编号。')
+    for key in _LISTS:
+        if (not isinstance(value[key], list) or len(value[key]) > 200
+                or any(not isinstance(s, str) or len(s) > 16000 or '\0' in s for s in value[key])):
+            raise ValueError(key + ' 须为最多 200 项的字符串数组。')
+    if not isinstance(value['modules'], list) or not isinstance(value['plan'], list) or len(value['plan']) > 200:
+        raise ValueError('modules 和 plan 须为数组，plan 最多 200 项。')
+    for task in value['plan']:
+        if isinstance(task, dict) and set(task) == {'id'}:
+            if not function_tasks.identifier(task['id']):
+                raise ValueError('plan 引用的 id 格式无效。')
+        else:
+            function_tasks.validate(task)
+    results = value['execution_results']
+    if not isinstance(results, list) or len(results) > 200:
+        raise ValueError('execution_results 须为最多 200 项的数组。')
+    for result in results:
+        if not isinstance(result, dict) or set(result) != _EXECUTION_FIELDS:
+            raise ValueError('execution_results 缺少命令、状态、退出码或输出路径字段。')
+        if (any(not isinstance(result[key], str) or '\0' in result[key]
+                for key in ('check_id', 'command', 'stdout', 'stderr'))
+                or result['status'] not in ('passed', 'failed', 'blocked')
+                or result['exit_code'] is not None and type(result['exit_code']) is not int
+                or not isinstance(result['artifacts'], list)
+                or any(not isinstance(path, str) or '\0' in path for path in result['artifacts'])):
+            raise ValueError('execution_results 的字段类型或状态枚举无效。')
+    if value['action'] == 'wait' and not value['wait_condition'].strip():
+        raise ValueError('wait 须填写具体 wait_condition；环境准备和补证要求应先交 Worker 执行。')
+    if value['action'] == 'revise' and not any(item.strip() for item in value['requests']):
+        raise ValueError('revise 须在 requests 写明应交给下一角色的具体修改或补验要求。')
+    from auto_monitor.audit import resolutions
+    resolutions(value['issue_resolutions'])
+    # A contradictory result is evidence for Reviewer, never a Watcher verdict.
+    return value
+
+
+def empty(action, summary, **changes):
+    return {'version': VERSION, 'action': action, 'summary': summary,
+            'task_id': '', 'candidate_id': '', 'wait_condition': '', 'input_revision': '',
+            'requests': [], 'evidence': [], 'blockers': [], 'module_ids': [],
+            'plan': [], 'modules': [], 'execution_results': [], 'issue_resolutions': [], **changes}

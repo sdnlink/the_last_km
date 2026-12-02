@@ -288,6 +288,11 @@ def _reviewed_checks(receipt, index):
     """Describe the receipt supplied after Watcher's candidate and approval gates."""
     if not receipt:
         return 'Check receipt unavailable.'
+    if receipt.get('executor') == 'worker':
+        results = receipt['execution_results']
+        counts = {status: sum(row['status'] == status for row in results) for status in ('passed', 'failed', 'blocked')}
+        return (f'Worker 执行报告：通过 {counts["passed"]} 项，失败 {counts["failed"]} 项，'
+                f'受阻 {counts["blocked"]} 项；Reviewer 已独立审核。')
     count = len(receipt['context']['commands'])
     if not count:
         return 'No fixed checks configured.'
@@ -373,6 +378,9 @@ def _business_commit_message(index, worker, reviewer, changed, receipt, *, cwd=N
         lines.append('Update ' + ' '.join(_portable_commit_text(paths, cwd).split()))
     subject = excerpt(lines[0], 100)
     outcome = f'Approved ({scope}) in round {index}. ' + _reviewed_checks(receipt, index)
+    if (receipt or {}).get('executor') == 'worker':
+        scope_name = {'function':'派单', 'module':'模块', 'requirement':'需求'}.get(scope, '交付范围')
+        outcome = f'第 {index} 轮由 Reviewer 接收{scope_name}。' + _reviewed_checks(receipt, index)
     sections = [subject]
     if len(lines) > 1:
         # Count the blank-line separators and the trailing newline in Git.

@@ -1,0 +1,432 @@
+"""The protocol router never performs Worker work or overrides Reviewer decisions."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from auto_monitor import pipeline_protocol
+from auto_monitor.supervisor import RunConfig, Supervisor
+from tests.test_function_dispatch import task
+from tests.test_supervisor import ScriptedProvider, _verdict
+
+
+def message(action, summary='本轮结果', **changes):
+    return {'verdict': pipeline_protocol.empty(action, summary, **changes)}
+
+
+class ProtocolProvider(ScriptedProvider):
+    def _command(self, session_id, prompt_file, read_only):
+        context = json.JSONDecoder().raw_decode(prompt_file.read_text().split('本轮结构化输入：\n', 1)[1])[0]
+        value = self.scripts[0]
+        if value.get('bind', True):
+            value['verdict'].update(task_id=context['task_id'], candidate_id=context['candidate_id'],
+                                    input_revision=context['input_revision'])
+        if value.get('inspect'):
+            value['inspect'](context)
+        command = super()._command(session_id, prompt_file, read_only)
+        if value.get('execute'):
+            code = value['execute'](context)
+            script = Path(command.argv[-1])
+            script.write_text(script.read_text().replace('print(json.dumps(', code + '\nprint(json.dumps(', 1))
+        return command
+
+
+class ProtocolPipelineTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.source = self.root/'app.py'
+        self.source.write_text('def parse_input(): return 42\n')
+        self.run = self.root/'run'
+        self.final = {**task('FINAL', 'app.py', scope='requirement'),
+                      'criterion_ids': ['main:1'], 'boundaries': ['实现约定的行为。']}
+
+    def monitor(self, worker, reviewer, **changes):
+        options = dict(workflow='review-first', pipeline_mode='protocol', function_dispatch=True,
+            full_function_plan=True, run_dir=self.run, git_history='off', checks=['must-not-run-in-watcher'],
+            retry_delay_s=0, max_rounds=4)
+        options.update(changes)
+        return Supervisor(RunConfig('实现并验证当前需求', self.root, worker, reviewer=reviewer, **options), log=lambda _: None)
+
+    def planned(self, task=None):
+        return message('dispatch', plan=[task or self.final], modules=_verdict('continue')['modules'])
+
+    def test_worker_runs_commands_and_watcher_only_forwards_results(self):
+        output = self.root/'worker-output'
+        worker = ProtocolProvider('worker', [{**message('submit', evidence=[str(output)], execution_results=[{
+            'check_id': 'check:1', 'command': 'worker writes output', 'status': 'passed', 'exit_code': 0,
+            'stdout': str(output), 'stderr': '', 'artifacts': []}]),
+            'execute': lambda _: f'Path({str(output)!r}).write_text("actually executed")'}])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), {**message('accept', evidence=[str(output)], module_ids=['main']),
+            'inspect': lambda context: self.assertEqual(Path(context['worker_report']['execution_results'][0]['stdout']).read_text(), 'actually executed')}])
+        monitor = self.monitor(worker, reviewer)
+        with (patch.object(monitor, '_delivery_checks', side_effect=AssertionError('Watcher executed checks')),
+              patch.object(monitor, '_prepare_candidate_checks', side_effect=AssertionError('Watcher judged checks'))):
+            report = monitor.run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 1)
+        self.assertTrue(report.records[-1].watcher_result['protocol']['action'] == 'accept')
+        state = json.loads((self.run/'state.json').read_text())
+        self.assertEqual(state['pipeline_mode'], 'protocol')
+        self.assertNotIn('candidate_checks', report.records[0].watcher_result)
+
+    def test_dynamic_observation_does_not_require_legacy_check_registration(self):
+        assignment={**self.final,'delivery_scope':'function','check_ids':['metric:bucket-depth']}
+        final={**self.final,'id':'FINAL2','depends_on':[assignment['id']]}
+        worker=ProtocolProvider('worker',[message('submit'),message('submit')])
+        reviewer=ProtocolProvider('reviewer',[message('dispatch',plan=[assignment,final],modules=_verdict('continue')['modules']),
+            message('accept'),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertIn('metric:bucket-depth',worker.calls[0]['prompt'])
+
+    def test_paseo_reads_completed_transcript_and_preserves_session_before_waiting(self):
+        from auto_monitor.providers import TurnResult
+        worker=ProtocolProvider('paseo',[{**message('submit'),'session_id':'11111111-1111-1111-1111-111111111111',
+            'execute':lambda _:'Path("app.py").write_text("isolated copy")'}])
+        reviewer=ProtocolProvider('paseo',[
+            {**self.planned({**self.final,'kind':'verification'}),'session_id':'22222222-2222-2222-2222-222222222222'},
+            {**message('accept',module_ids=['main']),'session_id':'33333333-3333-3333-3333-333333333333'}])
+        monitor=self.monitor(worker,reviewer)
+        latest={}
+        def wait(provider,session,launch,started,role,index):
+            state=json.loads((self.run/'state.json').read_text())
+            self.assertEqual(state['session_id' if role=='worker' else 'active_reviewer_session_id'],session)
+            latest['text']=json.loads(launch.stdout)['result']
+            return TurnResult(text='',stdout='{"status":"idle"}',exit_code=0)
+        with (patch.object(monitor,'_wait_for_paseo',side_effect=wait),
+              patch('auto_monitor.providers.paseo_transcript',side_effect=lambda *args:latest['text']),
+              patch('auto_monitor.command_runner._paseo_stop',return_value=True) as previous_stop,
+              patch('auto_monitor.command_runner._paseo_archive',return_value=True),
+              patch('auto_monitor.supervisor._paseo_stop',return_value=True) as final_stop,
+              patch('auto_monitor.supervisor._paseo_archive',return_value=True)):
+            report=monitor.run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(previous_stop.call_count+final_stop.call_count,3)
+        self.assertEqual(self.source.read_text(),'def parse_input(): return 42\n')
+        self.assertEqual((self.run/'worker-execution/1/source/app.py').read_text(),'isolated copy')
+
+    def test_provider_extracts_direct_and_native_structured_protocol_messages(self):
+        from auto_monitor.providers import extract_text
+        value=pipeline_protocol.empty('submit','实际结果')
+        for event in (value,{'type':'result','structured_output':value},
+                      {'type':'end','structuredOutput':value}):
+            text,structured=extract_text(json.dumps(event))
+            self.assertTrue(structured)
+            self.assertEqual(json.loads(text),value)
+
+    def test_gateway_failure_retries_same_reviewer_with_saved_worker_result(self):
+        worker=ProtocolProvider('worker',[message('submit')])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),
+            {**message('accept'),'exit_code':1,'stderr':'HTTP status 503 Service Unavailable'},
+            message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),1)
+        self.assertEqual(len(reviewer.calls),3)
+        self.assertIn('HTTP status 503',reviewer.calls[-1]['prompt'])
+
+    def test_worker_transport_retry_reuses_execution_root_and_partial_outputs(self):
+        roots=[]
+        def first(context):
+            root=Path(context['execution_root']);roots.append(root)
+            return f'Path({str(root/"completed.txt")!r}).write_text("completed before disconnect")'
+        def resume(context):
+            self.assertEqual(Path(context['execution_root']),roots[0])
+            self.assertEqual((roots[0]/'completed.txt').read_text(),'completed before disconnect')
+            self.assertTrue(Path(context['previous_attempt_log']).exists())
+        worker=ProtocolProvider('worker',[
+            {**message('submit'),'exit_code':1,'stderr':'stream disconnected before completion','execute':first},
+            {**message('submit'),'inspect':resume}])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(report.rounds,1)
+
+    def test_pause_at_role_boundary_preserves_worker_result_until_continue(self):
+        import threading,time
+        from auto_monitor.storage import write_json
+        worker=ProtocolProvider('worker',[{**message('submit'),
+            'inspect':lambda _:write_json(self.run/'control.json',{'action':'pause'})}])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main'])])
+        observed=[]
+        def release():
+            deadline=time.monotonic()+4
+            while time.monotonic()<deadline:
+                heartbeat=self.run/'heartbeat'
+                if heartbeat.exists() and 'paused at a turn boundary' in heartbeat.read_text():
+                    observed.append(len(reviewer.calls))
+                    write_json(self.run/'control.json',{'action':'continue'})
+                    return
+                time.sleep(.02)
+            write_json(self.run/'control.json',{'action':'continue'})
+        thread=threading.Thread(target=release,daemon=True);thread.start()
+        report=self.monitor(worker,reviewer).run();thread.join(timeout=5)
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(observed,[1])
+        self.assertEqual(len(worker.calls),1)
+
+    def test_reviewer_evidence_request_is_executed_by_same_worker_without_registration(self):
+        readonly = {**self.final, 'kind': 'verification'}
+        observed = []
+        def execute(context):
+            self.assertIn('补采真实基准', context['requests'])
+            root = Path(context['execution_root'])
+            observed.append(root)
+            return f'Path({str(root/"raw.txt")!r}).write_text("rows=256 mode=bloom")'
+        worker = ProtocolProvider('worker', [message('submit'), {**message('submit'), 'execute': execute}])
+        reviewer = ProtocolProvider('reviewer', [self.planned(readonly),
+            message('revise', requests=['补采真实基准']),
+            {**message('accept', evidence=['raw.txt'], module_ids=['main']),
+             'inspect': lambda _: self.assertEqual((observed[-1]/'raw.txt').read_text(), 'rows=256 mode=bloom')}])
+        monitor = self.monitor(worker, reviewer)
+        report = monitor.run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 2)
+        self.assertEqual(self.source.read_text(), 'def parse_input(): return 42\n')
+        self.assertFalse((self.run/'field-handoff.json').exists())
+
+    def test_invalid_reviewer_format_retries_reviewer_without_repeating_worker(self):
+        worker = ProtocolProvider('worker', [message('submit')])
+        bad = message('accept'); bad['verdict']['candidate_id'] = 'wrong'; bad['bind'] = False
+        reviewer = ProtocolProvider('reviewer', [self.planned(), bad, message('accept', module_ids=['main'])])
+        report = self.monitor(worker, reviewer).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 1)
+        self.assertEqual(len(reviewer.calls), 3)
+        self.assertIn('原角色定向格式修正', reviewer.calls[-1]['prompt'])
+
+    def test_router_preserves_failed_results_and_follows_independent_acceptance(self):
+        failed = {'check_id': 'check:1', 'command': 'exit 7', 'status': 'failed', 'exit_code': 7,
+                  'stdout': '', 'stderr': 'actual-error.log', 'artifacts': []}
+        worker = ProtocolProvider('worker', [message('submit', execution_results=[failed])])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept', 'Reviewer 已核实该失败属于另一范围', module_ids=['main'])])
+        report = self.monitor(worker, reviewer).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(report.records[0].watcher_result['protocol']['execution_results'], [failed])
+
+    def test_wait_resume_preserves_budget_and_accepted_protocol_records(self):
+        worker = ProtocolProvider('worker', [message('wait', wait_condition='测试服务暂不可用')])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('wait', wait_condition='真实服务恢复')])
+        report = self.monitor(worker, reviewer).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        before = json.loads((self.run/'state.json').read_text())['usage']['agent_calls']
+        worker = ProtocolProvider('worker', [message('submit')])
+        reviewer = ProtocolProvider('reviewer', [message('accept', module_ids=['main'])])
+        report = self.monitor(worker, reviewer, resume=True).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        state = json.loads((self.run/'state.json').read_text())
+        self.assertEqual(state['usage']['agent_calls'], before+2)
+        from auto_monitor.function_tasks import FunctionTasks
+        self.assertEqual(len(FunctionTasks(state['function_tasks']).accepted), 1)
+
+    def test_native_worker_verification_keeps_source_readonly_and_artifacts_writable(self):
+        from auto_monitor.isolation import EvidenceIsolation
+        from auto_monitor.providers import PreparedCommand
+        root = self.root/'artifacts'; root.mkdir()
+        probe = ('from pathlib import Path\n'
+                 f'source=Path({str(self.source)!r})\n'
+                 'try: source.write_text("unexpected")\n'
+                 'except OSError: pass\n'
+                 'else: raise SystemExit("source became writable")\n'
+                 f'Path({str(root/"result")!r}).write_text("ok")\n')
+        command = EvidenceIsolation(self.root, self.run, root).wrap(PreparedCommand([sys.executable, '-c', probe]), 'codex')
+        completed = subprocess.run(command.argv, capture_output=True, text=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual((root/'result').read_text(), 'ok')
+
+    def test_approved_candidate_is_published_once_and_staging_is_preserved(self):
+        def git(*args):
+            return subprocess.check_output(['git', '-C', str(self.root), *args], text=True).strip()
+        (self.root/'.gitignore').write_text('run/\n__pycache__/\n')
+        git('init', '-q'); git('add', '.')
+        git('-c', 'user.name=Test', '-c', 'user.email=test@local', 'commit', '-qm', '初始版本')
+        before = git('rev-parse', 'HEAD')
+        (self.root/'unrelated.txt').write_text('保留用户暂存内容')
+        git('add', 'unrelated.txt')
+        worker = ProtocolProvider('worker', [{**message('submit', '修改返回结果', evidence=['app.py']),
+            'execute': lambda _: f'Path({str(self.source)!r}).write_text("def parse_input(): return 43\\n")'}])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept', evidence=['app.py'], module_ids=['main'])])
+        report = self.monitor(worker, reviewer, git_history='required').run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertNotEqual(git('rev-parse', 'HEAD'), before)
+        self.assertEqual(git('rev-list', '--count', before+'..HEAD'), '1')
+        self.assertIn('return 43', git('show', 'HEAD:app.py'))
+        self.assertEqual(git('diff', '--cached', '--name-only'), 'unrelated.txt')
+        self.assertIn('Worker 执行报告', git('log', '-1', '--format=%B'))
+
+    def test_queue_is_claimed_only_after_current_requirement_is_accepted(self):
+        next_task = {**self.final, 'id': 'QUEUED'}
+        worker = ProtocolProvider('worker', [message('submit'), message('submit')])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept', module_ids=['main']),
+            message('dispatch', plan=[next_task]), message('accept', module_ids=['main'])])
+        monitor = self.monitor(worker, reviewer)
+        original = worker._command
+        def append_queue(*args):
+            if not worker.calls:
+                monitor.requirement_queue.append('补充下一项需求')
+            return original(*args)
+        worker._command = append_queue
+        report = monitor.run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 2)
+        first = json.JSONDecoder().raw_decode(worker.calls[0]['prompt'].split('本轮结构化输入：\n')[1])[0]
+        second = json.JSONDecoder().raw_decode(worker.calls[1]['prompt'].split('本轮结构化输入：\n')[1])[0]
+        self.assertEqual(first['requirement'], '实现并验证当前需求')
+        self.assertEqual(second['requirement'], '补充下一项需求')
+
+    def test_crash_after_git_publication_resumes_without_duplicate_commit_or_worker(self):
+        def git(*args):
+            return subprocess.check_output(['git','-C',str(self.root),*args],text=True).strip()
+        (self.root/'.gitignore').write_text('run/\n__pycache__/\n')
+        git('init','-q');git('add','.')
+        git('-c','user.name=Test','-c','user.email=test@local','commit','-qm','初始版本')
+        before=git('rev-parse','HEAD')
+        worker=ProtocolProvider('worker',[{**message('submit'),
+            'execute':lambda _:f'Path({str(self.source)!r}).write_text("def parse_input(): return 43\\n")'}])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main'])])
+        monitor=self.monitor(worker,reviewer,git_history='required')
+        original=monitor._event
+        def crash(event,**kwargs):
+            if event=='approved_local_commit':raise SystemExit('simulated crash after ref update')
+            return original(event,**kwargs)
+        with patch.object(monitor,'_event',side_effect=crash),self.assertRaises(SystemExit):monitor.run()
+        worker=ProtocolProvider('worker',[]);reviewer=ProtocolProvider('reviewer',[])
+        report=self.monitor(worker,reviewer,git_history='required',resume=True).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(git('rev-list','--count',before+'..HEAD'),'1')
+        self.assertEqual(len(worker.calls)+len(reviewer.calls),0)
+        self.assertEqual(len(json.loads((self.run/'state.json').read_text())['function_tasks']['accepted']),1)
+
+    def test_budget_stop_and_resume_do_not_repeat_completed_worker(self):
+        worker = ProtocolProvider('worker', [message('submit')])
+        reviewer = ProtocolProvider('reviewer', [self.planned()])
+        first = self.monitor(worker, reviewer, max_agent_calls=2).run()
+        self.assertEqual(first.status, 'budget_exceeded', first.summary)
+        self.assertEqual(json.loads((self.run/'protocol-pipeline.json').read_text())['phase'], 'review')
+        reviewer = ProtocolProvider('reviewer', [message('accept', module_ids=['main'])])
+        worker = ProtocolProvider('worker', [])
+        report = self.monitor(worker, reviewer, resume=True, max_agent_calls=4).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 0)
+
+    def test_new_user_instruction_during_review_is_replanned_before_publication(self):
+        worker = ProtocolProvider('worker', [message('submit'), message('submit')])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept', module_ids=['main']),
+            message('dispatch', plan=[{'id': 'FINAL'}]), message('accept', module_ids=['main'])])
+        monitor = self.monitor(worker, reviewer)
+        original = reviewer._command
+        def amend(*args):
+            command = original(*args)
+            if len(reviewer.calls) == 2:
+                monitor.directions.append('增加当前派单的一个边界验证')
+            return command
+        reviewer._command = amend
+        report = monitor.run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 2)
+        self.assertIn('增加当前派单的一个边界验证', reviewer.calls[2]['prompt'])
+
+    def test_captured_worker_result_survives_post_execution_budget_stop(self):
+        from auto_monitor.supervisor_models import BudgetExceeded
+        marker=self.root/'executions'
+        worker=ProtocolProvider('worker',[{**message('submit'),
+            'execute':lambda _:f'Path({str(marker)!r}).write_text("once")'}])
+        reviewer=ProtocolProvider('reviewer',[self.planned()])
+        monitor=self.monitor(worker,reviewer)
+        original=monitor._check_budget
+        def stop_after_capture(*args,**kwargs):
+            captured=getattr(monitor,'_protocol_state',{}).get('captured_turn',{})
+            if captured.get('stage')=='execute': raise BudgetExceeded('runtime budget reached after capture')
+            return original(*args,**kwargs)
+        with patch.object(monitor,'_check_budget',side_effect=stop_after_capture):
+            report=monitor.run()
+        self.assertEqual(report.status,'budget_exceeded',report.summary)
+        self.assertEqual(marker.read_text(),'once')
+        worker=ProtocolProvider('worker',[])
+        reviewer=ProtocolProvider('reviewer',[message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,resume=True).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),0)
+
+    def test_referee_recovery_instructions_are_forwarded_to_worker(self):
+        worker=ProtocolProvider('worker',[message('wait',wait_condition='需准备隔离测试环境'),message('submit')])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('wait',wait_condition='执行条件待准备'),
+            message('retry_worker',requests=['在本轮执行目录准备测试数据库']),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,referee=True).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertIn('在本轮执行目录准备测试数据库',worker.calls[-1]['prompt'])
+
+    def test_worker_format_correction_preserves_source_and_does_not_repeat_execution(self):
+        invalid=message('submit');invalid['verdict']['extra']='invalid'
+        invalid['execute']=lambda _:f'Path({str(self.source)!r}).write_text("def parse_input(): return 43\\n")'
+        def report_only(context):
+            return (f'\ntry: Path({str(self.source)!r}).write_text("repeated execution")\n'
+                    'except OSError: pass\nelse: raise SystemExit("report correction can modify source")\n'
+                    f'Path({str(Path(context["execution_root"])/"corrected")!r}).write_text("report only")')
+        worker=ProtocolProvider('worker',[invalid,{**message('submit'),'execute':report_only}])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertIn('return 43',self.source.read_text())
+        self.assertEqual((self.run/'worker-execution/1/corrected').read_text(),'report only')
+        self.assertEqual(report.rounds,1)
+
+    def test_non_code_task_resumes_without_enabling_function_gates(self):
+        for task_type in ('documentation','deployment'):
+            with self.subTest(task_type=task_type):
+                run=self.root/task_type
+                worker=ProtocolProvider('worker',[message('submit')])
+                reviewer=ProtocolProvider('reviewer',[self.planned()])
+                report=self.monitor(worker,reviewer,task_type=task_type,run_dir=run,
+                    function_dispatch=False,full_function_plan=False,max_agent_calls=2).run()
+                self.assertEqual(report.status,'budget_exceeded',report.summary)
+                worker=ProtocolProvider('worker',[])
+                reviewer=ProtocolProvider('reviewer',[message('accept',module_ids=['main'])])
+                report=self.monitor(worker,reviewer,task_type=task_type,run_dir=run,resume=True,
+                    function_dispatch=False,full_function_plan=False,max_agent_calls=4).run()
+                self.assertEqual(report.status,'done',report.summary)
+                state=json.loads((run/'state.json').read_text())
+                self.assertFalse(state['function_dispatch'] or state['full_function_plan'] or state['function_gate'])
+
+    def test_routing_journal_recovers_if_state_write_is_interrupted_after_acceptance(self):
+        first={**self.final,'id':'FIRST','delivery_scope':'function'}
+        second={**self.final,'id':'SECOND','depends_on':['FIRST']}
+        worker=ProtocolProvider('worker',[message('submit')])
+        reviewer=ProtocolProvider('reviewer',[message('dispatch',plan=[first,second],modules=_verdict('continue')['modules']),
+            message('accept',module_ids=['main'])])
+        monitor=self.monitor(worker,reviewer)
+        original=monitor._write_state
+        def crash(*args,**kwargs):
+            if monitor.function_tasks.accepted and (monitor.function_tasks.current or {}).get('id')=='SECOND':
+                raise SystemExit('simulated process interruption between journal and state')
+            return original(*args,**kwargs)
+        with patch.object(monitor,'_write_state',side_effect=crash),self.assertRaises(SystemExit):
+            monitor.run()
+        worker=ProtocolProvider('worker',[message('submit')])
+        reviewer=ProtocolProvider('reviewer',[message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,resume=True).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),1)
+        state=json.loads((self.run/'state.json').read_text())
+        self.assertEqual([row['task']['id'] for row in state['function_tasks']['accepted']],['FIRST','SECOND'])
+
+    def test_independent_coverage_can_return_missing_requirements_to_planner(self):
+        entries=[{**self.final,'id':str(i),'delivery_scope':'function' if i<3 else 'requirement'} for i in range(1,4)]
+        entries=[{**row,'id':'T'+row['id']} for row in entries]
+        proposal=message('dispatch',plan=entries,modules=_verdict('continue')['modules'])
+        worker=ProtocolProvider('worker',[message('submit') for _ in entries])
+        reviewer=ProtocolProvider('reviewer',[proposal,message('revise',requests=['补入非法输入的边界要求']),
+            proposal,message('accept'),*[message('accept',module_ids=['main']) for _ in entries]])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertIn('补入非法输入的边界要求',reviewer.calls[2]['prompt'])
+        self.assertEqual(len(worker.calls),3)
+
+
+if __name__ == '__main__':
+    unittest.main()

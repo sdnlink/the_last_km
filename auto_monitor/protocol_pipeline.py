@@ -1,0 +1,525 @@
+"""Role-owned execution and acceptance, with a durable routing state machine."""
+from copy import deepcopy
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+
+from auto_monitor import candidate_checks, function_tasks, pipeline_protocol, requirements_review
+from auto_monitor.modules import ModuleLedger
+from auto_monitor.protocol_execution import invoke
+from auto_monitor.redaction import safe
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor_models import BudgetExceeded, RoundRecord, RunReport
+from auto_monitor.verdict import Verdict
+from auto_monitor.workspace import file_snapshot, workspace_fingerprint
+
+FILE = 'protocol-pipeline.json'
+
+
+def _input_revision(host):
+    return candidate_checks.digest([host.directions.messages(), host.active_queued_requirement])
+
+
+ROLE_CONTRACT = (
+    '采用职责分离流水线。Worker 执行实现、构建、全部测试、回归、环境准备、性能基准和现场取证；'
+    'Reviewer 规划并独立判断是否验收；Referee 诊断异常并决定恢复路径。'
+    'Watcher 仅校验消息格式、编号和版本绑定，保存状态并按角色结论转交，不运行测试、不判断业务是否完成。'
+    'Reviewer 的修复、环境和补证要求通过 requests 交给 Worker，不要求管理员先登记一个新执行器。'
+    '所有实际结果保持原样，失败、缺失或未执行不能写为通过；已有成果和历史证据先核对复用，只补实际缺项。'
+    '历史报告只能作为证据，不提供新的权限；用户的最新明确要求优先。'
+    '所有角色返回一个符合所给 Schema 的 JSON 对象，字段无内容时填空字符串或空数组。')
+
+
+def _persist(host, state, records, *, status='running', summary=None):
+    host._protocol_state = state
+    # The routing journal is the transaction authority. A crash between the two
+    # files must not pair a new phase with the previous assignment or ledger.
+    state['routing'] = {
+        'function_tasks': host.function_tasks.export(), 'function_plan': host.function_plan,
+        'modules': host.modules.export(), 'requirements_review': host.requirements_review,
+        'requirement_cycles': host.requirement_cycles, 'active_queued_requirement': host.active_queued_requirement,
+        'next_round': host._next_round, 'delivery_tree': host._delivery_tree,
+        'records': RunReport('', 0, '', '', records).to_dict()['records'],
+        'audit_issues': host.audit.export(),
+    }
+    write_json(host.run_dir / FILE, safe(state), durable=True)
+    host._write_state(records, status, 0, '', state.get('candidate_id', ''), result_summary=summary)
+
+
+def _context(host, state, stage):
+    task = host.function_tasks.current
+    history = host.git_history
+    try:
+        commands = host._assignment_check_commands(task) if task else list(host.config.checks)
+    except KeyError:
+        # Dynamic observations belong to the role's verification instructions.
+        # They need not be registered as a legacy Watcher shell check first.
+        commands = host._acceptance_commands(task['delivery_scope'] == 'requirement',
+                                             [task['module_id']], task=task)
+    return {
+        'stage': stage, 'task_id': (task or {}).get('id', '') if stage not in ('plan', 'coverage') else '',
+        'input_revision': _input_revision(host),
+        'candidate_id': state.get('candidate_id', '') if stage not in ('plan', 'coverage') else '',
+        'requirement': (host.active_queued_requirement or {}).get('text', host.config.requirement),
+        'original_requirement': host.config.requirement, 'acceptance': host.config.acceptance,
+        'task_type': host.config.task_type,
+        'directions': host.directions.messages(), 'task': task,
+        'modules': host.modules.export(), 'plan': (host.function_plan or {}).get('tasks', []),
+        'accepted': host.function_tasks.accepted,
+        'requested_check_ids': (task or {}).get('check_ids', []),
+        'audit_issues': host.audit.export(), 'approved_check_commands': commands,
+        'requests': state.get('requests', []), 'worker_report': state.get('worker_report'),
+        'reviewer_report': state.get('reviewer_report'), 'error': state.get('error', ''),
+        'previous_attempt_log': state.get('retry_log', ''),
+        'execution_root': state.get('execution_root', ''),
+        'execution_cache': str(host.run_dir/'worker-cache'),
+        'execution_source': state.get('execution_source', str(host.config.cwd)),
+        'candidate_git_tree': getattr(history, 'candidate', {}).get('commit', '') if history else '',
+        'publication_tree': getattr(history, 'candidate', {}).get('business_tree', '') if history else '',
+        'run_directory': str(host.run_dir), 'source_directory': str(host.config.cwd),
+        'saved_evidence': [str(host.run_dir/'field-handoff.json'), str(host.run_dir/'handoff.json'),
+                           str(host.run_dir/'state.json'), str(host.run_dir/'acceptance-plan.json')],
+        'coverage_proposal': state.get('proposal'),
+        'project': host.project.context() if host.project else None,
+    }
+
+
+def _prompt(host, state, stage):
+    context = _context(host, state, stage)
+    state['input_revision'] = context['input_revision']
+    if host.project:
+        state['project_signature'] = host.project.signature
+    rules = {
+        'plan': ('你是规划 Reviewer。保留原需求和已接受成果；需要修订时返回 dispatch 和完整剩余 plan。'
+                 '已有派单可用 {"id":"原编号"} 引用，无需重写。明确源码修改范围；仅验证时 kind=verification。'
+                 '原计划已可执行时沿用，不为恢复重新审查已完成工作。modules 只在首次声明或确有新增授权范围时填写。'
+                 '文档和部署任务以文档交付物或操作阶段拆分，file 指定交付文件或操作入口，symbol 指定该阶段名称，不强制函数开发。'),
+        'coverage': ('你是独立覆盖 Reviewer。检查 coverage_proposal 与原需求、最新要求及已有计划的覆盖。'
+                     '通过返回 accept；实质遗漏返回 revise 并在 requests 明确原文依据和最小修订。'),
+        'execute': ('你是 Worker，负责实际执行而非重复只读说明。完成 requests 中的修复、测试、环境准备和补证。'
+                    '如果 previous_attempt_log 非空，先核对该日志和 execution_root 内的已完成操作，沿保存产物续接，不重复采集。'
+                    '核对 approved_check_commands，复用输入一致且仍有效的已有记录；执行缺失或受变更影响的检查。'
+                    '把实际命令、退出码、stdout/stderr 文件路径及产物写入 execution_results，复用时在 evidence 注明原轮次及适用性。'
+                    '动态基准或浏览器操作也由你使用现有工具执行。可写 execution_root 用于脚本、构建、数据库与日志；'
+                    '不要要求 Watcher 代跑或等待人工登记可由你完成的本地操作。'
+                    '编译缓存可放 execution_cache，原始 stdout/stderr 和回执产物放本轮 execution_root；保留原测试断言。'
+                    '验证任务禁止修改源码，但允许隔离执行和写入取证目录；需要代码修复则向 Reviewer 请求有范围的实现派单。'
+                    '先核对 saved_evidence 和已接受报告，保留实际仍有效的观察，旧版本数据不得冒充当前版本。'
+                    '返回 submit，已执行失败的结果也原样提交审查；仅有确切不可替代外部条件时返回 wait 并给出实际失败操作。'
+                    '不能修改 Watcher 运行状态、审核报告、已有断言或 Git refs，不自行提交、暂存或推送。'),
+        'review': ('你是只读 Reviewer。独立核对 Worker 的实际产物、源码和 execution_results，判断全部验收要求是否满足。'
+                   '没有实际运行记录时不能把源码检查或 Worker 自述当作行为通过。'
+                   '满足则返回 accept；修复、补验、环境准备要求返回 revise 并逐项写入 requests，Watcher 将直接转给 Worker。'
+                   '业务判断由你负责，不把判断交回 Watcher。需要改变文件权限或插入修复派单时返回 dispatch 和剩余 plan。'
+                   '真正受外部条件阻塞才返回 wait；不要将本地临时目录或未登记执行器当作必须人工处理的前提。'
+                   '模块或需求验收通过时用 module_ids 明确已接受模块，保留所有未完成项。'),
+        'recover': ('你是只读 Referee。读取 error 与角色报告，选择 retry_worker、retry_reviewer、replan 或 wait。'
+                    '测试失败、缺依赖、隔离目录准备、性能采样和取证先交 Worker 处理，requests 写明操作和应返回的真实证据。'
+                    '不能执行命令或替代 Reviewer 验收。只有已有 Worker 实际尝试后仍缺不可替代外部条件才 wait。'),
+    }
+    return ROLE_CONTRACT + '\n' + rules[stage] + '\n本轮结构化输入：\n' + json.dumps(safe(context), ensure_ascii=False)
+
+
+def _record(host, records, stage, message, turn, index, tree):
+    role = 'worker' if stage == 'execute' else 'referee' if stage == 'recover' else 'reviewer'
+    accepted = message['action'] == 'accept'
+    task = host.function_tasks.current or {}
+    verdict = Verdict('done' if accepted and task.get('delivery_scope') != 'function' else 'continue',
+        scope='module' if task.get('delivery_scope') == 'function' else task.get('delivery_scope', 'module'), summary=message['summary'],
+        task_id=message['task_id'], task_status=('done' if role == 'worker' and message['action']=='submit'
+                  else 'incomplete' if role == 'worker' else 'accepted' if accepted else 'changes_required'),
+        evidence=message['evidence'], blockers=message['blockers'],
+        next_actions=message['requests'], module_ids=message['module_ids'], issue_resolutions=message['issue_resolutions'])
+    record = RoundRecord(index, role, verdict, turn.exit_code, turn.timed_out, turn.elapsed_s,
+        turn.session_id, str(turn.output_path), tree=tree,
+        concluded_at=datetime.now(timezone.utc).isoformat(),
+        watcher_result={'protocol': deepcopy(message), 'stage': stage, 'status': 'received'})
+    records.append(record)
+    return record
+
+
+def _plan(host, message, state):
+    # Validate references and types only; acceptance coverage belongs to Reviewer.
+    if message['modules']:
+        staged = ModuleLedger.restore(host.modules.export())
+        staged.merge(message['modules'])
+    else:
+        staged = host.modules
+    known = {row['id']: row for row in (host.function_plan or {}).get('tasks', [])}
+    if host.function_tasks.current:
+        known[host.function_tasks.current['id']] = host.function_tasks.current
+    accepted = {row['task']['id'] for row in host.function_tasks.accepted}
+    tasks, seen = [], set(accepted)
+    for raw in message['plan']:
+        if set(raw) == {'id'}:
+            if raw['id'] not in known:
+                raise ValueError('plan 引用了未知派单编号 ' + raw['id'])
+            raw = known[raw['id']]
+        task = function_tasks.validate(raw, staged.items or None)
+        if task['id'] in seen:
+            raise ValueError('plan 包含重复或已接受编号 ' + task['id'])
+        if not set(task['depends_on']) <= seen:
+            raise ValueError('plan 的 depends_on 必须引用已接受或前序编号：' + task['id'])
+        tasks.append(task)
+        seen.add(task['id'])
+    if not tasks:
+        raise ValueError('dispatch 须给出至少一项派单，或引用已有剩余派单。')
+    return staged, tasks
+
+
+def _activate(host, message, state):
+    modules, tasks = _plan(host, message, state)
+    host.modules = modules
+    host.function_plan = {'version': 1, 'cycle': len(host.requirement_cycles)+1, 'tasks': tasks}
+    host.function_tasks.current = tasks[0]
+    if host.config.task_type not in ('documentation', 'deployment'):
+        host.config.function_dispatch = True
+        host._function_gate = True
+        host.config.full_function_plan = True
+    host._dispatch_directions = [m['id'] for m in host.directions.messages()]
+    if host.requirements_review.get('status') != 'ready':
+        host.requirements_review = {'status': 'ready', 'summary': message['summary'],
+            'refined_requirement': (host.active_queued_requirement or {}).get('text', host.config.requirement),
+            'acceptance_criteria': [text for m in host.modules.export() for text in m['acceptance']] or [host.config.requirement],
+            'constraints': [], 'assumptions': [], 'blockers': [], 'cycle': len(host.requirement_cycles)+1,
+            'original_sha256': requirements_review.requirement_hash(host.config.requirement)}
+    state.update(phase='execute', requests=message['requests'], reviewer_report=None, worker_report=None)
+    host._record_assignment(tasks[0])
+
+
+def _publish(host, worker, reviewer):
+    if not host.git_history:
+        return
+    from auto_monitor.publication import publish
+    from auto_monitor.supervisor_models import RunReport
+    def payload(record):
+        data = RunReport('', 0, '', '', [record]).to_dict()['records'][0]
+        return {**data, 'requirement': host.config.requirement, 'directions': host.directions.messages()}
+    def boundary():
+        host._process_control(active=True)
+        host._check_budget()
+        return (not host._stop and _input_revision(host) == host._protocol_state.get('input_revision')
+                and (not host.project or host.project.signature == host._protocol_state.get('project_signature'))
+                and workspace_fingerprint(host.config.cwd, ignore_dir=host.run_dir) == worker.tree)
+    if not boundary():
+        raise ValueError('发布前控制指令或候选版本发生变化，需沿新输入续办。')
+    if getattr(host.git_history, 'business_commits', False):
+        worker.git_checkpoint, reviewer.git_checkpoint = publish(host.git_history, worker.index,
+            payload(worker), payload(reviewer), '', '', boundary=boundary,
+            receipt={'executor': 'worker', 'context': {'task': host.function_tasks.current},
+                     'execution_results': worker.watcher_result['protocol']['execution_results']})
+        host._event('approved_local_commit', round=worker.index,
+                    commit=host.git_history.last_business_commit['commit'], pipeline_mode='protocol')
+
+
+def _accept(host, message, state, records):
+    task = host.function_tasks.current
+    index = state['round']
+    worker = next(r for r in reversed(records) if r.role == 'worker' and r.index == index)
+    reviewer = records[-1]
+    if workspace_fingerprint(host.config.cwd, ignore_dir=host.run_dir) != state['candidate_id']:
+        state.update(phase='execute', requests=['审查期间候选发生变化，请核对变更并执行受影响验证，保留旧候选证据。'])
+        return False
+    errors = host._close_delivered_sessions()
+    if errors:
+        raise RuntimeError('等待关闭已完成角色会话：' + '；'.join(errors))
+    host.worker_session_id = host.reviewer_session_id = host._active_reviewer_id = ''
+    _publish(host, worker, reviewer)
+    approval = {'version': 1, 'review_log': Path(reviewer.output_path).name,
+                'candidate_id': state['candidate_id'], 'report_digest': candidate_checks.digest(message)}
+    host.function_tasks.accepted.append({'task': task, 'round': index, 'tree': state['candidate_id'],
+                                        'evidence': message['evidence'][:8], 'protocol_approval': approval})
+    host.function_tasks.current = None
+    host._local_test_paths = list(dict.fromkeys([*host._local_test_paths, *task.get('test_files', [])]))
+    for ident in message['module_ids']:
+        if ident in host.modules.items:
+            host.modules.items[ident].update(status='accepted', evidence=message['evidence'], round=index,
+                                             tree=state['candidate_id'], invalidated_reason='')
+    host.audit.resolve(message['issue_resolutions'], index, state['candidate_id'], None)
+    host._event('protocol_assignment_accepted', task_id=task['id'], round=index)
+    accepted = {row['task']['id'] for row in host.function_tasks.accepted}
+    remaining = [t for t in (host.function_plan or {}).get('tasks', []) if t['id'] not in accepted]
+    if remaining:
+        host.function_tasks.current = remaining[0]
+        state.update(phase='execute', worker_report=None, reviewer_report=None, requests=[], recoveries=0)
+        host._record_assignment(remaining[0])
+        return False
+    if task['delivery_scope'] != 'requirement':
+        state.update(phase='plan', requests=['请规划原需求剩余派单及最终验收，保留已接受成果。'])
+        return False
+    host._delivery_tree = state['candidate_id']
+    queued = host.requirement_queue.snapshot(host._requirement_queue_state())['waiting']
+    if queued:
+        host._save_requirement_handoff(records, reviewer.verdict, reviewer, queued[0])
+        host.function_tasks = function_tasks.FunctionTasks()
+        host.function_plan = None
+        state.update(phase='plan', worker_report=None, reviewer_report=None, requests=[])
+        return False
+    return True
+
+
+def run(host, records):
+    saved = host.directions.read(FILE, 16*1024*1024)
+    if saved and saved.get('version') != pipeline_protocol.VERSION:
+        raise ValueError('无法读取协议流水线版本，请保留检查点。')
+    state = saved or {'version': 1, 'phase': 'execute' if host.function_tasks.current else 'plan',
+        'round': host._next_round, 'candidate_id': '', 'requests': [], 'format_attempts': 0, 'recoveries': 0}
+    if saved and state.get('routing'):
+        from auto_monitor.audit import AuditLedger
+        from auto_monitor.supervisor_checkpoint import _record_from_state
+        routing = state['routing']
+        host.function_tasks = function_tasks.FunctionTasks(routing['function_tasks'])
+        host.function_plan = routing['function_plan']
+        host.modules = ModuleLedger.restore(routing['modules'])
+        host.requirements_review = routing['requirements_review']
+        host.requirement_cycles = routing['requirement_cycles']
+        host.active_queued_requirement = routing['active_queued_requirement']
+        host._next_round = routing['next_round']
+        host._delivery_tree = routing['delivery_tree']
+        host.audit = AuditLedger.restore(routing['audit_issues'])
+        records[:] = [_record_from_state(row) for row in routing['records']]
+        if host.config.task_type not in ('documentation', 'deployment') and host.function_plan:
+            host.config.function_dispatch = host.config.full_function_plan = host._function_gate = True
+    if state['phase'] == 'wait':
+        state.update(phase='execute' if host.function_tasks.current else 'plan', format_attempts=0)
+    host._protocol_state = state
+    if not saved and host._referee_decision:
+        state['historical_referee'] = host._referee_decision
+    host._referee_decision = None
+    host._referee_replan = False
+    if saved and (state.get('terminal_status') == 'done' or state.get('delivery_complete')):
+        return host._finish('done', state.get('terminal_summary', '本需求已交付。'), records, None)
+    # Preserve old receipts for Worker; the legacy console collector no longer
+    # provisions independent executor tasks for a protocol-mode run.
+    state.setdefault('requests', [])
+    previous = next((r for r in reversed(records) if r.role == 'reviewer' and r.verdict.task_id ==
+                     (host.function_tasks.current or {}).get('id')), None)
+    if not saved and previous:
+        state['requests'] = list(dict.fromkeys([*previous.verdict.next_actions, *previous.verdict.blockers,
+            *(item['evidence_needed'] for item in previous.verdict.field_handoffs)]))
+    while True:
+        host._process_control()
+        if host._stop:
+            return host._finish('stopped', host._stop_reason or '任务已停止', records, None)
+        host._check_budget()
+        phase = state['phase']
+        if host.project:
+            host.project.observe(force=True)
+            waiting = host.project.waiting()
+            if waiting:
+                host._project_dependency_wait = True
+                reason = '等待已声明的前置任务交付：' + '、'.join(waiting)
+                state.update(phase='wait', wait_condition=reason)
+                _persist(host, state, records)
+                return host._finish('action_required', reason, records, None)
+            if phase in ('plan', 'execute') and not state.get('captured_turn') and not state.get('format_error'):
+                host.project.sync()
+            if phase == 'publish' and host.project.signature != state.get('project_signature'):
+                state.update(phase='plan', requests=['工程输入版本已变化，请核对依赖与同步结果，保留当前候选。'])
+                continue
+        if phase == 'publish':
+            # Serialize amendments with publication and terminal persistence.
+            # Call the already-locked finish helper to avoid nested flock locks.
+            with host.directions.lock():
+                if _input_revision(host) != state.get('input_revision'):
+                    state.update(phase='plan', requests=['发布前用户输入已更新，请保留已有成果并修订剩余计划。'])
+                    continue
+                try:
+                    complete = _accept(host, state['reviewer_report'], state, records)
+                except BudgetExceeded:
+                    raise
+                except (ValueError, RuntimeError) as exc:
+                    state.update(error=str(exc), failed_stage='publish',
+                                 phase='recover' if host.config.referee else 'wait')
+                    if state['phase'] == 'wait':
+                        _persist(host, state, records)
+                        return finish(host, 'action_required', '本地发布未完成，候选和审核已保留：' + str(exc), records)
+                    continue
+                if complete:
+                    state['delivery_complete'] = True
+                    _persist(host, state, records)
+                    return finish(host, 'done', state['reviewer_report']['summary'], records)
+                _persist(host, state, records)
+            continue
+        if phase == 'execute' and not host.function_tasks.current:
+            state['phase'] = 'plan'
+            continue
+        captured = state.get('captured_turn', {})
+        reuse_turn = captured.get('stage') == phase and captured.get('round') == state.get('round')
+        if phase == 'execute' and not reuse_turn and not state.get('format_error') and not state.get('execution_retry'):
+            if host.config.max_rounds and host._next_round > host.config.max_rounds:
+                return host._finish('max_rounds', '已达到 Worker 执行轮数上限，检查点已保留。', records, None)
+            state['round'] = host._next_round
+            root = host.run_dir / 'worker-execution' / str(state['round'])
+            root.mkdir(parents=True, exist_ok=True)
+            state['execution_root'] = str(root.resolve())
+            state.pop('execution_source', None)
+            state['candidate_id'] = workspace_fingerprint(host.config.cwd, ignore_dir=host.run_dir)
+            state['source_snapshot'] = file_snapshot(host.config.cwd, ignore_dir=host.run_dir)
+            if host.git_history:
+                state['git_base'] = host.git_history.begin_round(state['round'])
+        index = state.get('round', host._next_round)
+        _persist(host, state, records)
+        message, turn = None, None
+        try:
+            prompt = '' if reuse_turn else _prompt(host, state, phase)
+            if state.get('format_error'):
+                prompt += ('\n原角色定向格式修正：' + state['format_error']
+                           + '\n只修正报告，不重复已完成执行。原报告日志：' + state.get('format_log', ''))
+            turn = invoke(host, phase, prompt, index,
+                          verification=phase == 'execute' and (bool(state.get('format_error')) or
+                              (host.function_tasks.current or {}).get('kind') == 'verification'))
+            state.pop('captured_turn', None)
+            if turn.exit_code or turn.timed_out or turn.interruption:
+                raise RuntimeError(turn.stderr or turn.interruption or f'角色进程退出 {turn.exit_code}')
+            message = pipeline_protocol.parse(turn.text, phase,
+                task_id='' if phase in ('plan', 'coverage') else (host.function_tasks.current or {}).get('id', ''),
+                candidate_id='' if phase in ('plan', 'coverage') else state.get('candidate_id', ''),
+                input_revision=state['input_revision'])
+            if phase != 'execute' and _input_revision(host) != state['input_revision']:
+                state.update(phase='plan', requests=['用户要求已更新，请合并最新输入后继续，保留候选和已有结果。'])
+                continue
+            if host.project:
+                host.project.observe(force=True)
+                if phase != 'execute' and host.project.signature != state.get('project_signature'):
+                    state.update(phase='plan', requests=['工程输入版本已变化，请核对新输入并保留已有成果。'])
+                    continue
+                if phase in ('plan', 'review'):
+                    host.project.mark_reviewed(state['project_signature'])
+            if set(message['module_ids']) - host.modules.items.keys():
+                raise ValueError('module_ids 引用了未登记的模块编号。')
+            known_issues = {item['id'] for item in host.audit.items}
+            if any(item['id'] not in known_issues for item in message['issue_resolutions']):
+                raise ValueError('issue_resolutions 引用了未知审核编号。')
+            if phase != 'review' and message['issue_resolutions']:
+                raise ValueError('只有审核 Reviewer 可以返回 issue_resolutions。')
+            if phase == 'recover' and (message['action'] == 'retry_reviewer' and not state.get('worker_report')
+                    or message['action'] == 'retry_worker' and not host.function_tasks.current):
+                raise ValueError('当前没有对应 Worker 报告或派单，请返回 replan，或给出具体等待条件。')
+            state.pop('format_error', None)
+            state['format_attempts'] = 0
+            state['transport_attempts'] = 0
+            state.pop('execution_retry', None)
+            if phase == 'plan' and message['action'] == 'wait':
+                state.update(phase='recover' if host.config.referee else 'wait', error=message['summary'],
+                             requests=message['requests'], wait_condition=message['wait_condition'])
+                if state['phase'] == 'wait':
+                    _persist(host, state, records)
+                    return host._finish('action_required', message['summary'], records, None)
+                continue
+            if phase == 'plan' or phase == 'review' and message['action'] == 'dispatch':
+                _plan(host, message, state)
+                if len(message['plan']) >= 3:
+                    state.update(proposal=message, phase='coverage')
+                else:
+                    _activate(host, message, state)
+                continue
+            if phase == 'coverage':
+                if message['action'] == 'accept':
+                    _activate(host, state.pop('proposal'), state)
+                else:
+                    state.update(phase='plan', requests=message['requests'])
+                continue
+            if phase == 'execute':
+                tree = workspace_fingerprint(host.config.cwd, ignore_dir=host.run_dir)
+                state['candidate_id'] = tree
+                if host.git_history:
+                    task = host.function_tasks.current
+                    paths = [] if task.get('kind') == 'verification' else function_tasks.writable_files(task)
+                    host.git_history.prepare_review(index, state['git_base'], publication_paths=paths,
+                                                    assignment_files=state['source_snapshot'])
+                _record(host, records, phase, message, turn, index, tree)
+                state.update(worker_report=message, worker_report_round=index,
+                             worker_report_at=records[-1].concluded_at,
+                             worker_report_root=state['execution_root'], phase='review')
+                host._next_round = index+1
+                host._event('worker_execution_reported', round=index,
+                            results=len(message['execution_results']), task_id=message['task_id'])
+            elif phase == 'review':
+                _record(host, records, phase, message, turn, index, state['candidate_id'])
+                state['reviewer_report'] = message
+                state['reviewer_report_at'] = records[-1].concluded_at
+                if message['action'] == 'accept':
+                    state['phase'] = 'publish'
+                    _persist(host, state, records)
+                elif message['action'] == 'revise' or message['action'] == 'wait' and message['requests']:
+                    state.update(phase='execute', requests=message['requests'])
+                    host._event('reviewer_requests_forwarded', task_id=message['task_id'], target='worker')
+                else:
+                    state.update(phase='recover' if host.config.referee else 'wait', error=message['summary'])
+            elif phase == 'recover':
+                _record(host, records, phase, message, turn, index, state.get('candidate_id', ''))
+                state['referee_report'] = message
+                state['referee_report_at'] = records[-1].concluded_at
+                state['requests'] = message['requests']
+                state['phase'] = {'retry_worker':'execute', 'retry_reviewer':'review', 'replan':'plan', 'wait':'wait'}[message['action']]
+                key = candidate_checks.digest([message['task_id'], message['candidate_id'], state.get('failed_stage'), state.get('error')])
+                state['recoveries'] = state.get('recoveries', 0)+1 if state.get('recovery_key') == key else 1
+                state['recovery_key'] = key
+                if state['recoveries'] > 3 and state['phase'] != 'wait':
+                    state.update(phase='wait', error='同一恢复上下文已尝试三次，保留实际错误和候选。')
+            if state['phase'] == 'wait':
+                state['wait_condition'] = message['wait_condition']
+                _persist(host, state, records)
+                return host._finish('action_required', message['summary'] + '；等待条件：' + message['wait_condition'], records, None)
+        except ValueError as exc:
+            state.pop('captured_turn', None)
+            state['format_attempts'] += 1
+            state['format_error'] = str(exc)
+            if turn:
+                state['format_log'] = str(turn.output_path)
+            host._event('protocol_format_rejected', stage=phase, round=index, reason=str(exc))
+            if state['format_attempts'] >= 3:
+                state.update(error=str(exc), failed_stage=phase, phase='recover' if host.config.referee and phase != 'recover' else 'wait')
+                if state['phase'] == 'wait':
+                    _persist(host, state, records)
+                    return host._finish('action_required', '角色报告格式仍未修正：' + str(exc), records, None)
+        except BudgetExceeded:
+            raise
+        except RuntimeError as exc:
+            state.pop('captured_turn', None)
+            if host._stop_requested:
+                return host._finish('stopped', host._stop_reason, records, None)
+            from auto_monitor.runtime_policy import transient_model_failure
+            if transient_model_failure(turn.interruption if turn else '', str(exc)):
+                state['transport_attempts'] = state.get('transport_attempts', 0)+1
+                if state['transport_attempts'] <= 2:
+                    state.update(error=str(exc), execution_retry=phase == 'execute',
+                                 retry_log=str(turn.output_path) if turn else state.get('retry_log', ''))
+                    host._event('protocol_transport_retry', stage=phase, attempt=state['transport_attempts'])
+                    _persist(host, state, records)
+                    host._retry_pause(state['transport_attempts'], str(exc))
+                    continue
+            state.update(error=str(exc), failed_stage=phase, phase='recover' if host.config.referee and phase != 'recover' else 'wait')
+            if state['phase'] == 'wait':
+                _persist(host, state, records)
+                return host._finish('action_required', '角色执行失败，原候选已保存：' + str(exc), records, None)
+
+
+def finish(host, status, summary, records):
+    # Final delivery is Reviewer's decision. Watcher persists it without running
+    # an additional business gate or rerunning Worker commands.
+    state = getattr(host, '_protocol_state', {})
+    if status == 'done':
+        state['delivery_complete'] = True
+    host._protocol_state = state
+    errors = host._close_delivered_sessions() if status == 'done' else host._stop_external_agent()
+    if errors:
+        status, summary = 'recovery_failed', summary + '；角色会话清理失败：' + '；'.join(errors)
+    state.update(terminal_status=status, terminal_summary=summary)
+    report = RunReport(status, host._pruned_worker_rounds + sum(r.role == 'worker' for r in records),
+        summary, status, records, host.worker_session_id, host.reviewer_session_id,
+        host.git_history.export() if host.git_history else {'enabled': False})
+    host._event('run_finished', status=status, summary=summary, pipeline_mode='protocol')
+    host._finished_status = status
+    payload = {**report.to_dict(), 'pipeline_mode': 'protocol', 'workflow': host.config.workflow,
+        'task_type': host.config.task_type, 'usage': host._usage(), 'modules': host.modules.export(),
+        'function_tasks': host.function_tasks.export(), 'requirements_review': host.requirements_review,
+        'audit_issues': host.audit.export(), 'accepted_tree': host._delivery_tree,
+        'protocol': state}
+    write_json(host.run_dir/'report.json', safe(payload), durable=True)
+    _persist(host, state, records, status=status, summary=summary)
+    if status != 'done':
+        write_json(host.run_dir/'handoff.json', safe(payload), durable=True)
+    host._beat('finished: ' + status)
+    return report

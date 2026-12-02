@@ -204,7 +204,7 @@ else:
             ], capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("run directory:", result.stdout)
-            run = Path(next(line.split(": ", 1)[1] for line in result.stdout.splitlines() if line.startswith("run directory:")))
+            run = Path(next(line.split("run directory: ", 1)[1] for line in result.stdout.splitlines() if "run directory: " in line))
             self.assertFalse(run.is_relative_to(root))
             self.assertEqual(json.loads((run / "report.json").read_text())["status"], "done")
 

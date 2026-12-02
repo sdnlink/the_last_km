@@ -345,7 +345,8 @@ def _event_text(event: dict) -> tuple[str, bool]:
 
 
 def _looks_like_verdict(value: dict) -> bool:
-    return "status" in value and ("gaps" in value or "summary" in value or "evidence" in value)
+    return (("status" in value and ("gaps" in value or "summary" in value or "evidence" in value))
+            or all(key in value for key in ('version', 'action', 'summary', 'task_id', 'candidate_id')))
 
 
 def _content_text(content: object) -> str:

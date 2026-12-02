@@ -26,6 +26,12 @@ def validate_task_type(config) -> None:
 
 
 def validate(config) -> None:
+    if config.pipeline_mode not in (None, 'legacy', 'protocol'):
+        raise ValueError('Unknown pipeline mode')
+    if config.pipeline_mode == 'protocol' and (config.no_review or config.reviewer is None):
+        raise ValueError('协议流水线需要独立 Reviewer，不能省略业务验收角色。')
+    if config.pipeline_mode == 'protocol' and config.workflow not in ('review-first', 'auto'):
+        raise ValueError('协议流水线需要 review-first；历史 legacy 工作流保持原恢复方式。')
     validate_task_type(config)
     if (config.referee is not None and type(config.referee) is not bool
             or not isinstance(config.referee_model, str) or len(config.referee_model) > 2000):

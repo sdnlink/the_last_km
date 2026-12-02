@@ -178,7 +178,7 @@ print(json.dumps({{'type':'result','result':json.dumps(result)}}),flush=True)
         fake.chmod(0o700)
         task=self.store.create({'title':'real direction resume','requirement':'implement fixture',
             'provider':'codex','reviewer':'codex',
-            'workflow':'review-first','function_dispatch':False,'review_isolation':'provider',
+            'workflow':'review-first','pipeline_mode':'legacy','function_dispatch':False,'review_isolation':'provider',
             'auto_start':True,'max_rounds':1,'checks':['git diff --check']})
         ident=task['id'];run=Path(task['run_dir'])
         def until(predicate):

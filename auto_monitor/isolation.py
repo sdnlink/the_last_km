@@ -70,6 +70,19 @@ for operation in (lambda: p.write_text('changed'), lambda: p.unlink(), lambda: p
 
 
 class WorkerIsolation(ReviewIsolation):
+    def with_artifacts(self, command, provider, execution_root):
+        original = self.wrap(command, provider)
+        root = execution_root.resolve()
+        if root == self.cwd or not root.is_dir():
+            raise ProviderError('Worker 产物须保存在单独的执行目录。')
+        end = original.argv.index('--chdir')
+        cache = self.run_dir / 'worker-cache'
+        (cache/'target').mkdir(parents=True, exist_ok=True)
+        return PreparedCommand(original.argv[:end] + ['--bind', str(root), str(root),
+                               '--bind', str(cache), str(cache), '--setenv', 'CARGO_TARGET_DIR', str(cache/'target')]
+                               + original.argv[end:],
+                               original.stdin_text)
+
     def wrap(self, command: PreparedCommand, provider: str) -> PreparedCommand:
         if provider == "paseo":
             raise ProviderError("Protected worker isolation requires a native worker, not a daemon")
@@ -124,3 +137,35 @@ class WorkerIsolation(ReviewIsolation):
             raise ProviderError(f"Worker isolation unavailable: {exc}") from exc
         finally:
             path.unlink(missing_ok=True)
+
+
+class EvidenceIsolation(ReviewIsolation):
+    """A verification Worker can execute tools while the source tree stays read-only."""
+
+    def __init__(self, cwd, run_dir, execution_root):
+        super().__init__(cwd, run_dir)
+        self.execution_root = execution_root.resolve()
+        if self.execution_root == self.cwd or not self.execution_root.is_dir():
+            raise ProviderError('Worker 取证须使用单独的执行目录。')
+
+    def wrap(self, command, provider):
+        if provider == 'paseo':
+            raise ProviderError('验证 Worker 的源码隔离需要原生执行器。')
+        root = self.execution_root
+        for name in ('tmp',):
+            (root / name).mkdir(exist_ok=True)
+        cache = self.run_dir / 'worker-cache'
+        (cache/'target').mkdir(parents=True, exist_ok=True)
+        argv = [self.binary, '--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/',
+                '--proc', '/proc', '--dev', '/dev', '--bind', str(root), str(root),
+                '--bind', str(cache), str(cache),
+                '--setenv', 'TMPDIR', str(root/'tmp'), '--setenv', 'CARGO_TARGET_DIR', str(cache/'target'),
+                '--setenv', 'PYTHONDONTWRITEBYTECODE', '1']
+        config_name = {'codex': '.codex', 'claude': '.claude', 'glm': '.claude',
+                       'deepseek': '.claude', 'gemini': '.gemini', 'grok': '.grok', 'codebuddy': '.codebuddy'}.get(provider)
+        if config_name:
+            config = (Path.home()/config_name).resolve()
+            if config.is_dir() and not config.is_relative_to(self.cwd) and not self.cwd.is_relative_to(config):
+                argv += ['--bind', str(config), str(config)]
+        argv += ['--chdir', str(self.cwd), '--', *command.argv]
+        return PreparedCommand(argv, command.stdin_text)

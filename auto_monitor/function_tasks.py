@@ -207,11 +207,21 @@ class FunctionTasks:
         self.accepted=copy.deepcopy(saved['accepted'])
         seen=set()
         for item in self.accepted:
-            if not isinstance(item,dict) or set(item) - {'file_hashes'} not in (
+            if not isinstance(item,dict) or set(item) - {'file_hashes', 'protocol_approval'} not in (
                     {'task','round','tree','evidence'}, {'task','round','tree','evidence','verification','symbol_hash'},
                     {'task','round','tree','evidence','verification','target_hashes'},
                     {'task','round','tree','evidence','external_delivery'}):
                 raise ValueError('Invalid accepted function checkpoint')
+            if 'protocol_approval' in item:
+                approval = item['protocol_approval']
+                if (not isinstance(approval, dict)
+                        or set(approval) != {'version', 'review_log', 'candidate_id', 'report_digest'}
+                        or approval['version'] != 1 or approval['candidate_id'] != item['tree']
+                        or not isinstance(approval['review_log'], str)
+                        or Path(approval['review_log']).name != approval['review_log']
+                        or not isinstance(approval['report_digest'], str)
+                        or not re.fullmatch(r'[a-f0-9]{64}', approval['report_digest'])):
+                    raise ValueError('Invalid protocol acceptance checkpoint')
             task=validate(item['task'])
             if 'external_delivery' in item:
                 delivery = item['external_delivery']
@@ -246,7 +256,7 @@ class FunctionTasks:
                         or not valid_hashes
                         or any(not isinstance(log, str) or not re.fullmatch(r'[0-9]+-check-[0-9]+\.log', log) for log in checks.values())):
                     raise ValueError('Invalid accepted function verification')
-            elif task.get('kind') == 'integration' and 'external_delivery' not in item:
+            elif task.get('kind') == 'integration' and not any(key in item for key in ('external_delivery', 'protocol_approval')):
                 raise ValueError('Accepted integration requires verification for every target')
             seen.add(task['id'])
         if self.current and (self.current['id'] in seen or not set(self.current['depends_on']) <= seen):

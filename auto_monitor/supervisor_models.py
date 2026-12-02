@@ -78,6 +78,7 @@ class RunConfig:
     review_saved_round: int | None = None
     assignment_deliveries: list[str] | None = None
     assignment_contracts: dict[str, dict] | None = None
+    pipeline_mode: str | None = None
 
 
 @dataclass

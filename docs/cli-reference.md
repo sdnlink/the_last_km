@@ -2,6 +2,10 @@
 
 本文以当前 `auto_monitor/cli.py`、`console/server.py`、执行器适配器与恢复校验为准。说明区分新任务默认值、Web 默认值与恢复规则；模型名称示例来自本机目录，不保证其他账户可用。
 
+新建带 Reviewer 的任务默认使用 `--pipeline-mode=protocol`。Worker 执行全部构建、测试、环境准备和现场取证，Reviewer 判断验收；Watcher 校验结构、编号和版本并转交流程。`--check` 提供给 Worker 执行，原始结果由 Reviewer 核对。文档、部署及其他任务也沿用此角色分工。
+
+已有检查点保留原模式。历史 review-first 任务可在原恢复命令中添加 `--pipeline-mode=protocol`，沿原派单、成果和累计预算迁移；协议检查点不能反向切回旧门禁。`--pipeline-mode=legacy` 供新建兼容任务使用，下文涉及 Watcher 自行执行检查的说明仅适用于该模式。详见[协议及恢复规则](protocol-pipeline.md)。
+
 ## 先区分两个入口
 
 | 入口 | 作用 | 参数归属 |

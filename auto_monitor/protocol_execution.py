@@ -1,0 +1,143 @@
+"""Invoke a role with a protocol envelope and the run's existing budget."""
+from pathlib import Path
+import time
+import shutil
+from dataclasses import asdict
+
+from auto_monitor import pipeline_protocol
+from auto_monitor.isolation import EvidenceIsolation
+from auto_monitor.live import LiveOutput
+from auto_monitor.providers import PreparedCommand, ProviderError, TurnResult, extract_error, extract_session_id, extract_text
+from auto_monitor.storage import write_json
+from auto_monitor.redaction import safe
+from auto_monitor.supervisor_models import _CompletedTurn
+
+
+def invoke(host, stage, prompt, index, *, verification=False):
+    captured = host._protocol_state.get('captured_turn', {})
+    if captured.get('stage') == stage and captured.get('round') == index:
+        value = dict(captured['turn'])
+        value['output_path'] = Path(value['output_path'])
+        host._event('protocol_role_result_reused', stage=stage, round=index)
+        return _CompletedTurn(**value)
+    role = 'worker' if stage == 'execute' else 'referee' if stage == 'recover' else 'reviewer'
+    provider = host.config.provider if role == 'worker' else host.config.reviewer
+    model = (host.config.model if role == 'worker' else
+             host.config.referee_model or host._reviewer_model() if role == 'referee' else host._reviewer_model())
+    extra = host.config.extra_args if role == 'worker' else host.config.reviewer_extra_args
+    # Each turn is a fresh independent session; close the previous daemon turn
+    # before replacing its durable identity, so it remains recoverable on failure.
+    session_id = host.worker_session_id if role == 'worker' else host._active_reviewer_id or host.reviewer_session_id
+    if provider.name == 'paseo' and session_id:
+        from auto_monitor.command_runner import _paseo_stop, _paseo_archive
+        stopped = _paseo_stop(provider.binary, session_id, host.config.cwd)
+        archived = _paseo_archive(provider.binary, session_id, host.config.cwd)
+        if not stopped or not archived:
+            raise RuntimeError(f'等待关闭上一角色会话 {session_id}：stop={stopped} archive={archived}')
+        if role == 'worker':
+            host.worker_session_id = ''
+        else:
+            host._active_reviewer_id = host.reviewer_session_id = ''
+    host._process_control()
+    host._check_budget(new_call=True)
+    if host._stop:
+        raise RuntimeError(host._stop_reason or '停止请求已生效')
+    host._agent_calls += 1
+    artifact = f'{index:03d}-{role}-{stage}-{host._agent_calls}'
+    schema = host.run_dir / (artifact + '.schema.json')
+    write_json(schema, pipeline_protocol.schema(stage), durable=True)
+    prompt_file = host.run_dir / (artifact + '-prompt.md')
+    execution_cwd = host.config.cwd
+    if role == 'worker' and verification and provider.name == 'paseo':
+        # Daemon agents cannot be wrapped in this process's namespace. Give the
+        # execution its own copy and keep the real project out of its write scope.
+        from auto_monitor.workspace import file_snapshot
+        root = Path(host._protocol_state['execution_root']) / 'source'
+        root.mkdir(exist_ok=True)
+        for name in file_snapshot(host.config.cwd, ignore_dir=host.run_dir):
+            source = Path(name)
+            if source.is_file() and not source.is_symlink():
+                destination = root/source.relative_to(host.config.cwd)
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, destination)
+        execution_cwd = root
+        host._protocol_state['execution_source'] = str(root)
+        prompt += '\n本轮 daemon Worker 的执行源码副本：' + str(root) + '。只在副本和 execution_root 执行；原项目保持只读。'
+    prompt_file.write_text(prompt, encoding='utf-8')
+    messages = host.directions.messages()
+    host._direction_ids[role] = [m['id'] for m in messages]
+    host._last_invocation = {'role': role, 'round': index, 'call': host._agent_calls,
+                             'stage': stage, 'requirement_revision': host.directions.revision(host.config.requirement)}
+    if role == 'worker':
+        host._last_worker_invocation = dict(host._last_invocation)
+    host._write_state(host._records, 'running', 0, '', host._protocol_state.get('candidate_id', ''))
+    live = LiveOutput(host.run_dir, role, index, provider.name)
+    host._event('agent_start', role=role, round=index, provider=provider.name, stage=stage)
+    prepared = PreparedCommand([])
+    started = time.monotonic()
+    completed = False
+    result = TurnResult(text='', exit_code=127)
+    try:
+        prepared = provider.start_command(prompt_file, execution_cwd, schema, model=model,
+                                           extra_args=extra, read_only=role != 'worker')
+        if role != 'worker' and host._isolation:
+            prepared = host._isolation.wrap(prepared, provider.name)
+        elif role == 'worker' and verification and provider.name != 'paseo':
+            # Source remains read-only; tools, databases and logs live in the
+            # declared execution root, not a separate manually registered task.
+            isolation = EvidenceIsolation(host.config.cwd, host.run_dir, Path(host._protocol_state['execution_root']))
+            prepared = isolation.wrap(prepared, provider.name)
+        elif role == 'worker' and host._worker_isolation:
+            prepared = host._worker_isolation.with_artifacts(prepared, provider.name,
+                                                            Path(host._protocol_state['execution_root']))
+        timeout = host.config.turn_timeout_s or (180 if stage == 'recover' else 1800)
+        result = host._run_command(prepared, execution_cwd, timeout_s=timeout,
+            idle_timeout_s=host.config.idle_timeout_s,
+            detect_input_requests=False,
+            should_stop=host._should_stop, on_child=host._remember_child,
+            heartbeat=host._heartbeat, heartbeat_note=f'round {index}: {role} {stage} running',
+            max_output_bytes=host.config.max_output_bytes,
+            memory_bytes=host.config.memory_bytes, file_bytes=host.config.file_bytes,
+            on_output=live.feed, network_retry_s=host.quality.config.get('network_retry_s', 120))
+        completed = True
+    except (OSError, ValueError, ProviderError) as exc:
+        result = TurnResult(text='', stderr=str(exc), exit_code=127)
+    finally:
+        live.close()
+        host._forget_child(completed=completed)
+    elapsed = time.monotonic() - started
+    text, structured = extract_text(result.stdout)
+    session = extract_session_id(result.stdout, result.stderr)
+    if provider.name == 'paseo' and session:
+        if role == 'worker':
+            host.worker_session_id = session
+        else:
+            host._active_reviewer_id = session
+        host._save_external_session(role, session)
+        if not result.exit_code and not result.timed_out and not result.interruption:
+            result = host._wait_for_paseo(provider, session, result, started, role, index)
+        from auto_monitor.providers import paseo_transcript
+        transcript = paseo_transcript(provider.binary, session, host.config.cwd) if not host._stop_requested else ''
+        extracted, structured = extract_text(result.stdout)
+        text = transcript or result.text or extracted
+        elapsed = time.monotonic() - started
+    elif provider.name == 'paseo' and not result.exit_code:
+        result.exit_code, result.stderr = 1, 'Paseo 未返回 agentId，无法跟踪已启动角色。'
+    output = host._write_turn_log(provider, prepared, role + '-' + stage + '-' + str(host._agent_calls),
+                                 index, session, result, text, elapsed)
+    host.meter.record(result.stdout)
+    if (host.quality.config.get('max_tokens') and not host.meter.last_tokens_reported
+            or host.quality.config.get('max_cost_usd') and not host.meter.last_cost_reported):
+        host._meter_missing = True
+    host._record_stage_elapsed(role, elapsed)
+    host.directions.receipt(host._direction_ids[role], role, max(1, index), responded=not result.exit_code)
+    turn = _CompletedTurn(text=text, session_id=session, exit_code=result.exit_code,
+        timed_out=result.timed_out, elapsed_s=elapsed, output_path=output, command=prepared.argv,
+        structured=structured or result.structured, stderr=extract_error(result.stderr, result.stdout),
+        interruption=result.interruption)
+    value = asdict(turn)
+    value.update(output_path=str(output), command=[])
+    host._protocol_state['captured_turn'] = {'stage': stage, 'round': index, 'turn': value}
+    write_json(host.run_dir/'protocol-pipeline.json', safe(host._protocol_state), durable=True)
+    host._check_budget()
+    return turn

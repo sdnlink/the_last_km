@@ -1,3 +1,9 @@
+# 默认角色职责流水线
+
+新建 review-first 任务默认使用 `pipeline_mode=protocol`。Worker 执行实现、全部测试、依赖准备和取证；Reviewer 独立验收；Watcher 仅校验结构化消息并维持流转。任务概览展示阶段、转给 Worker 的要求、Worker 实际执行报告和 Reviewer 结论，可打开已登记执行目录内的原始 stdout/stderr 及产物。
+
+恢复接口支持 `POST /api/tasks/<id>/resume`，传入 `{"pipeline_mode":"protocol"}` 迁移历史 review-first 任务，保留原派单、证据、成果和预算。追加验收命令可留空；补验由 Worker 执行，不需要人工登记执行器。历史任务默认沿原模式恢复，以下 Watcher 固定检查和独立取证任务说明适用于 legacy 模式。详细契约见[角色职责流水线](../docs/protocol-pipeline.md)。
+
 # 开发控制台
 
 独立的 `console/` 目录包含 Python HTTP 服务和原生 HTML/CSS/JavaScript 页面，无第三方运行时依赖，无需安装 Node.js 或构建前端。支持 Linux、Python 3.11+。

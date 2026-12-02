@@ -1520,6 +1520,7 @@ class Evolution:
                 child_runtime=min(runtime,child_runtime+elapsed)
             config=replace(self.config,cwd=work,run_dir=monitor,requirement=requirement,
                 workflow='review-first',git_history='required',function_dispatch=True,full_function_plan=True,
+                pipeline_mode=None if state is not None else self.config.pipeline_mode,
                 resume=state is not None,checks=['git diff --check'],quality_policy={'protect_tests':True},
                 max_runtime_s=child_runtime,max_agent_calls=call_limit if state is not None else self.config.max_agent_calls)
             resumable_statuses={'running','stopped','blocked','budget_exceeded','recovery_failed','action_required'}

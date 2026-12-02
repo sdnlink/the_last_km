@@ -1,5 +1,13 @@
 # Auto Monitor 执行流程与角色分工
 
+## 默认：角色职责流水线
+
+新建 Web review-first 任务及带 Reviewer 的 CLI 任务默认使用 `pipeline_mode=protocol`：Worker 执行实现、全部测试、环境准备与取证，Reviewer 独立判断验收，Referee 决定异常恢复路径。Watcher 仅负责格式化协议校验、转交任务和结论、检查点、运行控制及触发机械发布。Reviewer 的补验要求直接转交 Worker，不进入人工执行器登记等待。
+
+角色、消息动作、隔离目录、结果查看、发布和迁移方式详见 [角色职责流水线](docs/protocol-pipeline.md)。历史检查点保留原模式；原 review-first 任务可显式以 `--pipeline-mode=protocol` 恢复，沿用原成果和累计预算。
+
+以下章节记录 `pipeline_mode=legacy` 的兼容执行语义，供历史任务诊断与恢复使用。
+
 ## 执行总览
 
 新建 Web 任务和配置 Reviewer 的新 CLI 任务默认先审需求，再执行和验收。当前需求的派单顺序由 `function_plan` 保存，追加的后续需求由需求队列保存。后续需求等当前需求交付后才领取。对当前需求的即时补充先交 Reviewer 合并进现有方案，再由 Watcher 在安全边界更新派单。

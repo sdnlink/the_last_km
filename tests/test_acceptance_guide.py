@@ -171,7 +171,7 @@ class AcceptanceGuideTests(unittest.TestCase):
   agent.chmod(0o700)
   with patch.dict(os.environ,{'PATH':str(binaries)+os.pathsep+os.environ['PATH']}):
    task=self.store.create({'title':'guided real CLI','requirement':'implement fixture','provider':'codex','reviewer':'codex',
-          'verification_mode':'executable','acceptance_plan':self.plan(['python-unittest']),
+          'pipeline_mode':'legacy','verification_mode':'executable','acceptance_plan':self.plan(['python-unittest']),
           'review_isolation':'provider','auto_start':True})
    deadline=time.monotonic()+15;detail=task
    while time.monotonic()<deadline:
@@ -185,6 +185,69 @@ class AcceptanceGuideTests(unittest.TestCase):
    run=Path(task['run_dir']);self.assertTrue((run/'acceptance-plan.json').exists())
    self.assertEqual(json.loads((run/'state.json').read_text())['acceptance'],'合法与非法输入有清晰结果')
    self.assertIn('001-check-01.log',self.store.logs(task['id'])['files'])
+ def test_default_protocol_task_runs_selected_checks_in_worker_and_exposes_raw_artifacts(self):
+  import subprocess,time,textwrap
+  from auto_monitor.pipeline_protocol import empty
+  from tests.test_function_dispatch import task as assignment
+  self.fixture();subprocess.run(['git','init','-q',str(self.project)],check=True)
+  binaries=self.root/'protocol-bin';binaries.mkdir();agent=binaries/'codex'
+  final={**assignment('FINAL','app.py',scope='requirement'),'check_ids':['check:1']}
+  script=textwrap.dedent('''\
+   import sys,json,subprocess
+   from pathlib import Path
+   prompt=sys.stdin.read()
+   context=json.JSONDecoder().raw_decode(prompt.split('本轮结构化输入：\\n',1)[1])[0]
+   value=EMPTY.copy()
+   value.update(task_id=context['task_id'],candidate_id=context['candidate_id'],input_revision=context['input_revision'])
+   if context['stage']=='plan':
+    value.update(action='dispatch',plan=[ASSIGNMENT],modules=MODULES)
+   elif context['stage']=='execute':
+    Path('app.py').write_text('def parse_input(value):\\n    return value\\n')
+    results=[]
+    for i,command in enumerate(context['approved_check_commands'],1):
+     output=subprocess.run(command,shell=True,text=True,capture_output=True)
+     root=Path(context['execution_root']);stdout=root/f'{i}.stdout';stderr=root/f'{i}.stderr'
+     stdout.write_text(output.stdout);stderr.write_text(output.stderr)
+     results.append(dict(check_id=f'check:{i}',command=command,status='passed' if output.returncode==0 else 'failed',exit_code=output.returncode,stdout=str(stdout),stderr=str(stderr),artifacts=[]))
+    value.update(action='submit',execution_results=results)
+   else:
+    results=context['worker_report']['execution_results']
+    assert results and all(r['exit_code']==0 for r in results)
+    assert any('OK' in Path(r['stderr']).read_text() for r in results)
+    value.update(action='accept',module_ids=['main'],evidence=[r['stderr'] for r in results])
+   print(json.dumps(value))
+   ''')
+  agent.write_text('#!'+sys.executable+'\nEMPTY='+repr(empty('submit','实际执行并核对原始输出'))+'\nASSIGNMENT='+repr(final)+'\nMODULES='+repr(_verdict('continue')['modules'])+'\n'+script)
+  agent.chmod(0o700)
+  with patch.dict(os.environ,{'PATH':str(binaries)+os.pathsep+os.environ['PATH']}):
+   view=self.store.create({'title':'协议真实命令','requirement':'implement fixture','provider':'codex','reviewer':'codex',
+    'verification_mode':'executable','acceptance_plan':self.plan(['python-unittest']),
+    'review_isolation':'provider','auto_start':True})
+   deadline=time.monotonic()+20
+   while time.monotonic()<deadline:
+    detail=self.store.detail(view['id'])
+    if detail['status'] not in ('queued','starting','running'):break
+    time.sleep(.05)
+   self.assertEqual(detail['status'],'done',detail.get('summary'))
+   self.assertEqual(detail['pipeline_mode'],'protocol')
+   report=detail['protocol_pipeline']['worker_report']
+   self.assertTrue(report['execution_results'])
+   self.assertTrue(all(row['status']=='passed' for row in report['execution_results']))
+   accepted=detail['function_tasks']['accepted'][0]
+   self.assertIn('protocol_approval',accepted);self.assertNotIn('verification',accepted)
+   raw=self.store.worker_artifact(view['id'],'1/1.stderr')
+   self.assertIn(b'OK',raw)
+ def test_protocol_worker_can_prepare_dependencies_missing_from_startup_preflight(self):
+  self.fixture()
+  view=self.store.create({'title':'准备依赖','requirement':'implement','pipeline_mode':'protocol',
+   'review_isolation':'provider','verification_mode':'executable','acceptance_plan':self.plan(['python-unittest'])})
+  meta=self.store._get(view['id'])
+  unavailable={'ready':False,'executed':False,'checks':[{'errors':['缺少测试依赖']} ]}
+  with patch('console.tasks.discover_providers',return_value={'codex':True,'claude':True}), \
+       patch('console.tasks.acceptance_preflight',return_value=unavailable):
+   self.store._check_start(meta)
+  self.assertFalse(meta['acceptance_preflight']['ready'])
+  self.assertEqual(meta['checks'],view['checks'])
  def test_planning_discards_selected_tests_and_frames_standards_as_plan_requirements(self):
   self.fixture();task=self.store.create({'title':'plan','requirement':'implement','verification_mode':'planning','checks':['false'],'acceptance_plan':self.plan(['python-unittest'])})
   meta=self.store._get(task['id'])

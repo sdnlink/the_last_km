@@ -106,7 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Stop after this many consecutive process failures. 0 keeps retrying.",
     )
     run.add_argument("--accept", default="", help="Extra acceptance checks the reviewer must verify")
-    run.add_argument("--check", action="append", default=[], help="Shell acceptance command run by the monitor before final delivery; repeat for multiple checks")
+    run.add_argument("--check", action="append", default=[], help="Acceptance command assigned to Worker in protocol mode (monitor-run in legacy); repeat for multiple checks")
     run.add_argument("--check-timeout", default=None, help="Timeout for each acceptance command (default: 10m; inherited on resume)")
     run.add_argument("--restart-after-stall", type=_nonnegative_int, default=3, help="Restart agent sessions after N turns without workspace or module progress; 0 disables (default: 3)")
     run.add_argument("--review-every", type=_nonnegative_int, default=None, help="Audit unfinished work after N worker turns; 0 disables turn-based audits, retaining completion/blockers and quality-policy checkpoints (default: 5; inherited on resume)")
@@ -114,6 +114,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--keep-rounds", type=_nonnegative_int, default=None, help="Retain artifacts and detailed records for the latest N rounds; 0 retains all (default: 100; inherited on resume)")
     run.add_argument("--modules", type=Path, help="Optional JSON array of module definitions: id, title, acceptance")
     run.add_argument('--workflow', choices=['review-first','legacy'], help='New reviewed tasks default to requirements review first, then approval-only local commits; old checkpoints retain legacy order')
+    run.add_argument('--pipeline-mode', choices=['protocol', 'legacy'],
+                     help='protocol: Worker executes and Reviewer decides; Watcher validates messages and routes stages. Saved runs retain their mode unless explicitly migrated.')
     from auto_monitor.task_types import TASK_TYPES
     run.add_argument('--task-type', choices=TASK_TYPES, help='Task category; documentation and deployment do not use function dispatch (inherited on resume)')
     run.add_argument('--function-dispatch', action=argparse.BooleanOptionalAction, default=None,
@@ -183,6 +185,8 @@ def build_parser() -> argparse.ArgumentParser:
     evolve.add_argument('--reviewer',default='claude')
     evolve.add_argument('--model',default='')
     evolve.add_argument('--reviewer-model',default='')
+    evolve.add_argument('--pipeline-mode',choices=['protocol','legacy'],
+                        help='Role pipeline for new evolution children; saved children retain their mode')
     evolve.add_argument('--evidence-root',type=Path,action='append',default=[])
     evolve.add_argument('--cycles',type=_positive_int,default=3,help='Maximum evolution cycles sharing the same budget (default 3)')
     evolve.add_argument('--max-runtime',help='Shared runtime budget (default 1h)')
@@ -228,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
                 config=RunConfig('',args.cwd,resolve_provider(args.provider),
                     reviewer=resolve_provider(args.reviewer,role='reviewer'),model=args.model,
                     reviewer_model=args.reviewer_model,max_runtime_s=remaining,
-                    max_agent_calls=call_limit-used)
+                    max_agent_calls=call_limit-used,pipeline_mode=args.pipeline_mode)
                 engine=Evolution(config,evidence_roots=args.evidence_root,shared_budget_started=cycle_started,
                     log=lambda msg:print(msg,file=sys.stderr,flush=True))
                 if args.recover:
@@ -422,6 +426,8 @@ def _run(args: argparse.Namespace) -> int:
         modules=definitions(json.loads(args.modules.expanduser().read_text(encoding="utf-8"))) if args.modules else [],
         quality_policy=json.loads(args.quality_policy.expanduser().read_text(encoding="utf-8")) if args.quality_policy else {},
         workflow=args.workflow or ('auto' if args.resume else 'legacy' if args.no_review else 'review-first'),
+        pipeline_mode=args.pipeline_mode or (None if args.resume else
+                                             'legacy' if args.no_review or args.workflow == 'legacy' else 'protocol'),
         task_type=args.task_type or ('auto' if args.resume else 'code'),
         full_function_plan=args.full_function_plan,
         function_dispatch=args.function_dispatch if args.function_dispatch is not None else (

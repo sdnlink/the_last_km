@@ -27,7 +27,7 @@ from auto_monitor.locking import workspaces_overlap
 from auto_monitor.workspace import LockError
 from auto_monitor.check_history import configurations
 from console.settings import settings, DEFAULTS
-from console import browser_captcha, lifecycle, review_authorization
+from console import browser_captcha, lifecycle, review_authorization, protocol_view
 from console.deletion import run_key, inactive_run, purge_run_logs, validate_log_location
 from console.acceptance import scan as scan_acceptance, select as select_acceptance, preflight as acceptance_preflight
 from console.acceptance import validate_commands
@@ -527,12 +527,15 @@ class TaskStore:
                      'function_tasks': state.get('function_tasks', {}) if include_details else {},
                      'delivery_diagnosis': delivery_diagnosis if include_details else {},
                      'workflow':state.get('workflow',meta.get('workflow','legacy')),
+                     'pipeline_mode':state.get('pipeline_mode',meta.get('pipeline_mode','legacy')),
+                     'protocol_pipeline': protocol_view.presentation(run, state) if include_details else {},
                      'requirements_review':brief if include_details else {},
                      'requirement_revision': requirement_revision,
                      'quality_policy': state.get('quality_policy', meta.get('quality_policy', {})) if include_details else {},
                      'quality_state': state.get('quality_state', {}) if include_details else {},
                      'requirement_coverage': read_json(run / 'requirement-coverage.json') if include_details else {},
-                     'field_handoff': self._field_handoff_view(run, state) if include_details else {},
+                     'field_handoff': (self._field_handoff_view(run, state)
+                                       if include_details and state.get('pipeline_mode') != 'protocol' else {}),
                      'browser_captcha_handoffs': browser_captcha.presentation(run, state, status) if include_details else [],
                      'automatic_recovery': lifecycle.presentation(run, status, control) if include_details else {},
                      'review_authorization_available': bool(include_details and meta.get('managed')
@@ -1184,6 +1187,8 @@ class TaskStore:
                     continue
                 run = Path(meta['run_dir'])
                 try:
+                    if read_json(run / 'state.json').get('pipeline_mode') == 'protocol':
+                        continue
                     if lifecycle.recover(self, meta, run):
                         ready = lifecycle.collect_deferred_handoffs(self, meta, run)
                         if ready:
@@ -1205,6 +1210,8 @@ class TaskStore:
                     if read_control(run / 'control.json').get('action') in ('stop', 'pause'):
                         continue
                     state = Directions(run).read('state.json', 32 * 1024 * 1024)
+                    if state.get('pipeline_mode') == 'protocol':
+                        continue  # Worker owns evidence collection in the protocol pipeline.
                     deferred_ready = lifecycle.collect_deferred_handoffs(self, meta, run)
                     value = field_handoff.read(run)
                     if wait and 'resume' in view['actions'] and dispatch_inputs.ready(
@@ -1331,6 +1338,9 @@ class TaskStore:
                     'reviewer_paseo_backend': text('reviewer_paseo_backend', '', 200)}
         workflow=text('workflow','review-first')
         if workflow not in ('review-first','legacy'):raise TaskError('工作流程无效')
+        pipeline_mode = data.get('pipeline_mode', 'protocol' if workflow == 'review-first' else 'legacy')
+        if pipeline_mode not in ('protocol', 'legacy') or pipeline_mode == 'protocol' and workflow != 'review-first':
+            raise TaskError('协议流水线需要 review-first；pipeline_mode 须为 protocol 或 legacy')
         from auto_monitor.task_types import TASK_TYPES, NON_FUNCTION_TASK_TYPES
         plan_type = data['acceptance_plan'].get('task_type', 'code') if isinstance(data.get('acceptance_plan'), dict) else 'code'
         task_type = data.get('task_type', plan_type)
@@ -1467,6 +1477,7 @@ class TaskStore:
                     raise TaskError(str(exc)) from exc
             meta = {'id': ident, 'managed': True, 'title': title, 'requirement': requirement,
                     'cwd': str(cwd), 'provider': provider, 'reviewer': reviewer, 'workflow':workflow, 'task_type':task_type,
+                    'pipeline_mode': pipeline_mode,
                     'function_dispatch': function_dispatch,
                     'full_function_plan': full_function_plan,
                     'referee': use_referee, 'referee_model': referee_model,
@@ -1576,7 +1587,9 @@ class TaskStore:
                     raise TaskError(str(exc),409) from exc
             result = acceptance_preflight(plan) if meta.get('verification_mode') != 'planning' else {'ready':True,'checks':[],'executed':False}
             meta['acceptance_preflight'] = result
-            if not result['ready']:
+            protocol = (meta.get('pipeline_mode') == 'protocol' or
+                        read_json(Path(meta['run_dir'])/'state.json').get('pipeline_mode') == 'protocol')
+            if not result['ready'] and not protocol:
                 raise TaskError('验收环境不可用（未执行业务检查）：'+ '; '.join(
                     error for item in result['checks'] for error in item['errors']), 409, retryable=True)
         if not (Path(meta['run_dir']) / 'state.json').exists():
@@ -1648,6 +1661,7 @@ class TaskStore:
         for check in meta['checks']:
             argv.append('--check=' + check)
         argv.append('--workflow='+meta.get('workflow','legacy'))
+        argv.append('--pipeline-mode=' + meta.get('pipeline_mode', 'legacy'))
         argv.append('--function-dispatch' if meta.get('function_dispatch') else '--no-function-dispatch')
         if meta.get('full_function_plan'):
             argv.append('--full-function-plan')
@@ -1968,11 +1982,20 @@ class TaskStore:
                             'requirement': view['requirement'], 'cwd': view['cwd'],
                             'provider': view['provider'], 'reviewer': view['reviewer'],
                             'created_at': view['created_at'], 'resume_argv': arguments}
+                if action == 'resume' and (data or {}).get('pipeline_mode') == 'protocol':
+                    meta = {**meta, 'pipeline_mode': 'protocol'}
                 self._check_start(meta)
                 if action == 'resume':
                     arguments = self._resume_args(meta)
+                    if 'pipeline_mode' in (data or {}):
+                        mode = data['pipeline_mode']
+                        if mode not in ('protocol', 'legacy'):
+                            raise TaskError('pipeline_mode 必须为 protocol 或 legacy')
+                        arguments.append('--pipeline-mode=' + mode)
                     saved_state = read_json(run / 'state.json')
-                    handoff = self._field_handoff_view(run, saved_state)
+                    protocol_resume = (saved_state.get('pipeline_mode') == 'protocol'
+                                       or (data or {}).get('pipeline_mode') == 'protocol')
+                    handoff = {} if protocol_resume else self._field_handoff_view(run, saved_state)
                     archive_resume = handoff.get('archive_resume') or {}
                     automatic_archive = (archive_resume.get('status') == 'pending'
                                          and archive_resume.get('key') == candidate_checks.digest(handoff.get('binding'))
@@ -2172,3 +2195,13 @@ class TaskStore:
             except FileNotFoundError:
                 raise TaskError('日志文件不存在', 404) from None
             return {'files': names, 'selected': selected, **data}
+
+    def worker_artifact(self, ident, name):
+        from console.protocol_view import read_artifact
+        with self._lock:
+            meta = self._get(ident)
+            run = Path(meta['run_dir'])
+            try:
+                return read_artifact(run, read_json(run/'state.json'), name)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                raise TaskError('无法读取 Worker 产物：' + str(exc), 404) from exc

@@ -154,7 +154,7 @@ class NodeAcceptanceTests(unittest.TestCase):
 
     def test_start_rechecks_signature_and_missing_node_before_launch(self):
         path = self.asset()
-        task = self.store.create({'title': 'queued', 'requirement': 'implement',
+        task = self.store.create({'title': 'queued', 'requirement': 'implement', 'pipeline_mode':'legacy',
                                   'verification_mode': 'executable', 'acceptance_plan': self.plan()})
         meta = self.store._get(task['id'])
         with patch('console.tasks.discover_providers', return_value={'codex': True, 'claude': True}), \
@@ -216,7 +216,7 @@ class NodeAcceptanceTests(unittest.TestCase):
                 with patch('console.tasks.discover_providers', return_value={'codex': True, 'claude': True}), \
                         patch('console.acceptance.shutil.which', return_value=None), \
                         patch.object(self.store, '_launch') as launch:
-                    status, result = request('POST', '/api/tasks', {**payload, 'title': 'wait for Node',
+                    status, result = request('POST', '/api/tasks', {**payload, 'title': 'wait for Node', 'pipeline_mode':'legacy',
                         'requirement': 'implement', 'verification_mode': 'executable',
                         'acceptance_plan': plan, 'auto_start': True}, token)
                     self.assertEqual(status, 201)

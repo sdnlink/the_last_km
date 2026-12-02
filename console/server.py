@@ -117,6 +117,9 @@ class Handler(BaseHTTPRequestHandler):
                         self._json(self.server.store.logs(parts[2], name, page, size))
                 elif len(parts) == 4 and parts[3] == 'progress':
                     self._json(self.server.store.progress(parts[2]))
+                elif len(parts) == 4 and parts[3] == 'worker-artifact':
+                    name = parse_qs(url.query).get('path', [''])[0]
+                    self._send(200, self.server.store.worker_artifact(parts[2], name), 'text/plain; charset=utf-8')
                 elif len(parts) == 5 and parts[3] == 'browser-captcha':
                     revision = parse_qs(url.query).get('revision', [None])[0]
                     image = self.server.store.browser_captcha_image(parts[2], parts[4], revision=revision)

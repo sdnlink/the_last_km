@@ -1,5 +1,9 @@
 # 可选裁判与异常恢复
 
+默认 `pipeline_mode=protocol` 中，Referee 接收结构化异常，返回 `retry_worker`、`retry_reviewer`、`replan` 或 `wait`。环境准备、测试、基准及现场取证要求均写入 `requests`，由 Watcher 转交 Worker 执行；Referee 不代跑命令或替代 Reviewer 验收。协议状态及原文保存于 `protocol-pipeline.json` 和带阶段名称的角色日志。报告格式先由原角色定向纠正，同一恢复上下文最多尝试三次，已捕获结果在中断恢复后优先接收。详见[角色职责流水线](protocol-pipeline.md)。
+
+以下额外检查动作、固定门禁和旧日志命名供历史 `pipeline_mode=legacy` 任务使用。
+
 裁判是 Worker、Reviewer 之上的异常调度角色。创建任务时勾选“启用裁判”，可从当前 Reviewer 执行器的模型目录单独选择裁判模型，也可填写有效模型 ID。留空使用 Reviewer 模型；即使模型相同，也创建独立只读会话。恢复窗口可以启用、关闭裁判或选择模型。默认关闭，旧任务不会自动启用。
 
 命令行新任务在原有 `run` 参数上添加 `--referee --referee-model MODEL`。已有任务在原有恢复命令上添加这两个参数；`--no-referee` 关闭。模型必须是当前 Reviewer 执行器支持的模型，沿用其认证、参数及隔离配置。

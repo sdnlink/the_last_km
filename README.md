@@ -1,5 +1,7 @@
 # Auto Monitor
 
+New reviewed CLI and Web runs use the [role-owned protocol pipeline](docs/protocol-pipeline.md). Worker owns implementation, all checks, environment preparation and evidence collection; Reviewer owns acceptance; Watcher validates messages and routes durable stages. Saved runs retain their previous mode unless explicitly resumed with `--pipeline-mode=protocol`. Historical Watcher gate descriptions below apply to `--pipeline-mode=legacy`.
+
 **English** | [简体中文](README.zh-CN.md)
 
 Auto Monitor runs coding tasks through a worker, an independent reviewer, and the acceptance checks you configure. Use it from the command line or the local web console.

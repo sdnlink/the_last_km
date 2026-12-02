@@ -134,6 +134,7 @@ class RunCheckpoint:
             "cwd": str(self.config.cwd),
             "state_version": 1,
             "workflow": self.config.workflow,
+            "pipeline_mode": self.config.pipeline_mode,
             "task_type": self.config.task_type,
             "function_dispatch": self.config.function_dispatch,
             "function_gate": self._function_gate,
@@ -311,6 +312,22 @@ class RunCheckpoint:
         if self.config.workflow not in ('auto',saved_workflow):
             raise ValueError('Workflow cannot change on resume')
         self.config.workflow=saved_workflow
+        saved_pipeline = state.get('pipeline_mode', 'legacy')
+        if saved_pipeline not in ('legacy', 'protocol'):
+            raise ValueError('Invalid saved pipeline mode')
+        self.config.pipeline_mode = self._pipeline_override or saved_pipeline
+        if saved_pipeline == 'protocol' and self.config.pipeline_mode != 'protocol':
+            raise ValueError('协议流水线检查点须沿原协议恢复，不能切回旧门禁模式。')
+        if self.config.pipeline_mode == 'protocol' and saved_workflow != 'review-first':
+            raise ValueError('协议流水线仅迁移 review-first 检查点，原 legacy 工作流请沿原方式恢复。')
+        if self.config.pipeline_mode == 'protocol':
+            routing = self.directions.read('protocol-pipeline.json', 16*1024*1024).get('routing')
+            if routing:
+                state.update({key: routing[key] for key in ('function_tasks', 'function_plan', 'modules',
+                    'requirements_review', 'requirement_cycles', 'active_queued_requirement', 'next_round', 'audit_issues')})
+                state['rounds'] = routing['records']
+                if state.get('task_type', 'code') not in ('documentation', 'deployment') and routing['function_plan']:
+                    state.update(function_dispatch=True, function_gate=True, full_function_plan=True)
         from auto_monitor.task_types import TASK_TYPES
         saved_task_type = state.get('task_type', 'code')
         if saved_task_type not in TASK_TYPES or self.config.task_type not in ('auto', saved_task_type):

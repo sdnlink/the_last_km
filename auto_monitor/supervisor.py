@@ -89,6 +89,9 @@ class Supervisor(
 
     def __init__(self, config: RunConfig, log: LogFn | None = None) -> None:
         self.config = config
+        self._pipeline_override = config.pipeline_mode
+        if config.pipeline_mode is None:
+            config.pipeline_mode = 'legacy'
         self._referee_override = config.referee
         if config.referee is None:
             config.referee = False
@@ -395,7 +398,12 @@ class Supervisor(
                 f"reviewer_session={self.reviewer_session_id or '-'}"
             )
             self._recover_interrupted_run()
-        if self._sync_business_head(records):
+        if self.config.pipeline_mode == 'protocol':
+            if isinstance(self.git_history, ApprovedHistory) and self.git_history.reconcile_business_head():
+                self._business_update_count = self.git_history.business_update_count
+                self._business_input = self.git_history.business_updates[-1]
+                self._event('protocol_business_input_changed', target='reviewer')
+        elif self._sync_business_head(records):
             last_worker = None
             last_review = self._audit_feedback
             stall, previous_gap_key, previous_tree = 0, '', ''
@@ -405,6 +413,9 @@ class Supervisor(
         (self.run_dir / recovery_wait.STARTUP_FILE).unlink(missing_ok=True)
         self._adopt_lifecycle_recovery()
         self._resume_loaded = True
+        if self.config.pipeline_mode == 'protocol':
+            from auto_monitor.protocol_pipeline import run
+            return run(self, records)
         from auto_monitor import referee_wait
 
         (self.run_dir / referee_wait.FILE).unlink(missing_ok=True)
@@ -1102,6 +1113,20 @@ class Supervisor(
                              if self.config.workflow == 'review-first' else [])
             scope_gaps = []
             if self._uses_candidate_checks(record) and screened_review is None:
+                # A repeated failed execution is not a reusable acceptance.
+                # Preserve the waiting decision without another model call when
+                # only receipt timestamps changed and the raw logs are identical.
+                blocked_review = next((item for item in reversed(records) if item.role == 'reviewer'
+                    and item.index == record.index and item.watcher_result.get('function_gate') == 'checks'
+                    and item.watcher_result.get('status') == 'blocked'), None)
+                old_receipt = record.watcher_result.get('candidate_checks', {})
+                def failure_payload(receipt):
+                    return {**{key: value for key, value in receipt.items() if key not in ('digest', 'checks')},
+                        'checks': [{key: value for key, value in item.items() if key != 'at'}
+                                   for item in receipt.get('checks', [])]}
+                unchanged_failure = (failure_payload(old_receipt) if pending and blocked_review
+                    and not old_receipt.get('passed') and not self._pending_directions()
+                    and candidate_checks.valid(old_receipt, self.run_dir, self._candidate_check_context(record)) else None)
                 self._prepare_candidate_checks(record)
                 self._write_state(records, 'running', stall, previous_gap_key, tree)
                 if self._stop:
@@ -1113,6 +1138,11 @@ class Supervisor(
                         'Acceptance commands changed workspace source content; submitted candidate is stale. '
                         'Inspect the check logs before resuming.', records, verdict)
                 check_failure, scope_gaps = self._review_check_results(record)
+                if (unchanged_failure is not None and check_failure and
+                        unchanged_failure == failure_payload(record.watcher_result['candidate_checks'])):
+                    return self._finish('action_required',
+                        '检查仍返回相同失败，候选和原始回执已保留；修复执行条件后沿原任务恢复。' + '; '.join(check_failure),
+                        records, blocked_review.verdict)
                 repeated = self._repeated_reviewer_test_failure(record)
                 if repeated:
                     record.watcher_result['repeated_review_test'] = repeated
@@ -1956,6 +1986,9 @@ class Supervisor(
 
     def _finish_locked(self, status: str, summary: str, records: list[RoundRecord],
                        verdict: Verdict | None) -> RunReport:
+        if self.config.pipeline_mode == 'protocol':
+            from auto_monitor.protocol_pipeline import finish
+            return finish(self, status, summary, records)
         if status == 'action_required' and getattr(self, '_referee_dispatch_wait', False):
             summary = self._stop_reason
         if status == 'done' and (problem := self._external_delivery_problem()):

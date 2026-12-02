@@ -14,4 +14,4 @@ description: Inspect Auto Monitor tasks on a Paseo schedule or heartbeat, verify
 3. 对比前次巡检。同一候选和同一失败反复出现时，定位具体检查、版本变化或派工条件。确认是 Auto Monitor 的可复现缺陷后，在原授权范围内修复。先核对工作区锁及暂停、停止、删除记录。别的项目由其自己的任务继续执行，巡视只读。
 4. 将重要变化与证据追加到项目现有的本地巡检记录，简短报告新交付、风险或确切阻塞。已删除任务保留为历史状态，日志缺失如实记录。退出时等待 Paseo 下一次触发。
 
-保持单写入和累计预算。候选交付继续使用独立 Reviewer 与原固定检查，由 Watcher 在批准后自动本地提交。保留检查回执与 Git 历史，不推送远程，不通过重派任务绕过停机状态或预算。
+保持单写入和累计预算。核对 pipeline_mode：protocol 模式由 Worker 执行全部测试和取证，Reviewer 判断验收，Watcher 仅校验协议并维持流转；检查 Worker 原始产物和 Reviewer 接收记录。legacy 模式继续核对历史固定检查回执。批准后触发原有本地发布事务，保留 Git 历史，不推送远程，不通过重派任务绕过停止或预算。

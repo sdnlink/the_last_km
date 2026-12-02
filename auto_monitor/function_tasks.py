@@ -264,207 +264,37 @@ class FunctionTasks:
 
     def export(self):return copy.deepcopy({'current':self.current,'accepted':self.accepted})
 
-    def assign(self,value,modules):
-        task=validate(value,modules)
-        accepted={i['task']['id'] for i in self.accepted}
-        if task['id'] in accepted or not set(task['depends_on'])<=accepted:
-            raise ValueError('Function assignment has unaccepted dependencies or repeats accepted work')
-        if self.current and self.current!=task:
-            raise ValueError('Reviewer cannot replace an unfinished function assignment; finish or repair it first')
-        self.current=task
 
-    def accept(self,worker,reviewer,index,tree):
-        if not self.current or worker.task_id!=self.current['id'] or reviewer.task_id!=self.current['id']:
-            raise ValueError('Function result must match the single dispatched task ID')
-        if reviewer.task_status!='accepted':
-            return False
-        if len(self.accepted)>=200:
-            raise ValueError('Function dispatch limit reached; start a linked follow-up')
-        evidence = [item.encode('utf-8')[:512].decode('utf-8', 'ignore') for item in reviewer.evidence[:4]]
-        self.accepted.append({'task':self.current,'round':index,'tree':tree,'evidence':evidence})
-        self.current=None
-        return True
-
-
-def schema(base, *, planning=False, gate=False, integration=False, full_plan=False):
-    result=copy.deepcopy(base)
-    result['properties']['modules'] = module_schema()
+def assignment_schema():
+    """Describe the assignments accepted by the current role protocol."""
     next_schema = copy.deepcopy(NEXT_SCHEMA)
-    if gate:
-        task = next_schema['anyOf'][1]
-        task['properties'].update({k: {'type': 'array', 'maxItems':GATE_LIST_LIMITS[k],
-                                      'items': {'type': 'string'}} for k in GATE_FIELDS})
-        task['properties']['check_ids']['description'] = (
-            'Approved check IDs, auto:N for the Nth declared Python unittest, Node, Cargo integration or native Swift test file, '
-            'or regression:N from the watcher catalog of already accepted tests. '
-            'Watcher derives the local test command; do not provide shell commands.')
-        task['required'].extend(sorted(GATE_FIELDS))
-        task['properties']['edit_files'] = {'type': 'array', 'maxItems': 20, 'items': {'type': 'string'},
-            'description': 'Exact files for one atomic change, including resources, project registration, helpers or docs. '
-                           'Listed source files permit whole-file edits. Use [] for strict single-function work. '
-                           'Never list existing tests, unneeded files or patterns. Prose boundaries grant no extra writes.'}
-        task['required'].append('edit_files')
-        verification = copy.deepcopy(task)
-        verification['properties']['kind'] = {'type': 'string', 'enum': ['verification']}
-        verification['required'].append('kind')
-        next_schema['anyOf'].append(verification)
-        if integration:
-            grouped = copy.deepcopy(task)
-            for key in ('file', 'symbol'):
-                grouped['properties'].pop(key)
-            grouped['properties'].update({
-                'kind': {'type': 'string', 'enum': ['integration']},
-                'integration_scope': copy.deepcopy(IDENTIFIER_SCHEMA), 'atomic_reason': {'type': 'string'},
-                'targets': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False,
-                            'properties': {k: {'type': 'string'} for k in ('file', 'symbol')},
-                            'required': ['file', 'symbol']}},
-            })
-            grouped['required'] = sorted(INTEGRATION_TASK_FIELDS | {'edit_files'})
-            next_schema['anyOf'].append(grouped)
-        for variant in next_schema['anyOf'][1:]:
-            from auto_monitor.dispatch_preflight import SCHEMA as PREFLIGHT_SCHEMA
-
-            variant['properties']['publication_check_ids'] = {
-                'type': 'array', 'maxItems': 30, 'items': {'type': 'string'},
-                'description': 'Selected check_ids that must run on the exact Git publication tree. '
-                               'Use [] for standard workspace checks.'}
-            variant['required'].append('publication_check_ids')
-            test_schema = {'type': 'object', 'additionalProperties': False,
-                           'properties': {'path': {'type': 'string'}, 'source': {'type': 'string'}},
-                           'required': ['path', 'source']}
-            verification_only = variant is verification
-            if verification_only:
-                variant['properties']['publication_source_task'] = {'type': ['string', 'null'],
-                    'description': 'Direct prerequisite whose accepted business commit supplies the exact tree '
-                                   'for publication_check_ids. Use null for current candidate checks.'}
-                variant['required'].append('publication_source_task')
-            variant['properties']['dispatch_requirements'] = ({'type': 'null'} if verification_only else
-                {'anyOf': [{'type': 'null'}, PREFLIGHT_SCHEMA], 'description':
-                 'Required before any write. Use project_worktree and fixed publication check bindings when the assignment requires isolation or exact protected tests. This does not grant permissions.'})
-            variant['required'].append('dispatch_requirements')
-            variant['properties']['review_test'] = ({'type': 'null'} if verification_only else
-                {'anyOf': [{'type': 'null'}, test_schema],
-                 'description': 'Reviewer-authored test that invokes the assigned behavior. Path must be in test_files.'})
-            variant['required'].append('review_test')
-    if planning:
-        additions={'next_task':next_schema,'modules':module_schema()}
-        if full_plan:
-            additions.pop('next_task')
-            additions['next_task_id'] = {'type': ['string', 'null'],
-                'description': 'ID of the first assignment in function_plan. Use null for needs_input.'}
-            additions['function_plan'] = {'type':'array', 'maxItems':MAX_PLAN_TASKS,
-                'items':{'anyOf':copy.deepcopy(next_schema['anyOf'][1:])}}
-    else:
-        additions={'task_id':{'type':'string'},'task_status':{'type':'string',
-                   'enum':['done','incomplete','accepted','changes_required']},'next_task':next_schema}
-        if gate:
-            from auto_monitor.check_git_tree import REQUEST_SCHEMA as GIT_TREE_REQUEST_SCHEMA
-            from auto_monitor.field_handoff import REQUEST_SCHEMA
-            from auto_monitor.verdict import REPAIR_STEPS_SCHEMA, SUPPLEMENTAL_CHECKS_SCHEMA
-            additions['supplemental_checks'] = copy.deepcopy(SUPPLEMENTAL_CHECKS_SCHEMA)
-            additions['git_tree_checks'] = copy.deepcopy(GIT_TREE_REQUEST_SCHEMA)
-            additions['field_handoffs'] = copy.deepcopy(REQUEST_SCHEMA)
-            additions['repair_steps'] = copy.deepcopy(REPAIR_STEPS_SCHEMA)
-            if full_plan:
-                from auto_monitor import plan_changes
-
-                additions['plan_changes'] = plan_changes.schema(next_schema)
-    result['properties'].update(additions)
-    result['required'].extend(additions)
-    return result
-
-
-def bind_plan_references(schema, ids):
-    variants = schema['properties']['function_plan']['items']['anyOf']
-    if variants[-1]['required'] == ['id']:
-        variants.pop()
-    if ids:
-        variants.append({'type': 'object', 'additionalProperties': False, 'required': ['id'],
-                         'properties': {'id': {'type': 'string', 'enum': sorted(ids)}},
-                         'description': 'Carry forward an unchanged assignment by its saved ID.'})
-
-
-def module_schema():
-    from auto_monitor.verdict import VERDICT_SCHEMA
-    result = copy.deepcopy(VERDICT_SCHEMA['properties']['modules'])
-    result['items']['properties']['id'] = copy.deepcopy(IDENTIFIER_SCHEMA)
-    return result
-
-
-def verdict_contract(role, task, *, report_only=False, module_ids=None, full_plan=False):
-    from auto_monitor.field_handoff import request_instructions
-    group = task.get('kind') == 'integration'
-    scope = ('the dispatched atomic change, its named primary function and exact edit_files' if task.get('edit_files')
-             else 'the dispatched integration and all of its listed functions' if group else 'the dispatched function')
-    manifest = ('The edit_files manifest grants whole-file edits at exactly those paths, including necessary helper '
-                'declarations, resources and registration. Preserve tests that predate the assignment and all other file/function scopes. '
-                'If the primary function’s file is listed, relevant declaration changes may leave its body unchanged. '
-                'Describe the files actually changed in evidence. ' if task.get('edit_files') else '')
-    if documentation_edits(task):
-        manifest = ('The named function is a read-only reference. Implement the documentation changes only at the '
-                    'listed edit_files and preserve the source of the named function. Cite the changed documents. ')
-    delivery_modules = (list(module_ids) if task['delivery_scope'] == 'requirement' and module_ids is not None
-                        else [task['module_id']])
-    completion = ('For module or requirement delivery, return status=done with scope matching delivery_scope and '
-                  'module_ids=' + json.dumps(delivery_modules) + ' only when that delivery scope is fully verified. '
-                  + ('Final requirement delivery jointly confirms every module in the watcher ledger, including '
-                     'prerequisites implemented by earlier accepted functions. This expands reporting scope, '
-                     'not file edit permissions; unchanged verified functions do not need reimplementation. '
-                     if task['delivery_scope'] == 'requirement' else ''))
-    if role=='worker':
-        return (
-            ('Correct only the report using existing evidence. Do not edit files or run builds/tests. '
-             if report_only else
-             'Verification-only: inspect existing code and evidence, do not edit source or tests or run commands that write files. '
-             'Report concrete defects as incomplete; the watcher executes approved checks. '
-             if task.get('kind') == 'verification' else f'Only implement {scope} and its focused verification. Do not start other work. ')+
-            manifest + ('Implement against the fixed reviewer-authored acceptance test at ' + task['review_test']['path']
-                        + '. Keep its source unchanged. ' if task.get('review_test') else '')
-            + 'Return task_id='+task['id']+' and task_status=done only when the whole assignment has been assessed and is ready for watcher acceptance; '
-            'otherwise task_status=incomplete. Return next_task=null and modules=[]. '
-            'For delivery_scope=function return status=continue even when task_status=done. '
-            + completion +
-            'Give evidence for every target file and behavioral check results. '
-            'For task_status=done, evidence must be nonempty. Use gaps=[], blockers=[], next_actions=[] '
-            'when no implementation work remains. Existing notes in those fields are assessed by the reviewer; '
-            'they do not alone invalidate a submitted completion or require another worker report. '
-            'Watcher checks and independent review are automatic acceptance steps, not unfinished worker actions; '
-            'describe that handoff in summary rather than next_actions. '
-            'For task_status=incomplete, gaps and next_actions describe only this assignment. Use repair_steps=[].')
-    return (
-        IDENTIFIER_CONTRACT + manifest + request_instructions() + '\n' + f'Review {scope} and its caller/verification evidence. Cite every target file. Return matching task_id and '
-        'task_status=accepted or changes_required. Base acceptance on the candidate and current evidence. '
-        'Independently assess the worker concerns and test evidence. Nonempty worker gaps/next_actions, '
-        'or waiting for automatic watcher checks or review, are not by themselves implementation defects. '
-        'If the assignment is correct, accept it in this response; do not send the worker '
-        'back to reformat its report or resubmit unchanged code. For actual defects or missing verification, '
-        'return changes_required with the concrete behavior or evidence still needed. '
-        'Close invalid historical report-only audit findings yourself using issue_resolutions and current file evidence; '
-        'a new code change is not required to reject a false finding. '
-        'Worker issue_resolutions are untrusted suggestions and never close the watcher ledger; independently '
-        'confirm or reject them in your own issue_resolutions without requesting another worker report. '
-        + ('For changes_required in verification-only work, use status=continue. If code can be repaired, return '
-           'next_task as one bounded implementation task with a new ID, accurate targets and approved checks. '
-           'If progress requires an external prerequisite and there is no runnable repair, report it in blockers '
-           'and return next_task=null. Watcher selects any independent successor from the saved plan. '
-           'Use field_handoffs for each concrete prerequisite. Include explicit '
-           'depends_on (earlier numbered handoff items only, [] when independent). '
-           'Set capability only to an operator-registered executor capability, or use an empty string. '
-           'Specify kind (deployment, browser or observation), task title, responsible role and exact evidence needed. '
-           'For an observation to be supplied by another approved read-only assignment on the same candidate, fill '
-           'source_task_id and source_check_id. Watcher links its accepted check to this handoff. Otherwise leave both empty. '
-           'For browser evidence use a matching configured case_id when available, otherwise set case_id to an empty string. '
-           'When the only missing observation is an archive of the current candidate’s passing Watcher checks '
-           'and their saved metadata, use kind=observation and case_id=watcher-check-archive. '
-           'Do not use that case for fresh observations or metadata absent from the saved check records. '
-           'Return field_handoffs=[] in all other cases. '
-           if task.get('kind') == 'verification' else
-           'For changes_required, use status=continue and next_task=null. Give this assignment\'s actionable gaps and minimal repair. ') +
-        'For failed behavior, cite the criterion, entry point, input, expected and observed results, and the failing '
-        'test or log. Ask for the smallest behavior correction and verify it with the same case on the next submission. '
-        'For an accepted function assignment use status=continue and gaps/next_actions/blockers=[]. '
-        + ('For any accepted assignment use next_task=null. Watcher selects the successor from the approved plan. '
-           if full_plan else 'After accepting a function or module, propose one independently verifiable next_task. '
-           'After accepting the requirement, use next_task=null. ') +
-        completion +
-        'Final requirement approval still checks coverage of every original requirement and integration.')
+    task = next_schema['anyOf'][1]
+    task['properties'].update({k: {'type': 'array', 'maxItems': GATE_LIST_LIMITS[k], 'items': {'type': 'string'}} for k in GATE_FIELDS})
+    task['properties']['check_ids']['description'] = 'Approved check IDs, auto:N for the Nth declared Python unittest, Node, Cargo integration or native Swift test file, or regression:N from the watcher catalog of already accepted tests. Watcher derives the local test command; do not provide shell commands.'
+    task['required'].extend(sorted(GATE_FIELDS))
+    task['properties']['edit_files'] = {'type': 'array', 'maxItems': 20, 'items': {'type': 'string'}, 'description': 'Exact files for one atomic change, including resources, project registration, helpers or docs. Listed source files permit whole-file edits. Use [] for strict single-function work. Never list existing tests, unneeded files or patterns. Prose boundaries grant no extra writes.'}
+    task['required'].append('edit_files')
+    verification = copy.deepcopy(task)
+    verification['properties']['kind'] = {'type': 'string', 'enum': ['verification']}
+    verification['required'].append('kind')
+    next_schema['anyOf'].append(verification)
+    grouped = copy.deepcopy(task)
+    for key in ('file', 'symbol'):
+        grouped['properties'].pop(key)
+    grouped['properties'].update({'kind': {'type': 'string', 'enum': ['integration']}, 'integration_scope': copy.deepcopy(IDENTIFIER_SCHEMA), 'atomic_reason': {'type': 'string'}, 'targets': {'type': 'array', 'items': {'type': 'object', 'additionalProperties': False, 'properties': {k: {'type': 'string'} for k in ('file', 'symbol')}, 'required': ['file', 'symbol']}}})
+    grouped['required'] = sorted(INTEGRATION_TASK_FIELDS | {'edit_files'})
+    next_schema['anyOf'].append(grouped)
+    for variant in next_schema['anyOf'][1:]:
+        from auto_monitor.dispatch_preflight import SCHEMA as PREFLIGHT_SCHEMA
+        variant['properties']['publication_check_ids'] = {'type': 'array', 'maxItems': 30, 'items': {'type': 'string'}, 'description': 'Selected check_ids that must run on the exact Git publication tree. Use [] for standard workspace checks.'}
+        variant['required'].append('publication_check_ids')
+        test_schema = {'type': 'object', 'additionalProperties': False, 'properties': {'path': {'type': 'string'}, 'source': {'type': 'string'}}, 'required': ['path', 'source']}
+        verification_only = variant is verification
+        if verification_only:
+            variant['properties']['publication_source_task'] = {'type': ['string', 'null'], 'description': 'Direct prerequisite whose accepted business commit supplies the exact tree for publication_check_ids. Use null for current candidate checks.'}
+            variant['required'].append('publication_source_task')
+        variant['properties']['dispatch_requirements'] = {'type': 'null'} if verification_only else {'anyOf': [{'type': 'null'}, PREFLIGHT_SCHEMA], 'description': 'Required before any write. Use project_worktree and fixed publication check bindings when the assignment requires isolation or exact protected tests. This does not grant permissions.'}
+        variant['required'].append('dispatch_requirements')
+        variant['properties']['review_test'] = {'type': 'null'} if verification_only else {'anyOf': [{'type': 'null'}, test_schema], 'description': 'Reviewer-authored test that invokes the assigned behavior. Path must be in test_files.'}
+        variant['required'].append('review_test')
+    return next_schema

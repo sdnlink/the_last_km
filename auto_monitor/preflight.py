@@ -17,7 +17,7 @@ def validate_task_type(config) -> None:
     if config.task_type == 'documentation' and (config.function_dispatch or config.full_function_plan):
         raise ValueError('Documentation tasks use document deliverables, not function dispatch; create a new documentation task')
     if config.task_type == 'deployment':
-        if config.no_review or config.reviewer is None or config.workflow not in ('review-first', 'auto'):
+        if config.reviewer is None or config.workflow not in ('review-first', 'auto'):
             raise ValueError('Deployment requires requirement review and an independent reviewer')
         if config.function_dispatch or config.full_function_plan:
             raise ValueError('Deployment uses operational stages, not function dispatch')
@@ -26,27 +26,22 @@ def validate_task_type(config) -> None:
 
 
 def validate(config) -> None:
-    if config.pipeline_mode not in (None, 'legacy', 'protocol'):
-        raise ValueError('Unknown pipeline mode')
-    if config.pipeline_mode == 'protocol' and (config.no_review or config.reviewer is None):
+    if config.pipeline_mode not in (None, 'protocol'):
+        raise ValueError('旧流水线已移除，请使用 protocol 流水线。')
+    if config.reviewer is None:
         raise ValueError('协议流水线需要独立 Reviewer，不能省略业务验收角色。')
-    if config.pipeline_mode == 'protocol' and config.workflow not in ('review-first', 'auto'):
-        raise ValueError('协议流水线需要 review-first；历史 legacy 工作流保持原恢复方式。')
+    if config.workflow not in ('review-first', 'auto'):
+        raise ValueError('当前框架仅支持 review-first 工作流。')
     validate_task_type(config)
     if (config.referee is not None and type(config.referee) is not bool
             or not isinstance(config.referee_model, str) or len(config.referee_model) > 2000):
         raise ValueError('Invalid referee configuration')
-    if config.referee and (config.no_review or config.reviewer is None):
+    if config.referee and (config.reviewer is None):
         raise ValueError('Referee requires a configured independent reviewer')
-    if config.workflow not in ('legacy','review-first','auto') or config.workflow=='auto' and not config.resume:
+    if config.workflow=='auto' and not config.resume:
         raise ValueError('Invalid workflow')
-    if config.workflow=='review-first' and config.no_review:
-        raise ValueError('review-first workflow requires an independent reviewer')
-    if config.function_dispatch and (config.no_review or config.workflow not in ('review-first','auto')):
+    if config.function_dispatch and (config.workflow not in ('review-first','auto')):
         raise ValueError('Function dispatch requires the review-first workflow')
-    if config.review_saved_round is not None and (not config.resume or type(config.review_saved_round) is not int
-                                                  or config.review_saved_round < 1):
-        raise ValueError('补审已保存候选须从原任务恢复并指定有效轮次。')
     if not isinstance(config.quality_policy, dict):
         raise ValueError('Quality policy must be an object')
     if config.quality_policy:
@@ -55,12 +50,6 @@ def validate(config) -> None:
         if not config.resume:
             validate_check_inputs(config.quality_policy, config.checks)
         module_ids = {m['id'] for m in config.modules}
-        scopes = config.quality_policy.get('integration_scopes', [])
-        if scopes and not config.resume:
-            if not config.function_dispatch:
-                raise ValueError('Integration scopes require function dispatch')
-            from auto_monitor.function_gate import validate_approvals
-            validate_approvals(scopes, config.cwd, {m['id']: m for m in config.modules}, config.checks)
         if not config.resume and any(set(r['module_ids']) - module_ids for r in config.quality_policy['requirements']):
             raise ValueError('Quality requirements must map to user-defined modules')
         if not config.resume:
@@ -69,7 +58,7 @@ def validate(config) -> None:
                 if not target.exists() or not target.is_relative_to(config.cwd):
                     raise ValueError('Validation paths must exist inside the project: ' + name)
         if config.quality_policy['review_tools'] == 'files_only' and (
-                config.no_review or config.reviewer is None or config.reviewer.name != 'claude'):
+                config.reviewer is None or config.reviewer.name != 'claude'):
             raise ValueError('files_only reviewer tools currently require native Claude')
         if config.quality_policy['review_tools'] == 'files_only' and config.review_isolation != 'strict':
             raise ValueError('files_only requires strict review isolation')
@@ -87,14 +76,12 @@ def validate(config) -> None:
             raise ValueError(f"{name} must be finite and nonnegative")
     if config.check_timeout_s <= 0:
         raise ValueError("check timeout must be positive")
-    for name in ("max_rounds", "stall_limit", "failure_limit", "restart_after_stall", "max_agent_calls", "max_output_bytes"):
+    for name in ("max_rounds", "max_agent_calls", "max_output_bytes"):
         value = getattr(config, name)
         if not isinstance(value, int) or value < 0 or (name == "max_output_bytes" and value == 0):
             raise ValueError(f"invalid {name}")
     if config.keep_rounds is not None and (not isinstance(config.keep_rounds, int) or config.keep_rounds < 0):
         raise ValueError("keep_rounds must be nonnegative")
-    if config.review_every is not None and (not isinstance(config.review_every, int) or config.review_every < 0):
-        raise ValueError("review_every must be a nonnegative integer")
     if config.review_isolation not in {"provider", "strict"}:
         raise ValueError("Unknown review isolation mode")
     if config.worker_isolation not in {"provider", "strict"}:
@@ -117,9 +104,9 @@ def validate(config) -> None:
     if not config.resume:
         from auto_monitor.check_environment import source_aliases
         source_aliases(config.check_source_aliases or [], config.checks)
-    if not config.no_review and config.reviewer is None:
-        raise ValueError("Pass --reviewer, or --no-review to trust the worker")
-    for provider in [config.provider, *([config.reviewer] if not config.no_review else [])]:
+    if config.reviewer is None:
+        raise ValueError("Pass --reviewer; independent review is required")
+    for provider in [config.provider, config.reviewer]:
         # Extension providers may construct commands without using binary;
         # their actual argv is still validated by subprocess.Popen.
         if provider is None or (provider.__class__.__module__ == "auto_monitor.providers" and not shutil.which(provider.binary)):

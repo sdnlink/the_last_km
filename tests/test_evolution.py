@@ -14,9 +14,9 @@ from unittest.mock import patch
 from auto_monitor.evolution import Evolution, git, issues
 from auto_monitor.storage import write_json
 from auto_monitor.supervisor import RunConfig
-from tests.test_function_assignment_ids import final_task
-from tests.test_function_dispatch import plan, result
-from tests.test_supervisor import ScriptedProvider
+from tests.support import final_task
+from tests.support import plan, result
+from tests.test_protocol_pipeline import ProtocolProvider
 
 
 FIX='def repair_target():\n    return 42\n'
@@ -25,7 +25,7 @@ REGRESSION=('import unittest\nfrom auto_monitor.supervisor import repair_target\
             ' def test_result(self): self.assertEqual(repair_target(),42)\n')
 
 
-class EvolutionWorker(ScriptedProvider):
+class EvolutionWorker(ProtocolProvider):
     def _command(self, session, prompt, read_only):
         command=super()._command(session,prompt,read_only)
         script=Path(command.argv[-1])
@@ -39,7 +39,7 @@ class EvolutionWorker(ScriptedProvider):
         return command
 
 
-class EvolutionReviewer(ScriptedProvider):
+class EvolutionReviewer(ProtocolProvider):
     def _command(self, session, prompt, read_only):
         match=re.search(r'Worker checkpoint: ([0-9a-f]{40,64})',prompt.read_text())
         if match:
@@ -88,8 +88,6 @@ class EvolutionTests(unittest.TestCase):
         task=final_task(file='auto_monitor/supervisor.py')
         task.update(symbol='repair_target',test_files=['tests/test_evolution_fix.py'],check_ids=['auto:1'])
         planning=plan(task)
-        payload=json.loads(planning['text']);payload['function_plan']=[task]
-        planning['text']=json.dumps(payload)
         submitted=result('F1','done',status='done',file='auto_monitor/supervisor.py')
         approved=result('F1','accepted',status='done',file='auto_monitor/supervisor.py')
         self.worker=EvolutionWorker('worker',[submitted])
@@ -198,7 +196,7 @@ class EvolutionTests(unittest.TestCase):
         self.assertEqual(git(self.source,'rev-parse','HEAD'),self.base)
 
     def test_no_reviewer_cannot_self_approve(self):
-        self.config.no_review=True
+        self.config.reviewer=None
         with self.assertRaisesRegex(ValueError,'independent reviewer'):
             self.engine.run()
 

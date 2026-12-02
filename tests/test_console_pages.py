@@ -236,7 +236,8 @@ class ConsolePageTests(unittest.TestCase):
                 self.assertIn(f'data-section="{section}"', body)
                 self.assertIn(f'<title>{titles[section]} · Auto Monitor 开发控制台</title>', body)
                 self.assertIn('href="/tasks">← 返回开发任务</a>', body)
-                self.assertTrue({'detail-menu', 'detail-field-handoff', 'field-receipt-form'} <= ids)
+                self.assertIn('detail-menu', ids)
+                self.assertFalse({'detail-field-handoff', 'field-receipt-form'} & ids)
                 self.assertFalse({'role-details', 'workflow-stages', 'detail-live'} & ids)
                 self.assertNotIn('PRIVATE_RAW_LOG_CONTENT', body)
                 self.assertNotIn('<!-- DETAIL_', body)
@@ -298,4 +299,3 @@ class ConsolePageTests(unittest.TestCase):
         reader.assert_called_once_with(self.task['id'], commit)
         _, detail = self.get('/tasks/' + self.task['id'])
         self.assertNotIn('git-record-dialog', IdParser(detail).ids)
-

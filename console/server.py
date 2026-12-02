@@ -36,16 +36,16 @@ class ConsoleServer(ThreadingHTTPServer):
         self.csrf = secrets.token_urlsafe(32)
         super().__init__(address, Handler)
         self.supervision = SupervisionSchedule(store, self.server_address[1])
-        self._next_handoff_scan = None
+        self._next_recovery_scan = None
 
     def service_actions(self):
-        if self._next_handoff_scan is not None and time.monotonic() >= self._next_handoff_scan:
-            self._next_handoff_scan = time.monotonic() + 30
-            self.store.recover_field_handoffs(retry_failed=False)
+        if self._next_recovery_scan is not None and time.monotonic() >= self._next_recovery_scan:
+            self._next_recovery_scan = time.monotonic() + 30
+            self.store.recover_tasks()
 
-    def scan_field_handoffs_soon(self):
-        if self._next_handoff_scan is not None:
-            self._next_handoff_scan = min(self._next_handoff_scan, time.monotonic() + 1)
+    def scan_recovery_soon(self):
+        if self._next_recovery_scan is not None:
+            self._next_recovery_scan = min(self._next_recovery_scan, time.monotonic() + 1)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -120,10 +120,6 @@ class Handler(BaseHTTPRequestHandler):
                 elif len(parts) == 4 and parts[3] == 'worker-artifact':
                     name = parse_qs(url.query).get('path', [''])[0]
                     self._send(200, self.server.store.worker_artifact(parts[2], name), 'text/plain; charset=utf-8')
-                elif len(parts) == 5 and parts[3] == 'browser-captcha':
-                    revision = parse_qs(url.query).get('revision', [None])[0]
-                    image = self.server.store.browser_captcha_image(parts[2], parts[4], revision=revision)
-                    self._send(200, image, 'image/png')
                 elif len(parts) == 4 and parts[3] == 'local-preview':
                     self._json(self.server.store.local_preview(parts[2]))
                 elif len(parts) == 4 and parts[3] == 'requirement-queue':
@@ -192,11 +188,6 @@ class Handler(BaseHTTPRequestHandler):
                     raise TaskError('接口不存在', 404)
                 if parts[3] == 'directions':
                     self._json(self.server.store.add_direction(parts[2], data), 201)
-                elif parts[3] == 'field-handoff':
-                    result = self.server.store.field_handoff(parts[2], data)
-                    if data.get('action') in ('browser_captcha', 'retry_browser_captcha', 'bind_browser_case'):
-                        self.server.scan_field_handoffs_soon()
-                    self._json(result)
                 elif parts[3] == 'local-preview':
                     self._json(self.server.store.local_preview(parts[2], data))
                 elif parts[3] == 'requirement-queue':
@@ -206,7 +197,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif parts[3] in {'runtime-authorization', 'review-authorization'}:
                     result = self.server.store.action(parts[2], parts[3], data)
                     if result['authorized']:
-                        self.server.scan_field_handoffs_soon()
+                        self.server.scan_recovery_soon()
                     self._json(result)
                 else:
                     self._json(self.server.store.action(parts[2], parts[3], data))
@@ -273,8 +264,8 @@ def main(argv=None) -> int:
                 try:
                     print(f'控制台已启动：http://127.0.0.1:{port}', flush=True)
                     print(f'任务数据：{data_dir}', flush=True)
-                    store.recover_field_handoffs()
-                    server._next_handoff_scan = time.monotonic() + 30
+                    store.recover_tasks()
+                    server._next_recovery_scan = time.monotonic() + 30
                     server.serve_forever(poll_interval=0.5)
                 finally:
                     if previous_term is not None:

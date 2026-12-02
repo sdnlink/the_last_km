@@ -40,7 +40,7 @@ class ConsoleTests(unittest.TestCase):
 
     def create(self, **extra):
         return self.store.create({'title': '测试开发任务', 'requirement': '实现接口并补充测试',
-                                  'cwd': str(self.project), 'provider': 'codex', 'reviewer': 'codex', 'workflow':'legacy', **extra})
+                                  'cwd': str(self.project), 'provider': 'codex', 'reviewer': 'codex', 'workflow':'review-first', **extra})
 
     def wait_for(self, predicate):
         deadline = time.monotonic() + 12
@@ -90,37 +90,6 @@ class ConsoleTests(unittest.TestCase):
                 self.create(auto_start=True)
         self.assertEqual(self.store.overview()['tasks'], [])
 
-    def test_review_frequency_is_validated_saved_and_forwarded_to_cli(self):
-        from auto_monitor.cli import build_parser
-
-        for frequency in (0, 1, 2, 5):
-            with self.subTest(frequency=frequency):
-                task = self.create(review_every=frequency)
-                meta = self.store._get(task['id'])
-                args = build_parser().parse_args(self.store._new_args(meta))
-                self.assertEqual(args.review_every, frequency)
-                self.assertEqual(meta['review_every'], frequency)
-                self.assertEqual(task['work']['roles']['reviewer']['every_worker_rounds'], frequency)
-        for invalid in (-1, True, '2', 1.5, 100001):
-            with self.subTest(invalid=invalid), self.assertRaises(TaskError):
-                self.create(review_every=invalid)
-        legacy = self.store._get(self.create()['id'])
-        legacy.pop('review_every')
-        self.assertEqual(build_parser().parse_args(self.store._new_args(legacy)).review_every, 5)
-
-    def test_legacy_resume_without_manifest_keeps_saved_review_frequency(self):
-        from auto_monitor.cli import build_parser
-
-        task = self.create()
-        meta = dict(self.store._get(task['id']))
-        meta.pop('review_every')
-        run = Path(task['run_dir'])
-        run.mkdir()
-        (run / 'requirement.md').write_text('saved requirement')
-        state = {'status': 'stopped', 'review_schedule': {'every_worker_rounds': 2}}
-        with patch('console.tasks.resume_arguments', side_effect=lambda manifest, _run, _state: manifest['argv']):
-            arguments = self.store._resume_args(meta, state)
-        self.assertEqual(build_parser().parse_args(arguments).review_every, 2)
 
     def test_discover_existing_run_and_reject_unconfirmed_done(self):
         run = self.project / '.auto-monitor/custom/run'
@@ -161,7 +130,7 @@ class ConsoleTests(unittest.TestCase):
         self.assertNotIn('delete', view['actions'])
 
     def test_detail_estimates_runtime_from_the_current_plan_and_cumulative_usage(self):
-        from tests.test_function_dispatch import task as assignment
+        from tests.support import task as assignment
 
         task = self.create()
         run = Path(task['run_dir'])
@@ -193,7 +162,7 @@ class ConsoleTests(unittest.TestCase):
         from auto_monitor.directions import Directions
         from auto_monitor.migration import read
         from auto_monitor.requirement_queue import RequirementQueue
-        from tests.test_function_dispatch import task as assignment
+        from tests.support import task as assignment
 
         original = self.create(workflow='review-first', checks=['git diff --check'],
                                max_rounds=20, quality_policy={'max_tokens': 1000})
@@ -418,60 +387,6 @@ class ConsoleTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 worker.join(timeout=5)
-
-    def test_real_cli_launch_pause_continue_stop_and_resume(self):
-        binaries = self.root / 'bin'
-        binaries.mkdir()
-        fake = binaries / 'codex'
-        # Native provider fixture: consume stdin and emit a valid unfinished verdict.
-        # It never invokes a model. Slow turns let us exercise live process controls.
-        fake.write_text(f'''#!{sys.executable}
-import json, sys, time
-from pathlib import Path
-sys.stdin.read()
-Path('agent-started').write_text('yes')
-print('local fixture started', flush=True)
-time.sleep(0.5)
-print(json.dumps({{'status':'continue','scope':'requirement','summary':'仍在实现','done':[],
-                  'gaps':['需要继续工作'],'next_actions':['继续实现'],'blockers':[],'evidence':[]}}), flush=True)
-''')
-        fake.chmod(0o700)
-        with patch.dict(os.environ, {'PATH': str(binaries) + os.pathsep + os.environ['PATH']}):
-            task = self.create(auto_start=True, review_isolation='provider')
-            ident = task['id']
-            run = Path(task['run_dir'])
-            self.wait_for(lambda: self.store.detail(ident)['status'] == 'running')
-            self.wait_for(lambda: (self.project / 'agent-started').exists())
-            # A running turn must be visible before its final per-round log exists.
-            self.wait_for(lambda: any('local fixture started' in e['text']
-                                     for e in self.store.detail(ident)['activity']['events']))
-            self.assertFalse((run / '001-worker.log').exists())
-            restored = TaskStore(self.root / 'data', self.project)
-            self.assertEqual(restored.detail(ident)['status'], 'running')
-            waiting = self.create(auto_start=True)
-            self.assertEqual(waiting['status'], 'queued')
-            self.assertIn('已有任务执行中', waiting['launch_error'])
-            self.store.action(ident, 'pause')
-            self.wait_for(lambda: self.store.detail(ident)['status'] == 'paused')
-            paused = self.store.detail(ident)
-            self.assertGreater(paused['resources']['process_count'], 0)
-            self.assertTrue(paused['git_history']['enabled'])
-            self.assertTrue(paused['git_checkpoints'][0]['commit'])
-            self.assertEqual(paused['git_checkpoints'][0]['role'], 'worker')
-            self.store.action(ident, 'continue')
-            self.wait_for(lambda: self.store.detail(ident)['status'] == 'running')
-            self.store.action(ident, 'stop')
-            self.wait_for(lambda: self.store.detail(ident)['status'] == 'stopped')
-            self.wait_for(lambda: not self.store._launcher_alive(self.store._get(ident)))
-            self.assertIn('resume', self.store.detail(ident)['actions'])
-            self.store.action(ident, 'resume')
-            self.wait_for(lambda: self.store.detail(ident)['status'] == 'running')
-            self.store.action(ident, 'stop')
-            self.wait_for(lambda: self.store.detail(ident)['status'] == 'stopped')
-            self.wait_for(lambda: ident not in self.store._children)
-            self.assertEqual(json.loads((run / 'report.json').read_text())['status'], 'stopped')
-            self.assertFalse((run / 'process.json').exists())
-            self.assertIn('console.log', self.store.logs(ident)['files'])
 
 
 class MetricsTests(unittest.TestCase):

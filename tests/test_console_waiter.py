@@ -18,7 +18,7 @@ class ConsoleWaiterTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.store = TaskStore(self.root/'data', self.root)
         task = self.store.create({'title':'waiter fixture', 'requirement':'fixture input',
-            'provider':'codex', 'reviewer':'codex', 'review_isolation':'provider', 'workflow':'legacy'})
+            'provider':'codex', 'reviewer':'codex', 'review_isolation':'provider', 'workflow':'review-first'})
         self.ident = task['id']
         self.meta = self.store._get(self.ident)
         self.child = subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.buffer.read()'],

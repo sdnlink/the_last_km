@@ -10,6 +10,7 @@ from auto_monitor.protocol_execution import invoke
 from auto_monitor.redaction import safe
 from auto_monitor.storage import write_json
 from auto_monitor.skills import guidance, browser_guidance
+from auto_monitor.task_types import guidance as task_guidance
 from auto_monitor.supervisor_models import BudgetExceeded, RoundRecord, RunReport, SessionCleanupError
 from auto_monitor.verdict import Verdict
 from auto_monitor.workspace import file_snapshot, workspace_fingerprint
@@ -66,6 +67,7 @@ def _context(host, state, stage):
         'requirement': (host.active_queued_requirement or {}).get('text', host.config.requirement),
         'original_requirement': host.config.requirement, 'acceptance': host.config.acceptance,
         'task_type': host.config.task_type,
+        'quality_policy': host.config.quality_policy,
         'directions': host.directions.messages(), 'task': task,
         'modules': host.modules.export(), 'plan': (host.function_plan or {}).get('tasks', []),
         'accepted': host.function_tasks.accepted,
@@ -73,6 +75,7 @@ def _context(host, state, stage):
         'plan_recovery': state.get('plan_recovery'),
         'requested_check_ids': (task or {}).get('check_ids', []),
         'audit_issues': host.audit.export(), 'approved_check_commands': commands,
+        'check_source_aliases': host.config.check_source_aliases or [],
         'requests': state.get('requests', []),
         'worker_report': state.get('worker_report') if stage not in ('plan','coverage') else None,
         'reviewer_report': state.get('reviewer_report') if stage not in ('plan','coverage') else None,
@@ -136,7 +139,7 @@ def _prompt(host, state, stage):
     browser = browser_guidance(json.dumps([context['task'], context['requests']], ensure_ascii=False))
     if browser and stage in ('execute','review'):
         skills.append(browser)
-    return (ROLE_CONTRACT + '\n' + rules[stage] + '\n以下技能按当前角色和派单类型应用，沿用本轮协议结构及职责。\n' + '\n\n'.join(skills)
+    return (ROLE_CONTRACT + '\n' + rules[stage] + '\n' + task_guidance(host.config.task_type, stage) + '\n以下技能按当前角色和派单类型应用，沿用本轮协议结构及职责。\n' + '\n\n'.join(skills)
             + '\n本轮结构化输入：\n' + json.dumps(safe(context), ensure_ascii=False))
 
 

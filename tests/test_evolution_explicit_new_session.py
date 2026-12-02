@@ -257,8 +257,7 @@ class ExplicitNewSessionTests(unittest.TestCase):
 
         self.fixture.worker.scripts.extend(deepcopy(self.fixture.worker.scripts))
         planning, approval = deepcopy(self.fixture.reviewer.scripts)
-        planning['text'] = (planning['text'].replace('test_evolution_fix.py', 'test_evolution_second_fix.py')
-                            .replace('repair_target', 'second_target'))
+        planning['verdict'] = json.loads(json.dumps(planning['verdict']).replace('test_evolution_fix.py', 'test_evolution_second_fix.py').replace('repair_target', 'second_target'))
         self.fixture.reviewer.scripts.extend([planning, approval])
         worker_command = self.fixture.worker._command
         second_fix = fixtures.FIX + '\ndef second_target():\n    return 43\n'
@@ -285,9 +284,8 @@ class ExplicitNewSessionTests(unittest.TestCase):
         first_path, = (path for path in self.directory.glob('*/evolution.json')
                        if json.loads(path.read_text()).get('promoted_commit') == first['promoted_commit'])
         marker = first_path.parent / 'monitor/approval-ready.json'
-        saved = json.loads(marker.read_text())
-        self.assertNotEqual(saved['candidate_tree'], git(self.source, 'rev-parse', first['promoted_commit'] + '^{tree}'))
-        saved['round'] += 1
-        saved['business_head']['commit'] = first['promoted_commit']
+        self.assertFalse(marker.exists())
+        saved = {'candidate_tree': 'f'*40, 'round': 99,
+                 'business_head': {'commit': first['promoted_commit']}}
         write_json(marker, saved)
         self.assert_history_deferred(first_path, 'unconsumed publication approval')

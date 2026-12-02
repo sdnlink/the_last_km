@@ -12,9 +12,9 @@ from auto_monitor.locking import workspace_lease, workspaces_overlap
 from auto_monitor.providers import resolve_provider
 from auto_monitor.selftest import selftest
 from auto_monitor.storage import write_json
-from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.supervisor import Supervisor, RunConfig
 from auto_monitor.workspace import LockError
-from tests.test_supervisor import ScriptedProvider
+from tests.support import ScriptedProvider
 from console.tasks import TaskStore, TaskError
 
 
@@ -63,7 +63,7 @@ class RuntimeCompletionTests(unittest.TestCase):
     def create(self, **extra):
         store = TaskStore(self.root / 'data', self.project)
         task = store.create({'title': 'fixture', 'requirement': 'implement fixed plan',
-                             'provider': 'codex', 'reviewer': 'codex', 'workflow':'legacy', **extra})
+                             'provider': 'codex', 'reviewer': 'codex', 'workflow':'review-first', **extra})
         return store, task
 
     def test_web_plan_isolation_and_quotas_reach_real_cli_parser(self):
@@ -88,8 +88,8 @@ class RuntimeCompletionTests(unittest.TestCase):
                       {'max_history_bytes': True}, {'reviewer': 'paseo', 'review_isolation': 'provider', 'paseo_backend': 'codex'}]:
             with self.subTest(extra=extra), self.assertRaises(TaskError): self.create(**extra)
 
-    def test_command_verification_cannot_be_created_without_commands(self):
-        with self.assertRaisesRegex(TaskError, '至少需要一条'): self.create(verification_mode='executable')
+    def test_command_verification_can_be_planned_without_user_commands(self):
+        self.assertEqual(self.create(verification_mode='executable')[1]['pipeline_mode'], 'protocol')
         store, task = self.create(verification_mode='executable', checks=['python -m unittest'])
         self.assertEqual(store._get(task['id'])['verification_mode'], 'executable')
 
@@ -105,32 +105,10 @@ class RuntimeCompletionTests(unittest.TestCase):
         (run / 'supervisor.lock').touch(); (run / 'requirement.md').write_text('task')
         return store, task, run
 
-    def test_exhausted_resume_requires_increase_and_preserves_cumulative_usage(self):
-        store, task, run = self.checkpoint()
-        before = (run / 'state.json').read_bytes()
-        with patch.object(store, '_check_start'), patch.object(store, '_launch') as launch:
-            with self.assertRaisesRegex(TaskError, '预算已耗尽'): store.action(task['id'], 'resume')
-            launch.assert_not_called()
-            store.action(task['id'], 'resume', {'additional_runtime_minutes': 5, 'additional_agent_calls': 3})
-            meta = launch.call_args.args[0]
-            args = build_parser().parse_args(meta['resume_argv'])
-            self.assertGreater(float(args.max_runtime), 7201)
-            self.assertEqual(args.max_agent_calls, 104)
-        self.assertEqual(before, (run / 'state.json').read_bytes())
-
-    def test_history_quota_stops_before_any_agent_call(self):
-        provider = ScriptedProvider('worker', [])
-        with patch('auto_monitor.quota.account', return_value={'history_bytes': 100, 'agent_state_bytes': 0}):
-            result = Supervisor(RunConfig('task', self.project, provider, no_review=True,
-                                 git_history='off', max_history_bytes=10, run_dir=self.root/'run'), log=lambda _:None).run()
-        self.assertEqual(result.status, 'budget_exceeded')
-        self.assertEqual(result.rounds, 0)
-        self.assertEqual(provider.calls, [])
-        self.assertIn('history_bytes', result.summary)
 
     def test_installed_smoke_requires_independent_review_and_feedback(self):
         report = selftest()
         self.assertTrue(report['passed'])
         self.assertEqual(report['reviewer_calls'], 2)
         self.assertEqual(report['worker_calls'], 2)
-        self.assertIn('explicit audit closure', report['checks'])
+        self.assertIn('protocol binding', report['checks'])

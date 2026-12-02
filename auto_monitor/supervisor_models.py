@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from auto_monitor.providers import Provider, extract_error
+from auto_monitor.providers import Provider
 from auto_monitor.verdict import Verdict
 
 
@@ -21,10 +21,6 @@ class RecoveryError(RuntimeError):
 
 class SessionCleanupError(RecoveryError):
     """A saved turn or delivery can continue after its sessions are closed."""
-
-
-class RefereeRedirect(RuntimeError):
-    """Reload a durable recovery decision at a normal dispatch boundary."""
 
 
 @dataclass
@@ -41,16 +37,11 @@ class RunConfig:
     turn_timeout_s: float | None = None
     idle_timeout_s: float | None = None
     retry_delay_s: float | None = None
-    stall_limit: int = 0
-    failure_limit: int = 0
     acceptance: str = ""
     run_dir: Path | None = None
-    no_review: bool = False
-    fresh_review: bool = True
     resume: bool = False
     checks: list[str] = field(default_factory=list)
     check_timeout_s: float | None = None
-    restart_after_stall: int = 3
     modules: list[dict] = field(default_factory=list)
     max_runtime_s: float = 0
     max_agent_calls: int = 0
@@ -64,10 +55,9 @@ class RunConfig:
     max_run_bytes: int = 0
     max_history_bytes: int = 0
     max_agent_state_bytes: int = 0
-    review_every: int | None = None
     git_history: str = 'auto'
     quality_policy: dict = field(default_factory=dict)
-    workflow: str = 'legacy'
+    workflow: str = 'review-first'
     function_dispatch: bool = False
     full_function_plan: bool = False
     task_type: str = 'code'
@@ -75,10 +65,9 @@ class RunConfig:
     referee_model: str = ''
     assignment_workspaces: list[str] | None = None
     check_source_aliases: list[str] | None = None
-    review_saved_round: int | None = None
     assignment_deliveries: list[str] | None = None
     assignment_contracts: dict[str, dict] | None = None
-    pipeline_mode: str | None = None
+    pipeline_mode: str | None = 'protocol'
 
 
 @dataclass
@@ -171,42 +160,10 @@ class _CompletedTurn:
     interruption: str = ""
 
 
-def _limit_reached(limit: int, count: int) -> bool:
-    return limit > 0 and count >= limit
-
-
-def _accepted(verdict: Verdict) -> bool:
-    return verdict.status == "done" and verdict.scope in {"module", "requirement"} and bool(verdict.summary) and not verdict.gaps and not verdict.next_actions and not verdict.blockers and bool(verdict.evidence)
-
-
 def _audit_findings(verdict: Verdict) -> list[str]:
     synthetic = {"Unresolved dependency: " + blocker for blocker in verdict.blockers}
     findings = [gap for gap in verdict.gaps if gap not in synthetic] + verdict.blockers
     return list(dict.fromkeys(findings or verdict.next_actions))
-
-
-def _continue_remaining_modules(verdict: Verdict) -> None:
-    verdict.status = "continue"
-    verdict.done.append("Module accepted: " + verdict.summary)
-    verdict.gaps.append("Completion of a module does not establish completion of the entire original requirement.")
-    verdict.next_actions.append(
-        "Preserve the accepted module. Identify and implement the next unfinished module in the original requirement. "
-        "If no modules remain, verify all original modules and their integration and submit scope=requirement."
-    )
-
-
-def _failure_reason(turn: "_CompletedTurn", verdict: Verdict) -> str:
-    if turn.interruption == "input request":
-        return ""
-    if turn.timed_out:
-        return "timed out"
-    if turn.exit_code != 0:
-        detail = extract_error(turn.stderr, turn.text)
-        return f"exit {turn.exit_code}" + (f": {detail}" if detail else "")
-    # A conclusion that is present but unstructured is a gap, not a dead process.
-    if not turn.text.strip():
-        return "empty output"
-    return ""
 
 
 def _consecutive_failures(records: list[RoundRecord], role: str) -> int:

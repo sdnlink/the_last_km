@@ -34,9 +34,27 @@ def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: P
         if isinstance(action, argparse._SubParsersAction):
             for child in action.choices.values():
                 child.error = invalid
-    args = parser.parse_args(argv)
-    if args.workflow and args.workflow!=state.get('workflow','legacy'):
-        raise ValueError('原始工作流程与检查点不一致')
+    # Only decode retired launch options; they never enable the removed engine.
+    retired_values = {'--stall-limit', '--failure-limit', '--restart-after-stall',
+                      '--review-every', '--review-saved-round'}
+    normalized = []
+    tokens = iter(argv)
+    for token in tokens:
+        flag, equal, value = token.partition('=')
+        if flag in retired_values:
+            if not equal:
+                next(tokens, None)
+            continue
+        if flag in {'--pipeline-mode', '--workflow'}:
+            if not equal:
+                next(tokens, None)
+            continue
+        if flag in {'--fresh-review', '--no-fresh-review'}:
+            continue
+        if flag == '--no-review':
+            raise ValueError('旧任务没有独立 Reviewer，请配置 Reviewer 后再迁移恢复。')
+        normalized.append(token)
+    args = parser.parse_args(normalized)
     if args.task_type and args.task_type != state.get('task_type', 'code'):
         raise ValueError('原始任务类型与检查点不一致')
     if args.run_dir is None or not args.run_dir.is_absolute() or args.run_dir.resolve() != run.resolve():
@@ -70,15 +88,13 @@ def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: P
         raise ValueError('自定义命令任务请使用原 CLI 配置恢复')
     worker = resolve_provider(args.provider, paseo_backend=args.paseo_backend,
                               paseo_mode=args.paseo_mode, mode=args.mode,settings_path=settings_path)
-    reviewer = None
-    if not args.no_review:
-        if not args.reviewer:
-            raise ValueError('原始启动配置缺少独立审查器')
-        reviewer = resolve_provider(args.reviewer, paseo_backend=args.reviewer_paseo_backend or args.paseo_backend,
-                                    paseo_mode=args.reviewer_paseo_mode, mode=args.reviewer_mode, role='reviewer',settings_path=settings_path)
-        reviewer.validate_review(args.reviewer_extra_arg)
+    if not args.reviewer:
+        raise ValueError('原始启动配置缺少独立审查器')
+    reviewer = resolve_provider(args.reviewer, paseo_backend=args.reviewer_paseo_backend or args.paseo_backend,
+                                paseo_mode=args.reviewer_paseo_mode, mode=args.reviewer_mode, role='reviewer',settings_path=settings_path)
+    reviewer.validate_review(args.reviewer_extra_arg)
     config = RunConfig('', args.cwd.resolve(), worker, reviewer=reviewer,
-                       no_review=args.no_review, extra_args=args.extra_arg,
+                       extra_args=args.extra_arg,
                        reviewer_extra_args=args.reviewer_extra_arg,
                        review_isolation=args.review_isolation, worker_isolation=args.worker_isolation,
                        protect_paths=args.protect)
@@ -98,8 +114,8 @@ def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: P
     result = ['run', '--resume', '--cwd', str(args.cwd.resolve()), '--run-dir', str(run.resolve()),
               '--provider', args.provider, '--worker-isolation', args.worker_isolation,
               '--review-isolation', args.review_isolation, '--git-history', args.git_history]
-    result.append('--workflow='+state.get('workflow','legacy'))
-    result.append('--pipeline-mode=' + (args.pipeline_mode or state.get('pipeline_mode', 'legacy')))
+    result.append('--workflow=review-first')
+    result.append('--pipeline-mode=protocol')
     result.append('--task-type='+state.get('task_type','code'))
     if state.get('function_dispatch'):
         result.append('--function-dispatch')
@@ -117,9 +133,8 @@ def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: P
                'paseo_mode': '--paseo-mode', 'reviewer': '--reviewer', 'reviewer_model': '--reviewer-model',
                'reviewer_mode': '--reviewer-mode', 'reviewer_paseo_backend': '--reviewer-paseo-backend',
                'reviewer_paseo_mode': '--reviewer-paseo-mode'}
-    settings = ('max_rounds', 'max_runtime', 'max_agent_calls', 'stall_limit', 'failure_limit',
-                'restart_after_stall', 'turn_timeout', 'idle_timeout', 'retry_delay', 'check_timeout',
-                'review_every', 'keep_rounds', 'max_output_bytes', 'memory_bytes', 'file_bytes', 'max_run_bytes',
+    settings = ('max_rounds', 'max_runtime', 'max_agent_calls', 'turn_timeout', 'idle_timeout', 'retry_delay', 'check_timeout',
+                'keep_rounds', 'max_output_bytes', 'memory_bytes', 'file_bytes', 'max_run_bytes',
                 'max_history_bytes', 'max_agent_state_bytes')
     for key, flag in strings.items():
         if getattr(args, key):
@@ -132,10 +147,6 @@ def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: P
                       ('assignment_workspace', '--assignment-workspace'), ('assignment_delivery', '--assignment-delivery'),
                       ('check_source_alias', '--check-source-alias')]:
         result.extend(flag + '=' + value for value in (getattr(args, key) or []))
-    if args.no_review:
-        result.append('--no-review')
-    if not args.fresh_review:
-        result.append('--no-fresh-review')
     if args.guard:
         result.extend(['--guard', '--guard-restarts=' + str(args.guard_restarts),
                        '--guard-delay=' + args.guard_delay, '--guard-stop-timeout=' + args.guard_stop_timeout])

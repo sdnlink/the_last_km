@@ -274,25 +274,6 @@ class ModeCompatibilityTests(unittest.TestCase):
                     with self.assertRaises(ProviderError):
                         resolve_provider(name, mode="bypass", role="reviewer")
 
-    def test_invalid_reviewer_permissions_fail_before_worker_or_run_directory(self):
-        for name, kwargs, extra in [
-            ("codex", {"mode": "full-access"}, []),
-            ("paseo", {"paseo_backend": "codex"}, []),
-            ("command", {"command": "echo bad"}, []),
-            ("codex", {}, ["--sandbox=workspace-write"]),
-            ("codex", {}, ["-csandbox_mode=\"danger-full-access\""]),
-            ("claude", {}, ["--dangerously-skip-permissions"]),
-            ("paseo", {"paseo_backend": "claude"}, ["--provider=codex"]),
-        ]:
-            with self.subTest(name=name, kwargs=kwargs, extra=extra), tempfile.TemporaryDirectory() as tmp:
-                from tests.test_supervisor import ScriptedProvider
-                worker = ScriptedProvider("worker", [])
-                root = Path(tmp)
-                reviewer = resolve_provider(name, **kwargs)
-                report = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, reviewer_extra_args=extra), log=lambda _: None).run()
-                self.assertEqual(report.status, "invalid")
-                self.assertEqual(worker.calls, [])
-                self.assertFalse((root / ".auto-monitor").exists())
 
     def test_grok_acp_uses_default_and_reports_unsupported_mode(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -309,7 +290,6 @@ class ModeCompatibilityTests(unittest.TestCase):
             ["--reviewer", "paseo", "--reviewer-paseo-backend", "codex"],
             ["--reviewer", "command", "--reviewer-exec", "echo unsafe"],
             ["--reviewer", "codex", "--reviewer-extra-arg=--sandbox=workspace-write"],
-            ["--reviewer", "paseo", "--reviewer-paseo-backend", "claude", "--no-fresh-review"],
         ]
         for arguments in configurations:
             with self.subTest(arguments=arguments), tempfile.TemporaryDirectory() as tmp:
@@ -333,7 +313,7 @@ class ModeCompatibilityTests(unittest.TestCase):
         ]:
             with self.subTest(args=mode_args), tempfile.TemporaryDirectory() as tmp:
                 with patch("auto_monitor.cli.Supervisor") as supervisor, contextlib.redirect_stderr(io.StringIO()) as error:
-                    self.assertEqual(main(["run", "--cwd", tmp, "--no-review", *mode_args, "task"]), 2)
+                    self.assertEqual(main(["run", "--cwd", tmp, "--reviewer", "codex", *mode_args, "task"]), 2)
                     supervisor.assert_not_called()
                 self.assertTrue(error.getvalue().strip())
                 self.assertFalse((Path(tmp) / ".auto-monitor").exists())
@@ -363,21 +343,6 @@ class ErrorDetailTests(unittest.TestCase):
     def test_json_error_on_stdout_is_preferred_over_stderr_progress(self):
         detail = extract_error("Creating workspace...", json.dumps({"type": "error", "message": "Invalid mode", "code": "BAD_MODE"}))
         self.assertEqual(detail, "BAD_MODE: Invalid mode")
-
-    def test_failure_console_and_state_keep_the_real_error(self):
-        error = json.dumps({"error": {"code": "AGENT_CREATE_FAILED", "message": "Invalid mode 'bypass' for provider 'codex'"}}, indent=2)
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            code = f"import sys; print('Created workspace wks_123', file=sys.stderr); print({error!r}, file=sys.stderr); sys.exit(1)"
-            provider = resolve_provider("command", command=shlex.join([sys.executable, "-c", code]))
-            messages = []
-            report = Supervisor(RunConfig("task", root, provider, no_review=True, failure_limit=1, retry_delay_s=0, run_dir=root / "run"), log=messages.append).run()
-            self.assertEqual(report.status, "failed")
-            self.assertIn("AGENT_CREATE_FAILED", "\n".join(messages))
-            self.assertIn("Invalid mode 'bypass'", report.records[0].verdict.gaps[0])
-            state = json.loads((root / "run/state.json").read_text())
-            self.assertIn("AGENT_CREATE_FAILED", state["rounds"][0]["failure"])
-            self.assertIn(error, (root / "run/001-worker.log").read_text())
 
 
 if __name__ == "__main__":

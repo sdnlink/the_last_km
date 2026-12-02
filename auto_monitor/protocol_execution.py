@@ -45,7 +45,13 @@ def invoke(host, stage, prompt, index, *, verification=False):
     host._agent_calls += 1
     artifact = f'{index:03d}-{role}-{stage}-{host._agent_calls}'
     schema = host.run_dir / (artifact + '.schema.json')
-    write_json(schema, pipeline_protocol.schema(stage), durable=True)
+    state = host._protocol_state
+    bindings = {'task_id': (host.function_tasks.current or {}).get('id', ''),
+                'candidate_id': state.get('candidate_id', ''),
+                'input_revision': state['input_revision']}
+    if stage in ('plan', 'coverage'):
+        bindings.update(task_id='', candidate_id='')
+    write_json(schema, pipeline_protocol.schema(stage, bindings=bindings), durable=True)
     prompt_file = host.run_dir / (artifact + '-prompt.md')
     execution_cwd = host.config.cwd
     if role == 'worker' and verification and provider.name == 'paseo':

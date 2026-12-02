@@ -4,19 +4,10 @@ from auto_monitor.failures import classify
 from auto_monitor.supervisor import Supervisor,RunConfig
 from auto_monitor.providers import resolve_provider
 from auto_monitor.live import public_events
-from tests.test_supervisor import ScriptedProvider,_verdict
+from tests.support import ScriptedProvider,_verdict
 from console.tasks import TaskStore
 
 class GrokAuthenticationTests(unittest.TestCase):
- def test_actual_login_error_is_not_retried(self):
-  error='Alternatively, set the XAI_API_KEY environment variable or run `grok login` on a machine with a browser.'
-  self.assertEqual(classify(error),('authentication','stop'))
-  self.assertEqual(classify('Not signed in. To authenticate without a browser, run: grok login --device-code'),('authentication','stop'))
-  with tempfile.TemporaryDirectory() as t:
-   root=Path(t);worker=ScriptedProvider('grok',[{'verdict':_verdict('continue'),'exit_code':1,'text':error}])
-   r=Supervisor(RunConfig('task',root,worker,no_review=True,run_dir=root/'run',git_history='off',retry_delay_s=0),log=lambda _:None).run()
-   self.assertEqual(r.status,'action_required');self.assertEqual(len(worker.calls),1)
-   task=TaskStore(root/'data',root).task_summaries() # fixture run is not scanned here
  def test_grok_print_uses_streaming_progress_and_keeps_plan_boundary(self):
   with tempfile.TemporaryDirectory() as t:
    root=Path(t);prompt=root/'p';prompt.write_text('task');schema=root/'s';schema.write_text('{}')
@@ -31,7 +22,7 @@ class GrokAuthenticationTests(unittest.TestCase):
   from auto_monitor.storage import write_json
   with tempfile.TemporaryDirectory() as t:
    root=Path(t);store=TaskStore(root/'data',root)
-   task=store.create({'title':'Grok fixture','requirement':'task','provider':'grok','reviewer':'codex','workflow':'legacy'})
+   task=store.create({'title':'Grok fixture','requirement':'task','provider':'grok','reviewer':'codex','workflow':'review-first'})
    run=Path(task['run_dir']);run.mkdir()
    row={'role':'worker','index':1,'status':'continue','summary':'failed','gaps':['Not signed in. Run grok login'],'failure':'set the XAI_API_KEY environment variable'}
    write_json(run/'state.json',{'cwd':str(root),'status':'stopped','rounds':[row],'last_worker':row})

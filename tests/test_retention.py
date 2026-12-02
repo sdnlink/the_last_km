@@ -14,7 +14,7 @@ from auto_monitor.paths import project_runs_dir
 from auto_monitor.retention import run_storage
 from auto_monitor.storage import write_json
 from auto_monitor.supervisor import RunConfig, Supervisor
-from tests.test_supervisor import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider, _verdict
 
 
 class RetentionTests(unittest.TestCase):
@@ -254,25 +254,6 @@ class RetentionTests(unittest.TestCase):
         result = run_storage(nested_project, runs_dir=self.runs, keep_runs=0, older_than=0, apply=True)
         self.assertEqual(result["runs"][0]["reason"], "contains_project")
         self.assertTrue(nested_project.exists())
-
-    def test_cli_and_real_monitor_managed_paths(self):
-        with patch.dict(os.environ, {"AUTO_MONITER_STATE_DIR": str(self.root / "private-state")}):
-            worker = ScriptedProvider("worker", [{"verdict": _verdict("done", evidence=["app.py"]), "touch": str(self.project / "app.py")}])
-            monitor = Supervisor(RunConfig("task", self.project, worker, no_review=True, max_rounds=1), log=lambda _: None)
-            report = monitor.run()
-            self.assertEqual(report.status, "done", report.summary)
-            self.assertEqual(monitor.run_dir.parent, project_runs_dir(self.project))
-            with contextlib.redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(main(["runs", "-C", str(self.project)]), 0)
-            self.assertEqual(len(json.loads(out.getvalue())["runs"]), 1)
-            with contextlib.redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(main(["cleanup", "-C", str(self.project), "--keep-runs", "0", "--older-than", "0"]), 0)
-            self.assertTrue(json.loads(out.getvalue())["runs"][0]["selected"])
-            self.assertTrue(monitor.run_dir.exists())
-            with contextlib.redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(main(["cleanup", "-C", str(self.project), "--keep-runs", "0", "--older-than", "0", "--apply"]), 0)
-            self.assertFalse(monitor.run_dir.exists())
-            self.assertTrue((self.project / "app.py").exists())
 
 
 if __name__ == "__main__":

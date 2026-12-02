@@ -23,7 +23,6 @@ from auto_monitor.metering import UsageMeter
 from auto_monitor.quality import Quality
 from auto_monitor.quota import history_roots
 from auto_monitor.redaction import redact, register_secrets, safe
-from auto_monitor.referee import Journal as RefereeJournal
 from auto_monitor.runlog import diagnostic_summary
 from auto_monitor.storage import write_json
 from console.acceptance import preflight as acceptance_preflight
@@ -172,17 +171,6 @@ class StorageAndCliImportTests(unittest.TestCase):
                 server.shutdown()
                 thread.join(3)
 
-    def test_utf8_journals_roundtrip_chinese_content(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            run = Path(tmp)
-            recovery = RecoveryJournal(run)
-            self.assertTrue(recovery.admit({"step": "计划"}, "缺少模块验证：需要补充边界断言"))
-            self.assertEqual(recovery.read()["episodes"][0]["reasons"][0], "缺少模块验证：需要补充边界断言")
-
-            journal = RefereeJournal(run)
-            item = journal.begin({"task": "中文任务"}, "连续失败需要诊断")
-            self.assertEqual(item["reason"], "连续失败需要诊断")
-            self.assertEqual(journal.read()["decisions"][0]["reason"], "连续失败需要诊断")
 
     def test_log_reader_concurrent_reads_and_cached_page_task_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -255,33 +243,6 @@ class StorageAndCliImportTests(unittest.TestCase):
         self.assertEqual(diag['reason'], '验收受阻，补齐以下条件后可继续。AUD-3：测试准备的改动尚未验证。')
         self.assertEqual(diag['raw_summary'], raw)
 
-    def test_console_watch_rejects_invalid_json_and_oversized_body(self):
-        from http.server import BaseHTTPRequestHandler, HTTPServer
-
-        class RawHandler(BaseHTTPRequestHandler):
-            payload = b"not-json"
-
-            def do_GET(self):
-                self.send_response(200)
-                self.send_header("Content-Length", str(len(self.payload)))
-                self.end_headers()
-                self.wfile.write(self.payload)
-
-            def log_message(self, *_args):
-                pass
-
-        with HTTPServer(("127.0.0.1", 0), RawHandler) as server:
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-            try:
-                with self.assertRaisesRegex(ValueError, "invalid JSON"):
-                    console_snapshot(server.server_port)
-                RawHandler.payload = b"x" * (MAX_RESPONSE_BYTES + 2)
-                with self.assertRaisesRegex(ValueError, "exceeds size limit"):
-                    console_snapshot(server.server_port)
-            finally:
-                server.shutdown()
-                thread.join(3)
 
     def test_migration_handles_missing_or_invalid_next_round(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -353,18 +314,6 @@ class StorageAndCliImportTests(unittest.TestCase):
         json_stderr = json.dumps({"error": "rate limited"}) + "\n"
         self.assertIn("rate limited", diagnostic_summary("", json_stderr, failed=True))
 
-    def test_quality_copies_state_rejects_falsy_non_dict_and_handles_bad_shlex(self):
-        saved = {"milestones": ["m1"], "checks": {"cmd": True}, "blocker_key": "", "blocker_count": 0}
-        quality = Quality({}, {}, saved)
-        quality.milestone("m2")
-        self.assertEqual(saved["milestones"], ["m1"])
-        self.assertEqual(Quality({}, {}, {}).state["milestones"], [])
-        for bad in ([], "", 0, False):
-            with self.subTest(bad=bad), self.assertRaises(ValueError):
-                Quality({}, {}, bad)
-        with tempfile.TemporaryDirectory() as tmp:
-            quality.bind_checks(Path(tmp), ["echo 'unterminated quote"])
-            self.assertEqual(quality.command_assets, set())
 
     def test_quota_history_roots_tolerates_missing_git(self):
         from unittest.mock import patch

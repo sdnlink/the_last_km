@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from auto_monitor.adaptive_recovery import RecoveryJournal
 from auto_monitor.experience import Experience
-from tests.test_function_assignment_ids import final_task
+from tests.support import final_task
 
 
 class AdaptiveRecoveryTests(unittest.TestCase):

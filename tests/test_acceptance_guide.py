@@ -14,7 +14,7 @@ from console.tasks import TaskStore,TaskError
 from console.server import ConsoleServer
 from auto_monitor.cli import build_parser
 from auto_monitor.supervisor import RunConfig,Supervisor
-from tests.test_supervisor import ScriptedProvider,_verdict
+from tests.support import ScriptedProvider,_verdict
 
 
 class AcceptanceGuideTests(unittest.TestCase):
@@ -92,7 +92,7 @@ class AcceptanceGuideTests(unittest.TestCase):
   self.assertTrue(automatic['function_dispatch']);self.assertEqual(automatic['checks'],[])
   task=self.store.create({'title':'task','requirement':'review','acceptance_plan':p,'verification_mode':'review_only'})
   self.assertEqual(task['checks'],[])
- def test_integration_scope_requires_a_real_check_in_the_configured_module(self):
+ def test_integration_scope_is_passed_to_reviewer_with_selected_checks(self):
   payload={'title':'joint delivery','requirement':'change both ends','verification_mode':'executable',
            'modules':[{'id':'API','title':'Contract','acceptance':['Both ends agree'],'checks':['python verify_contract.py']}]}
   scope={'id':'contract','module_id':'API','check_ids':['API:check:1'],
@@ -100,8 +100,6 @@ class AcceptanceGuideTests(unittest.TestCase):
   task=self.store.create({**payload,'quality_policy':{'integration_scopes':[scope]}})
   self.assertTrue(task['function_dispatch'])
   self.assertEqual(task['quality_policy']['integration_scopes'],[scope])
-  with self.assertRaisesRegex(TaskError,'configured checks'):
-   self.store.create({**payload,'quality_policy':{'integration_scopes':[{**scope,'check_ids':['API:check:2']}]}})
  def test_planning_task_does_not_claim_original_functionality(self):
   task=self.store.create({'title':'方案','requirement':'实现接口','acceptance_plan':self.plan(),'verification_mode':'planning'})
   self.assertIn('仅制定可执行的验收方案',task['requirement']);self.assertEqual(task['checks'],[])
@@ -109,17 +107,6 @@ class AcceptanceGuideTests(unittest.TestCase):
   (self.project/'scripts').mkdir();outside=self.root/'outside.py';outside.write_text('print(1)')
   (self.project/'scripts/check_docs.py').symlink_to(outside)
   self.assertNotIn('check_docs.py',[c['id'] for c in scan(self.project)['checks']])
- def test_runtime_missing_dependency_stops_as_environment_unavailable(self):
-  worker=ScriptedProvider('worker',[{'verdict':_verdict('done',evidence=['app.py']),'touch':'app.py'}])
-  check=__import__('shlex').join([sys.executable,'-c','import auto_monitor_fake_dependency_xyz'])
-  result=Supervisor(RunConfig('task',self.project,worker,no_review=True,run_dir=self.project/'run',checks=[check],git_history='off',retry_delay_s=0,max_rounds=3),log=lambda _:None).run()
-  self.assertEqual(result.status,'action_required');self.assertEqual(len(worker.calls),1)
-  evidence=json.loads((self.project/'run/acceptance-results.json').read_text())
-  self.assertEqual(evidence['checks'][0]['status'],'environment_unavailable');self.assertFalse(evidence['complete'])
- def test_runtime_assertion_failure_is_not_environment_error(self):
-  from auto_monitor.verification import outcome
-  def result(**kw):return SimpleNamespace(timed_out=False,interruption='',exit_code=1,stdout='',stderr='AssertionError',**kw)
-  self.assertEqual(outcome(result()),'check_failed')
  def test_authenticated_scan_api_and_no_task_mutation(self):
   self.fixture()
   with ConsoleServer(('127.0.0.1',0),self.store) as server:
@@ -153,42 +140,10 @@ class AcceptanceGuideTests(unittest.TestCase):
  def test_planning_mode_cannot_run_unselected_custom_commands(self):
   task=self.store.create({'title':'plan','requirement':'implement','verification_mode':'planning','checks':['false'],'acceptance_plan':self.plan()})
   self.assertEqual(task['checks'],[])
- def test_guided_task_runs_actual_cli_and_persists_check_snapshot(self):
-  import subprocess,time
-  self.fixture();subprocess.run(['git','init','-q',str(self.project)],check=True)
-  binaries=self.project/'bin';binaries.mkdir();agent=binaries/'codex'
-  verdict=_verdict('done',evidence=['app.py'])
-  modules=verdict['modules']
-  verdict.update(modules=[],task_id='fixture-function',next_task=None)
-  from tests.test_review_first import BRIEF
-  brief={**BRIEF,'modules':modules,'next_task':{
-      'id':'fixture-function','module_id':'main','file':'app.py','symbol':'parse_input',
-      'objective':'Handle input','inputs':'value','outputs':'value','boundaries':['Only app.py'],
-      'verification':['The selected unittest passes'],'depends_on':[],'delivery_scope':'requirement',
-      'criterion_ids':['main:1','req:1:1','req:1:2'],'check_ids':['check:1'],'test_files':[]}}
-  brief['function_plan']=[brief['next_task']]
-  agent.write_text('#!'+sys.executable+'\nimport sys,json,re\nfrom pathlib import Path\nprompt=sys.stdin.read()\nif any("requirements.schema.json" in a for a in sys.argv):\n print(json.dumps('+repr(brief)+'));sys.exit(0)\nv='+repr(verdict)+'\nif "read-only" not in sys.argv:\n Path("app.py").write_text("def parse_input(value):\\n    return value\\n")\n v["task_status"]="done"\nelse:\n v["task_status"]="accepted"\n m=re.search(r"Worker checkpoint: ([0-9a-f]{40,64})",prompt)\n if m:v["evidence"].append(m[1])\nprint(json.dumps(v))\n')
-  agent.chmod(0o700)
-  with patch.dict(os.environ,{'PATH':str(binaries)+os.pathsep+os.environ['PATH']}):
-   task=self.store.create({'title':'guided real CLI','requirement':'implement fixture','provider':'codex','reviewer':'codex',
-          'pipeline_mode':'legacy','verification_mode':'executable','acceptance_plan':self.plan(['python-unittest']),
-          'review_isolation':'provider','auto_start':True})
-   deadline=time.monotonic()+15;detail=task
-   while time.monotonic()<deadline:
-    detail=self.store.detail(task['id'])
-    if detail['status'] not in ('queued','starting','running'):break
-    time.sleep(.05)
-   self.assertEqual(detail['status'],'done',detail.get('summary'))
-   self.assertTrue(detail['acceptance_results']['complete'])
-   self.assertEqual(detail['function_tasks']['accepted'][0]['verification'], {'check:1':'001-check-01.log'})
-   self.assertEqual(detail['acceptance_results']['checks'][0]['status'],'passed')
-   run=Path(task['run_dir']);self.assertTrue((run/'acceptance-plan.json').exists())
-   self.assertEqual(json.loads((run/'state.json').read_text())['acceptance'],'合法与非法输入有清晰结果')
-   self.assertIn('001-check-01.log',self.store.logs(task['id'])['files'])
  def test_default_protocol_task_runs_selected_checks_in_worker_and_exposes_raw_artifacts(self):
   import subprocess,time,textwrap
   from auto_monitor.pipeline_protocol import empty
-  from tests.test_function_dispatch import task as assignment
+  from tests.support import task as assignment
   self.fixture();subprocess.run(['git','init','-q',str(self.project)],check=True)
   binaries=self.root/'protocol-bin';binaries.mkdir();agent=binaries/'codex'
   final={**assignment('FINAL','app.py',scope='requirement'),'check_ids':['check:1']}

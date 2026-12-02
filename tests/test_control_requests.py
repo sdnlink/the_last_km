@@ -9,10 +9,10 @@ from unittest.mock import patch
 
 from auto_monitor.guardian import Guardian
 from auto_monitor.storage import write_json
-from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.supervisor import Supervisor, RunConfig
 from auto_monitor.workspace import file_lock
 from console.tasks import TaskStore
-from tests.test_supervisor import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider, _verdict
 
 
 class ControlRequestTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class ControlRequestTests(unittest.TestCase):
         self.run = self.root/'run'
         self.run.mkdir()
         self.config = RunConfig('fixture', self.root, ScriptedProvider('worker', []),
-                                no_review=True, run_dir=self.run)
+                                reviewer=ScriptedProvider("reviewer", []), run_dir=self.run)
         self.monitor = Supervisor(self.config, log=lambda _: None)
         self.messages = []
         self.guardian = Guardian(self.config, log=self.messages.append)
@@ -57,7 +57,7 @@ class ControlRequestTests(unittest.TestCase):
     def test_console_keeps_paused_status_and_offers_repair_actions(self):
         store = TaskStore(self.root/'console', self.root)
         task = store.create({'title':'paused fixture', 'requirement':'fixture', 'provider':'codex',
-                             'reviewer':'codex', 'workflow':'legacy'})
+                             'reviewer':'codex', 'workflow':'review-first'})
         run = Path(task['run_dir'])
         run.mkdir()
         write_json(run/'state.json', {'cwd':str(self.root), 'status':'running', 'rounds':[]})
@@ -122,12 +122,3 @@ class ControlRequestTests(unittest.TestCase):
                 thread.join(2)
         self.assertEqual(errors, [])
         self.assertTrue(self.monitor._stop_requested)
-
-    def test_bad_control_does_not_discard_the_current_candidate(self):
-        self.config.provider = ScriptedProvider('worker', [
-            {'verdict':_verdict('done', evidence=['app.py']), 'touch':'app.py'}])
-        self.control.write_text('[]')
-        result = Supervisor(self.config, log=lambda _: None).run()
-        self.assertEqual(result.status, 'done', result.summary)
-        self.assertTrue((self.root/'app.py').is_file())
-        self.assertEqual(json.loads((self.run/'report.json').read_text())['status'], 'done')

@@ -60,6 +60,20 @@ class ResumeArgumentsTests(unittest.TestCase):
             with self.subTest(argv=argv), self.assertRaises(ValueError):
                 resume_arguments({'argv': argv}, self.root / 'run', self.state)
 
+    def test_historical_launch_migrates_without_retired_execution_controls(self):
+        manifest = {'argv': [*self.argv, '--workflow=legacy', '--pipeline-mode=legacy',
+                            '--review-every', '5', '--stall-limit=2', '--failure-limit=4',
+                            '--restart-after-stall', '3', '--review-saved-round=7', '--no-fresh-review']}
+        original = list(manifest['argv'])
+        arguments = resume_arguments(manifest, self.root/'run', self.state)
+        self.assertIn('--workflow=review-first', arguments)
+        self.assertIn('--pipeline-mode=protocol', arguments)
+        self.assertIn('--max-agent-calls=60', arguments)
+        self.assertIn('--max-runtime=2h', arguments)
+        self.assertFalse(any(arg.startswith(('--review-every', '--stall-limit', '--failure-limit',
+            '--restart-after-stall', '--review-saved-round', '--no-fresh-review')) for arg in arguments))
+        self.assertEqual(manifest['argv'], original)
+
     def test_resume_keeps_explicit_workspace_bindings_and_reset(self):
         for value in (f'src/backend={self.root / "backend"}', ''):
             with self.subTest(value=value):
@@ -144,7 +158,7 @@ print(json.dumps({{'status':'continue','scope':'requirement','summary':'继续�
         self.fail('task did not reach expected state')
 
     def stopped_task(self):
-        task = self.original.create({'title': 'Imported recovery fixture', 'requirement': 'local fixture', 'workflow':'legacy',
+        task = self.original.create({'title': 'Imported recovery fixture', 'requirement': 'local fixture', 'workflow':'review-first',
                                      'cwd': str(self.project), 'provider': 'codex', 'reviewer': 'codex',
                                      'model': 'worker-fixture', 'reviewer_model': 'review-fixture',
                                      'review_isolation': 'provider', 'auto_start': True})
@@ -256,7 +270,12 @@ print(json.dumps({{'status':'continue','scope':'requirement','summary':'继续�
     def test_spawn_failure_preserves_checkpoint_and_stop_control(self):
         task, run = self.stopped_task()
         checkpoint = (run / 'state.json').read_bytes()
-        with patch('console.tasks.subprocess.Popen', side_effect=OSError('fixture spawn failure')):
+        popen = subprocess.Popen
+        def fail_launch(argv, *args, **kwargs):
+            if argv[:3] == [sys.executable, '-m', 'auto_monitor']:
+                raise OSError('fixture spawn failure')
+            return popen(argv, *args, **kwargs)
+        with patch('console.tasks.subprocess.Popen', side_effect=fail_launch):
             with self.assertRaises(TaskError):
                 self.imported.action(task['id'], 'resume')
         view = self.imported.detail(task['id'])
@@ -264,14 +283,3 @@ print(json.dumps({{'status':'continue','scope':'requirement','summary':'继续�
         self.assertEqual(json.loads((run / 'control.json').read_text())['action'], 'stop')
         self.assertIn('fixture spawn failure', view['launch_error'])
         self.assertIn('resume', view['actions'])
-
-    def test_saved_review_round_is_forwarded_to_one_resume_launch(self):
-        task, run = self.stopped_task()
-        ident = task['id']
-        with patch('console.tasks.subprocess.Popen', side_effect=OSError('test launch failure')) as launch:
-            with self.assertRaises(TaskError):
-                self.imported.action(ident, 'resume', {'review_saved_round': 5})
-            self.assertIn('--review-saved-round=5', launch.call_args.args[0])
-            with self.assertRaises(TaskError):
-                self.imported.action(ident, 'resume')
-            self.assertNotIn('--review-saved-round=5', launch.call_args.args[0])

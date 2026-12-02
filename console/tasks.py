@@ -27,7 +27,7 @@ from auto_monitor.locking import workspaces_overlap
 from auto_monitor.workspace import LockError
 from auto_monitor.check_history import configurations
 from console.settings import settings, DEFAULTS
-from console import browser_captcha, lifecycle, review_authorization, protocol_view
+from console import lifecycle, protocol_view
 from console.deletion import run_key, inactive_run, purge_run_logs, validate_log_location
 from console.acceptance import scan as scan_acceptance, select as select_acceptance, preflight as acceptance_preflight
 from console.acceptance import validate_commands
@@ -35,7 +35,7 @@ from auto_monitor.redaction import redact, safe
 from auto_monitor.run_storage import open_log
 from auto_monitor.storage import write_json
 from auto_monitor.directions import Directions
-from auto_monitor import browser_execution, candidate_checks, dispatch_inputs, field_executors, field_handoff, recovery_wait, referee, stop_incident
+from auto_monitor import recovery_wait, stop_incident
 from auto_monitor.requirement_queue import RequirementQueue
 from console.metrics import Metrics, process_tree
 from console.activity import ActivityReader
@@ -418,9 +418,6 @@ class TaskStore:
             name = meta.get('provider') or (provider.get('worker') or {}).get('name', '执行器')
             control_message = (f'{name} 认证不可用，worker 尚未开始实现。请在运行控制台的同一用户下完成登录，或为服务配置对应 API 凭据，再恢复任务。'
                                + (' Grok 可执行 grok login --device-code，或在控制台服务环境提供 XAI_API_KEY。' if name=='grok' else ''))
-        if status == 'queued' and not health.get('review_schedule'):
-            health = {**health, 'review_schedule': {'enabled': True, 'every_worker_rounds': meta.get('review_every', 5),
-                                                   'rounds_since_review': 0}}
         current_provider = (provider.get('reviewer' if health.get('phase') in {'reviewing','refining_requirements'} else 'worker') or {}).get('name')
         progress = (self.activity.snapshot(run, state, health, status, current_provider or meta.get('provider', ''))
                     if include_details else {'events': [], 'role': 'reviewer' if health.get('phase') in {'reviewing','refining_requirements'} else 'worker',
@@ -534,14 +531,7 @@ class TaskStore:
                      'quality_policy': state.get('quality_policy', meta.get('quality_policy', {})) if include_details else {},
                      'quality_state': state.get('quality_state', {}) if include_details else {},
                      'requirement_coverage': read_json(run / 'requirement-coverage.json') if include_details else {},
-                     'field_handoff': (self._field_handoff_view(run, state)
-                                       if include_details and state.get('pipeline_mode') != 'protocol' else {}),
-                     'browser_captcha_handoffs': browser_captcha.presentation(run, state, status) if include_details else [],
                      'automatic_recovery': lifecycle.presentation(run, status, control) if include_details else {},
-                     'review_authorization_available': bool(include_details and meta.get('managed')
-                         and 'resume' in actions and review_authorization.format_stop(state)),
-                     'review_authorization_active': bool(include_details and meta.get('review_resume_authorization')
-                         and not meta['review_resume_authorization'].get('used')),
                      'local_preview': self._local_preview_view(meta) if include_details else {},
                      'activity': progress,
                      'work': work,
@@ -730,35 +720,6 @@ class TaskStore:
         with self._lock:
             return self._view(self._get(ident), self.metrics.sample()['processes'])
 
-    @staticmethod
-    def _field_handoff_view(run, state):
-        try:
-            value = field_handoff.read(run)
-            return field_handoff.public(value) if value and field_handoff.binding(state) == value['binding'] else {}
-        except (OSError, ValueError, KeyError):
-            return {}
-
-    def browser_captcha_image(self, ident, nonce, *, revision=None):
-        from base64 import b64decode
-
-        with self._lock:
-            meta = self._get(ident)
-            run = Path(meta['run_dir'])
-            status = self._view(meta, {}, include_details=False)['status']
-            state = Directions(run).read('state.json', 32 * 1024 * 1024)
-            for _, value, _ in browser_captcha.handoffs(run, state, status):
-                if revision is not None and revision != value['revision']:
-                    continue
-                challenge = browser_captcha.challenges(value).get(nonce, {})
-                if challenge.get('kind') == 'image':
-                    try:
-                        image = b64decode(challenge.get('image', ''), validate=True)
-                    except ValueError as exc:
-                        raise TaskError('验证码图片格式无效。', 404) from exc
-                    if not image.startswith(b'\x89PNG\r\n\x1a\n'):
-                        raise TaskError('验证码图片格式无效。', 404)
-                    return image
-            raise TaskError('验证码已失效，请等待新的验证码。', 404)
 
     def _local_preview_view(self, meta) -> dict:
         if not meta.get('managed') or not debug_preview.available(Path(meta['cwd'])):
@@ -786,491 +747,16 @@ class TaskStore:
             except (ValueError, RuntimeError) as exc:
                 raise TaskError(str(exc), 409) from exc
 
-    def field_handoff(self, ident: str, data: dict) -> dict:
-        from auto_monitor.workspace import workspace_fingerprint
-
-        with self._lock:
-            meta = self._get(ident)
-            run = Path(meta['run_dir'])
-            view = self._view(meta, {}, include_details=False)
-            if data.get('action') in ('browser_captcha', 'retry_browser_captcha'):
-                try:
-                    return browser_captcha.handle(run, view['status'], data,
-                        config_path=self.data_dir / browser_execution.CONFIG, workspace=Path(meta['cwd']))
-                except (OSError, ValueError, LockError) as exc:
-                    raise TaskError(str(exc), 409) from exc
-            if view['status'] != 'action_required':
-                raise TaskError('只有等待处理的任务可以登记或提交现场回执。', 409)
-            state = Directions(run).read('state.json', 32 * 1024 * 1024)
-            checkpoint = field_handoff.binding(state)
-            worker = next(row for row in reversed(state['rounds'])
-                          if row.get('role') == 'worker' and row.get('index') == checkpoint['round'])
-            receipt = worker['watcher_result']['candidate_checks']
-            if not candidate_checks.valid(receipt, run, receipt.get('context')):
-                raise TaskError('原轮次的检查回执已变化，请重新核对候选。', 409)
-            if (workspace_fingerprint(Path(state['cwd']), ignore_dir=run) != checkpoint['tree']
-                    or [row['id'] for row in Directions(run).messages()] != checkpoint['directions']):
-                raise TaskError('候选或用户要求已变化，此交接需要重新复核。', 409)
-            if 'items' in data:
-                independent = data.get('independent_tasks', [])
-                if (not isinstance(independent, list) or len(independent) > 12
-                        or not all(isinstance(child, str) for child in independent)):
-                    raise TaskError('请提供已登记的独立任务编号。')
-                items = data['items']
-                executors = [(item['executor_task'], item.get('kind') == 'deployment') for item in items
-                             if isinstance(item, dict) and item.get('executor_task')] if isinstance(items, list) else []
-                targets = [*independent, *(key for key, _ in executors)]
-                if (any(not isinstance(key, str) for key in targets) or len(set(targets)) != len(targets)):
-                    raise TaskError('执行任务不得重复关联。')
-                for child_id, for_deployment in [(key, False) for key in independent] + executors:
-                    self._validate_handoff_task(meta, child_id, deployment=for_deployment)
-                value = field_handoff.configure(run, state, items,
-                    replace_revision=data.get('replace_revision'), independent=independent)
-                return self._dispatch_handoff_tasks(meta, value)
-            try:
-                if data.get('action') == 'claim':
-                    return field_handoff.claim(run, state, data)
-                if data.get('action') == 'release':
-                    return field_handoff.release(run, state, data)
-                if data.get('action') == 'bind_browser_case':
-                    case_id = data.get('case_id')
-                    cases = browser_execution.cases(self.data_dir / browser_execution.CONFIG, Path(meta['cwd']))
-                    if not isinstance(case_id, str) or case_id not in cases:
-                        raise ValueError('当前工作区尚未登记此浏览器用例。')
-                    handoff = field_handoff.read(run)
-                    if not browser_execution.matches_item(cases[case_id], handoff, data):
-                        raise ValueError('浏览器用例与当前派单、候选或交接待办不一致。')
-                    return field_handoff.public(field_handoff.bind_browser_case(run, state, data, cases[case_id]))
-                current_handoff = field_handoff.read(run)
-                item = next((row for row in current_handoff.get('items', []) if row['id'] == data.get('id')), {})
-                if data.get('action') == 'submit_observation' and not (
-                        data.get('revision') == current_handoff.get('revision')
-                        and data.get('binding') == current_handoff.get('binding')
-                        and field_handoff.can_submit_observation(current_handoff, item)):
-                    raise ValueError('该回执已提交、已关联执行方或交接条件已变化，请刷新任务详情。')
-                if item.get('executor_task'):
-                    raise TaskError('此交接由关联执行任务自动回传，以该任务的正式验收结果为准。', 409)
-                value = field_handoff.submit(run, state, data)
-            except ValueError as exc:
-                raise TaskError(str(exc), 409) from exc
-            return self._resume_field_handoff(ident, run, value)
-
-    def _validate_handoff_task(self, parent, ident, *, deployment):
-        child = self._get(ident)
-        if (parent['id'] == ident or not child.get('managed')
-                or workspaces_overlap(Path(parent['cwd']), Path(child['cwd']))
-                or child.get('task_type', 'code') not in ({'deployment'} if deployment else {'code', 'documentation'})
-                or parent['id'] in child.get('task_dependencies', [])):
-            raise TaskError('关联任务须已登记、使用独立工作区，且执行类型与交接一致。', 409)
-        return child
-
-    def _dispatch_handoff_tasks(self, meta, value, *, filename=None):
-        if field_handoff.ready(value):
-            return field_handoff.public(value)
-        run = Path(meta['run_dir'])
-        filename = filename or field_handoff.FILE
-        targets = dict.fromkeys(value.get('independent_tasks', []))
-        targets.update((item['executor_task'], item) for item in value['items']
-                       if item.get('executor_task') and not item.get('receipt')
-                       and not field_handoff.dependency_error(value, item))
-        dispatch = dict(value.get('dispatch') or {})
-        for ident, item in targets.items():
-            previous = dispatch.get(ident, {})
-            if previous.get('status') in {'dispatched', 'failed'} or previous.get('retry_at', 0) > time.time():
-                continue
-            try:
-                child = self._validate_handoff_task(meta, ident, deployment=bool(item and item['kind'] == 'deployment'))
-                status = self._view(child, {}, include_details=False)['status']
-                if status == 'queued':
-                    if item and item.get('executor_resource') and field_executors.resource_busy(
-                            self, item['executor_resource'], except_id=ident):
-                        continue
-                    if item:
-                        source = None
-                        if child.get('evidence_template'):
-                            from console.evidence_executors import candidate_input
-
-                            source = candidate_input(meta, value, child)
-                        field_handoff.prepare_executor(Path(child['run_dir']), meta['id'], value, item,
-                                                       candidate_input=source)
-                    self.action(ident, 'start')
-                elif status not in {'starting', 'running', 'paused', 'done'}:
-                    raise TaskError('关联执行任务未就绪，请核对其状态。', 409)
-                dispatch[ident] = {'status': 'dispatched'}
-            except (TaskError, OSError, ValueError) as exc:
-                dispatch[ident] = field_executors.dispatch_failure(exc, previous)
-        if dispatch != value.get('dispatch', {}):
-            value = {**value, 'dispatch': dispatch}
-            write_json(run / filename, value, durable=True)
-        return field_handoff.public(value)
-
-    def _executor_field_result(self, child, item):
-        from auto_monitor import deployment, requirement_context
-        from auto_monitor.workspace import evidence_paths, workspace_fingerprint
-
-        run, cwd = Path(child['run_dir']), Path(child['cwd']).resolve()
-        state = Directions(run).read('state.json', 32 * 1024 * 1024)
-        if state.get('status') != 'done' or state.get('tree') != workspace_fingerprint(cwd, ignore_dir=run):
-            raise ValueError('执行任务的工作区已变化，不能复用原结果。')
-        if item['kind'] == 'deployment':
-            name = field_handoff.EXECUTOR_RESULT
-            accepted = next((row for row in reversed(state.get('rounds') or [])
-                             if row.get('role') == 'reviewer' and row.get('delivery', {}).get('status') == 'accepted'), {})
-            fingerprint = deployment.fingerprint(cwd, run, child['requirement'])
-            approved = accepted.get('watcher_result', {}).get('candidate_approval', {}).get('context', {})
-            if name not in fingerprint or approved.get('deployment_evidence') != fingerprint:
-                raise ValueError('部署结果未纳入执行任务的正式验收。')
-            report = deployment.validate(cwd, run, child['requirement'])
-            if name not in report['stages'][-1]['evidence']:
-                raise ValueError('部署执行器的回执须由现场验证阶段引用。')
-            path = deployment.evidence_path(cwd, run).with_name(name)
-            value = requirement_context.read(path, limit=128 * 1024)
-            if not isinstance(value, dict) or not isinstance(value.get('receipt'), dict):
-                raise ValueError('部署执行器未提供有效的结构化回执。')
-            target = report['target']
-            if (value['receipt'].get('version') != target['version']
-                    or item.get('expected_target', target['host']) != target['host']):
-                raise ValueError('部署回执与已验收的目标版本不一致。')
-            return value
-        # Browser and observation executors publish their result as part of the reviewed workspace.
-        path = cwd / field_handoff.EXECUTOR_RESULT
-        if path.is_symlink() or not evidence_paths(cwd, [path.name], ignore_dir=run, include_git_ignored=False):
-            raise ValueError('执行回执须为工作区内经过验收的普通文件。')
-        if child.get('evidence_template'):
-            from auto_monitor.quality import cited
-
-            accepted = next((row for row in reversed(state.get('rounds') or []) if row.get('role') == 'reviewer'
-                             and row.get('tree') == state['tree']
-                             and row.get('delivery', {}).get('status') == 'accepted'), {})
-            if not cited((path.name, str(path)), accepted.get('evidence', [])):
-                raise ValueError('补验任务的独立验收须引用绑定本次执行的回执文件。')
-        return requirement_context.read(path, limit=128 * 1024)
-
-    def _collect_field_results(self, meta, run, state, value, *, executor_waiting=None, filename=None,
-                               existing_only=False):
-        filename = filename or field_handoff.FILE
-        errors = {}
-        failed_cases = {}
-        browser_inputs = {}
-        cases = None
-        for item in value['items']:
-            if item.get('receipt'):
-                continue
-            external = item['kind'] in {'deployment', 'observation'} and item.get('case_id') != field_handoff.CHECK_ARCHIVE_CASE
-            ident = item.get('executor_task')
-            if existing_only and not (ident or item['kind'] == 'browser' and item.get('case_id')):
-                continue
-            dependency = field_handoff.dependency_error(value, item)
-            if dependency:
-                errors[item['id']] = dependency
-                continue
-            try:
-                if not ident:
-                    if item.get('source_task_id'):
-                        errors[item['id']] = f'等待关联派单 {item["source_task_id"]} 的正式检查回执。'
-                        continue
-                    if item.get('claim'):
-                        errors[item['id']] = '等待认领人提交现场回执。'
-                        continue
-                    if item['id'] in (executor_waiting or {}):
-                        errors[item['id']] = executor_waiting[item['id']]
-                        continue
-                    if item['kind'] != 'browser':
-                        errors[item['id']] = value.get('executor_preflight', {}).get(
-                            item['id'], '尚未关联获准的执行任务。')
-                        if external:
-                            reason = ('部署核对缺少获准执行任务，下游浏览器验证无法启动。'
-                                      if item['kind'] == 'deployment' else '现场观察缺少获准执行任务。')
-                            failed_cases[item['id']] = {'case_id':'', 'kind':item['kind'], 'role':'reviewer',
-                                'reason':value.get('executor_preflight', {}).get(item['id'], reason)}
-                        continue
-                    if cases is None:
-                        cases = browser_execution.cases(self.data_dir / browser_execution.CONFIG, Path(meta['cwd']))
-                    case_id = browser_execution.matching_case(cases, value, item)
-                    binding = value['binding']
-                    if not case_id:
-                        errors[item['id']] = ('等待可见浏览器操作并提交回执。' if item.get('allow_manual')
-                                              else '尚未关联获准的执行任务。')
-                        if not item.get('allow_manual'):
-                            failed_cases[item['id']] = {'case_id':'', 'reason':errors[item['id']], 'role':'reviewer'}
-                        continue
-                    config = browser_execution.for_handoff(cases.get(case_id), value, case_id)
-                    if not config:
-                        result = {'status':'failed', 'reason':'当前工作区未配置所请求的浏览器用例。'}
-                    elif not browser_execution.matches_item(config, value, item):
-                        result = {'status':'failed', 'reason':'浏览器用例与当前派单、候选或交接待办不一致。'}
-                    elif (item.get('url', config['url']) != config['url']
-                          or item.get('expected_version', config['expected_version']) != config['expected_version']):
-                        result = {'status':'failed', 'reason':'浏览器用例的现场入口或版本与原待办不一致。'}
-                    else:
-                        if (not existing_only and config.get('task_id')
-                                and (item.get('case_id') != case_id or not item.get('browser_proof'))):
-                            value = field_handoff.bind_browser_case(run, state, {
-                                'id': item['id'], 'case_id': case_id, 'binding': binding,
-                                'revision': value['revision'],
-                                'previous_case_id': item.get('case_id'),
-                            }, config, filename=filename)
-                            item = next(row for row in value['items'] if row['id'] == item['id'])
-                        if existing_only:
-                            result = browser_execution.poll(run, value, item, config, existing_only=True)
-                        else:
-                            result = browser_execution.poll(run, value, item, config)
-                    if result['status'] == 'ready':
-                        submission = result['submission']
-                        if config.get('handoff_ids'):
-                            submission = {**submission, 'id': item['id']}
-                        value = field_handoff.submit(run, state, submission, executor='browser:'+case_id, filename=filename)
-                    else:
-                        errors[item['id']] = result.get('reason', '浏览器验证已启动，等待执行结果。')
-                        if result['status'] == 'needs_input':
-                            challenge = result['challenge']
-                            browser_inputs.setdefault(challenge['nonce'], {**challenge, 'id': item['id']})
-                            errors[item['id']] = '浏览器正在等待验证码。'
-                        if result['status'] == 'failed':
-                            failed_cases[item['id']] = {'case_id':case_id, 'reason':errors[item['id']],
-                                                       'role':(config or {}).get('fallback', 'reviewer')}
-                            if config and config.get('interactive_captcha') and browser_execution.captcha_retryable(result):
-                                failed_cases[item['id']]['retry_captcha'] = True
-                    continue
-                child = self._validate_handoff_task(meta, ident, deployment=item['kind'] == 'deployment')
-                child_view = self._view(child, {}, include_details=False)
-                if child_view['status'] != 'done':
-                    reason, waiting = field_executors.collect_failure(value, ident, child_view)
-                    errors[item['id']] = redact(reason)
-                    if not waiting:
-                        failed_cases[item['id']] = {'case_id':'', 'kind':item['kind'], 'role':'reviewer',
-                            'executor_task':ident, 'reason':errors[item['id']]}
-                    continue
-                result = self._executor_field_result(child, item)
-                if not isinstance(result, dict) or result.get('id') != item['id']:
-                    raise ValueError('执行器回执未绑定当前交接项。')
-                value = field_handoff.submit(run, state, result, executor=ident, filename=filename)
-            except (TaskError, OSError, ValueError, KeyError, TypeError) as exc:
-                errors[item['id']] = redact(str(exc))
-                if ident or external:
-                    failed_cases[item['id']] = {'case_id':'', 'kind':item['kind'], 'role':'reviewer',
-                                               'reason':errors[item['id']], **({'executor_task':ident} if ident else {})}
-                elif not ident and item['kind'] == 'browser' and not item.get('allow_manual'):
-                    failed_cases[item['id']] = {'case_id':item.get('case_id', ''),
-                                               'reason':errors[item['id']], 'role':'reviewer'}
-        if (errors != value.get('executor_status', {}) or failed_cases != value.get('failed_cases', {})
-                or browser_inputs != value.get('browser_inputs', {})):
-            value = {**value, 'executor_status': errors, 'failed_cases': failed_cases,
-                     'browser_inputs': browser_inputs}
-            write_json(run / filename, value, durable=True)
-        return value
-
-    def _route_browser_failure(self, meta, run, value, *, referee_enabled=False, filename=None, resume=True):
-        from auto_monitor import referee_wait
-
-        filename = filename or field_handoff.FILE
-        missing = [item for item in value['items'] if not item.get('receipt')]
-        failures = {item['id']: value['failed_cases'][item['id']] for item in missing
-                    if item['id'] in (value.get('failed_cases') or {})
-                    and not value['failed_cases'][item['id']].get('retry_captcha')}
-        if not failures:
-            return
-        key = candidate_checks.digest([value['binding'], sorted(
-            (item_id, f['case_id'], f['role'], f['reason'], f.get('executor_task', ''))
-            for item_id, f in failures.items())])
-        configured_role = 'referee' if any(f['role'] == 'referee' for f in failures.values()) else 'reviewer'
-        role = 'referee' if referee_enabled else configured_role
-        if role != configured_role:
-            # Let the Referee handle an incident already sent to the Reviewer
-            # under the previous routing rule, once per checkpoint.
-            key = candidate_checks.digest([key, role])
-        prerequisite = Directions(run).read(referee_wait.FILE)
-        registration = ''
-        if prerequisite and prerequisite.get('handoff_revision') == value['revision']:
-            token = referee_wait.configuration_token(Path(meta['cwd']), self.data_dir,
-                                                     self.data_dir / browser_execution.CONFIG)
-            if token and token != prerequisite.get('configuration'):
-                registration = token
-                key = candidate_checks.digest([key, registration])
-        history = value.get('fallback_history', [])
-        previous = value.get('fallback') or {}
-        pending = previous.get('key') == key and previous.get('status') in {'pending', 'launched'}
-        if key in history or (pending and (not resume or previous.get('retry_at', 0) > time.time())):
-            return
-        waiting = {item['id']: value.get('executor_status', {}).get(item['id'], '等待回执。')
-                   for item in missing if item['id'] not in failures}
-        attempts = previous.get('attempts', 0) if pending else 0
-        updated = {**value, 'fallback': {'revision':value['revision'], 'role':role, 'failures':failures,
-                                         'waiting': waiting,
-                                         'key':key, 'status':'pending', 'attempts':attempts,
-                                         **({'registration': registration} if registration else {})}}
-        write_json(run / filename, updated, durable=True)
-        if not resume:
-            return
-        try:
-            self.action(meta['id'], 'resume')
-        except (TaskError, OSError, ValueError) as exc:
-            current = field_handoff.read(run)
-            if current.get('fallback') != updated['fallback']:
-                return
-            retryable = isinstance(exc, OSError) or isinstance(exc, TaskError) and (exc.retryable or exc.status == 503)
-            if retryable:
-                current['fallback'].update(attempts=attempts + 1,
-                                           retry_at=time.time() + min(15 * 2 ** min(attempts, 5), 300))
-            else:
-                current['fallback']['status'] = 'blocked'
-                current['fallback_history'] = [*dict.fromkeys([*history, key])]
-            current.setdefault('executor_status', {})['fallback'] = redact(str(exc))
-            write_json(run / field_handoff.FILE, current, durable=True)
-        else:
-            current = field_handoff.read(run)
-            if current.get('revision') == value['revision'] and current.get('fallback') == updated['fallback']:
-                current['fallback'].update(status='launched', attempts=attempts + 1,
-                                           retry_at=time.time() + min(15 * 2 ** min(attempts, 5), 300))
-                write_json(run / field_handoff.FILE, current, durable=True)
-
-    def _resume_field_handoff(self, ident, run, value):
-        request = value.get('resume') or {}
-        if (not field_handoff.ready(value) or request.get('status') != 'pending'
-                or request.get('retry_at', 0) > time.time()):
-            return field_handoff.public(value)
-        try:
-            self.action(ident, 'resume')
-        except (TaskError, OSError, ValueError) as exc:
-            failure = redact(str(exc))
-            retry = {}
-            if isinstance(exc, OSError) or isinstance(exc, TaskError) and (exc.retryable or exc.status == 503):
-                attempts = request.get('attempts', 0) + 1
-                retry = {'attempts': attempts, 'retry_at': time.time() + min(15 * 2 ** min(attempts - 1, 5), 300)}
-            updated = field_handoff.update_resume(run, value, 'pending',
-                                                 agent_calls=request['agent_calls'], error=failure, **retry)
-            return {**field_handoff.public(updated), 'resume_error': failure}
-        # The child may already have advanced or reopened the handoff.
-        current = field_handoff.read(run)
-        if current.get('revision') == value['revision'] and current.get('resume', {}).get('status') == 'pending':
-            current = field_handoff.update_resume(run, current, 'launched',
-                                                 agent_calls=current['resume']['agent_calls'])
-        return {**field_handoff.public(current), 'resuming': True}
-
-    @staticmethod
-    def _can_resume_field_archive(state, value, receipt):
-        return (state.get('full_function_plan') and state.get('referee', {}).get('enabled')
-                and field_handoff.archive_item(value) and receipt.get('passed') and receipt.get('checks'))
-
-    def _resume_field_archive(self, meta, run, value, *, retry_failed):
-        for entry in referee.Journal(run, archive=True).read()['decisions']:
-            if (entry.get('field_binding', entry.get('archive', {}).get('binding')) == value['binding']
-                    and (entry['status'] not in {'requested', 'captured'}
-                         or entry.get('archive', {}).get('revision', value['revision']) != value['revision'])):
-                return
-        key = candidate_checks.digest(value['binding'])
-        previous = value.get('archive_resume') or {}
-        if previous.get('key') == key and (previous.get('retry_at', 0) > time.time()
-                or previous.get('error') and not previous.get('retry_at') and not retry_failed):
-            return
-        attempts = previous.get('attempts', 0) + 1 if previous.get('key') == key else 1
-        pending = {'key': key, 'status': 'pending', 'attempts': attempts}
-        write_json(run / field_handoff.FILE, {**value, 'archive_resume': pending}, durable=True)
-        try:
-            self.action(meta['id'], 'resume')
-        except (TaskError, OSError, ValueError) as exc:
-            retry = field_executors.dispatch_failure(exc, {'attempts': attempts - 1})
-            finished = {**retry, **pending}
-        else:
-            finished = {**pending, 'status': 'launched', 'retry_at': time.time() + min(15 * 2 ** min(attempts - 1, 5), 300)}
-        current = field_handoff.read(run)
-        if current.get('revision') == value['revision'] and current.get('archive_resume') == pending:
-            write_json(run / field_handoff.FILE, {**current, 'archive_resume': finished}, durable=True)
-
-    def recover_field_handoffs(self, *, retry_failed=True):
-        """Collect receipts and resume eligible checkpoints even without an open task page."""
-        from auto_monitor.workspace import workspace_fingerprint
-
+    def recover_tasks(self):
+        """Resume protocol lifecycle waits without collecting evidence or spawning executor tasks."""
         with self._lock:
             for meta in self._catalog().values():
                 if not meta.get('managed'):
                     continue
-                run = Path(meta['run_dir'])
                 try:
-                    if read_json(run / 'state.json').get('pipeline_mode') == 'protocol':
-                        continue
-                    if lifecycle.recover(self, meta, run):
-                        ready = lifecycle.collect_deferred_handoffs(self, meta, run)
-                        if ready:
-                            current = self._view(meta, {}, include_details=False)
-                            state = Directions(run).read('state.json', 32 * 1024 * 1024)
-                            lifecycle.wake_for_deferred_handoff(self, meta, run, state, current,
-                                                                field_handoff.read(run), ready)
-                        continue
-                    value = field_handoff.read(run)
-                    wait = read_json(run / dispatch_inputs.WAIT_FILE)
-                    if not (value or wait or next(run.glob('field-handoff-*.json'), None)):
-                        continue
-                    view = self._view(meta, {}, include_details=False)
-                    if view['status'] in {'running', 'starting'}:
-                        lifecycle.collect_deferred_handoffs(self, meta, run)
-                        continue
-                    if view['status'] not in {'action_required', 'interrupted'}:
-                        continue
-                    if read_control(run / 'control.json').get('action') in ('stop', 'pause'):
-                        continue
-                    state = Directions(run).read('state.json', 32 * 1024 * 1024)
-                    if state.get('pipeline_mode') == 'protocol':
-                        continue  # Worker owns evidence collection in the protocol pipeline.
-                    deferred_ready = lifecycle.collect_deferred_handoffs(self, meta, run)
-                    value = field_handoff.read(run)
-                    if wait and 'resume' in view['actions'] and dispatch_inputs.ready(
-                            wait, state, Path(meta['cwd']).resolve(), [row['id'] for row in Directions(run).messages()], run=run):
-                        intent = Directions(run).read(recovery_wait.FILE)
-                        if intent.get('condition') != 'dispatch_inputs' or not lifecycle.matches(run, intent, state):
-                            lifecycle.launch(self, meta, run, {'condition': 'dispatch_inputs'}, state, 'resume')
-                        continue
-                    if not value:
-                        lifecycle.wake_for_deferred_handoff(self, meta, run, state, view, {}, deferred_ready)
-                        continue
-                    checkpoint = value['binding']
-                    worker = next((row for row in reversed(state.get('rounds') or [])
-                                   if row.get('role') == 'worker' and row.get('index') == checkpoint['round']), {})
-                    receipt = worker.get('watcher_result', {}).get('candidate_checks') or {}
-                    try:
-                        current_binding = field_handoff.binding(state)
-                    except ValueError:
-                        current_binding = None
-                    if (current_binding != checkpoint
-                            or [row['id'] for row in Directions(run).messages()] != checkpoint['directions']
-                            or workspace_fingerprint(Path(state['cwd']), ignore_dir=run) != checkpoint['tree']
-                            or not candidate_checks.valid(receipt, run, receipt.get('context'))):
-                        if field_handoff.ready(value):
-                            field_handoff.update_resume(run, value, 'stale', error='候选、验收命令或用户要求已变化。')
-                        lifecycle.wake_for_deferred_handoff(self, meta, run, state, view, {}, deferred_ready)
-                        continue
-                    if 'resume' in view['actions'] and self._can_resume_field_archive(state, value, receipt):
-                        self._resume_field_archive(meta, run, value, retry_failed=retry_failed)
-                        continue
-                    if lifecycle.wake_for_deferred_handoff(self, meta, run, state, view, value, deferred_ready):
-                        continue
-                    if any(item.get('source_task_id') for item in value['items']):
-                        with Directions(run).lock():
-                            latest = field_handoff.read(run)
-                            if latest.get('revision') != value.get('revision'):
-                                continue
-                            value = field_handoff.collect_internal(run, state, latest)
-                    if not field_handoff.ready(value):
-                        waiting = field_executors.bind(self, meta, run, value)
-                        value = self._collect_field_results(meta, run, state, value, executor_waiting=waiting)
-                        if any(f.get('executor_task') for f in value.get('failed_cases', {}).values()):
-                            field_executors.bind(self, meta, run, value)
-                        self._dispatch_handoff_tasks(meta, value)
-                        if not field_handoff.ready(value) and 'resume' in view['actions']:
-                            self._route_browser_failure(meta, run, value,
-                                referee_enabled=state.get('referee', {}).get('enabled') is True)
-                    if field_handoff.ready(value) and 'resume' in view['actions']:
-                        request = value.get('resume') or {}
-                        if request.get('error') and not request.get('retry_at') and not retry_failed:
-                            continue
-                        if (request.get('status') == 'launched' and view['status'] == 'interrupted'
-                                and state.get('status') == 'running'
-                                and request.get('agent_calls') == (state.get('usage') or {}).get('agent_calls', 0)):
-                            value = field_handoff.update_resume(run, value, 'pending',
-                                                               agent_calls=request['agent_calls'])
-                        self._resume_field_handoff(meta['id'], run, value)
+                    lifecycle.recover(self, meta, Path(meta['run_dir']))
                 except (OSError, ValueError, KeyError, TypeError, ControlError, subprocess.SubprocessError) as exc:
-                    logger.warning('任务 %s 的现场续审检查失败：%s', meta['id'], redact(str(exc)))
+                    logger.warning('任务 %s 的恢复检查失败：%s', meta['id'], redact(str(exc)))
 
     def dispatch_plan(self, ident: str, page: int = 1, page_size: int = 10, status: str = 'all') -> dict:
         from console.dispatch import page as dispatch_page
@@ -1337,10 +823,10 @@ class TaskStore:
         backends = {'paseo_backend': text('paseo_backend', DEFAULT_PASEO_BACKEND, 200),
                     'reviewer_paseo_backend': text('reviewer_paseo_backend', '', 200)}
         workflow=text('workflow','review-first')
-        if workflow not in ('review-first','legacy'):raise TaskError('工作流程无效')
-        pipeline_mode = data.get('pipeline_mode', 'protocol' if workflow == 'review-first' else 'legacy')
-        if pipeline_mode not in ('protocol', 'legacy') or pipeline_mode == 'protocol' and workflow != 'review-first':
-            raise TaskError('协议流水线需要 review-first；pipeline_mode 须为 protocol 或 legacy')
+        if workflow != 'review-first':raise TaskError('当前框架仅支持 review-first 工作流')
+        pipeline_mode = data.get('pipeline_mode', 'protocol')
+        if pipeline_mode != 'protocol':
+            raise TaskError('旧流水线已移除，请使用 protocol 流水线')
         from auto_monitor.task_types import TASK_TYPES, NON_FUNCTION_TASK_TYPES
         plan_type = data['acceptance_plan'].get('task_type', 'code') if isinstance(data.get('acceptance_plan'), dict) else 'code'
         task_type = data.get('task_type', plan_type)
@@ -1433,7 +919,7 @@ class TaskStore:
             raise TaskError('独立命令验收模式至少需要一条验收命令；仅文档审核请明确选择仅审核模式')
         numbers = {}
         for key, default, maximum in [('max_runtime_minutes', 120, 43200), ('max_agent_calls', 100, 100000),
-                                      ('max_rounds', 0, 100000), ('review_every', 5, 100000)]:
+                                      ('max_rounds', 0, 100000)]:
             value = data.get(key, default)
             if type(value) is not int or value < 0 or value > maximum:
                 raise TaskError(f'{key} 必须是 0 到 {maximum} 的整数')
@@ -1461,20 +947,11 @@ class TaskStore:
                     checks = []
                 if len(checks)>20:
                     raise TaskError('最多选择或填写 20 条验收检查')
-            scopes = execution.get('quality_policy', {}).get('integration_scopes', [])
             from auto_monitor.quality import validate_check_inputs
             try:
                 validate_check_inputs(execution.get('quality_policy', {}), checks)
             except ValueError as exc:
                 raise TaskError(str(exc)) from exc
-            if scopes:
-                if not function_dispatch:
-                    raise TaskError('集成任务需要开启逐函数派单与执行验收')
-                from auto_monitor.function_gate import validate_approvals
-                try:
-                    validate_approvals(scopes, cwd, {m['id']: m for m in execution['modules']}, checks)
-                except (ValueError, OSError) as exc:
-                    raise TaskError(str(exc)) from exc
             meta = {'id': ident, 'managed': True, 'title': title, 'requirement': requirement,
                     'cwd': str(cwd), 'provider': provider, 'reviewer': reviewer, 'workflow':workflow, 'task_type':task_type,
                     'pipeline_mode': pipeline_mode,
@@ -1554,23 +1031,6 @@ class TaskStore:
     def _check_start(self, meta: dict) -> None:
         if meta['id'] in self._children or self._launcher_alive(meta):
             raise TaskError('任务进程仍在运行或等待回收，请稍后重试', 409, retryable=True)
-        request = Directions(Path(meta['run_dir'])).read(field_handoff.EXECUTOR_REQUEST)
-        resource = (request.get('item') or {}).get('executor_resource')
-        if (origin := meta.get('evidence_template')) and (resource != origin['resource']
-                or request.get('binding') != origin['binding'] or request.get('revision') != origin['handoff']
-                or request.get('parent_task') != origin['parent'] or request['item'].get('id') != origin['item']):
-            raise TaskError('补验任务须先绑定原派单和获准执行资源。', 409)
-        if origin and not (Path(meta['run_dir']) / 'state.json').exists():
-            from console.evidence_executors import verify_workspace
-
-            try:
-                verify_workspace(Path(meta['cwd']), origin['tree'])
-            except (ValueError, OSError, subprocess.SubprocessError) as exc:
-                raise TaskError('无法核对补验任务工作区。' + redact(str(exc)), 409) from exc
-        if resource and not field_executors.request_current(self, meta['id'], request):
-            raise TaskError('该执行任务绑定的交接已变更，请使用当前获准的执行任务。', 409)
-        if resource and field_executors.resource_busy(self, resource, except_id=meta['id']):
-            raise TaskError('执行器的独占资源正在使用，等待释放后重试。', 409, retryable=True)
         available = self.agents.providers(discover_providers())
         for role in ('provider', 'reviewer'):
             if meta.get(role) and meta[role] != '—' and not available.get(meta[role]):
@@ -1587,11 +1047,6 @@ class TaskStore:
                     raise TaskError(str(exc),409) from exc
             result = acceptance_preflight(plan) if meta.get('verification_mode') != 'planning' else {'ready':True,'checks':[],'executed':False}
             meta['acceptance_preflight'] = result
-            protocol = (meta.get('pipeline_mode') == 'protocol' or
-                        read_json(Path(meta['run_dir'])/'state.json').get('pipeline_mode') == 'protocol')
-            if not result['ready'] and not protocol:
-                raise TaskError('验收环境不可用（未执行业务检查）：'+ '; '.join(
-                    error for item in result['checks'] for error in item['errors']), 409, retryable=True)
         if not (Path(meta['run_dir']) / 'state.json').exists():
             from auto_monitor.isolation import ReviewIsolation
             from auto_monitor.providers import resolve_provider
@@ -1629,13 +1084,7 @@ class TaskStore:
         manifest = {'argv': meta['resume_argv']} if meta.get('resume_argv') else read_json(run / 'launch.json')
         if not manifest:
             if meta.get('managed'):
-                fallback = meta
-                if 'review_every' not in meta:
-                    saved_every = (state.get('review_schedule') or {}).get('every_worker_rounds', 5)
-                    if type(saved_every) is not int or saved_every < 0:
-                        raise TaskError('保存的审核频率无效，请修复检查点后恢复', 409)
-                    fallback = {**meta, 'review_every': saved_every}
-                manifest = {'argv': self._new_args(fallback)}
+                manifest = {'argv': self._new_args(meta)}
             else:
                 raise TaskError('缺少原始启动配置 launch.json，请使用原 CLI 配置恢复', 409)
         try:
@@ -1651,7 +1100,6 @@ class TaskStore:
         argv = ['run', '--cwd', meta['cwd'], '--run-dir', meta['run_dir'],
                 '--provider', meta['provider'], '--reviewer', meta['reviewer'],
                 '--git-history', 'off' if meta.get('task_type') == 'deployment' else 'required',
-                '--review-every', str(meta.get('review_every', 5)),
                 '--max-runtime', str(meta.get('max_runtime_seconds', meta['max_runtime_minutes'] * 60)),
                 '--max-agent-calls', str(meta['max_agent_calls']), '--max-rounds', str(meta['max_rounds']), '--guard']
         argv.append('--task-type=' + meta.get('task_type', 'code'))
@@ -1660,8 +1108,8 @@ class TaskStore:
                 argv.append(flag + '=' + meta[key])
         for check in meta['checks']:
             argv.append('--check=' + check)
-        argv.append('--workflow='+meta.get('workflow','legacy'))
-        argv.append('--pipeline-mode=' + meta.get('pipeline_mode', 'legacy'))
+        argv.append('--workflow=review-first')
+        argv.append('--pipeline-mode=protocol')
         argv.append('--function-dispatch' if meta.get('function_dispatch') else '--no-function-dispatch')
         if meta.get('full_function_plan'):
             argv.append('--full-function-plan')
@@ -1688,15 +1136,9 @@ class TaskStore:
         run.mkdir(parents=True, exist_ok=True, mode=0o700)
         # Requirement is supplied by stdin, so even text beginning with '-' stays literal.
         arguments = self._resume_args(meta) if resume else self._new_args(meta)
-        saved_round = meta.pop('review_saved_round', None)
-        review_grant = meta.pop('_consume_review_authorization', None)
-        if resume and saved_round is not None:
-            arguments.append(f'--review-saved-round={saved_round}')
         argv = [sys.executable, '-m', 'auto_monitor', *arguments]
         env = os.environ.copy()
         env['AUTO_MONITER_AGENT_SETTINGS']=str(self.agents.path)
-        env[browser_execution.ENV] = str(self.data_dir / browser_execution.CONFIG)
-        env[field_executors.ENV] = str(self.data_dir)
         env[recovery_wait.CONTROLLER_ENV] = 'console'
         package_root = str(Path(__file__).resolve().parent.parent)
         env['PYTHONPATH'] = package_root + os.pathsep + env.get('PYTHONPATH', '')
@@ -1721,8 +1163,6 @@ class TaskStore:
                                          cwd=package_root, env=env, start_new_session=True)
                 # Ownership must survive identity lookup or bookkeeping failures.
                 self._children[meta['id']] = child
-                if review_grant:
-                    meta['review_resume_authorization'] = {**review_grant, 'used': True}
             # communicate() runs off the request thread and reaps the detached CLI on exit.
             meta.update(status='starting', started_at=timestamp(), launcher=process_identity(child.pid))
             meta.pop('error', None)
@@ -1803,8 +1243,6 @@ class TaskStore:
             view = self._view(meta, {})
             if action == 'runtime-authorization' and meta.get('managed'):
                 return self._authorize_runtime_resume(meta, view, data or {})
-            if action == 'review-authorization' and meta.get('managed'):
-                return self._authorize_review_resume(meta, view, data or {})
             if action not in view['actions']:
                 raise TaskError('当前状态不支持此操作，请刷新后重试', 409)
             run = Path(meta['run_dir'])
@@ -1982,44 +1420,19 @@ class TaskStore:
                             'requirement': view['requirement'], 'cwd': view['cwd'],
                             'provider': view['provider'], 'reviewer': view['reviewer'],
                             'created_at': view['created_at'], 'resume_argv': arguments}
-                if action == 'resume' and (data or {}).get('pipeline_mode') == 'protocol':
-                    meta = {**meta, 'pipeline_mode': 'protocol'}
+                if action == 'resume':
+                    meta = {**meta, 'workflow': 'review-first', 'pipeline_mode': 'protocol'}
                 self._check_start(meta)
                 if action == 'resume':
                     arguments = self._resume_args(meta)
                     if 'pipeline_mode' in (data or {}):
                         mode = data['pipeline_mode']
-                        if mode not in ('protocol', 'legacy'):
-                            raise TaskError('pipeline_mode 必须为 protocol 或 legacy')
+                        if mode != 'protocol':
+                            raise TaskError('旧流水线已移除，请使用 protocol 流水线')
                         arguments.append('--pipeline-mode=' + mode)
                     saved_state = read_json(run / 'state.json')
-                    protocol_resume = (saved_state.get('pipeline_mode') == 'protocol'
-                                       or (data or {}).get('pipeline_mode') == 'protocol')
-                    handoff = {} if protocol_resume else self._field_handoff_view(run, saved_state)
-                    archive_resume = handoff.get('archive_resume') or {}
-                    automatic_archive = (archive_resume.get('status') == 'pending'
-                                         and archive_resume.get('key') == candidate_checks.digest(handoff.get('binding'))
-                                         and saved_state.get('full_function_plan')
-                                         and saved_state.get('referee', {}).get('enabled')
-                                         and field_handoff.archive_item(handoff))
-                    if (handoff and not field_handoff.ready(handoff) and not field_handoff.pending_fallback(handoff)
-                            and not automatic_archive
-                            and not ((data or {}).get('deferred_handoff') is True
-                                     and lifecycle.ready_deferred_handoff(run, saved_state))
-                            and [row['id'] for row in Directions(run).messages()] == handoff['binding']['directions']):
-                        raise TaskError('现场回执尚未齐备，请在任务详情的「现场回执」查看补交入口和执行状态。', 409)
                     usage = saved_state.get('usage', {})
                     additions = data or {}
-                    if 'review_authorization' in additions:
-                        key = review_authorization.available(self, meta, saved_state)
-                        if not key or additions != {'review_authorization': key}:
-                            raise TaskError('续审授权已失效，请核对当前候选和恢复配置。', 409)
-                        meta = {**meta, '_consume_review_authorization': meta['review_resume_authorization']}
-                    if 'review_saved_round' in additions:
-                        saved_round = additions['review_saved_round']
-                        if type(saved_round) is not int or saved_round < 1:
-                            raise TaskError('补审轮次须为正整数。')
-                        meta = {**meta, 'review_saved_round': saved_round}
                     if 'referee' in additions:
                         if type(additions['referee']) is not bool:
                             raise TaskError('裁判开关必须为布尔值')
@@ -2088,29 +1501,6 @@ class TaskStore:
                 write_json(run / 'control.json', {'action': action, **({'reason': reason.strip()} if reason.strip() else {})}, durable=True)
             return self.detail(ident)
 
-    def _authorize_review_resume(self, meta, view, data):
-        from contextlib import nullcontext
-
-        if data == {'allow_model_access': False}:
-            self._save({key: value for key, value in meta.items() if key != 'review_resume_authorization'})
-            return {'authorized': False}
-        if data != {'allow_model_access': True} or data.get('allow_model_access') is not True:
-            raise TaskError('请确认现有模型可读取当前候选和验收材料。')
-        run = Path(meta['run_dir'])
-        active = view['status'] == 'running'
-        with (nullcontext() if active else inactive_run(run)):
-            state = Directions(run).read('state.json', 32 * 1024 * 1024)
-            if not (active and state.get('status') == 'running'
-                    or 'resume' in view['actions'] and review_authorization.format_stop(state)):
-                raise TaskError('当前任务没有可登记自动续审授权的候选。', 409)
-            key = review_authorization.fingerprint(self, meta, state)
-            if not key:
-                raise TaskError('无法核对候选、验收回执或剩余额度，请检查任务详情。', 409)
-            self._save({**meta, 'review_resume_authorization': {'binding': key, 'at': timestamp()}})
-            wait = Directions(run).read(recovery_wait.FILE)
-            if wait.get('condition') == 'reviewer_report' and wait.get('blocked'):
-                (run / recovery_wait.FILE).unlink(missing_ok=True)
-        return {'authorized': True}
 
     def _authorize_runtime_resume(self, meta, view, data):
         from contextlib import nullcontext

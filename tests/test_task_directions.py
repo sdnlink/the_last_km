@@ -9,63 +9,11 @@ from auto_monitor.directions import Directions
 from auto_monitor.providers import PreparedCommand
 from auto_monitor.supervisor import RunConfig, Supervisor
 from console.tasks import TaskStore, TaskError
-from tests.test_supervisor import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider, _verdict
 
 
 class TaskDirectionsTests(unittest.TestCase):
-    def test_amendment_reaches_real_worker_and_reviewer_prompts_with_receipts(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            run = root / 'run'
-            Directions(run).append('先完善登录失败路径，再优化页面')
-            worker = ScriptedProvider('worker', [{'verdict': _verdict('done', evidence=['app.py']), 'touch': 'app.py'}])
-            reviewer = ScriptedProvider('reviewer', [{'verdict': _verdict('done', evidence=['app.py'])}])
-            result = Supervisor(RunConfig('实现登录', root, worker, reviewer=reviewer, run_dir=run), log=lambda _: None).run()
-            self.assertEqual(result.status, 'done')
-            for provider in (worker, reviewer):
-                self.assertIn('先完善登录失败路径，再优化页面', provider.calls[0]['prompt'])
-            message = Directions(run).snapshot()[0]
-            self.assertEqual(message['worker']['status'], 'responded')
-            self.assertEqual(message['reviewer']['status'], 'responded')
-            self.assertEqual(message['worker']['round'], 1)
 
-    def test_direction_arriving_during_review_forces_another_worker_turn(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            run = root / 'run'
-            worker = ScriptedProvider('worker', [
-                {'verdict': _verdict('done', evidence=['app.py']), 'touch': 'app.py'},
-                {'verdict': _verdict('done', evidence=['app.py'])},
-            ])
-            reviewer = ScriptedProvider('reviewer', [
-                {'verdict': _verdict('done', evidence=['app.py'])},
-                {'verdict': _verdict('done', evidence=['app.py'])},
-            ])
-            original = reviewer.start_command
-            def review(*args, **kwargs):
-                if not reviewer.calls:
-                    Directions(run).append('请补充错误处理和拒绝用例')
-                return original(*args, **kwargs)
-            with patch.object(reviewer, 'start_command', side_effect=review):
-                result = Supervisor(RunConfig('实现功能', root, worker, reviewer=reviewer, run_dir=run,
-                                              retry_delay_s=0, max_rounds=3), log=lambda _: None).run()
-            self.assertEqual(result.status, 'done')
-            self.assertEqual(result.rounds, 2)
-            self.assertNotIn('请补充错误处理和拒绝用例', worker.calls[0]['prompt'])
-            self.assertIn('请补充错误处理和拒绝用例', worker.calls[1]['prompt'])
-            self.assertIn('请补充错误处理和拒绝用例', reviewer.calls[1]['prompt'])
-
-    def test_failed_process_launch_does_not_acknowledge_delivery(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            run = root / 'run'
-            Directions(run).append('优先修复测试')
-            provider = ScriptedProvider('worker', [])
-            with patch.object(provider, 'start_command', return_value=PreparedCommand(['/nonexistent/fixture'])):
-                report = Supervisor(RunConfig('实现功能', root, provider, no_review=True, run_dir=run,
-                                              failure_limit=1), log=lambda _: None).run()
-            self.assertNotEqual(report.status, 'done')
-            self.assertIsNone(Directions(run).snapshot()[0]['worker'])
 
     def test_queued_task_amendments_persist_and_other_tasks_are_untouched(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'AUTO_MONITER_STATE_DIR': tmp + '/state'}):

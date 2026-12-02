@@ -17,7 +17,6 @@ from unittest.mock import patch
 from auto_monitor.cli import _parse_duration, main
 from auto_monitor.providers import PreparedCommand, extract_session_id, extract_text, resolve_provider
 from auto_monitor.supervisor import RunConfig, Supervisor, run_command
-from auto_monitor.verdict import parse_verdict
 from auto_monitor.workspace import (
     acceptance_problems,
     file_lock,
@@ -27,21 +26,11 @@ from auto_monitor.workspace import (
     workspace_diff,
     workspace_fingerprint,
 )
-from tests.test_supervisor import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider, _verdict
 
 
 class OutputRegressionTests(unittest.TestCase):
-    def test_latest_conclusion_wins_over_earlier_fence(self):
-        early = json.dumps(_verdict("done"))
-        final = json.dumps(_verdict("continue", ["broken endpoint"]))
-        verdict = parse_verdict(f'An unmatched " in prose\n```json\n{early}\n```\n{final}')
-        self.assertEqual(verdict.status, "continue")
-        self.assertEqual(verdict.gaps, ["broken endpoint"])
 
-    def test_done_with_blockers_cannot_pass(self):
-        data = _verdict("done")
-        data["blockers"] = ["missing deployment credential"]
-        self.assertEqual(parse_verdict(json.dumps(data)).status, "continue")
 
     def test_codex_item_message_is_extracted(self):
         conclusion = json.dumps(_verdict("done", evidence=["app.py"]))
@@ -206,135 +195,6 @@ class WorkspaceRegressionTests(unittest.TestCase):
             self.assertEqual(acceptance_problems(project, ["app.py"], baseline=baseline, ignore_dir=run), [])
 
 
-class LifecycleRegressionTests(unittest.TestCase):
-    def test_resume_rejects_different_workspace(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            run = root / "run"
-            run.mkdir()
-            (run / "requirement.md").write_text("task")
-            state = json.dumps({"status": "running", "cwd": str(root / "other")})
-            (run / "state.json").write_text(state)
-            report = Supervisor(RunConfig("task", root, ScriptedProvider("worker", []), no_review=True, resume=True, run_dir=run), log=lambda _: None).run()
-            self.assertEqual(report.stop_reason, "invalid")
-            self.assertEqual((run / "state.json").read_text(), state)
-
-    def test_resume_keeps_failure_count_and_drops_failed_session(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            run = root / "run"
-            run.mkdir()
-            (run / "requirement.md").write_text("task")
-            (run / "state.json").write_text(json.dumps({
-                "status": "running", "next_round": 2,
-                "session_id": "11111111-1111-1111-1111-111111111111",
-                "rounds": [{"index": 1, "role": "worker", "status": "continue", "failure": "exit 1", "exit_code": 1}],
-            }))
-            worker = ScriptedProvider("worker", [{"verdict": _verdict("continue"), "exit_code": 1}])
-            report = Supervisor(RunConfig("task", root, worker, no_review=True, resume=True, failure_limit=2, run_dir=run), log=lambda _: None).run()
-            self.assertEqual(report.status, "failed")
-            self.assertIn("failed 2 times", report.summary)
-            self.assertEqual(report.rounds, 2)
-            self.assertEqual(worker.calls[0]["session_id"], "")
-
-    def test_relative_run_directory_works_with_different_project_cwd(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            project = root / "project"
-            project.mkdir()
-            worker = resolve_provider("command", command="test -f {prompt_file} && test -f {schema} && printf '%s' '" + json.dumps(_verdict("continue", ["open gap"])) + "'")
-            config = RunConfig("task", project, worker, no_review=True, max_rounds=1, run_dir=Path(os.path.relpath(root / "run")))
-            report = Supervisor(config, log=lambda _: None).run()
-            self.assertEqual(report.status, "max_rounds")
-            self.assertEqual(report.records[0].exit_code, 0)
-            self.assertEqual(report.records[0].verdict.gaps, ["open gap"])
-
-    def test_resume_keeps_baseline_history_and_clears_stale_report(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            run = root / "run"
-            worker = ScriptedProvider("worker", [
-                {"verdict": _verdict("done", evidence=["app.py"]), "touch": "app.py"},
-                {"verdict": _verdict("done", evidence=["app.py"])},
-            ])
-            reviewer = ScriptedProvider("reviewer", [
-                {"verdict": _verdict("continue", ["verify again"])},
-                {"verdict": _verdict("done", evidence=["app.py"], closed=["AUD-1"])},
-            ])
-            first = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, run_dir=run), log=lambda _: None)
-            first.log = lambda message: first.request_stop() if message.startswith("round 1: reviewer status=") else None
-            self.assertEqual(first.run().status, "stopped")
-            state = json.loads((run / "state.json").read_text())
-            with gzip.open(run / state["baseline_file"], "rt", encoding="utf-8") as handle:
-                self.assertNotIn(str(root / "app.py"), json.load(handle))
-
-            def check_report(message):
-                if message == "round 2: worker running":
-                    self.assertFalse((run / "report.json").exists())
-
-            resumed = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, run_dir=run, resume=True), log=check_report).run()
-            self.assertEqual(resumed.status, "done")
-            self.assertEqual(resumed.rounds, 2)
-            self.assertEqual(resumed.records[0].verdict.evidence, ["app.py"])
-            self.assertTrue(resumed.records[0].output_path)
-
-    def test_existing_or_invalid_run_is_not_overwritten(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            run = root / "run"
-            run.mkdir()
-            (run / "requirement.md").write_text("original task")
-            (run / "report.json").write_text('{"status":"done"}')
-            worker = ScriptedProvider("worker", [])
-            for resume, state in [(False, '{"status":"done"}'), (True, '{"status":"done"}'), (True, "{broken"), (True, "[]")]:
-                with self.subTest(resume=resume, state=state):
-                    (run / "state.json").write_text(state)
-                    before = file_snapshot(run)
-                    report = Supervisor(RunConfig("new task", root, worker, no_review=True, run_dir=run, resume=resume), log=lambda _: None).run()
-                    self.assertEqual(report.stop_reason, "invalid")
-                    # The lock records its holder; all run artifacts are preserved.
-                    after = file_snapshot(run)
-                    after.pop(str(run / "supervisor.lock"), None)
-                    before.pop(str(run / "supervisor.lock"), None)
-                    self.assertEqual(before, after)
-            self.assertEqual(worker.calls, [])
-
-    def test_lock_refusal_does_not_write_schema(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            run = root / "run"
-            with file_lock(run / "supervisor.lock"):
-                report = Supervisor(RunConfig("task", root, ScriptedProvider("worker", []), no_review=True, run_dir=run), log=lambda _: None).run()
-                self.assertEqual(report.status, "locked")
-                self.assertFalse((run / "verdict.schema.json").exists())
-
-    def test_signal_handlers_restored_and_background_thread_supported(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
-            supervisor = Supervisor(RunConfig("task", root, ScriptedProvider("worker", []), no_review=True, run_dir=root / "run"), log=lambda _: None)
-            supervisor.request_stop()
-            self.assertEqual(supervisor.run().status, "stopped")
-            self.assertEqual(previous, {sig: signal.getsignal(sig) for sig in previous})
-            other = Supervisor(RunConfig("task", root, ScriptedProvider("worker", []), no_review=True, run_dir=root / "other"), log=lambda _: None)
-            other.request_stop()
-            results = []
-            thread = threading.Thread(target=lambda: results.append(other.run()))
-            thread.start()
-            thread.join(timeout=3)
-            self.assertFalse(thread.is_alive())
-            self.assertEqual(results[0].status, "stopped")
-
-    def test_launch_failure_is_recorded_and_respects_failure_limit(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            worker = ScriptedProvider("worker", [])
-            with patch.object(worker, "start_command", return_value=PreparedCommand([str(root / "missing-executable")])):
-                report = Supervisor(RunConfig("task", root, worker, no_review=True, failure_limit=1, run_dir=root / "run"), log=lambda _: None).run()
-            self.assertEqual(report.status, "failed")
-            self.assertEqual(report.records[0].exit_code, 127)
-
-
 class ProcessAndCliRegressionTests(unittest.TestCase):
     def test_timeout_kills_descendant_holding_pipes_after_parent_exits(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -360,37 +220,6 @@ class ProcessAndCliRegressionTests(unittest.TestCase):
                     except ProcessLookupError:
                         pass
 
-    def test_sigterm_stops_ignoring_worker_and_produces_stopped_report(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            pid_file = root / "worker.pid"
-            worker = root / "worker.py"
-            worker.write_text("import os, signal, time\nfrom pathlib import Path\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nPath('worker.pid').write_text(str(os.getpid()))\ntime.sleep(30)\n")
-            import shlex
-
-            process = subprocess.Popen([
-                sys.executable, "-m", "auto_monitor", "run", "task", "--cwd", str(root),
-                "--run-dir", str(root / "run"), "--provider", "command", "--no-review", "--failure-limit", "1",
-                "--exec", shlex.join([sys.executable, str(worker)]),
-            ], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-            try:
-                deadline = time.monotonic() + 5
-                while not pid_file.exists() and process.poll() is None and time.monotonic() < deadline:
-                    time.sleep(0.02)
-                self.assertTrue(pid_file.exists())
-                process.send_signal(signal.SIGTERM)
-                stdout, stderr = process.communicate(timeout=8)
-                self.assertEqual(process.returncode, 1, stdout + stderr)
-                self.assertEqual(json.loads((root / "run/report.json").read_text())["status"], "stopped")
-            finally:
-                if pid_file.exists():
-                    try:
-                        os.killpg(int(pid_file.read_text()), signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                if process.poll() is None:
-                    process.kill()
-                process.communicate()
 
     def test_timeout_collects_partial_output(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -405,12 +234,12 @@ class ProcessAndCliRegressionTests(unittest.TestCase):
                 _parse_duration(value)
         self.assertEqual(_parse_duration("1.5m"), 90)
         with contextlib.redirect_stderr(io.StringIO()) as error:
-            self.assertEqual(main(["run", "-f", "/nonexistent-auto-moniter-requirement.md", "--no-review"]), 2)
+            self.assertEqual(main(["run", "-f", "/nonexistent-auto-moniter-requirement.md", "--reviewer", "codex"]), 2)
         self.assertNotIn("Traceback", error.getvalue())
 
     def test_resume_does_not_wait_on_stdin(self):
         with patch("auto_monitor.cli.sys.stdin") as stdin, contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(main(["run", "--resume", "--no-review"]), 2)
+            self.assertEqual(main(["run", "--resume", "--reviewer", "codex"]), 2)
             stdin.read.assert_not_called()
 
 

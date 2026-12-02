@@ -180,10 +180,10 @@ class Evolution:
                 'requirement_sha256':digest(self.config.requirement),'acceptance_sha256':digest(self.config.acceptance),
                 'worker_args_sha256':digest(self.config.extra_args),'reviewer_args_sha256':digest(self.config.reviewer_extra_args),
                 'policy_sha256':digest({name:getattr(self.config,name) for name in (
-                    'no_review','fresh_review','review_isolation','worker_isolation','protect_paths',
+                    'review_isolation','worker_isolation','protect_paths',
                     'quality_policy','checks','workflow','git_history','function_dispatch','full_function_plan',
-                    'max_rounds','turn_timeout_s','idle_timeout_s','retry_delay_s','stall_limit','failure_limit',
-                    'check_timeout_s','restart_after_stall','review_every','task_type')})}
+                    'max_rounds','turn_timeout_s','idle_timeout_s','retry_delay_s',
+                    'check_timeout_s','task_type')})}
         elif self.record.get('version')!=2:
             raise ValueError(invalid_history)
 
@@ -472,7 +472,7 @@ class Evolution:
 
     def run(self, *, plan_only=False, new_session=False, session_id=None):
         entered=time.monotonic() if not plan_only else None
-        if self.config.no_review or self.config.reviewer is None:
+        if self.config.reviewer is None:
             raise ValueError('Self-evolution requires an independent reviewer')
         if self.config.max_runtime_s<=0 or self.config.max_agent_calls<=0:
             raise ValueError('Self-evolution requires positive shared runtime and agent-call budgets')
@@ -1280,10 +1280,10 @@ class Evolution:
             if identity[key]!=digest(getattr(self.config,name)):
                 return False
         policy={name:getattr(self.config,name) for name in (
-            'no_review','fresh_review','review_isolation','worker_isolation','protect_paths',
+            'review_isolation','worker_isolation','protect_paths',
             'quality_policy','checks','workflow','git_history','function_dispatch','full_function_plan',
-            'max_rounds','turn_timeout_s','idle_timeout_s','retry_delay_s','stall_limit','failure_limit',
-            'check_timeout_s','restart_after_stall','review_every','task_type')}
+            'max_rounds','turn_timeout_s','idle_timeout_s','retry_delay_s',
+            'check_timeout_s','task_type')}
         if identity['policy_sha256']!=digest(policy):
             return False
         for name,value in identity['limits'].items():

@@ -7,7 +7,7 @@ description: Diagnose stopped Auto Monitor tasks, resolve executable evidence ga
 
 从控制台任务、原运行的 state.json、最近角色报告和检查日志定位停止阶段。核对当前派单、候选指纹、发布树、交接版本、原始失败及累计预算。区分实现缺陷、模型传输失败、执行环境故障和缺少实际观察。
 
-先核对 pipeline_mode。protocol 流水线由 Worker 执行全部检查、环境准备和取证，Reviewer 判断验收，Watcher 仅校验格式、转交要求和保存状态。验证 Worker 的源码保持只读，本轮 execution_root 可写入脚本、Cargo 产物、临时数据库和浏览器配置。将 Reviewer 或 Referee 的具体要求转交 Worker，先核对既有 local_test_runner、浏览器工具及历史证据；不要因尚未人工登记执行器而停止可在本机完成的工作。legacy 检查点沿原模式恢复，迁移须明确保留原派单、证据和预算。
+当前统一使用 protocol。流水线由 Worker 执行全部检查、环境准备和取证，Reviewer 判断验收，Watcher 仅校验格式、转交要求和保存状态。验证 Worker 的源码保持只读，本轮 execution_root 可写入脚本、Cargo 产物、临时数据库和浏览器配置。将 Reviewer 或 Referee 的具体要求转交 Worker，先核对既有 local_test_runner、浏览器工具及历史证据；不要因尚未人工登记执行器而停止可在本机完成的工作。历史审核检查点恢复时迁到当前协议，保留原派单、证据和预算；旧执行引擎已移除。
 
 已有原测试时优先复用原测试对象。Python 专项内嵌 Rust 测试可通过 local_test_runner 的 --git-tree、--test-blob、--expect-rust-test 和 --show-cargo-output 采集具名结果及原始输出。新增公开 API 观察使用独立执行目录并记录输入、实际返回值、错误、数据库目录及关闭后重开的步骤。回执只能证明实际执行的操作。
 

@@ -1630,4 +1630,6 @@ export default {
   "Reviewer 结论": "Reviewer conclusion",
   "尚无执行结果；是否满足验收由 Reviewer 判断。": "No execution results yet. Reviewer decides acceptance.",
   "Worker 执行全部实现、测试、环境准备和取证；Reviewer 判断验收；Watcher 校验协议并转交流程。": "Worker implements, tests, prepares dependencies and collects evidence. Reviewer decides acceptance. Watcher validates and routes messages."
+,
+  "需求条目使用 id、text、module_ids、evidence_paths，由 Reviewer 规划与验收。Worker 执行检查并保留原始结果；Watcher 管理协议和累计预算。files_only 审核工具仅支持原生 Claude。调用轮次不等于模型请求数，token/费用预算仅依据后端实际报告。": "Reviewer plans and accepts requirement entries using id, text, module_ids and evidence_paths. Worker executes checks and retains raw results; Watcher manages the protocol and cumulative budget. files_only requires native Claude. Call counts differ from model requests; token and cost limits use backend-reported usage."
 };

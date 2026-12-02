@@ -5,9 +5,9 @@ from unittest.mock import patch
 from auto_monitor.evolution import Evolution, git
 from tests import test_evolution as evolution_fixtures
 from tests.test_evolution import FIX, REGRESSION
-from tests.test_function_assignment_ids import final_task
+from tests.support import final_task
 from tests.test_protocol_pipeline import ProtocolProvider, message
-from tests.test_supervisor import _verdict
+from tests.support import _verdict
 
 
 class ProtocolEvolutionTests(unittest.TestCase):

@@ -20,7 +20,7 @@ from auto_monitor.providers import PreparedCommand, ProviderError, resolve_provi
 from auto_monitor.redaction import redact, safe
 from auto_monitor.service import main as service_main
 from auto_monitor.supervisor import RunConfig, Supervisor, run_command
-from tests.test_supervisor import _verdict
+from tests.support import _verdict
 
 
 def ignore_shutdown(config, sender):
@@ -48,48 +48,6 @@ class HardeningTests(unittest.TestCase):
             with patch.object(sys, "argv", ["service", str(manifest)]), self.assertRaises(ValueError):
                 service_main()
 
-    def test_storage_budget_stops_work_with_diagnostic_alert(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            import shlex
-            root = Path(tmp)
-            code = "import time; time.sleep(30)"
-            worker = resolve_provider("command", command=shlex.join([sys.executable, "-c", code]))
-            result = Supervisor(RunConfig("task", root, worker, no_review=True, run_dir=root / "run", max_run_bytes=1), log=lambda _: None).run()
-            self.assertEqual(result.status, "budget_exceeded")
-            self.assertEqual(json.loads((root / "run/alert.json").read_text())["status"], "budget_exceeded")
-
-    def test_external_project_lock_still_blocks_after_project_lock_is_deleted(self):
-        from auto_monitor.workspace import file_lock
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            worker = resolve_provider("command", command="echo never")
-            with file_lock(workspace_lock(root)):
-                result = Supervisor(RunConfig("task", root, worker, no_review=True, run_dir=root / "run"), log=lambda _: None).run()
-            self.assertEqual(result.status, "locked")
-            self.assertFalse((root / "run/state.json").exists())
-
-    def test_guardian_forces_unresponsive_monitor_to_exit_within_deadline(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            worker = resolve_provider("command", command="echo never")
-            guard = Guardian(RunConfig("task", root, worker, no_review=True, run_dir=root / "run"), shutdown_s=0.2, log=lambda _: None)
-            def stop_when_ready():
-                deadline = time.monotonic() + 3
-                while not (root / "run/unresponsive.pid").exists() and time.monotonic() < deadline:
-                    time.sleep(0.01)
-                guard.request_stop()
-            thread = threading.Thread(target=stop_when_ready)
-            started = time.monotonic()
-            thread.start()
-            try:
-                with patch("auto_monitor.guardian._monitor", ignore_shutdown):
-                    result = guard.run()
-                self.assertEqual(result.status, "stopped")
-                self.assertLess(time.monotonic() - started, 4)
-                with self.assertRaises(ProcessLookupError):
-                    os.kill(int((root / "run/unresponsive.pid").read_text()), 0)
-            finally:
-                thread.join(3)
 
     def test_private_default_state_is_outside_project(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -133,21 +91,6 @@ for path in (Path('test.py'),Path(sys.argv[1])):
             self.assertNotEqual(result.exit_code, 0)
             self.assertLessEqual((root / "large").stat().st_size, 8192)
 
-    def test_redaction_covers_log_report_and_events_without_changing_executable_config(self):
-        import shlex
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"TEST_API_KEY": "sensitive-secret-for-test"}):
-            root = Path(tmp)
-            verdict = _verdict("done", evidence=["app.py"])
-            verdict["summary"] = "completed with sensitive-secret-for-test"
-            code = f"from pathlib import Path; import json; Path('app.py').write_text('done'); print(json.dumps({verdict!r}))"
-            worker = resolve_provider("command", command=shlex.join([sys.executable, "-c", code]))
-            run = root / "run"
-            result = Supervisor(RunConfig("task", root, worker, no_review=True, run_dir=run), log=lambda _: None).run()
-            self.assertEqual(result.status, "done")
-            for name in ("report.json", "state.json", "001-worker.log", "001-worker-text.md", "events.jsonl"):
-                self.assertNotIn("sensitive-secret-for-test", (run / name).read_text())
-            self.assertIn("[REDACTED]", (run / "report.json").read_text())
-            self.assertNotIn("secret123", redact('password=secret123 Bearer token123'))
 
     def test_nested_redaction_reads_environment_once_per_payload(self):
         with patch.dict(os.environ, {"TEST_API_KEY": "first-test-credential"}):

@@ -162,7 +162,6 @@ function renderWorkflow(t, {role = "all", currentOnly = false, showRoles = true}
   const phase = t.health.phase;
   const history=t.work?.stages||{};
   const stages=['refining_requirements','working','validating','reviewing','publishing','refereeing','closing_agents'];
-  if(t.workflow && t.workflow!=='review-first')stages.splice(2,2,'reviewing','validating');
   stableHTML($("#workflow-stages"), stages.map((stage,i) => {
     const skipped=stage==='reviewing'&&t.work?.roles?.reviewer?.status==='disabled';
     const current=active(t)&&phase===stage&&!skipped;

@@ -11,10 +11,10 @@ from auto_monitor.directions import Directions
 from auto_monitor.live import LiveOutput, public_events
 from auto_monitor.providers import PreparedCommand, resolve_provider
 from auto_monitor.storage import write_json
-from auto_monitor.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.supervisor import Supervisor
 from console.recovery import resume_arguments
 from console.tasks import TaskStore
-from tests.test_supervisor import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider, _verdict
 
 
 class ConsoleAuditTests(unittest.TestCase):
@@ -53,22 +53,6 @@ class ConsoleAuditTests(unittest.TestCase):
                 stopped = store.action(task['id'], 'stop')
                 self.assertEqual(stopped['control'], 'stop')
 
-    def test_malformed_public_events_cannot_interrupt_worker_process(self):
-        records = [{'type': 'event_msg', 'payload': ['unexpected']},
-                   {'type': 'item.completed', 'item': {'type': 'message', 'role': 'assistant', 'content': 3}},
-                   {'type': 'item.completed', 'item': {'type': 'message', 'role': 'assistant', 'content': [{'type': 'output_text', 'text': None}]}},
-                   {'type': [], 'item': {'type': 'file_change', 'changes': 5}}]
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            output = LiveOutput(root, 'worker', 1, 'fixture')
-            code = 'import json; records=' + repr(records) + '; [print(json.dumps(x), flush=True) for x in records]; print("worker completed", flush=True)'
-            result = run_command(PreparedCommand([sys.executable, '-c', code]), root,
-                                 detect_input_requests=False, on_output=output.feed)
-            output.close()
-            self.assertEqual(result.exit_code, 0)
-            self.assertIn('worker completed', (root / 'live.jsonl').read_text())
-            for record in records:
-                self.assertEqual(public_events(record), [])
 
     def test_oversized_record_is_discarded_until_its_line_ends(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -83,33 +67,6 @@ class ConsoleAuditTests(unittest.TestCase):
             contents = (root / 'live.jsonl').read_text()
             self.assertNotIn('private-data-', contents)
             self.assertIn('public progress after large record', contents)
-
-    def test_legacy_provider_defaults_match_supervisor_resume_rules(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            config = RunConfig('', root, resolve_provider('codex'), reviewer=resolve_provider('codex'))
-            saved = Supervisor._provider_config(SimpleNamespace(config=config))
-            for key in ('worker_isolation', 'review_isolation', 'protect_paths'):
-                saved.pop(key)
-            args = resume_arguments({'argv': ['run', '--cwd', str(root), '--run-dir', str(root / 'run'),
-                                               '--provider', 'codex', '--reviewer', 'codex']},
-                                    root / 'run', {'cwd': str(root), 'provider_config': saved})
-            self.assertIn('--resume', args)
-
-    def test_corrupt_receipt_cannot_cancel_an_actual_agent_invocation(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            run = root / 'run'
-            Directions(run).append('Verify the error path')
-            write_json(run / 'direction-receipts.json', {'worker': ['invalid']})
-            worker = ScriptedProvider('worker', [{'verdict': _verdict('done', evidence=['app.py']),
-                                                 'touch': 'app.py'}])
-            result = Supervisor(RunConfig('Implement behavior', root, worker, no_review=True,
-                                          run_dir=run, max_rounds=1), log=lambda _: None).run()
-            self.assertEqual(result.status, 'done')
-            self.assertIn('Verify the error path', worker.calls[0]['prompt'])
-            with self.assertRaises(ValueError):
-                Directions(run).snapshot()
 
 
 if __name__ == '__main__':

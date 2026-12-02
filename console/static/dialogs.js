@@ -219,12 +219,7 @@ export async function openResume(id){
   form.reset();
   const authorization=$('#runtime-authorization');
   if(authorization)authorization.hidden=!['runtime_budget','runtime_handoff'].includes(task.failure?.code);
-  const reviewAuthorization=$('#review-authorization');
-  if(reviewAuthorization){
-   reviewAuthorization.hidden=!(task.review_authorization_available||task.review_authorization_active);
-   $('#review-authorize').disabled=!task.review_authorization_available;
-   $('#review-revoke').hidden=!task.review_authorization_active;
-  }
+
   for(const name of ['assignment_workspaces','assignment_deliveries']){
    const field=form.elements[name];
    if(field)field.value=field.defaultValue=(task[name]||[]).join('\n');
@@ -441,22 +436,7 @@ function bind(name){
   });return;
  }
  if(name==='resume'){
-  const reviewAuthorization=async allow=>{
-   const {target:id,sequence,pending}=taskDialogs.resume;
-   if(!id||pending.has(id))return;
-   pending.add(id);$('#resume-error').hidden=true;
-   try{
-    await api(`/api/tasks/${id}/review-authorization`,{allow_model_access:allow});
-    if(currentTaskDialog('resume',sequence,id))$('#resume-dialog').close();
-    toast(i18n(allow?'续审授权已保存，Watcher 将自动恢复。':'续审授权已撤销。'));
-    await refresh();
-   }catch(error){
-    if(currentTaskDialog('resume',sequence,id)){$('#resume-error').hidden=false;$('#resume-error').textContent=error.message;}
-    else toast(error.message,true);
-   }finally{settleTaskDialog('resume',id);}
-  };
-  $('#review-authorize')?.addEventListener('click',()=>reviewAuthorization(true));
-  $('#review-revoke')?.addEventListener('click',()=>reviewAuthorization(false));
+
   const authorize=$('#runtime-authorize');
   authorize?.addEventListener('click',async ()=>{
    const view=taskDialogs.resume,{target:id,sequence}=view;
@@ -566,7 +546,7 @@ function bind(name){
    if(form.elements.function_dispatch)data.function_dispatch=data.verification_mode==='executable'&&form.elements.function_dispatch.checked;
    if(form.elements.parallel_project){data.parallel_project=data.task_type!=='deployment'&&form.elements.parallel_project.checked;data.task_dependencies=String(data.task_dependencies||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);}
    try{selectedModels(form,data);}catch(error){$('#form-error').hidden=false;$('#form-error').textContent=error.message;return;}
-   for(const key of ['max_runtime_minutes','max_agent_calls','max_rounds','review_every','turn_timeout','idle_timeout','check_timeout','keep_rounds','max_run_bytes','max_history_bytes','max_agent_state_bytes'])data[key]=Number(data[key]);
+   for(const key of ['max_runtime_minutes','max_agent_calls','max_rounds','turn_timeout','idle_timeout','check_timeout','keep_rounds','max_run_bytes','max_history_bytes','max_agent_state_bytes'])data[key]=Number(data[key]);
    data.protect_paths=(data.protect_paths||'').split('\n').map(s=>s.trim()).filter(Boolean);
    try{data.modules=JSON.parse(data.modules||'[]');}catch(error){$('#form-error').hidden=false;$('#form-error').textContent=i18n('模块清单需要有效 JSON 数组');return;}
    try{data.quality_policy=JSON.parse(data.quality_policy||'{}');}catch(error){$('#form-error').hidden=false;$('#form-error').textContent=i18n('质量策略需要有效 JSON 对象');return;}

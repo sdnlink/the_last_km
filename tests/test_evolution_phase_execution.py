@@ -12,8 +12,8 @@ from auto_monitor.evolution_checkpoint import load_checkpoint
 from auto_monitor.storage import write_json
 from auto_monitor.supervisor import Supervisor
 from tests import test_evolution as evolution_fixtures
-from tests.test_function_dispatch import result as task_result
-from tests.test_supervisor import ScriptedProvider
+from tests.support import result as task_result
+from tests.support import ScriptedProvider
 
 
 class PowerLoss(BaseException):
@@ -102,13 +102,13 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
 
     def test_stopped_supervisor_resumes_original_checkpoint_and_preserves_accepted_tasks(self):
         fixture = self.fixture()
-        planning = json.loads(fixture.reviewer.scripts[0]['text'])
-        first = copy.deepcopy(planning['next_task'])
+        planning = copy.deepcopy(fixture.reviewer.scripts[0]['verdict'])
+        first = copy.deepcopy(planning['plan'][0])
         first.update(delivery_scope='function', criterion_ids=['main:1', 'req:1:1'])
-        final = copy.deepcopy(planning['next_task'])
+        final = copy.deepcopy(planning['plan'][0])
         final.update(id='F2', kind='verification', depends_on=['F1'], test_files=[], check_ids=['regression:1'])
-        planning.update(next_task=first, function_plan=[first, final])
-        fixture.reviewer.scripts = [{'verdict': {}, 'text': json.dumps(planning)},
+        planning.update(plan=[first, final])
+        fixture.reviewer.scripts = [{'verdict': planning},
             task_result('F1', 'accepted', file=first['file']),
             task_result('F2', 'accepted', status='done', file=final['file'])]
 
@@ -116,7 +116,8 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
             def _command(self, session, prompt, read_only):
                 if not self.calls:
                     return super()._command(session, prompt, read_only)
-                return ScriptedProvider._command(self, session, prompt, read_only)
+                from tests.test_protocol_pipeline import ProtocolProvider
+                return ProtocolProvider._command(self, session, prompt, read_only)
 
         fixture.worker = RepairThenVerify('worker', [task_result('F1', 'done', file=first['file']),
             task_result('F2', 'done', status='done', file=final['file'])])
@@ -151,8 +152,8 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
         self.assertEqual(result['workspace'], str(monitor.parent / 'workspace'))
         self.assertEqual(result['monitor_run'], str(monitor))
         self.assertEqual((len(fixture.worker.calls), len(fixture.reviewer.calls)), (2, 3))
-        self.assertIn('task_id=F1', fixture.worker.calls[0]['prompt'])
-        self.assertIn('task_id=F2', fixture.worker.calls[1]['prompt'])
+        self.assertIn('"task_id": "F1"', fixture.worker.calls[0]['prompt'])
+        self.assertIn('"task_id": "F2"', fixture.worker.calls[1]['prompt'])
         self.assertEqual((fixture.source / 'auto_monitor/supervisor.py').read_text(), evolution_fixtures.FIX)
         self.assertEqual(len(configurations), 1)
         self.assertTrue(configurations[0].resume)
@@ -289,17 +290,13 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
         self.assertEqual(git(fixture.source, 'rev-parse', 'HEAD'), fixture.base)
 
     def running_child_with_heartbeat(self, fixture, seconds):
-        def controller(config, **kwargs):
-            original_log = kwargs.get('log', lambda _: None)
-
-            def lose_power(message):
-                original_log(message)
-                if 'worker status=' in message:
-                    raise PowerLoss('worker persisted; review not yet completed')
-
-            return Supervisor(config, **{**kwargs, 'log': lose_power})
-
-        with patch('auto_monitor.evolution.Supervisor', side_effect=controller):
+        from auto_monitor import protocol_pipeline
+        persist = protocol_pipeline._persist
+        def lose_power(host, state, records, **kwargs):
+            persist(host, state, records, **kwargs)
+            if state.get('phase') == 'review' and state.get('worker_report'):
+                raise PowerLoss('worker persisted; review not yet completed')
+        with patch('auto_monitor.protocol_pipeline._persist', side_effect=lose_power):
             with self.assertRaises(PowerLoss):
                 fixture.engine.run()
         monitor = fixture.engine.path.parent / 'monitor'

@@ -4,7 +4,15 @@ import ast
 import os
 
 from auto_monitor.paths import PROJECT_STATE_EXCLUDES
-from auto_monitor.function_gate import python_functions
+def python_functions(tree):
+    def visit(node, prefix=''):
+        named = isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        name = prefix + node.name if named else ''
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            yield name, node
+        for child in ast.iter_child_nodes(node):
+            yield from visit(child, name + '.' if named else prefix)
+    yield from visit(tree)
 
 
 def _parse_blob(git, revision, path):

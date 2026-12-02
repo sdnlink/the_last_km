@@ -16,7 +16,6 @@ def prepare(arguments,data,cwd,*,settings_path=None):
         if isinstance(action,argparse._SubParsersAction):
             for child in action.choices.values():child.error=invalid
     args=parser.parse_args(arguments)
-    if args.no_review:raise ValueError('本入口要求独立 reviewer')
     values={k:data.get(k,getattr(args,k) or '') for k in ('provider','reviewer','model','reviewer_model')}
     for k,v in values.items():
         if not isinstance(v,str) or '\0' in v or len(v)>200:raise ValueError('角色或模型格式无效')

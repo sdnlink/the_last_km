@@ -91,11 +91,11 @@ class ProgressConsistencyTests(unittest.TestCase):
     def test_pending_git_transactions_cannot_confirm_delivery_or_feed_guardian_success(self):
         from auto_monitor.guardian import Guardian
         from auto_monitor.supervisor import RunConfig
-        from tests.test_supervisor import ScriptedProvider
+        from tests.support import ScriptedProvider
         self.state('done')
         self.report()
         guardian = Guardian(RunConfig('fixture', self.run, ScriptedProvider('worker', []),
-                                     no_review=True, run_dir=self.run), log=lambda _:None)
+                                     reviewer=ScriptedProvider("reviewer", []), run_dir=self.run), log=lambda _:None)
         for name in ('publication.json','work-checkpoint.json','process.json'):
             with self.subTest(name=name):
                 marker = self.run/name

@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 from auto_monitor import pipeline_protocol
 from auto_monitor.supervisor import RunConfig, Supervisor
-from tests.test_function_dispatch import task
-from tests.test_supervisor import ScriptedProvider, _verdict
+from tests.support import task
+from tests.support import ScriptedProvider, _verdict
 
 
 def message(action, summary='本轮结果', **changes):
@@ -64,9 +64,9 @@ class ProtocolPipelineTests(unittest.TestCase):
         reviewer = ProtocolProvider('reviewer', [self.planned(), {**message('accept', evidence=[str(output)], module_ids=['main']),
             'inspect': lambda context: self.assertEqual(Path(context['worker_report']['execution_results'][0]['stdout']).read_text(), 'actually executed')}])
         monitor = self.monitor(worker, reviewer)
-        with (patch.object(monitor, '_delivery_checks', side_effect=AssertionError('Watcher executed checks')),
-              patch.object(monitor, '_prepare_candidate_checks', side_effect=AssertionError('Watcher judged checks'))):
-            report = monitor.run()
+        self.assertFalse(hasattr(monitor, '_delivery_checks'))
+        self.assertFalse(hasattr(monitor, '_prepare_candidate_checks'))
+        report = monitor.run()
         self.assertEqual(report.status, 'done', report.summary)
         self.assertEqual(len(worker.calls), 1)
         self.assertTrue(report.records[-1].watcher_result['protocol']['action'] == 'accept')
@@ -83,6 +83,25 @@ class ProtocolPipelineTests(unittest.TestCase):
         report=self.monitor(worker,reviewer).run()
         self.assertEqual(report.status,'done',report.summary)
         self.assertIn('metric:bucket-depth',worker.calls[0]['prompt'])
+
+    def test_native_role_schema_binds_exact_input_identifiers(self):
+        observed = []
+        parent = self
+        class InspectProvider(ProtocolProvider):
+            def start_command(self, prompt_file, cwd, schema_file, **kwargs):
+                context = json.JSONDecoder().raw_decode(prompt_file.read_text().split('本轮结构化输入：\n', 1)[1])[0]
+                properties = json.loads(schema_file.read_text())['properties']
+                for key in ('task_id', 'candidate_id', 'input_revision'):
+                    parent.assertEqual(properties[key]['enum'], [context[key]])
+                observed.append(context['stage'])
+                parent.assertIn('quality_policy', context)
+                parent.assertIn('check_source_aliases', context)
+                return super().start_command(prompt_file, cwd, schema_file, **kwargs)
+        worker = InspectProvider('worker', [message('submit')])
+        reviewer = InspectProvider('reviewer', [self.planned(), message('accept', module_ids=['main'])])
+        report = self.monitor(worker, reviewer).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(observed, ['plan', 'execute', 'review'])
 
     def test_paseo_reads_completed_transcript_and_preserves_session_before_waiting(self):
         from auto_monitor.providers import TurnResult

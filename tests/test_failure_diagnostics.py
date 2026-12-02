@@ -6,10 +6,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from auto_monitor.storage import write_json
-from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.supervisor import Supervisor
 from console.diagnostics import console_result, diagnose
 from console.tasks import TaskStore
-from tests.test_supervisor import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider, _verdict
 
 
 class FailureDiagnosticTests(unittest.TestCase):
@@ -162,16 +162,6 @@ class FailureDiagnosticTests(unittest.TestCase):
         self.assertEqual(result['status'],'invalid');self.assertNotIn('PRIVATE_TOKEN',result['summary'])
         self.assertEqual(diagnose('failed',{}, {},{}, {},self.run)['code'],'executable_unavailable')
 
-    def test_final_summary_is_saved_in_state_without_replacing_agent_verdict(self):
-        worker=ScriptedProvider('worker',[{'verdict':_verdict('continue',gaps=['unfinished'])}])
-        monitor=Supervisor(RunConfig('task',self.root,worker,no_review=True,git_history='off',
-            run_dir=self.run,max_rounds=1,retry_delay_s=0),log=lambda _:None)
-        result=monitor.run();state=json.loads((self.run/'state.json').read_text())
-        self.assertEqual(state['summary'],result.summary)
-        self.assertEqual(state['stop_reason'],'max_rounds')
-        self.assertEqual(state['last_worker']['status'],'continue')
-        monitor._write_state([], 'running',0,'','')
-        self.assertNotIn('summary',json.loads((self.run/'state.json').read_text()))
 
     def test_detail_list_and_progress_expose_final_failure_without_changing_report(self):
         store=TaskStore(self.root/'data',self.root)

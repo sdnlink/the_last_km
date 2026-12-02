@@ -11,9 +11,6 @@ const section=$('#detail-page').dataset.section;
 let task,role='all',log='',logSequence=0,logTotal=0;
 let dispatchData=null,dispatchFilter='all',dispatchSequence=0;
 let previewPrompted=false,previewChanging=false;
-let shownCaptcha='', captchaSubmitting=false;
-let receiptTarget=null;
-const seenCaptchas=new Set();
 const previewAPI=()=>`/api/tasks/${encodeURIComponent(id)}/local-preview`;
 
 function loadDialogStyles(){
@@ -55,74 +52,6 @@ async function changePreview(payload){
   if(task)task.local_preview=result;
   renderPreview(result);
  }finally{previewChanging=false;}
-}
-function captchaChoices(t){
- const now=Date.now()/1000;
- return (t?.browser_captcha_handoffs||[]).flatMap(handoff=>Object.values(handoff.browser_inputs)
-  .filter(challenge=>(challenge.kind==='otp'||challenge.kind==='image')&&challenge.expires>now)
-  .map(challenge=>({handoff,challenge,key:handoff.revision+':'+challenge.nonce})));
-}
-function renderBrowserCaptcha(t, requested=''){
- const dialog=$('#browser-captcha-dialog');
- if(captchaSubmitting)return;
- const choices=captchaChoices(t);
- for(const key of seenCaptchas)if(!choices.some(choice=>choice.key===key))seenCaptchas.delete(key);
- if(dialog.open&&(!requested||requested===shownCaptcha)&&choices.some(choice=>choice.key===shownCaptcha))return;
- const selected=choices.find(choice=>requested?choice.key===requested:!seenCaptchas.has(choice.key));
- if(!selected){
-  if(dialog.open)dialog.close();
-  return;
- }
- if(!dialog.open&&$('dialog[open]'))return;
- const {handoff,challenge,key}=selected;
- shownCaptcha=key;
- seenCaptchas.add(key);
- const title=handoff.items.find(item=>item.id===challenge.id)?.title;
- $('#browser-captcha-role').textContent=[title,challenge.role].filter(Boolean).join(' · ');
- const otp=challenge.kind==='otp',image=$('#browser-captcha-image');
- image.hidden=otp;
- if(otp)image.removeAttribute('src');
- else image.src=`/api/tasks/${encodeURIComponent(id)}/browser-captcha/${encodeURIComponent(challenge.nonce)}?revision=${encodeURIComponent(handoff.revision)}`;
- $('#browser-captcha-title').textContent=i18n(otp?'填写六位动态验证码':'填写现场浏览器验证码');
- const form=$('#browser-captcha-form');
- form.reset();
- const code=form.elements.code;
- code.pattern=otp?'[0-9]{6}':'[A-Za-z0-9]{4}';
- code.maxLength=otp?6:4;
- code.inputMode=otp?'numeric':'text';
- $('#browser-captcha-error').hidden=true;
- if(!dialog.open)dialog.showModal();
-}
-function renderFieldHandoff(t){
- const panel=$('#detail-field-handoff');
- if(!panel)return;
- const handoff=t.status==='action_required'?t.field_handoff:null;
- const controls=t.browser_captcha_handoffs||[], choices=captchaChoices(t);
- const error=handoff?.resume?.error;
- const row=(item,revision,status)=>{
-  const choice=choices.find(value=>value.handoff.revision===revision&&value.challenge.id===item.id);
-  const retry=controls.find(value=>value.revision===revision)?.items.find(value=>value.id===item.id)?.retry_captcha;
-  const text=choice?'等待填写验证码':status||'验证码已超时';
-  return i18nHTML`<li>${escape(item.title)} · ${escape(i18n(text))}
-   ${item.can_submit_observation?i18nHTML`<button type="button" class="button secondary" data-field-receipt="${escape(item.id)}">填写回执</button>`:''}
-   ${choice?`<button type="button" class="button secondary" data-browser-captcha="${escape(choice.key)}">填写验证码</button>`:''}
-   ${retry?`<button type="button" class="button secondary" data-browser-retry="${escape(item.id)}" data-handoff-revision="${escape(revision)}">重新获取验证码</button>`:''}</li>`;
- };
- const rows=(handoff?.items||[]).map(item=>{
-  const status=
-    item.receipt?'回执已提交':
-    item.can_submit_observation?'等待实测结果':
-    item.allow_manual&&!item.case_id&&!item.executor_task?'等待登记可执行此项验证的执行器':
-    handoff.executor_status?.[item.id]||(item.executor_task?'等待执行器完成':'等待自动验证');
-  return row(item,handoff.revision,status);
- });
- for(const deferred of controls.filter(value=>value.deferred)){
-  for(const item of deferred.items)rows.push(row(item,deferred.revision));
- }
- const html=(rows.length||error)
-  ?i18nHTML`<section class="detail-alert"><h3>现场回执</h3>${error?i18nHTML`<p>自动续审暂未启动。 ${escape(error)}</p>`:''}${rows.length?`<ul>${rows.join('')}</ul>`:''}</section>`
-  :'';
- stableHTML(panel,html);
 }
 function renderDispatch(){
  if(!dispatchData)return;
@@ -170,8 +99,6 @@ function render(t){
  if(t.health.health==='heartbeat_stale')alerts.push(i18n('监督器心跳已超时，请核对 watcher 工作记录。'));
  if(t.status==='interrupted')alerts.push(i18n('任务执行已中断，可查看工作记录后从检查点恢复。'));
  if($('#detail-alerts'))$('#detail-alerts').innerHTML=automaticRecoveryHTML(t)+failureHTML(t)+alerts.map(a=>`<p class="detail-alert">${escape(a)}</p>`).join('');
- renderFieldHandoff(t);
- renderBrowserCaptcha(t);
 }
 function renderUsage(usage,estimate){
  const stages=usage.stage_elapsed_s||{};
@@ -291,79 +218,6 @@ async function loadLogs(){
  }catch(error){if(error.status===404&&log){log='';return loadLogs();}throw error;}
 }
 export function mount(){
- $('#browser-captcha-image')?.addEventListener('error',()=>{
-  const error=$('#browser-captcha-error');
-  error.textContent='验证码图片未加载，请等待新的验证码或刷新任务详情。';
-  error.hidden=false;
- });
- $('#detail-field-handoff')?.addEventListener('click',async event=>{
-  const receiptButton=event.target.closest('[data-field-receipt]');
-  if(receiptButton){
-   const handoff=task?.field_handoff;
-   const item=handoff?.items.find(row=>row.id===receiptButton.dataset.fieldReceipt);
-   if(!item?.can_submit_observation)return;
-   receiptTarget={id:item.id,binding:handoff.binding,revision:handoff.revision};
-   $('#field-receipt-item').textContent=item.title;
-   $('#field-receipt-evidence').textContent=item.evidence_needed||'';
-   $('#field-receipt-error').hidden=true;
-   $('#field-receipt-form').reset();
-   loadDialogStyles();
-   $('#field-receipt-dialog').showModal();
-   return;
-  }
-  const open=event.target.closest('[data-browser-captcha]');
-  if(open&&task){renderBrowserCaptcha(task,open.dataset.browserCaptcha);return;}
-  const button=event.target.closest('[data-browser-retry]');
-  if(!button)return;
-  const handoff=task?.browser_captcha_handoffs?.find(value=>value.revision===button.dataset.handoffRevision);
-  if(!handoff)return;
-  button.disabled=true;
-  try{
-   await api(`/api/tasks/${encodeURIComponent(id)}/field-handoff`,{
-    action:'retry_browser_captcha',id:button.dataset.browserRetry,binding:handoff.binding,revision:handoff.revision
-   });
-   toast('浏览器验证已接续，请等待新的验证码。');
-  }catch(error){toast(error.message,true);}
-  finally{button.disabled=false;}
- });
- $('#field-receipt-form')?.addEventListener('submit',async event=>{
-  event.preventDefault();
-  const form=event.currentTarget;
-  const button=form.querySelector('[type=submit]');
-  if(!receiptTarget||button.disabled)return;
-  const error=$('#field-receipt-error');
-  error.hidden=true;
-  button.disabled=true;
-  try{
-   const response=await api(`/api/tasks/${encodeURIComponent(id)}/field-handoff`,{
-    action:'submit_observation',...receiptTarget,receipt:{result:form.elements.result.value.trim()}
-   });
-   $('#field-receipt-dialog').close();
-   if(response.resume_error)toast(i18n`回执已保存，续审未启动：${response.resume_error}`,true);
-   else toast(i18n(response.resuming?'回执已保存，已启动续审。':'回执已保存。'));
-   void refresh();
-  }catch(failure){
-   error.textContent=failure.message;
-   error.hidden=false;
-  }finally{button.disabled=false;}
- });
- $('#browser-captcha-form')?.addEventListener('submit',async event=>{
-  event.preventDefault();
-  const selected=captchaChoices(task).find(choice=>choice.key===shownCaptcha);
-  if(!selected||captchaSubmitting)return;
-  const {handoff,challenge}=selected;
-  const form=event.currentTarget,error=$('#browser-captcha-error');
-  captchaSubmitting=true;
-  try{
-   await api(`/api/tasks/${encodeURIComponent(id)}/field-handoff`,{
-    action:'browser_captcha',id:challenge.id,binding:handoff.binding,revision:handoff.revision,
-    nonce:challenge.nonce,code:new FormData(form).get('code')
-   });
-   $('#browser-captcha-dialog').close();
-   toast('验证码已提交，浏览器将继续登录。');
-  }catch(exc){error.textContent=exc.message;error.hidden=false;}
-  finally{captchaSubmitting=false;void refresh();}
- });
  $('#detail-local-preview')?.addEventListener('click',async event=>{
   const button=event.target.closest('[data-preview-action]');
   if(!button)return;

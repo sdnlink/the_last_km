@@ -14,8 +14,8 @@ from console.diagnostics import diagnose
 from console.server import ConsoleServer
 from console.tasks import TaskError, TaskStore
 from console.workflow import work_details
-from tests.test_review_first import BRIEF
-from tests.test_supervisor import ScriptedProvider, _verdict
+from tests.support import BRIEF
+from tests.support import ScriptedProvider, _verdict
 
 
 class ReviewProgressTests(unittest.TestCase):
@@ -51,92 +51,6 @@ class ReviewProgressTests(unittest.TestCase):
         events = [json.loads(line) for line in (self.run/'live.jsonl').read_text().splitlines()]
         self.assertTrue(all(e['truncated'] for e in events if e['kind'] in {'message','output'}))
 
-    def test_long_needs_input_result_is_saved_in_full_and_does_not_start_worker(self):
-        brief = {**BRIEF, 'status':'needs_input', 'summary':'验'*9000+'END_OF_SUMMARY',
-                 'blockers':['Human must confirm the standard'], 'constraints':['Keep the complete scope']}
-        text = json.dumps(brief, ensure_ascii=False)
-        worker = ScriptedProvider('worker', [])
-        reviewer = ScriptedProvider('reviewer', [{'verdict':{}, 'text':text} for _ in range(2)])
-        result = Supervisor(RunConfig('task', self.root, worker, reviewer=reviewer,
-            workflow='review-first', run_dir=self.run, git_history='off'), log=lambda _:None).run()
-        self.assertEqual(result.status, 'action_required')
-        self.assertEqual(worker.calls, [])
-        self.assertEqual(json.loads((self.run/'000-reviewer-text.md').read_text()), brief)
-        state = json.loads((self.run/'state.json').read_text())
-        self.assertEqual(state['requirements_review']['status'], 'needs_input')
-        self.assertFalse((self.run/'requirements-workspace-change.json').exists())
-        activity = ActivityReader().snapshot(self.run, state, {}, result.status, 'test')
-        message = next(e for e in activity['events'] if e.get('truncated'))
-        self.assertEqual(message['text_file'], '000-reviewer-text.md')
-        self.assertEqual(message['text_length'], len(text))
-
-    def test_external_changes_list_additions_deletions_content_and_permissions(self):
-        (self.root/'content.py').write_text('before')
-        (self.root/'mode.py').write_text('same bytes')
-        (self.root/'mode.py').chmod(0o600)
-        (self.root/'removed.py').write_text('remove me')
-        worker = ScriptedProvider('worker', [])
-        reviewer = ScriptedProvider('reviewer', [{'verdict':{}, 'text':json.dumps(BRIEF)}])
-        def external_writer(message):
-            if message.startswith('requirements:'):
-                (self.root/'content.py').write_text('after!')
-                (self.root/'mode.py').chmod(0o700)
-                (self.root/'removed.py').unlink()
-                (self.root/'added.py').write_text('external work')
-        result = Supervisor(RunConfig('task', self.root, worker, reviewer=reviewer,
-            workflow='review-first', run_dir=self.run, git_history='off'), log=external_writer).run()
-        self.assertEqual(result.status, 'action_required')
-        self.assertEqual(worker.calls, [])
-        self.assertIn('Change source is unknown', result.summary)
-        self.assertNotIn('reviewer changed', result.summary)
-        state = json.loads((self.run/'state.json').read_text())
-        brief = state['requirements_review']
-        self.assertEqual(brief['status'], 'failed')
-        self.assertFalse((self.run/'reviewed-requirement.json').exists())
-        changes = json.loads((self.run/'requirements-workspace-change.json').read_text())
-        self.assertEqual(changes['source'], 'unknown')
-        self.assertFalse(changes['accepted'])
-        self.assertNotEqual(changes['before'], changes['after'])
-        self.assertEqual({e['file']:e['change'] for e in changes['files']},
-                         {'added.py':'added','content.py':'modified','mode.py':'modified','removed.py':'removed'})
-        self.assertEqual(json.loads((self.run/brief['output_file']).read_text()), BRIEF)
-        self.assertEqual((self.root/'content.py').read_text(), 'after!')
-        failure = diagnose('action_required',state,{}, {},{},self.run)
-        self.assertEqual(failure['code'], 'requirement_workspace_changed')
-        self.assertEqual(failure['workspace_changes']['count'],4)
-        self.assertEqual(failure['review_output_file'],'000-reviewer-text.md')
-
-    def test_unchanged_dirty_workspace_can_proceed_and_short_requirement_output_stays_visible(self):
-        (self.root/'existing.py').write_text('pre-existing work')
-        worker = ScriptedProvider('worker',[{'verdict':_verdict('continue',gaps=['more work'])}])
-        reviewer = ScriptedProvider('reviewer',[{'verdict':{},'text':json.dumps(BRIEF)}])
-        result = Supervisor(RunConfig('task',self.root,worker,reviewer=reviewer,workflow='review-first',
-            run_dir=self.run,git_history='off',max_rounds=1),log=lambda _:None).run()
-        self.assertEqual(result.status,'max_rounds')
-        self.assertEqual(len(worker.calls),1)
-        self.assertEqual((self.root/'existing.py').read_text(),'pre-existing work')
-        event = {'kind':'message','text':json.dumps({**BRIEF,'status':'needs_input'})}
-        work = work_details({}, {}, {'events':[event]}, 'action_required', {}, {}, 'test','test')
-        self.assertEqual(work['workflow'],[event])
-
-    def test_change_report_keeps_every_file_beyond_the_inline_preview(self):
-        worker = ScriptedProvider('worker',[])
-        reviewer = ScriptedProvider('reviewer',[{'verdict':{},'text':json.dumps(BRIEF)}])
-        def external_writer(message):
-            if message.startswith('requirements:'):
-                for number in range(55):
-                    (self.root/f'external-{number:02d}.py').write_text('external work')
-        result = Supervisor(RunConfig('task',self.root,worker,reviewer=reviewer,workflow='review-first',
-            run_dir=self.run,git_history='off'),log=external_writer).run()
-        self.assertEqual(result.status,'action_required')
-        state = json.loads((self.run/'state.json').read_text())
-        changes = state['requirements_review']['workspace_changes']
-        self.assertEqual(changes['count'],55)
-        self.assertEqual(len(changes['files']),50)
-        report = json.loads((self.run/changes['report_file']).read_text())
-        self.assertEqual(len(report['files']),55)
-        self.assertEqual(report['files'][-1],{'file':'external-54.py','change':'added'})
-        self.assertEqual(worker.calls,[])
 
     def test_legacy_previews_and_failures_get_full_output_links_without_rewriting_history(self):
         self.run.mkdir()

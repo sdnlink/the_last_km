@@ -4,7 +4,31 @@ import json
 import re
 
 from auto_monitor import function_tasks
-from auto_monitor.verdict import VERDICT_SCHEMA
+
+
+MODULES_SCHEMA = {'type': 'array',
+ 'items': {'type': 'object',
+           'additionalProperties': False,
+           'properties': {'id': {'type': 'string'},
+                          'title': {'type': 'string'},
+                          'acceptance': {'type': 'array', 'items': {'type': 'string'}},
+                          'depends_on': {'type': 'array', 'items': {'type': 'string'}},
+                          'files': {'type': 'array', 'items': {'type': 'string'}}},
+           'required': ['id', 'title', 'acceptance', 'depends_on', 'files']}}
+
+ISSUE_RESOLUTIONS_SCHEMA = {'type': 'array',
+ 'maxItems': 128,
+ 'items': {'type': 'object',
+           'additionalProperties': False,
+           'properties': {'id': {'type': 'string',
+                                 'pattern': '^AUD-[1-9][0-9]{0,11}$',
+                                 'minLength': 5},
+                          'summary': {'type': 'string', 'minLength': 1},
+                          'evidence': {'type': 'array',
+                                       'minItems': 1,
+                                       'maxItems': 4,
+                                       'items': {'type': 'string', 'minLength': 1}}},
+           'required': ['id', 'summary', 'evidence']}}
 
 VERSION = 1
 ACTIONS = {
@@ -19,8 +43,8 @@ _LISTS = ('requests', 'evidence', 'blockers', 'module_ids', 'retired_task_ids')
 _EXECUTION_FIELDS = {'check_id', 'command', 'status', 'exit_code', 'stdout', 'stderr', 'artifacts'}
 
 
-def schema(stage):
-    assignment = function_tasks.schema(VERDICT_SCHEMA, gate=True, integration=True)['properties']['next_task']
+def schema(stage, *, bindings=None):
+    assignment = function_tasks.assignment_schema()
     variants = deepcopy(assignment['anyOf'][1:])
     for variant in variants:
         variant['properties']['check_ids']['description'] = (
@@ -39,10 +63,14 @@ def schema(stage):
         **{key: {'type': 'string'} for key in _STRINGS},
         **{key: {'type': 'array', 'items': {'type': 'string'}, 'maxItems': 200} for key in _LISTS},
         'plan': {'type': 'array', 'maxItems': 200, 'items': {'anyOf': variants}},
-        'modules': deepcopy(VERDICT_SCHEMA['properties']['modules']),
+        'modules': deepcopy(MODULES_SCHEMA),
         'execution_results': {'type': 'array', 'maxItems': 200, 'items': execution},
-        'issue_resolutions': deepcopy(VERDICT_SCHEMA['properties']['issue_resolutions']),
+        'issue_resolutions': deepcopy(ISSUE_RESOLUTIONS_SCHEMA),
     }
+    for key, value in (bindings or {}).items():
+        if key not in {'task_id', 'candidate_id', 'input_revision'} or not isinstance(value, str):
+            raise ValueError('Invalid protocol binding')
+        properties[key]['enum'] = [value]
     return {'type': 'object', 'additionalProperties': False, 'properties': properties,
             'required': sorted(properties)}
 

@@ -1,6 +1,6 @@
 # 角色职责流水线
 
-Web 新建的 review-first 任务和带 Reviewer 的新 CLI 任务默认使用 `pipeline_mode=protocol`。Watcher 仅做格式化协议校验、消息路由、检查点与运行控制；具体执行交给 Worker，验收判断交给 Reviewer。
+所有新任务及可迁移的历史审核任务统一使用 `pipeline_mode=protocol`。Watcher 仅做格式化协议校验、消息路由、检查点与运行控制；具体执行交给 Worker，验收判断交给 Reviewer。
 
 | 角色 | 工作 |
 | --- | --- |
@@ -66,8 +66,8 @@ Worker 的每项执行结果包含检查编号、实际命令、状态、退出�
 
 原始日志支持带阶段和调用编号的新文件名。按轮次保存的 `*-worker-execution.json` 索引独立保留，使旧轮次从状态列表裁剪后，已声明的产物仍可核对和读取；裁剪计数随路由检查点一起保存。
 
-## 兼容与迁移
+## 历史数据与恢复
 
-历史检查点未记录 `pipeline_mode` 时保留 `legacy`，Python `RunConfig` 的省略参数也保留兼容语义。历史 review-first 任务可在原运行恢复时显式传入 `--pipeline-mode=protocol`，控制台恢复接口也接受 `{"pipeline_mode":"protocol"}`。保留原派单、Git 历史、已接受成果、现场资料和累计用量，不另起任务。
+旧执行引擎和 `--pipeline-mode=legacy` 已删除。恢复已有审核任务时，程序沿原运行目录迁到 protocol，保留原始需求、当前派单、已接受成果、历史证据、Git 记录及累计预算。历史回执仅供 Worker 和 Reviewer 核对，不再触发旧门禁或创建补验子任务。
 
-显式 `--pipeline-mode=legacy` 可继续原流程；原 `workflow=legacy` 和省略 Reviewer 的任务仍沿历史模式运行。协议流水线要求独立 Reviewer。完整示意图见 [流水线图](auto-monitor-pipeline.html)。
+没有独立 Reviewer 的旧任务须先配置 Reviewer，不能沿已移除的免审核流程执行。已经完成的任务保留可读状态，不自动重新运行。旧启动清单中的周期审核、停滞计数和补审参数只在读取历史清单时剔除，不再提供运行开关。

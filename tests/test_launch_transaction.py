@@ -20,7 +20,7 @@ class LaunchTransactionTests(unittest.TestCase):
         self.root = Path(temporary.name)
         self.store = TaskStore(self.root/'data', self.root)
         self.task = self.store.create({'title':'Startup transaction', 'requirement':'Fixture input',
-            'provider':'codex', 'reviewer':'codex', 'review_isolation':'provider', 'workflow':'legacy'})
+            'provider':'codex', 'reviewer':'codex', 'review_isolation':'provider', 'workflow':'review-first'})
         self.meta = self.store._get(self.task['id'])
         self.children = []
         popen = subprocess.Popen

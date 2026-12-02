@@ -17,14 +17,13 @@ from auto_monitor.storage import write_json
 from auto_monitor.history import prune_files, referenced_artifacts
 from auto_monitor.redaction import redact, safe
 from auto_monitor.audit import AuditLedger
-from auto_monitor import candidate_checks, check_history, function_gate, function_tasks
+from auto_monitor import candidate_checks, check_history, function_tasks
 from auto_monitor.quality import Quality, validate_check_inputs
 from auto_monitor.metering import UsageMeter
 from auto_monitor import requirements_review
 from auto_monitor import check_environment
 from auto_monitor import function_plan
 from auto_monitor import plan_changes
-from auto_monitor import referee
 from auto_monitor.supervisor_models import (
     SessionCleanupError,
     RoundRecord,
@@ -144,7 +143,7 @@ class RunCheckpoint:
             "dispatch_binding": self._dispatch_binding,
             "full_function_plan": self.config.full_function_plan,
             "referee": self._referee_snapshot(),
-            "deferred_replan": '' if self.config.review_saved_round else self._deferred_replan,
+            "deferred_replan": self._deferred_replan,
             "dispatch_directions": self._dispatch_directions,
             "function_issue_ids": self._function_issue_ids,
             "planning_rejection": self._planning_rejection,
@@ -197,7 +196,6 @@ class RunCheckpoint:
             "last_worker": safe(last_worker.to_dict()) if last_worker else None,
             "last_review": safe(last_review.to_dict()) if last_review else None,
             "last_audit": safe(self._audit_feedback.to_dict()) if self._audit_feedback else None,
-            "review_schedule": self._review_schedule(),
             "rounds": safe(RunReport(status, 0, "", "", records).to_dict()["records"]),
             "history": self._history_info(),
         }
@@ -218,8 +216,6 @@ class RunCheckpoint:
         evidence_rounds = set()
         evidence_files = set()
         if self.config.full_function_plan and self.function_plan:
-            from auto_monitor import field_handoff
-
             accepted = {row['task']['id']: row['round'] for row in self.function_tasks.accepted}
             pending = {task['id']: task for task in self.function_plan['tasks'] if task['id'] not in accepted}
             source_ids = {task.get('publication_source_task') for task in pending.values()}
@@ -238,13 +234,19 @@ class RunCheckpoint:
                                and record.watcher_result.get('status') == 'blocked' and record.verdict.blockers}
             protected_rounds = set(blocked_reviews.values())
             internal_sources = set()
-            for _, handoff in field_handoff.saved_handoffs(self.run_dir):
-                binding = handoff['binding']
-                task = pending.get(binding['task_id'])
+            for path in sorted(self.run_dir.glob('field-handoff*.json'))[:200]:
+                try:
+                    handoff = self.directions.read(path.name, 4 * 1024 * 1024)
+                except (OSError, ValueError):
+                    continue
+                binding = handoff.get('binding', {})
+                if not isinstance(binding, dict):
+                    continue
+                task = pending.get(binding.get('task_id'))
                 if not task or binding.get('task_sha256') != candidate_checks.digest(task):
                     continue
-                protected_rounds.add(binding['round'])
-                internal_sources.update(item.get('source_task_id') for item in handoff['items'])
+                protected_rounds.add(binding.get('round', 0))
+                internal_sources.update(item.get('source_task_id') for item in handoff.get('items', []) if isinstance(item, dict))
             evidence_rounds = {accepted[ident] for ident in source_ids if ident in accepted}
             protected_rounds.update(accepted[ident] for ident in internal_sources if ident in accepted)
             if pending:
@@ -312,17 +314,15 @@ class RunCheckpoint:
             raise ValueError("state.json must contain an object")
         saved_policy = state.get('quality_policy', {})
         saved_workflow=state.get('workflow','legacy')
-        if self.config.workflow not in ('auto',saved_workflow):
-            raise ValueError('Workflow cannot change on resume')
-        self.config.workflow=saved_workflow
+        if saved_workflow not in ('legacy', 'review-first'):
+            raise ValueError('Invalid saved workflow')
+        if self.config.workflow not in ('auto', 'review-first'):
+            raise ValueError('当前框架仅支持 review-first 工作流。')
+        self.config.workflow = 'review-first'
         saved_pipeline = state.get('pipeline_mode', 'legacy')
         if saved_pipeline not in ('legacy', 'protocol'):
             raise ValueError('Invalid saved pipeline mode')
-        self.config.pipeline_mode = self._pipeline_override or saved_pipeline
-        if saved_pipeline == 'protocol' and self.config.pipeline_mode != 'protocol':
-            raise ValueError('协议流水线检查点须沿原协议恢复，不能切回旧门禁模式。')
-        if self.config.pipeline_mode == 'protocol' and saved_workflow != 'review-first':
-            raise ValueError('协议流水线仅迁移 review-first 检查点，原 legacy 工作流请沿原方式恢复。')
+        self.config.pipeline_mode = 'protocol'
         if self.config.pipeline_mode == 'protocol':
             routing = self.directions.read('protocol-pipeline.json', 16*1024*1024).get('routing')
             if routing:
@@ -405,24 +405,8 @@ class RunCheckpoint:
         if not self.config.referee_model:
             self.config.referee_model = saved_referee['model']
         decision = saved_referee['decision']
-        if decision is not None:
-            if (not isinstance(decision, dict)
-                    or set(decision) - ({'decision_key', 'handoff', 'candidate_conflict'} | referee.OPTIONAL_FIELDS)
-                    != referee.REQUIRED_FIELDS | {'id','cycle','incident','task_id'}
-                    or ('decision_key' in decision and not re.fullmatch(r'[a-f0-9]{64}', str(decision['decision_key'])))
-                    or type(decision['id']) is not int or decision['id'] < 1
-                    or type(decision['cycle']) is not int or decision['cycle'] < 1):
-                raise ValueError('Invalid saved referee decision')
-            referee.parse(json.dumps({key: decision[key] for key in referee.SCHEMA['required'] if key in decision}))
-            if 'handoff' in decision and not referee.valid_handoff(decision['handoff'], decision['action']):
-                raise ValueError('保存的裁判交接记录无效。')
-            if 'candidate_conflict' in decision:
-                from auto_monitor.verification_baseline import valid_conflict
-
-                if decision['action'] != 'replan' or not valid_conflict(decision['candidate_conflict']):
-                    raise ValueError('保存的候选冲突记录无效。')
-        if saved_referee['replan'] and not decision:
-            raise ValueError('Referee replanning lacks a saved decision')
+        if decision is not None and not isinstance(decision, dict):
+            raise ValueError('Invalid historical referee report')
         self._referee_decision = decision
         self._referee_replan = bool(self.config.referee and saved_referee['replan'])
         self._deferred_replan = state.get('deferred_replan', '')
@@ -515,19 +499,6 @@ class RunCheckpoint:
             raise ValueError("acceptance criteria cannot change on resume; use the saved criteria or a new run")
         if not self.config.acceptance:
             self.config.acceptance = saved_acceptance
-        schedule = state.get("review_schedule") or {}
-        if not isinstance(schedule, dict):
-            raise ValueError("invalid saved review schedule")
-        if self.config.review_every is None:
-            self.config.review_every = schedule.get("every_worker_rounds", 5)
-        self._rounds_since_review = schedule.get("rounds_since_review", 0)
-        self._worker_seconds_since_review = schedule.get('worker_seconds_since_review', 0.0)
-        if (type(self._worker_seconds_since_review) not in (int, float)
-                or not math.isfinite(self._worker_seconds_since_review) or self._worker_seconds_since_review < 0):
-            raise ValueError('invalid saved review elapsed time')
-        if (not isinstance(self.config.review_every, int) or self.config.review_every < 0
-                or not isinstance(self._rounds_since_review, int) or self._rounds_since_review < 0):
-            raise ValueError("invalid saved review schedule")
         saved_checks = state.get("checks") or []
         from auto_monitor.project_workspace import assignment_workspaces
         saved_workspaces = state.get('assignment_workspaces', [])
@@ -595,9 +566,6 @@ class RunCheckpoint:
                 if saved is None or any(saved.get(key, []) != item.get(key, []) for key in ("title", "acceptance", "checks", "depends_on", "files") if key in item):
                     raise ValueError("module definitions cannot change on resume")
             self.modules = saved_modules
-        current = self.function_tasks.current
-        if current and current.get('kind') == 'integration' and self.config.pipeline_mode != 'protocol':
-            function_gate.verify_integration_approval(current, self._integration_scopes())
         self._next_round = next_round
         baseline = state.get("baseline_files")
         if "baseline_file" in state:

@@ -52,7 +52,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--reviewer",
         default="",
-        help="Reviewer provider. Required unless --no-review. Use a different provider from the worker when you can.",
+        help="Reviewer provider. Required. Use a different provider from the worker when you can.",
     )
     run.add_argument("--reviewer-model", default="", help="Reviewer model id")
     run.add_argument('--referee', action=argparse.BooleanOptionalAction, default=None,
@@ -62,13 +62,6 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--review-isolation", choices=("provider", "strict"), default="provider", help="strict verifies and enforces read-only filesystem mounts with bwrap (native reviewers only)")
     run.add_argument("--reviewer-paseo-backend", default="", help="Paseo backend for the reviewer")
     run.add_argument("--reviewer-paseo-mode", default="", help="Paseo reviewer mode: Claude plan only. May also use --reviewer-mode")
-    run.add_argument("--no-review", action="store_true", help="Trust the worker conclusion. Weaker. Prefer a reviewer.")
-    run.add_argument(
-        "--fresh-review",
-        action=argparse.BooleanOptionalAction,
-        default=True,
-        help="Start a new reviewer session every round (default). --no-fresh-review resumes it.",
-    )
     run.add_argument("--resume", action="store_true", help="Continue an existing --run-dir instead of starting over")
     run.add_argument('--git-history', choices=('auto', 'required', 'off'), default='auto',
                      help='Track audit history; review-first publishes approved code to the business branch (default: auto)')
@@ -93,29 +86,15 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--turn-timeout", default=None, help="Per-turn limit, for example 30m, 2h (default: 0; inherited on resume).")
     run.add_argument("--idle-timeout", default=None, help="Restart a turn with no CLI output for this long (default: 15m; inherited on resume). 0 disables.")
     run.add_argument("--retry-delay", default=None, help="Initial retry delay (default: 5s; inherited on resume); backs off to at most 60s.")
-    run.add_argument(
-        "--stall-limit",
-        type=_nonnegative_int,
-        default=0,
-        help="Stop after this many identical gap sets with no workspace change. 0 keeps going.",
-    )
-    run.add_argument(
-        "--failure-limit",
-        type=_nonnegative_int,
-        default=0,
-        help="Stop after this many consecutive process failures. 0 keeps retrying.",
-    )
     run.add_argument("--accept", default="", help="Extra acceptance checks the reviewer must verify")
-    run.add_argument("--check", action="append", default=[], help="Acceptance command assigned to Worker in protocol mode (monitor-run in legacy); repeat for multiple checks")
+    run.add_argument("--check", action="append", default=[], help="Acceptance command assigned to Worker; repeat for multiple checks")
     run.add_argument("--check-timeout", default=None, help="Timeout for each acceptance command (default: 10m; inherited on resume)")
-    run.add_argument("--restart-after-stall", type=_nonnegative_int, default=3, help="Restart agent sessions after N turns without workspace or module progress; 0 disables (default: 3)")
-    run.add_argument("--review-every", type=_nonnegative_int, default=None, help="Audit unfinished work after N worker turns; 0 disables turn-based audits, retaining completion/blockers and quality-policy checkpoints (default: 5; inherited on resume)")
     run.add_argument("--run-dir", type=Path, help="Directory for prompts, logs, and the report")
     run.add_argument("--keep-rounds", type=_nonnegative_int, default=None, help="Retain artifacts and detailed records for the latest N rounds; 0 retains all (default: 100; inherited on resume)")
     run.add_argument("--modules", type=Path, help="Optional JSON array of module definitions: id, title, acceptance")
-    run.add_argument('--workflow', choices=['review-first','legacy'], help='New reviewed tasks default to requirements review first, then approval-only local commits; old checkpoints retain legacy order')
-    run.add_argument('--pipeline-mode', choices=['protocol', 'legacy'],
-                     help='protocol: Worker executes and Reviewer decides; Watcher validates messages and routes stages. Saved runs retain their mode unless explicitly migrated.')
+    run.add_argument('--workflow', choices=['review-first'], help='Reviewer plans first and approves local publication')
+    run.add_argument('--pipeline-mode', choices=['protocol'],
+                     help='protocol: Worker executes and Reviewer decides; Watcher validates messages and routes stages. Historical reviewed checkpoints migrate on resume.')
     from auto_monitor.task_types import TASK_TYPES
     run.add_argument('--task-type', choices=TASK_TYPES, help='Task category; documentation and deployment do not use function dispatch (inherited on resume)')
     run.add_argument('--function-dispatch', action=argparse.BooleanOptionalAction, default=None,
@@ -125,7 +104,6 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument('--quality-policy', type=Path, help='Immutable JSON requirements, baseline protection and verified-progress policy')
     run.add_argument('--check-source-alias', action='append', metavar='check:N=NAME',
                      help='Set FRONTEND_ROOT to an alias of the current workspace for one fixed check')
-    run.add_argument('--review-saved-round', type=_positive_int, help='On resume, independently review the unchanged current assignment from this round')
     run.add_argument("--max-runtime", default="0", help="Total active monitor runtime budget, including resumed runs; 0 disables")
     run.add_argument("--max-agent-calls", type=_nonnegative_int, default=0, help="Total worker/reviewer turns across resumed runs; 0 disables")
     run.add_argument("--max-output-bytes", type=_positive_int, default=None, help="Combined output limit per subprocess (default: 8 MiB; inherited on resume)")
@@ -185,8 +163,8 @@ def build_parser() -> argparse.ArgumentParser:
     evolve.add_argument('--reviewer',default='claude')
     evolve.add_argument('--model',default='')
     evolve.add_argument('--reviewer-model',default='')
-    evolve.add_argument('--pipeline-mode',choices=['protocol','legacy'],
-                        help='Role pipeline for new evolution children; saved children retain their mode')
+    evolve.add_argument('--pipeline-mode',choices=['protocol'],
+                        help='Role protocol pipeline for evolution children')
     evolve.add_argument('--evidence-root',type=Path,action='append',default=[])
     evolve.add_argument('--cycles',type=_positive_int,default=3,help='Maximum evolution cycles sharing the same budget (default 3)')
     evolve.add_argument('--max-runtime',help='Shared runtime budget (default 1h)')
@@ -331,7 +309,7 @@ def _run(args: argparse.Namespace) -> int:
         assignment_delivery.links(deliveries or [])
         contracts = None
         if args.assignment_contracts:
-            if not args.resume and (not args.full_function_plan or args.function_dispatch is False or args.no_review):
+            if not args.resume and (not args.full_function_plan or args.function_dispatch is False):
                 raise ValueError('跨仓派单合同需要启用独立审核和完整派单计划。')
             with args.assignment_contracts.open('rb') as stream:
                 data = stream.read(2 * 1024 * 1024 + 1)
@@ -357,10 +335,10 @@ def _run(args: argparse.Namespace) -> int:
         if not requirement.strip():
             print(f"no requirement in {args.run_dir}", file=sys.stderr)
             return 2
-    if not args.no_review and not args.reviewer:
-        print("pass --reviewer PROVIDER, or --no-review to trust the worker.", file=sys.stderr)
+    if not args.reviewer:
+        print("pass --reviewer PROVIDER; independent review is required.", file=sys.stderr)
         return 2
-    if not args.no_review and args.reviewer and args.reviewer == args.provider and not args.reviewer_model and not args.model:
+    if args.reviewer and args.reviewer == args.provider and not args.reviewer_model and not args.model:
         print(
             "reviewer uses the same provider as the worker. "
             "Prefer a different provider so the review is independent.",
@@ -377,7 +355,7 @@ def _run(args: argparse.Namespace) -> int:
             role="worker",
         )
         reviewer = None
-        if args.reviewer and not args.no_review:
+        if args.reviewer:
             reviewer_exec = args.reviewer_exec
             reviewer_resume = args.reviewer_resume_exec
             if args.reviewer == "command" and not reviewer_exec:
@@ -411,27 +389,20 @@ def _run(args: argparse.Namespace) -> int:
         turn_timeout_s=_parse_duration(args.turn_timeout) if args.turn_timeout is not None else None,
         idle_timeout_s=_parse_duration(args.idle_timeout) if args.idle_timeout is not None else None,
         retry_delay_s=_parse_duration(args.retry_delay) if args.retry_delay is not None else None,
-        stall_limit=max(0, args.stall_limit),
-        failure_limit=max(0, args.failure_limit),
         acceptance=args.accept,
         run_dir=args.run_dir,
-        no_review=args.no_review,
-        fresh_review=args.fresh_review,
         resume=args.resume,
         checks=list(args.check),
         check_timeout_s=_parse_duration(args.check_timeout) if args.check_timeout is not None else None,
-        restart_after_stall=args.restart_after_stall,
-        review_every=args.review_every,
         git_history=args.git_history,
         modules=definitions(json.loads(args.modules.expanduser().read_text(encoding="utf-8"))) if args.modules else [],
         quality_policy=json.loads(args.quality_policy.expanduser().read_text(encoding="utf-8")) if args.quality_policy else {},
-        workflow=args.workflow or ('auto' if args.resume else 'legacy' if args.no_review else 'review-first'),
-        pipeline_mode=args.pipeline_mode or (None if args.resume else
-                                             'legacy' if args.no_review or args.workflow == 'legacy' else 'protocol'),
+        workflow=args.workflow or ('auto' if args.resume else 'review-first'),
+        pipeline_mode='protocol',
         task_type=args.task_type or ('auto' if args.resume else 'code'),
         full_function_plan=args.full_function_plan,
         function_dispatch=args.function_dispatch if args.function_dispatch is not None else (
-            not args.resume and not args.no_review and args.workflow != 'legacy'
+            not args.resume
             and args.task_type not in ('deployment', 'documentation')),
         max_runtime_s=_parse_duration(args.max_runtime),
         max_agent_calls=args.max_agent_calls,
@@ -441,7 +412,6 @@ def _run(args: argparse.Namespace) -> int:
         worker_isolation=args.worker_isolation, protect_paths=args.protect,
         assignment_workspaces=bindings,
         check_source_aliases=[] if args.check_source_alias == [''] else args.check_source_alias,
-        review_saved_round=args.review_saved_round,
         assignment_deliveries=deliveries,
         assignment_contracts=contracts,
         memory_bytes=args.memory_bytes, file_bytes=args.file_bytes, max_run_bytes=args.max_run_bytes,

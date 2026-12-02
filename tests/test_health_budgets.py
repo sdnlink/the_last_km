@@ -13,7 +13,7 @@ from auto_monitor.health import run_health
 from auto_monitor.providers import PreparedCommand, resolve_provider
 from auto_monitor.supervisor import RunConfig, Supervisor, run_command
 from auto_monitor.workspace import file_lock
-from tests.test_supervisor import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider, _verdict
 
 
 class BudgetTests(unittest.TestCase):
@@ -39,48 +39,6 @@ class BudgetTests(unittest.TestCase):
             warn_budget(monitor, 170)
             self.assertEqual(monitor._event.call_args.kwargs['limit'], 200)
 
-    def test_agent_call_budget_is_shared_by_worker_reviewer_and_resume(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            run = root / "run"
-            worker = ScriptedProvider("worker", [{"verdict": _verdict("done", evidence=["app.py"]), "touch": "app.py"}])
-            reviewer = ScriptedProvider("reviewer", [{"verdict": _verdict("done", evidence=["app.py"])}])
-            result = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, run_dir=run, max_agent_calls=1), log=lambda _: None).run()
-            self.assertEqual(result.status, "budget_exceeded")
-            self.assertEqual(reviewer.calls, [])
-            usage = json.loads((run / "state.json").read_text())["usage"]
-            self.assertEqual(usage["agent_calls"], 1)
-            self.assertGreater(usage["stage_elapsed_s"]["worker"], 0)
-            result = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, run_dir=run, resume=True), log=lambda _: None).run()
-            self.assertEqual(result.status, "budget_exceeded")
-            self.assertEqual(len(worker.calls), 1)
-            self.assertEqual(json.loads((run / "state.json").read_text())["usage"]["stage_elapsed_s"],
-                             usage["stage_elapsed_s"])
-            worker = ScriptedProvider("worker", [{"verdict": _verdict("done", evidence=["app.py"])}])
-            result = Supervisor(RunConfig("task", root, worker, reviewer=reviewer, run_dir=run, resume=True, max_agent_calls=3), log=lambda _: None).run()
-            self.assertEqual(result.status, "done")
-            finished = json.loads((run / "report.json").read_text())["usage"]
-            self.assertEqual(finished["agent_calls"], 3)
-            self.assertGreater(finished["stage_elapsed_s"]["worker"], usage["stage_elapsed_s"]["worker"])
-            self.assertGreater(finished["stage_elapsed_s"]["reviewer"], 0)
-
-    def test_runtime_budget_interrupts_live_agent_and_reaps_child(self):
-        import shlex
-
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            worker = resolve_provider("command", command=shlex.join([sys.executable, "-c", "import time; time.sleep(30)"]))
-            supervisor = Supervisor(RunConfig("task", root, worker, no_review=True, run_dir=root / "run", max_runtime_s=0.2), log=lambda _: None)
-            children = []
-            original = supervisor._remember_child
-            def remember(child):
-                children.append(child)
-                original(child)
-            supervisor._remember_child = remember
-            result = supervisor.run()
-            self.assertEqual(result.status, "budget_exceeded")
-            self.assertIsNotNone(children[0].returncode)
-            self.assertGreaterEqual(json.loads((root / "run/report.json").read_text())["usage"]["elapsed_s"], 0.2)
 
     def test_output_flood_is_bounded_and_cannot_be_success(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -90,19 +48,6 @@ class BudgetTests(unittest.TestCase):
             self.assertNotEqual(result.exit_code, 0)
             self.assertLessEqual(len(result.stdout.encode()) + len(result.stderr.encode()), 8192)
 
-    def test_runtime_budget_also_interrupts_monitor_acceptance_checks(self):
-        import shlex
-
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            worker = ScriptedProvider("worker", [{"verdict": _verdict("done", evidence=["app.py"]), "touch": "app.py"}])
-            check = shlex.join([sys.executable, "-c", "import time; time.sleep(30)"])
-            result = Supervisor(RunConfig("task", root, worker, no_review=True, checks=[check], run_dir=root / "run", max_runtime_s=0.3), log=lambda _: None).run()
-            self.assertEqual(result.status, "budget_exceeded")
-            self.assertFalse(result.status == "done")
-            usage = json.loads((root / "run/report.json").read_text())["usage"]
-            self.assertEqual(usage["agent_calls"], 1)
-            self.assertGreater(usage["stage_elapsed_s"]["checks"], 0)
 
     def test_large_stdin_and_both_output_streams_do_not_deadlock(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -71,24 +71,6 @@ class LocalTestTests(unittest.TestCase):
                 without_evidence = result.stdout.split('check_environment=', 1)[0]
                 self.assertTrue(environment_problems(without_evidence, [tree], ['database']))
 
-    def test_check_with_exit_zero_still_fails_when_required_environment_is_missing(self):
-        from auto_monitor.supervisor import RunConfig, Supervisor
-        from auto_monitor.verdict import Verdict
-        from tests.test_supervisor import ScriptedProvider
-
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory).resolve()
-            check = command(root, 'test_example.py') + ' --git-tree ' + 'a' * 40
-            monitor = Supervisor(RunConfig('核对同次运行环境', root, ScriptedProvider('worker', []),
-                run_dir=root / 'run', checks=[check], git_history='off'), log=lambda _: None)
-            monitor.run_dir.mkdir()
-            result = SimpleNamespace(exit_code=0, timed_out=False, interruption='', stdout='', stderr='')
-            results, failures = [], []
-            monitor._record_check_result(1, 1, check, result, 'b' * 64, False, results, failures,
-                                         Verdict('continue'), required_environment=['database'])
-            self.assertEqual(results[0]['status'], 'evidence_missing')
-            self.assertEqual(results[0]['exit_code'], 0)
-            self.assertIn('001-check-01.log', failures[0])
 
     def test_git_tree_check_runs_both_exact_candidates_and_rejects_wrong_blob(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -195,4 +177,3 @@ class LocalTestTests(unittest.TestCase):
                 path.write_text("const test=require('node:test'),assert=require('node:assert/strict');\n"+body)
                 result=subprocess.run(command(root,path.name),shell=True,capture_output=True,text=True)
                 self.assertEqual(result.returncode,code,result.stdout+result.stderr)
-

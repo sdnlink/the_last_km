@@ -15,38 +15,7 @@
           <div id="detail-local-preview" class="detail-edit-actions" hidden></div>
           <!-- DETAIL_TABS -->
           </section>
-          <div id="detail-field-handoff"></div>
           <!-- DETAIL_CONTENT -->
-          <dialog id="field-receipt-dialog" aria-labelledby="field-receipt-title">
-            <form id="field-receipt-form">
-              <div class="dialog-heading"><h2 id="field-receipt-title">提交现场回执</h2></div>
-              <div class="form-body">
-                <p id="field-receipt-item"></p>
-                <p id="field-receipt-evidence"></p>
-                <label>实测结果和原始记录位置<textarea name="result" rows="7" maxlength="4000" required></textarea></label>
-                <p id="field-receipt-error" role="alert" hidden></p>
-              </div>
-              <div class="dialog-footer">
-                <button class="button secondary" type="button" data-close="field-receipt-dialog">暂不填写</button>
-                <button class="button primary" type="submit">提交回执</button>
-              </div>
-            </form>
-          </dialog>
-          <dialog id="browser-captcha-dialog" aria-labelledby="browser-captcha-title">
-            <form id="browser-captcha-form">
-              <div class="dialog-heading"><h2 id="browser-captcha-title">填写现场浏览器验证码</h2></div>
-              <div class="form-body">
-                <p id="browser-captcha-role"></p>
-                <img id="browser-captcha-image" alt="现场登录验证码">
-                <label>验证码 <input name="code" required pattern="[A-Za-z0-9]{4}" maxlength="4" autocomplete="off"></label>
-                <p id="browser-captcha-error" role="alert" hidden></p>
-              </div>
-              <div class="dialog-footer">
-                <button class="button secondary" type="button" data-close="browser-captcha-dialog">暂不填写</button>
-                <button class="button primary" type="submit">提交并继续</button>
-              </div>
-            </form>
-          </dialog>
           <dialog id="preview-backend-dialog" aria-labelledby="preview-backend-title">
             <form id="preview-backend-form">
               <div class="dialog-heading"><h2 id="preview-backend-title">填写测试后端</h2></div>

@@ -13,8 +13,8 @@ from auto_monitor.storage import write_json
 from console.dispatch import page
 from console.server import ConsoleServer
 from console.tasks import TaskStore
-from tests.test_function_dispatch import task
-from tests.test_review_first import BRIEF
+from tests.support import task
+from tests.support import BRIEF
 
 
 def fixture(count=25):

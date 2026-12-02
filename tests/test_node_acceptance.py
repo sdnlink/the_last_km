@@ -17,7 +17,7 @@ from auto_monitor.supervisor import RunConfig, Supervisor
 from console.acceptance import preflight, scan, select
 from console.server import ConsoleServer
 from console.tasks import TaskError, TaskStore
-from tests.test_supervisor import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider, _verdict
 
 
 class NodeAcceptanceTests(unittest.TestCase):
@@ -154,14 +154,14 @@ class NodeAcceptanceTests(unittest.TestCase):
 
     def test_start_rechecks_signature_and_missing_node_before_launch(self):
         path = self.asset()
-        task = self.store.create({'title': 'queued', 'requirement': 'implement', 'pipeline_mode':'legacy',
+        task = self.store.create({'title': 'queued', 'requirement': 'implement', 'pipeline_mode':'protocol', 'review_isolation':'provider',
                                   'verification_mode': 'executable', 'acceptance_plan': self.plan()})
         meta = self.store._get(task['id'])
         with patch('console.tasks.discover_providers', return_value={'codex': True, 'claude': True}), \
                 patch('console.acceptance.shutil.which', return_value=None), \
                 patch.object(self.store, '_launch') as launch:
-            with self.assertRaisesRegex(TaskError, '环境不可用'):
-                self.store._check_start(meta)
+            self.store._check_start(meta)
+            self.assertFalse(meta['acceptance_preflight']['ready'])
             path.write_text('// changed')
             with self.assertRaisesRegex(TaskError, '重新扫描'):
                 self.store._check_start(meta)
@@ -216,31 +216,14 @@ class NodeAcceptanceTests(unittest.TestCase):
                 with patch('console.tasks.discover_providers', return_value={'codex': True, 'claude': True}), \
                         patch('console.acceptance.shutil.which', return_value=None), \
                         patch.object(self.store, '_launch') as launch:
-                    status, result = request('POST', '/api/tasks', {**payload, 'title': 'wait for Node', 'pipeline_mode':'legacy',
+                    status, result = request('POST', '/api/tasks', {**payload, 'title': 'wait for Node', 'pipeline_mode':'protocol', 'review_isolation':'provider',
                         'requirement': 'implement', 'verification_mode': 'executable',
                         'acceptance_plan': plan, 'auto_start': True}, token)
                     self.assertEqual(status, 201)
                     self.assertEqual(result['status'], 'queued')
-                    self.assertEqual(result['automatic_recovery']['condition'], 'startup')
-                    self.assertIn('环境不可用', self.store._get(result['id'])['error'])
-                    launch.assert_not_called()
+                    self.assertFalse(self.store._get(result['id'])['acceptance_preflight']['ready'])
+                    launch.assert_called_once()
                 self.assertEqual(len(self.store.task_summaries()['tasks']), 2)
             finally:
                 server.shutdown()
                 thread.join(timeout=5)
-
-    @unittest.skipUnless(shutil.which('node'), 'Node execution requires node')
-    def test_selected_node_command_runs_in_watcher_check_pipeline(self):
-        self.asset(content="import {test} from 'node:test'; import assert from 'node:assert/strict'; "
-                           "test('actual assertion', () => assert.equal(2 + 2, 4));")
-        chosen = select(self.project, self.plan())
-        worker = ScriptedProvider('worker', [{'verdict': _verdict('done', evidence=['app.py']), 'touch': 'app.py'}])
-        run = self.project / 'fixture-run'
-        report = Supervisor(RunConfig('fixture only', self.project, worker, no_review=True,
-            checks=[chosen['selected'][0]['command']], run_dir=run, git_history='off', retry_delay_s=0),
-            log=lambda _: None).run()
-        self.assertEqual(report.status, 'done', report)
-        results = json.loads((run / 'acceptance-results.json').read_text())
-        self.assertTrue(results['complete'])
-        self.assertEqual(results['checks'][0]['status'], 'passed')
-        self.assertIn('actual assertion', (run / '001-check-01.log').read_text())

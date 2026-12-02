@@ -30,7 +30,7 @@ class RefereeConfigurationTests(unittest.TestCase):
         store = TaskStore(self.root / 'data', self.project)
         for options in ({}, {'referee': True, 'referee_model': 'independent-model'}):
             created = store.create({'title': 'Referee fixture', 'requirement': 'Implement behavior',
-                'provider': 'codex', 'reviewer': 'codex', 'workflow': 'legacy', **options})
+                'provider': 'codex', 'reviewer': 'codex', 'workflow': 'review-first', **options})
             meta = store._get(created['id'])
             args = build_parser().parse_args(store._new_args(meta))
             self.assertEqual(args.referee, bool(options))

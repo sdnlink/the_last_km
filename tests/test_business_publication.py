@@ -13,8 +13,8 @@ from auto_monitor.git_history import GitHistory, GitHistoryError
 from auto_monitor.publication import publish, index_path, check_unborn_staging
 from auto_monitor.supervisor import RunConfig, Supervisor
 from auto_monitor.workspace import workspace_fingerprint
-from tests.test_review_first import BRIEF
-from tests.test_supervisor import ScriptedProvider, _verdict
+from tests.support import BRIEF
+from tests.support import ScriptedProvider, _verdict
 
 
 def git(root, *args):
@@ -146,43 +146,6 @@ class UnbornPublicationTests(unittest.TestCase):
         self.assertFalse(interrupted_baseline_publication({**state, 'rounds': [{**worker, 'exit_code': 1}]}))
         self.assertFalse(interrupted_baseline_publication({**state, 'summary': 'GitHistoryError: Missing ref'}))
 
-    def test_automatically_repairs_publication_and_runs_normal_acceptance(self):
-        from tests.test_business_recovery import SnapshotReviewer
-        from tests.test_function_dispatch import FunctionWorker, plan, result, task
-
-        app = self.root / 'app.py'
-        app.write_text('def parse_input():\n    return 0\n')
-        self.stage_baseline()
-        self.commit_baseline()
-        app.write_text('def parse_input():\n    return 1\n')
-        (self.root / 'view.html').write_text('<main>draft</main>\n')
-        (self.root / 'unrelated.txt').write_text('out of scope\n')
-        assignment = {**task('F1', 'app.py', scope='requirement'),
-                      'criterion_ids': ['main:1', 'req:1:1', 'req:1:2'],
-                      'edit_files': ['app.py', 'view.html']}
-        worker = FunctionWorker('worker', [{**result('F1', 'done', status='done'), 'touch': str(app)}])
-        repair = {'verdict': {'files': [{'path': 'app.py', 'content': None}]}}
-        reviewer = SnapshotReviewer('reviewer', [plan(assignment), repair,
-                                                 result('F1', 'accepted', status='done')])
-        monitor = self.monitor(worker, reviewer, function_dispatch=True)
-        monitor.config.checks = ["python3 -c 'from app import parse_input; assert parse_input() == 42'"]
-
-        report = monitor.run()
-
-        self.assertEqual(report.status, 'done', report.summary)
-        self.assertEqual(len(worker.calls), 1)
-        self.assertEqual(len(reviewer.calls), 3)
-        self.assertTrue(reviewer.calls[1]['read_only'])
-        self.assertIn('Watcher 请求解决发布冲突', reviewer.calls[1]['prompt'])
-        self.assertEqual(reviewer.calls[2]['session_id'], '')
-        self.assertNotIn('Watcher 请求解决发布冲突', reviewer.calls[2]['prompt'])
-        self.assertIn('return 42', git(self.root, 'show', 'HEAD:app.py'))
-        self.assertEqual(git(self.root, 'show', 'HEAD:view.html'), '<main>draft</main>')
-        self.assertNotIn('unrelated.txt', git(self.root, 'ls-tree', '--name-only', 'HEAD'))
-        state = json.loads((self.run / 'state.json').read_text())
-        self.assertEqual(state['usage']['agent_calls'], 4)
-        self.assertTrue((self.run / '001-reviewer-publication-repair-1.log').exists())
-        self.assertTrue((self.run / '001-reviewer.log').exists())
 
     def monitor(self, worker=None, reviewer=None, **options):
         return Supervisor(RunConfig('task', self.root, worker or ScriptedProvider('worker', []),
@@ -200,60 +163,6 @@ class UnbornPublicationTests(unittest.TestCase):
         return Reviewer('reviewer', ([{'verdict':{}, 'text':json.dumps(BRIEF)}] if planning else [])
                         + [{'verdict':_verdict('done', evidence=['app.py', 'new.py'])}])
 
-    def test_staged_input_stops_before_any_agent_and_preserves_index_and_files(self):
-        self.stage_baseline()
-        index = self.root / '.git/index'
-        original = index.read_bytes()
-        worker = ScriptedProvider('worker', [])
-        reviewer = ScriptedProvider('reviewer', [])
-        result = self.monitor(worker, reviewer).run()
-        self.assertEqual(result.status, 'action_required', result.summary)
-        self.assertIn('no initial commit', result.summary)
-        self.assertIn('2 staged source paths', result.summary)
-        self.assertIn('app.py', result.summary)
-        self.assertEqual(worker.calls, [])
-        self.assertEqual(reviewer.calls, [])
-        self.assertEqual(index.read_bytes(), original)
-        self.assertEqual((self.root/'app.py').read_text(), 'baseline\n')
-        self.assertEqual(git(self.root, 'for-each-ref', '--format=%(refname)', 'refs/heads'), '')
-        self.assertEqual(json.loads((self.run/'state.json').read_text())['status'], 'action_required')
-        self.assertEqual(json.loads((self.run/'report.json').read_text())['rounds'], 0)
-
-    def test_first_commit_unblocks_same_run_and_preserves_untracked_candidate(self):
-        self.stage_baseline()
-        self.assertEqual(self.monitor().run().status, 'action_required')
-        (self.root/'model.py').write_text('pending worker candidate\n')
-        self.commit_baseline()
-        baseline = git(self.root, 'rev-parse', 'HEAD')
-        self.assertNotIn('model.py', git(self.root, 'ls-tree', '-r', '--name-only', 'HEAD'))
-        worker = ScriptedProvider('worker', [{'verdict':_verdict('done', evidence=['app.py']), 'touch':'project/app.py'}])
-        result = self.monitor(worker, self.reviewer(), resume=True).run()
-        self.assertEqual(result.status, 'done', result.summary)
-        self.assertEqual(git(self.root, 'rev-parse', 'HEAD^'), baseline)
-        self.assertEqual(git(self.root, 'show', 'HEAD:model.py'), 'pending worker candidate')
-        self.assertIn('Prior completion, review and check results need revalidation', worker.calls[0]['prompt'])
-
-    def test_existing_approved_candidate_revalidates_after_first_baseline_commit(self):
-        self.stage_baseline()
-        worker = ScriptedProvider('worker', [{'verdict':_verdict('done', evidence=['new.py']), 'touch':'project/new.py'}])
-        # Reproduce a run started before the startup preflight was added.
-        with patch('auto_monitor.supervisor.check_unborn_staging'):
-            result = self.monitor(worker, self.reviewer()).run()
-        self.assertEqual(result.status, 'action_required', result.summary)
-        self.assertTrue((self.run/'approval-ready.json').exists())
-        candidate = (self.root/'new.py').read_bytes()
-        self.commit_baseline()
-        baseline = git(self.root, 'rev-parse', 'HEAD')
-        self.assertNotIn('new.py', git(self.root, 'ls-tree', '-r', '--name-only', 'HEAD'))
-        fresh_worker = ScriptedProvider('worker', [{'verdict':_verdict('done', evidence=['new.py'])}])
-        fresh_review = self.reviewer(planning=False)
-        resumed = self.monitor(fresh_worker, fresh_review, resume=True).run()
-        self.assertEqual(resumed.status, 'done', resumed.summary)
-        self.assertEqual(len(fresh_worker.calls), 1)
-        self.assertEqual(len(fresh_review.calls), 1)
-        self.assertEqual((self.root/'new.py').read_bytes(), candidate)
-        self.assertEqual(git(self.root, 'rev-parse', 'HEAD^'), baseline)
-        self.assertIn('new.py', git(self.root, 'ls-tree', '-r', '--name-only', 'HEAD'))
 
     def test_subproject_does_not_block_or_consume_staged_sibling(self):
         self.stage_baseline()
@@ -457,60 +366,6 @@ class BusinessPublicationTests(unittest.TestCase):
         self.submit(restored)
         self.assertEqual(git(self.root, 'rev-list', '--count', 'HEAD'), '2')
 
-    def test_full_gate_never_publishes_before_checks_and_approved_result_can_resume(self):
-        run = self.root / 'run'
-        worker = ScriptedProvider('worker', [{'verdict':_verdict('done', evidence=['app.py']), 'touch':'app.py'}])
-        owner = self
-        class Reviewer(ScriptedProvider):
-            def _command(inner, session, prompt, read_only):
-                if inner.calls:
-                    owner.assertEqual(git(owner.root,'rev-parse','HEAD'),owner.before)
-                    inner.scripts[0]['verdict']['evidence'].append(re.search(r'Worker checkpoint: ([0-9a-f]{40,64})',prompt.read_text()).group(1))
-                return super()._command(session,prompt,read_only)
-        reviewer = Reviewer('reviewer',[{'verdict':{},'text':json.dumps(BRIEF)}, {'verdict':_verdict('done',evidence=['app.py'])}])
-        monitor = Supervisor(RunConfig('task',self.root,worker,reviewer=reviewer,workflow='review-first',
-            git_history='required',run_dir=run,max_rounds=1,retry_delay_s=0,checks=['test -f app.py']),log=lambda _:None)
-        original = monitor._commit_approved
-        def stop_after_publish(*args):
-            value = original(*args)
-            raise OSError('crash after durable publication but before module bookkeeping')
-        with patch.object(monitor,'_commit_approved',side_effect=stop_after_publish):
-            result = monitor.run()
-        self.assertEqual(result.status,'failed')
-        # A failed monitor remains a historical failure; simulate a recoverable
-        # process exit, keeping the exact immutable approval and source state.
-        state=json.loads((run/'state.json').read_text());state['status']='running'
-        (run/'state.json').write_text(json.dumps(state))
-        no_worker=ScriptedProvider('worker',[]);no_reviewer=ScriptedProvider('reviewer',[])
-        report=Supervisor(RunConfig('',self.root,no_worker,reviewer=no_reviewer,workflow='auto',
-            git_history='required',run_dir=run,resume=True,max_rounds=1,retry_delay_s=0),log=lambda _:None).run()
-        self.assertEqual(report.status,'done',report.summary)
-        self.assertEqual(no_worker.calls,[]);self.assertEqual(no_reviewer.calls,[])
-        self.assertEqual(git(self.root,'rev-list','--count','HEAD'),'2')
-
-    def test_staged_conflict_resume_reuses_approved_candidate_without_agents(self):
-        (self.root/'app.py').write_text('human staged draft\n')
-        subprocess.run(['git','-C',str(self.root),'add','app.py'],check=True)
-        run=self.root/'run'
-        worker=ScriptedProvider('worker',[{'verdict':_verdict('done',evidence=['app.py']),'touch':'app.py'}])
-        class Reviewer(ScriptedProvider):
-            def _command(inner,session,prompt,read_only):
-                if inner.calls:
-                    inner.scripts[0]['verdict']['evidence'].append(re.search(r'Worker checkpoint: ([0-9a-f]{40,64})',prompt.read_text()).group(1))
-                return super()._command(session,prompt,read_only)
-        reviewer=Reviewer('reviewer',[{'verdict':{},'text':json.dumps(BRIEF)}, {'verdict':_verdict('done',evidence=['app.py'])}])
-        config=RunConfig('task',self.root,worker,reviewer=reviewer,workflow='review-first',
-            git_history='required',run_dir=run,max_rounds=1,retry_delay_s=0,checks=['test -f app.py'])
-        failed=Supervisor(config,log=lambda _:None).run()
-        self.assertEqual(failed.status,'action_required')
-        self.assertEqual(git(self.root,'show',':app.py'),'human staged draft')
-        subprocess.run(['git','-C',str(self.root),'reset','-q','HEAD','--','app.py'],check=True)
-        no_worker=ScriptedProvider('worker',[]);no_reviewer=ScriptedProvider('reviewer',[])
-        resumed=Supervisor(RunConfig('',self.root,no_worker,reviewer=no_reviewer,workflow='auto',
-            git_history='required',run_dir=run,resume=True,max_rounds=1,retry_delay_s=0),log=lambda _:None).run()
-        self.assertEqual(resumed.status,'done',resumed.summary)
-        self.assertEqual(no_worker.calls,[]);self.assertEqual(no_reviewer.calls,[])
-        self.assertEqual(git(self.root,'show','HEAD:app.py'),'changed')
 
     def test_unapproved_candidate_survives_gc_without_becoming_a_branch(self):
         history=self.history()
@@ -523,27 +378,6 @@ class BusinessPublicationTests(unittest.TestCase):
         self.assertNotIn('auto-moniter',git(self.root,'branch','--format=%(refname)'))
         self.assertFalse(restored.head)
 
-    def test_second_module_keeps_prior_committed_evidence_and_publishes_next_delta(self):
-        from tests.test_modules import outcome,PLAN
-        run=self.root/'run'
-        worker=ScriptedProvider('worker',[
-            {'verdict':outcome(['A'],plan=PLAN),'touch':'app.py'},
-            {'verdict':outcome(['B'],'requirement')}])
-        class Reviewer(ScriptedProvider):
-            def _command(inner,session,prompt,read_only):
-                if inner.calls:
-                    inner.scripts[0]['verdict']['evidence'].append(re.search(r'Worker checkpoint: ([0-9a-f]{40,64})',prompt.read_text()).group(1))
-                return super()._command(session,prompt,read_only)
-        reviewer=Reviewer('reviewer',[{'verdict':{},'text':json.dumps(BRIEF)},
-            {'verdict':outcome(['A'])},{'verdict':outcome(['B'],'requirement')}])
-        report=Supervisor(RunConfig('task',self.root,worker,reviewer=reviewer,workflow='review-first',
-            git_history='required',run_dir=run,max_rounds=2,retry_delay_s=0,checks=['test -f app.py']),log=lambda _:None).run()
-        self.assertEqual(report.status,'done',report.summary)
-        self.assertEqual(len(worker.calls),2)
-        self.assertEqual(git(self.root,'diff','HEAD','--name-only'),'')
-        state=json.loads((run/'state.json').read_text())
-        self.assertTrue(all(v['status']=='accepted' for v in state['modules']))
-        self.assertEqual(git(self.root,'rev-list','--count','HEAD'),'2')
 
     def test_web_resume_accepts_durable_approved_head_ahead_of_state(self):
         from console.recovery import resume_arguments

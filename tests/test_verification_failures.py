@@ -8,7 +8,7 @@ from unittest.mock import patch
 from auto_monitor.guardian import Guardian
 from auto_monitor.supervisor import RunConfig
 from auto_monitor.workspace import acceptance_problems, file_snapshot
-from tests.test_supervisor import ScriptedProvider
+from tests.support import ScriptedProvider
 
 
 class VerificationFailureTests(unittest.TestCase):
@@ -74,7 +74,7 @@ class VerificationFailureTests(unittest.TestCase):
             root = Path(tmp)
             run = root / "run"
             run.mkdir()
-            guardian = Guardian(RunConfig("task", root, ScriptedProvider("worker", []), no_review=True, run_dir=run))
+            guardian = Guardian(RunConfig("task", root, ScriptedProvider("worker", []), reviewer=ScriptedProvider("reviewer", []), run_dir=run))
             report = {"status": "done", "rounds": 1, "summary": "delivered", "stop_reason": "done"}
             (run / "report.json").write_text(json.dumps(report))
             for content in (None, "{", json.dumps({"status": "running"}), json.dumps({"status": "failed"})):

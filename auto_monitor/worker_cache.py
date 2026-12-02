@@ -12,41 +12,52 @@ LOCATION_FILE = 'worker-cache-location.json'
 
 def directory(cwd, run):
     """Keep build caches in the project; read only this run's migration binding."""
+    return project_directory(cwd, run, Path(PROJECT_STATE)/'worker-cache', LOCATION_FILE)
+
+
+def project_directory(cwd, run, relative, location_file):
+    """Validate a project-local runtime directory and its migration binding."""
     cwd = Path(cwd).resolve()
-    base = cwd / PROJECT_STATE / 'worker-cache'
-    saved = Directions(run).read(LOCATION_FILE)
+    base = cwd / relative
+    saved = Directions(run).read(location_file)
     if saved and (saved.get('version') != 1 or not isinstance(saved.get('path'), str)):
-        raise ValueError('编译缓存绑定格式无效。')
+        raise ValueError('Worker 目录绑定格式无效。')
     path = Path(saved['path']) if saved else base
     if saved and (saved.get('version') != 1 or not path.is_absolute()
                   or not path.is_relative_to(base) or '..' in path.parts):
-        raise ValueError('编译缓存绑定须位于当前项目的 .auto-monitor/worker-cache 内。')
+        raise ValueError(f'Worker 目录绑定须位于当前项目的 {relative} 内。')
     for ancestor in (path, *path.parents):
         if ancestor == cwd:
             break
         if ancestor.is_symlink():
-            raise ValueError('项目编译缓存目录不能通过符号链接指向其他位置。')
+            raise ValueError('项目 Worker 目录不能通过符号链接指向其他位置。')
     return path
 
 
 def prepare(cwd, run):
     """Migrate an idle run's old cache without deleting data or invalidating old paths."""
+    return migrate_directory(run, 'worker-cache', directory(cwd, run), LOCATION_FILE)
+
+
+def migrate_directory(run, legacy_name, destination, location_file):
+    """Move idle runtime data, keeping historical absolute references usable."""
     import tempfile
 
-    destination = directory(cwd, run)
-    legacy = Path(run) / 'worker-cache'
+    legacy = Path(run) / legacy_name
     if legacy.is_dir() and not legacy.is_symlink():
         destination.parent.mkdir(parents=True, exist_ok=True)
         if destination.exists():
             parent = destination / 'migrated'
+            if parent.is_symlink():
+                raise ValueError('迁移目录不能通过符号链接指向其他位置。')
             parent.mkdir(exist_ok=True)
             destination = Path(tempfile.mkdtemp(prefix=Path(run).name+'-', dir=parent)) / 'cache'
-        write_json(Path(run)/LOCATION_FILE, {'version':1, 'path':str(destination)}, durable=True)
+        write_json(Path(run)/location_file, {'version':1, 'path':str(destination)}, durable=True)
         shutil.move(str(legacy), str(destination))
         legacy.symlink_to(destination, target_is_directory=True)
     else:
         destination.mkdir(parents=True, exist_ok=True)
-        if not legacy.exists() and not legacy.is_symlink() and Directions(run).read(LOCATION_FILE):
+        if not legacy.exists() and not legacy.is_symlink() and Directions(run).read(location_file):
             legacy.symlink_to(destination, target_is_directory=True)
     return destination
 

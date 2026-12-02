@@ -4,23 +4,27 @@ from pathlib import Path
 import stat
 
 from auto_monitor.directions import Directions
+from auto_monitor.worker_artifacts import readable_directory
 
 
 def presentation(run, state):
     if state.get('pipeline_mode') != 'protocol':
         return {}
     value = Directions(run).read('protocol-pipeline.json', 16*1024*1024)
-    return {key: value.get(key) for key in ('phase', 'round', 'candidate_id', 'execution_root', 'requests',
+    result = {key: value.get(key) for key in ('phase', 'round', 'candidate_id', 'execution_root', 'requests',
                                           'worker_report_round', 'worker_report_root',
                                           'worker_report_at', 'reviewer_report_at', 'referee_report_at', 'terminal_status',
                                           'worker_report', 'reviewer_report', 'referee_report', 'wait_condition')}
+    result['execution_base'] = str(readable_directory(state.get('cwd'), run))
+    return result
 
 
 def read_artifact(run, state, name):
     """Use a recorded Worker root and no-follow opens; never accept arbitrary paths."""
     if state.get('pipeline_mode') != 'protocol' or not isinstance(name, str):
         raise ValueError('该任务没有协议流水线 Worker 产物。')
-    root = run.resolve() / 'worker-execution'
+    legacy = run.resolve() / 'worker-execution'
+    root = readable_directory(state.get('cwd'), run)
     name = Path(name).as_posix()
     allowed = set()
     records = list(state.get('rounds', []))
@@ -43,9 +47,14 @@ def read_artifact(run, state, name):
                 candidate = Path(path)
                 if not candidate.is_absolute():
                     candidate = root / str(record['index']) / candidate
-                try:
-                    relative = candidate.relative_to(root)
-                except ValueError:
+                relative = None
+                for base in (root, legacy):
+                    try:
+                        relative = candidate.relative_to(base)
+                        break
+                    except ValueError:
+                        pass
+                if relative is None:
                     continue
                 if '..' not in relative.parts and relative.parts:
                     allowed.add(str(relative))

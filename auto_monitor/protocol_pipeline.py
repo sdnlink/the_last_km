@@ -15,6 +15,7 @@ from auto_monitor.supervisor_models import BudgetExceeded, RoundRecord, RunRepor
 from auto_monitor.verdict import Verdict
 from auto_monitor.workspace import file_snapshot, workspace_fingerprint
 from auto_monitor.worker_cache import directory as worker_cache_directory
+from auto_monitor.worker_artifacts import directory as worker_artifact_directory, relocate_context
 
 FILE = 'protocol-pipeline.json'
 
@@ -315,6 +316,7 @@ def run(host, records):
         raise ValueError('无法读取协议流水线版本，请保留检查点。')
     state = saved or {'version': 1, 'phase': 'execute' if host.function_tasks.current else 'plan',
         'round': host._next_round, 'candidate_id': '', 'requests': [], 'format_attempts': 0, 'recoveries': 0}
+    relocate_context(state, host.config.cwd, host.run_dir)
     if state['phase'] == 'wait':
         state.update(phase=state.pop('resume_phase', None) or ('execute' if host.function_tasks.current else 'plan'), format_attempts=0)
     captured = state.get('captured_turn') or {}
@@ -404,7 +406,7 @@ def run(host, records):
             if host.config.max_rounds and host._next_round > host.config.max_rounds:
                 return host._finish('max_rounds', '已达到 Worker 执行轮数上限，检查点已保留。', records, None)
             state['round'] = host._next_round
-            root = host.run_dir / 'worker-execution' / str(state['round'])
+            root = worker_artifact_directory(host.config.cwd, host.run_dir) / str(state['round'])
             root.mkdir(parents=True, exist_ok=True)
             state['execution_root'] = str(root.resolve())
             state.pop('execution_source', None)

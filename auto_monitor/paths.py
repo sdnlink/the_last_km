@@ -9,7 +9,9 @@ from pathlib import Path
 PROJECT_STATE = '.auto-monitor'
 LEGACY_PROJECT_STATE = '.auto-moniter'
 PROJECT_STATE_NAMES = (PROJECT_STATE, LEGACY_PROJECT_STATE)
-PROJECT_STATE_EXCLUDES = tuple(':(exclude)' + name for name in PROJECT_STATE_NAMES)
+WORKER_ARTIFACTS = '.worker-execution'
+PROJECT_RUNTIME_NAMES = (*PROJECT_STATE_NAMES, WORKER_ARTIFACTS)
+PROJECT_STATE_EXCLUDES = tuple(':(exclude)' + name for name in PROJECT_RUNTIME_NAMES)
 
 
 def console_data_dir(cwd: Path) -> Path:

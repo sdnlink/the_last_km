@@ -55,6 +55,28 @@ class ProtocolArtifactTests(unittest.TestCase):
         self.assertEqual(read_artifact(self.run,self.state,'69/raw.txt'),b'retained original output')
         with self.assertRaises(ValueError):read_artifact(self.run,self.state,'69/private.txt')
 
+    def test_migrated_project_artifacts_keep_legacy_and_new_declared_paths_readable(self):
+        from auto_monitor.worker_artifacts import prepare
+        from auto_monitor.workspace import file_snapshot
+        (self.root/'raw.txt').write_text('retained output')
+        project=Path(self.tmp.name)/'project';project.mkdir()
+        self.state['cwd']=str(project)
+        row=self.state['rounds'][0]['watcher_result']['protocol']['execution_results'][0]
+        row['stdout']=str(self.root/'raw.txt')
+        root=prepare(project,self.run)
+        self.assertEqual(read_artifact(self.run,self.state,'69/raw.txt'),b'retained output')
+        row['stdout']=str(root/'69/raw.txt')
+        self.assertEqual(read_artifact(self.run,self.state,'69/raw.txt'),b'retained output')
+        self.assertEqual(file_snapshot(project),{})
+        outside=Path(self.tmp.name)/'outside';outside.write_text('private')
+        (root/'69/raw.txt').unlink();(root/'69/raw.txt').symlink_to(outside)
+        with self.assertRaises(OSError):read_artifact(self.run,self.state,'69/raw.txt')
+
+    def test_historical_artifacts_remain_readable_before_migration(self):
+        (self.root/'raw.txt').write_text('old output')
+        self.state['cwd']=str(Path(self.tmp.name)/'project')
+        self.assertEqual(read_artifact(self.run,self.state,'69/raw.txt'),b'old output')
+
     def test_protocol_role_logs_are_listed_and_read_in_console(self):
         from console.tasks import TaskStore
         name='069-reviewer-review-382.log'

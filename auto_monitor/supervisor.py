@@ -332,6 +332,8 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
             self._event('protocol_business_input_changed', target='reviewer')
         from auto_monitor.worker_cache import prepare as prepare_worker_cache
         prepare_worker_cache(self.config.cwd, self.run_dir)
+        from auto_monitor.worker_artifacts import prepare as prepare_worker_artifacts
+        prepare_worker_artifacts(self.config.cwd, self.run_dir)
         # Git history, quality policy and process recovery belong to startup,
         # too. Until all have succeeded, preserve the original durable state.
         self._write_state(records, "running", stall, previous_gap_key, previous_tree)

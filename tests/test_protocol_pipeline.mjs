@@ -24,6 +24,15 @@ test('protocol UI distinguishes Worker results from Reviewer acceptance and esca
 test('legacy tasks do not display protocol execution claims',()=>{
  assert.equal(protocolPipelineHTML({pipeline_mode:'legacy'}),'');
 });
+test('project execution artifacts use console links while unrelated absolute paths stay plain text',()=>{
+ const task={id:'abc',pipeline_mode:'protocol',run_dir:'/run/task',protocol_pipeline:{round:69,
+  execution_base:'/project/.worker-execution/task',worker_report:{summary:'result',execution_results:[{
+   status:'passed',command:'test',exit_code:0,stdout:'/project/.worker-execution/task/69/raw.txt',
+   stderr:'/run/task/worker-execution/69/err.txt',artifacts:['/project/private.txt']}]}}};
+ const html=protocolPipelineHTML(task);
+ assert.match(html,/69%2Fraw.txt/);assert.match(html,/69%2Ferr.txt/);
+ assert.doesNotMatch(html,/worker-artifact[^" ]*private/);
+});
 test('protocol UI shows Referee recovery conclusion with its own time',()=>{
  const html=protocolPipelineHTML({id:'abc',pipeline_mode:'protocol',protocol_pipeline:{phase:'recover',
   referee_report:{action:'retry_worker',summary:'复用已有产物 <重试>'},referee_report_at:'2026-12-02T04:00:00Z'}});

@@ -17,8 +17,9 @@ export function protocolPipelineHTML(task) {
   const executionURL=path=>{
     if(!path)return '';
     let relative=path;
-    const base=`${task.run_dir}/worker-execution/`;
-    if(path.startsWith(base))relative=path.slice(base.length);
+    const bases=[value.execution_base,`${task.run_dir}/worker-execution`].filter(Boolean).map(base=>base+'/');
+    const base=bases.find(base=>path.startsWith(base));
+    if(base)relative=path.slice(base.length);
     else if(!path.startsWith('/'))relative=`${value.worker_report_round??value.round}/${path}`;
     else return escape(path);
     return `<a href="/api/tasks/${encodeURIComponent(task.id)}/worker-artifact?path=${encodeURIComponent(relative)}" target="_blank" rel="noopener noreferrer">${escape(path)}</a>`;

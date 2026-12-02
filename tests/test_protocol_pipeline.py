@@ -85,7 +85,7 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertIn('metric:bucket-depth',worker.calls[0]['prompt'])
 
     def test_native_worker_uses_project_compilation_cache_by_default(self):
-        output = self.run/'worker-execution/1/cache-path.txt'
+        output = self.root/'.worker-execution/run/1/cache-path.txt'
         expected = self.root/'.auto-monitor/worker-cache'
         worker = ProtocolProvider('worker', [{**message('submit'),
             'inspect':lambda context:self.assertEqual(context['execution_cache'], str(expected)),
@@ -229,7 +229,7 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertEqual(report.status,'done',report.summary)
         self.assertEqual(previous_stop.call_count+final_stop.call_count,3)
         self.assertEqual(self.source.read_text(),'def parse_input(): return 42\n')
-        self.assertEqual((self.run/'worker-execution/1/source/app.py').read_text(),'isolated copy')
+        self.assertEqual((self.root/'.worker-execution/run/1/source/app.py').read_text(),'isolated copy')
 
     def test_provider_extracts_direct_and_native_structured_protocol_messages(self):
         from auto_monitor.providers import extract_text
@@ -242,7 +242,7 @@ class ProtocolPipelineTests(unittest.TestCase):
 
     def test_paseo_format_retry_uses_fresh_source_without_overwriting_previous_evidence(self):
         from auto_monitor.providers import TurnResult
-        first_source = self.run/'worker-execution/1/source'
+        first_source = self.root/'.worker-execution/run/1/source'
         artifact = first_source/'evidence.txt'
         def verify_copy(context):
             return ('assert not Path("stale.py").exists()\n'
@@ -672,7 +672,7 @@ class ProtocolPipelineTests(unittest.TestCase):
         report=self.monitor(worker,reviewer).run()
         self.assertEqual(report.status,'done',report.summary)
         self.assertIn('return 43',self.source.read_text())
-        self.assertEqual((self.run/'worker-execution/1/corrected').read_text(),'report only')
+        self.assertEqual((self.root/'.worker-execution/run/1/corrected').read_text(),'report only')
         self.assertEqual(report.rounds,1)
 
     def test_non_code_task_resumes_without_enabling_function_gates(self):

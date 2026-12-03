@@ -17,6 +17,7 @@ EVENT_STAGES = {
     'acceptance_checks_concluded': ('validating', 'watcher', ''),
     'approved_local_commit': ('publishing', 'watcher', '已保存审核通过的提交。'),
     'function_accepted': ('publishing', 'watcher', 'Watcher 已登记派单验收。'),
+    'protocol_assignment_accepted': ('publishing', 'watcher', 'Watcher 已登记派单验收。'),
     'run_finished': ('closing_agents', 'watcher', '已保存本次运行结论。'),
     'referee_decision': ('refereeing', 'referee', '已安排恢复路径。'),
     'referee_rejected': ('refereeing', 'referee', '恢复决策未通过执行校验。'),
@@ -182,7 +183,8 @@ def stage_history(run, state, conclusions, acceptance, *, events=None):
             summary = _coverage_summary(run, row.get('receipt'))
         at = row.get('at')
         status = row.get('status') or {
-            'referee_rejected': 'rejected', 'function_accepted': 'delivery_accepted'}.get(name, '')
+            'referee_rejected': 'rejected', 'function_accepted': 'delivery_accepted',
+            'protocol_assignment_accepted':'delivery_accepted'}.get(name, '')
         if name == 'round_concluded':
             # An older row's event time reflects pruning, after the conclusion.
             at = row.get('concluded_at') or (review_time(row.get('round')) if role == 'reviewer' else '')
@@ -208,8 +210,12 @@ def dispatch_times(events):
         kind, at = row['event'], row.get('at')
         if not parse_time(at):
             continue
-        if kind == 'function_accepted':
-            key = ('accepted', row.get('task_id'), row.get('round'))
+        if kind in ('function_accepted','protocol_assignment_accepted'):
+            at=row.get('accepted_at') if parse_time(row.get('accepted_at')) else at
+            key = ('accepted', row.get('task_id'), str(row.get('round')))
+            if key not in times or parse_time(at)<parse_time(times[key]):
+                times[key]=at
+            continue
         elif kind == 'function_assigned':
             key = ('active', row.get('task_id'))
         elif kind == 'requirements_reviewed':

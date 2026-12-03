@@ -3,6 +3,7 @@ import copy
 import json
 import re
 from pathlib import Path
+from auto_monitor.acceptance_times import parse as acceptance_time, SOURCES
 
 IDENTIFIER_PATTERN = r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
 IDENTIFIER_SCHEMA = {'type':'string','pattern':IDENTIFIER_PATTERN,
@@ -207,11 +208,15 @@ class FunctionTasks:
         self.accepted=copy.deepcopy(saved['accepted'])
         seen=set()
         for item in self.accepted:
-            if not isinstance(item,dict) or set(item) - {'file_hashes', 'protocol_approval'} not in (
+            if not isinstance(item,dict) or set(item) - {'file_hashes', 'protocol_approval','accepted_at','accepted_at_source'} not in (
                     {'task','round','tree','evidence'}, {'task','round','tree','evidence','verification','symbol_hash'},
                     {'task','round','tree','evidence','verification','target_hashes'},
                     {'task','round','tree','evidence','external_delivery'}):
                 raise ValueError('Invalid accepted function checkpoint')
+            if ('accepted_at' in item and not acceptance_time(item['accepted_at'])
+                    or 'accepted_at_source' in item and (not isinstance(item['accepted_at_source'],str)
+                        or item['accepted_at_source'] not in SOURCES or 'accepted_at' not in item)):
+                raise ValueError('Invalid accepted function timestamp')
             if 'protocol_approval' in item:
                 approval = item['protocol_approval']
                 if (not isinstance(approval, dict)

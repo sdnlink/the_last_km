@@ -8,7 +8,7 @@ from auto_monitor.redaction import redactor
 CONCLUSION_EVENTS = {
     'requirements_reviewed', 'requirement_coverage_reviewed', 'approved_local_commit', 'acceptance_checks_concluded',
     'referee_decision', 'referee_rejected', 'run_finished',
-    'round_concluded', 'function_accepted', 'function_assigned',
+    'round_concluded', 'function_accepted', 'protocol_assignment_accepted', 'function_assigned',
 }
 
 

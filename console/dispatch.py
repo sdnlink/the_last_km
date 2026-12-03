@@ -27,7 +27,8 @@ def page(state, number=1, size=10, status='all', *, times=None):
         criteria.update(requirement_criteria(cycle['requirements_review']))
     criteria.update(requirement_criteria(state.get('requirements_review') or {}))
     rows = [{'task':item['task'], 'status':'accepted', 'accepted_round':item['round'],
-             'at':times.get(('accepted', item['task']['id'], str(item['round']))),
+             'at':item.get('accepted_at') or times.get(('accepted', item['task']['id'], str(item['round']))),
+             'time_source':item.get('accepted_at_source',''),
              'tree':item['tree'], 'evidence':item['evidence'], 'verification':item.get('verification', {})}
             for item in ledger.accepted]
     for row, item in zip(rows, ledger.accepted):

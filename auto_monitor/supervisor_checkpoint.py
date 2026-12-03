@@ -345,6 +345,8 @@ class RunCheckpoint:
         self._function_gate = state.get('function_gate', False)
         if type(self._function_gate) is not bool or self._function_gate and not saved_dispatch:
             raise ValueError('Invalid saved function gate')
+        from auto_monitor.acceptance_times import fill as fill_acceptance_times
+        fill_acceptance_times(self.run_dir,state)
         self.function_tasks = function_tasks.FunctionTasks(state.get('function_tasks'))
         saved_full_plan = state.get('full_function_plan', False)
         if type(saved_full_plan) is not bool:

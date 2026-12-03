@@ -292,8 +292,10 @@ def _accept(host, message, state, records):
         return False
     approval = {'version': 1, 'review_log': Path(reviewer.output_path).name,
                 'candidate_id': state['candidate_id'], 'report_digest': candidate_checks.digest(message)}
+    accepted_at=datetime.now(timezone.utc).isoformat()
     host.function_tasks.accepted.append({'task': task, 'round': index, 'tree': state['candidate_id'],
-                                        'evidence': message['evidence'][:8], 'protocol_approval': approval})
+                                        'evidence': message['evidence'][:8], 'protocol_approval': approval,
+                                        'accepted_at':accepted_at,'accepted_at_source':'recorded'})
     host.function_tasks.current = None
     state.get('assignment_publications', {}).pop(candidate_checks.digest([len(host.requirement_cycles), task['id']]), None)
     host._local_test_paths = list(dict.fromkeys([*host._local_test_paths, *task.get('test_files', [])]))
@@ -302,7 +304,8 @@ def _accept(host, message, state, records):
             host.modules.items[ident].update(status='accepted', evidence=message['evidence'], round=index,
                                              tree=state['candidate_id'], invalidated_reason='')
     host.audit.resolve(message['issue_resolutions'], index, state['candidate_id'], None)
-    host._event('protocol_assignment_accepted', task_id=task['id'], round=index)
+    host._event('protocol_assignment_accepted', task_id=task['id'], round=index,
+                tree=state['candidate_id'],accepted_at=accepted_at)
     accepted = {row['task']['id'] for row in host.function_tasks.accepted}
     remaining = [t for t in (host.function_plan or {}).get('tasks', []) if t['id'] not in accepted]
     if remaining:

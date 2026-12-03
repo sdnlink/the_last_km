@@ -457,12 +457,14 @@ class TaskStore:
         if include_details:
             from console.milestones import dispatch_times, milestone_events, stage_history
             events = list(milestone_events(run))
+            from auto_monitor.acceptance_times import fill as fill_acceptance_times
+            fill_acceptance_times(run,state,recorded_events=events)
             work['stages'] = stage_history(run, state, work['conclusions'], acceptance_results, events=events)
             timings = dispatch_times(events)
             current_assignment = (state.get('function_tasks') or {}).get('current') or {}
             work['assignment_at'] = timings.get(('active', current_assignment.get('id')))
             work['accepted_assignment_times'] = {
-                task['id']: timings.get(('accepted', task['id'], str(row['round'])))
+                task['id']: row.get('accepted_at') or timings.get(('accepted', task['id'], str(row['round'])))
                 for row in (state.get('function_tasks') or {}).get('accepted', [])
                 if (task := row.get('task')) and task.get('id') and row.get('round')
             }
@@ -769,7 +771,10 @@ class TaskStore:
             try:
                 run = Path(meta['run_dir'])
                 state = RequirementQueue(run).state()
-                times = dispatch_times(milestone_events(run))
+                events=list(milestone_events(run))
+                from auto_monitor.acceptance_times import fill as fill_acceptance_times
+                fill_acceptance_times(run,state,recorded_events=events)
+                times = dispatch_times(events)
                 return {**dispatch_page(state, page, page_size, status, times=times), 'id':ident, 'at':timestamp()}
             except (ValueError, KeyError, TypeError) as exc:
                 raise TaskError(str(exc), 400 if isinstance(exc, ValueError) else 409) from exc

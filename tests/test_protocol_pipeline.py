@@ -72,6 +72,11 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertTrue(report.records[-1].watcher_result['protocol']['action'] == 'accept')
         state = json.loads((self.run/'state.json').read_text())
         self.assertEqual(state['pipeline_mode'], 'protocol')
+        accepted=state['function_tasks']['accepted'][0]
+        self.assertTrue(accepted['accepted_at'])
+        events=[json.loads(line) for line in (self.run/'milestones.jsonl').read_text().splitlines()]
+        event=next(row for row in events if row['event']=='protocol_assignment_accepted')
+        self.assertEqual(accepted['accepted_at'],event['accepted_at'])
         self.assertNotIn('candidate_checks', report.records[0].watcher_result)
 
     def test_dynamic_observation_does_not_require_legacy_check_registration(self):

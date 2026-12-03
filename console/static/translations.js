@@ -150,6 +150,7 @@ export default {
   "任务 {0}：": "Task {0}:",
   "任务 {0}：{1}": "Task {0}: {1}",
   "已验收": "Accepted",
+  "（原 Reviewer 接收时间）": " (original Reviewer acceptance time)",
   "当前派单": "Current assignment",
   "待派发": "Pending dispatch",
   "无": "None",

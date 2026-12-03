@@ -15,3 +15,11 @@ test('missing and unready full plans explain why the known tasks are incomplete'
  assert.match(dispatchPlanHTML({plan_state:'needs_review',complete:true,items:[]}).notice,/暂不启动/);
  assert.match(dispatchPlanHTML({plan_state:'ready',complete:true,items:[]}).rows,/当前筛选下没有派单/);
 });
+test('accepted rows render their recorded timestamp and identify historical reviewer fallback',()=>{
+ const task={id:'F1',module_id:'main',objective:'Verify',file:'app.py',symbol:'run',inputs:'input',outputs:'output'};
+ const data={plan_state:'ready',complete:true,items:[{status:'accepted',position:1,accepted_round:2,
+  task,at:'2026-12-03T03:00:00Z',time_source:'reviewer_report'}]};
+ const html=dispatchPlanHTML(data).rows;
+ assert.match(html,/<time[^>]*datetime="2026-12-03T03:00:00Z"/);
+ assert.match(html,/原 Reviewer 接收时间/);assert.doesNotMatch(html,/时间未记录/);
+});

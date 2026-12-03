@@ -36,8 +36,9 @@ def assignment_workspaces(values):
     return sorted(bindings.items(), key=lambda item: -len(item[0].parts))
 
 
-def git(cwd, *args, check=True, data=None):
-    result = subprocess.run(['git', '-C', str(cwd), *args], input=data, capture_output=True, timeout=30)
+def git(cwd, *args, check=True, data=None, env=None):
+    result = subprocess.run(['git', '-C', str(cwd), *args], input=data, capture_output=True, timeout=30,
+                            env={**os.environ, **env} if env is not None else None)
     if check and result.returncode:
         raise ValueError(result.stderr.decode(errors='replace').strip() or 'Git project operation failed')
     return result.stdout.decode(errors='surrogateescape').rstrip('\n')
@@ -194,8 +195,21 @@ def create(cwd, run, ident, title, scope, dependencies, checks, *, validate=None
         if git(root, 'symbolic-ref', '-q', 'HEAD', check=False) != source_ref:
             raise ValueError('原项目的当前分支已改变，请重新创建并行任务')
         baseline = source_commit(root, source_ref)
+        from auto_monitor.worktree_recovery import archive_missing
+        archive_missing(root, common)
         checkout.parent.mkdir(parents=True, exist_ok=True)
-        git(root, 'worktree', 'add', '-b', branch, str(checkout), baseline)
+        branch_ref='refs/heads/'+branch
+        previous_branch=git(root,'rev-parse','--verify',branch_ref,check=False)
+        try:
+            git(root, 'worktree', 'add', '-b', branch, str(checkout), baseline)
+        except (OSError,ValueError,subprocess.SubprocessError):
+            # Git can create -b's ref before failing to prepare the worktree.
+            # Roll back only our unchanged ref with no checkout/registration.
+            if (not previous_branch and not checkout.exists() and not checkout.is_symlink()
+                    and 'branch '+branch_ref not in git(root,'worktree','list','--porcelain').splitlines()
+                    and git(root,'rev-parse','--verify',branch_ref,check=False)==baseline):
+                git(root,'update-ref','-d',branch_ref,baseline)
+            raise
         target = checkout / cwd.relative_to(root)
         manifest = {'version':1,'id':ident,'title':title,'source_root':str(root),'source_cwd':str(cwd),
                     'source_ref':source_ref,'source_commit':baseline,'target_root':str(checkout),

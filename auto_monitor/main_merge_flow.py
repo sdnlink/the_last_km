@@ -16,6 +16,24 @@ def target_ref(host):
     return host.project.manifest['source_ref'] if host.project else main_merge.TARGET
 
 
+def _accepted_results(worker_report, reviewer_report):
+    results=(worker_report or {}).get('execution_results',[])
+    selected=reviewer_report['execution_results'] if any(
+        row['status']!='passed' or row['exit_code']!=0 for row in results) else results
+    if not selected or any(row['status']!='passed' or row['exit_code']!=0 for row in selected):
+        raise ValueError('请在 execution_results 引用本轮 Worker 报告中用于验收的最终通过记录，并说明历史失败的处理结果；仅修正报告。')
+    accepted=[]
+    for row in selected:
+        fields=('check_id','command','exit_code','status','artifacts')
+        if not row['artifacts']:
+            fields+=('stdout','stderr')
+        original=next((item for item in results if all(item[key]==row[key] for key in fields)),None)
+        if original is None:
+            raise ValueError('Reviewer 选择的检查编号、命令、退出状态和产物引用须对应 Worker 已有通过记录；仅修正报告。')
+        accepted.append(original)
+    return accepted
+
+
 def begin(host, state):
     history=host.git_history
     if not host.config.auto_merge_main or not getattr(history,'business_commits',False):
@@ -99,6 +117,23 @@ def advance(host,state,records):
     context['merge_requests']=plan.get('requests', [])
     state['input_revision']=context['input_revision']
     context['task']={**context['task'],'kind':'verification','edit_files':[]}
+    saved_review=plan.get('reviewer_report') or {}
+    if phase=='merge_review' and saved_review.get('action')=='accept':
+        try:
+            message=pipeline_protocol.parse(json.dumps(saved_review),stage,
+                task_id=host.function_tasks.current['id'],candidate_id=plan['candidate_id'],
+                input_revision=state['input_revision'])
+            accepted=_accepted_results(plan.get('worker_report'),message)
+        except ValueError:
+            pass
+        else:
+            plan['accepted_execution_results']=accepted
+            plan.pop('error',None)
+            plan.pop('format_attempts',None)
+            state['phase']='merge_publish'
+            host._event('main_merge_review_reused',commit=plan['commit'],review_log=plan.get('reviewer_log',''))
+            _persist(host,state,records)
+            return None
     rules=('你是合并验证 Worker。任务代码已提交，main_merge.target_ref 指定的原分支尚未更新。'
         '只在 execution_source 的精确合并提交上执行 approved_check_commands 和受影响验证；'
         '源码和 Git refs 只读，脚本、构建和日志放 execution_root，编译缓存放 execution_cache。'
@@ -114,7 +149,7 @@ def advance(host,state,records):
         '判断该精确合并版本是否满足本派单及回归要求。通过才 accept；失败、缺项用 revise 和 requests 转交 Worker；'
         '需要实现修复或调整文件范围时返回 dispatch，系统会交回规划 Reviewer。'
         'Worker 报告若保留了失败尝试，核对每项失败是否已由后续实际结果解决；'
-        '接收时在 execution_results 原样选取采用的最终通过记录，保留其全部字段及原始产物路径。'
+        '接收时在 execution_results 选取采用的最终通过记录，原样保留检查编号、命令、退出状态及 artifacts。'
         '说明失败与最终结果的对应关系；原失败记录继续保存在 Worker 报告中。'
         '不能将未执行或失败结果算作通过。仅修改报告时不得重复验证。')
     prompt=ROLE_CONTRACT+'\n'+rules+'\n本轮结构化输入：\n'+json.dumps(context,ensure_ascii=False)
@@ -137,15 +172,8 @@ def advance(host,state,records):
             plan.update(worker_report=message,worker_log=str(turn.output_path),worker_at=datetime.now(timezone.utc).isoformat())
             state['phase']='merge_review'
         elif message['action']=='accept':
-            results=(plan.get('worker_report') or {}).get('execution_results',[])
             plan.update(reviewer_report=message,reviewer_log=str(turn.output_path),reviewer_at=datetime.now(timezone.utc).isoformat())
-            selected=message['execution_results'] if any(
-                row['status']!='passed' or row['exit_code']!=0 for row in results) else results
-            if not selected or any(row['status']!='passed' or row['exit_code']!=0 for row in selected):
-                raise ValueError('请在 execution_results 原样引用本轮 Worker 报告中用于验收的最终通过记录，并说明历史失败的处理结果；仅修正报告。')
-            if any(row not in results for row in selected):
-                raise ValueError('Reviewer 选择的结果须与 Worker 原始记录逐字段一致，请原样引用已有通过记录；仅修正报告。')
-            plan['accepted_execution_results']=selected
+            plan['accepted_execution_results']=_accepted_results(plan.get('worker_report'),message)
             plan.pop('error',None)
             state['phase']='merge_publish'
         elif message['action'] in ('revise','dispatch'):

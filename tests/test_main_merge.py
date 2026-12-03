@@ -302,14 +302,29 @@ class MainMergePipelineTests(unittest.TestCase):
     def test_reviewer_selects_successful_retry_and_keeps_original_failure(self):
         self.init_task()
         failed=self.result('failed');passed=self.result()
+        passed['artifacts']=['retry.stdout.txt']
         worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[failed,passed])])
         reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main']),
-            message('accept',execution_results=[passed],evidence=['缓存路径已修正，重试通过，原失败保留'])])
+            message('accept',execution_results=[{**passed,'stdout':'已核对成功重试输出'}],
+                    evidence=['缓存路径已修正，重试通过，原失败保留'])])
         report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True).run()
         self.assertEqual(report.status,'done',report.summary)
         merge=json.loads((self.run/'protocol-pipeline.json').read_text())['main_merge']
         self.assertEqual(merge['worker_report']['execution_results'],[failed,passed])
         self.assertEqual(merge['accepted_execution_results'],[passed])
+        self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 99')
+
+    def test_resume_reuses_saved_merge_acceptance_after_report_validation_interruption(self):
+        self.init_task()
+        worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result()])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main']),message('accept')])
+        with patch('auto_monitor.main_merge_flow._accepted_results',side_effect=ValueError('报告验证中断')):
+            report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True,max_agent_calls=5).run()
+        self.assertEqual(report.status,'budget_exceeded',report.summary)
+        worker=ProtocolProvider('worker',[]);reviewer=ProtocolProvider('reviewer',[])
+        report=self.monitor(worker,reviewer,resume=True,git_history='required',auto_merge_main=None,max_agent_calls=8).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls)+len(reviewer.calls),0)
         self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 99')
 
     def test_reviewer_cannot_invent_passed_results_to_replace_failed_worker_record(self):

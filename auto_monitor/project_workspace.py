@@ -165,8 +165,6 @@ def create(cwd, run, ident, title, scope, dependencies, checks, *, validate=None
     source_ref = git(root, 'symbolic-ref', '-q', 'HEAD', check=False)
     if not source_ref.startswith('refs/heads/'):
         raise ValueError('当前不在本地业务分支上；请先切换到业务分支，再创建并行任务')
-    if any(str(cwd) in command or str(root) in command for command in checks):
-        raise ValueError('并行任务的验收命令请使用项目相对路径，不能检查原工作区的绝对路径')
     for name in scope:
         if not (cwd / name).resolve().is_relative_to(cwd):
             raise ValueError('任务范围不能通过符号链接指向项目外')

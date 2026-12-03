@@ -1,5 +1,6 @@
 """Console tasks automatically branch from a validated committed checkout."""
 import os
+import shlex
 import sys
 import unittest
 from pathlib import Path
@@ -131,10 +132,84 @@ class ParallelCreationTests(unittest.TestCase):
         a=self.create()
         with self.assertRaises(TaskError):
             self.create(task_scope=['.'])
-        with self.assertRaisesRegex(TaskError,'相对路径'):
-            self.create(task_scope=['other.py'],verification_mode='executable',
-                        checks=['python3 '+str(self.source/'app.py')])
+        command='python3 '+str(self.source/'app.py')
+        absolute=self.create(task_scope=['other.py'],verification_mode='executable',checks=[command])
+        self.assertEqual(absolute['checks'],[command])
         self.assertTrue(Path(a['cwd']).exists())
+
+    def test_absolute_tool_and_similarly_named_external_paths_are_not_rejected(self):
+        commands=[str(self.source/'.venv/bin/python')+' -m unittest discover -s tests -q',
+                  'python3 '+str(self.source)+'-tools/check.py --project .']
+        created=self.create(verification_mode='executable',checks=commands,
+            modules=[{'id':'main','title':'实现','files':['app.py'],'acceptance':['通过'],
+                      'checks':[commands[1]],'depends_on':[]}])
+        self.assertEqual(created['checks'],commands)
+        self.assertEqual(self.store._get(created['id'])['modules'][0]['checks'],[commands[1]])
+
+    def test_selected_scan_check_with_project_interpreter_needs_no_handwritten_command(self):
+        tests=self.source/'tests';tests.mkdir()
+        (tests/'test_app.py').write_text('import unittest\nclass TestApp(unittest.TestCase):\n def test_ok(self): self.assertTrue(True)\n')
+        git(self.source,'add','tests');git(self.source,'commit','-qm','准备已有项目测试')
+        binary=self.source/'.venv/bin';binary.mkdir(parents=True)
+        (binary/'python').symlink_to(sys.executable)
+        found=scan(self.source)
+        selected={**found,'criteria':'已有项目测试通过','selected_ids':['python-unittest']}
+        created=self.create(verification_mode='executable',checks=[],acceptance_plan=selected)
+        self.assertEqual(len(created['checks']),1)
+        self.assertEqual(shlex.split(created['checks'][0])[0],str(binary/'python'))
+        self.assertIn('-m unittest discover',created['checks'][0])
+        self.assertFalse((Path(created['cwd'])/'.venv/bin/python').exists())
+
+    def test_function_dispatch_can_create_parallel_task_with_no_commands(self):
+        created=self.create(verification_mode='executable',function_dispatch=True,
+                            auto_merge_main=True,checks=[])
+        self.assertEqual(created['checks'],[])
+        self.assertTrue(created['parallel_project'])
+        self.assertTrue(created['function_dispatch'])
+
+    def test_worker_can_check_the_candidate_with_original_absolute_command_preserved(self):
+        from auto_monitor.supervisor import RunConfig, Supervisor
+        from tests.test_protocol_pipeline import ProtocolProvider, message
+        from tests.support import task, _verdict
+
+        (self.source/'app.py').write_text('from pathlib import Path\nimport sys\nprint(Path(sys.argv[1]).read_text().strip())\n')
+        git(self.source,'add','app.py');git(self.source,'commit','-qm','准备绝对路径验收脚本')
+        command=shlex.join([sys.executable,str(self.source/'app.py'),str(self.source/'other.py')])
+        created=self.create(verification_mode='executable',checks=[command])
+        candidate=Path(created['cwd']);run=Path(created['run_dir'])
+        (candidate/'other.py').write_text('task candidate\n')
+        (self.source/'other.py').write_text('original workspace draft\n')
+        final=task('FINAL','app.py',scope='requirement')
+        actual=shlex.join([sys.executable,str(candidate/'app.py'),str(candidate/'other.py')])
+        observed=[]
+        def execute(context):
+            self.assertEqual(context['approved_check_commands'],[command])
+            self.assertEqual(context['project']['source_cwd'],str(self.source))
+            self.assertEqual(context['project']['source_root'],str(self.source))
+            source=Path(context['execution_source'])
+            argv=shlex.split(command)
+            # Simulated Worker resolves only project arguments; the external
+            # interpreter remains unchanged. The router does not run the check.
+            argv=[argv[0],*[str(source/Path(value).relative_to(self.source)) for value in argv[1:]]]
+            observed.append(shlex.join(argv))
+            return (f'import subprocess\np=subprocess.run({argv!r},capture_output=True,text=True,check=True)\n'
+                    'assert p.stdout.strip()=="task candidate", p.stdout\n'
+                    f'Path({str(run/"actual-check.txt")!r}).write_text(p.stdout)')
+        def review(context):
+            self.assertEqual((run/'actual-check.txt').read_text(),'task candidate\n')
+            self.assertEqual(context['worker_report']['execution_results'][0]['command'],observed[0])
+        result=message('submit',execution_results=[{'check_id':'check:1','command':actual,
+            'status':'passed','exit_code':0,'stdout':str(run/'actual-check.txt'),'stderr':'','artifacts':[]}])
+        worker=ProtocolProvider('worker',[{**result,'execute':execute}])
+        reviewer=ProtocolProvider('reviewer',[message('dispatch',plan=[final],modules=_verdict('continue')['modules']),
+            {**message('accept',module_ids=['main']),'inspect':review}])
+        monitor=Supervisor(RunConfig('验证任务候选',candidate,worker,reviewer=reviewer,
+            workflow='review-first',pipeline_mode='protocol',function_dispatch=True,full_function_plan=True,
+            git_history='required',run_dir=run,checks=[command],max_rounds=4,retry_delay_s=0),log=lambda _:None)
+        report=monitor.run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual((self.source/'other.py').read_text(),'original workspace draft\n')
+        self.assertEqual(self.store._get(created['id'])['checks'],[command])
 
     def test_delete_queued_parallel_task_releases_scope_and_preserves_checkout(self):
         a=self.create(task_scope=['app.py'])

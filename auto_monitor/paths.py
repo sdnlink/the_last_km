@@ -31,7 +31,7 @@ def history_directory(cwd: Path, key: str) -> Path:
 
 
 def state_root() -> Path:
-    return Path(os.environ.get("AUTO_MONITER_STATE_DIR", str(Path(os.environ.get("XDG_STATE_HOME", str(Path.home() / ".local/state"))) / "auto-moniter"))).expanduser().resolve()
+    return Path(os.environ.get("AUTO_MONITER_STATE_DIR", str(Path.home() / ".auto-monitor/state"))).expanduser().resolve()
 
 
 def default_run_dir(cwd: Path) -> Path:

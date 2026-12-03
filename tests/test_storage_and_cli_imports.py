@@ -39,6 +39,19 @@ from console.workflow import work_details
 
 
 class StorageAndCliImportTests(unittest.TestCase):
+    def test_default_state_is_outside_local_state_and_explicit_override_is_preserved(self):
+        from unittest.mock import patch
+        from auto_monitor.paths import state_root
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary)
+            with patch.dict(os.environ, {'XDG_STATE_HOME': str(home / '.local/state')}):
+                with patch.object(Path, 'home', return_value=home):
+                    with patch.dict(os.environ):
+                        os.environ.pop('AUTO_MONITER_STATE_DIR', None)
+                        self.assertEqual(state_root(), home / '.auto-monitor/state')
+                    with patch.dict(os.environ, {'AUTO_MONITER_STATE_DIR': str(home / 'custom')}):
+                        self.assertEqual(state_root(), home / 'custom')
+
     def test_write_json_sets_mode_before_replace(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "secret.json"

@@ -66,6 +66,10 @@ def invoke(host, stage, prompt, index, *, verification=False):
         bindings.update(task_id='', candidate_id='')
     accepted_ids = {row['task']['id'] for row in host.function_tasks.accepted}
     reference_ids = {task['id'] for task in (host.function_plan or {}).get('tasks', [])} - accepted_ids
+    if stage in ('plan', 'review', 'coverage'):
+        from auto_monitor.protocol_plans import draft
+        reference_ids.update(row['id'] for row in draft(state).get('plan', [])
+                             if len(row) > 1 and row['id'] not in accepted_ids)
     if host.function_tasks.current:
         reference_ids.add(host.function_tasks.current['id'])
     write_json(schema, pipeline_protocol.schema(schema_stage, bindings=bindings, reference_ids=reference_ids), durable=True)

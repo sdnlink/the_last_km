@@ -851,6 +851,81 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertIn('补入非法输入的边界要求',reviewer.calls[2]['prompt'])
         self.assertEqual(len(worker.calls),3)
 
+    def test_forward_dependencies_are_sorted_without_changing_reviewer_contracts(self):
+        first={**self.final,'id':'IMPLEMENT','delivery_scope':'function'}
+        verify={**self.final,'id':'VERIFY','delivery_scope':'function','depends_on':['IMPLEMENT']}
+        final={**self.final,'id':'DELIVER','depends_on':['VERIFY']}
+        worker=ProtocolProvider('worker',[message('submit') for _ in range(3)])
+        def inspect(context):
+            self.assertEqual(context['coverage_proposal']['plan'],[first,verify,final])
+        reviewer=ProtocolProvider('reviewer',[
+            message('dispatch',plan=[final,verify,first],modules=_verdict('continue')['modules']),
+            {**message('accept'),'inspect':inspect},
+            *[message('accept',module_ids=['main']) for _ in range(3)]])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual([json.loads(call['prompt'].split('本轮结构化输入：\n')[1])['task']['id'] for call in worker.calls],
+                         ['IMPLEMENT','VERIFY','DELIVER'])
+
+    def test_coverage_repair_can_reference_new_saved_draft_assignments(self):
+        entries=[{**self.final,'id':'T'+str(i),'delivery_scope':'function' if i<3 else 'requirement'} for i in range(1,4)]
+        worker=ProtocolProvider('worker',[message('submit') for _ in entries])
+        def inspect(context):
+            self.assertEqual(context['plan_draft']['plan'],entries)
+            self.assertEqual(context['requests'],['只补第一项边界，保留草案'])
+        changed={**entries[0],'boundaries':['新增独立错误输入边界']}
+        reviewer=ProtocolProvider('reviewer',[
+            message('dispatch',plan=entries,modules=_verdict('continue')['modules']),
+            message('revise',requests=['只补第一项边界，保留草案']),
+            {**message('dispatch',plan=[changed,{'id':'T2'},{'id':'T3'}],modules=_verdict('continue')['modules']), 'inspect':inspect},
+            message('accept'),*[message('accept',module_ids=['main']) for _ in entries]])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),3)
+        self.assertEqual(len(reviewer.calls),7)
+
+    def test_rejected_dependency_draft_survives_resume_without_authorizing_execution(self):
+        implementation={**self.final,'id':'NEW','delivery_scope':'function','depends_on':['MISSING']}
+        final={**self.final,'id':'DELIVER','depends_on':['NEW']}
+        worker=ProtocolProvider('worker',[])
+        reviewer=ProtocolProvider('reviewer',[
+            message('dispatch',plan=[implementation,final],modules=_verdict('continue')['modules'])])
+        report=self.monitor(worker,reviewer,max_agent_calls=1).run()
+        self.assertEqual(report.status,'budget_exceeded',report.summary)
+        self.assertFalse(worker.calls)
+        saved=json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(saved['plan_draft']['plan'],[implementation,final])
+        def inspect(context):
+            self.assertEqual(context['plan_draft']['plan'],[implementation,final])
+        repaired={**implementation,'depends_on':[]}
+        worker=ProtocolProvider('worker',[message('submit'),message('submit')])
+        reviewer=ProtocolProvider('reviewer',[
+            {**message('dispatch',plan=[repaired,{'id':'DELIVER'}],modules=_verdict('continue')['modules']),'inspect':inspect},
+            message('accept'),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,resume=True,max_agent_calls=6).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),2)
+
+    def test_dependency_cycles_are_still_rejected_without_worker_execution(self):
+        first={**self.final,'id':'FIRST','delivery_scope':'function','depends_on':['FINAL']}
+        final={**self.final,'depends_on':['FIRST']}
+        worker=ProtocolProvider('worker',[])
+        reviewer=ProtocolProvider('reviewer',[
+            message('dispatch',plan=[first,final],modules=_verdict('continue')['modules']) for _ in range(3)])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'action_required',report.summary)
+        self.assertIn('循环依赖',report.summary)
+        self.assertFalse(worker.calls)
+
+    def test_new_user_input_cannot_reuse_a_stale_unapproved_draft(self):
+        from auto_monitor.protocol_plans import draft, remember
+        state={'input_revision':'old'}
+        remember(state,{'input_revision':'old','plan':[self.final]})
+        self.assertEqual(draft(state)['plan'],[self.final])
+        self.assertEqual(draft(state,revision='new'),{})
+        state['input_revision']='new'
+        self.assertEqual(draft(state),{})
+
 
 if __name__ == '__main__':
     unittest.main()

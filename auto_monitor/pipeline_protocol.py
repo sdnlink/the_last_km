@@ -75,6 +75,7 @@ def schema(stage, *, bindings=None, reference_ids=None):
         if key not in {'task_id', 'candidate_id', 'input_revision'} or not isinstance(value, str):
             raise ValueError('Invalid protocol binding')
         properties[key]['enum'] = [value]
+    properties['summary']['minLength'] = 1
     return {'type': 'object', 'additionalProperties': False, 'properties': properties,
             'required': sorted(properties)}
 

@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from auto_monitor import candidate_checks, function_tasks, pipeline_protocol, requirements_review
+from auto_monitor.protocol_plans import draft as plan_draft, remember as remember_plan, order as order_plan
 from auto_monitor.modules import ModuleLedger
 from auto_monitor.protocol_execution import invoke
 from auto_monitor.redaction import safe
@@ -61,6 +62,7 @@ def _persist(host, state, records, *, status='running', summary=None):
 
 def _context(host, state, stage):
     from auto_monitor.requirement_files import active as requirement_files
+    revision = _input_revision(host)
     task = host.function_tasks.current
     history = host.git_history
     try:
@@ -72,7 +74,7 @@ def _context(host, state, stage):
                                              [task['module_id']], task=task)
     return {
         'stage': stage, 'pipeline_mode':'protocol', 'task_id': (task or {}).get('id', '') if stage not in ('plan', 'coverage') else '',
-        'input_revision': _input_revision(host),
+        'input_revision': revision,
         'candidate_id': state.get('candidate_id', '') if stage not in ('plan', 'coverage') else '',
         'requirement': (host.active_queued_requirement or {}).get('text', host.config.requirement),
         'original_requirement': host.config.requirement, 'acceptance': host.config.acceptance,
@@ -106,7 +108,8 @@ def _context(host, state, stage):
         'run_directory': str(host.run_dir), 'source_directory': str(host.config.cwd),
         'saved_evidence': [str(host.run_dir/'field-handoff.json'), str(host.run_dir/'handoff.json'),
                            str(host.run_dir/'state.json'), str(host.run_dir/'acceptance-plan.json')],
-        'coverage_proposal': state.get('proposal'),
+        'coverage_proposal': state.get('proposal') if stage == 'coverage' else None,
+        'plan_draft': plan_draft(state, revision=revision) if stage in ('plan', 'review') else None,
         'project': host.project.context() if host.project else None,
     }
 
@@ -121,13 +124,18 @@ def _prompt(host, state, stage):
                  '这是规划阶段，不需要新的 Worker 报告，task_id 和 candidate_id 按本轮输入留空；input_revision 原样返回。'
                  'plan 中省略的已有待办仍会保留在后面；确需撤销或替换时，将其编号写入 retired_task_ids，并在 summary 说明原因。'
                  '已有派单可用 {"id":"原编号"} 引用，无需重写。明确源码修改范围；仅验证时 kind=verification。'
+                 'plan_draft 是上一轮已保存草案，可引用其中完整定义的编号继续定向修正，尚未批准的草案不授权 Worker 执行。'
+                 '只修改 requests 或格式错误指出的字段，保留已补齐派单和未变编号；summary 必须与实际 plan 一致。'
+                 '程序按实际 depends_on 稳定排序，不增删依赖；未知前置和循环依赖仍须由你修正。'
                  'accepted 中的任务直接满足 depends_on，只在依赖字段引用，不能再列入 plan。'
                  'pending_publication 表示源码审核已通过且已提交、等待合并，尚未登记最终验收；'
                  '按 main_merge 和 merge_repair_proposal 处理具体缺项，复用已通过结果。'
                  '原计划已可执行时沿用，不为恢复重新审查已完成工作。modules 只在首次声明或确有新增授权范围时填写。'
                  '文档和部署任务以文档交付物或操作阶段拆分，file 指定交付文件或操作入口，symbol 指定该阶段名称，不强制函数开发。'),
         'coverage': ('你是独立覆盖 Reviewer。检查 coverage_proposal 与原需求、最新要求及已有计划的覆盖。'
-                     '通过返回 accept；实质遗漏返回 revise 并在 requests 明确原文依据和最小修订。'),
+                     '通过返回 accept；实质遗漏返回 revise 并在 requests 明确原文依据、具体派单编号和最小修订。'
+                     '逐项核对本轮实际 coverage_proposal，不重复要求草案中已满足的事项；实现细节可由 Worker 调查和实现，'
+                     '不要求规划阶段证明尚未实施的功能已通过。环境准备和资源缺口须有具体 Worker 派单，不能以规划说明替代实际执行。'),
         'execute': ('你是 Worker，负责实际执行而非重复只读说明。完成 requests 中的修复、测试、环境准备和补证。'
                     '如果 previous_attempt_log 非空，先核对该日志和 execution_root 内的已完成操作，沿保存产物续接，不重复采集。'
                     '核对 approved_check_commands，复用输入一致且仍有效的已有记录；执行缺失或受变更影响的检查。'
@@ -213,6 +221,7 @@ def _plan(host, message, state):
     known = {row['id']: row for row in (host.function_plan or {}).get('tasks', [])}
     if host.function_tasks.current:
         known[host.function_tasks.current['id']] = host.function_tasks.current
+    drafts = {row['id']: row for row in plan_draft(state).get('plan', []) if len(row) > 1}
     accepted = {row['task']['id'] for row in host.function_tasks.accepted}
     retired = set(message.get('retired_task_ids', []))
     if len(retired) != len(message.get('retired_task_ids', [])):
@@ -232,21 +241,19 @@ def _plan(host, message, state):
         if raw['id'] in accepted:
             raise ValueError(f'{location}.id={raw["id"]} 已在 accepted 中；保留已验收成果，不要再次列入待办计划。')
         if set(raw) == {'id'}:
-            if raw['id'] not in known:
-                raise ValueError(f'{location}.id={raw["id"]} 不是已有待办；引用须使用输入 plan 中的编号，新增派单须返回完整字段。')
-            raw = known[raw['id']]
+            if raw['id'] not in known and raw['id'] not in drafts:
+                raise ValueError(f'{location}.id={raw["id"]} 不是已有待办或本轮草案；'
+                                 '引用须使用输入 plan 或 plan_draft 中的完整定义，新增派单须返回完整字段。')
+            raw = drafts.get(raw['id'], known.get(raw['id']))
         task = function_tasks.validate(raw, staged.items or None)
         if task['id'] in seen:
             raise ValueError(f'{location}.id={task["id"]} 与 {positions[task["id"]]}.id 重复；同一待办只保留一次。')
-        if not set(task['depends_on']) <= seen:
-            missing = sorted(set(task['depends_on'])-seen)
-            raise ValueError(f'{location}.depends_on 包含非前序编号 {missing}；先声明前置派单，或引用 accepted 中的编号。')
         tasks.append(task)
         seen.add(task['id'])
         positions[task['id']] = location
     if not tasks:
         raise ValueError('dispatch 须给出至少一项派单，或引用已有剩余派单。')
-    return staged, tasks
+    return staged, order_plan(tasks, accepted)
 
 
 def _activate(host, message, state):
@@ -270,6 +277,7 @@ def _activate(host, message, state):
             'constraints': [], 'assumptions': [], 'blockers': [], 'cycle': len(host.requirement_cycles)+1,
             'original_sha256': requirements_review.requirement_hash(host.config.requirement)}
     state.update(phase='execute', requests=message['requests'], reviewer_report=None, worker_report=None)
+    state.pop('plan_draft', None)
     host._record_assignment(tasks[0])
 
 
@@ -528,6 +536,7 @@ def run(host, records):
             known_modules = host.modules.items.keys()
             if phase in ('plan', 'review') and message['action'] == 'dispatch':
                 staged_modules, effective_plan = _plan(host, message, state)
+                remember_plan(state, {**message, 'plan': effective_plan})
                 known_modules = staged_modules.items.keys()
             elif phase == 'coverage':
                 staged_modules, _ = _plan(host, state['proposal'], state)
@@ -630,6 +639,8 @@ def run(host, records):
                 _persist(host, state, records)
                 return host._finish('action_required', message['summary'] + '；等待条件：' + message['wait_condition'], records, None)
         except ValueError as exc:
+            if message and phase in ('plan', 'review') and message.get('action') == 'dispatch':
+                remember_plan(state, message)
             state.pop('captured_turn', None)
             state['format_attempts'] += 1
             state['format_error'] = str(exc)

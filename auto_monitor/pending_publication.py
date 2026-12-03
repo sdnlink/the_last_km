@@ -17,9 +17,15 @@ def resume(host, state, records):
     # replace an unfinished delivery. Explicit implementation repair is routed
     # by Reviewer, not inferred by Watcher from the business requirements.
     if (not pending or pending.get('repair_required') or state.get('merge_repair_proposal')
-            or state['phase'] not in ('execute', 'review', 'publish')):
+            or state['phase'] not in ('execute', 'review', 'publish', 'merge_execute', 'merge_review', 'merge_publish')):
         return False
     ident, index = pending['task_id'], pending['round']
+    bound = ((host.function_tasks.current or {}).get('id') == ident
+             and state.get('round') == index and state.get('candidate_id') == pending['candidate_id']
+             and state.get('reviewer_report') == pending['reviewer_report'])
+    if (state['phase'].startswith('merge_') and bound and merge.get('task_id') == ident
+            and merge.get('source_commit') == pending['source_commit']):
+        return False
     history = host.git_history
     if not history or pending['source_commit'] != history.business_head['commit']:
         raise ValueError('待合并提交与任务业务 HEAD 不一致，请保留候选核对发布记录。')

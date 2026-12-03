@@ -304,6 +304,10 @@ def _activate(host, message, state, records):
     from auto_monitor.pending_publication import resume as resume_publication
     if not resume_publication(host, state, records):
         host._record_assignment(tasks[0])
+    # A resumed delivery may enter a merge role directly, bypassing the normal
+    # source-execution persistence boundary. Save its approved future plan and
+    # active assignment together before starting that role.
+    _persist(host, state, records)
 
 
 def _publish(host, worker, reviewer):

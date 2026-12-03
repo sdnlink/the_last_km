@@ -345,6 +345,10 @@ class MainMergePipelineTests(unittest.TestCase):
         def resumed(context):
             self.assertEqual(context['stage'],'merge_execute')
             self.assertEqual(context['task_id'],first['id'])
+            journal=json.loads((self.run/'protocol-pipeline.json').read_text())
+            self.assertEqual(journal['phase'],'merge_execute')
+            self.assertEqual(journal['routing']['function_tasks']['current']['id'],first['id'])
+            self.assertIn(followup['id'],[task['id'] for task in journal['routing']['function_plan']['tasks']])
             self.assertEqual(context['main_merge']['commit'],saved['commit'])
             self.assertEqual(context['worker_report']['execution_results'],[self.result()])
             self.assertNotEqual(context['worker_report']['input_revision'],context['input_revision'])
@@ -367,8 +371,8 @@ class MainMergePipelineTests(unittest.TestCase):
         self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 100')
 
     def test_saved_delivery_recovers_from_stale_assignment_and_pruned_records(self):
-        for legacy in (False,True):
-            with self.subTest(legacy=legacy):
+        for legacy,phase in ((False,'execute'),(True,'review'),(False,'merge_execute'),(True,'merge_review'),(False,'merge_publish')):
+            with self.subTest(legacy=legacy,phase=phase):
                 # A separate repository for each checkpoint format.
                 self.setUp()
                 self.init_task()
@@ -381,7 +385,7 @@ class MainMergePipelineTests(unittest.TestCase):
                 path=self.run/'protocol-pipeline.json'
                 state=json.loads(path.read_text())
                 commit=state['pending_publication']['source_commit']
-                state.update(phase='execute',round=2)
+                state.update(phase=phase,round=2)
                 state['routing']['next_round']=3
                 state['routing']['function_tasks']['current']=next_task
                 state['routing']['function_plan']['tasks']=[next_task,first]

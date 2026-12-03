@@ -55,6 +55,8 @@ def _persist(host, state, records, *, status='running', summary=None):
     }
     write_json(host.run_dir / FILE, safe(state), durable=True)
     host._write_state(records, status, 0, '', state.get('candidate_id', ''), result_summary=summary)
+    from auto_monitor.runtime_cleanup import maintain
+    maintain(host, state)
 
 
 def _context(host, state, stage):
@@ -137,6 +139,9 @@ def _prompt(host, state, stage):
                     '动态基准或浏览器操作也由你使用现有工具执行。可写 execution_root 用于脚本、构建、数据库与日志；'
                     '不要要求 Watcher 代跑或等待人工登记可由你完成的本地操作。'
                     '编译缓存使用项目目录内的 execution_cache，原始 stdout/stderr 和回执产物放本轮 execution_root；保留原测试断言。'
+                    '轮次结束后系统自动清理可重建编译缓存及 tmp、temp 等临时目录。'
+                    '需要交付或后续复核的日志、脚本、数据库现场和二进制须在 artifacts 或 evidence 中列出准确路径；'
+                    '大型目录只列确需保留的文件或数据库，不把整个编译缓存列为证据。'
                     '新增文件在审核通过前可以未跟踪；检查格式可在 execution_root 使用独立 GIT_INDEX_FILE，'
                     '以临时索引包含新增文件并执行 diff --cached --check，保留实际退出状态，不改项目真实暂存区。'
                     '验证任务禁止修改源码，但允许隔离执行和写入取证目录；需要代码修复则向 Reviewer 请求有范围的实现派单。'

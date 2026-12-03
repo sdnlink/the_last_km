@@ -4,7 +4,7 @@ from pathlib import Path
 import stat
 
 from auto_monitor.directions import Directions
-from auto_monitor.worker_artifacts import readable_directory
+from auto_monitor.worker_artifacts import readable_directory, directory as artifact_directory
 
 
 def presentation(run, state):
@@ -16,6 +16,8 @@ def presentation(run, state):
                                           'worker_report_at', 'reviewer_report_at', 'referee_report_at', 'terminal_status',
                                           'worker_report', 'reviewer_report', 'referee_report', 'wait_condition')}
     result['execution_base'] = str(readable_directory(state.get('cwd'), run))
+    if state.get('cwd'):
+        result['execution_base'] = str(artifact_directory(state['cwd'], run))
     merge=value.get('main_merge') or {}
     result['main_merge']={key:merge.get(key) for key in ('status','source_commit','target_ref','target_before','commit','tree','error','at','merged_at','worker_at','reviewer_at')}
     return result
@@ -27,6 +29,8 @@ def read_artifact(run, state, name):
         raise ValueError('该任务没有协议流水线 Worker 产物。')
     legacy = run.resolve() / 'worker-execution'
     root = readable_directory(state.get('cwd'), run)
+    original = artifact_directory(state['cwd'], run) if state.get('cwd') else root
+    bases = (root, legacy, original)
     name = Path(name).as_posix()
     allowed = set()
     records = list(state.get('rounds', []))
@@ -36,11 +40,7 @@ def read_artifact(run, state, name):
             manifest=Directions(run).read(manifest_path.name,16*1024*1024)
             for evidence in (manifest, manifest.get('previous_verification') or {}):
                 base=Path(evidence.get('execution_root',''))
-                try:
-                    relative=base.relative_to(root)
-                except ValueError:
-                    continue
-                if relative.parts and '..' not in relative.parts:
+                if any(base.is_relative_to(parent) for parent in bases) and '..' not in base.parts:
                     records.append({'role':'worker','index':0,'artifact_base':str(base),
                         'watcher_result':{'protocol':evidence.get('worker_report') or {}}})
     if parts and parts[0].isascii() and parts[0].isdecimal() and 0 < len(parts[0]) <= 10:
@@ -62,7 +62,7 @@ def read_artifact(run, state, name):
                 if not candidate.is_absolute():
                     candidate = Path(record['artifact_base']) / candidate if record.get('artifact_base') else root / str(record['index']) / candidate
                 relative = None
-                for base in (root, legacy):
+                for base in bases:
                     try:
                         relative = candidate.relative_to(base)
                         break

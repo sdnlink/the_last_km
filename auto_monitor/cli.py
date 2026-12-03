@@ -422,6 +422,9 @@ def _run(args: argparse.Namespace) -> int:
     )
     report = (Guardian(config, max_restarts=args.guard_restarts, delay_s=_parse_duration(args.guard_delay), shutdown_s=_parse_duration(args.guard_stop_timeout)).run()
               if args.guard else Supervisor(config).run())
+    if report.status == 'done' and config.run_dir:
+        from auto_monitor.runtime_cleanup import finish_cleanup
+        finish_cleanup(config.run_dir)
     print(json.dumps(safe({"status": report.status, "rounds": report.rounds, "summary": report.summary}), ensure_ascii=False, indent=2))
     if report.stop_reason == "invalid":
         return 2

@@ -472,7 +472,9 @@ class TaskStore:
             if brief and not brief.get('at'):
                 brief = {**brief, 'at': timings.get(key)}
             business = history.get('last_business_commit') or {}
-            times = checkpoint_times(Path(meta.get('cwd') or state.get('cwd') or ''),
+            cleanup = read_json(run / 'workspace-cleanup.json')
+            repository = cleanup.get('repository') if cleanup.get('status') == 'removed' else meta.get('cwd') or state.get('cwd') or ''
+            times = checkpoint_times(Path(repository),
                                      [*(row.get('commit') for row in checkpoints), business.get('commit')])
             for row in checkpoints:
                 row['at'] = times.get(row.get('commit'))
@@ -759,6 +761,8 @@ class TaskStore:
                 if not meta.get('managed'):
                     continue
                 try:
+                    from auto_monitor.runtime_cleanup import finish_cleanup
+                    finish_cleanup(Path(meta['run_dir']))
                     lifecycle.recover(self, meta, Path(meta['run_dir']))
                 except (OSError, ValueError, KeyError, TypeError, ControlError, subprocess.SubprocessError) as exc:
                     logger.warning('任务 %s 的恢复检查失败：%s', meta['id'], redact(str(exc)))
@@ -787,7 +791,9 @@ class TaskStore:
         if not checkpoint:
             raise TaskError('该提交不在本任务的近期 Git 记录中', 404)
         try:
-            return read_git_record(Path(view['cwd']), history, checkpoint)
+            cleanup = read_json(Path(view['run_dir']) / 'workspace-cleanup.json')
+            repository = cleanup.get('repository') if cleanup.get('status') == 'removed' else view['cwd']
+            return read_git_record(Path(repository), history, checkpoint)
         except GitRecordError as exc:
             raise TaskError(str(exc), 409) from exc
 

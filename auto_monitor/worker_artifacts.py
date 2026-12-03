@@ -17,6 +17,11 @@ def prepare(cwd, run):
 
 def readable_directory(cwd, run):
     """Old completed runs remain readable without migrating them on a GET."""
+    from auto_monitor.directions import Directions
+    archive = Path(run).resolve() / 'delivery-evidence'
+    cleanup = Directions(Path(run)).read('workspace-cleanup.json')
+    if cleanup.get('status') in ('prepared', 'removed') and archive.is_dir() and not archive.is_symlink():
+        return archive
     legacy = Path(run).resolve()/'worker-execution'
     if not cwd:
         return legacy

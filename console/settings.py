@@ -36,6 +36,8 @@ def storage_limits(data, *, resume=False):
 def settings(data, cwd):
     data = {**data, **storage_limits(data)}
     result = {}
+    from auto_monitor.reasoning import settings as reasoning_settings
+    result.update(reasoning_settings(data, data.get('provider', 'codex'), data.get('reviewer', 'claude')))
     merge = data.get('auto_merge_main', False)
     if type(merge) is not bool:
         raise ValueError('自动合并到 main 必须为布尔值')

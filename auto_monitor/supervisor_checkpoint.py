@@ -12,6 +12,7 @@ import os
 import re
 
 from auto_monitor.verdict import Verdict
+from auto_monitor.reasoning import snapshot as reasoning_snapshot
 from auto_monitor.modules import ModuleLedger
 from auto_monitor.storage import write_json
 from auto_monitor.history import prune_files, referenced_artifacts
@@ -175,6 +176,7 @@ class RunCheckpoint:
             "business_input": self._business_input,
             "business_update_count": self._business_update_count,
             "provider_config": self._provider_config(),
+            "reasoning_efforts": reasoning_snapshot(self.config),
             "role_assignment_id": getattr(self, "_role_assignment_id", ""),
             "worker_direction_ids": self._direction_ids['worker'],
             "modules": self.modules.export(),
@@ -381,6 +383,8 @@ class RunCheckpoint:
         if not isinstance(self.requirements_review,dict):
             raise ValueError('Invalid saved requirement elaboration')
         self.requirement_cycles = _restore_requirement_cycles(state.get('requirement_cycles', []))
+        from auto_monitor.reasoning import restore as restore_reasoning
+        restore_reasoning(self.config, state)
         saved_referee = state.get('referee', {'enabled': False, 'model': '', 'decision': None, 'replan': False})
         if (not isinstance(saved_referee, dict) or set(saved_referee) != {'enabled', 'model', 'decision', 'replan'}
                 or type(saved_referee['enabled']) is not bool or type(saved_referee['replan']) is not bool

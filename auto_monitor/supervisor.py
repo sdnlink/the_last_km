@@ -168,6 +168,9 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
         self._started = time.monotonic()
         try:
             validate(self.config)
+            from auto_monitor.reasoning import FIELDS, settings as reasoning_settings
+            reasoning_settings({key: getattr(self.config, key) for key in FIELDS if getattr(self.config, key) is not None},
+                               self.config.provider.name, self.config.reviewer.name if self.config.reviewer else '')
         except (ValueError, ProviderError) as exc:
             return RunReport("invalid", 0, str(exc), "invalid")
         if self.config.full_function_plan and not self.config.function_dispatch and not self.config.resume:

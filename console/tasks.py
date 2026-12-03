@@ -491,6 +491,10 @@ class TaskStore:
                 removable_checks = _removable_checks(state)
             except ValueError:
                 pass
+        from auto_monitor.reasoning import FIELDS, arguments as reasoning_arguments
+        efforts = {key: meta.get(key, '') for key in FIELDS}
+        efforts.update(state.get('reasoning_efforts', {}))
+        efforts.update(reasoning_arguments(meta.get('resume_argv')))
         return safe({'id': meta['id'], 'title': title[:160], 'requirement': requirement,
                      'attachments': read_json(run / 'requirement-attachments.json').get('attachments', []) if include_details else [],
                      'cwd': meta.get('cwd') or state.get('cwd', ''), 'run_dir': str(run),
@@ -507,6 +511,7 @@ class TaskStore:
                      'provider': meta.get('provider') or (provider.get('worker') or {}).get('name', '—'),
                      'reviewer': meta.get('reviewer') or (provider.get('reviewer') or {}).get('name', '—'),
                      'model': meta.get('model', ''), 'reviewer_model': meta.get('reviewer_model', ''),
+                     'reasoning_efforts': efforts,
                      'paseo_backend': meta.get('paseo_backend', 'claude'),
                      'reviewer_paseo_backend': meta.get('reviewer_paseo_backend', '') or meta.get('paseo_backend', 'claude'),
                      'role_changes': meta.get('role_changes', []) if include_details else [],
@@ -1164,6 +1169,10 @@ class TaskStore:
         argv.append('--referee' if meta.get('referee', False) else '--no-referee')
         if meta.get('referee_model'):
             argv.append('--referee-model=' + meta['referee_model'])
+        from auto_monitor.reasoning import FIELDS
+        for field in FIELDS:
+            if field in meta:
+                argv.append('--' + field.replace('_','-') + '=' + meta[field])
         if meta.get('acceptance'):
             argv.append('--accept=' + meta['acceptance'])
         # Legacy metadata keeps the old provider boundary; new tasks store an
@@ -1398,6 +1407,8 @@ class TaskStore:
                         origin = normalize_provider_config(state.get('provider_config')) if state else None
                         assignment = {'id': uuid.uuid4().hex, 'at': timestamp(),
                                       'from': origin, 'to': resolved,
+                                      'reasoning_efforts': {key: values[key] for key in
+                                          ('reasoning_effort','reviewer_reasoning_effort','referee_reasoning_effort')},
                                       'models': {'worker': values['model'], 'reviewer': values['reviewer_model']}}
                         if state:
                             # Keep the prior authorization if metadata save fails after overwrite.
@@ -1481,6 +1492,17 @@ class TaskStore:
                     saved_state = read_json(run / 'state.json')
                     usage = saved_state.get('usage', {})
                     additions = data or {}
+                    from auto_monitor.reasoning import FIELDS, settings as reasoning_settings
+                    from auto_monitor.cli import build_parser
+                    role_args = build_parser().parse_args(arguments)
+                    try:
+                        efforts = reasoning_settings(additions, role_args.provider, role_args.reviewer)
+                    except ValueError as exc:
+                        raise TaskError(str(exc)) from exc
+                    for key, effort in efforts.items():
+                        flag = '--' + key.replace('_','-')
+                        arguments = [arg for arg in arguments if not arg.startswith(flag+'=')]
+                        arguments.append(flag+'='+effort)
                     if 'auto_merge_main' in additions:
                         if type(additions['auto_merge_main']) is not bool:
                             raise TaskError('自动合并到 main 必须为布尔值')

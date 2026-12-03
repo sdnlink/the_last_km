@@ -93,7 +93,7 @@ def render_page(page: str, task_id: str, section: str, cwd: Path, *, needs_setup
 def asset(path: str) -> tuple[Path, str] | None:
     common = {'app.js', 'core.js', 'ui.js', 'task-view.js', 'pagination.js', 'dialogs.js', 'requirement-queue.js', 'dispatch-plan.js', 'protocol-pipeline.js', 'i18n.js', 'translations.js', 'style.css', 'dialogs.css', 'favicon.svg', 'supervision.js'}
     name = path.removeprefix('/')
-    allowed = name in common or name == 'attachments.js'
+    allowed = name in common or name in {'attachments.js', 'reasoning.js'}
     if name.startswith('pages/'):
         base, dot, extension = name[6:].partition('.')
         allowed = base in {*PAGES, 'work'} and extension in {'js', 'css'} and bool(dot)

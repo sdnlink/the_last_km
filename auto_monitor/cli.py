@@ -46,6 +46,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Worker provider: codex, claude, grok, antigravity, gemini, copilot, hermes, kimi, codebuddy, glm, deepseek, cursor, paseo, command",
     )
     run.add_argument("--model", default="", help="Worker model id")
+    from auto_monitor.reasoning import FIELDS, LEVELS
+    for field in FIELDS:
+        run.add_argument('--' + field.replace('_', '-'), choices=LEVELS, default=None,
+                         help='Codex reasoning effort; empty uses CLI config, omitted inherits checkpoint on resume')
     run.add_argument("--mode", default="", help="Worker mode; translated for the selected provider (e.g. bypass, full-access, plan)")
     run.add_argument("--paseo-backend", default=DEFAULT_PASEO_BACKEND, help="Provider id used when --provider paseo (default: paseo)")
     run.add_argument("--paseo-mode", default="", help="Paseo worker mode; compatible aliases are translated per backend. May also use --mode")
@@ -385,6 +389,9 @@ def _run(args: argparse.Namespace) -> int:
         reviewer_model=args.reviewer_model,
         referee=args.referee,
         referee_model=args.referee_model,
+        reasoning_effort=args.reasoning_effort,
+        reviewer_reasoning_effort=args.reviewer_reasoning_effort,
+        referee_reasoning_effort=args.referee_reasoning_effort,
         extra_args=list(args.extra_arg),
         reviewer_extra_args=list(args.reviewer_extra_arg),
         max_rounds=args.max_rounds,

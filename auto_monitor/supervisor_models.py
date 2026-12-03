@@ -63,6 +63,9 @@ class RunConfig:
     task_type: str = 'code'
     referee: bool | None = None
     referee_model: str = ''
+    reasoning_effort: str | None = None
+    reviewer_reasoning_effort: str | None = None
+    referee_reasoning_effort: str | None = None
     assignment_workspaces: list[str] | None = None
     check_source_aliases: list[str] | None = None
     assignment_deliveries: list[str] | None = None

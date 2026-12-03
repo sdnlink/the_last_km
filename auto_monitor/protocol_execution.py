@@ -29,6 +29,8 @@ def invoke(host, stage, prompt, index, *, verification=False):
     provider = host.config.provider if role == 'worker' else host.config.reviewer
     model = (host.config.model if role == 'worker' else
              host.config.referee_model or host._reviewer_model() if role == 'referee' else host._reviewer_model())
+    effort = getattr(host.config, {'worker':'reasoning_effort', 'reviewer':'reviewer_reasoning_effort',
+                                  'referee':'referee_reasoning_effort'}[role])
     extra = host.config.extra_args if role == 'worker' else host.config.reviewer_extra_args
     if provider.name == 'codex':
         from auto_monitor.requirement_files import active as requirement_files
@@ -103,7 +105,8 @@ def invoke(host, stage, prompt, index, *, verification=False):
     messages = host.directions.messages()
     host._direction_ids[role] = [m['id'] for m in messages]
     host._last_invocation = {'role': role, 'round': index, 'call': host._agent_calls,
-                             'stage': stage, 'requirement_revision': host.directions.revision(host.config.requirement)}
+                             'stage': stage, 'reasoning_effort': effort or '',
+                             'requirement_revision': host.directions.revision(host.config.requirement)}
     if role == 'worker':
         host._last_worker_invocation = dict(host._last_invocation)
     host._write_state(host._records, 'running', 0, '', host._protocol_state.get('candidate_id', ''))
@@ -117,6 +120,8 @@ def invoke(host, stage, prompt, index, *, verification=False):
     try:
         prepared = provider.start_command(prompt_file, execution_cwd, schema, model=model,
                                            extra_args=extra, read_only=role != 'worker')
+        from auto_monitor.reasoning import apply as apply_reasoning
+        prepared = apply_reasoning(prepared, provider.name, effort)
         if role != 'worker' and host._isolation:
             isolation = ReviewIsolation(execution_cwd,host.run_dir) if merge_stage else host._isolation
             prepared = isolation.wrap(prepared, provider.name)

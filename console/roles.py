@@ -4,11 +4,13 @@ from types import SimpleNamespace
 from auto_monitor.cli import build_parser
 from auto_monitor.providers import resolve_provider
 from auto_monitor.supervisor import RunConfig,Supervisor
+from auto_monitor.reasoning import FIELDS, value as reasoning_value
 
 FLAGS={'-p','--provider','--reviewer','--model','--reviewer-model','--mode','--reviewer-mode'}
+FLAGS.update('--'+key.replace('_','-') for key in FIELDS)
 
 def prepare(arguments,data,cwd,*,settings_path=None):
-    if set(data)-{'provider','reviewer','model','reviewer_model'}:raise ValueError('只允许修改 worker/reviewer 执行器和模型')
+    if set(data)-{'provider','reviewer','model','reviewer_model',*FIELDS}:raise ValueError('只允许修改 worker/reviewer 执行器、模型和各角色推理强度')
     parser=build_parser()
     def invalid(message):raise ValueError('原始启动参数无效：'+message)
     parser.error=invalid
@@ -26,6 +28,13 @@ def prepare(arguments,data,cwd,*,settings_path=None):
     if values['provider']!=args.provider and args.extra_arg or values['reviewer']!=args.reviewer and args.reviewer_extra_arg:
         raise ValueError('原任务有后端附加参数，不能跨执行器复用；请建立后续任务')
     modes={k:getattr(args,k) if values['provider' if k=='mode' else 'reviewer']==getattr(args,'provider' if k=='mode' else 'reviewer') else '' for k in ('mode','reviewer_mode')}
+    efforts={}
+    for key in FIELDS:
+        role='provider' if key=='reasoning_effort' else 'reviewer'
+        inherited=getattr(args,key) or ''
+        if values[role]!=getattr(args,role):
+            inherited=''
+        efforts[key]=reasoning_value(data.get(key,inherited),values[role])
     worker=resolve_provider(values['provider'],mode=modes['mode'],settings_path=settings_path)
     reviewer=resolve_provider(values['reviewer'],mode=modes['reviewer_mode'],role='reviewer',settings_path=settings_path);reviewer.validate_review(args.reviewer_extra_arg)
     config=RunConfig('',cwd,worker,reviewer=reviewer,review_isolation=args.review_isolation,worker_isolation=args.worker_isolation,
@@ -36,6 +45,9 @@ def prepare(arguments,data,cwd,*,settings_path=None):
         if arg.split('=',1)[0] in FLAGS:
             skip='=' not in arg;continue
         output.append(arg)
-    for k,v in {**values,**modes}.items():
+    for k,v in {**values,**modes,**efforts}.items():
+        if k in FIELDS:
+            output.append('--'+k.replace('_','-')+'='+v)
+            continue
         if v:output.append('--'+k.replace('_','-')+'='+v)
-    return output,values,Supervisor._provider_config(SimpleNamespace(config=config))
+    return output,{**values,**efforts},Supervisor._provider_config(SimpleNamespace(config=config))

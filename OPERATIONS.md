@@ -8,6 +8,14 @@
 
 此约束不受普通可选 Referee 开关影响；沿用 Reviewer 后端和配置的 Referee 模型（留空则使用 Reviewer 模型），计入原模型调用和时间预算。Referee 只读分析原候选、报告和历史问题，返回具体责任角色、最小修复或补验操作及应返回证据；需要改派单权限时交规划 Reviewer，合并问题回到原合并阶段。Watcher 仅计数和路由，不接收未通过成果、不削弱标准、不代写代码。控制台任务详情展示本次未通过次数、累计仲裁次数及仲裁结果；若网关或预算受阻，仍沿原检查点保存恢复。
 
+## 角色推理强度
+
+新建任务、临时调整角色及恢复执行均可分别设置 Worker、Reviewer、Referee 的推理强度。目前仅原生 Codex 支持单独覆盖，提供 `low`、`medium`、`high`、`xhigh` 和“沿用执行器配置”；模型及网关须支持所选档位。更高档位通常增加耗时及 token。切换到其他执行器时清除其显式强度，避免把 Codex 参数发给不兼容后端。三个角色独立保存，Referee 自动仲裁也使用其自身配置。
+
+CLI 对应 `--reasoning-effort`、`--reviewer-reasoning-effort`、`--referee-reasoning-effort`。例如 `--reasoning-effort=medium --reviewer-reasoning-effort=high --referee-reasoning-effort=high`。选择值以受限枚举生成 Codex 的 `-c model_reasoning_effort="..."` 参数，不允许覆盖只读权限或其他任意配置。任务状态 `reasoning_efforts` 与调用记录保留角色强度，迁移时一起保留。
+
+恢复窗口的“沿用当前任务设置”不修改已保存值；“沿用执行器配置”显式清除该角色的任务覆盖。CLI 恢复时省略参数同样继承检查点，`--reviewer-reasoning-effort=` 等空值则清除覆盖。未保存过强度的旧任务继续使用执行器配置；本功能不修改用户级 Codex 配置文件，也不自动为运行任务切换强度。
+
 ## 图片与文档需求
 
 新建任务、补充要求 / 调整方向、追加排队需求共用附件上传。每次最多 8 个文件，单个不超过 10 MiB，支持 PNG、JPEG、WebP、GIF、PDF、DOCX、PPTX、XLSX、TXT、Markdown、CSV、JSON、YAML、LOG 和 RST。可以只上传附件。Office 提取段落、表格或单元格文字，嵌入的图片需单独上传；旧版 DOC、PPT、XLS 需先另存为支持的格式。提取文字最多 512 KiB，超限时要求拆分，不静默截断。页面展示文字预览，原文完整保存。

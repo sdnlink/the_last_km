@@ -131,6 +131,13 @@ def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: P
     referee_model = args.referee_model or saved_referee.get('model', '')
     if referee_model:
         result.append('--referee-model=' + referee_model)
+    from auto_monitor.reasoning import FIELDS
+    for key in FIELDS:
+        effort = getattr(args, key)
+        if effort is None:
+            effort = state.get('reasoning_efforts', {}).get(key)
+        if effort is not None:
+            result.append('--' + key.replace('_', '-') + '=' + effort)
     strings = {'model': '--model', 'mode': '--mode', 'paseo_backend': '--paseo-backend',
                'paseo_mode': '--paseo-mode', 'reviewer': '--reviewer', 'reviewer_model': '--reviewer-model',
                'reviewer_mode': '--reviewer-mode', 'reviewer_paseo_backend': '--reviewer-paseo-backend',

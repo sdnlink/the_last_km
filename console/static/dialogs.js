@@ -3,6 +3,7 @@ import {$,escape,icon,timeLabel,dateTimeLabel,newestFirst,stableHTML} from './ui
 import {paginate,resetPage,onPaginationChange} from './pagination.js';
 import {api,config,fragment,toast,runAction,refresh} from './core.js';
 import {attachmentInput,attachmentLinks,clearAttachmentDraft} from './attachments.js';
+import {reasoningChoices,reasoningPayload,effortFields} from './reasoning.js';
 let createAttachments,directionAttachments;
 const loaded=new Map();
 const state={config:null,rolesConfig:null,directionTask:null,directionPending:new Set()};
@@ -48,9 +49,10 @@ export function selectedModels(form,data){
   }
   delete data[key+'_custom'];
  }
- return data;
+ return reasoningPayload(data);
 }
 export function modelChoices(form,cfg,{preserve=false,values={},roles=['worker','reviewer','referee']}={}){
+ if(form.elements.provider||form.elements.reviewer)reasoningChoices(form,{worker:form.elements.provider?.value||values.provider,reviewer:form.elements.reviewer?.value||values.reviewer});
  const catalog=cfg.agent_catalog||{};
  for(const [role,providerKey,modelKey,backendKey] of [['worker','provider','model','paseo_backend'],['reviewer','reviewer','reviewer_model','reviewer_paseo_backend'],['referee','reviewer','referee_model','reviewer_paseo_backend']]){
   if(!roles.includes(role))continue;
@@ -233,6 +235,7 @@ export async function openResume(id){
   showRemovableChecks(task);$('#resume-error').hidden=true;showTaskDialog('resume',id);
   const cfg=await config();if(!currentTaskDialog('resume',sequence,id))return;
   modelChoices($('#resume-form'),cfg,{preserve:true,roles:['referee'],values:{reviewer:task.reviewer,reviewer_paseo_backend:task.reviewer_paseo_backend||'claude',referee_model:task.referee?.model||''}});
+  reasoningChoices(form,{worker:task.provider,reviewer:task.reviewer,resume:true});
  }catch(error){if(currentTaskDialog('resume',sequence))toast(error.message,true);}
 }
 export async function openRoles(id){
@@ -246,6 +249,7 @@ export async function openRoles(id){
   const native={...cfg,providers:cfg.providers.filter(p=>p.name!=='paseo')};
   f.elements.provider.innerHTML=providerOptions(native);f.elements.reviewer.innerHTML=providerOptions(native,true);
   for(const key of ['provider','reviewer','model','reviewer_model'])f.elements[key].value=task[key]||'';
+  reasoningChoices(f,{worker:task.provider,reviewer:task.reviewer,values:task.reasoning_efforts||{}});
   modelChoices(f,cfg,{preserve:true,values:task});
   if(!f.dataset.modelsBound){bindModels(f,()=>state.rolesConfig);f.dataset.modelsBound='1';}
   $('#roles-error').hidden=true;showTaskDialog('roles',id);
@@ -469,7 +473,13 @@ function bind(name){
    e.preventDefault();const view=taskDialogs.resume,{target:id,sequence}=view;if(!id||view.pending.has(id))return;
    let data;
    const fields=new FormData(e.target);
-   try{data=selectedModels(e.target,Object.fromEntries(fields));}
+   let efforts;
+   try{
+    const input=reasoningPayload(Object.fromEntries(fields),{resume:true});
+    efforts=Object.fromEntries(effortFields.filter(key=>key in input).map(key=>[key,input[key]]));
+    for(const key of effortFields)delete input[key];
+    data=selectedModels(e.target,input);
+   }
    catch(error){$('#resume-error').hidden=false;$('#resume-error').textContent=error.message;return;}
    const referee=data.referee,refereeModel=String(data.referee_model||'').trim();
    const mergeMain=data.auto_merge_main;delete data.auto_merge_main;
@@ -486,6 +496,7 @@ function bind(name){
    for(const key of ['max_run_mb','max_history_mb','max_agent_state_mb'])if(data[key]==='')delete data[key];
    for(const key of Object.keys(data))data[key]=Number(data[key]);
    Object.assign(data,bindings);
+   Object.assign(data,efforts);
    if(mergeMain==='on'||mergeMain==='off')data.auto_merge_main=mergeMain==='on';
    if(referee==='on'||referee==='off')data.referee=referee==='on';
    if(refereeModel)data.referee_model=refereeModel;

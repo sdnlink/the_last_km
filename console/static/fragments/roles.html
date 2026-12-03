@@ -6,7 +6,8 @@
   <label>Worker 模型<select name="model"></select><input name="model_custom" hidden maxlength="200" placeholder="自定义模型 ID"><small data-model-note="worker"></small></label>
   <label>Reviewer 执行器<select name="reviewer" required></select></label>
   <label>Reviewer 模型<select name="reviewer_model"></select><input name="reviewer_model_custom" hidden maxlength="200" placeholder="自定义模型 ID"><small data-model-note="reviewer"></small></label>
-  <p>API Key 继续使用服务启动环境中的配置；此处不保存密钥。</p>
+  <fieldset class="reasoning-fields"><legend>推理强度</legend><p class="form-hint">仅原生 Codex 支持单独配置；其他执行器沿用各自设置。更高强度通常增加耗时和 token，模型需支持所选档位。</p><label>Worker 推理强度<select name="reasoning_effort" data-reasoning="reasoning_effort"><option value="">沿用执行器配置</option><option value="low">low · 低</option><option value="medium">medium · 中</option><option value="high">high · 高</option><option value="xhigh">xhigh · 极高（模型需支持）</option></select></label><label>Reviewer 推理强度<select name="reviewer_reasoning_effort" data-reasoning="reviewer_reasoning_effort"><option value="">沿用执行器配置</option><option value="low">low · 低</option><option value="medium">medium · 中</option><option value="high">high · 高</option><option value="xhigh">xhigh · 极高（模型需支持）</option></select></label><label>Referee 推理强度<select name="referee_reasoning_effort" data-reasoning="referee_reasoning_effort"><option value="">沿用执行器配置</option><option value="low">low · 低</option><option value="medium">medium · 中</option><option value="high">high · 高</option><option value="xhigh">xhigh · 极高（模型需支持）</option></select></label></fieldset>
+<p>API Key 继续使用服务启动环境中的配置；此处不保存密钥。</p>
   <p id="roles-error" role="alert" hidden></p>
   <div class="dialog-footer"><button type="button" class="button secondary" data-close="roles-dialog">返回</button><button class="button primary" id="roles-submit">保存角色配置</button></div>
  </form>

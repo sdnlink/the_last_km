@@ -231,6 +231,21 @@ class BusinessPublicationTests(unittest.TestCase):
         self.assertEqual(self.submit(history), (first, second))
         self.assertEqual(git(self.root, 'rev-list', '--count', 'HEAD'), '2')
 
+    def test_execution_cache_is_excluded_from_candidate_and_publication_without_gitignore(self):
+        from auto_monitor.workspace import file_snapshot
+        cache=self.root/'execution_cache/debug/deps/librust_db.rlib'
+        cache.parent.mkdir(parents=True)
+        baseline=file_snapshot(self.root,ignore_dir=self.run)
+        fingerprint=workspace_fingerprint(self.root,ignore_dir=self.run)
+        cache.write_bytes(b'compiled library'*1024)
+        self.assertEqual(file_snapshot(self.root,ignore_dir=self.run),baseline)
+        self.assertEqual(workspace_fingerprint(self.root,ignore_dir=self.run),fingerprint)
+        history=self.history()
+        self.assertNotIn('execution_cache/',git(self.root,'ls-tree','-r','--name-only',history.candidate['commit']))
+        self.submit(history)
+        self.assertNotIn('execution_cache/',git(self.root,'ls-tree','-r','--name-only','HEAD'))
+        self.assertEqual(cache.read_bytes(),b'compiled library'*1024)
+
     def assert_lock_setup_failure(self, phase):
         history = self.history()
         path = index_path(history)

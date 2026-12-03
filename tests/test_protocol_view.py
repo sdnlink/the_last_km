@@ -86,6 +86,11 @@ class ProtocolArtifactTests(unittest.TestCase):
         (self.run/'069-main-merge.json').write_text(json.dumps(manifest))
         self.assertEqual(read_artifact(self.run,self.state,'main-merge-abc/evidence/stdout.txt'),b'actual merge check')
         with self.assertRaises(ValueError):read_artifact(self.run,self.state,'main-merge-abc/evidence/private.txt')
+        replacement={'execution_root':str(self.root.parent/'main-merge-new/evidence'),
+                     'previous_verification':manifest}
+        (self.run/'069-main-merge.json').write_text(json.dumps(replacement))
+        self.assertEqual(read_artifact(self.run,self.state,'main-merge-abc/evidence/stdout.txt'),b'actual merge check')
+        with self.assertRaises(ValueError):read_artifact(self.run,self.state,'main-merge-abc/evidence/private.txt')
 
     def test_protocol_role_logs_are_listed_and_read_in_console(self):
         from console.tasks import TaskStore

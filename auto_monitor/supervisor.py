@@ -296,8 +296,9 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
                 raise ValueError('Parallel project work requires reviewed business-branch publication')
             self.project.observe(force=True)
         if self.git_history:
-            if self.config.auto_merge_main and getattr(self.git_history,'business_head',{}).get('ref')=='refs/heads/main':
-                return RunReport('invalid',0,'自动合并须在独立任务分支运行，避免验证前直接修改 main；控制台新建任务会自动创建工作副本。','invalid')
+            from auto_monitor.main_merge_flow import target_ref
+            if self.config.auto_merge_main and getattr(self.git_history,'business_head',{}).get('ref')==target_ref(self):
+                return RunReport('invalid',0,'自动合并须在独立任务分支运行，避免验证前直接修改目标原分支；控制台新建任务会自动创建工作副本。','invalid')
             if (self.git_history.last_worker and self.git_history.last_worker['round'] >= self._next_round):
                 raise RecoveryError('Git checkpoint is ahead of run state; reconcile the saved round before resuming')
             self.log(f'project Git history: {self.git_history.ref}')

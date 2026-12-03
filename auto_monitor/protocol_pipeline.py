@@ -78,6 +78,9 @@ def _context(host, state, stage):
         'directions': host.directions.messages(), 'task': task,
         'modules': host.modules.export(), 'plan': (host.function_plan or {}).get('tasks', []),
         'accepted': host.function_tasks.accepted,
+        'pending_publication': state.get('pending_publication'),
+        'main_merge': state.get('main_merge'),
+        'merge_repair_proposal': state.get('merge_repair_proposal'),
         'retired_tasks': state.get('retired_tasks', []),
         'plan_recovery': state.get('plan_recovery'),
         'requested_check_ids': (task or {}).get('check_ids', []),
@@ -114,6 +117,9 @@ def _prompt(host, state, stage):
                  '这是规划阶段，不需要新的 Worker 报告，task_id 和 candidate_id 按本轮输入留空；input_revision 原样返回。'
                  'plan 中省略的已有待办仍会保留在后面；确需撤销或替换时，将其编号写入 retired_task_ids，并在 summary 说明原因。'
                  '已有派单可用 {"id":"原编号"} 引用，无需重写。明确源码修改范围；仅验证时 kind=verification。'
+                 'accepted 中的任务直接满足 depends_on，只在依赖字段引用，不能再列入 plan。'
+                 'pending_publication 表示源码审核已通过且已提交、等待合并，尚未登记最终验收；'
+                 '按 main_merge 和 merge_repair_proposal 处理具体缺项，复用已通过结果。'
                  '原计划已可执行时沿用，不为恢复重新审查已完成工作。modules 只在首次声明或确有新增授权范围时填写。'
                  '文档和部署任务以文档交付物或操作阶段拆分，file 指定交付文件或操作入口，symbol 指定该阶段名称，不强制函数开发。'),
         'coverage': ('你是独立覆盖 Reviewer。检查 coverage_proposal 与原需求、最新要求及已有计划的覆盖。'
@@ -144,6 +150,8 @@ def _prompt(host, state, stage):
                    '新增未跟踪文件通过候选快照和 publication_tree 纳入审核；按候选实际内容判断，'
                    '不能以 git ls-files 尚未登记或尚无业务提交要求 Worker 提前暂存、提交；审核接收后由程序发布。'
                    '满足则返回 accept；修复、补验、环境准备要求返回 revise 并逐项写入 requests，Watcher 将直接转给 Worker。'
+                   '计划编号、依赖和派单定义的修正返回 dispatch，交规划 Reviewer；不要用 revise 要求 Worker 编写计划。'
+                   '本轮结论对应 task_id 指定的派单；其他模块的工作先用 dispatch 正式派单，不能仅用 requests 替换当前验收对象。'
                    '业务判断由你负责，不把判断交回 Watcher。需要改变文件权限或插入修复派单时返回 dispatch 和剩余 plan。'
                    '真正受外部条件阻塞才返回 wait；不要将本地临时目录或未登记执行器当作必须人工处理的前提。'
                    '模块或需求验收通过时用 module_ids 明确已接受模块，保留所有未完成项。'),
@@ -293,8 +301,22 @@ def _accept(host, message, state, records):
     if errors:
         raise SessionCleanupError('等待关闭已完成角色会话：' + '；'.join(errors))
     host.worker_session_id = host.reviewer_session_id = host._active_reviewer_id = ''
-    _publish(host, worker, reviewer)
+    pending=state.get('pending_publication') or {}
+    already_published=(bool(pending) and host.git_history
+        and pending.get('task_id')==task['id'] and pending.get('round')==index
+        and pending.get('candidate_id')==state['candidate_id']
+        and pending.get('reviewer_report')==message
+        and pending.get('source_commit')==host.git_history.business_head['commit'])
+    if already_published:
+        host.git_history.verify()
+    else:
+        _publish(host, worker, reviewer)
     if getattr(host.git_history,'business_commits',False):
+        state['pending_publication']={
+            'task_id':task['id'], 'round':index, 'candidate_id':state['candidate_id'],
+            'source_commit':host.git_history.last_business_commit['commit'],
+            'reviewer_report':message, 'status':'awaiting_merge',
+        }
         # If merge verification requests another implementation round, its
         # delta starts after this already-published, independently accepted one.
         key=candidate_checks.digest([len(host.requirement_cycles),task['id']])
@@ -304,7 +326,7 @@ def _accept(host, message, state, records):
         if not begin_main_merge(host,state):
             return False
     except ValueError as exc:
-        state.update(phase='plan',requests=['已提交的派单合并到 main 时遇到问题，请保留候选并安排 Worker 修复：'+str(exc)])
+        state.update(phase='plan',requests=['已提交的派单合并回原分支时遇到问题，请保留候选并安排 Worker 修复：'+str(exc)])
         return False
     approval = {'version': 1, 'review_log': Path(reviewer.output_path).name,
                 'candidate_id': state['candidate_id'], 'report_digest': candidate_checks.digest(message)}
@@ -313,6 +335,8 @@ def _accept(host, message, state, records):
                                         'evidence': message['evidence'][:8], 'protocol_approval': approval,
                                         'accepted_at':accepted_at,'accepted_at_source':'recorded'})
     host.function_tasks.current = None
+    state.pop('pending_publication', None)
+    state.pop('merge_repair_proposal', None)
     state.get('assignment_publications', {}).pop(candidate_checks.digest([len(host.requirement_cycles), task['id']]), None)
     host._local_test_paths = list(dict.fromkeys([*host._local_test_paths, *task.get('test_files', [])]))
     for ident in message['module_ids']:
@@ -511,6 +535,9 @@ def run(host, records):
             if phase == 'recover' and (message['action'] == 'retry_reviewer' and not reviewable
                     or message['action'] == 'retry_worker' and not host.function_tasks.current):
                 raise ValueError('当前没有对应 Worker 报告或派单，请返回 replan，或给出具体等待条件。')
+            if (phase == 'recover' and state.get('failed_stage') in ('plan', 'coverage')
+                    and message['action'] in ('retry_worker', 'retry_reviewer')):
+                raise ValueError('规划或覆盖报告修正须返回 replan，由规划 Reviewer 处理。')
             state.pop('format_error', None)
             state.pop('format_log', None)
             state.pop('retry_log', None)

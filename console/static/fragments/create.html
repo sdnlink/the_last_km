@@ -95,7 +95,7 @@
             <summary>运行预算和高级配置<span>并行、隔离、质量策略</span></summary>
             <div class="advanced-body">
               <label class="checkbox-label"><input type="checkbox" name="parallel_project"><span>为该任务自动新建开发分支和独立工作副本<small>从已提交代码创建，可与同工程其他任务并行运行。按任务需求开发，无需填写负责的文件或目录。</small></span></label>
-              <label class="checkbox-label"><input type="checkbox" name="auto_merge_main" checked><span>每项派单提交并验证通过后自动合并到 main<small>自动创建独立任务分支。Worker 验证实际合并版本，Reviewer 接收后更新本地 main。main 不存在时创建，不推送远程。</small></span></label>
+              <label class="checkbox-label"><input type="checkbox" name="auto_merge_main" checked><span>每项派单提交并验证通过后自动合并回原分支<small>自动创建独立任务分支。Worker 验证合并候选，Reviewer 接收后更新任务创建时的本地原分支，如 master 或 main。</small></span></label>
               <label>前置任务 ID（可选，每行一项）<textarea name="task_dependencies" rows="2" placeholder="填写本工程已有并行任务的完整 ID"></textarea></label>
                 <label>质量策略（JSON）<textarea name="quality_policy" rows="5">{"protect_tests":true,"requirements":[],"validation_paths":[],"review_tools":"provider","max_tokens":0,"max_cost_usd":0}</textarea><small>需求条目使用 id、text、module_ids、evidence_paths，由 Reviewer 规划与验收。Worker 执行检查并保留原始结果；Watcher 管理协议和累计预算。files_only 审核工具仅支持原生 Claude。调用轮次不等于模型请求数，token/费用预算仅依据后端实际报告。</small></label>
               <div class="form-grid thirds">

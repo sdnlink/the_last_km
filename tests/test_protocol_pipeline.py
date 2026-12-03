@@ -462,6 +462,26 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertEqual(report.status,'done',report.summary)
         self.assertEqual(len(worker.calls),1)
 
+    def test_planning_failure_cannot_retry_worker_even_with_previous_worker_report(self):
+        worker=ProtocolProvider('worker',[message('submit')])
+        reviewer=ProtocolProvider('reviewer',[self.planned()])
+        report=self.monitor(worker,reviewer,max_agent_calls=2).run()
+        self.assertEqual(report.status,'budget_exceeded',report.summary)
+        path=self.run/'protocol-pipeline.json'
+        state=json.loads(path.read_text())
+        state.update(phase='recover',failed_stage='plan',error='重复派单编号')
+        path.write_text(json.dumps(state))
+        worker=ProtocolProvider('worker',[message('submit')])
+        reviewer=ProtocolProvider('reviewer',[
+            message('retry_worker',requests=['修正计划']),message('retry_reviewer'),
+            message('replan',requests=['修正计划']),self.planned(),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,resume=True,referee=True,max_agent_calls=12).run()
+        self.assertEqual(report.status,'done',report.summary)
+        stages=[json.JSONDecoder().raw_decode(call['prompt'].split('本轮结构化输入：\n',1)[1])[0]['stage']
+                for call in reviewer.calls]
+        self.assertEqual(stages,['recover','recover','recover','plan','review'])
+        self.assertEqual(len(worker.calls),1)
+
     def test_protocol_storage_stop_registers_condition_without_changing_granted_limit(self):
         worker=ProtocolProvider('worker',[]);reviewer=ProtocolProvider('reviewer',[])
         report=self.monitor(worker,reviewer,max_run_bytes=1).run()

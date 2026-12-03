@@ -10,11 +10,12 @@ export function assignmentAcceptanceText(item) {
 export function protocolPipelineHTML(task) {
   if(task.pipeline_mode!=='protocol')return '';
   const value=task.protocol_pipeline||{};
-  const phases={done:'Reviewer 已接收交付',plan:'Reviewer 正在规划',coverage:'Reviewer 正在独立复核覆盖',execute:'Worker 正在执行',review:'Reviewer 正在审核',recover:'Referee 正在诊断',publish:'正在登记交付',merge_execute:'Worker 正在验证 main 合并版本',merge_review:'Reviewer 正在审核 main 合并验证',merge_publish:'正在合并到 main',wait:'等待已说明的外部条件'};
+  const merge=value.main_merge||{};
+  const branch=(merge.target_ref||'refs/heads/main').replace(/^refs\/heads\//,'');
+  const phases={done:'Reviewer 已接收交付',plan:'Reviewer 正在规划',coverage:'Reviewer 正在独立复核覆盖',execute:'Worker 正在执行',review:'Reviewer 正在审核',recover:'Referee 正在诊断',publish:'正在登记交付',merge_execute:i18n`Worker 正在验证 ${branch} 合并版本`,merge_review:i18n`Reviewer 正在审核 ${branch} 合并验证`,merge_publish:i18n`正在合并到 ${branch}`,wait:'等待已说明的外部条件'};
   const phase=task.status==='done'?'done':task.status==='action_required'?'wait':value.phase;
   const report=value.worker_report;
-  const merge=value.main_merge||{};
-  const mergeHTML=merge.commit?`<h4>${i18n('自动合并到 main')} ${recordTime(merge.merged_at||merge.at)}</h4><p>${escape(merge.status==='merged'?i18n('已合并到 main'):i18n('合并版本待验证'))} · <code>${escape(merge.commit)}</code></p>${merge.error?`<p>${escape(merge.error)}</p>`:''}`:'';
+  const mergeHTML=merge.commit?`<h4>${escape(i18n`自动合并到 ${branch}`)} ${recordTime(merge.merged_at||merge.at)}</h4><p>${escape(merge.status==='merged'?i18n`已合并到 ${branch}`:i18n('合并版本待验证'))} · <code>${escape(merge.commit)}</code></p>${merge.error?`<p>${escape(merge.error)}</p>`:''}`:'';
   const root=value.worker_report_root||value.execution_root||'';
   const executionURL=path=>{
     if(!path)return '';

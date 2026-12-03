@@ -39,6 +39,15 @@ test('main merge status shows its exact commit and completion time',()=>{
  assert.match(html,/Reviewer 正在审核 main 合并验证/);assert.match(html,/已合并到 main/);
  assert.match(html,/abc123/);assert.match(html,/2026-12-03T03:00:00Z/);
 });
+test('merge status uses the recorded source branch and escapes its name',()=>{
+ const render=branch=>protocolPipelineHTML({id:'task',pipeline_mode:'protocol',protocol_pipeline:{phase:'merge_review',
+  main_merge:{target_ref:'refs/heads/'+branch,status:'merged',commit:'abc123'}}});
+ assert.match(render('master'),/Reviewer 正在审核 master 合并验证/);
+ assert.match(render('master'),/已合并到 master/);
+ assert.doesNotMatch(render('master'),/合并到 main/);
+ assert.match(render('<unsafe>'),/&lt;unsafe&gt;/);
+ assert.doesNotMatch(render('<unsafe>'),/<unsafe>/);
+});
 test('protocol UI shows Referee recovery conclusion with its own time',()=>{
  const html=protocolPipelineHTML({id:'abc',pipeline_mode:'protocol',protocol_pipeline:{phase:'recover',
   referee_report:{action:'retry_worker',summary:'复用已有产物 <重试>'},referee_report_at:'2026-12-02T04:00:00Z'}});

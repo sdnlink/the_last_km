@@ -106,7 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help='Set FRONTEND_ROOT to an alias of the current workspace for one fixed check')
     run.add_argument("--max-runtime", default="0", help="Total active monitor runtime budget, including resumed runs; 0 disables")
     run.add_argument('--auto-merge-main', action=argparse.BooleanOptionalAction, default=None,
-                     help='After each accepted commit, verify its merge candidate and merge locally into main')
+                     help='Verify each accepted commit and merge into the recorded source branch (main for standalone runs)')
     run.add_argument("--max-agent-calls", type=_nonnegative_int, default=0, help="Total worker/reviewer turns across resumed runs; 0 disables")
     run.add_argument("--max-output-bytes", type=_positive_int, default=None, help="Combined output limit per subprocess (default: 8 MiB; inherited on resume)")
     run.add_argument(

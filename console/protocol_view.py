@@ -17,7 +17,7 @@ def presentation(run, state):
                                           'worker_report', 'reviewer_report', 'referee_report', 'wait_condition')}
     result['execution_base'] = str(readable_directory(state.get('cwd'), run))
     merge=value.get('main_merge') or {}
-    result['main_merge']={key:merge.get(key) for key in ('status','source_commit','target_before','commit','tree','error','at','merged_at','worker_at','reviewer_at')}
+    result['main_merge']={key:merge.get(key) for key in ('status','source_commit','target_ref','target_before','commit','tree','error','at','merged_at','worker_at','reviewer_at')}
     return result
 
 
@@ -34,14 +34,15 @@ def read_artifact(run, state, name):
     if parts and parts[0].startswith('main-merge-'):
         for manifest_path in run.glob('*-main-merge.json'):
             manifest=Directions(run).read(manifest_path.name,16*1024*1024)
-            base=Path(manifest.get('execution_root',''))
-            try:
-                relative=base.relative_to(root)
-            except ValueError:
-                continue
-            if relative.parts and relative.parts[0]==parts[0] and '..' not in relative.parts:
-                records.append({'role':'worker','index':0,'artifact_base':str(base),
-                    'watcher_result':{'protocol':manifest.get('worker_report') or {}}})
+            for evidence in (manifest, manifest.get('previous_verification') or {}):
+                base=Path(evidence.get('execution_root',''))
+                try:
+                    relative=base.relative_to(root)
+                except ValueError:
+                    continue
+                if relative.parts and '..' not in relative.parts:
+                    records.append({'role':'worker','index':0,'artifact_base':str(base),
+                        'watcher_result':{'protocol':evidence.get('worker_report') or {}}})
     if parts and parts[0].isascii() and parts[0].isdecimal() and 0 < len(parts[0]) <= 10:
         index = int(parts[0])
         manifest = Directions(run).read(f'{index:03d}-worker-execution.json', 2*1024*1024)

@@ -70,7 +70,9 @@ Worker 执行产物另存于任务项目的 `.worker-execution/<运行编号>/<�
 
 业务发布使用派单首次执行前的 Git 树作为基线。返工、补验、暂停恢复和临时插入其他修复派单均保留该基线，最终接收时发布整份派单的累计修改；每轮源码快照只用于该轮边界核对。派单接收后移除对应基线，验证派单不发布源码。发布事件同时记录是否新建提交及实际文件列表，无代码变化时不代表产生了新业务提交。
 
-启用 `auto_merge_main` 后，每项任务分支提交还会经过 `merge_execute`（Worker 检查隔离合并提交）、`merge_review`（Reviewer 判断验证）和 `merge_publish`（机械更新本地 main）。Worker 的非空执行结果须全部报告通过，Reviewer 接收后才更新 main；Watcher 不代跑检查。合并源提交、main 原版本、合并提交和证据绑定在 `main_merge`，main 变化使原验证失效。验收登记和后续派单在合并完成后推进；再次返工从已提交的候选继续，不丢失前轮成果。冲突保留原工作区并转交角色处理，不强制覆盖人工修改。
+启用 `auto_merge_main` 后，每项任务分支提交经过 `merge_execute`（Worker 检查隔离合并候选）、`merge_review`（Reviewer 判断验证）和 `merge_publish`（机械更新本地原分支）。配置字段及 CLI 参数保留原名。并行任务的目标取自 `project-workspace.json` 的 `source_ref`，从 master 创建的任务合回 master，从 main 创建的任务合回 main；没有并行任务清单的独立 CLI 运行沿用 main。Worker 的非空执行结果须全部报告通过，Reviewer 接收后才更新目标分支。源提交、目标 ref 和原版本、合并候选及证据绑定在 `main_merge`。可快进时直接使用源提交；有分叉时准备合并提交。验收登记和后续派单在合并完成后推进。原分支工作区的未提交修改及合并冲突会保留，角色处理具体缺项后续接。
+
+合并审核发生在 ref 更新之前。首次创建目标分支时，`merge_operation=create_branch`、`target_before` 为空、合并候选等于源提交均属正常状态；Reviewer 根据指定候选及真实检查结果接收，随后程序创建分支并记录结果。补证 `revise` 留在 `merge_execute`，保留同一候选、执行目录和双方报告，复用已有检查。需要源码修复时通过 `dispatch` 交规划 Reviewer，保存修复提案。`pending_publication` 向角色提供已通过源码审核、已提交但尚待合并的派单，最终验收仍在合并完成后登记。旧运行中尚未发布的 main 合并候选恢复时，重新绑定记录的原分支；候选 commit/tree 相同的检查通过 `previous_verification` 提供给 Worker 核对复用。规划和覆盖报告错误的恢复统一通过 `replan` 返回规划 Reviewer。
 
 运行目录仍超限时登记 `run_storage` 等待条件，控制台检测空间恢复后沿检查点继续。模型连接失败在原角色有限重试，超出本轮重试额度后登记自动恢复，继续原审核或规划阶段，复用已完成的 Worker 结果；服务连接失败不会额外派发 Referee。最终交付后的会话清理失败仅重试清理，恢复完成后仍显示 Reviewer 的原交付摘要。
 

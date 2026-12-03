@@ -9,30 +9,41 @@ from auto_monitor.protocol_execution import invoke
 from auto_monitor.storage import write_json
 from auto_monitor.supervisor_models import BudgetExceeded, SessionCleanupError
 from auto_monitor.workspace import LockError, file_snapshot
+from auto_monitor.worker_artifacts import directory as worker_artifact_directory
+
+
+def target_ref(host):
+    return host.project.manifest['source_ref'] if host.project else main_merge.TARGET
 
 
 def begin(host, state):
     history=host.git_history
     if not host.config.auto_merge_main or not getattr(history,'business_commits',False):
         return True
-    if history.business_head['ref']==main_merge.TARGET:
+    target=target_ref(host)
+    if history.business_head['ref']==target:
         state['main_merge']={'status':'merged','source_commit':history.business_head['commit'],
-            'commit':history.business_head['commit'],'target_ref':main_merge.TARGET,'already_contained':True}
+            'commit':history.business_head['commit'],'target_ref':target,'already_contained':True}
         return True
     commit=history.last_business_commit['commit']
     saved=state.get('main_merge') or {}
-    if saved.get('source_commit')==commit and saved.get('status')=='merged':
-        current=main_merge.git(host.config.cwd,'rev-parse','--verify',main_merge.TARGET,check=False)
+    if saved.get('source_commit')==commit and saved.get('status')=='merged' and saved.get('target_ref',main_merge.TARGET)==target:
+        current=main_merge.git(host.config.cwd,'rev-parse','--verify',target,check=False)
         if current and main_merge.git(host.config.cwd,'merge-base',current,commit)==commit:
             return True
-    plan=main_merge.prepare(host.config.cwd,host.run_dir,Path(state['execution_root']).parent,commit)
-    plan['candidate_id']=candidate_checks.digest([plan['source_commit'],plan['target_before'],plan['commit']])
+    plan=main_merge.prepare(host.config.cwd,host.run_dir,worker_artifact_directory(host.config.cwd,host.run_dir),
+                           commit,target_ref=target)
+    plan['task_id']=host.function_tasks.current['id']
+    plan['candidate_id']=candidate_checks.digest([target,plan['source_commit'],plan['target_before'],plan['commit']])
+    if saved.get('commit')==plan['commit'] and saved.get('tree')==plan.get('tree') and saved.get('worker_report'):
+        plan['previous_verification']={key:saved.get(key) for key in (
+            'candidate_id','target_ref','target_before','commit','tree','worker_report','worker_log','execution_root')}
     state['main_merge']=plan
     if plan['status']=='merged':
         return True
     state['phase']='merge_execute'
     state['execution_root']=plan['execution_root']
-    host._event('main_merge_prepared',source_commit=commit,target_before=plan['target_before'],commit=plan['commit'])
+    host._event('main_merge_prepared',source_commit=commit,target_ref=target,target_before=plan['target_before'],commit=plan['commit'])
     return False
 
 
@@ -40,6 +51,12 @@ def advance(host,state,records):
     from auto_monitor.protocol_pipeline import _context, _input_revision, _persist, ROLE_CONTRACT
     phase=state['phase'];stage='execute' if phase=='merge_execute' else 'review'
     plan=state['main_merge'];index=state['round']
+    if plan.get('target_ref',main_merge.TARGET)!=target_ref(host):
+        if begin(host,state):
+            state['phase']='publish'
+        state['requests']=['按任务创建时记录的原分支 '+target_ref(host)+' 重新绑定合并候选，复用同一提交的既有验证。']
+        _persist(host,state,records)
+        return None
     if phase=='merge_publish':
         def boundary():
             host._process_control(active=True);host._check_budget()
@@ -49,14 +66,15 @@ def advance(host,state,records):
         try:
             observed=deepcopy(host.project.current) if host.project else None
             state['main_merge']=main_merge.apply(host.config.cwd,host.run_dir,plan,boundary=boundary)
-            if host.project and host.project.manifest['source_ref']==main_merge.TARGET:
+            if host.project and host.project.manifest['source_ref']==plan.get('target_ref',main_merge.TARGET):
                 host.project.observe(force=True)
                 expected={**observed,'source_commit':plan['commit']}
                 if expected==host.project.current:
                     host.project.mark_reviewed(host.project.signature)
                     state['project_signature']=host.project.signature
             state['phase']='publish'
-            host._event('main_merge_completed',source_commit=plan['source_commit'],commit=plan['commit'],target='main')
+            host._event('main_merge_completed',source_commit=plan['source_commit'],commit=plan['commit'],
+                        target=plan.get('target_ref',main_merge.TARGET).removeprefix('refs/heads/'))
         except (main_merge.MainWorkspaceBusy,LockError) as exc:
             host._main_merge_wait=True
             state.update(phase='wait',resume_phase=phase,wait_condition=str(exc))
@@ -77,14 +95,22 @@ def advance(host,state,records):
                    source_directory=plan['source_directory'],publication_tree=plan['tree'],
                    candidate_git_tree=plan['tree'],main_merge=plan,
                    worker_report=plan.get('worker_report'),reviewer_report=plan.get('reviewer_report'))
+    context['merge_operation']='update_branch' if plan['target_before'] else 'create_branch'
+    context['merge_requests']=plan.get('requests', [])
     state['input_revision']=context['input_revision']
     context['task']={**context['task'],'kind':'verification','edit_files':[]}
-    rules=('你是合并验证 Worker。任务代码已提交，但 main 尚未更新。'
+    rules=('你是合并验证 Worker。任务代码已提交，main_merge.target_ref 指定的原分支尚未更新。'
         '只在 execution_source 的精确合并提交上执行 approved_check_commands 和受影响验证；'
         '源码和 Git refs 只读，脚本、构建和日志放 execution_root，编译缓存放 execution_cache。'
         '先检查已有执行产物，报告修正时不重复实际操作。报告实际命令、退出码及 stdout/stderr；'
+        '按 merge_requests 补齐本合并候选的缺项，复用 worker_report 中仍适用的结果。'
+        'previous_verification 保存同一 commit/tree 的已有检查；核对原始产物后复用，并按当前 candidate_id 提交报告。'
         '返回 submit，失败也原样提交。不要检查原工作区来替代合并候选。' if stage=='execute' else
-        '你是合并验证 Reviewer。只读核对 main_merge 中源提交、main 基线、合并提交及 Worker 原始执行结果。'
+        '你是合并验证 Reviewer。只读核对 main_merge 中源提交、目标原分支基线、合并提交及 Worker 原始执行结果。'
+        '当前是更新目标分支之前的审核，accept 后程序才更新 ref；合并后的 ref/reflog 由后续发布保存，不能要求先更新才能接收。'
+        'merge_operation=create_branch 表示首次创建目标分支，target_before 为空是合法状态。'
+        '目标基线是源提交的祖先时可快进，commit 等于 source_commit、单父提交均合法。'
+        '核对候选及检查即可；首次创建时没有旧目标分支基线。'
         '判断该精确合并版本是否满足本派单及回归要求。通过才 accept；失败、缺项用 revise 和 requests 转交 Worker；'
         '需要实现修复或调整文件范围时返回 dispatch，系统会交回规划 Reviewer。'
         '不能将未执行或失败结果算作通过。仅修改报告时不得重复验证。')
@@ -115,10 +141,13 @@ def advance(host,state,records):
             plan.pop('error',None)
             state['phase']='merge_publish'
         elif message['action'] in ('revise','dispatch'):
-            state.update(phase='execute' if message['action']=='revise' else 'plan',
-                requests=['main 合并验证未接收：'+message['summary'],
+            plan.update(reviewer_report=message,reviewer_log=str(turn.output_path),
+                        reviewer_at=datetime.now(timezone.utc).isoformat(),requests=message['requests'])
+            state.update(phase='merge_execute' if message['action']=='revise' else 'plan',
+                requests=['原分支合并验证未接收：'+message['summary'],
                           '合并验证原始记录：'+str(host.run_dir/f'{index:03d}-main-merge.json'),*message['requests']])
-            state.pop('main_merge',None)
+            if message['action']=='dispatch':
+                state['merge_repair_proposal']=message
         else:
             state.update(phase='wait',resume_phase=phase,wait_condition=message['wait_condition'])
         state.pop('captured_turn',None)
@@ -126,7 +155,7 @@ def advance(host,state,records):
         write_json(host.run_dir/f'{index:03d}-main-merge.json',plan,durable=True)
         _persist(host,state,records)
         if state['phase']=='wait':
-            return host._finish('action_required','main 合并等待：'+state['wait_condition'],records,None)
+            return host._finish('action_required','原分支合并等待：'+state['wait_condition'],records,None)
     except BudgetExceeded:
         raise
     except (ValueError,RuntimeError) as exc:
@@ -151,4 +180,4 @@ def advance(host,state,records):
         state.update(phase='wait',resume_phase=phase,error=str(exc))
         _persist(host,state,records)
         return host._finish('recovery_failed' if host._session_cleanup_failed else 'action_required',
-                            'main 合并尚未完成，已保留提交及验证结果：'+str(exc),records,None)
+                            '原分支合并尚未完成，已保留提交及验证结果：'+str(exc),records,None)

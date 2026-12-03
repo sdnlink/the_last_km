@@ -48,11 +48,29 @@ class MainMergeTests(unittest.TestCase):
         main_merge.apply(self.root,self.run,plan,boundary=lambda:True)
         self.assertEqual(git(self.root,'rev-parse','main'),self.source)
 
+    def test_recorded_master_target_updates_its_worktree_and_preserves_other_branches(self):
+        git(self.root,'branch','master',self.initial)
+        target=self.root.parent/'master-worktree'
+        git(self.root,'worktree','add',str(target),'master')
+        (target/'draft.txt').write_text('user draft\n')
+        plan=main_merge.prepare(self.root,self.run,self.artifacts,self.source,target_ref='refs/heads/master')
+        self.assertEqual(plan['commit'],self.source)
+        self.assertEqual(plan['target_ref'],'refs/heads/master')
+        self.assertEqual(git(target,'rev-parse','HEAD'),self.initial)
+        main_merge.apply(self.root,self.run,plan,boundary=lambda:True)
+        self.assertEqual(git(target,'rev-parse','HEAD'),self.source)
+        self.assertEqual((target/'app.py').read_text(),'verified task\n')
+        self.assertEqual((target/'draft.txt').read_text(),'user draft\n')
+        self.assertEqual(git(self.root,'rev-parse','main'),self.initial)
+
     def test_main_change_invalidates_the_verified_candidate(self):
-        plan=self.plan();git(self.root,'update-ref','refs/heads/main',self.source,self.initial)
+        plan=self.plan()
+        git(self.root,'commit','--allow-empty','-qm','目标分支的独立更新')
+        updated=git(self.root,'rev-parse','HEAD')
+        git(self.root,'update-ref','refs/heads/main',updated,self.initial)
         with self.assertRaises(main_merge.MergeInputsChanged):
             main_merge.apply(self.root,self.run,plan,boundary=lambda:True)
-        self.assertEqual(git(self.root,'rev-parse','main'),self.source)
+        self.assertEqual(git(self.root,'rev-parse','main'),updated)
 
     def test_stop_before_update_preserves_main_and_verification_candidate(self):
         plan=self.plan()
@@ -116,6 +134,51 @@ class MainMergePipelineTests(unittest.TestCase):
         git(self.root,'checkout','-qb','task')
         return before
 
+    def init_parallel_task(self):
+        from auto_monitor import project_workspace
+        self.init_task()
+        git(self.root,'checkout','main')
+        git(self.root,'branch','-m','main','master')
+        original=self.root
+        temporary=tempfile.TemporaryDirectory();self.addCleanup(temporary.cleanup)
+        with patch.object(project_workspace,'state_root',return_value=Path(temporary.name)):
+            manifest=project_workspace.create(original,self.run,'a'*32,'原分支合并',[],[],[])
+        self.root=Path(manifest['cwd'])
+        self.source=self.root/'app.py'
+        return original
+
+    def test_parallel_task_merges_back_into_recorded_master(self):
+        original=self.init_parallel_task()
+        worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result()])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main']),message('accept')])
+        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(git(original,'rev-parse','master'),git(self.root,'rev-parse','HEAD'))
+        self.assertEqual((original/'app.py').read_text(),'def parse_input(): return 99\n')
+        self.assertFalse(main_merge.git(original,'rev-parse','--verify','main',check=False))
+
+    def test_resume_old_main_candidate_rebinds_master_and_exposes_existing_results(self):
+        original=self.init_parallel_task()
+        worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result()])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main'])])
+        with patch('auto_monitor.main_merge_flow.target_ref',return_value='refs/heads/main'):
+            report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True,max_agent_calls=4).run()
+        self.assertEqual(report.status,'budget_exceeded',report.summary)
+        old=json.loads((self.run/'protocol-pipeline.json').read_text())['main_merge']
+        def reused(context):
+            self.assertEqual(context['stage'],'merge_execute')
+            self.assertEqual(context['main_merge']['target_ref'],'refs/heads/master')
+            self.assertEqual(context['main_merge']['commit'],old['commit'])
+            self.assertEqual(context['main_merge']['previous_verification']['worker_report'],old['worker_report'])
+            self.assertEqual(context['pending_publication']['source_commit'],old['source_commit'])
+        worker=ProtocolProvider('worker',[{**message('submit',execution_results=[self.result()]),'inspect':reused}])
+        reviewer=ProtocolProvider('reviewer',[message('accept')])
+        report=self.monitor(worker,reviewer,resume=True,git_history='required',auto_merge_main=None,max_agent_calls=8).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(git(original,'rev-parse','master'),old['source_commit'])
+        self.assertFalse(main_merge.git(original,'rev-parse','--verify','main',check=False))
+        self.assertEqual(len(worker.calls),1)
+
     def result(self,status='passed'):
         return {'check_id':'merged-check','command':'verify exact merged commit','status':status,
                 'exit_code':0 if status=='passed' else 1,'stdout':'','stderr':'','artifacts':[]}
@@ -152,11 +215,60 @@ class MainMergePipelineTests(unittest.TestCase):
         worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result('failed')]),
             {**self.implement(100),'inspect':remains_old},message('submit',execution_results=[self.result()])])
         reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept'),
-            message('revise',requests=['修复 main 合并验证失败']),message('accept',module_ids=['main']),message('accept')])
+            message('dispatch',plan=[self.final],requests=['修复 main 合并验证失败']),
+            self.planned(),message('accept',module_ids=['main']),message('accept')])
         report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True).run()
         self.assertEqual(report.status,'done',report.summary)
         self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 100')
         self.assertEqual(len(worker.calls),4)
+
+    def test_merge_evidence_revision_preserves_candidate_results_and_source_approval(self):
+        before=self.init_task()
+        original={}
+        def remember(context):
+            original.update(context['main_merge'])
+        def check_revision(context):
+            self.assertEqual(context['stage'],'merge_execute')
+            self.assertEqual(context['main_merge']['commit'],original['commit'])
+            self.assertEqual(context['execution_root'],original['execution_root'])
+            self.assertEqual(context['worker_report']['execution_results'],[self.result()])
+            self.assertEqual(context['reviewer_report']['action'],'revise')
+            self.assertEqual(context['merge_requests'],['补充已有输出的行号'])
+            self.assertEqual(context['pending_publication']['source_commit'],original['source_commit'])
+            self.assertEqual(context['pending_publication']['reviewer_report']['action'],'accept')
+            self.assertEqual(git(self.root,'rev-parse','main'),before)
+        worker=ProtocolProvider('worker',[self.implement(99),
+            {**message('submit',execution_results=[self.result()]),'inspect':remember},
+            {**message('submit',execution_results=[self.result()]),'inspect':check_revision}])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main']),
+            message('revise',requests=['补充已有输出的行号']),message('accept')])
+        from auto_monitor import protocol_pipeline
+        with patch.object(protocol_pipeline,'_publish',wraps=protocol_pipeline._publish) as publish:
+            report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True).run()
+        self.assertEqual(publish.call_count,1)
+        self.assertEqual(report.status,'done',report.summary)
+        state=json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(state['main_merge']['commit'],original['commit'])
+        self.assertEqual(len(state['routing']['function_tasks']['accepted']),1)
+        self.assertEqual(sum(record.role=='worker' for record in report.records),1)
+        self.assertNotIn('pending_publication',state)
+
+    def test_first_main_creation_is_explicit_in_merge_review(self):
+        self.init_task()
+        git(self.root,'branch','-D','main')
+        def review(context):
+            self.assertEqual(context['merge_operation'],'create_branch')
+            plan=context['main_merge']
+            self.assertEqual(plan['target_before'],'')
+            self.assertEqual(plan['commit'],plan['source_commit'])
+            self.assertFalse(main_merge.git(self.root,'rev-parse','--verify','main',check=False))
+        worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result()])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main']),
+            {**message('accept'),'inspect':review}])
+        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 99')
+        self.assertIn('accept 后程序才更新 ref',reviewer.calls[-1]['prompt'])
 
     def test_merge_review_resumes_saved_worker_result_without_rerunning_checks(self):
         before=self.init_task()

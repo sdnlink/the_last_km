@@ -6,7 +6,7 @@
   <label>追加运行时间（分钟）<input name="additional_runtime_minutes" type="number" min="0" max="100000" value="0" required></label>
   <label>追加 worker/reviewer 调用轮次<input name="additional_agent_calls" type="number" min="0" max="100000" value="0" required></label>
   <label>追加 Worker 执行轮次<input name="additional_worker_rounds" type="number" min="0" max="100000" value="0" required></label>
-  <label>验证后自动合并到 main<select name="auto_merge_main"><option value="inherit">沿用当前设置</option><option value="on">启用</option><option value="off">关闭</option></select></label>
+  <label>验证后自动合并回原分支<select name="auto_merge_main"><option value="inherit">沿用当前设置</option><option value="on">启用</option><option value="off">关闭</option></select></label>
   <fieldset>
    <legend>存储上限（MB）</legend>
    <p>填写新的总上限，留空沿用当前设置。按 1 MB = 1024² 字节换算，最大 20480 MB（20 GiB）；累计用量保留。</p>

@@ -131,6 +131,8 @@ def _prompt(host, state, stage):
                  '程序按实际 depends_on 稳定排序，不增删依赖；未知前置和循环依赖仍须由你修正。'
                  'accepted 中的任务直接满足 depends_on，只在依赖字段引用，不能再列入 plan。'
                  'pending_publication 表示源码审核已通过且已提交、等待合并，尚未登记最终验收；'
+                 '保留其原合同并用 id 引用，新增要求另列后续派单；程序先完成该交付，不需要角色修改运行检查点。'
+                 '仅合并准备明确报告修复要求或 merge_repair_proposal 存在时安排对应源码修复。'
                  '按 main_merge 和 merge_repair_proposal 处理具体缺项，复用已通过结果。'
                  '原计划已可执行时沿用，不为恢复重新审查已完成工作。modules 只在首次声明或确有新增授权范围时填写。'
                  '文档和部署任务以文档交付物或操作阶段拆分，file 指定交付文件或操作入口，symbol 指定该阶段名称，不强制函数开发。'),
@@ -232,6 +234,14 @@ def _plan(host, message, state):
     drafts = {row['id']: row for row in plan_draft(state).get('plan', []) if len(row) > 1}
     accepted = {row['task']['id'] for row in host.function_tasks.accepted}
     retired = set(message.get('retired_task_ids', []))
+    pending = state.get('pending_publication') or {}
+    pinned = pending.get('task') or known.get(pending.get('task_id'))
+    locked_publication = bool(pending and not pending.get('repair_required') and not state.get('merge_repair_proposal'))
+    if locked_publication:
+        if pending['task_id'] in retired:
+            raise ValueError('已提交且待合并的派单不能撤销；保留原合同，合并登记后再执行后续计划。')
+        if pinned:
+            known[pinned['id']] = pinned
     if len(retired) != len(message.get('retired_task_ids', [])):
         raise ValueError('retired_task_ids 不能包含重复编号。')
     if retired - known.keys() or retired & accepted:
@@ -252,8 +262,11 @@ def _plan(host, message, state):
             if raw['id'] not in known and raw['id'] not in drafts:
                 raise ValueError(f'{location}.id={raw["id"]} 不是已有待办或本轮草案；'
                                  '引用须使用输入 plan 或 plan_draft 中的完整定义，新增派单须返回完整字段。')
-            raw = drafts.get(raw['id'], known.get(raw['id']))
+            raw = (pinned if locked_publication and pinned and raw['id'] == pinned['id']
+                   else drafts.get(raw['id'], known.get(raw['id'])))
         task = function_tasks.validate(raw, staged.items or None)
+        if locked_publication and pinned and task['id'] == pinned['id'] and task != pinned:
+            raise ValueError('已提交且待合并的派单合同不能改写；使用原 id 引用，新增要求另行派单。')
         if task['id'] in seen:
             raise ValueError(f'{location}.id={task["id"]} 与 {positions[task["id"]]}.id 重复；同一待办只保留一次。')
         tasks.append(task)
@@ -264,7 +277,7 @@ def _plan(host, message, state):
     return staged, order_plan(tasks, accepted)
 
 
-def _activate(host, message, state):
+def _activate(host, message, state, records):
     modules, tasks = _plan(host, message, state)
     if message.get('retired_task_ids'):
         state.setdefault('retired_tasks', []).extend({'id': ident, 'summary': message['summary'][:2000],
@@ -284,10 +297,13 @@ def _activate(host, message, state):
             'acceptance_criteria': [text for m in host.modules.export() for text in m['acceptance']] or [host.config.requirement],
             'constraints': [], 'assumptions': [], 'blockers': [], 'cycle': len(host.requirement_cycles)+1,
             'original_sha256': requirements_review.requirement_hash(host.config.requirement)}
-    state.update(phase='execute', requests=message['requests'], reviewer_report=None, worker_report=None)
+    state.update(phase='execute', requests=message['requests'], reviewer_report=None, worker_report=None,
+                 plan_input_revision=message['input_revision'])
     state.pop('plan_draft', None)
     review_guard.planning_activated(host, state)
-    host._record_assignment(tasks[0])
+    from auto_monitor.pending_publication import resume as resume_publication
+    if not resume_publication(host, state, records):
+        host._record_assignment(tasks[0])
 
 
 def _publish(host, worker, reviewer):
@@ -341,7 +357,9 @@ def _accept(host, message, state, records):
     else:
         _publish(host, worker, reviewer)
     if getattr(host.git_history,'business_commits',False):
+        from auto_monitor.pending_publication import snapshot as publication_snapshot
         state['pending_publication']={
+            **publication_snapshot(task, worker, reviewer),
             'task_id':task['id'], 'round':index, 'candidate_id':state['candidate_id'],
             'source_commit':host.git_history.last_business_commit['commit'],
             'reviewer_report':message, 'status':'awaiting_merge',
@@ -355,6 +373,7 @@ def _accept(host, message, state, records):
         if not begin_main_merge(host,state):
             return False
     except ValueError as exc:
+        state['pending_publication']['repair_required'] = str(exc)
         state.update(phase='plan',requests=['已提交的派单合并回原分支时遇到问题，请保留候选并安排 Worker 修复：'+str(exc)])
         return False
     approval = {'version': 1, 'review_log': Path(reviewer.output_path).name,
@@ -377,6 +396,11 @@ def _accept(host, message, state, records):
                 tree=state['candidate_id'],accepted_at=accepted_at)
     accepted = {row['task']['id'] for row in host.function_tasks.accepted}
     remaining = [t for t in (host.function_plan or {}).get('tasks', []) if t['id'] not in accepted]
+    if (state.get('plan_input_revision', message['input_revision']) != _input_revision(host)
+            or task['delivery_scope'] == 'requirement' and message['input_revision'] != _input_revision(host)):
+        state.update(phase='plan', worker_report=None, reviewer_report=None,
+                     requests=['已提交成果已完成交付；请规划新增要求及最新版本的最终验收，保留已接收成果。'])
+        return False
     if remaining:
         host.function_tasks.current = remaining[0]
         state.update(phase='execute', worker_report=None, reviewer_report=None, requests=[], recoveries=0)
@@ -440,6 +464,16 @@ def run(host, records):
         if host._stop:
             return host._finish('stopped', host._stop_reason or '任务已停止', records, None)
         host._check_budget()
+        from auto_monitor.pending_publication import resume as resume_publication
+        try:
+            if resume_publication(host, state, records):
+                _persist(host, state, records)
+        except ValueError as exc:
+            state.update(phase='recover' if host.config.referee else 'wait',
+                         error=str(exc), failed_stage='publication_resume', requests=[str(exc)])
+            _persist(host, state, records)
+            if state['phase'] == 'wait':
+                return host._finish('action_required', '交付检查点需要核对，候选和证据已保留：' + str(exc), records, None)
         if review_guard.activate(host, state):
             _persist(host, state, records)
         phase = state['phase']
@@ -467,7 +501,7 @@ def run(host, records):
             # Serialize amendments with publication and terminal persistence.
             # Call the already-locked finish helper to avoid nested flock locks.
             with host.directions.lock():
-                if _input_revision(host) != state.get('input_revision'):
+                if _input_revision(host) != state.get('input_revision') and not state.get('pending_publication'):
                     state.update(phase='plan', requests=['发布前用户输入已更新，请保留已有成果并修订剩余计划。'])
                     continue
                 try:
@@ -599,11 +633,11 @@ def run(host, records):
                 if len(effective_plan) >= 3:
                     state.update(proposal={**message,'plan':effective_plan}, phase='coverage')
                 else:
-                    _activate(host, message, state)
+                    _activate(host, message, state, records)
                 continue
             if phase == 'coverage':
                 if message['action'] == 'accept':
-                    _activate(host, state.pop('proposal'), state)
+                    _activate(host, state.pop('proposal'), state, records)
                 else:
                     state.update(phase='plan', requests=message['requests'])
                 continue

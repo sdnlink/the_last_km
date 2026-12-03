@@ -253,6 +253,28 @@ class MainMergePipelineTests(unittest.TestCase):
         self.assertEqual(sum(record.role=='worker' for record in report.records),1)
         self.assertNotIn('pending_publication',state)
 
+    def test_amendment_during_merge_review_preserves_explicit_source_repair(self):
+        self.init_task()
+        monitor=None
+        def amend(context):
+            self.assertEqual(context['stage'],'merge_review')
+            monitor.directions.append('修复合并检查的问题后继续完成需求')
+        def replan(context):
+            self.assertEqual(context['stage'],'plan')
+            self.assertEqual(context['merge_repair_proposal']['action'],'dispatch')
+            self.assertEqual(context['main_merge']['requests'],['修复实际检查发现的问题'])
+            self.assertNotEqual(context['merge_repair_proposal']['input_revision'],context['input_revision'])
+        worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result('failed')]),
+            self.implement(100),message('submit',execution_results=[self.result()])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept'),
+            {**message('dispatch',plan=[self.final],requests=['修复实际检查发现的问题']),'inspect':amend},
+            {**self.planned(),'inspect':replan},message('accept',module_ids=['main']),message('accept')])
+        monitor=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True)
+        report=monitor.run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),4)
+        self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 100')
+
     def test_repeated_merge_reviews_arbitrate_and_return_to_same_merge_candidate(self):
         before=self.init_task()
         saved={}
@@ -309,6 +331,148 @@ class MainMergePipelineTests(unittest.TestCase):
         self.assertEqual(report.status,'done',report.summary)
         self.assertEqual(len(worker.calls),0)
         self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 99')
+
+    def test_amendment_during_merge_keeps_delivery_identity_then_runs_new_work(self):
+        self.init_task()
+        first={**self.final,'id':'IMPLEMENT','delivery_scope':'function'}
+        followup={**self.final,'id':'NEW_REQUIREMENT','depends_on':[first['id']]}
+        saved={}
+        monitor=None
+        def amend(context):
+            self.assertEqual(context['stage'],'merge_execute')
+            saved.update(context['main_merge'])
+            monitor.directions.append('追加新要求，保留已提交的实现')
+        def resumed(context):
+            self.assertEqual(context['stage'],'merge_execute')
+            self.assertEqual(context['task_id'],first['id'])
+            self.assertEqual(context['main_merge']['commit'],saved['commit'])
+            self.assertEqual(context['worker_report']['execution_results'],[self.result()])
+            self.assertNotEqual(context['worker_report']['input_revision'],context['input_revision'])
+        def next_work(context):
+            self.assertEqual(context['stage'],'execute')
+            self.assertEqual(context['task_id'],followup['id'])
+            self.assertEqual(git(self.root,'rev-parse','main'),saved['commit'])
+            self.assertEqual([row['task']['id'] for row in context['accepted']],[first['id']])
+        worker=ProtocolProvider('worker',[self.implement(99),
+            {**message('submit',execution_results=[self.result()]),'inspect':amend},
+            {**message('submit',execution_results=[self.result()]),'inspect':resumed},
+            {**self.implement(100),'inspect':next_work},
+            message('submit',execution_results=[self.result()])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(first),message('accept'),
+            self.planned(followup),message('accept'),message('accept',module_ids=['main']),message('accept')])
+        monitor=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True)
+        report=monitor.run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),5)
+        self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 100')
+
+    def test_saved_delivery_recovers_from_stale_assignment_and_pruned_records(self):
+        for legacy in (False,True):
+            with self.subTest(legacy=legacy):
+                # A separate repository for each checkpoint format.
+                self.setUp()
+                self.init_task()
+                first={**self.final,'id':'IMPLEMENT','delivery_scope':'function'}
+                next_task={**self.final,'id':'NEXT'}
+                worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result()])])
+                reviewer=ProtocolProvider('reviewer',[self.planned(first),message('accept')])
+                report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True,max_agent_calls=4).run()
+                self.assertEqual(report.status,'budget_exceeded',report.summary)
+                path=self.run/'protocol-pipeline.json'
+                state=json.loads(path.read_text())
+                commit=state['pending_publication']['source_commit']
+                state.update(phase='execute',round=2)
+                state['routing']['next_round']=3
+                state['routing']['function_tasks']['current']=next_task
+                state['routing']['function_plan']['tasks']=[next_task,first]
+                if legacy:
+                    state['pending_publication'].pop('task')
+                    state['pending_publication'].pop('records')
+                else:
+                    state['routing']['records']=[]
+                path.write_text(json.dumps(state))
+                def verify_next(context):
+                    self.assertEqual(context['stage'],'execute')
+                    self.assertEqual(context['task_id'],next_task['id'])
+                    self.assertEqual(git(self.root,'rev-parse','main'),commit)
+                    self.assertEqual(context['accepted'][0]['round'],1)
+                worker=ProtocolProvider('worker',[{**self.implement(100),'inspect':verify_next},
+                    message('submit',execution_results=[self.result()])])
+                reviewer=ProtocolProvider('reviewer',[message('accept'),message('accept',module_ids=['main']),message('accept')])
+                report=self.monitor(worker,reviewer,resume=True,git_history='required',auto_merge_main=None,max_agent_calls=9).run()
+                self.assertEqual(report.status,'done',report.summary)
+                state=json.loads(path.read_text())
+                self.assertEqual([row['round'] for row in state['routing']['function_tasks']['accepted']],[1,3])
+                self.assertEqual(len(worker.calls),2)
+
+    def test_final_delivery_with_new_input_requires_new_final_acceptance(self):
+        self.init_task()
+        worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result()])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True,max_agent_calls=4).run()
+        self.assertEqual(report.status,'budget_exceeded',report.summary)
+        from auto_monitor.directions import Directions
+        Directions(self.run).append('最终交付还需要增加新要求的验收')
+        final={**self.final,'id':'LATEST_FINAL','depends_on':[self.final['id']]}
+        worker=ProtocolProvider('worker',[self.implement(100),message('submit',execution_results=[self.result()])])
+        reviewer=ProtocolProvider('reviewer',[message('accept'),self.planned(final),
+            message('accept',module_ids=['main']),message('accept')])
+        report=self.monitor(worker,reviewer,resume=True,git_history='required',auto_merge_main=None,max_agent_calls=10).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),2)
+        self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 100')
+
+    def test_unapproved_workspace_change_preserves_checkpoint_and_does_not_merge(self):
+        before=self.init_task()
+        worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result()])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True,max_agent_calls=4).run()
+        self.assertEqual(report.status,'budget_exceeded',report.summary)
+        path=self.run/'protocol-pipeline.json'
+        state=json.loads(path.read_text());state['phase']='execute'
+        path.write_text(json.dumps(state))
+        self.source.write_text('unreviewed user changes\n')
+        worker=ProtocolProvider('worker',[]);reviewer=ProtocolProvider('reviewer',[])
+        report=self.monitor(worker,reviewer,resume=True,git_history='required',auto_merge_main=None,max_agent_calls=8).run()
+        self.assertEqual(report.status,'action_required',report.summary)
+        self.assertIn('工作区出现新的修改',report.summary)
+        self.assertEqual(git(self.root,'rev-parse','main'),before)
+        self.assertEqual(self.source.read_text(),'unreviewed user changes\n')
+        self.assertFalse(worker.calls or reviewer.calls)
+
+    def test_replanning_cannot_rewrite_or_retire_an_unfinished_delivery(self):
+        from auto_monitor.protocol_pipeline import _plan
+        from auto_monitor.function_tasks import validate
+        monitor=self.monitor(ProtocolProvider('worker',[]),ProtocolProvider('reviewer',[]))
+        task=validate(self.final)
+        monitor.function_tasks.current=task
+        state={'pending_publication':{'task_id':task['id'],'task':task}}
+        changed={**task,'objective':'未经批准的新合同'}
+        with self.assertRaisesRegex(ValueError,'合同不能改写'):
+            _plan(monitor,message('dispatch',plan=[changed])['verdict'],state)
+        with self.assertRaisesRegex(ValueError,'不能撤销'):
+            _plan(monitor,message('dispatch',plan=[{**task,'id':'OTHER'}],retired_task_ids=[task['id']])['verdict'],state)
+        state['plan_draft']={'input_revision':None,'plan':[changed]}
+        _,tasks=_plan(monitor,message('dispatch',plan=[{'id':task['id']}])['verdict'],state)
+        self.assertEqual(tasks,[task])
+        state['merge_repair_proposal']={'action':'dispatch','requests':['修复合并检查发现的实现问题']}
+        _,tasks=_plan(monitor,message('dispatch',plan=[changed])['verdict'],state)
+        self.assertEqual(tasks[0]['objective'],changed['objective'])
+
+    def test_history_retention_protects_original_delivery_records(self):
+        from copy import deepcopy
+        self.init_task()
+        worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result()])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main'])])
+        monitor=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True,max_agent_calls=4,keep_rounds=1)
+        report=monitor.run()
+        self.assertEqual(report.status,'budget_exceeded',report.summary)
+        records=list(report.records)
+        later=deepcopy(records[-1]);later.index=20
+        records.append(later)
+        monitor._prune_history(records)
+        self.assertEqual([(row.index,row.role) for row in records],[(1,'worker'),(1,'reviewer'),(20,'reviewer')])
+        self.assertTrue((self.run/'001-worker-execution.json').is_file())
 
     def assert_merge_requires_passing_results(self,results):
         before=self.init_task()

@@ -103,7 +103,6 @@ def advance(host,state,records):
                 _persist(host,state,records)
                 return host._finish('stopped',host._stop_reason or str(exc),records,None)
             state.update(phase='publish',requests=[str(exc)])
-            state.pop('main_merge',None)
             host._event('main_merge_retry',reason=str(exc))
         _persist(host,state,records)
         host._main_merge_wait=False
@@ -166,24 +165,29 @@ def advance(host,state,records):
                 raise ValueError('合并验证的源码副本与指定提交不一致，须保持源码不变后重新验证。')
         message=pipeline_protocol.parse(turn.text,stage,task_id=host.function_tasks.current['id'],
             candidate_id=plan['candidate_id'],input_revision=state['input_revision'])
+        # Keep the actual result even if an amendment arrived during the call.
+        # Replanning must not discard costly execution evidence or fabricate a
+        # fresh approval for the new input revision.
+        if stage == 'execute':
+            plan.update(worker_report=message,worker_log=str(turn.output_path),worker_at=datetime.now(timezone.utc).isoformat())
+        else:
+            plan.update(reviewer_report=message,reviewer_log=str(turn.output_path),reviewer_at=datetime.now(timezone.utc).isoformat())
+            if message['action'] in ('revise', 'dispatch'):
+                plan['requests'] = message['requests']
+            if message['action'] == 'dispatch':
+                state['merge_repair_proposal'] = message
         if _input_revision(host)!=state['input_revision']:
             state.update(phase='plan',requests=['用户要求已更新，请保留已提交代码并修订剩余派单及合并验证。'])
         elif stage=='execute':
-            plan.update(worker_report=message,worker_log=str(turn.output_path),worker_at=datetime.now(timezone.utc).isoformat())
             state['phase']='merge_review'
         elif message['action']=='accept':
-            plan.update(reviewer_report=message,reviewer_log=str(turn.output_path),reviewer_at=datetime.now(timezone.utc).isoformat())
             plan['accepted_execution_results']=_accepted_results(plan.get('worker_report'),message)
             plan.pop('error',None)
             state['phase']='merge_publish'
         elif message['action'] in ('revise','dispatch'):
-            plan.update(reviewer_report=message,reviewer_log=str(turn.output_path),
-                        reviewer_at=datetime.now(timezone.utc).isoformat(),requests=message['requests'])
             state.update(phase='merge_execute' if message['action']=='revise' else 'plan',
                 requests=['原分支合并验证未接收：'+message['summary'],
                           '合并验证原始记录：'+str(host.run_dir/f'{index:03d}-main-merge.json'),*message['requests']])
-            if message['action']=='dispatch':
-                state['merge_repair_proposal']=message
         else:
             state.update(phase='wait',resume_phase=phase,wait_condition=message['wait_condition'])
         state.pop('captured_turn',None)

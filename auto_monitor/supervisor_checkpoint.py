@@ -251,6 +251,9 @@ class RunCheckpoint:
                 evidence_files.update(log for row in self.function_tasks.accepted
                                       for log in row.get('verification', {}).values())
         if self.config.pipeline_mode == 'protocol':
+            publication = getattr(self, '_protocol_state', {}).get('pending_publication') or {}
+            if publication:
+                protected_rounds.add(publication['round'])
             evidence_files.update(row['protocol_approval']['review_log'] for row in self.function_tasks.accepted
                                   if 'protocol_approval' in row)
         removed = [record for record in records if record.index < first and record.index not in protected_rounds]

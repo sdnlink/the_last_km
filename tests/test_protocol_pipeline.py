@@ -89,6 +89,28 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertEqual(report.status,'done',report.summary)
         self.assertIn('metric:bucket-depth',worker.calls[0]['prompt'])
 
+    def test_new_rust_package_assignment_reaches_worker_before_manifest_exists(self):
+        assignment={**self.final,'file':'crates/core/Cargo.toml','symbol':'new_package',
+            'edit_files':['crates/core/Cargo.toml','crates/core/src/lib.rs'],
+            'test_files':['crates/core/tests/shared_models.rs']}
+        def create_package(context):
+            self.assertEqual(context['task']['test_files'],assignment['test_files'])
+            self.assertFalse((self.root/'crates/core/Cargo.toml').exists())
+            return ('Path("crates/core/src").mkdir(parents=True)\n'
+                    'Path("crates/core/tests").mkdir()\n'
+                    'Path("crates/core/Cargo.toml").write_text(\'[package]\\nname="core-model"\\nversion="0.1.0"\\nedition="2021"\\n\')\n'
+                    'Path("crates/core/src/lib.rs").write_text("pub fn id() -> u8 { 1 }\\n")\n'
+                    'Path("crates/core/tests/shared_models.rs").write_text("#[test] fn id_is_preserved() { assert_eq!(core_model::id(), 1); }\\n")')
+        def review(context):
+            self.assertTrue(any('--manifest crates/core/Cargo.toml' in command
+                                for command in context['approved_check_commands']))
+        worker=ProtocolProvider('worker',[{**message('submit'),'execute':create_package}])
+        reviewer=ProtocolProvider('reviewer',[self.planned(assignment),
+            {**message('accept',module_ids=['main']),'inspect':review}])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),1)
+
     def test_native_worker_uses_project_compilation_cache_by_default(self):
         output = self.root/'.worker-execution/run/1/cache-path.txt'
         expected = self.root/'.auto-monitor/worker-cache'

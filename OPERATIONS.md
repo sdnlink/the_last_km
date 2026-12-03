@@ -28,6 +28,8 @@
 
 `project.repository_role=task_delivery` 明确表示交付仓库；`source_cwd/source_root` 是创建该工作副本前的交付仓库目录，业务需求指定的迁移参考源可以是另一个仓库。不要因此要求改绑工作区或在参考源创建任务分支；没有提供 `assignment_contracts` 不代表必须人工补合同。新增文件先按候选快照和 `publication_tree` 审核，接收后由程序提交；未进入真实索引本身不是缺陷。Worker 可在执行目录使用独立 `GIT_INDEX_FILE` 纳入新文件做格式检查，保持项目真实暂存区和 Git refs 不变。
 
+新建 Rust crate 的派单可以同时声明尚不存在的 `Cargo.toml` 和集成测试。清单创建前暂不推导该测试的 Cargo 命令，仍将 `test_files` 和验证要求完整交给 Worker 实施；清单创建后再按实际包名生成命令。清单存在但格式错误或路径不安全时仍保留校验错误，不把尚未执行的测试记为通过。
+
 创建并行工作区前会归档整个目录已不存在且没有 `locked` 标记的旧 Git 工作区登记。原登记文件移至 Git 公共目录的 `auto-moniter-worktree-archives/<编号>/metadata`；`receipt.json` 记录原位置和保留引用，`refs/auto-moniter-worktree-archives/` 保留 HEAD、ORIG_HEAD、HEAD 日志提交及原暂存区的快照对象，避免后续 Git 清理丢失这些内容。已有目录、锁定登记和业务分支保持不变。Git 创建失败后，只回滚本次新建且未改变、没有工作区登记的空任务分支。
 
 Worker 执行全部验收、环境准备和现场取证。控制台不再采集手填回执、创建独立补验任务或申请旧补审授权。依赖暂缺时将具体准备要求转交 Worker；只有不可替代的外部条件才等待。

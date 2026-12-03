@@ -37,6 +37,11 @@ def command(root, name):
         else:
             return None
         manifest = root.joinpath(*relative.parts[:index], 'Cargo.toml')
+        # New-crate assignments create their manifest and tests together.
+        # No Cargo command can be inferred before the package exists; Worker
+        # still receives test_files and verification and prepares the package.
+        if not manifest.exists() and not manifest.is_symlink():
+            return None
         if (not manifest.is_file() or manifest.resolve() != manifest
                 or manifest.stat().st_size > 512 * 1024):
             raise ValueError('Local Rust test needs its existing package Cargo.toml: ' + name)

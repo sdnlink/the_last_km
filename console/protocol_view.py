@@ -14,7 +14,11 @@ def presentation(run, state):
     result = {key: value.get(key) for key in ('phase', 'round', 'candidate_id', 'execution_root', 'requests',
                                           'worker_report_round', 'worker_report_root',
                                           'worker_report_at', 'reviewer_report_at', 'referee_report_at', 'terminal_status',
-                                          'worker_report', 'reviewer_report', 'referee_report', 'wait_condition')}
+                                          'worker_report', 'reviewer_report', 'referee_report', 'wait_condition',
+                                          'review_arbitration')}
+    result['review_guard'] = [{key: row.get(key) for key in
+        ('task_id', 'stage', 'total', 'since_arbitration', 'identical', 'arbitrations')}
+        for row in value.get('review_guard', {}).get('entries', {}).values()]
     result['execution_base'] = str(readable_directory(state.get('cwd'), run))
     if state.get('cwd'):
         result['execution_base'] = str(artifact_directory(state['cwd'], run))

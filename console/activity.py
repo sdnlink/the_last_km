@@ -50,6 +50,7 @@ def parse_time(value: str) -> datetime | None:
 
 
 EVENT_LABELS = {
+    'review_arbitration_requested': '重复审查达到限制，已交 Referee 仲裁',
     'referee_start': '裁判正在诊断中断与停滞',
     'referee_decision': '裁判已安排恢复路径',
     'referee_rejected': '裁判决策未通过执行校验',

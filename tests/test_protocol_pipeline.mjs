@@ -2,6 +2,15 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {protocolPipelineHTML,assignmentAcceptanceText} from '../console/static/protocol-pipeline.js';
 
+test('repeated review counters and arbitration cause are shown with escaped user content',()=>{
+ const html=protocolPipelineHTML({id:'a',pipeline_mode:'protocol',protocol_pipeline:{phase:'recover',
+  review_guard:[{task_id:'<unsafe>',stage:'review',since_arbitration:11,arbitrations:1}],
+  review_arbitration:{status:'requested',reason:'同一派单未通过审查超过 10 次',at:'2026-12-03T12:00:00Z'}}});
+ assert.match(html,/重复审查约束/);assert.match(html,/11 \/ 10/);assert.match(html,/等待 Referee 仲裁/);
+ assert.match(html,/&lt;unsafe&gt;/);assert.doesNotMatch(html,/<unsafe>/);
+ assert.match(html,/2026-12-03T12:00:00Z/);
+});
+
 test('accepted protocol assignments are distinguished from historical semantic reviews',()=>{
  assert.equal(assignmentAcceptanceText({protocol_approval:{version:1}}),'Reviewer 已接收 Worker 执行报告');
  assert.equal(assignmentAcceptanceText({}),'历史语义审核');

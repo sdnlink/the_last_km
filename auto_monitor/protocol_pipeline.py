@@ -6,6 +6,7 @@ from pathlib import Path
 
 from auto_monitor import candidate_checks, function_tasks, pipeline_protocol, requirements_review
 from auto_monitor.protocol_plans import draft as plan_draft, remember as remember_plan, order as order_plan
+from auto_monitor import review_guard
 from auto_monitor.modules import ModuleLedger
 from auto_monitor.protocol_execution import invoke
 from auto_monitor.redaction import safe
@@ -108,8 +109,9 @@ def _context(host, state, stage):
         'run_directory': str(host.run_dir), 'source_directory': str(host.config.cwd),
         'saved_evidence': [str(host.run_dir/'field-handoff.json'), str(host.run_dir/'handoff.json'),
                            str(host.run_dir/'state.json'), str(host.run_dir/'acceptance-plan.json')],
-        'coverage_proposal': state.get('proposal') if stage == 'coverage' else None,
-        'plan_draft': plan_draft(state, revision=revision) if stage in ('plan', 'review') else None,
+        'coverage_proposal': state.get('proposal') if stage in ('coverage','recover') else None,
+        'plan_draft': plan_draft(state, revision=revision) if stage in ('plan', 'review','recover') else None,
+        'review_arbitration': state.get('review_arbitration'),
         'project': host.project.context() if host.project else None,
     }
 
@@ -171,6 +173,12 @@ def _prompt(host, state, stage):
                    '真正受外部条件阻塞才返回 wait；不要将本地临时目录或未登记执行器当作必须人工处理的前提。'
                    '模块或需求验收通过时用 module_ids 明确已接受模块，保留所有未完成项。'),
         'recover': ('你是只读 Referee。读取 error 与角色报告，选择 retry_worker、retry_reviewer、replan 或 wait。'
+                    'review_arbitration 表示重复审查自动仲裁。逐项读取 history 的反馈、候选和原始日志，'
+                    '区分实现未完成、重复要求已满足、证据不适用、计划/权限错误和外部资源缺口。'
+                    '必须在 requests 给出责任角色、最小具体操作、应保留的有效结果和可验证结束条件，不能只说继续重试。'
+                    '实现或补证交 retry_worker；需要扩大权限或拆分任务交 replan；原证据齐全而重复要求交 retry_reviewer 并说明依据。'
+                    '合并审查仲裁时 retry_worker/retry_reviewer 分别回到合并验证/合并审核，不重做业务实现。'
+                    '仲裁不修改验收标准、不接收候选，不重复派发已验收成果，也不增加原时间和模型预算。'
                     '没有当前派单，或异常发生在规划阶段时，应由 replan 返回规划 Reviewer；不能等待一份尚未派单的 Worker 报告。'
                     '测试失败、缺依赖、隔离目录准备、性能采样和取证先交 Worker 处理，requests 写明操作和应返回的真实证据。'
                     '不能执行命令或替代 Reviewer 验收。只有已有 Worker 实际尝试后仍缺不可替代外部条件才 wait。'),
@@ -278,6 +286,7 @@ def _activate(host, message, state):
             'original_sha256': requirements_review.requirement_hash(host.config.requirement)}
     state.update(phase='execute', requests=message['requests'], reviewer_report=None, worker_report=None)
     state.pop('plan_draft', None)
+    review_guard.planning_activated(host, state)
     host._record_assignment(tasks[0])
 
 
@@ -431,6 +440,8 @@ def run(host, records):
         if host._stop:
             return host._finish('stopped', host._stop_reason or '任务已停止', records, None)
         host._check_budget()
+        if review_guard.activate(host, state):
+            _persist(host, state, records)
         phase = state['phase']
         if phase in ('merge_execute','merge_review','merge_publish'):
             from auto_monitor.main_merge_flow import advance as advance_main_merge
@@ -551,7 +562,9 @@ def run(host, records):
             if message['retired_task_ids'] and not (phase in ('plan','review') and message['action'] == 'dispatch'):
                 raise ValueError('只有规划或审核 Reviewer 的 dispatch 可以撤销待办编号。')
             current = host.function_tasks.current or {}
-            reviewable = bool(current and (state.get('worker_report') or {}).get('task_id') == current.get('id')
+            arbitration = state.get('review_arbitration') or {}
+            merge_arbitration = arbitration.get('status') == 'requested' and arbitration.get('stage') == 'merge_review'
+            reviewable = bool(merge_arbitration and (state.get('main_merge') or {}).get('worker_report')) or bool(current and (state.get('worker_report') or {}).get('task_id') == current.get('id')
                               and state.get('worker_report_round') == state.get('round'))
             if phase == 'recover' and (message['action'] == 'retry_reviewer' and not reviewable
                     or message['action'] == 'retry_worker' and not host.function_tasks.current):
@@ -559,6 +572,10 @@ def run(host, records):
             if (phase == 'recover' and state.get('failed_stage') in ('plan', 'coverage')
                     and message['action'] in ('retry_worker', 'retry_reviewer')):
                 raise ValueError('规划或覆盖报告修正须返回 replan，由规划 Reviewer 处理。')
+            if phase == 'recover':
+                review_guard.resolve(state, message)
+            else:
+                review_guard.observe(host, state, phase, message, log=str(turn.output_path))
             state.pop('format_error', None)
             state.pop('format_log', None)
             state.pop('retry_log', None)
@@ -629,6 +646,10 @@ def run(host, records):
                 state['referee_report_at'] = records[-1].concluded_at
                 state['requests'] = message['requests']
                 state['phase'] = {'retry_worker':'execute', 'retry_reviewer':'review', 'replan':'plan', 'wait':'wait'}[message['action']]
+                if merge_arbitration and message['action'] in ('retry_worker', 'retry_reviewer'):
+                    state['phase'] = 'merge_execute' if message['action'] == 'retry_worker' else 'merge_review'
+                    state['main_merge']['requests'] = message['requests']
+                    state['main_merge'].pop('format_attempts', None)
                 key = candidate_checks.digest([message['task_id'], message['candidate_id'], state.get('failed_stage'), state.get('error')])
                 state['recoveries'] = state.get('recoveries', 0)+1 if state.get('recovery_key') == key else 1
                 state['recovery_key'] = key
@@ -639,6 +660,7 @@ def run(host, records):
                 _persist(host, state, records)
                 return host._finish('action_required', message['summary'] + '；等待条件：' + message['wait_condition'], records, None)
         except ValueError as exc:
+            review_guard.observe(host, state, phase, error=str(exc), log=str(turn.output_path) if turn else '')
             if message and phase in ('plan', 'review') and message.get('action') == 'dispatch':
                 remember_plan(state, message)
             state.pop('captured_turn', None)
@@ -647,7 +669,9 @@ def run(host, records):
             if turn:
                 state['format_log'] = str(turn.output_path)
             host._event('protocol_format_rejected', stage=phase, round=index, reason=str(exc))
-            if state['format_attempts'] >= 3:
+            if state.get('review_arbitration_pending'):
+                review_guard.activate(host, state)
+            elif state['format_attempts'] >= 3:
                 state.update(error=str(exc), failed_stage=phase, phase='recover' if host.config.referee and phase != 'recover' else 'wait')
                 if state['phase'] == 'wait':
                     _persist(host, state, records)

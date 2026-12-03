@@ -1,0 +1,139 @@
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+from auto_monitor import review_guard
+from auto_monitor.pipeline_protocol import empty
+from auto_monitor.storage import write_json
+from auto_monitor.supervisor import RunConfig, Supervisor
+from console.protocol_view import presentation
+from tests.support import task, _verdict
+from tests.test_protocol_pipeline import ProtocolProvider, message
+
+
+class ReviewGuardTests(unittest.TestCase):
+    def setUp(self):
+        temporary=tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root=Path(temporary.name)
+        self.run=self.root/'run'
+        (self.root/'app.py').write_text('def parse_input(): return 42\n')
+        self.final={**task('FINAL','app.py',scope='requirement'),
+                    'criterion_ids':['main:1'],'boundaries':['实现约定行为']}
+
+    def monitor(self,worker,reviewer,**extra):
+        options=dict(workflow='review-first',pipeline_mode='protocol',function_dispatch=True,
+            full_function_plan=True,run_dir=self.run,git_history='off',retry_delay_s=0,
+            max_rounds=30,max_agent_calls=100,referee=False)
+        options.update(extra)
+        return Supervisor(RunConfig('实现需求',self.root,worker,reviewer=reviewer,**options),log=lambda _:None)
+
+    def planned(self):
+        return message('dispatch',plan=[self.final],modules=_verdict('continue')['modules'])
+
+    def test_eleven_rejections_trigger_independent_referee_even_when_optional_referee_disabled(self):
+        worker=ProtocolProvider('worker',[message('submit') for _ in range(12)])
+        observed=[]
+        def inspect(context):
+            arbitration=context['review_arbitration']
+            self.assertEqual(arbitration['since_arbitration'],11)
+            self.assertEqual(len(arbitration['history']),11)
+            self.assertEqual(arbitration['task_id'],'FINAL')
+            observed.append(context['stage'])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),
+            *[message('revise',requests=[f'修复具体问题{i}']) for i in range(11)],
+            {**message('retry_worker',requests=['Worker 修复具体错误，保留历史结果，返回实际测试日志']),'inspect':inspect},
+            message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(observed,['recover'])
+        self.assertEqual(len(worker.calls),12)
+        state=json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(state['review_arbitration']['status'],'decided')
+        self.assertEqual(state['review_arbitration']['since_arbitration'],11)
+        self.assertFalse(state['review_guard']['entries'])
+
+    def test_identical_candidate_and_feedback_arbitrate_on_third_rejection(self):
+        worker=ProtocolProvider('worker',[message('submit') for _ in range(4)])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),
+            *[message('revise',requests=['补齐同一份实际退出码']) for _ in range(3)],
+            message('retry_worker',requests=['Worker 沿原日志补齐退出码，不重新采集已通过项目']),
+            message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        state=json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(state['review_arbitration']['identical'],3)
+        self.assertIn('相同问题',state['review_arbitration']['reason'])
+
+    def test_counts_survive_budget_stop_and_resume_without_repeating_accepted_work(self):
+        worker=ProtocolProvider('worker',[message('submit') for _ in range(10)])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),
+            *[message('revise',requests=[f'具体修复{i}']) for i in range(10)]])
+        report=self.monitor(worker,reviewer,max_agent_calls=21).run()
+        self.assertEqual(report.status,'budget_exceeded',report.summary)
+        saved=json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(next(iter(saved['review_guard']['entries'].values()))['since_arbitration'],10)
+        worker=ProtocolProvider('worker',[message('submit'),message('submit')])
+        reviewer=ProtocolProvider('reviewer',[message('revise',requests=['最后的具体问题']),
+            message('retry_worker',requests=['Worker 最小修复并返回同候选检查']),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,resume=True,max_agent_calls=30).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),2)
+
+    def test_planning_and_coverage_ping_pong_arbitrates_before_any_worker_dispatch(self):
+        entries=[{**self.final,'id':f'T{i}','delivery_scope':'function' if i<3 else 'requirement'} for i in range(1,4)]
+        proposal=message('dispatch',plan=entries,modules=_verdict('continue')['modules'])
+        scripts=[]
+        for i in range(11):
+            scripts.extend([proposal.copy(),message('revise',requests=[f'补齐范围{i}'])])
+        def inspect(context):
+            self.assertFalse(worker.calls)
+            self.assertEqual(context['review_arbitration']['since_arbitration'],11)
+        scripts.extend([{**message('replan',requests=['Reviewer 只补缺失边界，保留已满足草案']),'inspect':inspect},
+                        proposal.copy(),message('accept'),*[message('accept',module_ids=['main']) for _ in entries]])
+        worker=ProtocolProvider('worker',[message('submit') for _ in entries])
+        reviewer=ProtocolProvider('reviewer',scripts)
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),3)
+
+    def test_counters_do_not_reset_for_candidate_or_input_changes_and_merge_has_own_scope(self):
+        host=SimpleNamespace(requirement_cycles=[],function_tasks=SimpleNamespace(current={'id':'A'}),_event=lambda *a,**k:None)
+        state={'phase':'merge_execute','round':1,'candidate_id':'one','input_revision':'old','main_merge':{'candidate_id':'merge'}}
+        for i in range(10):
+            state.update(candidate_id=str(i),input_revision=str(i))
+            review_guard.observe(host,state,'review',empty('revise','反馈',requests=[str(i)]))
+        self.assertNotIn('review_arbitration_pending',state)
+        review_guard.observe(host,state,'merge_review',empty('revise','反馈',requests=['合并问题']))
+        self.assertEqual(len(state['review_guard']['entries']),2)
+        review_guard.observe(host,state,'review',empty('revise','反馈',requests=['第11次']))
+        self.assertTrue(review_guard.activate(host,state))
+        self.assertEqual(state['phase'],'recover')
+        self.assertEqual(state['review_arbitration']['since_arbitration'],11)
+        with self.assertRaisesRegex(ValueError,'具体责任角色'):
+            review_guard.resolve(state,empty('retry_worker','继续'))
+        review_guard.resolve(state,empty('retry_worker','沿原范围修复',requests=['Worker 修复错误并返回日志']))
+        self.assertEqual(state['review_arbitration']['status'],'decided')
+        row=state['review_guard']['entries'][state['review_arbitration']['key']]
+        self.assertEqual(row['arbitrations'],1)
+        self.assertEqual(row['total'],11)
+        self.assertEqual(row['since_arbitration'],0)
+        self.run.mkdir()
+        write_json(self.run/'protocol-pipeline.json',state)
+        view=presentation(self.run,{'pipeline_mode':'protocol'})
+        self.assertEqual(view['review_arbitration']['status'],'decided')
+        self.assertEqual(len(view['review_guard']),2)
+
+    def test_format_errors_accumulate_across_existing_retry_boundaries(self):
+        host=SimpleNamespace(requirement_cycles=[],function_tasks=SimpleNamespace(current=None),_event=lambda *a,**k:None)
+        state={'phase':'plan','round':1,'format_error':'旧格式错误','format_attempts':2}
+        for i in range(10):
+            review_guard.observe(host,state,'plan',error='依赖错误',log=f'{i}-plan.md')
+            self.assertFalse(review_guard.activate(host,state))
+        review_guard.observe(host,state,'plan',error='依赖错误',log='11-plan.md')
+        self.assertTrue(review_guard.activate(host,state))
+        self.assertEqual(state['phase'],'recover')
+        self.assertNotIn('format_error',state)
+        self.assertEqual(state['review_arbitration']['total'],11)

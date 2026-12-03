@@ -188,6 +188,9 @@ def advance(host,state,records):
             state.update(phase='wait',resume_phase=phase,wait_condition=message['wait_condition'])
         state.pop('captured_turn',None)
         plan.pop('format_attempts',None);plan.pop('transport_attempts',None)
+        if stage=='review':
+            from auto_monitor.review_guard import observe
+            observe(host,state,phase,message,log=str(turn.output_path))
         write_json(host.run_dir/f'{index:03d}-main-merge.json',plan,durable=True)
         _persist(host,state,records)
         if state['phase']=='wait':
@@ -201,12 +204,20 @@ def advance(host,state,records):
             return host._finish('stopped',host._stop_reason,records,None)
         from auto_monitor.runtime_policy import transient_model_failure
         transient=transient_model_failure(turn.interruption if turn else '',str(exc))
+        if phase=='merge_review' and not transient:
+            from auto_monitor.review_guard import observe
+            observe(host,state,phase,error=str(exc),log=str(turn.output_path) if turn else '')
         key='transport_attempts' if transient else 'format_attempts'
         plan[key]=plan.get(key,0)+1
         plan['error']=str(exc)
         # Captured successful results survive budget boundaries; rejected
         # reports retry only their own role and retain prior execution evidence.
         state.pop('captured_turn',None)
+        if state.get('review_arbitration_pending'):
+            from auto_monitor.review_guard import activate
+            activate(host,state)
+            _persist(host,state,records)
+            return None
         if plan[key]<=2:
             _persist(host,state,records)
             host._retry_pause(plan[key],str(exc))

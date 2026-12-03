@@ -1,0 +1,81 @@
+"""Persist mechanical review-loop counters; only Referee chooses recovery."""
+from datetime import datetime, timezone
+
+from auto_monitor.candidate_checks import digest
+
+LIMIT = 10
+IDENTICAL_LIMIT = 3
+
+
+def _key(host, stage, task_id):
+    category = 'planning' if stage in ('plan', 'coverage') else stage
+    return digest([len(host.requirement_cycles), category, '' if category == 'planning' else task_id])
+
+
+def observe(host, state, stage, message=None, *, error='', log=''):
+    if stage not in ('plan', 'coverage', 'review', 'merge_review'):
+        return
+    task_id = (host.function_tasks.current or {}).get('id', '')
+    key = _key(host, stage, task_id)
+    ledger = state.setdefault('review_guard', {'version': 1, 'entries': {}})
+    if message and message['action'] == 'accept' and not error:
+        ledger['entries'].pop(key, None)
+        return
+    rejected = bool(error) or bool(message and message['action'] in ('revise', 'dispatch'))
+    if not rejected or stage == 'plan' and not error:
+        return
+    entry = ledger['entries'].setdefault(key, {'task_id': task_id, 'stage': stage,
+        'total': 0, 'since_arbitration': 0, 'identical': 0, 'arbitrations': 0, 'history': []})
+    candidate = ((state.get('main_merge') or {}).get('candidate_id', '')
+                 if stage == 'merge_review' else state.get('candidate_id', ''))
+    requests = (message or {}).get('requests', [])
+    signature = digest([stage, candidate, error, sorted(requests)])
+    entry['identical'] = entry['identical'] + 1 if entry.get('signature') == signature else 1
+    entry.update(signature=signature, stage=stage, total=entry['total'] + 1,
+                 since_arbitration=entry['since_arbitration'] + 1)
+    row = {'at': datetime.now(timezone.utc).isoformat(), 'stage': stage,
+           'round': state.get('round'), 'candidate_id': candidate, 'log': log,
+           'summary': error or (message or {}).get('summary', ''), 'requests': requests}
+    entry['history'] = [*entry['history'], row][-11:]
+    reason = ('同一派单未通过审查超过 10 次' if entry['since_arbitration'] > LIMIT else
+              '同一候选连续 3 次收到相同问题' if not error and entry['identical'] >= IDENTICAL_LIMIT else '')
+    if reason:
+        state['review_arbitration_pending'] = {'key': key, 'reason': reason}
+
+
+def activate(host, state):
+    pending = state.pop('review_arbitration_pending', None)
+    if not pending:
+        return False
+    entry = state['review_guard']['entries'][pending['key']]
+    state['review_arbitration'] = {**pending, **entry,
+        'history': list(entry['history']), 'resume_phase': state['phase'],
+        'status': 'requested', 'at': datetime.now(timezone.utc).isoformat(),
+        'limit': LIMIT, 'identical_limit': IDENTICAL_LIMIT}
+    state.update(phase='recover', failed_stage=entry['stage'], error=pending['reason'])
+    state.pop('format_error', None)
+    state.pop('format_log', None)
+    state['format_attempts'] = 0
+    # An automatic arbitration is an independent recovery session even when
+    # ordinary optional Referee recovery is disabled. Existing model and budget
+    # settings apply; it grants no new execution permissions or acceptance.
+    host._event('review_arbitration_requested', task_id=entry['task_id'],
+                stage=entry['stage'], count=entry['since_arbitration'], reason=pending['reason'])
+    return True
+
+
+def resolve(state, message):
+    arbitration = state.get('review_arbitration') or {}
+    if arbitration.get('status') != 'requested':
+        return
+    if message['action'] != 'wait' and not any(text.strip() for text in message['requests']):
+        raise ValueError('重复审查仲裁须在 requests 给出具体责任角色、最小操作和应返回的证据。')
+    entry = state['review_guard']['entries'][arbitration['key']]
+    entry.update(since_arbitration=0, identical=0, signature='', arbitrations=entry['arbitrations'] + 1)
+    arbitration.update(status='decided', action=message['action'], summary=message['summary'],
+                       decided_at=datetime.now(timezone.utc).isoformat())
+
+
+def planning_activated(host, state):
+    ledger = state.get('review_guard', {}).get('entries', {})
+    ledger.pop(_key(host, 'plan', ''), None)

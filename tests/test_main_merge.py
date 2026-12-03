@@ -253,6 +253,32 @@ class MainMergePipelineTests(unittest.TestCase):
         self.assertEqual(sum(record.role=='worker' for record in report.records),1)
         self.assertNotIn('pending_publication',state)
 
+    def test_repeated_merge_reviews_arbitrate_and_return_to_same_merge_candidate(self):
+        before=self.init_task()
+        saved={}
+        def check_arbitration(context):
+            self.assertEqual(context['stage'],'recover')
+            self.assertEqual(context['review_arbitration']['stage'],'merge_review')
+            self.assertEqual(context['review_arbitration']['identical'],3)
+            self.assertEqual(git(self.root,'rev-parse','main'),before)
+            saved.update(context['main_merge'])
+        def check_resume(context):
+            self.assertEqual(context['stage'],'merge_review')
+            self.assertEqual(context['main_merge']['commit'],saved['commit'])
+            self.assertEqual(context['worker_report']['execution_results'],[self.result()])
+        worker=ProtocolProvider('worker',[self.implement(99),
+            *[message('submit',execution_results=[self.result()]) for _ in range(3)]])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main']),
+            *[message('revise',requests=['核对同一合并日志行号']) for _ in range(3)],
+            {**message('retry_reviewer',requests=['Reviewer 核对现有日志行号，保留实际执行结果，无需重跑']),'inspect':check_arbitration},
+            {**message('accept'),'inspect':check_resume}])
+        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True,referee=False).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),4)
+        self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 99')
+        state=json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(state['main_merge']['commit'],saved['commit'])
+
     def test_first_main_creation_is_explicit_in_merge_review(self):
         self.init_task()
         git(self.root,'branch','-D','main')

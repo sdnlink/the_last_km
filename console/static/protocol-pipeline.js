@@ -10,9 +10,11 @@ export function assignmentAcceptanceText(item) {
 export function protocolPipelineHTML(task) {
   if(task.pipeline_mode!=='protocol')return '';
   const value=task.protocol_pipeline||{};
-  const phases={done:'Reviewer 已接收交付',plan:'Reviewer 正在规划',coverage:'Reviewer 正在独立复核覆盖',execute:'Worker 正在执行',review:'Reviewer 正在审核',recover:'Referee 正在诊断',publish:'正在登记交付',wait:'等待已说明的外部条件'};
+  const phases={done:'Reviewer 已接收交付',plan:'Reviewer 正在规划',coverage:'Reviewer 正在独立复核覆盖',execute:'Worker 正在执行',review:'Reviewer 正在审核',recover:'Referee 正在诊断',publish:'正在登记交付',merge_execute:'Worker 正在验证 main 合并版本',merge_review:'Reviewer 正在审核 main 合并验证',merge_publish:'正在合并到 main',wait:'等待已说明的外部条件'};
   const phase=task.status==='done'?'done':task.status==='action_required'?'wait':value.phase;
   const report=value.worker_report;
+  const merge=value.main_merge||{};
+  const mergeHTML=merge.commit?`<h4>${i18n('自动合并到 main')} ${recordTime(merge.merged_at||merge.at)}</h4><p>${escape(merge.status==='merged'?i18n('已合并到 main'):i18n('合并版本待验证'))} · <code>${escape(merge.commit)}</code></p>${merge.error?`<p>${escape(merge.error)}</p>`:''}`:'';
   const root=value.worker_report_root||value.execution_root||'';
   const executionURL=path=>{
     if(!path)return '';
@@ -26,5 +28,5 @@ export function protocolPipelineHTML(task) {
   };
   const results=(report?.execution_results||[]).map(result=>`<details><summary>${stateLabel(result.status==='passed'?'complete':result.status==='failed'?'error':'attention',result.status==='passed'?i18n('Worker 报告通过'):result.status==='failed'?i18n('Worker 报告失败'):i18n('Worker 报告受阻'))} · ${escape(result.check_id||i18n('执行记录'))}</summary><pre class="requirement-text">${escape(result.command)}</pre><p>${i18n('实际退出码：')}${escape(result.exit_code??i18n('未执行'))}</p><p>stdout：${executionURL(result.stdout)||i18n('无')}<br>stderr：${executionURL(result.stderr)||i18n('无')}</p>${result.artifacts?.length?'<ul>'+result.artifacts.map(path=>`<li>${executionURL(path)}</li>`).join('')+'</ul>':''}</details>`).join('');
   const conclusion=(label,report,at)=>report?`<h4>${i18n(label)} ${recordTime(at)}</h4><p>${escape(report.action)} · ${escape(report.summary)}</p>`:'';
-  return `<section class="protocol-pipeline"><h3>${i18n('角色职责流水线')}</h3><p>${escape(i18n(phases[phase]||phase||i18n('等待派单')))} · ${recordTime(task.updated_at)}</p><p>${i18n('Worker 执行全部实现、测试、环境准备和取证；Reviewer 判断验收；Watcher 校验协议并转交流程。')}</p>${value.requests?.length?`<h4>${i18n('转交 Worker 的要求')}</h4><ul>`+value.requests.map(text=>`<li>${escape(text)}</li>`).join('')+'</ul>':''}${report?`<h4>${i18n('Worker 执行报告')} ${recordTime(value.worker_report_at)}</h4><p>${escape(report.summary)}</p><p>${i18n('取证目录：')}${escape(root)}</p>${results||`<p>${i18n('尚无执行结果；是否满足验收由 Reviewer 判断。')}</p>`}`:''}${conclusion('Reviewer 结论',value.reviewer_report,value.reviewer_report_at)}${conclusion('Referee 结论',value.referee_report,value.referee_report_at)}</section>`;
+  return `<section class="protocol-pipeline"><h3>${i18n('角色职责流水线')}</h3>${mergeHTML}<p>${escape(i18n(phases[phase]||phase||i18n('等待派单')))} · ${recordTime(task.updated_at)}</p><p>${i18n('Worker 执行全部实现、测试、环境准备和取证；Reviewer 判断验收；Watcher 校验协议并转交流程。')}</p>${value.requests?.length?`<h4>${i18n('转交 Worker 的要求')}</h4><ul>`+value.requests.map(text=>`<li>${escape(text)}</li>`).join('')+'</ul>':''}${report?`<h4>${i18n('Worker 执行报告')} ${recordTime(value.worker_report_at)}</h4><p>${escape(report.summary)}</p><p>${i18n('取证目录：')}${escape(root)}</p>${results||`<p>${i18n('尚无执行结果；是否满足验收由 Reviewer 判断。')}</p>`}`:''}${conclusion('Reviewer 结论',value.reviewer_report,value.reviewer_report_at)}${conclusion('Referee 结论',value.referee_report,value.referee_report_at)}</section>`;
 }

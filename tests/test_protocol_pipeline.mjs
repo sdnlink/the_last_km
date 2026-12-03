@@ -33,6 +33,12 @@ test('project execution artifacts use console links while unrelated absolute pat
  assert.match(html,/69%2Fraw.txt/);assert.match(html,/69%2Ferr.txt/);
  assert.doesNotMatch(html,/worker-artifact[^" ]*private/);
 });
+test('main merge status shows its exact commit and completion time',()=>{
+ const html=protocolPipelineHTML({id:'task',pipeline_mode:'protocol',protocol_pipeline:{phase:'merge_review',
+  main_merge:{status:'merged',commit:'abc123',merged_at:'2026-12-03T03:00:00Z'}}});
+ assert.match(html,/Reviewer 正在审核 main 合并验证/);assert.match(html,/已合并到 main/);
+ assert.match(html,/abc123/);assert.match(html,/2026-12-03T03:00:00Z/);
+});
 test('protocol UI shows Referee recovery conclusion with its own time',()=>{
  const html=protocolPipelineHTML({id:'abc',pipeline_mode:'protocol',protocol_pipeline:{phase:'recover',
   referee_report:{action:'retry_worker',summary:'复用已有产物 <重试>'},referee_report_at:'2026-12-02T04:00:00Z'}});

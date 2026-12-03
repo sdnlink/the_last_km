@@ -77,6 +77,16 @@ class ProtocolArtifactTests(unittest.TestCase):
         self.state['cwd']=str(Path(self.tmp.name)/'project')
         self.assertEqual(read_artifact(self.run,self.state,'69/raw.txt'),b'old output')
 
+    def test_merge_verification_artifacts_only_expose_declared_evidence(self):
+        root=self.root.parent/'main-merge-abc/evidence';root.mkdir(parents=True)
+        (root/'stdout.txt').write_text('actual merge check')
+        (root/'private.txt').write_text('not declared')
+        manifest={'execution_root':str(root),'worker_report':{'execution_results':[
+            {'stdout':'stdout.txt','stderr':'','artifacts':[]}]}}
+        (self.run/'069-main-merge.json').write_text(json.dumps(manifest))
+        self.assertEqual(read_artifact(self.run,self.state,'main-merge-abc/evidence/stdout.txt'),b'actual merge check')
+        with self.assertRaises(ValueError):read_artifact(self.run,self.state,'main-merge-abc/evidence/private.txt')
+
     def test_protocol_role_logs_are_listed_and_read_in_console(self):
         from console.tasks import TaskStore
         name='069-reviewer-review-382.log'

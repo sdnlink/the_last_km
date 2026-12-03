@@ -125,6 +125,8 @@ def resume_arguments(manifest: dict, run: Path, state: dict, *, settings_path: P
     if not isinstance(saved_referee, dict):
         saved_referee = {}
     enabled_referee = args.referee if args.referee is not None else saved_referee.get('enabled', False)
+    merge_main = args.auto_merge_main if args.auto_merge_main is not None else state.get('auto_merge_main', False)
+    result.append('--auto-merge-main' if merge_main else '--no-auto-merge-main')
     result.append('--referee' if enabled_referee else '--no-referee')
     referee_model = args.referee_model or saved_referee.get('model', '')
     if referee_model:

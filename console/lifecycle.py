@@ -107,6 +107,11 @@ def recover(store, meta, run):
         from auto_monitor.worker_cache import ready_to_resume
         if not ready_to_resume(run, state):
             return True
+    if condition == 'main_merge':
+        from auto_monitor.main_merge import ready
+        plan=Directions(run).read('protocol-pipeline.json',16*1024*1024).get('main_merge') or {}
+        if not ready(Path(state['cwd']),plan):
+            return True
     if condition == 'project_dependencies':
         from auto_monitor.project_workspace import ProjectWorkspace
         project = ProjectWorkspace.open(Path(state['cwd']), run)
@@ -121,7 +126,7 @@ def recover(store, meta, run):
         expected = view['status'] == 'queued'
     elif action == 'resume' and condition == 'session_cleanup':
         expected = view['status'] == 'recovery_failed' and bool(wait.get('checkpoint'))
-    elif action == 'resume' and condition in {'model_transport', 'project_dependencies'}:
+    elif action == 'resume' and condition in {'model_transport', 'project_dependencies','main_merge'}:
         expected = view['status'] == 'action_required'
     elif action == 'resume' and condition in {'agent_storage', 'run_storage'}:
         expected = view['status'] == 'budget_exceeded' and wait.get('detail') == state.get('summary')

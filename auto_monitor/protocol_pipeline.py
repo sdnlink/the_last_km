@@ -278,6 +278,18 @@ def _accept(host, message, state, records):
         raise SessionCleanupError('等待关闭已完成角色会话：' + '；'.join(errors))
     host.worker_session_id = host.reviewer_session_id = host._active_reviewer_id = ''
     _publish(host, worker, reviewer)
+    if getattr(host.git_history,'business_commits',False):
+        # If merge verification requests another implementation round, its
+        # delta starts after this already-published, independently accepted one.
+        key=candidate_checks.digest([len(host.requirement_cycles),task['id']])
+        state.setdefault('assignment_publications',{})[key]=host.git_history.candidate['commit']
+    from auto_monitor.main_merge_flow import begin as begin_main_merge
+    try:
+        if not begin_main_merge(host,state):
+            return False
+    except ValueError as exc:
+        state.update(phase='plan',requests=['已提交的派单合并到 main 时遇到问题，请保留候选并安排 Worker 修复：'+str(exc)])
+        return False
     approval = {'version': 1, 'review_log': Path(reviewer.output_path).name,
                 'candidate_id': state['candidate_id'], 'report_digest': candidate_checks.digest(message)}
     host.function_tasks.accepted.append({'task': task, 'round': index, 'tree': state['candidate_id'],
@@ -357,6 +369,12 @@ def run(host, records):
             return host._finish('stopped', host._stop_reason or '任务已停止', records, None)
         host._check_budget()
         phase = state['phase']
+        if phase in ('merge_execute','merge_review','merge_publish'):
+            from auto_monitor.main_merge_flow import advance as advance_main_merge
+            result=advance_main_merge(host,state,records)
+            if result is not None:
+                return result
+            continue
         if host.project:
             host.project.observe(force=True)
             waiting = host.project.waiting()

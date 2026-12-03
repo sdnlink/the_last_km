@@ -141,6 +141,7 @@ class RunCheckpoint:
             "function_plan": self.function_plan,
             "plan_changes": self._plan_changes,
             "full_function_plan": self.config.full_function_plan,
+            "auto_merge_main": bool(self.config.auto_merge_main),
             "referee": self._referee_snapshot(),
             "dispatch_directions": self._dispatch_directions,
             "last_invocation": self._last_invocation,
@@ -315,6 +316,10 @@ class RunCheckpoint:
             raise ValueError('当前框架仅支持 review-first 工作流。')
         self.config.workflow = 'review-first'
         saved_pipeline = state.get('pipeline_mode', 'legacy')
+        if self.config.auto_merge_main is None:
+            self.config.auto_merge_main = state.get('auto_merge_main', False)
+        if type(self.config.auto_merge_main) is not bool:
+            raise ValueError('保存的自动合并设置必须为布尔值')
         if saved_pipeline not in ('legacy', 'protocol'):
             raise ValueError('Invalid saved pipeline mode')
         self.config.pipeline_mode = 'protocol'

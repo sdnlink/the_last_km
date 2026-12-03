@@ -526,6 +526,7 @@ class TaskStore:
                      'function_tasks': state.get('function_tasks', {}) if include_details else {},
                      'delivery_diagnosis': delivery_diagnosis if include_details else {},
                      'workflow':state.get('workflow',meta.get('workflow','legacy')),
+                     'auto_merge_main':state.get('auto_merge_main',meta.get('auto_merge_main',False)),
                      'pipeline_mode':state.get('pipeline_mode',meta.get('pipeline_mode','legacy')),
                      'protocol_pipeline': protocol_view.presentation(run, state) if include_details else {},
                      'requirements_review':brief if include_details else {},
@@ -884,6 +885,11 @@ class TaskStore:
             'executable' if function_dispatch or non_function else 'review_only')
         if verification_mode not in ('executable', 'review_only', 'planning'):
             raise TaskError('验收模式无效')
+        # Main must remain unchanged until post-commit verification. New UI
+        # tasks therefore publish to their own branch even if parallel work
+        # was not separately selected.
+        if data.get('auto_merge_main') is True and not deployment and verification_mode!='planning':
+            parallel=True
         if deployment and verification_mode != 'executable':
             raise TaskError('部署任务需要执行部署并验证远程结果')
         if function_dispatch and mode_explicit and verification_mode != 'executable':
@@ -932,6 +938,8 @@ class TaskStore:
         try:
             # Validate the same normalized role/backend values that are saved and launched.
             execution = settings({**data, 'provider': provider, 'reviewer': reviewer, **backends}, cwd)
+            if deployment or verification_mode=='planning':
+                execution['auto_merge_main']=False
         except (ValueError, TypeError, OSError, RuntimeError) as exc:
             raise TaskError(str(exc)) from exc
         if execution['worker_isolation'] == 'strict' and self.runs_dir.is_relative_to(cwd):
@@ -1112,6 +1120,7 @@ class TaskStore:
             argv.append('--check=' + check)
         argv.append('--workflow=review-first')
         argv.append('--pipeline-mode=protocol')
+        argv.append('--auto-merge-main' if meta.get('auto_merge_main') else '--no-auto-merge-main')
         argv.append('--function-dispatch' if meta.get('function_dispatch') else '--no-function-dispatch')
         if meta.get('full_function_plan'):
             argv.append('--full-function-plan')
@@ -1435,6 +1444,10 @@ class TaskStore:
                     saved_state = read_json(run / 'state.json')
                     usage = saved_state.get('usage', {})
                     additions = data or {}
+                    if 'auto_merge_main' in additions:
+                        if type(additions['auto_merge_main']) is not bool:
+                            raise TaskError('自动合并到 main 必须为布尔值')
+                        arguments.append('--auto-merge-main' if additions['auto_merge_main'] else '--no-auto-merge-main')
                     from console.settings import storage_limits
                     try:
                         storage = storage_limits(additions, resume=True)

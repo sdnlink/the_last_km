@@ -468,6 +468,7 @@ function bind(name){
    try{data=selectedModels(e.target,Object.fromEntries(fields));}
    catch(error){$('#resume-error').hidden=false;$('#resume-error').textContent=error.message;return;}
    const referee=data.referee,refereeModel=String(data.referee_model||'').trim();
+   const mergeMain=data.auto_merge_main;delete data.auto_merge_main;
    delete data.referee;delete data.referee_model;
    const additionalChecks=String(data.additional_checks||'').split(/\r?\n/).map(c=>c.trim()).filter(Boolean);
    const removeChecks=fields.getAll('remove_checks');
@@ -481,6 +482,7 @@ function bind(name){
    for(const key of ['max_run_mb','max_history_mb','max_agent_state_mb'])if(data[key]==='')delete data[key];
    for(const key of Object.keys(data))data[key]=Number(data[key]);
    Object.assign(data,bindings);
+   if(mergeMain==='on'||mergeMain==='off')data.auto_merge_main=mergeMain==='on';
    if(referee==='on'||referee==='off')data.referee=referee==='on';
    if(refereeModel)data.referee_model=refereeModel;
    view.pending.add(id);
@@ -544,6 +546,7 @@ function bind(name){
   $('#create-form').addEventListener('submit',async e=>{
    e.preventDefault();const sequence=createSequence;if(createPending.has(sequence))return;
    const form=e.target,data=Object.fromEntries(new FormData(form));data.auto_start=form.elements.auto_start.checked;data.referee=form.elements.referee?.checked??false;data.checks=data.checks.split('\n').map(s=>s.trim()).filter(Boolean);
+   data.auto_merge_main=form.elements.auto_merge_main?.checked??false;
    data.title=data.title.trim()||[...data.requirement.trim().split(/\r?\n/,1)[0]].slice(0,160).join('');
    if(form.elements.enable_supervision?.checked)data.supervision={cron:data.supervision_cron.trim(),timezone:data.supervision_timezone.trim(),provider:data.supervision_provider.trim()};
    for(const key of ['enable_supervision','supervision_cron','supervision_timezone','supervision_provider'])delete data[key];

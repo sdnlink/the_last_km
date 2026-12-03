@@ -144,9 +144,10 @@ class WorkerIsolation(ReviewIsolation):
 class EvidenceIsolation(ReviewIsolation):
     """A verification Worker can execute tools while the source tree stays read-only."""
 
-    def __init__(self, cwd, run_dir, execution_root):
+    def __init__(self, cwd, run_dir, execution_root, *, cache_cwd=None):
         super().__init__(cwd, run_dir)
         self.execution_root = execution_root.resolve()
+        self.cache_cwd = cache_cwd or self.cwd
         if self.execution_root == self.cwd or not self.execution_root.is_dir():
             raise ProviderError('Worker 取证须使用单独的执行目录。')
 
@@ -156,8 +157,8 @@ class EvidenceIsolation(ReviewIsolation):
         root = self.execution_root
         for name in ('tmp',):
             (root / name).mkdir(exist_ok=True)
-        cache = worker_cache_directory(self.cwd, self.run_dir)
-        target = cargo_target(self.cwd, self.run_dir)
+        cache = worker_cache_directory(self.cache_cwd, self.run_dir)
+        target = cargo_target(self.cache_cwd, self.run_dir)
         target.mkdir(parents=True, exist_ok=True)
         argv = [self.binary, '--die-with-parent', '--unshare-pid', '--ro-bind', '/', '/',
                 '--proc', '/proc', '--dev', '/dev', '--bind', str(root), str(root),

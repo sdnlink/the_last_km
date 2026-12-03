@@ -104,6 +104,17 @@ class RuntimeCompletionTests(unittest.TestCase):
         store, task = self.create(verification_mode='executable', checks=['python -m unittest'])
         self.assertEqual(store._get(task['id'])['verification_mode'], 'executable')
 
+    def test_auto_merge_main_setting_reaches_cli_and_rejects_non_boolean_values(self):
+        subprocess.run(['git','init','-q',str(self.project)],check=True)
+        subprocess.run(['git','-C',str(self.project),'-c','user.name=Test','-c','user.email=test@local',
+                        'commit','--allow-empty','-qm','初始版本'],check=True)
+        store,task=self.create(auto_merge_main=True)
+        self.assertTrue(build_parser().parse_args(store._new_args(store._get(task['id']))).auto_merge_main)
+        self.assertTrue(store._get(task['id'])['parallel_project'])
+        self.assertNotEqual(store._get(task['id'])['cwd'],str(self.project))
+        for value in ['true',1,None]:
+            with self.subTest(value=value),self.assertRaises(TaskError):self.create(auto_merge_main=value)
+
     def checkpoint(self):
         store, task = self.create()
         run = Path(task['run_dir']); run.mkdir()

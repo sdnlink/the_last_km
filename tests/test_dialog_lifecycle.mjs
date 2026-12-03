@@ -310,6 +310,19 @@ test('storage forms send MB values and omit unchanged resume storage limits', as
   assert.equal('max_run_mb' in body,false);assert.equal('max_agent_state_mb' in body,false);
 });
 
+test('create and resume send explicit main merge settings without numeric coercion',async()=>{
+ const h=await harness();const create=h.nodes['create-form'].elements;
+ create.auto_merge_main=element('on');create.auto_merge_main.checked=true;
+ await h.dialogs.openCreate();h.seedScan();await h.nodes['create-form'].emit('submit');
+ const created=JSON.parse(h.requests.find(row=>row.url==='/api/tasks'&&row.options.method==='POST').options.body);
+ assert.equal(created.auto_merge_main,true);
+ const resume=h.nodes['resume-form'].elements;resume.auto_merge_main=element('inherit');
+ await h.dialogs.openResume('A');resume.auto_merge_main.value='on';
+ await h.nodes['resume-form'].emit('submit');
+ const payload=JSON.parse(h.requests.find(row=>row.url==='/api/tasks/A/resume').options.body);
+ assert.equal(payload.auto_merge_main,true);
+});
+
 test('create: failed POST retains its draft and allows retry', async () => {
   const h = await harness(); await h.dialogs.openCreate(); h.seedScan();
   h.nodes['create-form'].elements.requirement.value = 'retained draft';

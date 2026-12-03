@@ -68,6 +68,7 @@ class RunConfig:
     assignment_deliveries: list[str] | None = None
     assignment_contracts: dict[str, dict] | None = None
     pipeline_mode: str | None = 'protocol'
+    auto_merge_main: bool | None = None
 
 
 @dataclass

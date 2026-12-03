@@ -7,7 +7,7 @@ import tempfile
 from dataclasses import asdict
 
 from auto_monitor import pipeline_protocol
-from auto_monitor.isolation import EvidenceIsolation
+from auto_monitor.isolation import EvidenceIsolation, ReviewIsolation
 from auto_monitor.live import LiveOutput
 from auto_monitor.providers import PreparedCommand, ProviderError, TurnResult, extract_error, extract_session_id, extract_text
 from auto_monitor.storage import write_json
@@ -23,7 +23,9 @@ def invoke(host, stage, prompt, index, *, verification=False):
         value['output_path'] = Path(value['output_path'])
         host._event('protocol_role_result_reused', stage=stage, round=index)
         return _CompletedTurn(**value)
-    role = 'worker' if stage == 'execute' else 'referee' if stage == 'recover' else 'reviewer'
+    merge_stage = stage in ('merge_execute','merge_review')
+    schema_stage = {'merge_execute':'execute','merge_review':'review'}.get(stage,stage)
+    role = 'worker' if schema_stage == 'execute' else 'referee' if stage == 'recover' else 'reviewer'
     provider = host.config.provider if role == 'worker' else host.config.reviewer
     model = (host.config.model if role == 'worker' else
              host.config.referee_model or host._reviewer_model() if role == 'referee' else host._reviewer_model())
@@ -50,7 +52,7 @@ def invoke(host, stage, prompt, index, *, verification=False):
     schema = host.run_dir / (artifact + '.schema.json')
     state = host._protocol_state
     bindings = {'task_id': (host.function_tasks.current or {}).get('id', ''),
-                'candidate_id': state.get('candidate_id', ''),
+                'candidate_id': (state.get('main_merge') or {}).get('candidate_id', '') if merge_stage else state.get('candidate_id', ''),
                 'input_revision': state['input_revision']}
     if stage in ('plan', 'coverage'):
         bindings.update(task_id='', candidate_id='')
@@ -58,9 +60,10 @@ def invoke(host, stage, prompt, index, *, verification=False):
     reference_ids = {task['id'] for task in (host.function_plan or {}).get('tasks', [])} - accepted_ids
     if host.function_tasks.current:
         reference_ids.add(host.function_tasks.current['id'])
-    write_json(schema, pipeline_protocol.schema(stage, bindings=bindings, reference_ids=reference_ids), durable=True)
+    write_json(schema, pipeline_protocol.schema(schema_stage, bindings=bindings, reference_ids=reference_ids), durable=True)
     prompt_file = host.run_dir / (artifact + '-prompt.md')
-    execution_cwd = host.config.cwd
+    execution_cwd = Path(state['main_merge']['source_directory']) if merge_stage else host.config.cwd
+    source_cwd = execution_cwd
     if role == 'worker' and verification and provider.name == 'paseo':
         # Daemon agents cannot be wrapped in this process's namespace. Give the
         # execution its own copy and keep the real project out of its write scope.
@@ -70,10 +73,10 @@ def invoke(host, stage, prompt, index, *, verification=False):
             root = Path(tempfile.mkdtemp(prefix='source-', dir=root.parent))
         else:
             root.mkdir()
-        for name in file_snapshot(host.config.cwd, ignore_dir=host.run_dir):
+        for name in file_snapshot(source_cwd, ignore_dir=host.run_dir):
             source = Path(name)
             if source.is_file() and not source.is_symlink():
-                destination = root/source.relative_to(host.config.cwd)
+                destination = root/source.relative_to(source_cwd)
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, destination)
         execution_cwd = root
@@ -103,11 +106,13 @@ def invoke(host, stage, prompt, index, *, verification=False):
         prepared = provider.start_command(prompt_file, execution_cwd, schema, model=model,
                                            extra_args=extra, read_only=role != 'worker')
         if role != 'worker' and host._isolation:
-            prepared = host._isolation.wrap(prepared, provider.name)
+            isolation = ReviewIsolation(execution_cwd,host.run_dir) if merge_stage else host._isolation
+            prepared = isolation.wrap(prepared, provider.name)
         elif role == 'worker' and verification and provider.name != 'paseo':
             # Source remains read-only; tools, databases and logs live in the
             # declared execution root, not a separate manually registered task.
-            isolation = EvidenceIsolation(host.config.cwd, host.run_dir, Path(host._protocol_state['execution_root']))
+            isolation = EvidenceIsolation(execution_cwd, host.run_dir, Path(host._protocol_state['execution_root']),
+                                          cache_cwd=host.config.cwd)
             prepared = isolation.wrap(prepared, provider.name)
         elif role == 'worker' and host._worker_isolation:
             prepared = host._worker_isolation.with_artifacts(prepared, provider.name,

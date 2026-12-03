@@ -24,6 +24,8 @@ class Publication:
             condition = 'run_storage'
         elif status == 'action_required' and getattr(self, '_model_transport_wait', False):
             condition = 'model_transport'
+        elif status == 'action_required' and getattr(self, '_main_merge_wait', False):
+            condition = 'main_merge'
         if condition:
             recovery_wait.schedule(self.run_dir, condition, 'resume', detail=summary, terminal_status=status)
 

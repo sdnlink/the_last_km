@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 
-PROTOCOL_ROLE = r'(?:worker-execute|reviewer-(?:plan|coverage|review)|referee-recover)-[1-9][0-9]*'
+PROTOCOL_ROLE = r'(?:worker-(?:execute|merge_execute)|reviewer-(?:plan|coverage|review|merge_review)|referee-recover)-[1-9][0-9]*'
 ROLE_ARTIFACT = rf'(?:worker|referee|reviewer(?:-repair-\d+|-preflight)?|{PROTOCOL_ROLE})'
 _ARTIFACT = re.compile(rf"^(\d+)-{ROLE_ARTIFACT}(?:-prompt\.md|-text\.md|\.log)$|^(\d+)-(?:check-\d+(?:-attempt-\d+)?\.log|checks-attempt-\d+\.json|dispatch-execution\.json)$")
 _REFERENCE = re.compile(rf'(?<![\w.-])(\d+-(?:{ROLE_ARTIFACT}(?:-text\.md|\.log)'

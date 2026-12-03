@@ -286,6 +286,21 @@ print(json.dumps({{'status':'continue','scope':'requirement','summary':'继续�
             self.imported.action(ident,'resume')
         self.assertIn('--max-history-bytes=21474836480',retry.call_args.args[0]['resume_argv'])
 
+    def test_resume_can_enable_main_merge_and_keep_it_after_retry(self):
+        from auto_monitor.cli import build_parser
+        task,run=self.stopped_task();ident=task['id']
+        checkpoint=(run/'state.json').read_bytes()
+        with patch.object(self.imported,'_launch') as launch:
+            with self.assertRaises(TaskError):self.imported.action(ident,'resume',{'auto_merge_main':'true'})
+            launch.assert_not_called()
+            self.imported.action(ident,'resume',{'auto_merge_main':True})
+        meta=launch.call_args.args[0]
+        self.assertTrue(build_parser().parse_args(meta['resume_argv']).auto_merge_main)
+        self.assertEqual((run/'state.json').read_bytes(),checkpoint)
+        self.imported._save(meta)
+        with patch.object(self.imported,'_launch') as retry:self.imported.action(ident,'resume')
+        self.assertTrue(build_parser().parse_args(retry.call_args.args[0]['resume_argv']).auto_merge_main)
+
     def test_spawn_failure_preserves_checkpoint_and_stop_control(self):
         task, run = self.stopped_task()
         checkpoint = (run / 'state.json').read_bytes()

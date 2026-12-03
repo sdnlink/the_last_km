@@ -26,6 +26,8 @@ def validate_task_type(config) -> None:
 
 
 def validate(config) -> None:
+    if config.auto_merge_main is not None and type(config.auto_merge_main) is not bool:
+        raise ValueError('自动合并到 main 必须为布尔值')
     if config.pipeline_mode not in (None, 'protocol'):
         raise ValueError('旧流水线已移除，请使用 protocol 流水线。')
     if config.reviewer is None:

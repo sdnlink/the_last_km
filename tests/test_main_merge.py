@@ -299,6 +299,28 @@ class MainMergePipelineTests(unittest.TestCase):
     def test_reviewer_cannot_merge_failed_worker_checks(self):
         self.assert_merge_requires_passing_results([self.result('failed')])
 
+    def test_reviewer_selects_successful_retry_and_keeps_original_failure(self):
+        self.init_task()
+        failed=self.result('failed');passed=self.result()
+        worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[failed,passed])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main']),
+            message('accept',execution_results=[passed],evidence=['缓存路径已修正，重试通过，原失败保留'])])
+        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True).run()
+        self.assertEqual(report.status,'done',report.summary)
+        merge=json.loads((self.run/'protocol-pipeline.json').read_text())['main_merge']
+        self.assertEqual(merge['worker_report']['execution_results'],[failed,passed])
+        self.assertEqual(merge['accepted_execution_results'],[passed])
+        self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 99')
+
+    def test_reviewer_cannot_invent_passed_results_to_replace_failed_worker_record(self):
+        before=self.init_task()
+        worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result('failed')])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main']),
+            *[message('accept',execution_results=[self.result()]) for _ in range(3)]])
+        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True).run()
+        self.assertEqual(report.status,'action_required',report.summary)
+        self.assertEqual(git(self.root,'rev-parse','main'),before)
+
     def test_crash_after_main_update_resumes_without_new_roles_or_duplicate_merge(self):
         before=self.init_task()
         worker=ProtocolProvider('worker',[self.implement(99),message('submit',execution_results=[self.result()])])

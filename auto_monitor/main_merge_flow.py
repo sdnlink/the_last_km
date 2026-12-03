@@ -113,6 +113,9 @@ def advance(host,state,records):
         '核对候选及检查即可；首次创建时没有旧目标分支基线。'
         '判断该精确合并版本是否满足本派单及回归要求。通过才 accept；失败、缺项用 revise 和 requests 转交 Worker；'
         '需要实现修复或调整文件范围时返回 dispatch，系统会交回规划 Reviewer。'
+        'Worker 报告若保留了失败尝试，核对每项失败是否已由后续实际结果解决；'
+        '接收时在 execution_results 原样选取采用的最终通过记录，保留其全部字段及原始产物路径。'
+        '说明失败与最终结果的对应关系；原失败记录继续保存在 Worker 报告中。'
         '不能将未执行或失败结果算作通过。仅修改报告时不得重复验证。')
     prompt=ROLE_CONTRACT+'\n'+rules+'\n本轮结构化输入：\n'+json.dumps(context,ensure_ascii=False)
     turn=None
@@ -135,9 +138,14 @@ def advance(host,state,records):
             state['phase']='merge_review'
         elif message['action']=='accept':
             results=(plan.get('worker_report') or {}).get('execution_results',[])
-            if not results or any(row['status']!='passed' or row['exit_code']!=0 for row in results):
-                raise ValueError('合并接收须对应非空且全部通过的 Worker 执行记录；失败或未执行不能标为通过。')
             plan.update(reviewer_report=message,reviewer_log=str(turn.output_path),reviewer_at=datetime.now(timezone.utc).isoformat())
+            selected=message['execution_results'] if any(
+                row['status']!='passed' or row['exit_code']!=0 for row in results) else results
+            if not selected or any(row['status']!='passed' or row['exit_code']!=0 for row in selected):
+                raise ValueError('请在 execution_results 原样引用本轮 Worker 报告中用于验收的最终通过记录，并说明历史失败的处理结果；仅修正报告。')
+            if any(row not in results for row in selected):
+                raise ValueError('Reviewer 选择的结果须与 Worker 原始记录逐字段一致，请原样引用已有通过记录；仅修正报告。')
+            plan['accepted_execution_results']=selected
             plan.pop('error',None)
             state['phase']='merge_publish'
         elif message['action'] in ('revise','dispatch'):

@@ -259,7 +259,9 @@ def _publish(host, worker, reviewer):
             receipt={'executor': 'worker', 'context': {'task': host.function_tasks.current},
                      'execution_results': worker.watcher_result['protocol']['execution_results']})
         host._event('approved_local_commit', round=worker.index,
-                    commit=host.git_history.last_business_commit['commit'], pipeline_mode='protocol')
+                    commit=host.git_history.last_business_commit['commit'],
+                    created=host.git_history.last_business_commit['created'],
+                    changed_files=host.git_history.last_business_commit['changed_files'], pipeline_mode='protocol')
 
 
 def _accept(host, message, state, records):
@@ -281,6 +283,7 @@ def _accept(host, message, state, records):
     host.function_tasks.accepted.append({'task': task, 'round': index, 'tree': state['candidate_id'],
                                         'evidence': message['evidence'][:8], 'protocol_approval': approval})
     host.function_tasks.current = None
+    state.get('assignment_publications', {}).pop(candidate_checks.digest([len(host.requirement_cycles), task['id']]), None)
     host._local_test_paths = list(dict.fromkeys([*host._local_test_paths, *task.get('test_files', [])]))
     for ident in message['module_ids']:
         if ident in host.modules.items:
@@ -414,6 +417,10 @@ def run(host, records):
             state['source_snapshot'] = file_snapshot(host.config.cwd, ignore_dir=host.run_dir)
             if host.git_history:
                 state['git_base'] = host.git_history.begin_round(state['round'])
+                key = candidate_checks.digest([len(host.requirement_cycles), host.function_tasks.current['id']])
+                # Retain the first source tree across rework, evidence-only
+                # rounds and temporary insertion of another repair assignment.
+                state.setdefault('assignment_publications', {}).setdefault(key, state['git_base'])
         index = state.get('round', host._next_round)
         _persist(host, state, records)
         message, turn = None, None
@@ -504,8 +511,11 @@ def run(host, records):
                 if host.git_history:
                     task = host.function_tasks.current
                     paths = [] if task.get('kind') == 'verification' else function_tasks.writable_files(task)
+                    key = candidate_checks.digest([len(host.requirement_cycles), task['id']])
+                    baseline = state.get('assignment_publications', {}).get(key)
                     host.git_history.prepare_review(index, state['git_base'], publication_paths=paths,
-                                                    assignment_files=state['source_snapshot'])
+                        assignment_files=state['source_snapshot'] if baseline is None else None,
+                        assignment_tree=baseline if paths else None)
                 _record(host, records, phase, message, turn, index, tree)
                 write_json(host.run_dir/f'{index:03d}-worker-execution.json', safe({
                     'round': index, 'candidate_id': tree, 'reported_at': records[-1].concluded_at,

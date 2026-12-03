@@ -578,6 +578,57 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertEqual(first['requirement'], '实现并验证当前需求')
         self.assertEqual(second['requirement'], '补充下一项需求')
 
+    def test_rework_and_evidence_only_round_publish_the_entire_assignment_after_resume(self):
+        def git(*args):
+            return subprocess.check_output(['git','-C',str(self.root),*args],text=True).strip()
+        (self.root/'.gitignore').write_text('run/\n__pycache__/\n')
+        git('init','-q');git('add','.')
+        git('-c','user.name=Test','-c','user.email=test@local','commit','-qm','初始版本')
+        before=git('rev-parse','HEAD')
+        unrelated=self.root/'unrelated.py';unrelated.write_text('private draft\n')
+        worker=ProtocolProvider('worker',[
+            {**message('submit'),'execute':lambda _:f'Path({str(self.source)!r}).write_text("def parse_input(): return 43\\n")'},
+            {**message('submit'),'execute':lambda _:f'Path({str(self.source)!r}).write_text("def parse_input(): return 44\\n")'},
+        ])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('revise',requests=['修正边界']),
+            message('revise',requests=['补交执行证据，保留实现'])])
+        first=self.monitor(worker,reviewer,git_history='required',max_agent_calls=5).run()
+        self.assertEqual(first.status,'budget_exceeded',first.summary)
+        self.assertEqual(git('rev-parse','HEAD'),before)
+        worker=ProtocolProvider('worker',[message('submit')])
+        reviewer=ProtocolProvider('reviewer',[message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,git_history='required',resume=True,max_agent_calls=10).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(git('show','HEAD:app.py'),'def parse_input(): return 44')
+        self.assertEqual(git('rev-list','--count',before+'..HEAD'),'1')
+        self.assertNotIn('unrelated.py',git('ls-tree','-r','--name-only','HEAD'))
+        self.assertEqual(unrelated.read_text(),'private draft\n')
+
+    def test_inserted_repair_retains_suspended_assignments_original_publication_baseline(self):
+        def git(*args):
+            return subprocess.check_output(['git','-C',str(self.root),*args],text=True).strip()
+        other=self.root/'other.py';other.write_text('helper = 1\n')
+        (self.root/'.gitignore').write_text('run/\n__pycache__/\n')
+        git('init','-q');git('add','.')
+        git('-c','user.name=Test','-c','user.email=test@local','commit','-qm','初始版本')
+        original=git('rev-parse','HEAD')
+        repair={**self.final,'id':'REPAIR','file':'other.py','symbol':'helper',
+                'delivery_scope':'function','criterion_ids':['main:1'],'depends_on':[]}
+        # The repair concerns another file; original work must remain pending
+        # until its own Reviewer acceptance after the inserted assignment.
+        worker=ProtocolProvider('worker',[
+            {**message('submit'),'execute':lambda _:f'Path({str(self.source)!r}).write_text("def parse_input(): return 45\\n")'},
+            {**message('submit'),'execute':lambda _:f'Path({str(other)!r}).write_text("helper = 2\\n")'},
+            message('submit')])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('dispatch',plan=[repair,{'id':self.final['id']}]),
+            message('accept'),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,git_history='required').run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(git('show','HEAD:app.py'),'def parse_input(): return 45')
+        self.assertEqual(git('show','HEAD:other.py'),'helper = 2')
+        self.assertEqual(git('rev-list','--count',original+'..HEAD'),'2')
+        self.assertEqual(git('show','HEAD^:app.py'),'def parse_input(): return 42')
+
     def test_crash_after_git_publication_resumes_without_duplicate_commit_or_worker(self):
         def git(*args):
             return subprocess.check_output(['git','-C',str(self.root),*args],text=True).strip()

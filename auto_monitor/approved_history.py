@@ -126,7 +126,7 @@ class ApprovedHistory(GitHistory):
         self.verify()
         return self._tree()
 
-    def prepare_review(self,index,before,*,publication_paths=None,assignment_files=None):
+    def prepare_review(self,index,before,*,publication_paths=None,assignment_files=None,assignment_tree=None):
         self.verify()
         saved_assignment_base = self.candidate.get('assignment_base')
         self.candidate={'base':before,'commit':self._tree(),'round':index,
@@ -134,6 +134,8 @@ class ApprovedHistory(GitHistory):
         if self.business_commits:
             if publication_paths is not None:
                 self.candidate['publication_paths'] = list(publication_paths)
+            if assignment_tree is not None:
+                self.candidate['assignment_base'] = self.git('rev-parse', assignment_tree+'^{tree}').decode().strip()
             self._prepare_business_tree(assignment_files, saved_assignment_base=saved_assignment_base)
             next_work=self.git('commit-tree',self.candidate['commit'],'-p',self.work_head,
                                data=f'Pending task round {index}\n'.encode()).decode().strip()

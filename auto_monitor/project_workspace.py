@@ -383,6 +383,7 @@ class ProjectWorkspace:
 
     def context(self):
         return {**{k:self.manifest[k] for k in ('source_root','source_cwd','source_ref','branch','scope','dependencies')},
+                'repository_role':'task_delivery','task_checkout':str(self.cwd),
                 **self.current,'sync_errors':self.sync_errors,'local_changes':self.local_changes,
                 'interrupted_assignment':self.interrupted_assignment,
                 'delivery':'Reviewed work is committed to this task branch. Configured main integration uses a separately verified merge candidate; original workspace drafts are preserved.'}

@@ -211,6 +211,48 @@ class ParallelCreationTests(unittest.TestCase):
         self.assertEqual((self.source/'other.py').read_text(),'original workspace draft\n')
         self.assertEqual(self.store._get(created['id'])['checks'],[command])
 
+    def test_migration_reference_and_delivery_repositories_can_differ_and_publish_new_files_after_review(self):
+        from auto_monitor.supervisor import RunConfig, Supervisor
+        from tests.test_protocol_pipeline import ProtocolProvider, message
+        from tests.support import task, _verdict
+
+        reference=self.root/'reference';reference.mkdir();git(reference,'init','-q')
+        (reference/'behavior.txt').write_text('reference behavior\n')
+        git(reference,'add','.')
+        git(reference,'-c','user.name=Fixture','-c','user.email=fixture@local','commit','-qm','迁移参考源')
+        source_head=git(reference,'rev-parse','HEAD')
+        created=self.create(verification_mode='executable',function_dispatch=True,checks=[])
+        destination=Path(created['cwd']);run=Path(created['run_dir'])
+        final={**task('MIGRATE','docs/migration.md',scope='requirement'),
+               'edit_files':['docs/migration.md']}
+        def execute(context):
+            self.assertEqual(context['project']['repository_role'],'task_delivery')
+            self.assertEqual(context['project']['source_cwd'],str(self.source))
+            self.assertEqual(context['project']['task_checkout'],str(destination))
+            self.assertIn(str(reference),context['original_requirement'])
+            self.assertEqual(context['assignment_contracts'],[])
+            return ('Path("docs").mkdir(exist_ok=True)\n'
+                    f'Path("docs/migration.md").write_text(Path({str(reference/"behavior.txt")!r}).read_text())')
+        def review(context):
+            # Review the untracked file from the captured candidate before
+            # acceptance creates its business commit.
+            self.assertEqual(git(destination,'ls-files','docs/migration.md'),'')
+            self.assertEqual(git(destination,'show',context['publication_tree']+':docs/migration.md'),'reference behavior')
+            self.assertEqual(git(destination,'rev-parse','HEAD'),self.baseline)
+        worker=ProtocolProvider('worker',[{**message('submit',evidence=['docs/migration.md']),'execute':execute}])
+        reviewer=ProtocolProvider('reviewer',[message('dispatch',plan=[final],modules=_verdict('continue')['modules']),
+            {**message('accept',evidence=['docs/migration.md'],module_ids=['main']),'inspect':review}])
+        report=Supervisor(RunConfig('将 '+str(reference)+' 的行为迁移到当前项目',destination,worker,
+            reviewer=reviewer,workflow='review-first',pipeline_mode='protocol',function_dispatch=True,
+            full_function_plan=True,git_history='required',run_dir=run,checks=[],max_rounds=4,
+            retry_delay_s=0),log=lambda _:None).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(git(destination,'show','HEAD:docs/migration.md'),'reference behavior')
+        self.assertEqual(git(reference,'rev-parse','HEAD'),source_head)
+        self.assertEqual(git(reference,'for-each-ref','--format=%(refname)','refs/heads/auto-moniter-task/'),'')
+        self.assertIn('两者可以不同',worker.calls[0]['prompt'])
+        self.assertIn('publication_tree',reviewer.calls[-1]['prompt'])
+
     def test_delete_queued_parallel_task_releases_scope_and_preserves_checkout(self):
         a=self.create(task_scope=['app.py'])
         result=self.store.action(a['id'],'delete',{'confirm':a['id']})

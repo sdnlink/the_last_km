@@ -26,6 +26,8 @@
 
 并行任务允许验收命令包含绝对路径，创建器保留原命令，不按项目路径的字符串包含关系阻断。Worker 根据 `project.source_cwd/source_root` 将源码参数和目录定位到本轮任务候选或执行副本，保留外部解释器和工具的路径，记录实际命令及路径对应关系；Reviewer 核对检查行为、断言及候选版本。命令中的原工作区路径不能成为使用原工作区测试结果验收候选的理由。
 
+`project.repository_role=task_delivery` 明确表示交付仓库；`source_cwd/source_root` 是创建该工作副本前的交付仓库目录，业务需求指定的迁移参考源可以是另一个仓库。不要因此要求改绑工作区或在参考源创建任务分支；没有提供 `assignment_contracts` 不代表必须人工补合同。新增文件先按候选快照和 `publication_tree` 审核，接收后由程序提交；未进入真实索引本身不是缺陷。Worker 可在执行目录使用独立 `GIT_INDEX_FILE` 纳入新文件做格式检查，保持项目真实暂存区和 Git refs 不变。
+
 创建并行工作区前会归档整个目录已不存在且没有 `locked` 标记的旧 Git 工作区登记。原登记文件移至 Git 公共目录的 `auto-moniter-worktree-archives/<编号>/metadata`；`receipt.json` 记录原位置和保留引用，`refs/auto-moniter-worktree-archives/` 保留 HEAD、ORIG_HEAD、HEAD 日志提交及原暂存区的快照对象，避免后续 Git 清理丢失这些内容。已有目录、锁定登记和业务分支保持不变。Git 创建失败后，只回滚本次新建且未改变、没有工作区登记的空任务分支。
 
 Worker 执行全部验收、环境准备和现场取证。控制台不再采集手填回执、创建独立补验任务或申请旧补审授权。依赖暂缺时将具体准备要求转交 Worker；只有不可替代的外部条件才等待。

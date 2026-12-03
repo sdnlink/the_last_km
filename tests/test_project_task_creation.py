@@ -47,6 +47,58 @@ class ParallelCreationTests(unittest.TestCase):
         self.assertEqual(git(self.source,'rev-parse','HEAD'),self.baseline)
         self.assertEqual(len(self.store.task_summaries()['tasks']),2)
 
+    def empty_project(self):
+        root=self.root/'empty';root.mkdir()
+        git(root,'init','-q')
+        return root
+
+    def test_empty_repository_creates_a_stable_baseline_and_parallel_tasks_without_identity(self):
+        root=self.empty_project()
+        git(root,'config','user.name','');git(root,'config','user.email','')
+        git(root,'config','commit.gpgSign','true')
+        source_ref=git(root,'symbolic-ref','HEAD')
+        a=self.create(cwd=str(root),parallel_project=False,auto_merge_main=True)
+        initial=git(root,'rev-parse','HEAD')
+        b=self.create(cwd=str(root),auto_merge_main=True)
+        self.assertEqual(git(root,'rev-parse','HEAD'),initial)
+        self.assertEqual(git(root,'symbolic-ref','HEAD'),source_ref)
+        self.assertEqual(git(root,'ls-tree','-r','HEAD'),'')
+        self.assertEqual(git(root,'status','--porcelain'),'')
+        self.assertFalse((root/'.git/index').exists())
+        self.assertEqual(git(root,'log','-1','--format=%s'),'初始化空项目以创建并行任务')
+        for item in (a,b):
+            self.assertTrue(item['parallel_project'])
+            self.assertTrue(item['auto_merge_main'])
+            self.assertEqual(git(item['cwd'],'rev-parse','HEAD'),initial)
+            self.assertEqual(git(item['cwd'],'symbolic-ref','HEAD'),item['task_branch'])
+        self.assertNotEqual(a['cwd'],b['cwd'])
+
+    def test_uncommitted_project_files_receive_actionable_error_and_preserve_index_and_drafts(self):
+        for staged in (False,True):
+            with self.subTest(staged=staged):
+                root=self.root/('uncommitted-'+str(staged));root.mkdir();git(root,'init','-q')
+                path=root/'app.py';path.write_text('staged version\n')
+                if staged:git(root,'add','app.py')
+                path.write_text('current draft\n')
+                index=root/'.git/index';before=index.read_bytes() if index.exists() else None
+                with self.assertRaisesRegex(TaskError,'首次 Git 提交'):
+                    self.create(cwd=str(root),auto_merge_main=True)
+                self.assertEqual(path.read_text(),'current draft\n')
+                self.assertEqual(index.read_bytes() if index.exists() else None,before)
+                self.assertEqual(git(root,'for-each-ref','--format=%(refname)'),'')
+
+    def test_invalid_dependency_does_not_initialize_an_empty_repository(self):
+        root=self.empty_project()
+        with self.assertRaisesRegex(TaskError,'依赖只能引用'):
+            self.create(cwd=str(root),task_dependencies=['f'*32])
+        self.assertEqual(git(root,'rev-parse','--verify','HEAD',check=False),'')
+
+    def test_detached_source_reports_how_to_continue(self):
+        git(self.source,'checkout','--detach','-q',self.baseline)
+        with self.assertRaisesRegex(TaskError,'切换到业务分支'):
+            self.create(auto_merge_main=True)
+        self.assertEqual(git(self.source,'rev-parse','HEAD'),self.baseline)
+
     def test_stale_acceptance_assets_roll_back_new_worktree_and_registry(self):
         (self.source/'test_new.py').write_text('def test_new(): pass\n')
         plan = {**scan(self.source),'criteria':'Review scoped implementation','selected_ids':[]}

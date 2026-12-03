@@ -36,11 +36,32 @@ def assignment_workspaces(values):
     return sorted(bindings.items(), key=lambda item: -len(item[0].parts))
 
 
-def git(cwd, *args, check=True):
-    result = subprocess.run(['git', '-C', str(cwd), *args], capture_output=True, timeout=30)
+def git(cwd, *args, check=True, data=None):
+    result = subprocess.run(['git', '-C', str(cwd), *args], input=data, capture_output=True, timeout=30)
     if check and result.returncode:
         raise ValueError(result.stderr.decode(errors='replace').strip() or 'Git project operation failed')
     return result.stdout.decode(errors='surrogateescape').rstrip('\n')
+
+
+def source_commit(root, source_ref):
+    """Resolve a source revision, initializing only a genuinely empty repository."""
+    commit = git(root, 'rev-parse', '--verify', source_ref+'^{commit}', check=False)
+    if commit:
+        return commit
+    if git(root, 'show-ref', '--verify', source_ref, check=False):
+        raise ValueError('当前分支的提交无法读取，请检查 Git 引用和对象完整性后重试')
+    if (git(root, 'for-each-ref', '--format=%(refname)')
+            or git(root, 'ls-files', '--stage')
+            or any(path.name != '.git' for path in root.iterdir())):
+        raise ValueError('当前分支尚无首次 Git 提交；请先核对并提交需要作为开发基线的项目文件，再创建并行任务。'
+                         '项目文件和暂存区保持不变')
+    tree = git(root, 'mktree', data=b'')
+    commit = git(root, '-c', 'user.name=auto-moniter', '-c', 'user.email=auto-moniter@localhost',
+                 '-c', 'commit.gpgSign=false', 'commit-tree', tree,
+                 data='初始化空项目以创建并行任务\n'.encode())
+    # Keep the user's index untouched and refuse to overwrite a concurrent commit.
+    git(root, 'update-ref', source_ref, commit, '0' * len(commit))
+    return commit
 
 
 def read(path):
@@ -141,10 +162,9 @@ def create(cwd, run, ident, title, scope, dependencies, checks, *, validate=None
             or len(set(dependencies)) != len(dependencies)):
         raise ValueError('任务依赖必须是已有并行任务的 ID 列表')
     root = Path(git(cwd, 'rev-parse', '--show-toplevel')).resolve()
-    source_ref = git(root, 'symbolic-ref', '-q', 'HEAD')
-    source_commit = git(root, 'rev-parse', '--verify', 'HEAD')
+    source_ref = git(root, 'symbolic-ref', '-q', 'HEAD', check=False)
     if not source_ref.startswith('refs/heads/'):
-        raise ValueError('并行任务需要有已提交版本的业务分支')
+        raise ValueError('当前不在本地业务分支上；请先切换到业务分支，再创建并行任务')
     if any(str(cwd) in command or str(root) in command for command in checks):
         raise ValueError('并行任务的验收命令请使用项目相对路径，不能检查原工作区的绝对路径')
     for name in scope:
@@ -173,11 +193,14 @@ def create(cwd, run, ident, title, scope, dependencies, checks, *, validate=None
             if (status not in {'done','cancelled'} and overlap(own_scope, peer_scope)
                     and peer['id'] not in dependencies):
                 raise ValueError('任务范围与 '+peer['title']+' 重叠；请拆分文件范围，或明确将其设为前置依赖')
+        if git(root, 'symbolic-ref', '-q', 'HEAD', check=False) != source_ref:
+            raise ValueError('原项目的当前分支已改变，请重新创建并行任务')
+        baseline = source_commit(root, source_ref)
         checkout.parent.mkdir(parents=True, exist_ok=True)
-        git(root, 'worktree', 'add', '-b', branch, str(checkout), source_commit)
+        git(root, 'worktree', 'add', '-b', branch, str(checkout), baseline)
         target = checkout / cwd.relative_to(root)
         manifest = {'version':1,'id':ident,'title':title,'source_root':str(root),'source_cwd':str(cwd),
-                    'source_ref':source_ref,'source_commit':source_commit,'target_root':str(checkout),
+                    'source_ref':source_ref,'source_commit':baseline,'target_root':str(checkout),
                     'cwd':str(target),'branch':'refs/heads/'+branch,'scope':scope,
                     'dependencies':dependencies,'registry':str(registry),'run_dir':str(run)}
         try:
@@ -191,7 +214,7 @@ def create(cwd, run, ident, title, scope, dependencies, checks, *, validate=None
             # Remove only this newly created pristine checkout. Never force a
             # removal if a concurrent process wrote files during validation.
             try:
-                if git(checkout,'rev-parse','HEAD') == source_commit:
+                if git(checkout,'rev-parse','HEAD') == baseline:
                     git(root, 'worktree', 'remove', str(checkout))
                     git(root, 'branch', '-d', branch)
                     (run / 'project-workspace.json').unlink(missing_ok=True)

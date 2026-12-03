@@ -158,7 +158,7 @@ def localize_response(value,language,path):
             elif original.startswith(label):
                 tail = original[len(label):]
                 event['display_text'] = translate(label,language)+(': '+tail[1:] if tail.startswith('：') else tail)
-    if path.startswith(('/api/acceptance/','/api/agents/')) or path=='/api/config':
+    if path.startswith(('/api/acceptance/','/api/agents/')) or path in {'/api/config', '/api/attachments'}:
         def owned(item,key=''):
             if isinstance(item,dict):return {name:owned(child,name) for name,child in item.items()}
             if isinstance(item,list):return [owned(child,key) for child in item]

@@ -11,13 +11,13 @@ export async function config(force=false) {
   if(!configPromise) configPromise=api('/api/config').catch(error=>{configPromise=null;throw error;});
   return configPromise;
 }
-function requestScope(signal) {
+function requestScope(signal, timeoutMs=15000) {
   // Support browsers with AbortController but without AbortSignal.timeout/any.
   const request = new AbortController();
   const sources = [...new Set([controller.signal, signal].filter(Boolean))];
   const cancel = () => request.abort();
   let timedOut = false;
-  const timeout = setTimeout(() => {timedOut=true;cancel();},15000);
+  const timeout = setTimeout(() => {timedOut=true;cancel();},timeoutMs);
   for(const source of sources){
     source.addEventListener('abort',cancel,{once:true});
     if(source.aborted)cancel();
@@ -28,9 +28,9 @@ function requestScope(signal) {
     dispose(){clearTimeout(timeout);for(const source of sources)source.removeEventListener('abort',cancel);},
   };
 }
-export async function api(path, body, {signal} = {}) {
+export async function api(path, body, {signal,timeoutMs} = {}) {
   const headers = body ? {'Content-Type':'application/json','X-Console-Token':(await config()).csrf_token} : {};
-  const scope=requestScope(signal);
+  const scope=requestScope(signal,timeoutMs);
   try {
     const response=await fetch(path,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined,cache:'no-store',signal:scope.signal});
     let value;

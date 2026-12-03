@@ -121,5 +121,5 @@ def build(meta, state, run, requirement):
                    max_runtime_minutes=math.ceil(seconds / 60), max_agent_calls=calls, max_rounds=rounds)
     if quality:
         payload['quality_policy'] = quality
-    waiting_items = [{key: item[key] for key in ('id', 'text', 'at')} for item in queue['waiting']]
+    waiting_items = [{key: item[key] for key in ('id', 'text', 'at', 'attachments') if key in item} for item in queue['waiting']]
     return payload, context, seconds, waiting_items

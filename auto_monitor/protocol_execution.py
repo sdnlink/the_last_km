@@ -30,6 +30,14 @@ def invoke(host, stage, prompt, index, *, verification=False):
     model = (host.config.model if role == 'worker' else
              host.config.referee_model or host._reviewer_model() if role == 'referee' else host._reviewer_model())
     extra = host.config.extra_args if role == 'worker' else host.config.reviewer_extra_args
+    if provider.name == 'codex':
+        from auto_monitor.requirement_files import active as requirement_files
+        # Native image input reaches vision models directly, including readonly
+        # planning/coverage turns. Other CLIs use their existing file-read tools.
+        extra = list(extra)
+        for item in requirement_files(host):
+            for name in item.get('image_paths', []):
+                extra.extend(['--image', name])
     # Each turn is a fresh independent session; close the previous daemon turn
     # before replacing its durable identity, so it remains recoverable on failure.
     session_id = host.worker_session_id if role == 'worker' else host._active_reviewer_id or host.reviewer_session_id

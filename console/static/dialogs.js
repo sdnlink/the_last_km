@@ -2,6 +2,8 @@ import {browserTimeZone,i18n,i18nHTML,locale} from './i18n.js';
 import {$,escape,icon,timeLabel,dateTimeLabel,newestFirst,stableHTML} from './ui.js';
 import {paginate,resetPage,onPaginationChange} from './pagination.js';
 import {api,config,fragment,toast,runAction,refresh} from './core.js';
+import {attachmentInput,attachmentLinks,clearAttachmentDraft} from './attachments.js';
+let createAttachments,directionAttachments;
 const loaded=new Map();
 const state={config:null,rolesConfig:null,directionTask:null,directionPending:new Set()};
 let directionTimer,stopTarget,directionSequence=0;
@@ -170,7 +172,7 @@ function acceptancePlan(){
  if(!acceptanceScan||JSON.stringify(acceptanceScan.context)!==JSON.stringify(acceptanceContext()))throw new Error(i18n('请先扫描当前项目并确认检查项'));
  const checked=[...$('#acceptance-options').querySelectorAll('[data-check-id]:checked')].map(c=>c.dataset.checkId);
  return {task_type:f.elements.task_type.value,python:acceptanceScan.python,signature:acceptanceScan.signature,
-  criteria:f.elements.acceptance_criteria.value.trim()||[...f.elements.requirement.value.trim()].slice(0,8000).join(''),selected_ids:selectedIdsForMode(f.elements.verification_mode.value,checked)};
+  criteria:f.elements.acceptance_criteria.value.trim()||[...f.elements.requirement.value.trim()].slice(0,8000).join('')||(createAttachments?.has()?i18n('根据上传附件中的需求制定验收标准，并由 Reviewer 核对覆盖情况。'):''),selected_ids:selectedIdsForMode(f.elements.verification_mode.value,checked)};
 }
 /** Test hook: seed acceptance scan state as if scanAcceptance just succeeded. */
 export function setAcceptanceScanForTest(scan){acceptanceScan=scan;acceptanceSequence+=1;}
@@ -259,6 +261,7 @@ async function ensure(name){
  await loaded.get(name);
 }
 function configureForm() {
+  createAttachments=attachmentInput($('#create-attachments'),$('#create-form').elements.requirement,'create');
   const providers = state.config.providers;
   $("#provider-select").innerHTML = providerOptions(state.config);
   $("#reviewer-select").innerHTML = providerOptions(state.config,true);
@@ -317,6 +320,7 @@ function renderDirectionHistory(task) {
         : i18n("补充要求在下一轮 AI 调用时发送。当前已经开始的调用不会被中途改写，提交不等于 AI 已完成处理。");
   $("#direction-delivery").textContent = task.direction_error || description;
   $('#direction-text').required = !hasSaved;
+  directionAttachments?.sync();
   $('#direction-help').textContent = hasSaved ? i18n('已有补充要求会继续发送，无需重复填写。没有新内容时，可留空直接点击发送。') : i18n('补充内容会保留在任务中，并发送给后续执行器及审查器。');
   $("#direction-pause-label").hidden = !task.actions.includes("pause");
   $('#direction-submit').textContent = !$('#direction-pause-label').hidden && $('#direction-pause').checked ? i18n('保存并暂停') : resumes ? i18n('发送并恢复执行') : i18n('发送补充要求');
@@ -333,7 +337,7 @@ function renderDirectionHistory(task) {
     page.items
       .map(
         (item) =>
-          i18nHTML`<article><div><strong>你 · ${escape(timeLabel(item.at))}</strong><span>执行器：${escape(label(item.worker))}</span></div><p>${escape(item.text)}</p><small>审查器：${escape(task.reviewer === "—" ? i18n("未配置独立审查器") : label(item.reviewer))}</small></article>`,
+          i18nHTML`<article><div><strong>你 · ${escape(timeLabel(item.at))}</strong><span>执行器：${escape(label(item.worker))}</span></div><p>${escape(item.text)}</p>${attachmentLinks(item.attachments,task.id)}<small>审查器：${escape(task.reviewer === "—" ? i18n("未配置独立审查器") : label(item.reviewer))}</small></article>`,
       )
       .join("") ||
     i18nHTML('<p class="muted">尚未补充要求。可以根据交互结果直接调整优先级、实现方式或补充验收关注点。</p>');
@@ -357,7 +361,7 @@ async function pollDirection(sequence=directionSequence){
 }
 export async function openDirection(id){
  const sequence=++directionSequence;state.directionTask=null;state.currentDirection=null;clearTimeout(directionTimer);
- try{await ensure('direction');if(sequence!==directionSequence)return;resetPage('directions');state.directionTask=id;$('#direction-error').hidden=true;$('#direction-text').value=localStorage.getItem(`auto-moniter-direction-${id}`)||'';$('#direction-pause').checked=false;$('#direction-history').textContent=i18n('加载任务要求…');delete $('#direction-history').dataset.html;$('#direction-submit').disabled=true;if(!$('#direction-dialog').open)$('#direction-dialog').showModal();await pollDirection(sequence);}
+ try{await ensure('direction');if(sequence!==directionSequence)return;resetPage('directions');state.directionTask=id;directionAttachments=attachmentInput($('#direction-attachments'),$('#direction-text'),'direction-'+id,{hasSaved:()=>state.currentDirection?.status!=='queued'&&(state.currentDirection?.directions||[]).length>0});$('#direction-error').hidden=true;$('#direction-text').value=localStorage.getItem(`auto-moniter-direction-${id}`)||'';$('#direction-pause').checked=false;$('#direction-history').textContent=i18n('加载任务要求…');delete $('#direction-history').dataset.html;$('#direction-submit').disabled=true;if(!$('#direction-dialog').open)$('#direction-dialog').showModal();await pollDirection(sequence);}
  catch(error){if(sequence===directionSequence)toast(error.message,true);}
 }
 export async function confirmStop(id){
@@ -545,7 +549,7 @@ function bind(name){
   $('#create-form').elements.auto_start.addEventListener('change',e=>$('#create-submit').textContent=e.target.checked?i18n('创建并启动任务'):i18n('保存待启动任务'));
   $('#create-form').addEventListener('submit',async e=>{
    e.preventDefault();const sequence=createSequence;if(createPending.has(sequence))return;
-   const form=e.target,data=Object.fromEntries(new FormData(form));data.auto_start=form.elements.auto_start.checked;data.referee=form.elements.referee?.checked??false;data.checks=data.checks.split('\n').map(s=>s.trim()).filter(Boolean);
+   const form=e.target,data=Object.fromEntries(new FormData(form));if(createAttachments?.busy()){toast(i18n('附件还在上传，请稍候再提交'),true);return;}const attachmentIds=createAttachments?.ids()||[];if(attachmentIds.length)data.attachments=attachmentIds;data.auto_start=form.elements.auto_start.checked;data.referee=form.elements.referee?.checked??false;data.checks=data.checks.split('\n').map(s=>s.trim()).filter(Boolean);
    data.auto_merge_main=form.elements.auto_merge_main?.checked??false;
    data.title=data.title.trim()||[...data.requirement.trim().split(/\r?\n/,1)[0]].slice(0,160).join('');
    if(form.elements.enable_supervision?.checked)data.supervision={cron:data.supervision_cron.trim(),timezone:data.supervision_timezone.trim(),provider:data.supervision_provider.trim()};
@@ -566,6 +570,7 @@ function bind(name){
     data.acceptance_plan=acceptancePlan();
     applyVerificationModeToCreatePayload(data);
     submitted=true;const t=await api('/api/tasks',data);
+    createAttachments?.clear(attachmentIds);
     if(currentCreate(sequence))location.assign(`/tasks/${t.id}${t.supervision_error?'?supervision=setup-failed':''}`);
     else toast(i18n`任务“${data.title}”已创建（${t.id}），可在任务列表查看`);
    }catch(error){if(currentCreate(sequence)){$('#form-error').hidden=false;$('#form-error').textContent=error.message;const acceptance=$('#create-acceptance');if(acceptance&&!submitted)acceptance.open=true;}else if(submitted)toast(i18n`任务“${data.title}”创建失败：${error.message}`,true);}
@@ -577,13 +582,17 @@ function bind(name){
  $('#direction-dialog').addEventListener('close',()=>{directionSequence++;state.directionTask=null;state.currentDirection=null;clearTimeout(directionTimer);});
  $('#direction-form').addEventListener('submit',async e=>{
   e.preventDefault();const id=state.directionTask,sequence=directionSequence;if(!id||!state.currentDirection?.can_direct||state.currentDirection.id!==id||state.directionPending.has(id))return;
+  if(directionAttachments?.busy()){toast(i18n('附件还在上传，请稍候再提交'),true);return;}
+  const attachmentIds=directionAttachments?.ids()||[];
   const text=$('#direction-text').value,pause=!$('#direction-pause-label').hidden&&$('#direction-pause').checked;
   state.directionPending.add(id);$('#direction-submit').disabled=true;$('#direction-error').hidden=true;
   try{
-   const t=await api(`/api/tasks/${id}/directions`,{text,pause});
+   const t=await api(`/api/tasks/${id}/directions`,{text,pause,...(attachmentIds.length?{attachments:attachmentIds}:{})});
+   clearAttachmentDraft('direction-'+id,attachmentIds);
    if(localStorage.getItem(`auto-moniter-direction-${id}`)===text)localStorage.removeItem(`auto-moniter-direction-${id}`);
    const outcome=t.direction_submission,message=outcome?.message||i18n('补充要求已保存，可查看执行器与审查器回执');
    if(currentDirectionSession(sequence,id)){
+    directionAttachments?.clear(attachmentIds);
     if($('#direction-text').value===text){$('#direction-text').value='';$('#direction-pause').checked=false;}
     if(text.trim())resetPage('directions');
     refreshDirection(t);

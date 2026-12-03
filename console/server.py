@@ -124,6 +124,14 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(self.server.store.local_preview(parts[2]))
                 elif len(parts) == 4 and parts[3] == 'requirement-queue':
                     self._json(self.server.store.queued_requirements(parts[2]))
+                elif len(parts) == 4 and parts[3] == 'attachment':
+                    from console.attachments import Attachments
+                    task = self.server.store.detail(parts[2])
+                    ident = parse_qs(url.query).get('id', [''])[0]
+                    folder, record = Attachments(self.server.store.data_dir).selected([ident], Path(task['run_dir']))[0]
+                    if not folder.is_relative_to(Path(task['run_dir']) / 'requirement-files'):
+                        raise TaskError('该附件不属于当前任务', 404)
+                    self._send(200, (folder / record['original']).read_bytes(), 'application/octet-stream')
                 elif len(parts) == 4 and parts[3] == 'dispatch-plan':
                     query = parse_qs(url.query)
                     self._json(self.server.store.dispatch_plan(parts[2], int(query.get('page', ['1'])[0]),
@@ -156,14 +164,22 @@ class Handler(BaseHTTPRequestHandler):
                 length = int(self.headers.get('Content-Length', '0'))
             except ValueError:
                 raise TaskError('请求长度不正确') from None
-            if not 0 < length <= 128 * 1024:
-                raise TaskError('请求内容为空或超过 128 KiB', 413)
-            self.connection.settimeout(10)
+            path = urlsplit(self.path).path
+            from console.attachments import MAX_REQUEST
+            maximum = MAX_REQUEST if path == '/api/attachments' else 128 * 1024
+            if not 0 < length <= maximum:
+                raise TaskError('附件请求超过 14 MiB' if path == '/api/attachments' else '请求内容为空或超过 128 KiB', 413)
+            self.connection.settimeout(60 if path == '/api/attachments' else 10)
             data = json.loads(self.rfile.read(length))
             if not isinstance(data, dict):
                 raise TaskError('请求必须是 JSON 对象')
-            path = urlsplit(self.path).path
-            if path == '/api/tasks':
+            if path == '/api/attachments':
+                from console.attachments import Attachments
+                try:
+                    self._json(Attachments(self.server.store.data_dir).upload(data), 201)
+                except ValueError as exc:
+                    raise TaskError(str(exc)) from exc
+            elif path == '/api/tasks':
                 if 'supervision' not in data:
                     self._json(self.server.store.create(data), 201)
                 else:

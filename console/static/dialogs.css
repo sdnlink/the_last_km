@@ -207,3 +207,9 @@
 .requirement-queue-list p, .queued-current p { white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.7; }
 .queued-current p { max-height:180px; overflow:auto; }
 .queued-current summary { cursor:pointer; font-size:13px; color:var(--accent); }
+.requirement-attachments {border:1px solid var(--border, #dce3eb);border-radius:10px;padding:14px;min-width:0;}
+.attachment-list article {padding:10px 0;border-top:1px solid var(--border, #dce3eb);overflow-wrap:anywhere;}
+.attachment-list article>div {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
+.attachment-list p {font-size:13px;line-height:1.6;}
+.attachment-list pre {white-space:pre-wrap;max-height:220px;overflow:auto;}
+.attachment-history {overflow-wrap:anywhere;}

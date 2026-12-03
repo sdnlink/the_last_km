@@ -492,6 +492,7 @@ class TaskStore:
             except ValueError:
                 pass
         return safe({'id': meta['id'], 'title': title[:160], 'requirement': requirement,
+                     'attachments': read_json(run / 'requirement-attachments.json').get('attachments', []) if include_details else [],
                      'cwd': meta.get('cwd') or state.get('cwd', ''), 'run_dir': str(run),
                      'project_cwd':meta.get('project_cwd',''), 'parallel_project':meta.get('parallel_project',False),
                      'task_scope':meta.get('task_scope',[]), 'task_dependencies':meta.get('task_dependencies',[]),
@@ -641,8 +642,11 @@ class TaskStore:
             if not isinstance(text, str) or len(text) > 4000 or '\0' in text:
                 raise TaskError('请填写 1 到 4000 字的补充要求')
             try:
+                from console.attachments import Attachments, requirement_text
+                attachments = Attachments(self.data_dir).bind(data.get('attachments', []), Path(meta['run_dir']))
+                text = requirement_text(text, attachments, 4000)
                 if text.strip():
-                    directions.append(text)
+                    directions.append(text, attachments=attachments)
                 elif view['status'] == 'queued' or not directions.messages():
                     raise ValueError('请填写补充要求；已有要求可留空继续发送')
             except ValueError as exc:
@@ -684,9 +688,14 @@ class TaskStore:
                     if data.get('action', 'append') == 'append':
                         position = data.get('position', 'last')
                         if position == 'current':
-                            self.add_direction(ident, {'text': data.get('text')}, activate=False)
+                            self.add_direction(ident, data, activate=False)
                         else:
-                            queue.append(data.get('text'), position)
+                            from console.attachments import Attachments, requirement_text
+                            text = data.get('text', '')
+                            if not isinstance(text, str) or len(text) > 4000 or '\0' in text:
+                                raise ValueError('请填写 1 到 4000 字的排队需求')
+                            attachments = Attachments(self.data_dir).bind(data.get('attachments', []), Path(meta['run_dir']))
+                            queue.append(requirement_text(text, attachments, 4000), position, attachments=attachments)
                     elif data.get('action') == 'remove':
                         queue.remove(data.get('id'))
                     else:
@@ -818,7 +827,15 @@ class TaskStore:
                 raise TaskError(f'{key} 格式或长度不正确')
             return value.strip()
         title, requirement = text('title', maximum=160), text('requirement')
-        if not title or not requirement:
+        from console.attachments import Attachments, requirement_text
+        uploads = Attachments(self.data_dir)
+        try:
+            selected = uploads.selected(data.get('attachments', []))
+        except ValueError as exc:
+            raise TaskError(str(exc)) from exc
+        if selected and not title:
+            title = Path(selected[0][1]['name']).stem[:160]
+        if not title or not (requirement or selected):
             raise TaskError('请填写任务名称和开发需求')
         cwd_text = text('cwd', str(self.cwd), maximum=4000)
         if not cwd_text:
@@ -1028,6 +1045,8 @@ class TaskStore:
                 context, seconds, directions, queue, acceptance = migration_snapshot
                 meta.update(migrated_from=context['source_task_id'], max_runtime_seconds=seconds, acceptance=acceptance)
                 run.mkdir(mode=0o700)
+                source_run = Path(self._get(context['source_task_id'])['run_dir'])
+                directions, queue = uploads.migrate(source_run, run, directions, queue)
                 write_json(run / 'migration-context.json', context, durable=True)
                 if directions:
                     write_json(run / 'directions.json', {'version': 1, 'messages': directions}, durable=True)
@@ -1035,6 +1054,13 @@ class TaskStore:
                     write_json(run / 'requirement-queue.json', {'version': 1, 'items': queue}, durable=True)
             if not parallel:
                 check_automatic_start()
+            if selected:
+                attachments = uploads.bind(data['attachments'], run)
+                try:
+                    meta['requirement'] = requirement_text(requirement, attachments, 32000)
+                except ValueError as exc:
+                    raise TaskError(str(exc)) from exc
+                write_json(run / 'requirement-attachments.json', {'attachments': attachments}, durable=True)
             if start_wait:
                 run.mkdir(mode=0o700, exist_ok=True)
                 recovery_wait.schedule(run, 'startup', 'start', detail=start_wait)

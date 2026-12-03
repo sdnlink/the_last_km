@@ -40,7 +40,7 @@ class Directions:
             raise ValueError('任务补充要求格式无效')
         return items
 
-    def append(self, text: str) -> dict:
+    def append(self, text: str, *, attachments=None) -> dict:
         if not isinstance(text, str) or not text.strip() or len(text) > 4000 or '\x00' in text:
             raise ValueError('请填写 1 到 4000 字的补充要求')
         with self.lock():
@@ -51,6 +51,8 @@ class Directions:
                 raise ValueError('任务已结束，请创建后续任务')
             items = self.messages()
             item = {'id': uuid.uuid4().hex, 'text': text.strip(), 'at': now()}
+            if attachments:
+                item['attachments'] = attachments
             value = {'version': 1, 'messages': [*items, item]}
             if len(items) >= 64 or len(json.dumps(value, ensure_ascii=False).encode()) > 128 * 1024:
                 raise ValueError('本任务补充要求已达到容量，请创建后续任务')

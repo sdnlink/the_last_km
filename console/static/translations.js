@@ -1,4 +1,5 @@
 export default {
+  "开发需求（也可仅上传附件）": "Requirements (or upload attachments only)",
   "Referee 结论": "Referee conclusion",
   "Reviewer 正在规划派单或独立复核需求覆盖。": "Reviewer is planning assignments or independently reviewing coverage.",
   "Reviewer 正在独立核对 Worker 的代码和实际执行证据。": "Reviewer is independently inspecting Worker code and actual execution evidence.",
@@ -1666,5 +1667,21 @@ export default {
   "Reviewer 接收记录": "Reviewer acceptance record",
   "历史 Watcher 检查记录": "Historical Watcher check records"
 ,
-  "任务尚未启动，启动后由 Reviewer 规划派单。": "The task has not started. Reviewer will plan assignments when it starts."
+  "任务尚未启动，启动后由 Reviewer 规划派单。": "The task has not started. Reviewer will plan assignments when it starts.",
+  "上传图片或需求文档": "Upload images or requirement documents",
+  "每次最多 8 个文件，单个不超过 10 MiB。支持图片、PDF、Word、PowerPoint、Excel 和文本。可只上传附件；图片由 AI 在任务规划时识别。": "Upload up to 8 files, each up to 10 MiB. Supports images, PDF, Word, PowerPoint, Excel and text. Attachments alone are enough; AI interprets images during planning.",
+  "每次最多上传 8 个文件": "Upload up to 8 files at a time",
+  "文件为空或超过 10 MiB，请重新选择": "A file is empty or larger than 10 MiB. Please choose another file.",
+  "文件读取失败，请重新选择": "Could not read the file. Please choose it again.",
+  "已提取文档文字，提交后将作为需求交给 AI。": "Document text extracted. It will be sent to AI as requirement material when submitted.",
+  "查看识别文字预览": "Preview extracted text",
+  "正在上传并读取文件，请稍候…": "Uploading and reading files. Please wait…",
+  "附件还在上传，请稍候再提交": "Attachments are still uploading. Please wait before submitting.",
+  "根据上传附件中的需求制定验收标准，并由 Reviewer 核对覆盖情况。": "Define acceptance criteria from the uploaded requirements and have Reviewer verify coverage.",
+  "需求附件": "Requirement attachments",
+  "补充需求附件": "Amendment attachments",
+  "排队需求附件": "Queued requirement attachments",
+  "图片将在任务规划时由 AI 识别其中的文字、布局和需求。": "AI will interpret the image text, layout and requirements during task planning.",
+  "已提取段落、表格或单元格文字；嵌入的图片请另行上传，确保视觉需求也能被识别。": "Paragraph, table or cell text extracted. Upload embedded images separately to include visual requirements.",
+  "扫描 PDF 已转换为图片，将在任务规划时由 AI 识别。": "Scanned PDF converted to images for AI interpretation during task planning."
 };

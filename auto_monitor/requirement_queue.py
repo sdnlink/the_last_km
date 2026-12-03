@@ -70,13 +70,13 @@ class RequirementQueue:
         if state.get('workflow', 'review-first') != 'review-first':
             raise ValueError('排队需求需要先审核需求的工作流程')
 
-    def append(self, text, position='last'):
+    def append(self, text, position='last', *, attachments=None):
         if not isinstance(text, str) or not text.strip() or len(text) > 4000 or '\0' in text:
             raise ValueError('请填写 1 到 4000 字的排队需求')
         with self.directions.lock():
             state = self.state()
             self._editable(state)
-            return self._append(text, position, state)
+            return self._append(text, position, state, attachments=attachments)
 
     def append_discovery(self, *, criterion, summary, quote, observation, validation, log, directions):
         """Append one verified in-scope finding once, including across restarts."""
@@ -93,7 +93,7 @@ class RequirementQueue:
                 return existing
             return self._append(text, 'last', state, ident=ident)
 
-    def _append(self, text, position, state, *, ident=None):
+    def _append(self, text, position, state, *, ident=None, attachments=None):
         items = self.items()
         ids = [item['id'] for item in self.snapshot(state)['waiting']]
         if not isinstance(position, str) or position not in ['first', 'last', *ids]:
@@ -103,6 +103,8 @@ class RequirementQueue:
         if len(text) > 4000:
             raise ValueError('排队需求超过 4000 字。')
         item = {'id': ident or uuid.uuid4().hex, 'text': text.strip(), 'at': now()}
+        if attachments:
+            item['attachments'] = attachments
         index = 0 if position == 'first' else len(ids) if position == 'last' else ids.index(position)
         pending = [entry for entry in items if entry['id'] in ids]
         pending.insert(index, item)

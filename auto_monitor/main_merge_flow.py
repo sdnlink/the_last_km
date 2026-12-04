@@ -114,6 +114,24 @@ def advance(host,state,records):
                    worker_report=plan.get('worker_report'),reviewer_report=plan.get('reviewer_report'))
     context['merge_operation']='update_branch' if plan['target_before'] else 'create_branch'
     context['merge_requests']=plan.get('requests', [])
+    context['previous_attempt_log']=plan.get(stage+'_attempt_log', '')
+    previous = getattr(host, '_last_invocation', {})
+    if (not context['previous_attempt_log'] and plan.get('error')
+            and previous.get('round') == index and previous.get('stage') == phase):
+        # Old checkpoints did not retain a merge retry log binding. Recover
+        # only the exact last invocation, never another candidate's report.
+        role = 'worker' if stage == 'execute' else 'reviewer'
+        log = host.run_dir/f'{index:03d}-{role}-{phase}-{previous["call"]}.log'
+        try:
+            bindings = json.loads(log.with_suffix('.schema.json').read_text())['properties']
+            bound = (bindings['candidate_id'].get('enum') == [plan['candidate_id']]
+                     and bindings['task_id'].get('enum') == [host.function_tasks.current['id']])
+        except (OSError, ValueError, KeyError, TypeError):
+            bound = False
+        if bound and log.is_file():
+            context['previous_attempt_log'] = str(log)
+        elif bound and log.with_name(log.name+'.gz').is_file():
+            context['previous_attempt_log'] = str(log.with_name(log.name+'.gz'))
     state['input_revision']=context['input_revision']
     context['task']={**context['task'],'kind':'verification','edit_files':[]}
     saved_review=plan.get('reviewer_report') or {}
@@ -136,6 +154,10 @@ def advance(host,state,records):
     rules=('你是合并验证 Worker。任务代码已提交，main_merge.target_ref 指定的原分支尚未更新。'
         '只在 execution_source 的精确合并提交上执行 approved_check_commands 和受影响验证；'
         '源码和 Git refs 只读，脚本、构建和日志放 execution_root，编译缓存放 execution_cache。'
+        '构建工具需要在源码目录生成文件时，在 execution_root 准备可写源码副本，先核对路径、模式和内容与合并树一致；'
+        '只允许构建生成文件，记录实际源码目录和候选绑定，不修改原合并副本或 refs。'
+        '优先使用已有成功环境；已有记录表明宿主依赖不足时，不反复在相同环境冷编译。'
+        '编译依赖跨轮次复用 execution_cache，不为每轮复制整套缓存；交付二进制另存 execution_root 并记录指纹。'
         '先检查已有执行产物，报告修正时不重复实际操作。报告实际命令、退出码及 stdout/stderr；'
         '按 merge_requests 补齐本合并候选的缺项，复用 worker_report 中仍适用的结果。'
         'previous_verification 保存同一 commit/tree 的已有检查；核对原始产物后复用，并按当前 candidate_id 提交报告。'
@@ -202,6 +224,8 @@ def advance(host,state,records):
     except BudgetExceeded:
         raise
     except (ValueError,RuntimeError) as exc:
+        if turn:
+            plan[stage+'_attempt_log'] = str(turn.output_path)
         if host._stop_requested:
             state.update(phase='wait',resume_phase=phase)
             _persist(host,state,records)

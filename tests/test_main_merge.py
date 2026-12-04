@@ -332,6 +332,43 @@ class MainMergePipelineTests(unittest.TestCase):
         self.assertEqual(len(worker.calls),0)
         self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 99')
 
+    def test_merge_transport_retry_receives_original_attempt_log_and_artifacts(self):
+        self.init_task()
+        def ran(context):
+            return f'Path({str(Path(context["execution_root"])/"already-ran.txt")!r}).write_text("actual check completed")'
+        def resumed(context):
+            self.assertEqual(context['stage'],'merge_execute')
+            self.assertEqual((Path(context['execution_root'])/'already-ran.txt').read_text(),'actual check completed')
+            log=Path(context['previous_attempt_log'])
+            self.assertTrue(log.is_file())
+            self.assertIn('503',log.read_text())
+            self.assertIsNone(context['worker_report'])
+        failed={'verdict':{},'exit_code':1,'stderr':'HTTP 503 Service Unavailable','execute':ran}
+        worker=ProtocolProvider('worker',[self.implement(99),failed,
+            {**message('submit',execution_results=[self.result()]),'inspect':resumed}])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main']),message('accept')])
+        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),3)
+
+    def test_old_merge_transport_checkpoint_backfills_last_attempt_log(self):
+        self.init_task()
+        worker=ProtocolProvider('worker',[self.implement(99),
+            {'verdict':{},'exit_code':1,'stderr':'HTTP 503 Service Unavailable'}])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True,max_agent_calls=4).run()
+        self.assertEqual(report.status,'budget_exceeded',report.summary)
+        path=self.run/'protocol-pipeline.json'
+        state=json.loads(path.read_text());state['main_merge'].pop('execute_attempt_log')
+        path.write_text(json.dumps(state))
+        def resumed(context):
+            self.assertIn('503',Path(context['previous_attempt_log']).read_text())
+        worker=ProtocolProvider('worker',[{**message('submit',execution_results=[self.result()]),'inspect':resumed}])
+        reviewer=ProtocolProvider('reviewer',[message('accept')])
+        report=self.monitor(worker,reviewer,resume=True,git_history='required',auto_merge_main=None,max_agent_calls=6).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),1)
+
     def test_amendment_during_merge_keeps_delivery_identity_then_runs_new_work(self):
         self.init_task()
         first={**self.final,'id':'IMPLEMENT','delivery_scope':'function'}

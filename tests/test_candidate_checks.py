@@ -103,6 +103,18 @@ class CandidateCheckReuseTests(unittest.TestCase):
             self.assertEqual([row['check_id'] for row in selected], ['api'])
             self.assertEqual(selected[0]['candidate_id'], 'old-candidate')
             import copy
+            from unittest.mock import patch
+            shared=copy.deepcopy(receipts[0]);shared['check_id']='shared-artifact-check'
+            shared['receipt_digest']=candidate_checks.digest({k:v for k,v in shared.items() if k!='receipt_digest'})
+            opened=[];original_open=Path.open
+            def observe_open(path,*args,**kwargs):
+                opened.append(path)
+                return original_open(path,*args,**kwargs)
+            with patch.object(Path,'open',observe_open):
+                reused=protocol_pipeline._select_execution_receipts([receipts[0],shared],
+                    {'api':fingerprints,'shared-artifact-check':fingerprints})
+            self.assertEqual(len(reused),2)
+            self.assertEqual(opened,[api_log])
             failed=copy.deepcopy(receipts[0]);failed.update(status='failed',exit_code=1)
             failed['receipt_digest']=candidate_checks.digest({k:v for k,v in failed.items() if k!='receipt_digest'})
             self.assertEqual(protocol_pipeline._select_execution_receipts([receipts[0],failed],{'api':fingerprints}),[])
@@ -112,10 +124,16 @@ class CandidateCheckReuseTests(unittest.TestCase):
             expired=copy.deepcopy(receipts[0]);expired['expires_at']=0
             expired['receipt_digest']=candidate_checks.digest({k:v for k,v in expired.items() if k!='receipt_digest'})
             self.assertEqual(protocol_pipeline._select_execution_receipts([expired],{'api':fingerprints}),[])
-            for invalid in (None, 'yesterday', float('nan')):
+            for invalid in (None, 'yesterday', float('nan'), 10**1000):
                 expired['expires_at']=invalid
                 expired['receipt_digest']=candidate_checks.digest({k:v for k,v in expired.items() if k!='receipt_digest'})
                 self.assertEqual(protocol_pipeline._select_execution_receipts([expired],{'api':fingerprints}),[])
+            literal=copy.deepcopy(receipts[0]);literal['stdout']='long diagnostic output ' * 10000
+            literal['receipt_digest']=candidate_checks.digest({k:v for k,v in literal.items() if k!='receipt_digest'})
+            self.assertEqual(len(protocol_pipeline._select_execution_receipts([literal],{'api':fingerprints})),1)
+            invalid_path=copy.deepcopy(receipts[0]);invalid_path['artifacts']=['/tmp/'+'x'*5000]
+            invalid_path['receipt_digest']=candidate_checks.digest({k:v for k,v in invalid_path.items() if k!='receipt_digest'})
+            self.assertEqual(protocol_pipeline._select_execution_receipts([invalid_path],{'api':fingerprints}),[])
             api_log.write_text('tampered')
             self.assertEqual(protocol_pipeline._select_execution_receipts(
                 receipts, {'api': fingerprints}), [])
@@ -132,6 +150,18 @@ class CandidateCheckReuseTests(unittest.TestCase):
 
 
 class ProtocolReceiptContextTests(unittest.TestCase):
+    def test_no_receipts_do_not_trigger_a_full_workspace_snapshot(self):
+        from unittest.mock import patch
+        from tests.test_protocol_pipeline import ProtocolPipelineTests, ProtocolProvider
+        fixture=ProtocolPipelineTests()
+        fixture.setUp()
+        try:
+            monitor=fixture.monitor(ProtocolProvider('worker',[]),ProtocolProvider('reviewer',[]))
+            with patch('auto_monitor.protocol_pipeline.file_snapshot',side_effect=AssertionError('unnecessary source scan')):
+                context=protocol_pipeline._context(monitor,{},'plan')
+            self.assertEqual(context['reusable_execution_results'],[])
+        finally:
+            fixture.doCleanups()
     def test_real_protocol_round_forwards_registered_receipt_to_next_worker(self):
         from tests.test_protocol_pipeline import ProtocolProvider, ProtocolPipelineTests, message
         from auto_monitor.protocol_pipeline import _context

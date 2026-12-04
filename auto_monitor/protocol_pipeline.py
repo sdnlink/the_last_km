@@ -153,6 +153,7 @@ def _select_execution_receipts(receipts, expected, *, observation=None):
     required = {'source', 'configuration', 'toolchain', 'environment', 'dependencies'}
     selected = []
     seen = set()
+    verified_hashes = {}
     for receipt in reversed(receipts):
         if not isinstance(receipt, dict):
             continue
@@ -163,9 +164,13 @@ def _select_execution_receipts(receipts, expected, *, observation=None):
             continue
         seen.add(identity)
         expires = receipt.get('expires_at')
-        if 'expires_at' in receipt and (type(expires) not in (int, float)
-                or not math.isfinite(expires) or expires <= time.time()):
-            continue
+        if 'expires_at' in receipt:
+            try:
+                valid_expiry = type(expires) in (int, float) and math.isfinite(expires) and expires > time.time()
+            except OverflowError:
+                valid_expiry = False
+            if not valid_expiry:
+                continue
         expected_observation = observation.get(receipt['check_id']) if isinstance(observation, dict) else observation
         if observation is not None and receipt.get('observed_inputs') != expected_observation:
             continue
@@ -187,23 +192,32 @@ def _select_execution_receipts(receipts, expected, *, observation=None):
             # Protocol stdout/stderr may be literal output. Artifacts carry
             # the raw files; absolute or previously hashed output paths must
             # remain intact, while literal output is not a filesystem name.
-            if isinstance(name, str) and name and (Path(name).is_absolute()
-                    or str(Path(name).resolve()) in receipt['artifact_hashes']):
-                declared_outputs.append(name)
-        declared_outputs = [str(Path(name).resolve()) for name in declared_outputs if isinstance(name, str) and name]
+            if isinstance(name, str) and name:
+                try:
+                    referenced = Path(name).is_absolute() or str(Path(name).resolve()) in receipt['artifact_hashes']
+                except (OSError, RuntimeError, ValueError):
+                    referenced = False
+                if referenced:
+                    declared_outputs.append(name)
+        try:
+            declared_outputs = [str(Path(name).resolve()) for name in declared_outputs if isinstance(name, str) and name]
+        except (OSError, RuntimeError, ValueError):
+            continue
         if not declared_outputs or any(name not in receipt['artifact_hashes'] for name in declared_outputs):
             continue
         intact = True
         for name, expected_hash in receipt['artifact_hashes'].items():
             try:
-                digest = hashlib.sha256()
-                with Path(name).open('rb') as stream:
-                    while chunk := stream.read(64 * 1024):
-                        digest.update(chunk)
+                if name not in verified_hashes:
+                    digest = hashlib.sha256()
+                    with Path(name).open('rb') as stream:
+                        while chunk := stream.read(64 * 1024):
+                            digest.update(chunk)
+                    verified_hashes[name] = digest.hexdigest()
             except (OSError, ValueError, TypeError):
                 intact = False
                 break
-            if digest.hexdigest() != expected_hash:
+            if verified_hashes[name] != expected_hash:
                 intact = False
                 break
         if intact:
@@ -251,9 +265,9 @@ def _context(host, state, stage):
         # They need not be registered as a legacy Watcher shell check first.
         commands = host._acceptance_commands(task['delivery_scope'] == 'requirement',
                                              [task['module_id']], task=task)
-    snapshot = file_snapshot(host.config.cwd, ignore_dir=host.run_dir)
     identifiers = {row['check_id'] for row in state.get('execution_receipts', [])
                    if isinstance(row, dict) and isinstance(row.get('check_id'), str)}
+    snapshot = file_snapshot(host.config.cwd, ignore_dir=host.run_dir) if identifiers else {}
     observation = {key:execution_observation(host, key, snapshot=snapshot) for key in identifiers}
     return {
         'stage': stage, 'pipeline_mode':'protocol', 'task_id': (task or {}).get('id', '') if stage not in ('plan', 'coverage') else '',

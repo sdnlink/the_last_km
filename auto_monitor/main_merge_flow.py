@@ -34,6 +34,14 @@ def _accepted_results(worker_report, reviewer_report):
     return accepted
 
 
+def request_repair(state, message):
+    """A role requests implementation; preserve the failed merge and unlock planning."""
+    state['merge_repair_proposal'] = deepcopy(message)
+    if state.get('pending_publication'):
+        state['pending_publication']['repair_required'] = message['summary']
+    state.update(phase='plan', requests=list(message['requests']))
+
+
 def begin(host, state):
     history=host.git_history
     if not host.config.auto_merge_main or not getattr(history,'business_commits',False):
@@ -178,6 +186,9 @@ def advance(host,state,records):
         '说明失败与最终结果的对应关系；原失败记录继续保存在 Worker 报告中。'
         '不能将未执行或失败结果算作通过。仅修改报告时不得重复验证。')
     prompt=ROLE_CONTRACT+'\n'+rules+'\n本轮结构化输入：\n'+json.dumps(context,ensure_ascii=False)
+    if stage == 'execute':
+        prompt += ('\n合并验证源码只读。若失败需要修改源码或测试，返回 replan，提供失败证据与最小修复范围；'
+                   '程序转交规划 Reviewer 授权实现，不在同一只读候选上重复失败验证。')
     if plan.get('error'):
         prompt += ('\n本轮报告修正原因：'+plan['error']+
                    '\n先读取 previous_attempt_log。仅修正报告或补齐明确缺项，保留已有实际执行结果，不重复已完成验证。')
@@ -207,6 +218,8 @@ def advance(host,state,records):
                 state['merge_repair_proposal'] = message
         if _input_revision(host)!=state['input_revision']:
             state.update(phase='plan',requests=['用户要求已更新，请保留已提交代码并修订剩余派单及合并验证。'])
+        elif stage=='execute' and message['action']=='replan':
+            request_repair(state, message)
         elif stage=='execute':
             state['phase']='merge_review'
         elif message['action']=='accept':

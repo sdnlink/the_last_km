@@ -77,6 +77,11 @@ def resolve(state, message):
     if message['action'] != 'wait' and not any(text.strip() for text in message['requests']):
         raise ValueError('重复审查仲裁须在 requests 给出具体责任角色、最小操作和应返回的证据。')
     entry = state['review_guard']['entries'][arbitration['key']]
+    if (arbitration.get('stage') == 'merge_review' and entry['arbitrations'] >= 1
+            and entry.get('arbitrated_candidate') == (entry.get('last_candidate') or arbitration.get('candidate_id'))
+            and message['action'] in ('retry_worker', 'retry_reviewer')):
+        raise ValueError('同一合并候选仲裁重试后仍失败，不能再次返回只读验证循环；请 replan 安排有权限的实现修复，或说明确切 wait 条件。')
+    entry['arbitrated_candidate'] = entry.get('last_candidate') or arbitration.get('candidate_id')
     entry.update(since_arbitration=0, identical=0, same_candidate=0, signature='', arbitrations=entry['arbitrations'] + 1)
     arbitration.update(status='decided', action=message['action'], summary=message['summary'],
                        decided_at=datetime.now(timezone.utc).isoformat())

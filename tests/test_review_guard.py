@@ -155,3 +155,18 @@ class ReviewGuardTests(unittest.TestCase):
             message('accept',module_ids=['main'])])
         report=self.monitor(worker,reviewer).run()
         self.assertEqual(report.status,'done',report.summary)
+
+    def test_repeated_merge_arbitration_cannot_return_to_same_readonly_loop(self):
+        host=SimpleNamespace(requirement_cycles=[],function_tasks=SimpleNamespace(current={'id':'A'}),_event=lambda *a,**k:None)
+        state={'phase':'merge_review','round':1,'main_merge':{'candidate_id':'exact-merge'}}
+        for cycle in range(2):
+            for index in range(3):
+                review_guard.observe(host,state,'merge_review',empty('revise','源码需修复',requests=[f'修复缺陷{index}']))
+            self.assertTrue(review_guard.activate(host,state))
+            retry=empty('retry_worker','继续验证',requests=['Worker 修复源码'])
+            if cycle == 0:
+                review_guard.resolve(state,retry)
+            else:
+                with self.assertRaisesRegex(ValueError,'只读验证循环'):
+                    review_guard.resolve(state,retry)
+                review_guard.resolve(state,empty('replan','安排实现修复',requests=['Reviewer 派发源码修复']))

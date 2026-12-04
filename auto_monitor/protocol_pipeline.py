@@ -223,6 +223,8 @@ def _prompt(host, state, stage):
                     '必须在 requests 给出责任角色、最小具体操作、应保留的有效结果和可验证结束条件，不能只说继续重试。'
                     '实现或补证交 retry_worker；需要扩大权限或拆分任务交 replan；原证据齐全而重复要求交 retry_reviewer 并说明依据。'
                     '合并审查仲裁时 retry_worker/retry_reviewer 分别回到合并验证/合并审核，不重做业务实现。'
+                    '合并验证 Worker 的源码及测试只读；若错误需要改源码或测试必须返回 replan，'
+                    '不能用 retry_worker 要求只读角色修源码。同一合并候选经仲裁仍失败时优先修订实现派单。'
                     '仲裁不修改验收标准、不接收候选，不重复派发已验收成果，也不增加原时间和模型预算。'
                     '没有当前派单，或异常发生在规划阶段时，应由 replan 返回规划 Reviewer；不能等待一份尚未派单的 Worker 报告。'
                     '测试失败、缺依赖、隔离目录准备、性能采样和取证先交 Worker 处理，requests 写明操作和应返回的真实证据。'
@@ -734,6 +736,9 @@ def run(host, records):
                     state['phase'] = 'merge_execute' if message['action'] == 'retry_worker' else 'merge_review'
                     state['main_merge']['requests'] = message['requests']
                     state['main_merge'].pop('format_attempts', None)
+                elif merge_arbitration and message['action'] == 'replan':
+                    from auto_monitor.main_merge_flow import request_repair
+                    request_repair(state, message)
                 key = candidate_checks.digest([message['task_id'], message['candidate_id'], state.get('failed_stage'), state.get('error')])
                 state['recoveries'] = state.get('recoveries', 0)+1 if state.get('recovery_key') == key else 1
                 state['recovery_key'] = key

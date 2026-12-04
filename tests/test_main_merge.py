@@ -185,6 +185,24 @@ class MainMergePipelineTests(unittest.TestCase):
 
     def implement(self,value):
         return {**message('submit'),'execute':lambda _:f'Path({str(self.source)!r}).write_text("def parse_input(): return {value}\\n")'}
+
+    def test_readonly_merge_worker_can_request_implementation_repair_and_remerge(self):
+        before=self.init_task()
+        def replanning(context):
+            self.assertEqual(context['stage'],'plan')
+            self.assertTrue(context['pending_publication']['repair_required'])
+            self.assertEqual(context['merge_repair_proposal']['action'],'replan')
+            self.assertEqual(git(self.root,'rev-parse','main'),before)
+        worker=ProtocolProvider('worker',[self.implement(99),
+            message('replan',summary='合并检查需要源码修复',requests=['Worker 修复 app.py 的失败场景'],
+                    evidence=['精确候选检查实际失败'],execution_results=[self.result('failed')]),
+            self.implement(100),message('submit',execution_results=[self.result()])])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main']),
+            {**self.planned(),'inspect':replanning},message('accept',module_ids=['main']),message('accept')])
+        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 100')
+        self.assertEqual(len(worker.calls),4)
     def test_each_accepted_commit_is_verified_before_merging_into_main(self):
         (self.root/'.gitignore').write_text('run/\n__pycache__/\n')
         git(self.root,'init','-q');git(self.root,'add','.')

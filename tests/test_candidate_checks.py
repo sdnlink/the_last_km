@@ -158,6 +158,7 @@ class ProtocolReceiptContextTests(unittest.TestCase):
         fixture.setUp()
         try:
             monitor = fixture.monitor(ProtocolProvider('worker', []), ProtocolProvider('reviewer', []))
+            (fixture.root/'Cargo.toml').write_text('[workspace]\n')
             fixture.run.mkdir(parents=True, exist_ok=True)
             output = fixture.run/'check.log'
             output.write_text('actual passing output')

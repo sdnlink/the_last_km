@@ -12,7 +12,29 @@ from auto_monitor.quota import tree_bytes
 
 
 class WorkerCacheTests(unittest.TestCase):
+    def test_non_native_project_does_not_probe_compilers_or_depend_on_rust_configuration(self):
+        (self.project/'pyproject.toml').write_text('[project]\nname="example"\n')
+        home = self.root/'cargo-home'
+        home.mkdir()
+        with patch('auto_monitor.worker_cache.shutil.which') as which:
+            baseline = worker_cache.build_key(self.project)
+            (home/'config.toml').write_text('[build]\nrustflags=["--cfg", "unrelated"]\n')
+            changed = worker_cache.build_key(self.project, environment={
+                'CARGO_HOME': str(home), 'RUSTUP_TOOLCHAIN': 'unrelated', 'RUSTFLAGS': '--cfg unrelated'})
+        which.assert_not_called()
+        self.assertEqual(baseline, changed)
+
+    def test_adding_rust_manifest_enables_compiler_detection(self):
+        with patch('auto_monitor.worker_cache.shutil.which', return_value=None) as which:
+            baseline = worker_cache.build_key(self.project)
+            which.assert_not_called()
+            (self.project/'Cargo.toml').write_text('[workspace]\n')
+            changed = worker_cache.build_key(self.project)
+        self.assertEqual([call.args[0] for call in which.call_args_list], ['cargo', 'rustc', 'cc'])
+        self.assertNotEqual(baseline, changed)
+
     def test_inherited_cargo_configuration_changes_build_key(self):
+        (self.project/'Cargo.toml').write_text('[workspace]\n')
         cargo_home = self.root/'cargo-home'
         cargo_home.mkdir()
         environment = {'PATH': '', 'CARGO_HOME': str(cargo_home)}
@@ -48,6 +70,7 @@ class WorkerCacheTests(unittest.TestCase):
         self.assertEqual((existing/'compiled').read_text(),'warm dependency')
     def test_version_probe_uses_requested_environment_and_project_directory(self):
         import sys
+        (self.project/'Cargo.toml').write_text('[workspace]\n')
         tools=self.root/'tool-bin';tools.mkdir()
         compiler=tools/'rustc'
         output=self.project/'probe.json'

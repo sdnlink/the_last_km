@@ -1,4 +1,4 @@
-"""Reclaim regenerable Cargo incremental data at an idle Worker boundary."""
+"""Share project build caches and reclaim regenerable data at idle boundaries."""
 from pathlib import Path
 import shutil
 from functools import lru_cache
@@ -23,20 +23,23 @@ def build_key(cwd, *, environment=None, platform_kind='native'):
     import hashlib
     import json
     env = dict(os.environ) if environment is None else {**os.environ, **environment}
+    project = Path(cwd).resolve()
+    rust = any((root/'Cargo.toml').is_file() for root in (project, *project.parents)) or any(
+        (project/name).is_file() for name in
+        ('src-tauri/Cargo.toml', 'rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml'))
     inputs = {}
-    for name in ('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml'):
+    config_names = ('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml') if rust else ()
+    for name in config_names:
         path = Path(cwd)/name
         if path.is_file():
             inputs[name] = hashlib.sha256(path.read_bytes()).hexdigest()
     # Cargo merges configuration from ancestor directories and CARGO_HOME.
     # These inputs can change compiler flags, targets and dependency sources
     # even when the project's own configuration stays unchanged.
-    project = Path(cwd).resolve()
     cargo_home = Path(env.get('CARGO_HOME') or Path.home()/'.cargo').expanduser()
     if not cargo_home.is_absolute():
         cargo_home = project/cargo_home
-    config_roots = [parent/'.cargo' for parent in project.parents]
-    config_roots.append(cargo_home)
+    config_roots = [*(parent/'.cargo' for parent in project.parents), cargo_home] if rust else []
     for root in config_roots:
         for name in ('config', 'config.toml'):
             path = root/name
@@ -44,11 +47,14 @@ def build_key(cwd, *, environment=None, platform_kind='native'):
                 inputs[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
     tools = {}
     rustup_settings = Path(env.get('RUSTUP_HOME', str(Path.home()/'.rustup')))/'settings.toml'
-    settings = hashlib.sha256(rustup_settings.read_bytes()).hexdigest() if rustup_settings.is_file() else ''
-    inputs['rustup-settings'] = settings
+    settings = hashlib.sha256(rustup_settings.read_bytes()).hexdigest() if rust and rustup_settings.is_file() else ''
+    if rust:
+        inputs['rustup-settings'] = settings
     version_environment = tuple((name, env.get(name, '')) for name in
         ('PATH','RUSTUP_HOME','CARGO_HOME','RUSTUP_TOOLCHAIN'))
-    for name in ('cargo', 'rustc', 'cc'):
+    native = rust or any((project/name).is_file() for name in ('CMakeLists.txt', 'Makefile', 'makefile', 'meson.build'))
+    tool_names = ('cargo', 'rustc', 'cc') if rust else ('cc',) if native else ()
+    for name in tool_names:
         found = shutil.which(name, path=env.get('PATH'))
         if found:
             path = Path(found).resolve()
@@ -58,10 +64,12 @@ def build_key(cwd, *, environment=None, platform_kind='native'):
                 if value or key in env)
             version = _tool_version(found, info.st_size, info.st_mtime_ns, str(Path(cwd).resolve()), settings, actual_environment)
             tools[name] = [str(path), info.st_size, info.st_mtime_ns, version]
+    environment_keys = ('CC', 'CXX', 'CFLAGS', 'LDFLAGS') if native else ()
+    if rust:
+        environment_keys += ('RUSTUP_TOOLCHAIN', 'RUSTFLAGS', 'CARGO_BUILD_TARGET')
     value = {'platform':platform.system(), 'machine':platform.machine(), 'tools':tools,
              'kind':platform_kind,
-             'configuration':inputs, 'environment':{key:env.get(key, '') for key in
-                 ('RUSTUP_TOOLCHAIN','RUSTFLAGS','CARGO_BUILD_TARGET','CC','CXX','CFLAGS','LDFLAGS')}}
+             'configuration':inputs, 'environment':{key:env.get(key, '') for key in environment_keys}}
     if platform_kind == 'container':
         value['image'] = env.get('AUTO_MONITOR_BUILD_IMAGE','')
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:24]

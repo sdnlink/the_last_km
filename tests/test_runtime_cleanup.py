@@ -97,6 +97,44 @@ class RuntimeCleanupTests(unittest.TestCase):
             (self.run / name).touch()
         return manifest, state, root, commit
 
+    def test_round_directory_reference_does_not_reserve_nested_build_caches(self):
+        old = self.artifacts/'1'
+        build = self.cargo(old/'candidate/execution_cache')
+        (build/'CACHEDIR.TAG').unlink()
+        (build/'debug/deps').mkdir()
+        (build/'debug/.fingerprint').mkdir()
+        evidence = old/'stdout.log'
+        evidence.write_text('actual output')
+        keep = build/'debug/verified-binary'
+        keep.write_bytes(b'accepted binary')
+        active = self.cargo(self.artifacts/'2/target')
+        write_json(self.run/'001-worker-execution.json', {'round':1,'report':{
+            'execution_results':[{'artifacts':[str(old),str(keep)],'stdout':str(evidence)}]}})
+        runtime_cleanup.cleanup(self.cwd,self.run,{'execution_root':str(active.parent)},apply=True)
+        self.assertFalse((build/'debug/binary').exists())
+        self.assertFalse((build/'debug/deps').exists())
+        self.assertEqual(keep.read_bytes(),b'accepted binary')
+        self.assertEqual(evidence.read_text(),'actual output')
+        self.assertTrue((active/'debug/binary').exists())
+
+    def test_auto_cleanup_runs_at_idle_round_boundary_and_keeps_shared_evidence(self):
+        from types import SimpleNamespace
+        old=self.artifacts/'1'
+        cache=self.cargo(old/'target')
+        write_json(self.run/'001-worker-execution.json',{'round':1,'report':{
+            'execution_results':[{'artifacts':[str(old)]}]}})
+        events=[]
+        host=SimpleNamespace(_next_round=3,config=SimpleNamespace(cwd=self.cwd),run_dir=self.run,
+                             _protocol_role_active=True,_event=lambda *args,**kwargs:events.append((args,kwargs)))
+        state={'execution_root':str(self.artifacts/'2')}
+        runtime_cleanup.maintain(host,state)
+        self.assertTrue(cache.exists())
+        host._protocol_role_active=False
+        runtime_cleanup.maintain(host,state)
+        self.assertFalse(cache.exists())
+        self.assertTrue(events)
+        self.assertTrue((self.run/'runtime-cleanup.json').is_file())
+
     def test_completed_worktree_is_removed_after_evidence_and_drafts_are_archived(self):
         manifest, state, root, commit = self.completed()
         cache = Path(manifest['target_root']) / 'execution_cache'

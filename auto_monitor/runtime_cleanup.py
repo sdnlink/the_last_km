@@ -84,13 +84,15 @@ def cleanup(cwd, run, state=None, *, apply=False, final=False):
         protected.update(_references(data, Path(data.get('execution_root') or root), seen))
     for name in ('state.json', 'report.json', 'handoff.json', 'field-handoff.json'):
         protected.update(_references(_read(run / name), root, seen))
+    active = set()
     if not final:
         for key in ('execution_root', 'execution_source', 'worker_report_root'):
             if state.get(key):
-                protected.add(Path(state[key]).absolute())
+                active.add(Path(state[key]).absolute())
         merge = state.get('main_merge') or {}
         if state.get('phase', '').startswith('merge_'):
-            protected.update(Path(merge[key]).absolute() for key in ('source_directory', 'execution_root') if merge.get(key))
+            active.update(Path(merge[key]).absolute() for key in ('source_directory', 'execution_root') if merge.get(key))
+    protected.update(active)
     bases = (root, cache_directory(cwd, run), cwd / 'execution_cache', cwd / 'target')
     protected = {path for path in protected if any(path.is_relative_to(base) for base in bases)}
     candidates = []
@@ -100,12 +102,18 @@ def cleanup(cwd, run, state=None, *, apply=False, final=False):
         for parent, dirs, files in os.walk(base, followlinks=False):
             path = Path(parent)
             dirs[:] = [name for name in dirs if name != '.git' and not (path / name).is_symlink()]
-            if any(path == item or path.is_relative_to(item) for item in protected if item.is_dir()):
+            # A historical receipt can name the entire round directory. That
+            # preserves evidence, not every regenerable build underneath it.
+            # Only active execution roots reserve their complete subtree.
+            if any(path == item or path.is_relative_to(item) for item in active):
                 dirs.clear()
                 continue
             cargo = ('CACHEDIR.TAG' in files or '.rustc_info.json' in files) and (
                 (path / 'debug/.fingerprint').is_dir() or (path / 'release/.fingerprint').is_dir()
                 or 'CACHEDIR.TAG' in files and (path / 'debug').is_dir())
+            cargo = cargo or (path.name in ('target', 'execution_cache', 'cache', 'cargo-target', 'container-target')
+                              and any((path / profile / 'deps').is_dir() and (path / profile / '.fingerprint').is_dir()
+                                      for profile in ('debug', 'release')))
             if cargo or path.name in TEMPORARY:
                 candidates.append(path)
                 dirs.clear()

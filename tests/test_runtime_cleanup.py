@@ -97,6 +97,21 @@ class RuntimeCleanupTests(unittest.TestCase):
             (self.run / name).touch()
         return manifest, state, root, commit
 
+    def test_planning_reclaims_finished_execution_and_merge_builds(self):
+        execution=self.artifacts/'1'
+        merge=self.artifacts/'main-merge/evidence'
+        old=self.cargo(execution/'container-target')
+        old_merge=self.cargo(merge/'container-target')
+        (merge/'stdout.log').write_text('real merge evidence')
+        state={'phase':'plan','execution_root':str(merge),'worker_report_root':str(execution),
+               'execution_source':str(execution),
+               'main_merge':{'status':'merged','execution_root':str(merge)},
+               'worker_report':{'execution_results':[{'stdout':str(merge/'stdout.log')}]}}
+        runtime_cleanup.cleanup(self.cwd,self.run,state,apply=True)
+        self.assertFalse(old.exists())
+        self.assertFalse(old_merge.exists())
+        self.assertEqual((merge/'stdout.log').read_text(),'real merge evidence')
+
     def test_round_directory_reference_does_not_reserve_nested_build_caches(self):
         old = self.artifacts/'1'
         build = self.cargo(old/'candidate/execution_cache')

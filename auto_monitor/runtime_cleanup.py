@@ -86,11 +86,15 @@ def cleanup(cwd, run, state=None, *, apply=False, final=False):
         protected.update(_references(_read(run / name), root, seen))
     active = set()
     if not final:
-        for key in ('execution_root', 'execution_source', 'worker_report_root'):
-            if state.get(key):
-                active.add(Path(state[key]).absolute())
+        phase = state.get('phase', 'execute')
+        if phase == 'wait':
+            phase = state.get('resume_phase') or 'execute'
+        if phase in ('execute', 'review', 'publish', 'recover'):
+            for key in ('execution_root', 'execution_source', 'worker_report_root'):
+                if state.get(key):
+                    active.add(Path(state[key]).absolute())
         merge = state.get('main_merge') or {}
-        if state.get('phase', '').startswith('merge_'):
+        if phase.startswith('merge_'):
             active.update(Path(merge[key]).absolute() for key in ('source_directory', 'execution_root') if merge.get(key))
     protected.update(active)
     bases = (root, cache_directory(cwd, run), cwd / 'execution_cache', cwd / 'target')

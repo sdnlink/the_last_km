@@ -14,6 +14,65 @@ from tests.test_protocol_pipeline import ProtocolProvider, message
 
 
 class ReviewGuardTests(unittest.TestCase):
+    def test_reviewer_progress_distinguishes_evidence_from_unrelated_code_changes(self):
+        host=SimpleNamespace(requirement_cycles=[],function_tasks=SimpleNamespace(current={'id':'A'}),_event=lambda *a,**k:None)
+        state={'phase':'review','round':1,'candidate_id':'same'}
+        for index in range(4):
+            review_guard.observe(host,state,'review',empty('revise','补充剩余操作',requests=['继续'],
+                progress={'issue_key':'lifecycle','kind':'evidence','evidence':[f'有效新操作{index}']}))
+            self.assertNotIn('review_arbitration_pending',state)
+        for index in range(3):
+            state['candidate_id']=f'unrelated-code-change-{index}'
+            review_guard.observe(host,state,'review',empty('revise','同一缺口仍未修复',requests=['修复原问题'],
+                progress={'issue_key':'lifecycle','kind':'none','evidence':[]}))
+        self.assertTrue(review_guard.activate(host,state))
+        self.assertEqual(state['review_arbitration']['issue_no_progress'],3)
+        self.assertEqual(state['review_arbitration']['total'],7)
+
+    def test_progress_reports_require_explicit_evidence_and_compatible_old_reports(self):
+        from auto_monitor.pipeline_protocol import parse
+        parsed=parse(json.dumps(empty('revise','继续',requests=['修复'])),'review')
+        self.assertIsNone(parsed['progress'])
+        for progress in ({'issue_key':'same','kind':'code','evidence':[]},
+                         {'issue_key':' ','kind':'none','evidence':[]},
+                         {'issue_key':'same','kind':'unknown','evidence':[]}):
+            with self.assertRaisesRegex(ValueError,'progress'):
+                parse(json.dumps(empty('revise','继续',requests=['修复'],progress=progress)),'review')
+
+    def test_same_recovery_path_without_progress_cannot_be_repeated(self):
+        host=SimpleNamespace(requirement_cycles=[],function_tasks=SimpleNamespace(current={'id':'A'}),_event=lambda *a,**k:None)
+        state={'phase':'review','round':1,'candidate_id':'same'}
+        for cycle in range(2):
+            for index in range(3):
+                review_guard.observe(host,state,'review',empty('revise','同一问题',requests=['继续修复']))
+            self.assertTrue(review_guard.activate(host,state))
+            if cycle==0:
+                review_guard.resolve(state,empty('retry_worker','最小修复',requests=['Worker 实施修复']))
+            else:
+                with self.assertRaisesRegex(ValueError,'相同裁判路径'):
+                    review_guard.resolve(state,empty('retry_worker','换个说法',requests=['再试一次']))
+                review_guard.resolve(state,empty('replan','修订权限',requests=['Reviewer 修订派单']))
+
+    def test_issue_progress_count_survives_real_budget_resume(self):
+        feedback=lambda n:message('revise',requests=[f'同一缺口的新表述{n}'],
+            progress={'issue_key':'stable-lifecycle-gap','kind':'none','evidence':[]})
+        worker=ProtocolProvider('worker',[message('submit'),message('submit')])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),feedback(1)])
+        report=self.monitor(worker,reviewer,max_agent_calls=4).run()
+        self.assertEqual(report.status,'budget_exceeded',report.summary)
+        saved=json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(next(iter(saved['review_guard']['entries'].values()))['issue_no_progress'],1)
+        def inspect(context):
+            self.assertEqual(context['review_arbitration']['issue_key'],'stable-lifecycle-gap')
+            self.assertEqual(context['review_arbitration']['issue_no_progress'],3)
+        worker=ProtocolProvider('worker',[message('submit'),message('submit')])
+        reviewer=ProtocolProvider('reviewer',[feedback(2),feedback(3),
+            {**message('retry_worker',requests=['Worker 最小修复并提供新结果']),'inspect':inspect},
+            message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer,resume=True,max_agent_calls=20).run()
+        self.assertEqual(report.status,'done',report.summary)
+        final=json.loads((self.run/'state.json').read_text())
+        self.assertEqual(final['usage']['agent_calls'],10)
     def test_thresholds_are_configurable_and_persist_across_restart(self):
         from auto_monitor.quality import policy
         configured=policy({'review_limits':{'same_candidate':2,'planning':2,'total':5}})

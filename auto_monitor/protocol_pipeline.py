@@ -127,7 +127,8 @@ def execution_observation(host, check_id=None, *, snapshot=None):
         'platform':platform.platform(), 'python':sys.version, 'executable':sys.executable,
         'environment':{key:os.environ.get(key, '') for key in ('PATH','RUSTFLAGS','CC','CXX','CFLAGS','LDFLAGS')},
         'commands':host.config.checks, 'check_ids':task.get('check_ids', []),
-        'build_environment':build_key(host.config.cwd),
+        'build_environment':{'native':build_key(host.config.cwd),
+                             'container':build_key(host.config.cwd,platform_kind='container')},
         'scope':scope})
 
 
@@ -216,7 +217,7 @@ def _persist(host, state, records, *, status='running', summary=None):
     # loop does not update this health field for it.
     host._no_progress = max((
         row.get('since_arbitration', 0) if row.get('stage') in ('plan', 'coverage')
-        else max(0, row.get('same_candidate', 0) - 1)
+        else max(row.get('issue_no_progress', 0), max(0, row.get('same_candidate', 0) - 1))
         for row in state.get('review_guard', {}).get('entries', {}).values()), default=0)
     host._prune_history(records)
     # The routing journal is the transaction authority. A crash between the two
@@ -308,6 +309,8 @@ def _context(host, state, stage):
                               and (state.get('proposal') or {}).get('input_revision') == revision else None),
         'plan_draft': plan_draft(state, revision=revision) if stage in ('plan', 'review','recover') else None,
         'review_arbitration': state.get('review_arbitration'),
+        'progress_history': [entry for entry in state.get('review_guard', {}).get('entries', {}).values()
+                             if entry.get('task_id') == (task or {}).get('id')],
         'project': host.project.context() if host.project else None,
     }
 
@@ -376,6 +379,9 @@ def _prompt(host, state, stage):
                     '返回 submit，已执行失败的结果也原样提交审查；仅有确切不可替代外部条件时返回 wait 并给出实际失败操作。'
                     '不能修改 Watcher 运行状态、审核报告、已有断言或 Git refs，不自行提交、改真实暂存区或推送。'),
         'review': ('你是只读 Reviewer。独立核对 Worker 的实际产物、源码和 execution_results，判断全部验收要求是否满足。'
+                   '使用 progress 反馈实质进展：同一未闭合问题沿用稳定 issue_key，code/evidence 须列出实际修复或有效新增证据；'
+                   '仅改变报告措辞、重复日志、无关代码变动、格式纠正填写 none，不算实质进展。参考 progress_history 保持问题标识。'
+                   '此业务判断由你负责，Watcher 只校验字段并累计计数。'
                    '实现派单的 Worker 输入是修改前基线，修改后提交候选由程序重新捕获；'
                    'Worker 报告按协议回传输入编号，不能要求修改后的源码等于修改前的输入树。'
                    '以本轮提交快照和实际执行版本核对结果；只读验证及合并验证仍必须绑定指定精确版本。'

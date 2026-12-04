@@ -60,19 +60,27 @@ def duplicate_candidates(tasks):
     from collections import defaultdict
     fields = ('objective', 'edit_files', 'verification')
     signatures = defaultdict(list)
+    seen = set()
     for row in tasks:
+        scope = sorted(set([row['file']] if row.get('file') else [])
+                       | set(row.get('edit_files', [])) | set(row.get('test_files', []))
+                       | {target['file'] for target in row.get('targets', [])})
+        if not row.get('objective') or not row.get('verification') or not scope or row['id'] in seen:
+            continue
+        seen.add(row['id'])
         signature = []
         for field in fields:
-            value = row.get(field, '')
+            value = scope if field == 'edit_files' else row.get(field, '')
             if isinstance(value, list):
-                normalized = tuple(sorted(' '.join(str(item).casefold().split()) for item in value))
+                # Source paths remain case sensitive on supported filesystems.
+                normalized = tuple(value) if field == 'edit_files' else tuple(sorted(' '.join(str(item).casefold().split()) for item in value))
             else:
                 normalized = ' '.join(str(value).casefold().split())
             signature.append(normalized)
         signatures[tuple(signature)].append(row)
     findings = []
     for rows in signatures.values():
-        if len(rows) < 2 or not all(all(row.get(field) for field in fields) for row in rows):
+        if len(rows) < 2:
             continue
         for index, left in enumerate(rows):
             for right in rows[index + 1:]:

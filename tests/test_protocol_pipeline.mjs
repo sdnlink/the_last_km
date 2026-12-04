@@ -63,3 +63,11 @@ test('protocol UI shows Referee recovery conclusion with its own time',()=>{
  assert.match(html,/Referee 结论/);assert.match(html,/retry_worker/);
  assert.match(html,/2026-12-02T04:00:00Z/);assert.match(html,/&lt;重试&gt;/);
 });
+
+test('review guard displays the configured cumulative threshold',()=>{
+ const html=protocolPipelineHTML({pipeline_mode:'protocol',protocol_pipeline:{review_guard:[
+  {task_id:'T3',stage:'review',since_arbitration:2,arbitrations:1,limits:{total:5}}
+ ]}});
+ assert.match(html,/2 \/ 5/);
+ assert.doesNotMatch(html,/2 \/ 10/);
+});

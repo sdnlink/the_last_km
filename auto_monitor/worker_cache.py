@@ -16,7 +16,7 @@ def _tool_version(binary, size, modified, cwd, settings, environment):
         return 'unavailable'
 
 
-def build_key(cwd, *, environment=None):
+def build_key(cwd, *, environment=None, platform_kind='native'):
     """Stable across rounds; changes only with the actual build configuration."""
     import os
     import platform
@@ -45,8 +45,11 @@ def build_key(cwd, *, environment=None):
             version = _tool_version(found, info.st_size, info.st_mtime_ns, str(Path(cwd).resolve()), settings, actual_environment)
             tools[name] = [str(path), info.st_size, info.st_mtime_ns, version]
     value = {'platform':platform.system(), 'machine':platform.machine(), 'tools':tools,
+             'kind':platform_kind,
              'configuration':inputs, 'environment':{key:env.get(key, '') for key in
-                 ('RUSTUP_TOOLCHAIN','RUSTFLAGS','CARGO_BUILD_TARGET','CC','CXX','CFLAGS','LDFLAGS','AUTO_MONITOR_BUILD_IMAGE')}}
+                 ('RUSTUP_TOOLCHAIN','RUSTFLAGS','CARGO_BUILD_TARGET','CC','CXX','CFLAGS','LDFLAGS')}}
+    if platform_kind == 'container':
+        value['image'] = env.get('AUTO_MONITOR_BUILD_IMAGE','')
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:24]
 
 from auto_monitor.quota import tree_bytes
@@ -56,6 +59,25 @@ from auto_monitor.storage import write_json
 
 LOCATION_FILE = 'worker-cache-location.json'
 LAYOUT_FILE = 'build-cache-layout.json'
+ORIGIN_FILE = 'build-origin.json'
+
+
+def legacy_environment_matches(cache, key, kind='native'):
+    import json
+    path = cache/ORIGIN_FILE
+    if path.is_symlink():
+        raise ValueError('编译缓存环境记录不能通过符号链接读取。')
+    if not path.exists():
+        return True
+    saved = json.loads(path.read_text())
+    if not isinstance(saved, dict) or saved.get('version') != 1:
+        raise ValueError('编译缓存环境记录格式无效。')
+    keys = saved.get('keys')
+    if isinstance(keys, dict):
+        return keys.get(kind) == key
+    if not isinstance(saved.get('key'), str):
+        raise ValueError('编译缓存环境记录格式无效。')
+    return saved['key'] == key
 
 
 def directory(cwd, run):
@@ -112,10 +134,12 @@ def migrate_directory(run, legacy_name, destination, location_file):
 
 def cargo_target(cwd, run):
     cache = directory(cwd, run)
-    if not (cache/'target').exists() and (cache/'cargo-target').is_dir():
+    key = build_key(cwd)
+    if (not (cache/'target').exists() and (cache/'cargo-target').is_dir()
+            and legacy_environment_matches(cache, key)):
         target = cache/'cargo-target'
     else:
-        target = cache/'profiles'/build_key(cwd)/'target'
+        target = cache/'profiles'/key/'target'
     for path in (target, *target.parents):
         if path == cache:
             break
@@ -131,7 +155,9 @@ def build_layout(cwd, run):
     if saved and (set(saved) != {'version','container_target'} or saved['version'] != 1
                   or not isinstance(saved['container_target'],str)):
         raise ValueError('共享构建缓存配置格式无效。')
-    container = Path(saved['container_target']) if saved else cache/'profiles'/build_key(cwd)/'container-target'
+    key = build_key(cwd, platform_kind='container')
+    container = (Path(saved['container_target']) if saved and legacy_environment_matches(cache, key, 'container')
+                 else cache/'profiles'/key/'container-target')
     if (not container.is_absolute() or not container.is_relative_to(cache) or container == cache
             or '..' in container.parts):
         raise ValueError('容器构建缓存必须位于项目共享缓存目录内。')
@@ -150,6 +176,12 @@ def mark_used(cwd, run):
     """Remember actual Worker use without mutating cache on read-only queries."""
     cache = directory(cwd, run)
     cache.mkdir(parents=True, exist_ok=True)
+    origin = cache/ORIGIN_FILE
+    if origin.is_symlink():
+        raise ValueError('编译缓存环境记录不能通过符号链接读取。')
+    if not origin.exists():
+        write_json(origin, {'version':1,'keys':{'native':build_key(cwd),
+                   'container':build_key(cwd,platform_kind='container')}}, durable=True)
     marker = cache/'.last-used'
     if marker.is_symlink():
         raise ValueError('编译缓存使用记录不能是符号链接。')

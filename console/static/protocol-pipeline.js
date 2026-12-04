@@ -16,7 +16,7 @@ export function protocolPipelineHTML(task) {
   const phase=task.status==='done'?'done':task.status==='action_required'?'wait':value.phase;
   const report=value.worker_report;
   const arbitration=value.review_arbitration;
-  const guardHTML=(value.review_guard||[]).length?`<h4>${i18n('重复审查约束')}</h4><ul>${value.review_guard.map(row=>`<li>${escape(row.task_id||i18n('规划与覆盖'))} · ${escape(row.stage)} · ${i18n('本次未通过次数：')}${escape(row.since_arbitration)} / 10 · ${i18n('累计仲裁次数：')}${escape(row.arbitrations)}</li>`).join('')}</ul>`:'';
+  const guardHTML=(value.review_guard||[]).length?`<h4>${i18n('重复审查约束')}</h4><ul>${value.review_guard.map(row=>`<li>${escape(row.task_id||i18n('规划与覆盖'))} · ${escape(row.stage)} · ${i18n('本次未通过次数：')}${escape(row.since_arbitration)} / ${escape(row.limits?.total??10)} · ${i18n('累计仲裁次数：')}${escape(row.arbitrations)}</li>`).join('')}</ul>`:'';
   const arbitrationHTML=arbitration?`<h4>${i18n('重复审查仲裁')} ${recordTime(arbitration.decided_at||arbitration.at)}</h4><p>${escape(i18n(arbitration.reason))} · ${escape(arbitration.status==='requested'?i18n('等待 Referee 仲裁'):i18n('Referee 已给出恢复路径'))}</p>${arbitration.summary?`<p>${escape(arbitration.summary)}</p>`:''}`:'';
   const mergeHTML=merge.commit?`<h4>${escape(i18n`自动合并到 ${branch}`)} ${recordTime(merge.merged_at||merge.at)}</h4><p>${escape(merge.status==='merged'?i18n`已合并到 ${branch}`:i18n('合并版本待验证'))} · <code>${escape(merge.commit)}</code></p>${merge.error?`<p>${escape(merge.error)}</p>`:''}`:'';
   const root=value.worker_report_root||value.execution_root||'';

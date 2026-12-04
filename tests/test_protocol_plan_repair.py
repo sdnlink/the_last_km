@@ -10,6 +10,17 @@ class ProtocolPlanRepairTests(unittest.TestCase):
     setUp = protocol_tests.ProtocolPipelineTests.setUp
     monitor = protocol_tests.ProtocolPipelineTests.monitor
     planned = protocol_tests.ProtocolPipelineTests.planned
+
+    def test_duplicate_hints_use_actual_write_scope_without_comparing_task_to_itself(self):
+        from auto_monitor.protocol_plans import duplicate_candidates
+        first={**self.final,'id':'A','edit_files':[],'test_files':[]}
+        other={**first,'id':'B'}
+        findings=duplicate_candidates([{'id':'A'},first,dict(first),other])
+        self.assertEqual([row['task_ids'] for row in findings],[['A','B']])
+        differently_cased={**other,'file':'App.py'}
+        self.assertEqual(duplicate_candidates([first,differently_cased]),[])
+        different_test={**other,'test_files':['tests/test_other.py']}
+        self.assertEqual(duplicate_candidates([first,different_test]),[])
     def test_plan_repair_preserves_rows_and_reviewer_gets_duplicate_evidence(self):
         first = {**self.final, 'id': 'A', 'delivery_scope': 'function',
                  'objective': 'same outcome', 'edit_files': ['a.py'], 'verification': ['same assertion']}

@@ -84,6 +84,12 @@ def schema(stage, *, bindings=None, reference_ids=None, module_ids=None):
             raise ValueError('Invalid protocol binding')
         properties[key]['enum'] = [value]
     properties['summary']['minLength'] = 1
+    if stage == 'review':
+        properties['progress'] = {'anyOf':[{'type':'null'}, {'type':'object','additionalProperties':False,
+            'properties':{'issue_key':{'type':'string','minLength':1,'maxLength':128},
+                'kind':{'type':'string','enum':['code','evidence','none']},
+                'evidence':{'type':'array','maxItems':8,'items':{'type':'string','minLength':1,'maxLength':2000}}},
+            'required':['issue_key','kind','evidence']}]}
     if module_ids is not None:
         ids = sorted(set(module_ids))
         if ids:
@@ -100,6 +106,8 @@ def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
     if len(text.encode('utf-8')) > 2*1024*1024:
         raise ValueError('角色报告超过 2 MiB，请保留具体证据路径并缩短报告。')
     value = json.loads(text)
+    if stage == 'review' and isinstance(value, dict):
+        value.setdefault('progress', None)
     required = set(schema(stage)['required'])
     # Additive v1 field: already captured reports keep their original meaning.
     if isinstance(value, dict) and 'retired_task_ids' not in value:
@@ -114,6 +122,15 @@ def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
             raise ValueError(key + ' 须为不超过 16000 字的字符串。')
     if not value['summary'].strip():
         raise ValueError('summary 须说明当前结论。')
+    progress = value.get('progress')
+    if progress is not None and (not isinstance(progress, dict) or set(progress) != {'issue_key','kind','evidence'}
+            or not isinstance(progress.get('issue_key'), str) or not progress['issue_key'].strip()
+            or not 1 <= len(progress['issue_key']) <= 128 or '\0' in progress['issue_key']
+            or progress.get('kind') not in ('code','evidence','none')
+            or not isinstance(progress.get('evidence'), list) or len(progress['evidence'])>8
+            or any(not isinstance(item, str) or not item.strip() or len(item)>2000 or '\0' in item for item in progress['evidence'])
+            or progress['kind'] != 'none' and not progress['evidence']):
+        raise ValueError('progress 须由 Reviewer 声明稳定 issue_key、code/evidence/none 和实质进展依据。')
     if (value['task_id'] != task_id or value['candidate_id'] != candidate_id
             or value['input_revision'] != input_revision):
         raise ValueError('task_id、candidate_id 或 input_revision 与本轮输入不一致，请原样返回输入编号。')

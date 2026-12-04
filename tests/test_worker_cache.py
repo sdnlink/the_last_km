@@ -12,6 +12,21 @@ from auto_monitor.quota import tree_bytes
 
 
 class WorkerCacheTests(unittest.TestCase):
+    def test_legacy_container_binding_isolated_after_environment_change(self):
+        cache=worker_cache.prepare(self.project,self.run)
+        existing=cache/'old-container';existing.mkdir()
+        (existing/'compiled').write_text('warm dependency')
+        (self.run/worker_cache.LAYOUT_FILE).write_text(json.dumps({'version':1,'container_target':str(existing)}))
+        worker_cache.mark_used(self.project,self.run)
+        native=worker_cache.cargo_target(self.project,self.run)
+        self.assertEqual(worker_cache.build_layout(self.project,self.run)['container_target'],str(existing))
+        with patch.dict(__import__('os').environ,{'AUTO_MONITOR_BUILD_IMAGE':'different-pinned-image'}):
+            changed=worker_cache.build_layout(self.project,self.run)['container_target']
+            self.assertNotEqual(changed,str(existing))
+            self.assertIn('/profiles/',changed)
+            self.assertEqual(worker_cache.cargo_target(self.project,self.run),native)
+        self.assertEqual(worker_cache.build_layout(self.project,self.run)['container_target'],str(existing))
+        self.assertEqual((existing/'compiled').read_text(),'warm dependency')
     def test_version_probe_uses_requested_environment_and_project_directory(self):
         import sys
         tools=self.root/'tool-bin';tools.mkdir()

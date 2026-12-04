@@ -82,9 +82,9 @@ def _execution_receipts(message, candidate_id, round_number):
     for result in message.get('execution_results', []):
         raw = {key: result.get(key) for key in
                ('check_id', 'command', 'status', 'exit_code', 'stdout', 'stderr', 'artifacts')}
-        fingerprints = result.get('fingerprints', {})
-        if fingerprints:
-            raw['fingerprints'] = fingerprints
+        fingerprints = result.get('fingerprints') or {}
+        if 'fingerprints' in result:
+            raw['fingerprints'] = result['fingerprints']
         receipt = {
             'recorded_at': datetime.now(timezone.utc).isoformat(),
             'expires_at': time.time() + 7*86400,

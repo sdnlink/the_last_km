@@ -8,6 +8,35 @@ from auto_monitor.redaction import redact
 
 
 class CandidateCheckReuseTests(unittest.TestCase):
+    def test_native_role_schemas_require_all_object_properties(self):
+        def check(node):
+            if isinstance(node, dict):
+                if 'properties' in node:
+                    self.assertEqual(set(node['required']), set(node['properties']))
+                    self.assertIs(node['additionalProperties'], False)
+                for child in node.values():
+                    check(child)
+            elif isinstance(node, list):
+                for child in node:
+                    check(child)
+        for stage in pipeline_protocol.ACTIONS:
+            with self.subTest(stage=stage):
+                check(pipeline_protocol.schema(stage))
+
+    def test_null_fingerprints_preserve_raw_result_without_enabling_reuse(self):
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)/'actual.log'
+            output.write_text('actual passing output')
+            result = {'check_id': 'api', 'command': 'run api', 'status': 'passed', 'exit_code': 0,
+                      'stdout': str(output), 'stderr': '', 'artifacts': [], 'fingerprints': None}
+            message = pipeline_protocol.empty('submit', 'done', execution_results=[result])
+            parsed = pipeline_protocol.parse(json.dumps(message), 'execute')
+            receipt = protocol_pipeline._execution_receipts(parsed, 'candidate', 1)[0]
+            self.assertEqual(receipt['raw_result_digest'], candidate_checks.digest(result))
+            self.assertEqual(receipt['fingerprints'], {})
+            self.assertEqual(protocol_pipeline._select_execution_receipts([receipt], {'api': {}}), [])
+
     def make_receipt(self, root, context, outcomes):
         checks = []
         for index, (command, status) in enumerate(outcomes.items(), 1):

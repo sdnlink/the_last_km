@@ -65,10 +65,13 @@ def schema(stage, *, bindings=None, reference_ids=None, module_ids=None):
         'status': {'type': 'string', 'enum': ['passed', 'failed', 'blocked']},
         'exit_code': {'type': ['integer', 'null']},
         'artifacts': {'type': 'array', 'items': {'type': 'string'}},
-        'fingerprints': {'type': 'object', 'additionalProperties': False,
+        'fingerprints': {'type': ['object', 'null'], 'additionalProperties': False,
                          'properties': {key: {'type': 'string', 'minLength': 1, 'maxLength': 256}
                                         for key in sorted(_FINGERPRINT_FIELDS)},
-                         'required': sorted(_FINGERPRINT_FIELDS)}}, 'required': sorted(_EXECUTION_FIELDS)}
+                         'required': sorted(_FINGERPRINT_FIELDS)}},
+        # Native structured output requires every property to be required.
+        # Null preserves the meaning of absent, non-reusable legacy metadata.
+        'required': sorted(_EXECUTION_FIELDS | {'fingerprints'})}
     properties = {
         'version': {'type': 'integer', 'enum': [VERSION]},
         'action': {'type': 'string', 'enum': sorted(ACTIONS[stage])},
@@ -152,7 +155,9 @@ def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
     for result in results:
         if not isinstance(result, dict) or set(result) - (_EXECUTION_FIELDS | {'fingerprints'}) or not _EXECUTION_FIELDS <= set(result):
             raise ValueError('execution_results 缺少命令、状态、退出码或输出路径字段，或含未知字段。')
-        fingerprints = result.get('fingerprints', {})
+        fingerprints = result.get('fingerprints')
+        if fingerprints is None:
+            fingerprints = {}
         if (not isinstance(fingerprints, dict) or set(fingerprints) - _FINGERPRINT_FIELDS
                 or fingerprints and set(fingerprints) != _FINGERPRINT_FIELDS
                 or any(not isinstance(value, str) or not value.strip() or len(value) > 256 or '\0' in value

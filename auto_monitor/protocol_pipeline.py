@@ -84,6 +84,8 @@ def _context(host, state, stage):
         'quality_policy': host.config.quality_policy,
         'directions': host.directions.messages(), 'task': task,
         'modules': host.modules.export(), 'plan': (host.function_plan or {}).get('tasks', []),
+        'duplicate_candidates': (__import__('auto_monitor.protocol_plans', fromlist=['duplicate_candidates']).duplicate_candidates(
+            [*plan_draft(state, revision=revision).get('plan', []), *(host.function_plan or {}).get('tasks', [])])),
         'accepted': host.function_tasks.accepted,
         'pending_publication': state.get('pending_publication'),
         'main_merge': state.get('main_merge'),
@@ -130,6 +132,9 @@ def _prompt(host, state, stage):
                  '已有派单可用 {"id":"原编号"} 引用，无需重写。明确源码修改范围；仅验证时 kind=verification。'
                  'plan_draft 是上一轮已保存草案，可引用其中完整定义的编号继续定向修正，尚未批准的草案不授权 Worker 执行。'
                  '只修改 requests 或格式错误指出的字段，保留已补齐派单和未变编号；summary 必须与实际 plan 一致。'
+                 '规划时逐项对照原始需求、已接受成果及剩余派单；按可独立使用和验收的业务闭环组织范围，必要时允许一个派单覆盖多个文件和前后端环节，不按文件、函数或界面元素机械拆分。'
+                 'duplicate_candidates 是按目标、修改文件和验收断言完全相同生成的候选重叠线索，不是自动判定；逐项核对原始合同。对等价或实质重叠派单一次反馈编号、匹配字段及证据，并给合并方案；若保留则给出可验证差异。对未列出的派单仍须按目标、范围和断言比较。仅有相似关键词不足以判定重复。'
+                 '不得重新派发仍有效的 accepted 成果；修订计划时保留不受影响条目及其编号，只调整受影响项及必要依赖。'
                  '程序按实际 depends_on 稳定排序，不增删依赖；未知前置和循环依赖仍须由你修正。'
                  'accepted 中的任务直接满足 depends_on，只在依赖字段引用，不能再列入 plan。'
                  'pending_publication 表示源码审核已通过且已提交、等待合并，尚未登记最终验收；'

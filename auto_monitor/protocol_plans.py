@@ -53,3 +53,30 @@ def order(tasks, accepted):
         pending.remove(row)
         ready.add(row['id'])
     return ordered
+
+
+def duplicate_candidates(tasks):
+    """Find exact contract overlaps for Reviewer inspection; never auto-merge."""
+    from collections import defaultdict
+    fields = ('objective', 'edit_files', 'verification')
+    signatures = defaultdict(list)
+    for row in tasks:
+        signature = []
+        for field in fields:
+            value = row.get(field, '')
+            if isinstance(value, list):
+                normalized = tuple(sorted(' '.join(str(item).casefold().split()) for item in value))
+            else:
+                normalized = ' '.join(str(value).casefold().split())
+            signature.append(normalized)
+        signatures[tuple(signature)].append(row)
+    findings = []
+    for rows in signatures.values():
+        if len(rows) < 2 or not all(all(row.get(field) for field in fields) for row in rows):
+            continue
+        for index, left in enumerate(rows):
+            for right in rows[index + 1:]:
+                findings.append({'task_ids': [left['id'], right['id']],
+                    'matching_fields': list(fields),
+                    'evidence': 'objective、edit_files、verification 规范化后完全相同；请 Reviewer 核对并决定合并或说明差异。'})
+    return findings

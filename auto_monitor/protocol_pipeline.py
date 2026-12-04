@@ -2,6 +2,7 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 import json
+import hashlib
 from pathlib import Path
 
 from auto_monitor import candidate_checks, function_tasks, pipeline_protocol, requirements_review
@@ -51,6 +52,108 @@ ROLE_CONTRACT = (
     '所有角色返回一个符合所给 Schema 的 JSON 对象，字段无内容时填空字符串或空数组。')
 
 
+def _artifact_hashes(result):
+    """Hash readable Worker output files at intake; paths alone are not evidence."""
+    hashes = {}
+    for value in [result.get('stdout'), result.get('stderr'), *(result.get('artifacts') or [])]:
+        if not isinstance(value, str) or not value:
+            continue
+        path = Path(value)
+        try:
+            if path.is_file():
+                digest = hashlib.sha256()
+                with path.open('rb') as stream:
+                    while chunk := stream.read(64 * 1024):
+                        digest.update(chunk)
+                hashes[str(path.resolve())] = digest.hexdigest()
+        except OSError:
+            continue
+    return hashes
+
+
+def _execution_receipts(message, candidate_id, round_number):
+    """Create durable, candidate-bound receipts from the exact Worker report."""
+    receipts = []
+    for result in message.get('execution_results', []):
+        raw = {key: result.get(key) for key in
+               ('check_id', 'command', 'status', 'exit_code', 'stdout', 'stderr', 'artifacts')}
+        fingerprints = result.get('fingerprints', {})
+        if fingerprints:
+            raw['fingerprints'] = fingerprints
+        receipt = {
+            'candidate_id': candidate_id,
+            'round': round_number,
+            'check_id': raw['check_id'],
+            'command': raw['command'],
+            'status': raw['status'],
+            'exit_code': raw['exit_code'],
+            'raw_result_digest': candidate_checks.digest(raw),
+            # Missing fingerprints remain candidate-bound and are not eligible
+            # for cross-candidate reuse.
+            'fingerprints': fingerprints,
+            'input_fingerprint': candidate_checks.digest(fingerprints) if fingerprints else '',
+            'stdout': raw['stdout'], 'stderr': raw['stderr'],
+            'artifacts': list(raw['artifacts'] or []),
+            'artifact_hashes': _artifact_hashes(result),
+        }
+        receipt['receipt_digest'] = candidate_checks.digest(receipt)
+        receipts.append(receipt)
+    return receipts
+
+
+def _expected_execution_fingerprints(state):
+    """Return the latest declared fingerprints per check for resumed runs."""
+    expected = state.get('check_fingerprints')
+    if isinstance(expected, dict) and expected:
+        return expected
+    derived = {}
+    for receipt in state.get('execution_receipts', []):
+        if isinstance(receipt, dict) and isinstance(receipt.get('fingerprints'), dict):
+            check_id = receipt.get('check_id')
+            if isinstance(check_id, str) and check_id:
+                derived[check_id] = receipt['fingerprints']
+    return derived
+
+
+def _select_execution_receipts(receipts, expected):
+    """Select passing receipts only when fingerprints and saved output bytes match."""
+    if not isinstance(receipts, list) or not isinstance(expected, dict):
+        return []
+    required = {'source', 'configuration', 'toolchain', 'environment', 'dependencies'}
+    selected = []
+    for receipt in receipts:
+        if not isinstance(receipt, dict):
+            continue
+        check_id = receipt.get('check_id')
+        fingerprint = receipt.get('fingerprints')
+        if (not isinstance(check_id, str) or check_id not in expected
+                or not isinstance(fingerprint, dict) or set(fingerprint) != required
+                or fingerprint != expected[check_id]
+                or receipt.get('status') != 'passed' or receipt.get('exit_code') != 0
+                or not isinstance(receipt.get('artifact_hashes'), dict)
+                or not receipt['artifact_hashes']
+                or receipt.get('receipt_digest') != candidate_checks.digest(
+                    {key: value for key, value in receipt.items() if key != 'receipt_digest'})):
+            continue
+        declared_outputs = [receipt.get('stdout'), receipt.get('stderr'), *receipt.get('artifacts', [])]
+        declared_outputs = [str(Path(name).resolve()) for name in declared_outputs if isinstance(name, str) and name]
+        if not declared_outputs or any(name not in receipt['artifact_hashes'] for name in declared_outputs):
+            continue
+        intact = True
+        for name, expected_hash in receipt['artifact_hashes'].items():
+            try:
+                digest = hashlib.sha256(Path(name).read_bytes()).hexdigest()
+            except OSError:
+                intact = False
+                break
+            if digest != expected_hash:
+                intact = False
+                break
+        if intact:
+            selected.append(dict(receipt))
+    return selected
+
+
 def _persist(host, state, records, *, status='running', summary=None):
     host._protocol_state = state
     # Protocol routing has its own durable counters; the legacy execution
@@ -68,6 +171,8 @@ def _persist(host, state, records, *, status='running', summary=None):
         'requirement_cycles': host.requirement_cycles, 'active_queued_requirement': host.active_queued_requirement,
         'next_round': host._next_round, 'delivery_tree': host._delivery_tree,
         'records': RunReport('', 0, '', '', records).to_dict()['records'],
+        'execution_receipts': state.get('execution_receipts', []),
+        'check_fingerprints': state.get('check_fingerprints', {}),
         'audit_issues': host.audit.export(),
         'history': host._history_info(),
     }
@@ -111,6 +216,8 @@ def _context(host, state, stage):
         'retired_tasks': state.get('retired_tasks', []),
         'plan_recovery': state.get('plan_recovery'),
         'requested_check_ids': (task or {}).get('check_ids', []),
+        'reusable_execution_results': _select_execution_receipts(
+            state.get('execution_receipts', []), _expected_execution_fingerprints(state)),
         'audit_issues': host.audit.export(), 'approved_check_commands': commands,
         'check_source_aliases': host.config.check_source_aliases or [],
         'assignment_workspaces': host.config.assignment_workspaces or [],
@@ -703,6 +810,16 @@ def run(host, records):
                 write_json(host.run_dir/f'{index:03d}-worker-execution.json', safe({
                     'round': index, 'candidate_id': tree, 'reported_at': records[-1].concluded_at,
                     'report': message}), durable=True)
+                ledger = state.setdefault('execution_receipts', [])
+                new_receipts = _execution_receipts(message, tree, index)
+                ledger.extend(new_receipts)
+                fingerprints = state.setdefault('check_fingerprints', {})
+                for receipt in new_receipts:
+                    if receipt.get('fingerprints'):
+                        fingerprints[receipt['check_id']] = receipt['fingerprints']
+                # Keep the protocol checkpoint bounded while retaining receipts
+                # referenced by the recent assignment history.
+                del ledger[:-2000]
                 state.update(worker_report=message, worker_report_round=index,
                              worker_report_at=records[-1].concluded_at,
                              worker_report_root=state['execution_root'], phase='review')

@@ -141,16 +141,42 @@ def intact(receipt):
 
 
 def retained_results(receipt, run, context):
-    """Keep individual passing results whose original bytes can still be verified."""
-    if (not intact(receipt) or receipt.get('context') != context or not receipt.get('passed')
-            or not isinstance(receipt.get('checks'), list) or not isinstance(receipt.get('logs'), dict)):
+    """Reuse only individually passing checks with identical declared inputs.
+
+    ``check_fingerprints`` is keyed by the exact command and must cover the
+    check's source files, environment, toolchain, configuration and dependency
+    inputs. Round and candidate tree are deliberately outside that fingerprint:
+    a new candidate may leave a particular check unaffected. Legacy receipts
+    without per-check fingerprints remain reusable only for an identical context.
+    """
+    if (not intact(receipt) or not isinstance(receipt.get('checks'), list)
+            or not isinstance(receipt.get('logs'), dict)
+            or not isinstance(context, dict) or not isinstance(context.get('commands'), list)):
         return {}
-    return {
-        command: result for command, result in zip(context['commands'], receipt['checks'])
-        if isinstance(result, dict) and result.get('status') == 'passed' and result.get('command') == redact(command)
-        and (hashes := log_hashes(run, [result]))
-        and all(receipt['logs'].get(name) == value for name, value in hashes.items())
-    }
+    previous = receipt.get('context')
+    if not isinstance(previous, dict) or not isinstance(previous.get('commands'), list):
+        return {}
+    if log_hashes(run, receipt['checks']) != receipt.get('logs'):
+        return {}
+    old_fingerprints = previous.get('check_fingerprints')
+    new_fingerprints = context.get('check_fingerprints')
+    if not isinstance(old_fingerprints, dict) or not isinstance(new_fingerprints, dict):
+        if previous != context:
+            return {}
+    old_results = {command: result for command, result in zip(previous['commands'], receipt['checks'])
+                   if isinstance(result, dict)}
+    reusable = {}
+    for command in context['commands']:
+        result = old_results.get(command)
+        if not isinstance(result, dict) or result.get('status') != 'passed' or result.get('command') != redact(command):
+            continue
+        if isinstance(old_fingerprints, dict) and isinstance(new_fingerprints, dict):
+            if command not in old_fingerprints or old_fingerprints.get(command) != new_fingerprints.get(command):
+                continue
+        elif previous != context:
+            continue
+        reusable[command] = result
+    return reusable
 
 
 def create(run, context, snapshot, passed):

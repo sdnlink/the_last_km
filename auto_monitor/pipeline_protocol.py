@@ -41,6 +41,7 @@ ACTIONS = {
 _STRINGS = ('summary', 'task_id', 'candidate_id', 'wait_condition', 'input_revision')
 _LISTS = ('requests', 'evidence', 'blockers', 'module_ids', 'retired_task_ids')
 _EXECUTION_FIELDS = {'check_id', 'command', 'status', 'exit_code', 'stdout', 'stderr', 'artifacts'}
+_FINGERPRINT_FIELDS = {'source', 'configuration', 'toolchain', 'environment', 'dependencies'}
 
 
 def schema(stage, *, bindings=None, reference_ids=None, module_ids=None):
@@ -63,7 +64,10 @@ def schema(stage, *, bindings=None, reference_ids=None, module_ids=None):
         **{key: {'type': 'string'} for key in ('check_id', 'command', 'stdout', 'stderr')},
         'status': {'type': 'string', 'enum': ['passed', 'failed', 'blocked']},
         'exit_code': {'type': ['integer', 'null']},
-        'artifacts': {'type': 'array', 'items': {'type': 'string'}}}, 'required': sorted(_EXECUTION_FIELDS)}
+        'artifacts': {'type': 'array', 'items': {'type': 'string'}},
+        'fingerprints': {'type': 'object', 'additionalProperties': False,
+                         'properties': {key: {'type': 'string', 'minLength': 1, 'maxLength': 256}
+                                        for key in sorted(_FINGERPRINT_FIELDS)}}}, 'required': sorted(_EXECUTION_FIELDS)}
     properties = {
         'version': {'type': 'integer', 'enum': [VERSION]},
         'action': {'type': 'string', 'enum': sorted(ACTIONS[stage])},
@@ -128,9 +132,14 @@ def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
     if not isinstance(results, list) or len(results) > 200:
         raise ValueError('execution_results 须为最多 200 项的数组。')
     for result in results:
-        if not isinstance(result, dict) or set(result) != _EXECUTION_FIELDS:
-            raise ValueError('execution_results 缺少命令、状态、退出码或输出路径字段。')
-        if (any(not isinstance(result[key], str) or '\0' in result[key]
+        if not isinstance(result, dict) or set(result) - (_EXECUTION_FIELDS | {'fingerprints'}) or not _EXECUTION_FIELDS <= set(result):
+            raise ValueError('execution_results 缺少命令、状态、退出码或输出路径字段，或含未知字段。')
+        fingerprints = result.get('fingerprints', {})
+        if (not isinstance(fingerprints, dict) or set(fingerprints) - _FINGERPRINT_FIELDS
+                or fingerprints and set(fingerprints) != _FINGERPRINT_FIELDS
+                or any(not isinstance(value, str) or not value.strip() or len(value) > 256 or '\0' in value
+                       for value in fingerprints.values())
+                or any(not isinstance(result[key], str) or '\0' in result[key]
                 for key in ('check_id', 'command', 'stdout', 'stderr'))
                 or result['status'] not in ('passed', 'failed', 'blocked')
                 or result['exit_code'] is not None and type(result['exit_code']) is not int

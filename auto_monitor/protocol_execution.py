@@ -57,6 +57,9 @@ def invoke(host, stage, prompt, index, *, verification=False):
     host._check_budget(new_call=True)
     if host._stop:
         raise RuntimeError(host._stop_reason or '停止请求已生效')
+    if role == 'worker':
+        from auto_monitor.worker_cache import mark_used
+        mark_used(host.config.cwd, host.run_dir)
     host._agent_calls += 1
     artifact = f'{index:03d}-{role}-{stage}-{host._agent_calls}'
     schema = host.run_dir / (artifact + '.schema.json')

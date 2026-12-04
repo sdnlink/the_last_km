@@ -109,7 +109,8 @@ def _context(host, state, stage):
         'run_directory': str(host.run_dir), 'source_directory': str(host.config.cwd),
         'saved_evidence': [str(host.run_dir/'field-handoff.json'), str(host.run_dir/'handoff.json'),
                            str(host.run_dir/'state.json'), str(host.run_dir/'acceptance-plan.json')],
-        'coverage_proposal': state.get('proposal') if stage in ('coverage','recover') else None,
+        'coverage_proposal': (state.get('proposal') if stage in ('plan','coverage','recover')
+                              and (state.get('proposal') or {}).get('input_revision') == revision else None),
         'plan_draft': plan_draft(state, revision=revision) if stage in ('plan', 'review','recover') else None,
         'review_arbitration': state.get('review_arbitration'),
         'project': host.project.context() if host.project else None,
@@ -153,7 +154,8 @@ def _prompt(host, state, stage):
                     '动态基准或浏览器操作也由你使用现有工具执行。可写 execution_root 用于脚本、构建、数据库与日志；'
                     '不要要求 Watcher 代跑或等待人工登记可由你完成的本地操作。'
                     '编译缓存使用项目目录内的 execution_cache，原始 stdout/stderr 和回执产物放本轮 execution_root；保留原测试断言。'
-                    '轮次结束后系统自动清理可重建编译缓存及 tmp、temp 等临时目录。'
+                    '跨轮次编译复用 execution_cache；不要为每轮新建完整构建缓存或复制全部依赖。'
+                    '轮次结束后系统清理旧轮次临时缓存，项目共享缓存按容量及闲置期限保留。'
                     '需要交付或后续复核的日志、脚本、数据库现场和二进制须在 artifacts 或 evidence 中列出准确路径；'
                     '大型目录只列确需保留的文件或数据库，不把整个编译缓存列为证据。'
                     '新增文件在审核通过前可以未跟踪；检查格式可在 execution_root 使用独立 GIT_INDEX_FILE，'

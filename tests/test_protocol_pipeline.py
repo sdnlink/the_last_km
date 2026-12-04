@@ -926,6 +926,40 @@ class ProtocolPipelineTests(unittest.TestCase):
         state['input_revision']='new'
         self.assertEqual(draft(state),{})
 
+    def test_empty_or_partial_plan_repair_keeps_full_contracts_available(self):
+        from auto_monitor.protocol_plans import draft, remember
+        first={**self.final,'id':'FIRST','delivery_scope':'function'}
+        final={**self.final,'depends_on':['FIRST']}
+        proposal={'input_revision':'current','plan':[first,final]}
+        state={'input_revision':'current','proposal':proposal,
+               'plan_draft':{'input_revision':'current','plan':[]}}
+        self.assertEqual(draft(state)['plan'],[first,final])
+        remember(state,{'input_revision':'current','plan':[{'id':'FIRST'}]})
+        self.assertEqual(draft(state)['plan'],[first,final])
+        remember(state,{'input_revision':'current','plan':[]})
+        self.assertEqual(draft(state)['plan'],[first,final])
+        remember(state,{'input_revision':'current','plan':[{'id':'FIRST'}], 'retired_task_ids':['FINAL']})
+        self.assertEqual(draft(state)['plan'],[first])
+        self.assertEqual(draft(state,revision='new'),{})
+
+    def test_planner_sees_same_coverage_contract_as_recovery_after_rejection(self):
+        from auto_monitor.protocol_pipeline import _context, _input_revision
+        monitor=self.monitor(ProtocolProvider('worker',[]),ProtocolProvider('reviewer',[]))
+        revision=_input_revision(monitor)
+        proposal={'input_revision':revision,'plan':[self.final]}
+        state={'input_revision':revision,'proposal':proposal,
+               'plan_draft':{'input_revision':revision,'plan':[]}}
+        for stage in ('plan','coverage','recover'):
+            self.assertEqual(_context(monitor,state,stage)['coverage_proposal'],proposal)
+        state['proposal']['input_revision']='stale'
+        for stage in ('plan','coverage','recover'):
+            self.assertIsNone(_context(monitor,state,stage)['coverage_proposal'])
+
+    def test_non_review_roles_cannot_emit_audit_resolutions_in_native_schema(self):
+        for stage in ('plan','coverage','recover','execute'):
+            self.assertEqual(pipeline_protocol.schema(stage)['properties']['issue_resolutions']['maxItems'],0)
+        self.assertGreater(pipeline_protocol.schema('review')['properties']['issue_resolutions']['maxItems'],0)
+
 
 if __name__ == '__main__':
     unittest.main()

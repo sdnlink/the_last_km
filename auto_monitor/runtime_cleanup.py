@@ -9,6 +9,7 @@ import re
 import shutil
 import tarfile
 import tempfile
+import time
 
 from auto_monitor.locking import workspace_lease
 from auto_monitor.quota import tree_bytes
@@ -69,7 +70,8 @@ def _references(value, base, seen=None):
     return paths
 
 
-def cleanup(cwd, run, state=None, *, apply=False, final=False):
+def cleanup(cwd, run, state=None, *, apply=False, final=False,
+            shared_cache_limit=8*1024**3, shared_cache_idle_s=86400):
     """Called with the run's writer lock held and all its roles idle."""
     cwd, run = Path(cwd).resolve(), Path(run).resolve()
     state = state if state is not None else _read(run / 'protocol-pipeline.json')
@@ -97,7 +99,8 @@ def cleanup(cwd, run, state=None, *, apply=False, final=False):
         if phase.startswith('merge_'):
             active.update(Path(merge[key]).absolute() for key in ('source_directory', 'execution_root') if merge.get(key))
     protected.update(active)
-    bases = (root, cache_directory(cwd, run), cwd / 'execution_cache', cwd / 'target')
+    shared_cache = cache_directory(cwd, run)
+    bases = (root, shared_cache, cwd / 'execution_cache', cwd / 'target')
     protected = {path for path in protected if any(path.is_relative_to(base) for base in bases)}
     candidates = []
     for base in bases:
@@ -121,6 +124,21 @@ def cleanup(cwd, run, state=None, *, apply=False, final=False):
             if cargo or path.name in TEMPORARY:
                 candidates.append(path)
                 dirs.clear()
+    # Per-round builds are disposable; the bounded project cache is reused by
+    # subsequent rounds. Deleting it after every report forces cold rebuilds.
+    warm = []
+    if not final:
+        marker = shared_cache/'.last-used'
+        touched = marker.stat().st_mtime if marker.is_file() and not marker.is_symlink() else 0
+        for path in candidates:
+            if path.is_relative_to(shared_cache) and path.name not in TEMPORARY:
+                warm.append((max(touched, path.stat().st_mtime), path))
+    retained_cache_bytes = 0
+    for used, path in sorted(warm, key=lambda row:(row[0],row[1].stat().st_mtime), reverse=True):
+        amount = tree_bytes(path)
+        if time.time()-used < shared_cache_idle_s and retained_cache_bytes+amount <= shared_cache_limit:
+            candidates.remove(path)
+            retained_cache_bytes += amount
     result = {'at': datetime.now(timezone.utc).isoformat(), 'removed': [], 'bytes': 0,
               'retained': sorted(str(path) for path in protected)}
     def prune(path, retained):

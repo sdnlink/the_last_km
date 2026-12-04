@@ -69,6 +69,16 @@ def cargo_target(cwd, run):
     return cache/'target'
 
 
+def mark_used(cwd, run):
+    """Remember actual Worker use without mutating cache on read-only queries."""
+    cache = directory(cwd, run)
+    cache.mkdir(parents=True, exist_ok=True)
+    marker = cache/'.last-used'
+    if marker.is_symlink():
+        raise ValueError('编译缓存使用记录不能是符号链接。')
+    marker.touch()
+
+
 def evidence_paths(state, records=()):
     messages = [state.get('worker_report') or {}]
     messages.extend(row.get('watcher_result', {}).get('protocol', {})

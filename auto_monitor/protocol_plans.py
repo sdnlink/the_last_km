@@ -4,10 +4,18 @@ from copy import deepcopy
 
 def draft(state, *, revision=None):
     revision = state.get('input_revision') if revision is None else revision
-    for value in (state.get('plan_draft'), state.get('proposal')):
-        if value and value.get('input_revision') == revision:
-            return value
-    return {}
+    values = [value for value in (state.get('plan_draft'), state.get('proposal'))
+              if value and value.get('input_revision') == revision]
+    if not values:
+        return {}
+    value = deepcopy(values[0])
+    seen = {row['id'] for row in value.get('plan', [])} | set(value.get('retired_task_ids', []))
+    for fallback in values[1:]:
+        for row in fallback.get('plan', []):
+            if row['id'] not in seen:
+                value.setdefault('plan', []).append(deepcopy(row))
+                seen.add(row['id'])
+    return value
 
 
 def remember(state, message):
@@ -18,6 +26,11 @@ def remember(state, message):
     # while the prior definition is available so a later repair can reuse it.
     value['plan'] = [deepcopy(known.get(row['id'], row)) if len(row) == 1 else row
                      for row in value['plan']]
+    # A malformed/partial repair is not a decision to discard the other draft
+    # contracts. Keep their definitions available until explicit retirement or
+    # activation; only the submitted plan can authorize execution.
+    mentioned = {row['id'] for row in value['plan']} | set(value.get('retired_task_ids', []))
+    value['plan'].extend(deepcopy(row) for ident, row in known.items() if ident not in mentioned)
     state['plan_draft'] = value
 
 

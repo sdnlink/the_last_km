@@ -97,6 +97,36 @@ class RuntimeCleanupTests(unittest.TestCase):
             (self.run / name).touch()
         return manifest, state, root, commit
 
+    def test_shared_cache_survives_rounds_while_old_round_cache_is_removed(self):
+        from auto_monitor.worker_cache import directory as cache_directory, mark_used
+        cache=cache_directory(self.cwd,self.run)
+        shared=self.cargo(cache/'target')
+        old=self.cargo(self.artifacts/'1/container-target')
+        mark_used(self.cwd,self.run)
+        state={'phase':'plan'}
+        for _ in range(2):
+            runtime_cleanup.cleanup(self.cwd,self.run,state,apply=True)
+        self.assertTrue((shared/'debug/binary').exists())
+        self.assertFalse(old.exists())
+        runtime_cleanup.cleanup(self.cwd,self.run,state,apply=True,final=True)
+        self.assertFalse(shared.exists())
+
+    def test_shared_cache_expires_and_capacity_keeps_only_newest_target(self):
+        import time
+        from auto_monitor.worker_cache import directory as cache_directory
+        cache=cache_directory(self.cwd,self.run)
+        older=self.cargo(cache/'cargo-target')
+        newest=self.cargo(cache/'container-target')
+        now=time.time()
+        os.utime(older,(now-100,now-100))
+        os.utime(newest,(now,now))
+        runtime_cleanup.cleanup(self.cwd,self.run,{'phase':'plan'},apply=True,shared_cache_limit=6000)
+        self.assertFalse(older.exists())
+        self.assertTrue(newest.exists())
+        os.utime(newest,(now-90000,now-90000))
+        runtime_cleanup.cleanup(self.cwd,self.run,{'phase':'plan'},apply=True)
+        self.assertFalse(newest.exists())
+
     def test_planning_reclaims_finished_execution_and_merge_builds(self):
         execution=self.artifacts/'1'
         merge=self.artifacts/'main-merge/evidence'

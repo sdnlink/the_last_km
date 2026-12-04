@@ -76,6 +76,8 @@ def schema(stage, *, bindings=None, reference_ids=None):
             raise ValueError('Invalid protocol binding')
         properties[key]['enum'] = [value]
     properties['summary']['minLength'] = 1
+    if stage != 'review':
+        properties['issue_resolutions']['maxItems'] = 0
     return {'type': 'object', 'additionalProperties': False, 'properties': properties,
             'required': sorted(properties)}
 

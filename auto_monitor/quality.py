@@ -18,9 +18,23 @@ DEFAULTS = {'protect_tests': True, 'verified_progress': True, 'no_progress_limit
 def policy(value):
     if not isinstance(value, dict) or set(value) - (DEFAULTS.keys() | {
             'integration_scopes', 'check_inputs', 'assignment_inputs', 'operator_preflights',
-            'recovery_reserve_calls', 'referee_transport_fallback', 'reusable_check_ids', 'check_environment_evidence'}):
+            'recovery_reserve_calls', 'referee_transport_fallback', 'reusable_check_ids', 'check_environment_evidence', 'review_limits', 'execution_inputs'}):
         raise ValueError('Unknown or invalid quality policy field')
     result = {**DEFAULTS, **value}
+    limits = result.get('review_limits', {})
+    if (not isinstance(limits, dict) or set(limits) - {'total', 'same_candidate', 'planning'}
+            or any(type(v) is not int or not 1 <= v <= 100 for v in limits.values())):
+        raise ValueError('review_limits 仅支持 total、same_candidate、planning，取值为 1 至 100 的整数。')
+    inputs = result.get('execution_inputs', {})
+    if (not isinstance(inputs, dict) or len(inputs) > 100 or any(
+            not isinstance(key, str) or not key or len(key)>512 or not isinstance(paths, list)
+            or not 1<=len(paths)<=100 for key,paths in inputs.items())):
+        raise ValueError('execution_inputs 须按检查编号声明非空的项目输入路径列表。')
+    for paths in inputs.values():
+        for path in paths:
+            relative_path(path)
+            if any(character in path for character in '*?[]'):
+                raise ValueError('execution_inputs 使用明确的文件或目录路径，不使用通配符。')
     if len(json.dumps(result, ensure_ascii=False).encode()) > 128 * 1024:
         raise ValueError('Quality policy exceeds 128 KiB')
     for key in ('protect_tests', 'verified_progress'):

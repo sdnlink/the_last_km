@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from auto_monitor.providers import resolve_provider
@@ -17,6 +18,7 @@ class EvidenceContractTests(unittest.TestCase):
         for git in (False, True):
             with self.subTest(git=git), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
+                self.enterContext(patch.dict(__import__('os').environ, {'GIT_CEILING_DIRECTORIES':str(root.parent)}))
                 target = root / "obsolete.py"
                 target.write_text("old implementation")
                 if git:

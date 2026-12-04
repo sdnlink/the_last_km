@@ -332,7 +332,8 @@ class RunCheckpoint:
             routing = self.directions.read('protocol-pipeline.json', 16*1024*1024).get('routing')
             if routing:
                 state.update({key: routing[key] for key in ('function_tasks', 'function_plan', 'modules',
-                    'requirements_review', 'requirement_cycles', 'active_queued_requirement', 'next_round', 'audit_issues')})
+                    'requirements_review', 'requirement_cycles', 'active_queued_requirement', 'next_round', 'audit_issues',
+                    'execution_receipts', 'check_fingerprints') if key in routing})
                 state['rounds'] = routing['records']
                 state['history'] = routing.get('history', state.get('history', {}))
                 self._delivery_tree = routing.get('delivery_tree', '')

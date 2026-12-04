@@ -118,6 +118,11 @@ def cleanup(cwd, run, state=None, *, apply=False, final=False,
     protected.update(active)
     shared_cache = cache_directory(cwd, run)
     shared_targets = {Path(value) for value in build_layout(cwd, run).values()}
+    shared_targets.update({shared_cache/'target', shared_cache/'container-target', shared_cache/'cargo-target'})
+    profiles = shared_cache/'profiles'
+    if profiles.is_dir() and not profiles.is_symlink():
+        shared_targets.update(path/name for path in profiles.iterdir() if path.is_dir() and not path.is_symlink()
+                              for name in ('target','container-target'))
     bases = (root, shared_cache, cwd / 'execution_cache', cwd / 'target')
     protected = {path for path in protected if any(path.is_relative_to(base) for base in bases)}
     candidates = []

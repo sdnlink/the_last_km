@@ -16,3 +16,9 @@ def browser_guidance(text: str) -> str:
                  r'|浏览器|视口|断点|拖拽', text, re.IGNORECASE):
         return guidance('browser-acceptance')
     return ''
+
+
+def interface_guidance(text: str) -> str:
+    if re.search(r'\b(?:UI|UX|frontend|interface|layout)\b|界面|前端|布局|页面', text, re.IGNORECASE):
+        return guidance('interface-clarity')
+    return ''

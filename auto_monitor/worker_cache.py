@@ -1,6 +1,47 @@
 """Reclaim regenerable Cargo incremental data at an idle Worker boundary."""
 from pathlib import Path
 import shutil
+from functools import lru_cache
+
+
+@lru_cache(maxsize=64)
+def _tool_version(binary, size, modified, toolchain, settings):
+    import os
+    import subprocess
+    try:
+        result = subprocess.run([binary, '--version'], capture_output=True, text=True, timeout=5,
+                                env={**os.environ, 'RUSTUP_AUTO_INSTALL':'0'})
+        return (result.stdout or result.stderr).strip()[:1000]
+    except (OSError, subprocess.TimeoutExpired):
+        return 'unavailable'
+
+
+def build_key(cwd, *, environment=None):
+    """Stable across rounds; changes only with the actual build configuration."""
+    import os
+    import platform
+    import hashlib
+    import json
+    env = os.environ if environment is None else environment
+    inputs = {}
+    for name in ('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml'):
+        path = Path(cwd)/name
+        if path.is_file():
+            inputs[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    tools = {}
+    rustup_settings = Path(env.get('RUSTUP_HOME', str(Path.home()/'.rustup')))/'settings.toml'
+    settings = hashlib.sha256(rustup_settings.read_bytes()).hexdigest() if rustup_settings.is_file() else ''
+    for name in ('cargo', 'rustc', 'cc'):
+        found = shutil.which(name, path=env.get('PATH'))
+        if found:
+            path = Path(found).resolve()
+            info = path.stat()
+            version = _tool_version(found, info.st_size, info.st_mtime_ns, env.get('RUSTUP_TOOLCHAIN',''), settings)
+            tools[name] = [str(path), info.st_size, info.st_mtime_ns, version]
+    value = {'platform':platform.system(), 'machine':platform.machine(), 'tools':tools,
+             'configuration':inputs, 'environment':{key:env.get(key, '') for key in
+                 ('RUSTUP_TOOLCHAIN','RUSTFLAGS','CARGO_BUILD_TARGET','CC','CXX','CFLAGS','LDFLAGS','AUTO_MONITOR_BUILD_IMAGE')}}
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()[:24]
 
 from auto_monitor.quota import tree_bytes
 from auto_monitor.directions import Directions
@@ -67,7 +108,13 @@ def cargo_target(cwd, run):
     cache = directory(cwd, run)
     if not (cache/'target').exists() and (cache/'cargo-target').is_dir():
         return cache/'cargo-target'
-    return cache/'target'
+    target = cache/'profiles'/build_key(cwd)/'target'
+    for path in (target, *target.parents):
+        if path == cache:
+            break
+        if path.is_symlink():
+            raise ValueError('编译缓存不能通过符号链接访问。')
+    return target
 
 
 def build_layout(cwd, run):
@@ -77,7 +124,7 @@ def build_layout(cwd, run):
     if saved and (set(saved) != {'version','container_target'} or saved['version'] != 1
                   or not isinstance(saved['container_target'],str)):
         raise ValueError('共享构建缓存配置格式无效。')
-    container = Path(saved['container_target']) if saved else cache/'container-target'
+    container = Path(saved['container_target']) if saved else cache/'profiles'/build_key(cwd)/'container-target'
     if (not container.is_absolute() or not container.is_relative_to(cache) or container == cache
             or '..' in container.parts):
         raise ValueError('容器构建缓存必须位于项目共享缓存目录内。')

@@ -14,6 +14,20 @@ from tests.test_protocol_pipeline import ProtocolProvider, message
 
 
 class ReviewGuardTests(unittest.TestCase):
+    def test_thresholds_are_configurable_and_persist_across_restart(self):
+        from auto_monitor.quality import policy
+        configured=policy({'review_limits':{'same_candidate':2,'planning':2,'total':5}})
+        host=SimpleNamespace(requirement_cycles=[],function_tasks=SimpleNamespace(current={'id':'A'}),
+                             config=SimpleNamespace(quality_policy=configured),_event=lambda *a,**k:None)
+        state={'phase':'review','round':1,'candidate_id':'same'}
+        review_guard.observe(host,state,'review',empty('revise','反馈',requests=['一次']))
+        restored=json.loads(json.dumps(state))
+        host.config.quality_policy={}
+        review_guard.observe(host,restored,'review',empty('revise','不同反馈',requests=['两次']))
+        self.assertTrue(review_guard.activate(host,restored))
+        self.assertEqual(restored['review_arbitration']['same_candidate'],2)
+        self.assertEqual(restored['review_arbitration']['limits']['same_candidate'],2)
+        with self.assertRaises(ValueError):policy({'review_limits':{'planning':0}})
     def setUp(self):
         temporary=tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)

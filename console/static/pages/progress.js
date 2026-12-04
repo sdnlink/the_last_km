@@ -24,6 +24,8 @@ function renderCurrent(t){
  if(roles.reviewer?.wait_reason)$('#progress-notice').insertAdjacentHTML('beforeend',i18nHTML`<p class="control-hint"><strong>审核调度：</strong>${escape(roles.reviewer.wait_reason)}</p>`);
  stableHTML($('#progress-focus'),i18nHTML`${taskNarrativeHTML(t)}<div class="progress-focus-label">${isLive?i18n('当前工作'):i18n('最近工作')} · 第 ${t.activity?.round||t.health.rounds||0} 轮</div><h3>${escape(work)}</h3><div class="board-roles">${rolesHTML(t,roles)}</div>`);
  $('#progress-freshness').textContent=i18n('结论随任务进展自动更新');
+ const deliveries=t.business_progress||[];
+ stableHTML($('#business-progress'),deliveries.map(row=>`<article class="panel" data-business-id="${escape(row.id)}" data-delivery-state="${escape(row.status)}"><div class="panel-heading"><h3>${escape(row.title)}</h3><span>${i18n(({available:'已可用',partial:'部分完成',unimplemented:'尚未实现'})[row.status]||'尚未实现')}</span></div>${row.accepted_at?`<time datetime="${escape(row.accepted_at)}">${escape(new Date(row.accepted_at).toLocaleString())}</time>`:''}${row.commits.map(commit=>`<a href="/tasks/${encodeURIComponent(t.id)}/git"><code>${escape(commit.slice(0,12))}</code></a>`).join(' ')}${row.checks.length?`<details><summary>${i18n('检查结果')}</summary><ul>${row.checks.map(check=>`<li>${escape(check.check_id)} · ${escape(check.status)} · ${escape(String(check.exit_code))}</li>`).join('')}</ul></details>`:''}</article>`).join(''));
  renderWorkflow(t,{role:$('#progress-role').value,currentOnly:$('#progress-round').value==='current',showRoles:false});renderConclusions(t);
 }
 export function mount(){

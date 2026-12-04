@@ -27,6 +27,10 @@ def observe(host, state, stage, message=None, *, error='', log=''):
         return
     entry = ledger['entries'].setdefault(key, {'task_id': task_id, 'stage': stage,
         'total': 0, 'since_arbitration': 0, 'identical': 0, 'arbitrations': 0, 'history': []})
+    configured = getattr(getattr(host, 'config', None), 'quality_policy', {}).get('review_limits', {})
+    limits = entry.setdefault('limits', {'total': configured.get('total', LIMIT),
+        'same_candidate': configured.get('same_candidate', IDENTICAL_LIMIT),
+        'planning': configured.get('planning', PLANNING_LIMIT)})
     candidate = ((state.get('main_merge') or {}).get('candidate_id', '')
                  if stage == 'merge_review' else state.get('candidate_id', ''))
     requests = (message or {}).get('requests', [])
@@ -41,10 +45,10 @@ def observe(host, state, stage, message=None, *, error='', log=''):
            'round': state.get('round'), 'candidate_id': candidate, 'log': log,
            'summary': error or (message or {}).get('summary', ''), 'requests': requests}
     entry['history'] = [*entry['history'], row][-11:]
-    reason = ('同一派单未通过审查超过 10 次' if entry['since_arbitration'] > LIMIT else
-              '规划与覆盖审查连续 3 次未收敛' if not error and stage in ('plan', 'coverage') and entry['since_arbitration'] >= PLANNING_LIMIT else
-              '同一候选连续 3 次收到相同问题' if not error and entry['identical'] >= IDENTICAL_LIMIT else
-              '同一候选连续 3 次未通过审查，请裁判核对实现、证据及派单范围' if not error and entry.get('same_candidate', 0) >= IDENTICAL_LIMIT else '')
+    reason = (f'同一派单未通过审查超过 {limits["total"]} 次' if entry['since_arbitration'] > limits['total'] else
+              f'规划与覆盖审查连续 {limits["planning"]} 次未收敛' if not error and stage in ('plan', 'coverage') and entry['since_arbitration'] >= limits['planning'] else
+              f'同一候选连续 {limits["same_candidate"]} 次收到相同问题' if not error and entry['identical'] >= limits['same_candidate'] else
+              f'同一候选连续 {limits["same_candidate"]} 次未通过审查，请裁判核对实现、证据及派单范围' if not error and entry.get('same_candidate', 0) >= limits['same_candidate'] else '')
     if reason:
         state['review_arbitration_pending'] = {'key': key, 'reason': reason}
 

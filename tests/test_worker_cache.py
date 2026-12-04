@@ -12,6 +12,30 @@ from auto_monitor.quota import tree_bytes
 
 
 class WorkerCacheTests(unittest.TestCase):
+    def test_same_build_reuses_compiler_outputs_and_configuration_change_isolated(self):
+        import os
+        import subprocess
+        import shutil
+        cargo=shutil.which('cargo')
+        if not cargo:
+            self.skipTest('cargo unavailable')
+        (self.project/'Cargo.toml').write_text('[package]\nname="cache_probe"\nversion="0.1.0"\nedition="2021"\n')
+        (self.project/'src').mkdir()
+        (self.project/'src/main.rs').write_text('fn main() { println!("cache probe"); }')
+        target=worker_cache.cargo_target(self.project,self.run)
+        env={**os.environ,'CARGO_TARGET_DIR':str(target)}
+        for index in range(2):
+            result=subprocess.run([cargo,'build','--offline','-v'],cwd=self.project,env=env,capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            if index:
+                self.assertIn('Fresh cache_probe',result.stderr)
+        original=(target/'debug/cache_probe').stat().st_mtime_ns
+        (self.project/'.cargo').mkdir()
+        (self.project/'.cargo/config.toml').write_text('[build]\nrustflags=["--cfg", "cache_variant"]\n')
+        changed=worker_cache.cargo_target(self.project,self.run)
+        self.assertNotEqual(target,changed)
+        self.assertEqual((target/'debug/cache_probe').stat().st_mtime_ns,original)
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -108,7 +132,7 @@ class WorkerCacheTests(unittest.TestCase):
             wrappers = [EvidenceIsolation(self.project, self.run, execution), WorkerIsolation(self.project, self.run)]
             commands = [wrappers[0].wrap(PreparedCommand(['worker']), 'codex'),
                         wrappers[1].with_artifacts(PreparedCommand(['worker']), 'codex', execution)]
-        target = str(self.project/'.auto-monitor/worker-cache/target')
+            target = str(worker_cache.cargo_target(self.project, self.run))
         for command in commands:
             self.assertIn(target, command.argv)
             self.assertNotIn(str(self.run/'worker-cache'), command.argv)

@@ -1,11 +1,15 @@
 """End-to-end planning regressions through the protocol Supervisor entry."""
 import unittest
 
-from tests.test_protocol_pipeline import ProtocolPipelineTests, ProtocolProvider, message
+from tests import test_protocol_pipeline as protocol_tests
+from tests.test_protocol_pipeline import ProtocolProvider, message
 from tests.support import _verdict
 
 
-class ProtocolPlanRepairTests(ProtocolPipelineTests):
+class ProtocolPlanRepairTests(unittest.TestCase):
+    setUp = protocol_tests.ProtocolPipelineTests.setUp
+    monitor = protocol_tests.ProtocolPipelineTests.monitor
+    planned = protocol_tests.ProtocolPipelineTests.planned
     def test_plan_repair_preserves_rows_and_reviewer_gets_duplicate_evidence(self):
         first = {**self.final, 'id': 'A', 'delivery_scope': 'function',
                  'objective': 'same outcome', 'edit_files': ['a.py'], 'verification': ['same assertion']}

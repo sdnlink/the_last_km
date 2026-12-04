@@ -1,10 +1,14 @@
 """Accepted work is excluded by the production planning context."""
 import unittest
 
-from tests.test_protocol_pipeline import ProtocolPipelineTests, ProtocolProvider
+from tests import test_protocol_pipeline as protocol_tests
+from tests.test_protocol_pipeline import ProtocolProvider
 
 
-class ApprovedHistoryPlanTests(ProtocolPipelineTests):
+class ApprovedHistoryPlanTests(unittest.TestCase):
+    setUp = protocol_tests.ProtocolPipelineTests.setUp
+    monitor = protocol_tests.ProtocolPipelineTests.monitor
+    planned = protocol_tests.ProtocolPipelineTests.planned
     def test_accepted_work_is_absent_from_pending_and_duplicate_context(self):
         from auto_monitor.protocol_pipeline import _context, _input_revision
         accepted_task = {**self.final, 'id': 'DONE', 'objective': 'same work',

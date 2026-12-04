@@ -1,4 +1,9 @@
 export default {
+  "已可用": "Available",
+  "部分完成": "Partially complete",
+  "尚未实现": "Not implemented",
+  "检查结果": "Check results",
+  "业务闭环交付": "Business delivery",
   "推理强度": "Reasoning effort",
   "Worker 推理强度": "Worker reasoning effort",
   "Reviewer 推理强度": "Reviewer reasoning effort",

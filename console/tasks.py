@@ -50,6 +50,7 @@ from auto_monitor.agent_settings import AGENTS, read_settings
 from console.diagnostics import diagnose, console_result, present_summary
 from console.launch import abort_start
 from console import debug_preview, migration
+from console.business_progress import project as business_progress
 
 
 PROVIDERS = tuple(AGENTS)
@@ -523,6 +524,7 @@ class TaskStore:
                      'failure': failure,
                      'acceptance_warning': meta.get('acceptance_warning', ''),
                      'last_worker': state.get('last_worker'), 'last_review': state.get('last_review'),
+                     'business_progress': business_progress(state) if include_details else [],
                      'git_history': history, 'git_checkpoints': checkpoints,
                      'requirement_created_at': meta.get('created_at'),
                      'audit_issues': state.get('audit_issues', {}), 'control': control,
@@ -614,7 +616,7 @@ class TaskStore:
     def progress(self, ident: str) -> dict:
         view = self.detail(ident)
         keys = ('id', 'title', 'cwd', 'status', 'workflow', 'health', 'activity', 'work', 'actions', 'control',
-                'control_message', 'can_direct', 'provider', 'reviewer', 'resume_unavailable', 'failure', 'automatic_recovery')
+                'control_message', 'can_direct', 'provider', 'reviewer', 'resume_unavailable', 'failure', 'automatic_recovery', 'business_progress')
         result = {key: view.get(key) for key in keys}
         work = view.get('work') or {}
         result['work'] = {**work, 'conclusions': [next((c for c in reversed(work.get('conclusions', []))

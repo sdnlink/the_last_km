@@ -39,6 +39,9 @@ class ProtocolPipelineTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+        # Test projects must not inherit an enclosing candidate's Git root
+        # when TMPDIR is an execution directory inside that checkout.
+        self.enterContext(patch.dict(__import__('os').environ, {'GIT_CEILING_DIRECTORIES':str(self.root.parent)}))
         self.source = self.root/'app.py'
         self.source.write_text('def parse_input(): return 42\n')
         self.run = self.root/'run'
@@ -120,7 +123,8 @@ class ProtocolPipelineTests(unittest.TestCase):
         reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept')])
         report = self.monitor(worker, reviewer).run()
         self.assertEqual(report.status, 'done', report.summary)
-        self.assertEqual(output.read_text(), str(expected/'target'))
+        from auto_monitor.worker_cache import cargo_target
+        self.assertEqual(output.read_text(), str(cargo_target(self.root, self.run)))
         self.assertFalse((self.run/'worker-cache').exists())
 
     def test_gateway_outage_with_referee_waits_for_original_review_without_new_diagnosis(self):
@@ -991,6 +995,23 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertEqual(len(worker.calls),2)
         self.assertEqual(len(reviewer.calls),3)
         self.assertEqual((self.root/'helper.py').read_text(),'result = 1\n')
+
+    def test_implementation_input_is_distinct_from_submitted_candidate_binding(self):
+        captured={}
+        def worker_input(context):
+            captured['input']=context['candidate_id']
+            self.assertEqual(context['candidate_binding']['phase'],'implementation_input')
+        def review(context):
+            binding=context['candidate_binding']
+            self.assertEqual(binding['worker_input_id'],captured['input'])
+            self.assertEqual(binding['submitted_workspace_id'],context['candidate_id'])
+            self.assertNotEqual(binding['submitted_workspace_id'],captured['input'])
+            self.assertEqual(self.source.read_text(),'def parse_input(): return 99\n')
+        worker=ProtocolProvider('worker',[{**message('submit'),'inspect':worker_input,
+            'execute':lambda _:f'Path({str(self.source)!r}).write_text("def parse_input(): return 99\\n")'}])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),{**message('accept',module_ids=['main']),'inspect':review}])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
 
     def test_worker_replan_requires_evidence_and_cannot_grant_permissions(self):
         report=pipeline_protocol.empty('replan','缺少范围',requests=['增加入口文件'],evidence=['实际调用路径'])

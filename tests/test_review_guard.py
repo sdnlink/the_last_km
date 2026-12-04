@@ -34,7 +34,9 @@ class ReviewGuardTests(unittest.TestCase):
         return message('dispatch',plan=[self.final],modules=_verdict('continue')['modules'])
 
     def test_eleven_rejections_trigger_independent_referee_even_when_optional_referee_disabled(self):
-        worker=ProtocolProvider('worker',[message('submit') for _ in range(12)])
+        worker=ProtocolProvider('worker',[
+            {**message('submit'), 'execute': lambda _, i=i: f'Path({str(self.root/"app.py")!r}).write_text("def parse_input(): return {i}\\n")'}
+            for i in range(12)])
         observed=[]
         def inspect(context):
             arbitration=context['review_arbitration']
@@ -68,7 +70,9 @@ class ReviewGuardTests(unittest.TestCase):
         self.assertIn('相同问题',state['review_arbitration']['reason'])
 
     def test_counts_survive_budget_stop_and_resume_without_repeating_accepted_work(self):
-        worker=ProtocolProvider('worker',[message('submit') for _ in range(10)])
+        worker=ProtocolProvider('worker',[
+            {**message('submit'), 'execute': lambda _, i=i: f'Path({str(self.root/"app.py")!r}).write_text("def parse_input(): return {i}\\n")'}
+            for i in range(10)])
         reviewer=ProtocolProvider('reviewer',[self.planned(),
             *[message('revise',requests=[f'具体修复{i}']) for i in range(10)]])
         report=self.monitor(worker,reviewer,max_agent_calls=21).run()
@@ -86,11 +90,11 @@ class ReviewGuardTests(unittest.TestCase):
         entries=[{**self.final,'id':f'T{i}','delivery_scope':'function' if i<3 else 'requirement'} for i in range(1,4)]
         proposal=message('dispatch',plan=entries,modules=_verdict('continue')['modules'])
         scripts=[]
-        for i in range(11):
+        for i in range(3):
             scripts.extend([proposal.copy(),message('revise',requests=[f'补齐范围{i}'])])
         def inspect(context):
             self.assertFalse(worker.calls)
-            self.assertEqual(context['review_arbitration']['since_arbitration'],11)
+            self.assertEqual(context['review_arbitration']['since_arbitration'],3)
         scripts.extend([{**message('replan',requests=['Reviewer 只补缺失边界，保留已满足草案']),'inspect':inspect},
                         proposal.copy(),message('accept'),*[message('accept',module_ids=['main']) for _ in entries]])
         worker=ProtocolProvider('worker',[message('submit') for _ in entries])
@@ -137,3 +141,17 @@ class ReviewGuardTests(unittest.TestCase):
         self.assertEqual(state['phase'],'recover')
         self.assertNotIn('format_error',state)
         self.assertEqual(state['review_arbitration']['total'],11)
+
+    def test_same_candidate_with_differently_worded_feedback_still_arbitrates(self):
+        worker=ProtocolProvider('worker',[message('submit') for _ in range(4)])
+        def inspect(context):
+            self.assertEqual(context['review_arbitration']['same_candidate'],3)
+            self.assertEqual(context['review_arbitration']['identical'],1)
+            saved=json.loads((self.run/'state.json').read_text())
+            self.assertEqual(saved['no_progress_turns'],2)
+        reviewer=ProtocolProvider('reviewer',[self.planned(),
+            *[message('revise',requests=[f'核对不同说明{i}']) for i in range(3)],
+            {**message('retry_worker',requests=['Worker 修复已定位入口，不再重复原检查']),'inspect':inspect},
+            message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)

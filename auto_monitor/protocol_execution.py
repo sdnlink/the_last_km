@@ -78,8 +78,11 @@ def invoke(host, stage, prompt, index, *, verification=False):
     if host.function_tasks.current:
         reference_ids.add(host.function_tasks.current['id'])
     module_ids = None if stage in ('plan', 'coverage') else host.modules.items.keys()
-    write_json(schema, pipeline_protocol.schema(schema_stage, bindings=bindings, reference_ids=reference_ids,
-                                               module_ids=module_ids), durable=True)
+    report_schema = pipeline_protocol.schema(schema_stage, bindings=bindings, reference_ids=reference_ids,
+                                             module_ids=module_ids)
+    if stage == 'merge_execute':
+        report_schema['properties']['action']['enum'].remove('replan')
+    write_json(schema, report_schema, durable=True)
     prompt_file = host.run_dir / (artifact + '-prompt.md')
     execution_cwd = Path(state['main_merge']['source_directory']) if merge_stage else host.config.cwd
     source_cwd = execution_cwd

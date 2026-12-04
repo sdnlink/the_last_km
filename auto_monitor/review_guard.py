@@ -5,6 +5,7 @@ from auto_monitor.candidate_checks import digest
 
 LIMIT = 10
 IDENTICAL_LIMIT = 3
+PLANNING_LIMIT = 3
 
 
 def _key(host, stage, task_id):
@@ -30,6 +31,9 @@ def observe(host, state, stage, message=None, *, error='', log=''):
                  if stage == 'merge_review' else state.get('candidate_id', ''))
     requests = (message or {}).get('requests', [])
     signature = digest([stage, candidate, error, sorted(requests)])
+    if stage in ('review', 'merge_review') and not error:
+        entry['same_candidate'] = entry.get('same_candidate', 0) + 1 if entry.get('last_candidate') == candidate else 1
+        entry['last_candidate'] = candidate
     entry['identical'] = entry['identical'] + 1 if entry.get('signature') == signature else 1
     entry.update(signature=signature, stage=stage, total=entry['total'] + 1,
                  since_arbitration=entry['since_arbitration'] + 1)
@@ -38,7 +42,9 @@ def observe(host, state, stage, message=None, *, error='', log=''):
            'summary': error or (message or {}).get('summary', ''), 'requests': requests}
     entry['history'] = [*entry['history'], row][-11:]
     reason = ('同一派单未通过审查超过 10 次' if entry['since_arbitration'] > LIMIT else
-              '同一候选连续 3 次收到相同问题' if not error and entry['identical'] >= IDENTICAL_LIMIT else '')
+              '规划与覆盖审查连续 3 次未收敛' if not error and stage in ('plan', 'coverage') and entry['since_arbitration'] >= PLANNING_LIMIT else
+              '同一候选连续 3 次收到相同问题' if not error and entry['identical'] >= IDENTICAL_LIMIT else
+              '同一候选连续 3 次未通过审查，请裁判核对实现、证据及派单范围' if not error and entry.get('same_candidate', 0) >= IDENTICAL_LIMIT else '')
     if reason:
         state['review_arbitration_pending'] = {'key': key, 'reason': reason}
 
@@ -71,7 +77,7 @@ def resolve(state, message):
     if message['action'] != 'wait' and not any(text.strip() for text in message['requests']):
         raise ValueError('重复审查仲裁须在 requests 给出具体责任角色、最小操作和应返回的证据。')
     entry = state['review_guard']['entries'][arbitration['key']]
-    entry.update(since_arbitration=0, identical=0, signature='', arbitrations=entry['arbitrations'] + 1)
+    entry.update(since_arbitration=0, identical=0, same_candidate=0, signature='', arbitrations=entry['arbitrations'] + 1)
     arbitration.update(status='decided', action=message['action'], summary=message['summary'],
                        decided_at=datetime.now(timezone.utc).isoformat())
 

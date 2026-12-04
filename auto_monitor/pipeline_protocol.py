@@ -33,7 +33,7 @@ ISSUE_RESOLUTIONS_SCHEMA = {'type': 'array',
 VERSION = 1
 ACTIONS = {
     'plan': {'dispatch', 'wait'},
-    'execute': {'submit', 'wait'},
+    'execute': {'submit', 'replan', 'wait'},
     'review': {'accept', 'revise', 'dispatch', 'wait'},
     'coverage': {'accept', 'revise'},
     'recover': {'retry_worker', 'retry_reviewer', 'replan', 'wait'},
@@ -141,6 +141,11 @@ def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
         raise ValueError('wait 须填写具体 wait_condition；环境准备和补证要求应先交 Worker 执行。')
     if value['action'] == 'revise' and not any(item.strip() for item in value['requests']):
         raise ValueError('revise 须在 requests 写明应交给下一角色的具体修改或补验要求。')
+    if stage == 'execute' and value['action'] == 'replan':
+        if not any(item.strip() for item in value['requests']) or not any(item.strip() for item in value['evidence']):
+            raise ValueError('Worker replan 须提供实际范围缺口证据和交给 Reviewer 的具体修订请求。')
+        if value['plan'] or value['modules'] or value['module_ids']:
+            raise ValueError('Worker replan 只能请求修订，不能自行定义派单或接受模块。')
     from auto_monitor.audit import resolutions
     resolutions(value['issue_resolutions'])
     # A contradictory result is evidence for Reviewer, never a Watcher verdict.

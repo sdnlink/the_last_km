@@ -66,7 +66,7 @@ def begin(host, state):
 
 
 def advance(host,state,records):
-    from auto_monitor.protocol_pipeline import _context, _input_revision, _persist, ROLE_CONTRACT
+    from auto_monitor.protocol_pipeline import _context, _input_revision, _persist, merge_context, ROLE_CONTRACT
     phase=state['phase'];stage='execute' if phase=='merge_execute' else 'review'
     plan=state['main_merge'];index=state['round']
     if plan.get('target_ref',main_merge.TARGET)!=target_ref(host):
@@ -110,7 +110,7 @@ def advance(host,state,records):
     context=_context(host,state,stage)
     context.update(stage=phase,candidate_id=plan['candidate_id'],execution_source=plan['source_directory'],
                    source_directory=plan['source_directory'],publication_tree=plan['tree'],
-                   candidate_git_tree=plan['tree'],main_merge=plan,
+                   candidate_git_tree=plan['tree'],main_merge=merge_context(plan),
                    worker_report=plan.get('worker_report'),reviewer_report=plan.get('reviewer_report'))
     context['merge_operation']='update_branch' if plan['target_before'] else 'create_branch'
     context['merge_requests']=plan.get('requests', [])

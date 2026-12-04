@@ -972,6 +972,47 @@ class ProtocolPipelineTests(unittest.TestCase):
         monitor.function_tasks.current['kind'] = 'verification'
         self.assertEqual(_context(monitor, {}, 'execute')['writable_files'], [])
 
+    def test_worker_scope_gap_routes_directly_to_planner_preserving_candidate(self):
+        saved = self.root/'scope-evidence.txt'
+        worker=ProtocolProvider('worker',[
+            {**message('replan',requests=['将 helper.py 加入当前派单的补充范围'],evidence=['入口调用 helper.py，当前范围缺失']),
+             'execute':lambda _:f'Path({str(saved)!r}).write_text("real investigation")'},
+            {**message('submit'), 'execute':lambda _:f'Path({str(self.root/"helper.py")!r}).write_text("result = 1\\n")'}])
+        revised={**self.final,'edit_files':['helper.py']}
+        def inspect(context):
+            self.assertEqual(context['stage'],'plan')
+            self.assertEqual(context['worker_report']['action'],'replan')
+            self.assertEqual(saved.read_text(),'real investigation')
+            self.assertEqual(context['task']['id'],self.final['id'])
+        reviewer=ProtocolProvider('reviewer',[self.planned(),
+            {**self.planned(revised),'inspect':inspect},message('accept',module_ids=['main'])])
+        report=self.monitor(worker,reviewer).run()
+        self.assertEqual(report.status,'done',report.summary)
+        self.assertEqual(len(worker.calls),2)
+        self.assertEqual(len(reviewer.calls),3)
+        self.assertEqual((self.root/'helper.py').read_text(),'result = 1\n')
+
+    def test_worker_replan_requires_evidence_and_cannot_grant_permissions(self):
+        report=pipeline_protocol.empty('replan','缺少范围',requests=['增加入口文件'],evidence=['实际调用路径'])
+        pipeline_protocol.parse(json.dumps(report),'execute')
+        for changes in ({'requests':[]},{'evidence':[]},{'plan':[self.final]},{'module_ids':['main']}):
+            with self.assertRaises(ValueError):
+                pipeline_protocol.parse(json.dumps({**report,**changes}),'execute')
+
+    def test_prompt_omits_large_merge_snapshot_without_mutating_checkpoint(self):
+        from auto_monitor.protocol_pipeline import _context
+        monitor=self.monitor(ProtocolProvider('worker',[]),ProtocolProvider('reviewer',[]))
+        snapshot={f'/source/{i}':'fingerprint'*6 for i in range(2000)}
+        merge={'commit':'exact-commit','tree':'exact-tree','status':'merged','source_snapshot':snapshot,
+               'previous_verification':{'tree':'previous-tree','source_snapshot':snapshot}}
+        state={'main_merge':merge}
+        view=_context(monitor,state,'plan')['main_merge']
+        self.assertNotIn('source_snapshot',view)
+        self.assertNotIn('source_snapshot',view['previous_verification'])
+        self.assertEqual(view['commit'],'exact-commit')
+        self.assertLess(len(json.dumps(view)),300)
+        self.assertIs(state['main_merge']['source_snapshot'],snapshot)
+
     def test_report_schema_only_offers_registered_module_ids(self):
         for stage in ('execute', 'review', 'recover'):
             empty = pipeline_protocol.schema(stage, module_ids=[])['properties']['module_ids']

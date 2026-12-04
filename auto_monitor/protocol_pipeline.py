@@ -22,6 +22,16 @@ from auto_monitor.worker_artifacts import directory as worker_artifact_directory
 FILE = 'protocol-pipeline.json'
 
 
+def merge_context(plan):
+    """Keep durable snapshots in checkpoints, not every role's prompt."""
+    if not plan:
+        return plan
+    value = {key: val for key, val in plan.items() if key != 'source_snapshot'}
+    if value.get('previous_verification'):
+        value['previous_verification'] = merge_context(value['previous_verification'])
+    return value
+
+
 def _input_revision(host):
     return candidate_checks.digest([host.directions.messages(), host.active_queued_requirement])
 
@@ -43,6 +53,12 @@ ROLE_CONTRACT = (
 
 def _persist(host, state, records, *, status='running', summary=None):
     host._protocol_state = state
+    # Protocol routing has its own durable counters; the legacy execution
+    # loop does not update this health field for it.
+    host._no_progress = max((
+        row.get('since_arbitration', 0) if row.get('stage') in ('plan', 'coverage')
+        else max(0, row.get('same_candidate', 0) - 1)
+        for row in state.get('review_guard', {}).get('entries', {}).values()), default=0)
     host._prune_history(records)
     # The routing journal is the transaction authority. A crash between the two
     # files must not pair a new phase with the previous assignment or ledger.
@@ -90,7 +106,7 @@ def _context(host, state, stage):
             [*plan_draft(state, revision=revision).get('plan', []), *(host.function_plan or {}).get('tasks', [])])),
         'accepted': host.function_tasks.accepted,
         'pending_publication': state.get('pending_publication'),
-        'main_merge': state.get('main_merge'),
+        'main_merge': merge_context(state.get('main_merge')),
         'merge_repair_proposal': state.get('merge_repair_proposal'),
         'retired_tasks': state.get('retired_tasks', []),
         'plan_recovery': state.get('plan_recovery'),
@@ -101,7 +117,8 @@ def _context(host, state, stage):
         'assignment_deliveries': host.config.assignment_deliveries or [],
         'assignment_contracts': list((host.config.assignment_contracts or {}).values()),
         'requests': state.get('requests', []),
-        'worker_report': state.get('worker_report') if stage not in ('plan','coverage') else None,
+        'worker_report': (state.get('worker_report') if stage not in ('plan','coverage')
+                          or (state.get('worker_report') or {}).get('action') == 'replan' else None),
         'reviewer_report': state.get('reviewer_report') if stage not in ('plan','coverage') else None,
         'error': state.get('error', ''), 'failed_stage':state.get('failed_stage'),
         'previous_attempt_log': state.get('retry_log', '') if state.get('retry_stage', 'execute') == stage else '',
@@ -149,12 +166,16 @@ def _prompt(host, state, stage):
                      '实现派单的完整可写范围是目标文件、edit_files 和 test_files 的并集；'
                      'test_files 已授权新增与修改，规范化会从 edit_files 删除重复测试路径。'
                      '不得因测试只在 test_files 而反复要求添加到 edit_files；验证派单仍只读。'
+                     '本流水线一次只执行一个派单；仅共同修改文件不构成缺失依赖，不以避免并行写冲突为由要求重排。'
+                     '依赖须对应实际前置行为或产物，集中列出实质缺口，不将偏好的实现顺序升级为验收要求。'
                      '通过返回 accept；实质遗漏返回 revise 并在 requests 明确原文依据、具体派单编号和最小修订。'
                      '逐项核对本轮实际 coverage_proposal，不重复要求草案中已满足的事项；实现细节可由 Worker 调查和实现，'
                      '不要求规划阶段证明尚未实施的功能已通过。环境准备和资源缺口须有具体 Worker 派单，不能以规划说明替代实际执行。'),
         'execute': ('你是 Worker，负责实际执行而非重复只读说明。完成 requests 中的修复、测试、环境准备和补证。'
                     'writable_files 是当前派单的完整可写范围，包含已批准的 test_files；edit_files 只是补充源码范围。'
                     '实现派单允许新增或修改其中的测试文件，不要因其未重复列入 edit_files 而退回规划。'
+                    '若完成当前目标确实需要 writable_files 之外的源码，返回 replan，在 evidence 给出实际调用路径、'
+                    '在 requests 指明最小文件范围及原因。程序直接交规划 Reviewer，不能自行扩权；不要重复运行已通过检查来代替修订。'
                     '如果 previous_attempt_log 非空，先核对该日志和 execution_root 内的已完成操作，沿保存产物续接，不重复采集。'
                     '核对 approved_check_commands，复用输入一致且仍有效的已有记录；执行缺失或受变更影响的检查。'
                     '并行任务的原验收命令可含绝对路径，按 project.source_cwd/source_root 识别原项目文件，'
@@ -182,6 +203,7 @@ def _prompt(host, state, stage):
                     '返回 submit，已执行失败的结果也原样提交审查；仅有确切不可替代外部条件时返回 wait 并给出实际失败操作。'
                     '不能修改 Watcher 运行状态、审核报告、已有断言或 Git refs，不自行提交、改真实暂存区或推送。'),
         'review': ('你是只读 Reviewer。独立核对 Worker 的实际产物、源码和 execution_results，判断全部验收要求是否满足。'
+                   'Worker 已证明缺少必要源码权限时，返回 dispatch 修订当前合同；不要用 revise 再次要求其越界实现。'
                    '原验收命令含原项目绝对路径时，核对实际命令将源码路径定位到了本轮任务候选或执行副本，'
                    '检查参数和断言未被削弱，外部工具路径没有被误改；原工作区的通过结果不能代替候选验收。'
                    '没有实际运行记录时不能把源码检查或 Worker 自述当作行为通过。'
@@ -684,6 +706,9 @@ def run(host, records):
                 state.update(worker_report=message, worker_report_round=index,
                              worker_report_at=records[-1].concluded_at,
                              worker_report_root=state['execution_root'], phase='review')
+                if message['action'] == 'replan':
+                    state.update(phase='plan', requests=message['requests'])
+                    host._event('worker_plan_revision_requested', task_id=message['task_id'], target='reviewer')
                 host._next_round = index+1
                 host._event('worker_execution_reported', round=index,
                             results=len(message['execution_results']), task_id=message['task_id'])

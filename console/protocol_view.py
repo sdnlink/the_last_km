@@ -17,7 +17,7 @@ def presentation(run, state):
                                           'worker_report', 'reviewer_report', 'referee_report', 'wait_condition',
                                           'review_arbitration')}
     result['review_guard'] = [{key: row.get(key) for key in
-        ('task_id', 'stage', 'total', 'since_arbitration', 'identical', 'arbitrations')}
+        ('task_id', 'stage', 'total', 'since_arbitration', 'identical', 'same_candidate', 'arbitrations')}
         for row in value.get('review_guard', {}).get('entries', {}).values()]
     result['execution_base'] = str(readable_directory(state.get('cwd'), run))
     if state.get('cwd'):

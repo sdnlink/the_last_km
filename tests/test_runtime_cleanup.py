@@ -101,6 +101,7 @@ class RuntimeCleanupTests(unittest.TestCase):
         from auto_monitor.worker_cache import directory as cache_directory, mark_used
         cache=cache_directory(self.cwd,self.run)
         shared=self.cargo(cache/'target')
+        obsolete=self.cargo(cache/'round-12')
         old=self.cargo(self.artifacts/'1/container-target')
         mark_used(self.cwd,self.run)
         state={'phase':'plan'}
@@ -108,6 +109,7 @@ class RuntimeCleanupTests(unittest.TestCase):
             runtime_cleanup.cleanup(self.cwd,self.run,state,apply=True)
         self.assertTrue((shared/'debug/binary').exists())
         self.assertFalse(old.exists())
+        self.assertFalse(obsolete.exists())
         runtime_cleanup.cleanup(self.cwd,self.run,state,apply=True,final=True)
         self.assertFalse(shared.exists())
 
@@ -120,12 +122,22 @@ class RuntimeCleanupTests(unittest.TestCase):
         now=time.time()
         os.utime(older,(now-100,now-100))
         os.utime(newest,(now,now))
-        runtime_cleanup.cleanup(self.cwd,self.run,{'phase':'plan'},apply=True,shared_cache_limit=6000)
+        runtime_cleanup.cleanup(self.cwd,self.run,{'phase':'plan'},apply=True,
+                                shared_cache_limit=runtime_cleanup._cache_bytes(newest)+1)
         self.assertFalse(older.exists())
         self.assertTrue(newest.exists())
         os.utime(newest,(now-90000,now-90000))
         runtime_cleanup.cleanup(self.cwd,self.run,{'phase':'plan'},apply=True)
         self.assertFalse(newest.exists())
+
+    def test_cache_capacity_does_not_double_count_cargo_hardlinks(self):
+        from auto_monitor.worker_cache import directory as cache_directory
+        target=self.cargo(cache_directory(self.cwd,self.run)/'target')
+        size=runtime_cleanup._cache_bytes(target)
+        os.link(target/'debug/binary',target/'debug/binary-alias')
+        self.assertEqual(runtime_cleanup._cache_bytes(target),size)
+        runtime_cleanup.cleanup(self.cwd,self.run,{'phase':'plan'},apply=True,shared_cache_limit=size+1)
+        self.assertTrue((target/'debug/binary').exists())
 
     def test_planning_reclaims_finished_execution_and_merge_builds(self):
         execution=self.artifacts/'1'

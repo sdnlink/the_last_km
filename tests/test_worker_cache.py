@@ -27,6 +27,34 @@ class WorkerCacheTests(unittest.TestCase):
         self.assertFalse((self.run/'worker-cache').exists())
         self.assertEqual(worker_cache.directory(self.project, self.run), cache)
 
+    def test_build_layout_is_stable_and_host_container_targets_are_separate(self):
+        before=set(self.project.iterdir())
+        first=worker_cache.build_layout(self.project,self.run)
+        other=self.run.parent/'another-run';other.mkdir()
+        self.assertEqual(worker_cache.build_layout(self.project,other),first)
+        self.assertEqual(set(self.project.iterdir()),before)
+        self.assertNotEqual(first['native_target'],first['container_target'])
+        self.assertNotIn('another-run',first['container_target'])
+
+    def test_layout_can_reuse_existing_warm_container_cache_without_copying(self):
+        cache=worker_cache.prepare(self.project,self.run)
+        existing=cache/'existing-container';existing.mkdir()
+        artifact=existing/'compiled.rlib';artifact.write_bytes(b'existing build')
+        inode=artifact.stat().st_ino
+        (self.run/worker_cache.LAYOUT_FILE).write_text(json.dumps({'version':1,'container_target':str(existing)}))
+        self.assertEqual(worker_cache.build_layout(self.project,self.run)['container_target'],str(existing))
+        self.assertEqual(artifact.stat().st_ino,inode)
+        self.assertEqual(artifact.read_bytes(),b'existing build')
+
+    def test_layout_rejects_external_and_symlink_targets(self):
+        cache=worker_cache.prepare(self.project,self.run)
+        outside=self.root/'outside';outside.mkdir()
+        linked=cache/'linked';linked.symlink_to(outside,target_is_directory=True)
+        marker=self.run/worker_cache.LAYOUT_FILE
+        for target in (outside,linked,cache):
+            marker.write_text(json.dumps({'version':1,'container_target':str(target)}))
+            with self.assertRaises(ValueError):worker_cache.build_layout(self.project,self.run)
+
     def test_legacy_cache_moves_without_losing_old_paths_or_counting_as_run_storage(self):
         old = self.run/'worker-cache/target/compiled.bin'
         old.parent.mkdir(parents=True)

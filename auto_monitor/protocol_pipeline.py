@@ -16,7 +16,7 @@ from auto_monitor.task_types import guidance as task_guidance
 from auto_monitor.supervisor_models import BudgetExceeded, RoundRecord, RunReport, SessionCleanupError
 from auto_monitor.verdict import Verdict
 from auto_monitor.workspace import file_snapshot, workspace_fingerprint
-from auto_monitor.worker_cache import directory as worker_cache_directory
+from auto_monitor.worker_cache import directory as worker_cache_directory, build_layout as build_cache_layout
 from auto_monitor.worker_artifacts import directory as worker_artifact_directory, relocate_context
 
 FILE = 'protocol-pipeline.json'
@@ -103,6 +103,7 @@ def _context(host, state, stage):
         'previous_attempt_log': state.get('retry_log', '') if state.get('retry_stage', 'execute') == stage else '',
         'execution_root': state.get('execution_root', ''),
         'execution_cache': str(worker_cache_directory(host.config.cwd, host.run_dir)),
+        'build_cache': build_cache_layout(host.config.cwd, host.run_dir),
         'execution_source': state.get('execution_source', str(host.config.cwd)),
         'candidate_git_tree': getattr(history, 'candidate', {}).get('commit', '') if history else '',
         'publication_tree': getattr(history, 'candidate', {}).get('business_tree', '') if history else '',
@@ -155,6 +156,9 @@ def _prompt(host, state, stage):
                     '不要要求 Watcher 代跑或等待人工登记可由你完成的本地操作。'
                     '编译缓存使用项目目录内的 execution_cache，原始 stdout/stderr 和回执产物放本轮 execution_root；保留原测试断言。'
                     '跨轮次编译复用 execution_cache；不要为每轮新建完整构建缓存或复制全部依赖。'
+                    'Cargo 宿主构建使用 build_cache.native_target，容器构建使用 build_cache.container_target，'
+                    '将其挂载到容器固定目录并设置 CARGO_TARGET_DIR；缓存路径不含轮次、候选号或临时源码目录名。'
+                    '容器按宿主当前 UID/GID 运行，避免生成 root 所有的缓存文件导致后续无法编译或清理。'
                     '轮次结束后系统清理旧轮次临时缓存，项目共享缓存按容量及闲置期限保留。'
                     '需要交付或后续复核的日志、脚本、数据库现场和二进制须在 artifacts 或 evidence 中列出准确路径；'
                     '需要保存的二进制先复制到 execution_root 并记录指纹，不直接把会被后续构建覆盖的共享缓存文件作为唯一交付证据。'

@@ -8,6 +8,7 @@ from auto_monitor.paths import PROJECT_STATE
 from auto_monitor.storage import write_json
 
 LOCATION_FILE = 'worker-cache-location.json'
+LAYOUT_FILE = 'build-cache-layout.json'
 
 
 def directory(cwd, run):
@@ -67,6 +68,28 @@ def cargo_target(cwd, run):
     if not (cache/'target').exists() and (cache/'cargo-target').is_dir():
         return cache/'cargo-target'
     return cache/'target'
+
+
+def build_layout(cwd, run):
+    """Stable project targets: invocation/round IDs never enter their paths."""
+    cache = directory(cwd, run)
+    saved = Directions(run).read(LAYOUT_FILE)
+    if saved and (set(saved) != {'version','container_target'} or saved['version'] != 1
+                  or not isinstance(saved['container_target'],str)):
+        raise ValueError('共享构建缓存配置格式无效。')
+    container = Path(saved['container_target']) if saved else cache/'container-target'
+    if (not container.is_absolute() or not container.is_relative_to(cache) or container == cache
+            or '..' in container.parts):
+        raise ValueError('容器构建缓存必须位于项目共享缓存目录内。')
+    for path in (container, *container.parents):
+        if path == cache:
+            break
+        if path.is_symlink():
+            raise ValueError('容器构建缓存不能通过符号链接访问。')
+    native = cargo_target(cwd,run)
+    if container.is_relative_to(native) or native.is_relative_to(container):
+        raise ValueError('宿主与容器须使用独立的构建缓存。')
+    return {'native_target':str(native), 'container_target':str(container)}
 
 
 def mark_used(cwd, run):

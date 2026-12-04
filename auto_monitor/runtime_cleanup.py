@@ -16,10 +16,27 @@ from auto_monitor.quota import tree_bytes
 from auto_monitor.retention import _check_mounts
 from auto_monitor.storage import write_json
 from auto_monitor.worker_artifacts import directory as artifact_directory
-from auto_monitor.worker_cache import directory as cache_directory
+from auto_monitor.worker_cache import directory as cache_directory, build_layout
 from auto_monitor.workspace import file_lock, workspace_paths
 
 TEMPORARY = {'tmp', 'temp', '__pycache__', '.pytest_cache', 'node_modules', 'browser-profile'}
+
+
+def _cache_bytes(root):
+    """Cargo hardlinks executables into deps; count actual disk use once."""
+    seen, total = set(), 0
+    for parent, dirs, files in os.walk(root, followlinks=False):
+        dirs[:] = [name for name in dirs if not (Path(parent)/name).is_symlink()]
+        for name in files:
+            path = Path(parent)/name
+            if path.is_symlink():
+                continue
+            info = path.stat()
+            key = (info.st_dev, info.st_ino)
+            if key not in seen:
+                seen.add(key)
+                total += info.st_blocks*512
+    return total
 
 
 def _read(path):
@@ -100,6 +117,7 @@ def cleanup(cwd, run, state=None, *, apply=False, final=False,
             active.update(Path(merge[key]).absolute() for key in ('source_directory', 'execution_root') if merge.get(key))
     protected.update(active)
     shared_cache = cache_directory(cwd, run)
+    shared_targets = {Path(value) for value in build_layout(cwd, run).values()}
     bases = (root, shared_cache, cwd / 'execution_cache', cwd / 'target')
     protected = {path for path in protected if any(path.is_relative_to(base) for base in bases)}
     candidates = []
@@ -118,7 +136,7 @@ def cleanup(cwd, run, state=None, *, apply=False, final=False,
             cargo = ('CACHEDIR.TAG' in files or '.rustc_info.json' in files) and (
                 (path / 'debug/.fingerprint').is_dir() or (path / 'release/.fingerprint').is_dir()
                 or 'CACHEDIR.TAG' in files and (path / 'debug').is_dir())
-            cargo = cargo or (path.name in ('target', 'execution_cache', 'cache', 'cargo-target', 'container-target')
+            cargo = cargo or ((path in shared_targets or path.name in ('target', 'execution_cache', 'cache', 'cargo-target', 'container-target'))
                               and any((path / profile / 'deps').is_dir() and (path / profile / '.fingerprint').is_dir()
                                       for profile in ('debug', 'release')))
             if cargo or path.name in TEMPORARY:
@@ -131,11 +149,11 @@ def cleanup(cwd, run, state=None, *, apply=False, final=False,
         marker = shared_cache/'.last-used'
         touched = marker.stat().st_mtime if marker.is_file() and not marker.is_symlink() else 0
         for path in candidates:
-            if path.is_relative_to(shared_cache) and path.name not in TEMPORARY:
+            if path in shared_targets and path.name not in TEMPORARY:
                 warm.append((max(touched, path.stat().st_mtime), path))
     retained_cache_bytes = 0
     for used, path in sorted(warm, key=lambda row:(row[0],row[1].stat().st_mtime), reverse=True):
-        amount = tree_bytes(path)
+        amount = _cache_bytes(path)
         if time.time()-used < shared_cache_idle_s and retained_cache_bytes+amount <= shared_cache_limit:
             candidates.remove(path)
             retained_cache_bytes += amount

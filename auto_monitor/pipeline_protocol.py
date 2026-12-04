@@ -43,10 +43,13 @@ _LISTS = ('requests', 'evidence', 'blockers', 'module_ids', 'retired_task_ids')
 _EXECUTION_FIELDS = {'check_id', 'command', 'status', 'exit_code', 'stdout', 'stderr', 'artifacts'}
 
 
-def schema(stage, *, bindings=None, reference_ids=None):
+def schema(stage, *, bindings=None, reference_ids=None, module_ids=None):
     assignment = function_tasks.assignment_schema()
     variants = deepcopy(assignment['anyOf'][1:])
     for variant in variants:
+        variant['properties']['test_files']['description'] = (
+            'Approved test files owned and writable by this implementation assignment, including new files. '
+            'Verification assignments remain read-only. Do not duplicate these paths in edit_files: normalization removes them there.')
         variant['properties']['check_ids']['description'] = (
             'IDs of configured checks or the specific dynamic observations defined in verification. '
             'Worker executes them; dynamic browser, benchmark or environment observations need no manual executor registration.')
@@ -76,6 +79,12 @@ def schema(stage, *, bindings=None, reference_ids=None):
             raise ValueError('Invalid protocol binding')
         properties[key]['enum'] = [value]
     properties['summary']['minLength'] = 1
+    if module_ids is not None:
+        ids = sorted(set(module_ids))
+        if ids:
+            properties['module_ids']['items']['enum'] = ids
+        else:
+            properties['module_ids']['maxItems'] = 0
     if stage != 'review':
         properties['issue_resolutions']['maxItems'] = 0
     return {'type': 'object', 'additionalProperties': False, 'properties': properties,

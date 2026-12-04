@@ -114,6 +114,7 @@ def advance(host,state,records):
                    worker_report=plan.get('worker_report'),reviewer_report=plan.get('reviewer_report'))
     context['merge_operation']='update_branch' if plan['target_before'] else 'create_branch'
     context['merge_requests']=plan.get('requests', [])
+    context['report_error']=plan.get('error', '')
     context['previous_attempt_log']=plan.get(stage+'_attempt_log', '')
     previous = getattr(host, '_last_invocation', {})
     if (not context['previous_attempt_log'] and plan.get('error')
@@ -177,6 +178,9 @@ def advance(host,state,records):
         '说明失败与最终结果的对应关系；原失败记录继续保存在 Worker 报告中。'
         '不能将未执行或失败结果算作通过。仅修改报告时不得重复验证。')
     prompt=ROLE_CONTRACT+'\n'+rules+'\n本轮结构化输入：\n'+json.dumps(context,ensure_ascii=False)
+    if plan.get('error'):
+        prompt += ('\n本轮报告修正原因：'+plan['error']+
+                   '\n先读取 previous_attempt_log。仅修正报告或补齐明确缺项，保留已有实际执行结果，不重复已完成验证。')
     turn=None
     try:
         turn=invoke(host,phase,prompt,index,verification=True)

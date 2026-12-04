@@ -165,6 +165,12 @@ class EvidenceIsolation(ReviewIsolation):
                 '--bind', str(cache), str(cache),
                 '--setenv', 'TMPDIR', str(root/'tmp'), '--setenv', 'CARGO_TARGET_DIR', str(target),
                 '--setenv', 'PYTHONDONTWRITEBYTECODE', '1']
+        # Tests can create temporary workspaces and acquire the same locks as
+        # host supervisors. Keep their rendezvous shared, not a private /tmp
+        # namespace that would silently bypass cross-process exclusion.
+        from auto_monitor.locking import lease_directories
+        for path in lease_directories():
+            argv += ['--bind', str(path), str(path)]
         config_name = {'codex': '.codex', 'claude': '.claude', 'glm': '.claude',
                        'deepseek': '.claude', 'gemini': '.gemini', 'grok': '.grok', 'codebuddy': '.codebuddy'}.get(provider)
         if config_name:

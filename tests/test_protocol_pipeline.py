@@ -960,6 +960,47 @@ class ProtocolPipelineTests(unittest.TestCase):
             self.assertEqual(pipeline_protocol.schema(stage)['properties']['issue_resolutions']['maxItems'],0)
         self.assertGreater(pipeline_protocol.schema('review')['properties']['issue_resolutions']['maxItems'],0)
 
+    def test_worker_context_includes_declared_test_write_permissions(self):
+        from auto_monitor.protocol_pipeline import _context
+        from auto_monitor.function_tasks import validate
+        monitor = self.monitor(ProtocolProvider('worker', []), ProtocolProvider('reviewer', []))
+        monitor.function_tasks.current = validate({**self.final, 'test_files': ['tests/test_new.py'],
+                                                   'edit_files': ['support.py', 'tests/test_new.py']})
+        self.assertEqual(monitor.function_tasks.current['edit_files'], ['support.py'])
+        context = _context(monitor, {}, 'execute')
+        self.assertEqual(context['writable_files'], ['app.py', 'support.py', 'tests/test_new.py'])
+        monitor.function_tasks.current['kind'] = 'verification'
+        self.assertEqual(_context(monitor, {}, 'execute')['writable_files'], [])
+
+    def test_report_schema_only_offers_registered_module_ids(self):
+        for stage in ('execute', 'review', 'recover'):
+            empty = pipeline_protocol.schema(stage, module_ids=[])['properties']['module_ids']
+            self.assertEqual(empty['maxItems'], 0)
+            known = pipeline_protocol.schema(stage, module_ids=['main'])['properties']['module_ids']
+            self.assertEqual(known['items']['enum'], ['main'])
+        self.assertNotIn('enum', pipeline_protocol.schema('plan')['properties']['module_ids']['items'])
+
+    def test_verification_can_acquire_shared_workspace_locks_without_source_writes(self):
+        from auto_monitor.isolation import EvidenceIsolation
+        from auto_monitor.locking import workspace_lease
+        from auto_monitor.providers import PreparedCommand
+        root = self.root/'lock-evidence'; root.mkdir()
+        temporary_workspace = root/'temporary-project'; temporary_workspace.mkdir()
+        code = ('from pathlib import Path\n'
+                'from auto_monitor.locking import workspace_lease\n'
+                f'with workspace_lease(Path({str(temporary_workspace)!r})): pass\n')
+        isolation = EvidenceIsolation(self.root, self.run, root)
+        command = isolation.wrap(PreparedCommand([sys.executable, '-c', code]), 'codex')
+        # The shared rendezvous must see locks held by a real host process.
+        with workspace_lease(temporary_workspace):
+            blocked = subprocess.run(command.argv, capture_output=True, text=True,
+                                     env={**__import__('os').environ, 'PYTHONPATH':str(Path.cwd())})
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertIn('Another supervisor owns', blocked.stderr)
+        completed = subprocess.run(command.argv, capture_output=True, text=True,
+                                   env={**__import__('os').environ, 'PYTHONPATH':str(Path.cwd())})
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

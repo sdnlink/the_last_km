@@ -83,6 +83,8 @@ def _context(host, state, stage):
         'task_type': host.config.task_type,
         'quality_policy': host.config.quality_policy,
         'directions': host.directions.messages(), 'task': task,
+        'writable_files': ([] if not task or task.get('kind') == 'verification'
+                           else function_tasks.writable_files(task)),
         'modules': host.modules.export(), 'plan': (host.function_plan or {}).get('tasks', []),
         'duplicate_candidates': (__import__('auto_monitor.protocol_plans', fromlist=['duplicate_candidates']).duplicate_candidates(
             [*plan_draft(state, revision=revision).get('plan', []), *(host.function_plan or {}).get('tasks', [])])),
@@ -144,10 +146,15 @@ def _prompt(host, state, stage):
                  '原计划已可执行时沿用，不为恢复重新审查已完成工作。modules 只在首次声明或确有新增授权范围时填写。'
                  '文档和部署任务以文档交付物或操作阶段拆分，file 指定交付文件或操作入口，symbol 指定该阶段名称，不强制函数开发。'),
         'coverage': ('你是独立覆盖 Reviewer。检查 coverage_proposal 与原需求、最新要求及已有计划的覆盖。'
+                     '实现派单的完整可写范围是目标文件、edit_files 和 test_files 的并集；'
+                     'test_files 已授权新增与修改，规范化会从 edit_files 删除重复测试路径。'
+                     '不得因测试只在 test_files 而反复要求添加到 edit_files；验证派单仍只读。'
                      '通过返回 accept；实质遗漏返回 revise 并在 requests 明确原文依据、具体派单编号和最小修订。'
                      '逐项核对本轮实际 coverage_proposal，不重复要求草案中已满足的事项；实现细节可由 Worker 调查和实现，'
                      '不要求规划阶段证明尚未实施的功能已通过。环境准备和资源缺口须有具体 Worker 派单，不能以规划说明替代实际执行。'),
         'execute': ('你是 Worker，负责实际执行而非重复只读说明。完成 requests 中的修复、测试、环境准备和补证。'
+                    'writable_files 是当前派单的完整可写范围，包含已批准的 test_files；edit_files 只是补充源码范围。'
+                    '实现派单允许新增或修改其中的测试文件，不要因其未重复列入 edit_files 而退回规划。'
                     '如果 previous_attempt_log 非空，先核对该日志和 execution_root 内的已完成操作，沿保存产物续接，不重复采集。'
                     '核对 approved_check_commands，复用输入一致且仍有效的已有记录；执行缺失或受变更影响的检查。'
                     '并行任务的原验收命令可含绝对路径，按 project.source_cwd/source_root 识别原项目文件，'
@@ -185,6 +192,8 @@ def _prompt(host, state, stage):
                    '本轮结论对应 task_id 指定的派单；其他模块的工作先用 dispatch 正式派单，不能仅用 requests 替换当前验收对象。'
                    '业务判断由你负责，不把判断交回 Watcher。需要改变文件权限或插入修复派单时返回 dispatch 和剩余 plan。'
                    '真正受外部条件阻塞才返回 wait；不要将本地临时目录或未登记执行器当作必须人工处理的前提。'
+                   'module_ids 只能引用输入 modules 中已登记编号；modules 为空时返回 []。'
+                   '派单的 module_id 用于计划分组，不代表已登记模块，派单接收由 task_id 标识。'
                    '模块或需求验收通过时用 module_ids 明确已接受模块，保留所有未完成项。'),
         'recover': ('你是只读 Referee。读取 error 与角色报告，选择 retry_worker、retry_reviewer、replan 或 wait。'
                     'review_arbitration 表示重复审查自动仲裁。逐项读取 history 的反馈、候选和原始日志，'

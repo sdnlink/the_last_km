@@ -338,6 +338,7 @@ class MainMergePipelineTests(unittest.TestCase):
             return f'Path({str(Path(context["execution_root"])/"already-ran.txt")!r}).write_text("actual check completed")'
         def resumed(context):
             self.assertEqual(context['stage'],'merge_execute')
+            self.assertIn('503', context['report_error'])
             self.assertEqual((Path(context['execution_root'])/'already-ran.txt').read_text(),'actual check completed')
             log=Path(context['previous_attempt_log'])
             self.assertTrue(log.is_file())

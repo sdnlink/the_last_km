@@ -5,8 +5,20 @@ import os
 import subprocess
 from pathlib import Path
 
-from auto_monitor.paths import workspace_lock
+from auto_monitor.paths import workspace_lock, state_root
 from auto_monitor.workspace import LockError
+
+
+def lease_directories():
+    """Writable lock rendezvous only; never grant access to project contents."""
+    paths = (Path('/tmp') / f'auto-moniter-leases-{os.getuid()}', state_root() / 'locks')
+    for path in paths:
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        info = path.lstat()
+        unsafe_mode = info.st_mode & (0o077 if path == paths[0] else 0o022)
+        if path.is_symlink() or not path.is_dir() or info.st_uid != os.getuid() or unsafe_mode:
+            raise LockError('Unsafe workspace lease directory: ' + str(path))
+    return paths
 
 
 def workspace_root(cwd: Path) -> Path:

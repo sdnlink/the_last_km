@@ -106,9 +106,16 @@ class CandidateCheckReuseTests(unittest.TestCase):
             failed=copy.deepcopy(receipts[0]);failed.update(status='failed',exit_code=1)
             failed['receipt_digest']=candidate_checks.digest({k:v for k,v in failed.items() if k!='receipt_digest'})
             self.assertEqual(protocol_pipeline._select_execution_receipts([receipts[0],failed],{'api':fingerprints}),[])
+            failed['command']='run api with changed arguments'
+            failed['receipt_digest']=candidate_checks.digest({k:v for k,v in failed.items() if k!='receipt_digest'})
+            self.assertEqual(protocol_pipeline._select_execution_receipts([receipts[0],failed],{'api':fingerprints}),[])
             expired=copy.deepcopy(receipts[0]);expired['expires_at']=0
             expired['receipt_digest']=candidate_checks.digest({k:v for k,v in expired.items() if k!='receipt_digest'})
             self.assertEqual(protocol_pipeline._select_execution_receipts([expired],{'api':fingerprints}),[])
+            for invalid in (None, 'yesterday', float('nan')):
+                expired['expires_at']=invalid
+                expired['receipt_digest']=candidate_checks.digest({k:v for k,v in expired.items() if k!='receipt_digest'})
+                self.assertEqual(protocol_pipeline._select_execution_receipts([expired],{'api':fingerprints}),[])
             api_log.write_text('tampered')
             self.assertEqual(protocol_pipeline._select_execution_receipts(
                 receipts, {'api': fingerprints}), [])

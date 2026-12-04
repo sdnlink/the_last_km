@@ -37,3 +37,22 @@ class BusinessProgressTests(unittest.TestCase):
         state=self.state();expected=project(state)
         state['records']=state['rounds'];state['rounds']=37
         self.assertEqual(project(state),expected)
+
+    def test_mixed_or_missing_required_checks_cannot_show_available(self):
+        for case in ('failed','blocked','missing'):
+            with self.subTest(case=case):
+                state=self.state()
+                state['function_tasks']['accepted'][0]['task']['check_ids']=['lifecycle','recovery']
+                if case!='missing':
+                    state['rounds'][0]['watcher_result']['protocol']['execution_results'].append(
+                        {'check_id':'recovery','status':case,'exit_code':1 if case=='failed' else None})
+                self.assertEqual(project(state)[0]['status'],'partial')
+
+    def test_new_command_failure_supersedes_old_success_in_same_check(self):
+        state=self.state()
+        checks=state['rounds'][0]['watcher_result']['protocol']['execution_results']
+        checks[0]['command']='old command'
+        checks.append({'check_id':'lifecycle','command':'new command','status':'failed','exit_code':1})
+        row=project(state)[0]
+        self.assertEqual(row['status'],'partial')
+        self.assertEqual(len(row['checks']),1)

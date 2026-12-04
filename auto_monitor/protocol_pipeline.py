@@ -7,6 +7,7 @@ import time
 import os
 import platform
 import sys
+import math
 from pathlib import Path
 
 from auto_monitor import candidate_checks, function_tasks, pipeline_protocol, requirements_review
@@ -156,11 +157,13 @@ def _select_execution_receipts(receipts, expected, *, observation=None):
             continue
         if not isinstance(receipt.get('check_id'), str) or not isinstance(receipt.get('command'), str):
             continue
-        identity = (receipt.get('check_id'), receipt.get('command'))
+        identity = receipt['check_id']
         if identity in seen:
             continue
         seen.add(identity)
-        if receipt.get('expires_at', float('inf')) < time.time():
+        expires = receipt.get('expires_at')
+        if 'expires_at' in receipt and (type(expires) not in (int, float)
+                or not math.isfinite(expires) or expires <= time.time()):
             continue
         expected_observation = observation.get(receipt['check_id']) if isinstance(observation, dict) else observation
         if observation is not None and receipt.get('observed_inputs') != expected_observation:
@@ -173,6 +176,8 @@ def _select_execution_receipts(receipts, expected, *, observation=None):
                 or receipt.get('status') != 'passed' or receipt.get('exit_code') != 0
                 or not isinstance(receipt.get('artifact_hashes'), dict)
                 or not receipt['artifact_hashes']
+                or not isinstance(receipt.get('artifacts'), list)
+                or any(not isinstance(name, str) or '\0' in name for name in receipt['artifacts'])
                 or receipt.get('receipt_digest') != candidate_checks.digest(
                     {key: value for key, value in receipt.items() if key != 'receipt_digest'})):
             continue
@@ -190,11 +195,14 @@ def _select_execution_receipts(receipts, expected, *, observation=None):
         intact = True
         for name, expected_hash in receipt['artifact_hashes'].items():
             try:
-                digest = hashlib.sha256(Path(name).read_bytes()).hexdigest()
-            except OSError:
+                digest = hashlib.sha256()
+                with Path(name).open('rb') as stream:
+                    while chunk := stream.read(64 * 1024):
+                        digest.update(chunk)
+            except (OSError, ValueError, TypeError):
                 intact = False
                 break
-            if digest != expected_hash:
+            if digest.hexdigest() != expected_hash:
                 intact = False
                 break
         if intact:

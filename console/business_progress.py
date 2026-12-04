@@ -29,11 +29,13 @@ def project(state):
         evidence = delivery.get('evidence', []) if delivery else []
         # Show the latest result for each operation; full historical attempts
         # remain available in task conclusions and raw logs.
-        checks = list({(row.get('check_id'), row.get('command')):row for row in checks}.values())
+        checks = list({row.get('check_id'):row for row in checks}.values())
         # Acceptance is necessary, but not sufficient to claim verified code
         # delivery: a real business commit and passed operation must accompany it.
-        usable = bool(delivery and commits and evidence and any(
-            row.get('status') == 'passed' and row.get('exit_code') == 0 for row in checks))
+        covered = {row.get('check_id') for row in checks}
+        usable = bool(delivery and commits and evidence and checks
+            and set(task.get('check_ids', [])) <= covered and all(
+                row.get('status') == 'passed' and row.get('exit_code') == 0 for row in checks))
         status = 'available' if usable else 'partial' if delivery or matches else 'unimplemented'
         output.append({'id':ident, 'title':task.get('objective', ident), 'status':status,
             'accepted_at':delivery.get('accepted_at') if delivery else None,

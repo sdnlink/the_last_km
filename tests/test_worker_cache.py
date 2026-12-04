@@ -12,6 +12,28 @@ from auto_monitor.quota import tree_bytes
 
 
 class WorkerCacheTests(unittest.TestCase):
+    def test_version_probe_uses_requested_environment_and_project_directory(self):
+        import sys
+        tools=self.root/'tool-bin';tools.mkdir()
+        compiler=tools/'rustc'
+        output=self.project/'probe.json'
+        compiler.write_text(f'#!{sys.executable}\nimport os,json\nfrom pathlib import Path\n'
+            f'Path({str(output)!r}).write_text(json.dumps([os.environ.get("RUSTUP_TOOLCHAIN"),os.getcwd()]))\n'
+            'print("rustc version "+os.environ.get("RUSTUP_TOOLCHAIN", "ambient"))\n')
+        compiler.chmod(0o755)
+        first=worker_cache.build_key(self.project,environment={'PATH':str(tools),'RUSTUP_TOOLCHAIN':'requested-toolchain'})
+        self.assertEqual(json.loads(output.read_text()),['requested-toolchain',str(self.project)])
+        second=worker_cache.build_key(self.project,environment={'PATH':str(tools),'RUSTUP_TOOLCHAIN':'other-toolchain'})
+        self.assertNotEqual(first,second)
+        self.assertEqual(json.loads(output.read_text())[0],'other-toolchain')
+
+    def test_legacy_cargo_target_cannot_follow_symlink_outside_cache(self):
+        cache=worker_cache.prepare(self.project,self.run)
+        outside=self.root/'outside';outside.mkdir()
+        (cache/'cargo-target').symlink_to(outside,target_is_directory=True)
+        with self.assertRaisesRegex(ValueError,'符号链接'):
+            worker_cache.cargo_target(self.project,self.run)
+
     def test_same_build_reuses_compiler_outputs_and_configuration_change_isolated(self):
         import os
         import subprocess

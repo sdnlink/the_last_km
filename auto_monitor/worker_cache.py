@@ -5,12 +5,12 @@ from functools import lru_cache
 
 
 @lru_cache(maxsize=64)
-def _tool_version(binary, size, modified, toolchain, settings):
+def _tool_version(binary, size, modified, cwd, settings, environment):
     import os
     import subprocess
     try:
         result = subprocess.run([binary, '--version'], capture_output=True, text=True, timeout=5,
-                                env={**os.environ, 'RUSTUP_AUTO_INSTALL':'0'})
+                                cwd=cwd, env={**os.environ, **dict(environment), 'RUSTUP_AUTO_INSTALL':'0'})
         return (result.stdout or result.stderr).strip()[:1000]
     except (OSError, subprocess.TimeoutExpired):
         return 'unavailable'
@@ -22,7 +22,7 @@ def build_key(cwd, *, environment=None):
     import platform
     import hashlib
     import json
-    env = os.environ if environment is None else environment
+    env = dict(os.environ) if environment is None else {**os.environ, **environment}
     inputs = {}
     for name in ('rust-toolchain', 'rust-toolchain.toml', '.cargo/config', '.cargo/config.toml'):
         path = Path(cwd)/name
@@ -31,12 +31,18 @@ def build_key(cwd, *, environment=None):
     tools = {}
     rustup_settings = Path(env.get('RUSTUP_HOME', str(Path.home()/'.rustup')))/'settings.toml'
     settings = hashlib.sha256(rustup_settings.read_bytes()).hexdigest() if rustup_settings.is_file() else ''
+    inputs['rustup-settings'] = settings
+    version_environment = tuple((name, env.get(name, '')) for name in
+        ('PATH','RUSTUP_HOME','CARGO_HOME','RUSTUP_TOOLCHAIN'))
     for name in ('cargo', 'rustc', 'cc'):
         found = shutil.which(name, path=env.get('PATH'))
         if found:
             path = Path(found).resolve()
             info = path.stat()
-            version = _tool_version(found, info.st_size, info.st_mtime_ns, env.get('RUSTUP_TOOLCHAIN',''), settings)
+            # Preserve unset homes rather than injecting an empty override.
+            actual_environment = tuple((key,value) for key,value in version_environment
+                if value or key in env)
+            version = _tool_version(found, info.st_size, info.st_mtime_ns, str(Path(cwd).resolve()), settings, actual_environment)
             tools[name] = [str(path), info.st_size, info.st_mtime_ns, version]
     value = {'platform':platform.system(), 'machine':platform.machine(), 'tools':tools,
              'configuration':inputs, 'environment':{key:env.get(key, '') for key in
@@ -107,8 +113,9 @@ def migrate_directory(run, legacy_name, destination, location_file):
 def cargo_target(cwd, run):
     cache = directory(cwd, run)
     if not (cache/'target').exists() and (cache/'cargo-target').is_dir():
-        return cache/'cargo-target'
-    target = cache/'profiles'/build_key(cwd)/'target'
+        target = cache/'cargo-target'
+    else:
+        target = cache/'profiles'/build_key(cwd)/'target'
     for path in (target, *target.parents):
         if path == cache:
             break

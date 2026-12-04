@@ -28,6 +28,20 @@ def build_key(cwd, *, environment=None, platform_kind='native'):
         path = Path(cwd)/name
         if path.is_file():
             inputs[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    # Cargo merges configuration from ancestor directories and CARGO_HOME.
+    # These inputs can change compiler flags, targets and dependency sources
+    # even when the project's own configuration stays unchanged.
+    project = Path(cwd).resolve()
+    cargo_home = Path(env.get('CARGO_HOME') or Path.home()/'.cargo').expanduser()
+    if not cargo_home.is_absolute():
+        cargo_home = project/cargo_home
+    config_roots = [parent/'.cargo' for parent in project.parents]
+    config_roots.append(cargo_home)
+    for root in config_roots:
+        for name in ('config', 'config.toml'):
+            path = root/name
+            if path.is_file():
+                inputs[str(path)] = hashlib.sha256(path.read_bytes()).hexdigest()
     tools = {}
     rustup_settings = Path(env.get('RUSTUP_HOME', str(Path.home()/'.rustup')))/'settings.toml'
     settings = hashlib.sha256(rustup_settings.read_bytes()).hexdigest() if rustup_settings.is_file() else ''

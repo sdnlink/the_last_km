@@ -150,6 +150,34 @@ class CandidateCheckReuseTests(unittest.TestCase):
 
 
 class ProtocolReceiptContextTests(unittest.TestCase):
+    def test_cargo_home_configuration_change_invalidates_saved_receipt(self):
+        import os
+        from unittest.mock import patch
+        from tests.test_protocol_pipeline import ProtocolPipelineTests, ProtocolProvider
+        fixture = ProtocolPipelineTests()
+        fixture.setUp()
+        try:
+            monitor = fixture.monitor(ProtocolProvider('worker', []), ProtocolProvider('reviewer', []))
+            fixture.run.mkdir(parents=True, exist_ok=True)
+            output = fixture.run/'check.log'
+            output.write_text('actual passing output')
+            fingerprints = dict.fromkeys(('source', 'configuration', 'toolchain', 'environment', 'dependencies'), 'v1')
+            result = {'check_id': 'api', 'command': 'run api', 'status': 'passed', 'exit_code': 0,
+                      'stdout': str(output), 'stderr': '', 'artifacts': [], 'fingerprints': fingerprints}
+            with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {'CARGO_HOME': home}):
+                receipt = protocol_pipeline._execution_receipts({'execution_results': [result]}, 'candidate', 1)[0]
+                receipt['observed_inputs'] = protocol_pipeline.execution_observation(monitor, 'api')
+                receipt['receipt_digest'] = candidate_checks.digest({k: v for k, v in receipt.items() if k != 'receipt_digest'})
+                state = {'execution_receipts': [receipt], 'check_fingerprints': {'api': fingerprints}}
+                self.assertEqual(len(protocol_pipeline._context(monitor, state, 'execute')['reusable_execution_results']), 1)
+                config = Path(home)/'config.toml'
+                config.write_text('[build]\nrustflags=["--cfg", "changed"]\n')
+                self.assertEqual(protocol_pipeline._context(monitor, state, 'execute')['reusable_execution_results'], [])
+                config.unlink()
+                self.assertEqual(len(protocol_pipeline._context(monitor, state, 'execute')['reusable_execution_results']), 1)
+        finally:
+            fixture.doCleanups()
+
     def test_no_receipts_do_not_trigger_a_full_workspace_snapshot(self):
         from unittest.mock import patch
         from tests.test_protocol_pipeline import ProtocolPipelineTests, ProtocolProvider

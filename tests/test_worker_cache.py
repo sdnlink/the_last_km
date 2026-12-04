@@ -12,6 +12,25 @@ from auto_monitor.quota import tree_bytes
 
 
 class WorkerCacheTests(unittest.TestCase):
+    def test_inherited_cargo_configuration_changes_build_key(self):
+        cargo_home = self.root/'cargo-home'
+        cargo_home.mkdir()
+        environment = {'PATH': '', 'CARGO_HOME': str(cargo_home)}
+        baseline = worker_cache.build_key(self.project, environment=environment)
+        parent_config = self.root/'.cargo'
+        parent_config.mkdir()
+        config = parent_config/'config.toml'
+        config.write_text('[build]\nrustflags=["--cfg", "parent_config"]\n')
+        inherited = worker_cache.build_key(self.project, environment=environment)
+        self.assertNotEqual(baseline, inherited)
+        config.unlink()
+        self.assertEqual(worker_cache.build_key(self.project, environment=environment), baseline)
+        home_config = cargo_home/'config'
+        home_config.write_text('[build]\nrustflags=["--cfg", "home_config"]\n')
+        self.assertNotEqual(worker_cache.build_key(self.project, environment=environment), baseline)
+        home_config.unlink()
+        self.assertEqual(worker_cache.build_key(self.project, environment=environment), baseline)
+
     def test_legacy_container_binding_isolated_after_environment_change(self):
         cache=worker_cache.prepare(self.project,self.run)
         existing=cache/'old-container';existing.mkdir()

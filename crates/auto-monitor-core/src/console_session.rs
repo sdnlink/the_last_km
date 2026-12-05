@@ -357,17 +357,17 @@ impl Session {
             "config" | "agents" | "doctor" => {
                 let discovered = discover_providers(&options).map_err(message)?;
                 let mut agents = serde_json::Map::new();
-                for (name, available) in discovered {
+                for (name, available) in &discovered {
                     let view = match available {
                         ProviderAvailability::Available(path) => {
                             json!({"available":true,"executable":path})
                         }
                         ProviderAvailability::Missing => json!({"available":false}),
                     };
-                    agents.insert(name.into(), view);
+                    agents.insert((*name).into(), view);
                 }
                 Ok(
-                    json!({"data_dir":directory,"providers":agents,"settings":public_settings(&settings).map_err(message)?,"agent_catalog":crate::providers::local_model_catalog(&options),"version":env!("CARGO_PKG_VERSION")}),
+                    json!({"data_dir":directory,"providers":agents,"settings":public_settings(&settings).map_err(message)?,"agent_catalog":crate::providers::model_catalog(&options,&discovered,&std::env::current_dir().unwrap_or_else(|_|directory.to_path_buf())),"version":env!("CARGO_PKG_VERSION")}),
                 )
             }
             "agents-save" => Ok(json!(save_settings(&settings, &payload).map_err(message)?)),

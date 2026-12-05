@@ -503,6 +503,279 @@ pub fn local_model_catalog(options: &DiscoveryOptions) -> serde_json::Value {
     })
 }
 
+/// Refresh model suggestions from installed CLIs while retaining local cache
+/// results when a CLI is unavailable or its catalog command fails.
+pub fn model_catalog(
+    options: &DiscoveryOptions,
+    available: &BTreeMap<&'static str, ProviderAvailability>,
+    cwd: &Path,
+) -> serde_json::Value {
+    use crate::execution::{run_with_limits, ExecutionRequest, ExecutionTimeouts};
+    use std::ffi::OsString;
+
+    const OUTPUT_LIMIT: usize = 256 * 1024;
+    const COMMAND_TIMEOUT: Duration = Duration::from_secs(4);
+
+    fn command_output(program: &Path, args: &[&str], cwd: &Path) -> Option<String> {
+        let no_stop_requested = || false;
+        let result = run_with_limits(
+            &ExecutionRequest {
+                program: program.to_path_buf(),
+                args: args.iter().map(OsString::from).collect(),
+                cwd: cwd.to_path_buf(),
+                environment: vec![(OsString::from("NO_COLOR"), OsString::from("1"))],
+            },
+            ExecutionTimeouts {
+                turn_timeout: COMMAND_TIMEOUT,
+                idle_timeout: COMMAND_TIMEOUT,
+            }
+            .with_stop_request(&no_stop_requested)
+            .with_output_limit(OUTPUT_LIMIT),
+            |_| {},
+        )
+        .ok()?;
+        if !result.status.success() || result.timed_out || result.interruption.is_some() {
+            return None;
+        }
+        String::from_utf8(result.stdout).ok()
+    }
+
+    fn rows(value: &serde_json::Value, source: &str) -> Vec<serde_json::Value> {
+        let mut candidates = Vec::new();
+        match value {
+            serde_json::Value::Array(items) => candidates.extend(items.iter().cloned()),
+            serde_json::Value::Object(items) => {
+                if let Some(models) = items.get("models") {
+                    return rows(models, source);
+                }
+                candidates.extend(items.iter().map(|(id, item)| {
+                    let mut row = item.get("info").unwrap_or(item).clone();
+                    if let Some(object) = row.as_object_mut() {
+                        object.entry("_key").or_insert_with(|| id.clone().into());
+                    }
+                    row
+                }));
+            }
+            _ => return vec![],
+        }
+        let mut unique = BTreeMap::new();
+        for item in candidates.into_iter().take(1000) {
+            if item["hidden"] == true || item["visibility"] == "hide" {
+                continue;
+            }
+            let Some(id) = item["id"]
+                .as_str()
+                .or_else(|| item["slug"].as_str())
+                .or_else(|| item["_key"].as_str())
+                .filter(|id| {
+                    !id.is_empty() && id.len() <= 200 && !id.chars().any(char::is_control)
+                })
+            else {
+                continue;
+            };
+            let label = item["display_name"]
+                .as_str()
+                .or_else(|| item["name"].as_str())
+                .or_else(|| item["model"].as_str())
+                .unwrap_or(id);
+            unique.insert(
+                id.to_owned(),
+                serde_json::json!({"id":id,"label":label.chars().take(200).collect::<String>(),"source":source}),
+            );
+        }
+        unique.into_values().collect()
+    }
+
+    fn merge(
+        catalog: &mut serde_json::Value,
+        provider: &str,
+        discovered: Vec<serde_json::Value>,
+        note: &str,
+    ) {
+        if discovered.is_empty() {
+            return;
+        }
+        let entry = catalog["models"]
+            .as_object_mut()
+            .expect("catalog models are an object")
+            .entry(provider.to_owned())
+            .or_insert_with(|| serde_json::json!({"models":[]}));
+        let mut merged: BTreeMap<String, serde_json::Value> = entry["models"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|row| row["id"].as_str().map(|id| (id.to_owned(), row.clone())))
+            .collect();
+        for row in discovered {
+            if let Some(id) = row["id"].as_str() {
+                merged.insert(id.to_owned(), row);
+            }
+        }
+        *entry = serde_json::json!({"models":merged.into_values().collect::<Vec<_>>(),"note":note});
+    }
+
+    let mut catalog = local_model_catalog(options);
+    let mut backends = Vec::new();
+    let paseo = match available.get("paseo") {
+        Some(ProviderAvailability::Available(path)) => Some(path.clone()),
+        _ => None,
+    };
+    if let Some(paseo) = paseo.as_ref() {
+        if let Some(output) = command_output(&paseo, &["provider", "ls", "--json"], cwd) {
+            if let Ok(value) = serde_json::from_str::<serde_json::Value>(&output) {
+                if let Some(items) = value.as_array() {
+                    for item in items.iter().take(100) {
+                        let Some(id) = item["provider"].as_str().filter(|id| {
+                            !id.is_empty()
+                                && id.len() <= 100
+                                && id
+                                    .chars()
+                                    .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
+                        }) else {
+                            continue;
+                        };
+                        backends.push(serde_json::json!({
+                            "id":id,
+                            "label":item["label"].as_str().unwrap_or(id).chars().take(100).collect::<String>(),
+                            "available":item["status"] == "available",
+                            "models":[],
+                            "source":"paseo_cli"
+                        }));
+                    }
+                }
+            }
+        }
+    }
+    let mut queries: Vec<(String, Vec<String>)> = backends
+        .iter()
+        .filter(|backend| backend["available"] == true)
+        .take(8)
+        .filter_map(|backend| {
+            backend["id"].as_str().map(|id| {
+                (
+                    id.to_owned(),
+                    vec![
+                        "provider".into(),
+                        "models".into(),
+                        id.into(),
+                        "--json".into(),
+                    ],
+                )
+            })
+        })
+        .collect();
+    for provider in ["grok", "cursor"] {
+        let executable = available.get(provider).and_then(|status| match status {
+            ProviderAvailability::Available(path) => Some(path),
+            ProviderAvailability::Missing => None,
+        });
+        if let Some(executable) = executable {
+            queries.push((
+                provider.to_owned(),
+                vec![executable.to_string_lossy().into_owned(), "models".into()],
+            ));
+        }
+    }
+
+    let mut results = Vec::new();
+    if paseo.is_some() || queries.iter().any(|(id, _)| id == "grok" || id == "cursor") {
+        let paseo_program = paseo.clone();
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = queries
+                .iter()
+                .map(|(id, args)| {
+                    let id = id.clone();
+                    let args = args.clone();
+                    let program = if id == "grok" || id == "cursor" {
+                        Some(PathBuf::from(args[0].clone()))
+                    } else {
+                        paseo_program.clone()
+                    };
+                    scope.spawn(move || {
+                        let arguments: Vec<&str> = if id == "grok" || id == "cursor" {
+                            vec!["models"]
+                        } else {
+                            args.iter().map(String::as_str).collect()
+                        };
+                        (
+                            id,
+                            program.and_then(|program| command_output(&program, &arguments, cwd)),
+                        )
+                    })
+                })
+                .collect();
+            results.extend(handles.into_iter().filter_map(|handle| handle.join().ok()));
+        });
+    }
+
+    for (id, output) in results {
+        let Some(output) = output else { continue };
+        let parsed = serde_json::from_str::<serde_json::Value>(&output).ok();
+        let discovered = if let Some(value) = parsed {
+            rows(
+                &value,
+                if id == "grok" || id == "cursor" {
+                    "native_cli"
+                } else {
+                    "paseo_cli"
+                },
+            )
+        } else {
+            let grok = id == "grok";
+            let mut in_list = !grok;
+            let mut parsed = Vec::new();
+            for line in output.lines().map(str::trim) {
+                if line == "Available models:" {
+                    in_list = true;
+                    continue;
+                }
+                if !in_list {
+                    continue;
+                }
+                let candidate = line
+                    .trim_start_matches(['-', '*', ' '])
+                    .split(" - ")
+                    .next()
+                    .unwrap_or("")
+                    .trim();
+                if candidate.len() > 1
+                    && candidate.len() <= 200
+                    && candidate
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "._:/[]-".contains(c))
+                {
+                    parsed.push(serde_json::json!({"id":candidate}));
+                }
+            }
+            rows(&serde_json::Value::Array(parsed), "native_cli")
+        };
+        if id == "grok" || id == "cursor" {
+            merge(
+                &mut catalog,
+                &id,
+                discovered,
+                "本机缓存及 CLI 模型目录，未发起模型调用",
+            );
+        } else {
+            if let Some(backend) = backends.iter_mut().find(|backend| backend["id"] == id) {
+                backend["models"] = serde_json::Value::Array(discovered.clone());
+            }
+            merge(
+                &mut catalog,
+                &id,
+                discovered,
+                "本机缓存及 Paseo provider 目录，未发起模型调用",
+            );
+        }
+    }
+    catalog["paseo_backends"] = serde_json::Value::Array(backends);
+    catalog["live"] = serde_json::Value::Bool(true);
+    catalog["note"] = serde_json::Value::String(
+        "目录查询来自本机 CLI、缓存或配置，不代表账户鉴权或实际模型调用能力".into(),
+    );
+    catalog
+}
+
 const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 const PROBE_OUTPUT_LIMIT: usize = 65_536;
 const PROBE_POLL_INTERVAL: Duration = Duration::from_millis(5);

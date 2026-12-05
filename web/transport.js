@@ -1,4 +1,26 @@
 // The UI only needs task data, run requests, and module events.
+// Calls made during a refresh share one subsequent snapshot. A mutation's
+// caller must wait for a request started after that mutation, not an old list.
+export function createRefreshQueue(refresh) {
+  let active = null, queued = null;
+  const start = () => {
+    const next = Promise.resolve().then(refresh);
+    active = next;
+    const finish = () => { if (active === next) active = null; };
+    next.then(finish, finish);
+    return next;
+  };
+  return () => {
+    if (queued) return queued;
+    if (!active) return start();
+    queued = active.catch(() => {}).then(() => {
+      queued = null;
+      return start();
+    });
+    return queued;
+  };
+}
+
 export function createTransport() {
   const tauri = globalThis.__TAURI__;
   if (!tauri) return createBrowserTransport();

@@ -238,3 +238,29 @@ Paseo 完成报告先落盘，再停止并归档 agent。清理失败时保留�
 回归入口为 `cargo test -p auto-monitor-core --test legacy_inputs`、`cargo test -p auto-monitor-core --test agent_workflow legacy_continuation` 和 `node web/tests/legacy-continuation.spec.mjs`。真实 Chrome 已验证 1100px、390px 的导入、续接上传新附件、队列时间、排序、删除与刷新恢复；角色子进程验证旧目录和上传缓存删除后，当前要求及两项后续要求连续交付。使用受控执行器，没有调用收费模型。其余迁移差距继续见 [迁移缺口清单](migration-gap-audit.md)。
 
 本轮最终验证：Rust 回归 177 项通过（20 个子进程入口或显式运行项忽略）、Clippy 通过、macOS ARM64 core 交叉编译通过。Linux glibc 2.28 主机使用新便携程序通过真实 Tauri IPC、角色循环、只读审查及双仓库提交/合并验收，原始结果与截图在 `/tmp/auto-monitor-r01-desktop-20261205/`。该程序 SHA-256 为 `ad526735fa02f54b39f2551b27b3ea53c2d5c1765d4757a68df7d8e7a94a3815`，路径仍为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`；浏览器回执位于 `/tmp/auto-monitor-r01-browser-final.log`，Rust 和 Clippy 回执为 `/tmp/auto-monitor-r01-rust-tests-final.log`、`/tmp/auto-monitor-r01-clippy.log`。
+
+
+## 原生角色的内置技能
+
+原生程序在编译时直接内嵌 `auto_monitor/skills/` 下现有的五份 SKILL.md，运行时不读取 Python 包或源码目录。技能更新随下一次构建进入发行程序，不热加载安装目录或目标项目中的同名文件。
+
+| 技能 | 应用阶段 |
+| --- | --- |
+| task-decomposition | 规划与独立需求覆盖审核 |
+| review-evidence | 独立候选审查和合并候选审查 |
+| task-recovery | Referee；收到修复反馈的 Worker；只读验证与合并候选验证 |
+| interface-clarity | 规划范围或当前派单、反馈涉及界面时；保留 UX、DX、AX 及用户要求的原文 |
+| browser-acceptance | 当前执行或审查涉及浏览器操作时，包含合并后的只读验证 |
+
+每轮 `turns/<调用序号>/context.json` 的 `skills` 保存技能名称、仓库相对来源、源文件 SHA-256 和去掉 frontmatter 的完整正文；`prompt.md` 含相同内容，直接进入原生 CLI/daemon 提示。显式 adapter 通过同一 context 文件接收正文。`source` 是构建来源标识，不要求执行器寻找安装机上的 SKILL.md。
+
+规划读取需求和附件正文；执行与审查按当前派单和对应反馈选择可选技能，避免把总体界面需求强加给独立后端派单。工作区路径或附件路径中的 frontend/browser 目录名、旧派单的仲裁要求及普通 network interface 不作为界面工作依据。格式修正轮只修原报告，不注入新的技能实施指令。技能不扩大既有派单、权限或验收范围，也不产生额外的模型调用；已捕获报告仍沿原检查点接收。已有任务在下一次实际角色调用时使用新版内置技能。
+
+回归检查包含阶段/权限职责、当前任务范围、历史反馈隔离、附件正文、Windows 换行及用户界面约束原文。真实角色子进程读取技能正文并完成返工、格式修正、只读取证和 Git 交付；真实 Chrome 的原生 CLI 受控执行器从标准输入核对技能，未调用收费模型。
+
+
+本轮同时修复共享页面的新建任务刷新竞争：后台旧列表尚未返回时，创建后的刷新此前会直接跳过，导致任务已创建却未选中详情。现统一串行刷新，并为等待中的调用合并一份后续快照；创建、追加等操作等待请求时间晚于操作的列表，旧刷新失败不丢失后续更新。真实 Chrome 回归刻意延迟创建前的空列表响应；修复前确认创建对话框提前关闭，修复后确认等待新列表并进入正常交付流程。相关刷新和布局测试已进入原生 CI。
+
+本轮最终验证：Rust 回归 180 项通过（20 个子进程入口忽略），Clippy、macOS ARM64 core 交叉编译通过；刷新 2 项与布局 3 项检查通过，Web HTTP 回归通过，Chrome 1100px、390px 全流程通过。Linux glibc 2.28 的最终 Tauri 便携程序通过真实窗口、只读审查和双仓库交付验收，且实际角色上下文中的技能正文和源文件摘要与仓库逐一匹配。该程序 SHA-256 为 `81dd9c436af7ab4684f29b3dac8a40b7ee2b1e250d6ae4c3f1ab226d213f3770`。
+
+原始回执：`/tmp/auto-monitor-r03-rust-tests.log`、`/tmp/auto-monitor-r03-clippy.log`、`/tmp/auto-monitor-r03-browser-final.log`；刷新竞争修复前的确定性失败保留在 `/tmp/auto-monitor-r03-refresh-before-fix.log`，最终桌面状态、截图、二进制摘要和技能核对在 `/tmp/auto-monitor-r03-desktop-20261205/`。以上验证使用受控本地执行器，远端模型调用为 0；不替代 macOS/Windows 现场验收或真实模型验收。

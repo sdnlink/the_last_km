@@ -28,6 +28,11 @@ for (const width of [1100,390]) test(`native AI requirement to reviewed Git deli
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const args=process.argv.slice(2);const text=args[args.length-1]==='-'?fs.readFileSync(0,'utf8'):args[args.length-1];
 const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length));
+assert.ok(Array.isArray(context.skills),'native CLI prompt must include selected skills');
+for(const skill of context.skills){assert.ok(skill.guidance.startsWith('#'));assert.equal(skill.sha256.length,64);}
+if(['plan','coverage'].includes(context.stage))assert.ok(context.skills.some((skill)=>skill.name==='task-decomposition'));
+if(context.stage==='review')assert.ok(context.skills.some((skill)=>skill.name==='review-evidence'));
+if(context.stage==='execute'&&context.task.kind==='verification')assert.ok(context.skills.some((skill)=>skill.name==='task-recovery'));
 const result=context.report_template;const root=context.workspace;
 assert.equal(context.agent.model,'saved-default-model');
 const contract=(id,verification)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'交付行为',inputs:'需求',outputs:'交付文件',boundaries:['仅 app.txt'],verification:['Given 需求 | When 运行 | Then app.txt 是 delivered'],depends_on:verification?['BUILD']:[],delivery_scope:verification?'requirement':'function',criterion_ids:verification?['main:1','req:1:1']:['main:1'],check_ids:['content'],test_files:[],edit_files:verification?[]:['app.txt'],dispatch_requirements:verification?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verification?{kind:'verification',publication_source_task:null}:{})});
@@ -97,10 +102,38 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   await page.getByText("附加仓库",{exact:true}).click();
   await page.getByLabel("仓库绑定",{exact:true}).fill(`api=${apiProject}`);
   await page.getByLabel("每项验收后合回原分支").check();
+  let releaseList;
+  if(width===1100){
+    let notifyBlocked;
+    const blocked=new Promise((resolve)=>{notifyBlocked=resolve;});
+    let holdNext=true;
+    await page.route('**/api/tasks',async(route)=>{
+      if(route.request().method()!=='GET'||!holdNext){await route.continue();return;}
+      holdNext=false;
+      const response=await route.fetch();
+      await new Promise((resolve)=>{releaseList=resolve;notifyBlocked();});
+      await route.fulfill({response});
+    });
+    await blocked;
+  }
+  const creationResponse=page.waitForResponse((response)=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/tasks');
   await page.getByRole("button",{name:"创建",exact:true}).click();
+  const created=await creationResponse;assert.equal(created.status(),201,await created.text());
+  if(releaseList){
+    await created.finished();
+    await page.evaluate(()=>new Promise((resolve)=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    try{assert.equal(await page.locator('#create-dialog').evaluate((dialog)=>dialog.open),true,'创建流程必须等待包含新任务的列表快照');}
+    finally{releaseList();}
+  }
   await page.waitForFunction(()=>{
     const error=document.querySelector("#create-error");
     return (error&&!error.hidden)||[...document.querySelectorAll("button")].some((button)=>button.textContent.trim()==="运行任务"&&!button.hidden);
+  }).catch(async(error)=>{
+    t.diagnostic(JSON.stringify(await page.evaluate(()=>({
+      creationError:document.querySelector('#create-error')?.textContent,
+      invalidInputs:[...document.querySelectorAll('#create-form input:invalid,#create-form textarea:invalid,#create-form select:invalid')].map((input)=>({name:input.name,message:input.validationMessage})),
+      submitDisabled:document.querySelector('#create-form [type="submit"]')?.disabled,
+    }))));throw error;
   });
   assert.equal(await page.locator("#create-error").isVisible(),false,await page.locator("#create-error").textContent());
   await page.getByRole("button",{name:"运行任务",exact:true}).click();

@@ -33,6 +33,7 @@ pub mod module_ledger;
 pub mod console_session;
 pub mod providers;
 
+mod agent_skills;
 pub mod agent_workflow;
 mod artifact_archive;
 pub mod attachments;

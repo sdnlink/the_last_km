@@ -18,7 +18,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y bubblewrap && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: cargo test --locked
       - run: cargo test --locked -p auto-monitor-bootstrap
-      - run: node --test web/tests/layout-preset.spec.mjs
+      - run: node --test web/tests/layout-preset.spec.mjs web/tests/task-refresh.spec.mjs
       - run: cargo build --locked --release -p auto-monitor-cli -p auto-monitor-web
       - uses: actions/upload-artifact@v4
         with:

@@ -1,5 +1,5 @@
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields } from "./agent-ui.js";
-import { createTransport } from "./transport.js";
+import { createTransport, createRefreshQueue } from "./transport.js";
 import { initializeLayout } from "./layout.js";
 import { initializeOverview, legacyPanel } from "./overview-ui.js";
 import { moduleHistory } from "./log-ui.js";
@@ -19,7 +19,6 @@ const layoutButton = document.querySelector("#layout-toggle");
 initializeLayout({ root: layoutRoot, button: layoutButton });
 const statuses = { Pending: "待运行", Running: "运行中", Pausing: "暂停中", Paused: "已暂停", Stopping: "停止中", Stopped: "已停止", Interrupted: "运行中断", Succeeded: "命令执行完成", Failed: "失败" };
 let transport;
-let refreshing = false;
 
 function setStatus(node, state, detail = "") {
   const label = state === "Succeeded" && node.dataset.kind === "agent" ? "审查已接收" : statuses[state] ?? state;
@@ -225,30 +224,26 @@ function updateTask(task) {
   }
 }
 
-async function refreshTasks() {
-  if (refreshing) return;
-  refreshing = true;
-  try {
-    const tasks = await transport.listTasks();
-    for (let index=taskButtons.length-1; index>=0; index--) {
-      const button=taskButtons[index];
-      if (!tasks.some((task)=>task.id===button.dataset.taskId)) {
-        const selected=button.getAttribute("aria-pressed")==="true";
-        views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
-        if (selected) { if(taskButtons.length) taskButtons[0].click();else detail.replaceChildren(welcomeState()); }
-      }
+const refreshTasks = createRefreshQueue(async () => {
+  const tasks = await transport.listTasks();
+  for (let index=taskButtons.length-1; index>=0; index--) {
+    const button=taskButtons[index];
+    if (!tasks.some((task)=>task.id===button.dataset.taskId)) {
+      const selected=button.getAttribute("aria-pressed")==="true";
+      views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
+      if (selected) { if(taskButtons.length) taskButtons[0].click();else detail.replaceChildren(welcomeState()); }
     }
-    document.querySelector("#task-count").textContent=`${tasks.length} 个任务`;
-    for (const task of tasks) {
-      if (!views.has(task.id)) addTask(task, transport);
-      else updateTask(task);
-    }
-    // Periodic disk snapshots also recover from a missed/disconnected event stream.
-    const selected = taskButtons.find((button) => button.getAttribute("aria-pressed") === "true")?.dataset.taskId;
-    const task = tasks.find((task) => task.id === selected);
-    if (task) await Promise.all(task.modules.map((module) => restoreLogs(task.id, module.id)));
-  } finally { refreshing = false; }
-}
+  }
+  document.querySelector("#task-count").textContent=`${tasks.length} 个任务`;
+  for (const task of tasks) {
+    if (!views.has(task.id)) addTask(task, transport);
+    else updateTask(task);
+  }
+  // Periodic disk snapshots also recover from a missed/disconnected event stream.
+  const selected = taskButtons.find((button) => button.getAttribute("aria-pressed") === "true")?.dataset.taskId;
+  const task = tasks.find((task) => task.id === selected);
+  if (task) await Promise.all(task.modules.map((module) => restoreLogs(task.id, module.id)));
+});
 
 function initializeCreation() {
   const dialog = document.querySelector("#create-dialog");

@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRefreshQueue } from "../transport.js";
+
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
+test("creation during a stale list waits for a fresh snapshot and coalesces polling", async () => {
+  const entered = deferred(), release = deferred();
+  let tasks = [], calls = 0, running = 0, maxRunning = 0;
+  const refresh = createRefreshQueue(async () => {
+    const snapshot = [...tasks];
+    const call = ++calls;
+    maxRunning = Math.max(maxRunning, ++running);
+    if (call === 1) { entered.resolve(); await release.promise; }
+    running--;
+    return snapshot;
+  });
+  const polling = refresh();
+  await entered.promise;
+  tasks = ["new-task"];
+  const afterCreation = refresh();
+  assert.equal(refresh(), afterCreation);
+  assert.equal(refresh(), afterCreation);
+  release.resolve();
+  assert.deepEqual(await polling, []);
+  assert.deepEqual(await afterCreation, ["new-task"]);
+  assert.equal(calls, 2);
+  assert.equal(maxRunning, 1);
+});
+
+test("a failed stale refresh preserves the queued update and later retries", async () => {
+  const entered = deferred(), release = deferred();
+  let calls = 0;
+  const refresh = createRefreshQueue(async () => {
+    if (++calls === 1) { entered.resolve(); await release.promise; }
+    if (calls === 3) throw new Error("new snapshot unavailable");
+    return "updated-task";
+  });
+  const first = refresh();
+  const failed = assert.rejects(first, /old snapshot unavailable/);
+  await entered.promise;
+  const queued = refresh();
+  release.reject(new Error("old snapshot unavailable"));
+  await failed;
+  assert.equal(await queued, "updated-task");
+  await assert.rejects(refresh(), /new snapshot unavailable/);
+  assert.equal(await refresh(), "updated-task");
+  assert.equal(calls, 4);
+});

@@ -73,6 +73,13 @@ fn role_child() {
     let report_path = Path::new(args.last().unwrap());
     let root = Path::new(context["workspace"].as_str().unwrap());
     let mut report = context["report_template"].clone();
+    let skills = context["skills"]
+        .as_array()
+        .expect("实际角色必须收到技能配置");
+    for skill in skills {
+        assert!(skill["guidance"].as_str().unwrap().starts_with('#'));
+        assert_eq!(skill["sha256"].as_str().unwrap().len(), 64);
+    }
     let multiple_repositories = context["requirement"]
         .as_str()
         .unwrap()
@@ -94,6 +101,7 @@ fn role_child() {
         "delivered"
     };
     if context["repair_only"] == true {
+        assert!(skills.is_empty(), "格式修正不得注入新的实施指令");
         assert_eq!(
             fs::read_to_string(root.join("app.txt")).unwrap(),
             "delivered"
@@ -1038,6 +1046,11 @@ fn reviewer_revision_reaches_worker_with_its_original_request_and_candidate() {
         context["receipts"]["/review/BUILD"]["requests"][0],
         "将 app.txt 实际结果修正为 delivered-v2，并重新验证"
     );
+    assert!(context["skills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|skill| skill["name"] == "task-recovery"));
 }
 
 #[test]
@@ -1102,6 +1115,7 @@ fn real_execution_failure_is_forwarded_to_referee_before_retrying_the_worker() {
         serde_json::from_slice(&fs::read(directory.join("turns/000004/context.json")).unwrap())
             .unwrap();
     assert_eq!(context["stage"], "recover");
+    assert_eq!(context["skills"][0]["name"], "task-recovery");
     assert!(context["report_error"]
         .as_str()
         .unwrap()
@@ -1155,6 +1169,30 @@ fn native_session_runs_real_roles_publishes_and_reopens_without_python() {
     let directory = data.join("native-runs").join(id);
     let state = agent_workflow::read(&directory).unwrap();
     assert_eq!(state.calls, 6);
+    for (call, expected) in [
+        (1, "task-decomposition"),
+        (2, "task-decomposition"),
+        (4, "review-evidence"),
+        (5, "task-recovery"),
+        (6, "review-evidence"),
+    ] {
+        let turn = directory.join("turns").join(format!("{call:06}"));
+        let actual: Value =
+            serde_json::from_slice(&fs::read(turn.join("context.json")).unwrap()).unwrap();
+        assert!(
+            actual["skills"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|skill| skill["name"] == expected),
+            "turn {call}: {}",
+            actual["skills"]
+        );
+        let prompt = fs::read_to_string(turn.join("prompt.md")).unwrap();
+        let input: Value =
+            serde_json::from_str(prompt.split_once("本轮输入：").unwrap().1).unwrap();
+        assert_eq!(input["skills"], actual["skills"]);
+    }
     assert_eq!(
         state
             .deliveries

@@ -387,6 +387,122 @@ pub fn discover_providers(
         .collect())
 }
 
+/// Return model identifiers from bounded local caches and provider settings.
+/// These are suggestions only and never imply that an account can use a model.
+pub fn local_model_catalog(options: &DiscoveryOptions) -> serde_json::Value {
+    fn read_object(path: &Path) -> serde_json::Value {
+        if path.is_symlink()
+            || fs::metadata(path).map_or(true, |metadata| metadata.len() > 2 * 1024 * 1024)
+        {
+            return serde_json::Value::Null;
+        }
+        fs::read(path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .filter(serde_json::Value::is_object)
+            .unwrap_or(serde_json::Value::Null)
+    }
+
+    fn collect_models(value: &serde_json::Value, source: &str) -> Vec<serde_json::Value> {
+        let rows: Vec<(String, &serde_json::Value)> = match value {
+            serde_json::Value::Array(rows) => rows
+                .iter()
+                .filter_map(|row| row.as_object().map(|_| (String::new(), row)))
+                .collect(),
+            serde_json::Value::Object(rows) => rows
+                .iter()
+                .filter_map(|(key, row)| {
+                    let info = row.get("info").unwrap_or(row);
+                    info.as_object().map(|_| (key.clone(), info))
+                })
+                .collect(),
+            _ => vec![],
+        };
+        let mut output = BTreeMap::new();
+        for (key, row) in rows.into_iter().take(1000) {
+            if row["hidden"] == true || row["visibility"] == "hide" {
+                continue;
+            }
+            let id = row["id"]
+                .as_str()
+                .or_else(|| row["slug"].as_str())
+                .filter(|id| !id.is_empty())
+                .unwrap_or(&key);
+            if id.is_empty() || id.len() > 200 || id.chars().any(char::is_control) {
+                continue;
+            }
+            let label = row["display_name"]
+                .as_str()
+                .or_else(|| row["name"].as_str())
+                .or_else(|| row["model"].as_str())
+                .unwrap_or(id);
+            output.insert(
+                id.to_owned(),
+                serde_json::json!({"id":id,"label":label.chars().take(200).collect::<String>(),"source":source}),
+            );
+        }
+        output.into_values().collect()
+    }
+
+    let Some(home) = options.home_directory.as_deref() else {
+        return serde_json::json!({"models":{},"note":"未发现本机模型缓存，可使用默认模型或自定义 ID"});
+    };
+    let codex_home = env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".codex"));
+    let providers = [
+        ("codex", codex_home),
+        ("claude", home.join(".claude")),
+        ("grok", home.join(".grok")),
+        ("gemini", home.join(".gemini")),
+    ];
+    let mut models = serde_json::Map::new();
+    for (provider, root) in providers {
+        let cache = read_object(&root.join("models_cache.json"));
+        let rows = collect_models(&cache["models"], "local_cache");
+        if !rows.is_empty() {
+            models.insert(provider.into(), serde_json::json!({"models":rows}));
+        }
+    }
+
+    let claude_settings = read_object(&home.join(".claude/settings.json"));
+    if let Some(environment) = claude_settings["env"].as_object() {
+        let mut rows = Vec::new();
+        for key in [
+            "ANTHROPIC_MODEL",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        ] {
+            if let Some(id) = environment.get(key).and_then(serde_json::Value::as_str) {
+                rows.push(serde_json::json!({"id":id}));
+            }
+        }
+        let rows = collect_models(&serde_json::Value::Array(rows), "local_config");
+        if !rows.is_empty() {
+            let entry = models
+                .entry("claude")
+                .or_insert_with(|| serde_json::json!({"models":[]}));
+            let mut merged: BTreeMap<String, serde_json::Value> = entry["models"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|row| row["id"].as_str().map(|id| (id.to_owned(), row.clone())))
+                .collect();
+            for row in rows {
+                merged.insert(row["id"].as_str().unwrap_or_default().to_owned(), row);
+            }
+            entry["models"] = serde_json::Value::Array(merged.into_values().collect());
+        }
+    }
+    serde_json::json!({
+        "models": models,
+        "paseo_backends": [],
+        "live": false,
+        "note": "模型目录来自本机缓存或配置，不代表账户鉴权或实际调用能力"
+    })
+}
+
 const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
 const PROBE_OUTPUT_LIMIT: usize = 65_536;
 const PROBE_POLL_INTERVAL: Duration = Duration::from_millis(5);

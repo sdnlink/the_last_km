@@ -8,16 +8,37 @@ export function parseRepositories(text){
     Object.defineProperty(result,name,{value:path,enumerable:true});
   }return result;
 }
+let modelListSequence=0;
 export function roleFields(root, disabled=false) {
   for (const [role,title] of [["worker","Worker"],["reviewer","Reviewer"],["referee","Referee"]]) {
     const group=document.createElement("fieldset");const legend=document.createElement("legend");legend.textContent=title;group.append(legend);
     for(const [name,title] of [["program","执行器绝对路径"],["model","模型"]]){
-      const label=document.createElement("label");label.textContent=title;const input=document.createElement("input");input.name=`${role}-${name}`;input.disabled=disabled;input.required=name==="program"&&role!=="referee";label.append(input);group.append(label);
+      const label=document.createElement("label");label.textContent=title;const input=document.createElement("input");input.name=`${role}-${name}`;input.disabled=disabled;input.required=name==="program"&&role!=="referee";
+      if(name==="model"){
+        const list=document.createElement("datalist");list.id=`model-options-${++modelListSequence}`;list.dataset.role=role;input.setAttribute("list",list.id);group.append(list);
+      }
+      label.append(input);group.append(label);
     }
     for(const [name,title,values] of [["provider","执行器类型",["codex","claude","grok","gemini","cursor","antigravity","codebuddy","glm","deepseek",...(role==="worker"?["copilot","kimi","hermes"]:[])]],["effort","推理强度",["","low","medium","high","xhigh","max"]]]){
       const label=document.createElement("label");label.textContent=title;const select=document.createElement("select");select.name=`${role}-${name}`;select.disabled=disabled;
       for(const value of values){const option=document.createElement("option");option.value=value;option.textContent=value||"默认";select.append(option);}label.append(select);group.append(label);
     }root.append(group);
+  }
+}
+export function applyModelCatalog(root, catalog) {
+  root.agentModelCatalog=catalog;
+  for(const list of root.querySelectorAll("datalist[data-role]")){
+    const role=list.dataset.role;
+    const provider=root.querySelector(`[name="${role}-provider"]`)?.value;
+    const models=catalog?.models?.[provider]?.models||[];
+    list.replaceChildren(...models.map((model)=>{
+      const option=document.createElement("option");option.value=model.id;option.label=model.label||model.id;return option;
+    }));
+  }
+  for(const select of root.querySelectorAll('select[name$="-provider"]')){
+    if(select.dataset.catalogBound)continue;
+    select.dataset.catalogBound="true";
+    select.addEventListener("change",()=>applyModelCatalog(root,root.agentModelCatalog));
   }
 }
 export async function uploadFiles(files, transport) {
@@ -50,6 +71,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     async reset() {
       update();
       const config = await transport.serviceOperation?.("config").catch(() => null);
+      if(config?.agent_catalog)applyModelCatalog(form.querySelector("#role-fields"),config.agent_catalog);
       if (config?.providers?.codex?.executable) {
         for (const role of ["worker", "reviewer", "referee"]) {
           const input = form.elements.namedItem(`${role}-program`);
@@ -117,8 +139,10 @@ export function agentPanel(task, transport, refresh, report) {
     if(!roleDetails.open)return;
     roles.setAttribute("aria-busy","true");
     for(const input of roles.querySelectorAll("input,select,button"))input.disabled=true;
-    try{const detail=await transport.taskOperation(task.id,"detail");priorRoles=detail.workflow.config;
+    try{const [detail,config]=await Promise.all([transport.taskOperation(task.id,"detail"),transport.serviceOperation("config")]);priorRoles=detail.workflow.config;
+      if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
       for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["effort","reasoning_effort"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":"");}
+      if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
     }catch(error){report(error);}finally{roles.removeAttribute("aria-busy");for(const input of roles.querySelectorAll("input,select,button"))input.disabled=false;}
   });
   roles.addEventListener("submit",async(event)=>{

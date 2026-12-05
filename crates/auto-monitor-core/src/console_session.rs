@@ -367,7 +367,7 @@ impl Session {
                     agents.insert(name.into(), view);
                 }
                 Ok(
-                    json!({"data_dir":directory,"providers":agents,"settings":public_settings(&settings).map_err(message)?,"version":env!("CARGO_PKG_VERSION")}),
+                    json!({"data_dir":directory,"providers":agents,"settings":public_settings(&settings).map_err(message)?,"agent_catalog":crate::providers::local_model_catalog(&options),"version":env!("CARGO_PKG_VERSION")}),
                 )
             }
             "agents-save" => Ok(json!(save_settings(&settings, &payload).map_err(message)?)),

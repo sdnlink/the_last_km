@@ -135,6 +135,7 @@ impl Session {
             let mut recovery_cursor = 0;
             while !stopping.load(Ordering::Acquire) && !session.is_shutting_down() {
                 let errors: Vec<_> = [
+                    session.poll_inputs(),
                     session.poll_continue(emit.clone()),
                     session.poll_waiting(&mut recovery_cursor, emit.clone()),
                 ]
@@ -153,6 +154,124 @@ impl Session {
             stop,
             thread: Some(thread),
         }
+    }
+    fn poll_inputs(&self) -> Result<(), String> {
+        let Some(directory) = &self.0.directory else {
+            return Ok(());
+        };
+        let mut state = self.0.state.lock().unwrap();
+        for index in 0..state.records.len() {
+            let record = &state.records[index];
+            if record.legacy
+                || record.agent.is_none()
+                || state.running.contains_key(&record.task.id)
+            {
+                continue;
+            }
+            let run = directory.join("native-runs").join(&record.task.id);
+            let inputs = crate::agent_workflow::pending_inputs(&run)?;
+            let rows = inputs.as_array().ok_or("待处理需求记录无效")?;
+            if rows.is_empty() {
+                continue;
+            }
+            let directions = rows.iter().any(|row| row["action"] == "directions");
+            let applied = crate::agent_workflow::apply_saved_inputs(&run)?;
+            let record = &mut state.records[index];
+            if !applied
+                && (!directions
+                    || matches!(
+                        record.task.status,
+                        RunStatus::Pending | RunStatus::Paused | RunStatus::Stopped
+                    ))
+            {
+                continue;
+            }
+            record.agent = Some(crate::agent_workflow::read(&run)?.config);
+            if directions || (applied && record.task.status == RunStatus::Succeeded) {
+                if !matches!(record.task.status, RunStatus::Paused | RunStatus::Stopped) {
+                    record.task.status = RunStatus::Pending;
+                }
+                for module in &mut record.task.modules {
+                    module.status = ModuleStatus::Pending;
+                }
+            }
+            self.persist(record)?;
+        }
+        Ok(())
+    }
+    /// Submit from a separate CLI while a console owns the session lock.
+    /// Only the task owner applies these messages to the workflow journal.
+    pub fn request_input(
+        directory: &Path,
+        task_id: &str,
+        action: &str,
+        payload: Value,
+    ) -> Result<Value, String> {
+        validate_id(task_id)?;
+        let record: Record = serde_json::from_reader(
+            File::open(
+                directory
+                    .join("native-tasks")
+                    .join(format!("{task_id}.json")),
+            )
+            .map_err(message)?,
+        )
+        .map_err(message)?;
+        if record.legacy || record.agent.is_none() {
+            return Err("当前任务不是原生 AI 开发任务".into());
+        }
+        if payload.get("pause").is_some_and(|v| !v.is_boolean()) {
+            return Err("保存后暂停须为布尔值".into());
+        }
+        if action == "queue" && payload["pause"] == true {
+            return Err("后续队列不暂停当前交付".into());
+        }
+        let mut payload = payload;
+        Self::resolve_input_attachments(directory, &mut payload)?;
+        let mut result = crate::agent_workflow::submit_input(
+            &directory.join("native-runs").join(task_id),
+            action,
+            &payload,
+        )?;
+        if payload["pause"] == true
+            && matches!(record.task.status, RunStatus::Running | RunStatus::Pausing)
+        {
+            let control = directory
+                .join("native-control")
+                .join(format!("{task_id}.json"));
+            match crate::control::read_control(control) {
+                Err(error) => {
+                    result["pause_error"] = json!(format!("需求已保存，无法读取暂停状态：{error}"))
+                }
+                Ok(Some(crate::control::ControlAction::Stop)) => {
+                    result["pause_error"] = json!("任务正在停止，追加需求已保存")
+                }
+                Ok(_) => match Self::request_control(directory, task_id, "pause") {
+                    Err(error) => {
+                        result["pause_error"] =
+                            json!(format!("需求已保存，暂停请求未成功：{error}"))
+                    }
+                    Ok(()) => result["pause_requested"] = json!(true),
+                },
+            }
+        }
+        Ok(result)
+    }
+    fn resolve_input_attachments(directory: &Path, payload: &mut Value) -> Result<(), String> {
+        if let Some(ids) = payload.get("attachments") {
+            let ids = ids.as_array().ok_or("附件编号须为数组")?;
+            if ids.len() > 20 {
+                return Err("最多添加 20 个附件".into());
+            }
+            let files: Vec<_> = ids
+                .iter()
+                .map(|id| {
+                    crate::attachments::resolve(directory, id.as_str().ok_or("附件编号无效")?)
+                })
+                .collect::<Result<_, _>>()?;
+            payload["attachment_paths"] = json!(files);
+        }
+        Ok(())
     }
     fn poll_continue(
         &self,
@@ -811,7 +930,8 @@ impl Session {
                 json!({"bytes":bytes,"offset":offset,"next_offset":next,"total_bytes":total,"eof":next>=total}),
             );
         }
-        if state.running.contains_key(task_id) {
+        let live_input = ["directions", "queue"].contains(&action);
+        if state.running.contains_key(task_id) && !live_input {
             return Err("请先暂停或停止任务，再修改执行配置".into());
         }
         if action == "activate" || action == "rollback" {
@@ -856,20 +976,39 @@ impl Session {
             return Err("当前任务不是 AI 开发任务".into());
         }
         let mut payload = payload;
-        if action == "directions" || action == "queue" {
-            if let Some(ids) = payload.get("attachments").and_then(Value::as_array) {
-                if ids.len() > 20 {
-                    return Err("最多添加 20 个附件".into());
-                }
-                let mut files = Vec::new();
-                for id in ids {
-                    files.push(crate::attachments::resolve(
-                        directory,
-                        id.as_str().ok_or("附件编号无效")?,
-                    )?);
-                }
-                payload["attachment_paths"] = json!(files);
+        if live_input {
+            Self::resolve_input_attachments(directory, &mut payload)?;
+        }
+        if live_input {
+            if payload
+                .get("pause")
+                .is_some_and(|value| !value.is_boolean())
+            {
+                return Err("保存后暂停须为布尔值".into());
             }
+            if action == "queue" && payload["pause"] == true {
+                return Err("后续队列不暂停当前交付".into());
+            }
+        }
+        if live_input && state.running.contains_key(task_id) {
+            let mut result = crate::agent_workflow::submit_input(&run, action, &payload)?;
+            if payload["pause"] == true {
+                let control = state.running.get(task_id).unwrap();
+                if self.control_signal(task_id, control) == 2 {
+                    result["pause_error"] = json!("任务正在停止，追加需求已保存");
+                } else if let Err(error) = Self::request_control(directory, task_id, "pause") {
+                    result["pause_error"] = json!(format!("需求已保存，暂停请求未成功：{error}"));
+                } else {
+                    control.store(1, Ordering::Release);
+                    state.records[index].task.status = RunStatus::Pausing;
+                    if let Err(error) = self.persist(&state.records[index]) {
+                        result["pause_error"] =
+                            json!(format!("已请求暂停，任务状态保存失败：{error}"));
+                    }
+                    result["pause_requested"] = json!(true);
+                }
+            }
+            return Ok(result);
         }
         let result = crate::agent_workflow::manage(&run, action, &payload)?;
         state.records[index].agent = Some(crate::agent_workflow::read(&run)?.config);
@@ -1531,9 +1670,41 @@ impl Session {
         }
         state.running.insert(id.clone(), control);
         let worker_id = id.clone();
-        let handle = thread::Builder::new().spawn(move || {
-            let result = session.execute_modules(&worker_id, commands, &worker_control, &mut emit);
+        let handle = thread::Builder::new().spawn(move || loop {
+            let mut result =
+                session.execute_modules(&worker_id, commands.clone(), &worker_control, &mut emit);
             let mut state = session.0.state.lock().unwrap();
+            let signal = session.control_signal(&worker_id, &worker_control);
+            if result.is_ok() && signal == 0 {
+                let record = state
+                    .records
+                    .iter()
+                    .find(|r| r.task.id == worker_id)
+                    .unwrap();
+                if record.agent.is_some()
+                    && record
+                        .task
+                        .modules
+                        .iter()
+                        .all(|m| m.status == ModuleStatus::Succeeded)
+                {
+                    let run = session
+                        .0
+                        .directory
+                        .as_ref()
+                        .unwrap()
+                        .join("native-runs")
+                        .join(&worker_id);
+                    match crate::agent_workflow::pending_inputs(&run) {
+                        Ok(value) if value.as_array().is_some_and(|rows| !rows.is_empty()) => {
+                            drop(state);
+                            continue;
+                        }
+                        Err(error) => result = Err(error),
+                        _ => {}
+                    }
+                }
+            }
             let record = state
                 .records
                 .iter_mut()
@@ -1586,6 +1757,7 @@ impl Session {
             for event in failures {
                 emit(event);
             }
+            break;
         });
         handle.map_err(|error| {
             state.running.remove(&id);
@@ -1721,6 +1893,7 @@ impl Session {
                     .find(|m| m.id == *module_id)
                     .unwrap()
                     .status = status;
+                record.agent = Some(crate::agent_workflow::read(&directory)?.config);
                 record.details.insert(module_id.clone(), detail.clone());
                 self.persist(record)?;
                 drop(state);

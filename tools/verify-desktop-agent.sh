@@ -10,6 +10,7 @@ task_supervision=${AUTO_MONITOR_NATIVE_SUPERVISION:-0}
 task_metering=${AUTO_MONITOR_NATIVE_METERING:-0}
 task_resources=${AUTO_MONITOR_NATIVE_RESOURCES:-0}
 task_preview=${AUTO_MONITOR_NATIVE_PREVIEW:-0}
+task_live_inputs=${AUTO_MONITOR_NATIVE_LIVE_INPUTS:-0}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
 mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
@@ -50,11 +51,12 @@ git -C "$task_evidence/api" config user.email test@localhost
 printf 'original\n' > "$task_evidence/api/README.md"
 git -C "$task_evidence/api" add README.md
 git -C "$task_evidence/api" commit -m '初始化接口验收仓库'
-python3 - "$task_evidence" "$task_fixture" "$task_wait_recovery" "$task_acceptance" "$task_metering" "$task_resources" <<'PY'
+python3 - "$task_evidence" "$task_fixture" "$task_wait_recovery" "$task_acceptance" "$task_metering" "$task_resources" "$task_live_inputs" <<'PY'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1])
 role={'program':sys.argv[2],'provider':'adapter','args':['--ignored','--exact','role_child','--nocapture','--quiet','--','{context}','{report}']}
 task={'name':'Native agent delivery','agent':{'requirement':'multi-repository：交付接口与客户端完整业务并独立审核后合回各原分支','cwd':str(root/'project'),'repositories':{'api':str(root/'api')},'worker':role,'reviewer':role,'referee':role,'auto_merge':True}}
+if sys.argv[7]=='1': task['agent']['requirement']+=' live-input-block'
 if sys.argv[3]=='1':
     task['agent']['requirement']='multi-repository wait-plan-config：等待配置修复后自动完成接口与客户端交付'
 if sys.argv[4]=='1':
@@ -127,6 +129,7 @@ SUPERVISION
 fi
 export AUTO_MONITOR_NATIVE_SUPERVISION="$task_supervision" AUTO_MONITOR_NATIVE_RESOURCES="$task_resources"
 export AUTO_MONITOR_NATIVE_PREVIEW="$task_preview"
+export AUTO_MONITOR_NATIVE_LIVE_INPUTS="$task_live_inputs"
 if [[ "$task_preview" == 1 ]]; then
     cat > "$task_evidence/verify-preview.py" <<'PREVIEW'
 import json,pathlib,sys,time,urllib.request
@@ -154,6 +157,23 @@ else:
         output.write('native_vite_preview=passed\nnative_preview_stop_cleanup=passed\n')
 PREVIEW
 fi
+if [[ "$task_live_inputs" == 1 ]]; then
+    cat > "$task_evidence/verify-live-inputs.py" <<'INPUTS'
+import json,pathlib,sys
+root=pathlib.Path(sys.argv[1]);run=root/'state/native-runs/task-1'
+inbox=json.loads((run/'input-inbox.json').read_text());workflow=json.loads((run/'workflow.json').read_text())
+if sys.argv[2]=='saved':
+    assert len(inbox['messages'])==1
+    assert inbox['messages'][0]['text']=='Native window direction: preserve delivered behavior'
+    assert workflow['calls']==3 and workflow['last_input_id']==0
+    assert json.loads((root/'state/native-tasks/task-1.json').read_text())['task']['status']=='Running'
+else:
+    assert workflow['last_input_id']==1
+    assert workflow['config']['requirement'].count('Native window direction: preserve delivered behavior')==1
+    assert not inbox['messages']
+    assert any(row['kind']=='candidate' and row.get('call')==3 for row in workflow['deliveries'])
+INPUTS
+fi
 export XDG_CACHE_HOME="$task_runtime_cache" LIBGL_ALWAYS_SOFTWARE=1
 dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     set -eu
@@ -173,6 +193,31 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
             sleep 1; task_input_ready=$((task_input_ready+1))
         done
     fi
+    if [ "$AUTO_MONITOR_NATIVE_LIVE_INPUTS" = 1 ]; then
+        task_ready=0
+        while [ ! -f "$task_root/state/native-runs/task-1/turns/000003/live-input-ready" ] && [ "$task_ready" -lt 20 ]; do
+            sleep 1; task_ready=$((task_ready+1))
+        done
+        test -f "$task_root/state/native-runs/task-1/turns/000003/live-input-ready"
+        xdotool windowmove "$task_window" 0 0
+        xdotool windowsize "$task_window" 1040 900
+        xdotool mousemove --window "$task_window" 750 560 click --repeat 3 --delay 200 5
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-inputs-before.png"
+        xdotool mousemove --window "$task_window" 350 516 click 1
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-inputs-form.png"
+        xdotool key Tab
+        xdotool type --clearmodifiers "Native window direction: preserve delivered behavior"
+        xdotool key Tab Tab Tab Return
+        task_saved=0
+        while [ ! -f "$task_root/state/native-runs/task-1/input-inbox.json" ] && [ "$task_saved" -lt 8 ]; do
+            sleep 1; task_saved=$((task_saved+1))
+        done
+        /usr/bin/python3 "$task_root/verify-live-inputs.py" "$task_root" saved
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-inputs-saved.png"
+        touch "$task_root/state/native-runs/task-1/turns/000003/live-input-release"
+    fi
     task_ready=0
     while ! grep -q '\''"status":"Succeeded"'\'' "$task_root/state/native-tasks/task-1.json" && [ "$task_ready" -lt 30 ]; do
         sleep 1; task_ready=$((task_ready+1))
@@ -188,6 +233,10 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     sleep 2
     ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x720 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/agent-delivery.png"
     printf "tauri_ipc=passed\nrole_loop=passed\nreview_isolation=passed\ngit_delivery=passed\nmulti_repository_delivery=passed\nremote_model_calls=0\n" > "$task_root/result.txt"
+    if [ "$AUTO_MONITOR_NATIVE_LIVE_INPUTS" = 1 ]; then
+        /usr/bin/python3 "$task_root/verify-live-inputs.py" "$task_root" applied
+        printf "native_running_input=passed\nnative_input_candidate_preserved=passed\n" >> "$task_root/result.txt"
+    fi
     if [ "$AUTO_MONITOR_NATIVE_WAIT_RECOVERY" = 1 ]; then
         printf "automatic_wait_recovery=passed\nmanual_start_clicks=0\n" >> "$task_root/result.txt"
     fi

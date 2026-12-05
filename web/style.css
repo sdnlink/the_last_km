@@ -203,3 +203,6 @@ form input[name="program"],form input[name="cwd"],form textarea { font: 12px/1.6
 .preview-panel .form-actions { position: static; flex-wrap: wrap; }
 .preview-panel .form-actions>* { white-space: nowrap; flex-shrink: 0; }
 .preview-panel>[role="alert"] { color: var(--danger); }
+
+.pending-inputs { padding: 0 18px 0 38px; overflow-wrap: anywhere; }
+.pending-inputs time { display: block; color: var(--muted); font-size: 12px; margin: 4px 0 12px; }

@@ -395,3 +395,18 @@ Vite 使用项目现有 Node/Vite 依赖，执行真实模块转换并更新已�
 最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`a56705e881c034d0988cce1eee98236145f28a3b08d41e70330c5e5ffc590430`，与真实桌面回执记录一致。
 
 本轮远端模型调用为 0。Windows/macOS 仅完成核心编译，真实桌面预览、Node/Vite 环境与发行验收仍待对应平台现场核对；R10–R15 继续列为业务迁移缺口，Python 兼容入口保留。
+
+## R10：运行中追加需求与输入恢复
+
+2026-12-06，接通任务运行期间的追加需求、图片/文档和后续队列，以及可选的「保存后暂停」。Web、Tauri 与 CLI 使用同一持久化输入通道；控制台持锁时 CLI 投递内容，角色仍由原任务执行。输入单独保存，不覆盖执行线程的活动配置或检查点；当前报告接收后应用追加内容，后续队列在当前交付结束后执行。消息编号与输入版本事务支持中断恢复，保留已验收工作和累计预算。
+
+修订规划时，Reviewer 获得完整未验收派单和追加记录，明确保留、修改或撤销旧派单。新输入重新建立保留候选的执行基线，修正此前将已提交代码误判为新只读派单越界的问题。附件由任务独立保存，并发提交统一预留附件和队列容量。若需求已保存但准备工作副本失败，回执明确返回保存成功与应用失败原因，修复后继续原消息。操作和协议说明见 [运行中追加需求](native-live-inputs.md)。
+
+验证记录：
+
+- 工作区回归 234 项通过，原文 `/tmp/auto-monitor-r10-workspace-final.log`；随后补充的工作副本准备失败回归单独通过，原文 `/tmp/auto-monitor-r10-input-failure.log`。输入测试覆盖活动绑定不变、附件独立保存、按序应用、保存后暂停、重开恢复、事务确认前中断、并发容量及最终完成边界；新增 CLI 测试确认持锁投递和空闲监听器接收。
+- Clippy、Windows GNU 与 macOS ARM64 核心全目标编译通过，见 `/tmp/auto-monitor-r10-clippy-final.log`、`/tmp/auto-monitor-r10-windows-final.log` 和 `/tmp/auto-monitor-r10-macos-final.log`。
+- 真实 Chrome 共 25 项回归全部通过，原文 `/tmp/auto-monitor-r10-browser-final.log`。1100px、390px 下实测运行中追加、上传附件、刷新、暂停、恢复和最终交付；只读补验复用原 Worker 候选，没有为新要求重复实施该候选。其余任务控制、旧任务迁移、扫描、用量、配额、巡检及 Vite 预览同时回归。截图位于 `/tmp/auto-monitor-r10-ui-evidence/`。
+- 最终发行程序在 glibc 2.28 上完成真实 Tauri 验收：使用窗口输入并保存活动任务的新需求，核对保存时调用数仍为 3、输入尚未改变活动绑定；角色结束后应用一次，原版本候选保留，双仓交付分别合回 main/master。另核对发行程序持锁时的只读 watch。状态、Git 记录、截图与程序摘要位于 `/tmp/auto-monitor-r10-desktop-verified-20261206/`，原文 `/tmp/auto-monitor-r10-desktop-verified.log`。
+
+最终程序仍为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`a768e0d340fec31064579f803adcac4362ffb7b47fff3b12ef33de64954400a4`，与真实窗口回执一致。本轮远端模型调用为 0；其他系统仅完成核心交叉编译，Windows/macOS 的真实桌面与安装发行仍待现场验证。R11–R15 继续保留为业务迁移缺口，Python 兼容入口保留。

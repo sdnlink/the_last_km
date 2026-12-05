@@ -129,87 +129,20 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             next.validate()?;
             state.config = next;
         }
-        "directions" => {
-            let text = payload["text"]
-                .as_str()
-                .filter(|text| !text.trim().is_empty() && text.len() <= 128 * 1024)
-                .ok_or("补充要求不能为空或超过 128 KiB")?;
-            let mut checkpoint =
-                open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
-            if state.pending.is_some() {
-                return Err("存在未接收角色报告，请先接收报告或明确修正报告后再追加需求".into());
-            }
-            if !state.workspace.exists() {
-                git(
-                    state.source_root(),
-                    &[
-                        "worktree",
-                        "add",
-                        state.workspace.to_str().ok_or("工作副本路径无效")?,
-                        &state.task_branch,
-                    ],
-                )?;
-            }
-            state
-                .config
-                .requirement
-                .push_str(&format!("\n\n[追加要求 {}]\n{text}", now()));
-            if let Some(paths) = payload["attachment_paths"].as_array() {
-                if state.config.attachments.len() + paths.len() > 20 {
-                    return Err("任务累计附件超过 20 个".into());
+        "directions" | "queue" => {
+            let mut result = submit_input(directory, action, payload)?;
+            match inputs::apply(directory, &mut state) {
+                Ok(true) => result["status"] = json!("applied"),
+                Err(error) => {
+                    result["application_error"] =
+                        json!(format!("需求已保存，应用失败，修复后恢复任务：{error}"))
                 }
-                let inputs = directory.join("inputs");
-                for value in paths {
-                    let path = PathBuf::from(value.as_str().ok_or("附件路径无效")?);
-                    let destination = inputs.join(format!(
-                        "{}-{}",
-                        state.config.attachments.len(),
-                        path.file_name().ok_or("附件文件名无效")?.to_string_lossy()
-                    ));
-                    fs::copy(&path, &destination).map_err(err)?;
-                    state.config.attachments.push(destination);
-                }
+                _ => {}
             }
-            checkpoint.receipts.insert(
-                format!("/input/{}-{}", now(), checkpoint.receipts.len()),
-                json!({"text":text,"at":now()}),
-            );
-            update_input(directory, &mut state, &mut checkpoint)?;
-        }
-        "queue" => {
-            let text = payload["text"]
-                .as_str()
-                .filter(|s| !s.trim().is_empty() && s.len() <= 128 * 1024)
-                .ok_or("后续需求不能为空或超过 128 KiB")?;
-            if state.requirement_queue.len() >= 200 {
-                return Err("后续需求最多 200 项".into());
-            }
-            let mut attachments = Vec::new();
-            if let Some(paths) = payload["attachment_paths"].as_array() {
-                let reserved = state.config.attachments.len()
-                    + state
-                        .requirement_queue
-                        .iter()
-                        .filter_map(|row| row["attachments"].as_array())
-                        .map(Vec::len)
-                        .sum::<usize>();
-                if reserved + paths.len() > 20 {
-                    return Err("任务累计附件超过 20 个".into());
-                }
-                for (index, path) in paths.iter().enumerate() {
-                    let path = PathBuf::from(path.as_str().ok_or("后续附件路径无效")?);
-                    let target = directory.join("inputs").join(format!(
-                        "queued-{}-{index}-{}",
-                        state.requirement_queue.len(),
-                        path.file_name().ok_or("附件文件名无效")?.to_string_lossy()
-                    ));
-                    fs::copy(&path, &target).map_err(err)?;
-                    attachments.push(target);
-                }
-            }
-            state
-                .requirement_queue
-                .push(json!({"text":text,"attachments":attachments,"created_at":now()}));
+            result["updated_at"] = json!(state.updated_at);
+            result["calls"] = json!(state.calls);
+            result["elapsed_seconds"] = json!(state.elapsed_seconds);
+            return Ok(result);
         }
         "queue-remove" => {
             let index = payload["index"].as_u64().ok_or("缺少队列位置")? as usize;
@@ -302,9 +235,15 @@ pub(super) fn update_input(
     checkpoint.phase = RunPhase::Plan;
     checkpoint.receipts.remove("/planning/proposal");
     checkpoint.receipts.remove("/planning/feedback");
+    // The next assignment starts from the retained candidate. Its execution
+    // baseline must not include changes already submitted by the previous role.
+    checkpoint.receipts.remove("/worker/input-tree");
     state.last_error.clear();
     state.pending = None;
     state.pending_phase = None;
+    state.invalid_report = None;
+    state.report_repairs = 0;
+    state.failed_stage = None;
     persist_successor(directory, state, checkpoint)
 }
 pub(super) fn persist_successor(

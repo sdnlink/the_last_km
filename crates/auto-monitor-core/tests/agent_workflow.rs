@@ -218,6 +218,27 @@ fn role_child() {
                 );
                 verify["depends_on"] = json!([]);
                 report["plan"] = json!([verify]);
+            } else if requirement.contains("reuse-submitted-candidate")
+                && requirement.contains("[追加要求")
+            {
+                let mut verify = contract("RECHECK-CANDIDATE", true);
+                report["retired_task_ids"] = json!(context["remaining_assignments"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|t| t["id"].clone())
+                    .collect::<Vec<_>>());
+                verify["depends_on"] = json!([]);
+                report["plan"] = json!([verify]);
+            } else if requirement.contains("live-input-block")
+                && context["accepted"]
+                    .as_array()
+                    .unwrap()
+                    .contains(&json!("VERIFY"))
+            {
+                let mut verify = contract("FOLLOWUP", true);
+                verify["depends_on"] = json!(["VERIFY"]);
+                report["plan"] = json!([verify]);
             } else if multiple_repositories {
                 let mut api = contract("API", false);
                 api["repository"] = json!("api");
@@ -361,6 +382,23 @@ fn role_child() {
                 assert!(fs::write(root.join("must-stay-readonly"), "invalid").is_err());
             }
             assert_eq!(fs::read_to_string(root.join("app.txt")).unwrap(), expected);
+            if context["requirement"]
+                .as_str()
+                .unwrap()
+                .contains("live-input-block")
+                && report_path.parent().unwrap().file_name().unwrap() == "000003"
+            {
+                let call = report_path.parent().unwrap();
+                fs::write(call.join("live-input-ready"), "ready").unwrap();
+                let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                while !call.join("live-input-release").exists() {
+                    assert!(
+                        std::time::Instant::now() < until,
+                        "等待测试释放运行中的 Worker 超时"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+            }
             let log = report_path.parent().unwrap().join("observed.log");
             fs::write(&log, "assert app.txt == delivered: passed\n").unwrap();
             report["execution_results"] = json!([{"check_id":"actual-content","command":"role_child content assertion","status":"passed","exit_code":0,"stdout":log,"stderr":"","artifacts":[log]}]);
@@ -1537,6 +1575,341 @@ fn requirement_changes_keep_accepted_work_and_change_input_binding() {
     assert_eq!(checkpoint.phase, RunPhase::Plan);
     assert_eq!(after.deliveries, before.deliveries);
     assert!(!directory.join("input-update.json").exists());
+}
+
+fn wait_live_worker(run: &Path) -> PathBuf {
+    let call = run.join("turns/000003");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !call.join("live-input-ready").exists() {
+        assert!(
+            std::time::Instant::now() < until,
+            "Worker 未进入等待测试输入的阶段"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    call
+}
+#[test]
+fn running_inputs_keep_the_active_binding_and_apply_in_order_with_durable_attachments() {
+    use base64::Engine;
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("live-input-block：交付 app.txt");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let handle = session.start_task(id, |_| {}).unwrap();
+    let call = wait_live_worker(&run);
+    let before = agent_workflow::read(&run).unwrap();
+    let upload = session.service_operation("attachments-upload", json!({"name":"运行需求.txt","base64":base64::engine::general_purpose::STANDARD.encode("附件中的业务要求")})).unwrap();
+    let first = session
+        .task_operation(
+            id,
+            "directions",
+            json!({"text":"运行中补充甲","attachments":[upload["id"]]}),
+        )
+        .unwrap();
+    session
+        .task_operation(id, "directions", json!({"text":"运行中补充乙"}))
+        .unwrap();
+    session
+        .task_operation(id, "queue", json!({"text":"后续任务丙"}))
+        .unwrap();
+    assert_eq!(first["status"], "pending");
+    assert_eq!(agent_workflow::read(&run).unwrap().binding, before.binding);
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, before.calls);
+    assert_eq!(
+        agent_workflow::pending_inputs(&run)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert!(session
+        .task_operation(id, "budget", json!({"max_agent_calls":99}))
+        .is_err());
+    fs::remove_file(
+        data.join("attachments")
+            .join(upload["id"].as_str().unwrap()),
+    )
+    .unwrap();
+    fs::write(call.join("live-input-release"), "continue").unwrap();
+    handle.join().unwrap();
+    assert_eq!(
+        session.tasks()[0].status,
+        auto_monitor_core::RunStatus::Succeeded,
+        "{}",
+        session.list_tasks()[0]
+    );
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(after.last_input_id, 3);
+    let replanning: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000004/context.json")).unwrap()).unwrap();
+    assert_eq!(
+        replanning["remaining_assignments"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        replanning["receipts"]["/input/inbox-1"]["text"],
+        "运行中补充甲"
+    );
+    let requirement = &after.config.requirement;
+    assert!(requirement.find("运行中补充甲").unwrap() < requirement.find("运行中补充乙").unwrap());
+    assert!(requirement.find("运行中补充乙").unwrap() < requirement.find("后续任务丙").unwrap());
+    assert_eq!(requirement.matches("运行中补充甲").count(), 1);
+    assert_eq!(
+        fs::read_to_string(&after.config.attachments[0]).unwrap(),
+        "附件中的业务要求"
+    );
+    assert!(after
+        .deliveries
+        .iter()
+        .any(|r| r["kind"] == "candidate" && r["call"] == 3));
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    assert!(agent_workflow::pending_inputs(&run)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+#[test]
+fn save_and_pause_retains_the_captured_report_then_resumes_and_acknowledges_once() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("live-input-block reuse-submitted-candidate：暂停和恢复");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap().to_owned();
+    let run = data.join("native-runs").join(&id);
+    let handle = session.start_task(&id, |_| {}).unwrap();
+    let call = wait_live_worker(&run);
+    let saved = session
+        .task_operation(
+            &id,
+            "directions",
+            json!({"text":"暂停保存的唯一要求","pause":true}),
+        )
+        .unwrap();
+    assert_eq!(saved["pause_requested"], true);
+    let inbox = fs::read(run.join("input-inbox.json")).unwrap();
+    fs::write(call.join("live-input-release"), "continue").unwrap();
+    handle.join().unwrap();
+    assert_eq!(
+        session.tasks()[0].status,
+        auto_monitor_core::RunStatus::Paused
+    );
+    let paused = agent_workflow::read(&run).unwrap();
+    assert!(paused.pending.is_some());
+    assert_eq!(paused.calls, 3);
+    assert!(!paused.config.requirement.contains("暂停保存的唯一要求"));
+    drop(session);
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    reopened.start_task(&id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        reopened.tasks()[0].status,
+        auto_monitor_core::RunStatus::Succeeded
+    );
+    let before = agent_workflow::read(&run).unwrap();
+    assert_eq!(
+        before
+            .config
+            .requirement
+            .matches("暂停保存的唯一要求")
+            .count(),
+        1
+    );
+    assert_eq!(
+        before
+            .deliveries
+            .iter()
+            .filter(|r| r["kind"] == "candidate" && r["task_id"] == "BUILD")
+            .count(),
+        1
+    );
+    // Simulate interruption after the workflow transaction but before inbox acknowledgement.
+    fs::write(run.join("input-inbox.json"), inbox).unwrap();
+    assert!(matches!(
+        agent_workflow::run(&run, &std::sync::atomic::AtomicU8::new(0), |_, _| {}).unwrap(),
+        agent_workflow::WorkflowOutcome::Complete
+    ));
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(after.calls, before.calls);
+    assert_eq!(after.config.requirement, before.config.requirement);
+    assert!(agent_workflow::pending_inputs(&run)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+#[test]
+fn input_submitted_at_completion_is_processed_before_the_task_leaves_running_state() {
+    use auto_monitor_core::console_session::ModuleEvent;
+    use std::sync::{atomic::AtomicBool, Arc};
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("live-input-block：完成边界");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap().to_owned();
+    let run = data.join("native-runs").join(&id);
+    let once = Arc::new(AtomicBool::new(false));
+    let flag = once.clone();
+    let controller = session.clone();
+    let target = id.clone();
+    let handle = session
+        .start_task(&id, move |update| {
+            if matches!(update.event, ModuleEvent::Finished { success: true, .. })
+                && !flag.swap(true, Ordering::SeqCst)
+            {
+                assert_eq!(
+                    controller
+                        .task_operation(&target, "directions", json!({"text":"完成边界的追加需求"}))
+                        .unwrap()["status"],
+                    "pending"
+                );
+            }
+        })
+        .unwrap();
+    let call = wait_live_worker(&run);
+    fs::write(call.join("live-input-release"), "continue").unwrap();
+    handle.join().unwrap();
+    assert!(once.load(Ordering::SeqCst));
+    assert_eq!(
+        session.tasks()[0].status,
+        auto_monitor_core::RunStatus::Succeeded,
+        "{}",
+        session.list_tasks()[0]
+    );
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(
+        state
+            .config
+            .requirement
+            .matches("完成边界的追加需求")
+            .count(),
+        1
+    );
+    assert!(agent_workflow::pending_inputs(&run)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn saved_input_is_acknowledged_even_when_worktree_preparation_needs_repair() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = agent_workflow::read(&run).unwrap();
+    git(
+        &project,
+        &["worktree", "remove", before.workspace.to_str().unwrap()],
+    );
+    git(&project, &["branch", "-D", &before.task_branch]);
+    let receipt = session
+        .task_operation(id, "directions", json!({"text":"准备失败时也只保存一次"}))
+        .unwrap();
+    assert_eq!(receipt["saved"], true);
+    assert_eq!(receipt["status"], "pending");
+    assert!(receipt["application_error"]
+        .as_str()
+        .unwrap()
+        .contains("需求已保存"));
+    assert_eq!(
+        agent_workflow::pending_inputs(&run)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    git(&project, &["branch", &before.task_branch, "main"]);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.tasks()[0].status,
+        auto_monitor_core::RunStatus::Succeeded
+    );
+    assert_eq!(
+        agent_workflow::read(&run)
+            .unwrap()
+            .config
+            .requirement
+            .matches("准备失败时也只保存一次")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn concurrent_inputs_reserve_attachment_capacity_and_failed_copies_leave_no_message() {
+    let (fixture, _, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let run = data.join("native-runs").join(task["id"].as_str().unwrap());
+    let source = fixture.0.join("input.txt");
+    fs::write(&source, "附件").unwrap();
+    assert!(agent_workflow::submit_input(
+        &run,
+        "directions",
+        &json!({"text":"无效附件","attachment_paths":[source,fixture.0.join("missing.txt")]})
+    )
+    .is_err());
+    assert!(agent_workflow::pending_inputs(&run)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_eq!(fs::read_dir(run.join("inputs")).unwrap().count(), 0);
+    let mut handles = Vec::new();
+    for i in 0..20 {
+        let run = run.clone();
+        let source = source.clone();
+        handles.push(std::thread::spawn(move || {
+            agent_workflow::submit_input(
+                &run,
+                "directions",
+                &json!({"text":format!("并发要求 {i}"),"attachment_paths":[source]}),
+            )
+            .unwrap()
+        }));
+    }
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    let pending = agent_workflow::pending_inputs(&run).unwrap();
+    assert_eq!(pending.as_array().unwrap().len(), 20);
+    assert!(agent_workflow::submit_input(
+        &run,
+        "queue",
+        &json!({"text":"超限附件","attachment_paths":[source]})
+    )
+    .is_err());
+    for (index, row) in pending.as_array().unwrap().iter().enumerate() {
+        assert_eq!(row["id"], index + 1);
+    }
 }
 
 #[test]

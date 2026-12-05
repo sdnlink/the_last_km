@@ -174,3 +174,87 @@ fn native_watch_filters_the_selected_task_without_acquiring_a_write_lock() {
     assert!(!invalid.status.success());
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("任务不存在"));
 }
+
+#[test]
+fn requirements_can_be_submitted_while_a_console_owns_the_session() {
+    use auto_monitor_core::{agent_workflow, console_session::Session};
+    let dir = Directory::new();
+    let project = dir.0.join("project");
+    fs::create_dir(&project).unwrap();
+    for args in [
+        vec!["init", "-b", "main"],
+        vec!["config", "user.name", "CLI 追加验收"],
+        vec!["config", "user.email", "test@localhost"],
+    ] {
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&project)
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+    fs::write(project.join("README.md"), "initial").unwrap();
+    assert!(Command::new("git")
+        .arg("-C")
+        .arg(&project)
+        .args(["add", "."])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert!(Command::new("git")
+        .arg("-C")
+        .arg(&project)
+        .args(["commit", "-m", "初始化命令行输入测试"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let data = dir.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let role = json!({"program":BIN,"provider":"adapter","args":["{context}","{report}"]});
+    let task=session.create_task(serde_json::from_value(json!({"name":"持锁追加需求","agent":{"cwd":project,"requirement":"原始需求","worker":role,"reviewer":role}})).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let file = dir.0.join("direction.json");
+    fs::write(&file, json!({"text":"控制台持锁时追加需求"}).to_string()).unwrap();
+    let output = dir
+        .command("directions")
+        .args(["--task", id, "--file"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["status"],
+        "pending"
+    );
+    assert!(!agent_workflow::read(&run)
+        .unwrap()
+        .config
+        .requirement
+        .contains("控制台持锁时追加需求"));
+    let listener = session.control_listener(|_| {});
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !agent_workflow::read(&run)
+        .unwrap()
+        .config
+        .requirement
+        .contains("控制台持锁时追加需求")
+    {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 0);
+    assert_eq!(
+        session.tasks()[0].status,
+        auto_monitor_core::RunStatus::Pending
+    );
+    drop(listener);
+}

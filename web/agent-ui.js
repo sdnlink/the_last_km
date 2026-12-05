@@ -153,29 +153,37 @@ export function agentPanel(task, transport, refresh, report) {
   const operations = document.createElement("details");
   const summary = document.createElement("summary"); summary.textContent = "需求与执行配置";
   operations.append(summary);
+  const pending=document.createElement("ol");pending.className="pending-inputs";pending.setAttribute("aria-label","待处理追加需求");operations.append(pending);
+
   function operation(label, fields, action, payload) {
     const form = document.createElement("form");
+    const liveInput=["directions","queue"].includes(action);form.dataset.liveInput=String(liveInput);
+    let revision=0;form.addEventListener("input",()=>revision++);form.addEventListener("change",()=>revision++);
     for (const [name, title, type, initial] of fields) {
       const wrapper = document.createElement("label"); wrapper.textContent = title;
       const input = document.createElement(type === "textarea" ? "textarea" : "input");
-      input.name = name; input.required = type !== "file";
+      input.name = name; input.required = type !== "file" && !liveInput;
       if (type === "file") input.multiple = true;
       if (type !== "textarea") input.type = type;
       if (type === "number") { input.min = "1"; input.step = "1"; }
       input.value = initial ?? ""; wrapper.append(input); form.append(wrapper);
     }
+    if(action==="directions"){const label=document.createElement("label"),input=document.createElement("input");input.type="checkbox";input.name="pause";label.className="checkbox-row";label.append(input,document.createTextNode("保存后暂停"));form.append(label);}
     const button = document.createElement("button"); button.type = "submit"; button.textContent = label; form.append(button);
-    const localError=action==="budget"?document.createElement("p"):null;
+    const receipt=document.createElement("p");receipt.setAttribute("role","status");receipt.hidden=true;if(liveInput)form.append(receipt);
+    const localError=document.createElement("p");
     if(localError){localError.setAttribute("role","alert");localError.hidden=true;form.append(localError);}
     form.addEventListener("submit", async (event) => {
-      event.preventDefault(); button.disabled = true;if(localError)localError.hidden=true;
+      event.preventDefault();const submittedRevision=revision;form.dataset.submitting="true";button.disabled = true;if(localError)localError.hidden=true;receipt.hidden=true;
       try { const values = payload(new FormData(form));
+        if(action==="directions")values.pause=form.elements.namedItem("pause").checked;
         if (action === "directions" || action === "queue") values.attachments = await uploadFiles([...form.elements.namedItem("files").files], transport);
         const result=await transport.taskOperation(task.id, action, values);
         if(action==="budget")form.dataset.dirty="";
+        if(liveInput){receipt.hidden=false;receipt.textContent=result.pause_error||result.application_error||(result.pause_requested?"需求已保存，正在暂停":result.status==="pending"?"已保存，等待当前角色报告接收":"需求已保存");if(result.input?.created_at){const time=document.createElement("time"),date=new Date(result.input.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);receipt.append(" · ",time);}if(revision===submittedRevision)form.reset();}
         await refresh(); }
       catch (error) { if(localError){localError.textContent=error.message||String(error);localError.hidden=false;}else report(error); }
-      finally { button.disabled = false; }
+      finally { form.dataset.submitting="";button.disabled = false; }
     });
     operations.append(form);
     return form;
@@ -260,6 +268,7 @@ export function agentPanel(task, transport, refresh, report) {
       return item;
     });
     deliveries.replaceChildren(...items);
+    pending.replaceChildren(...(workflow.pending_inputs||[]).map(row=>{const item=document.createElement("li"),text=document.createElement("span"),time=document.createElement("time");item.dataset.inputId=String(row.id);text.dataset.userContent="";text.textContent=row.text;const date=new Date(row.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);item.append(row.action==="queue"?"待加入后续队列：":"待应用：",text,time);return item;}));pending.hidden=!pending.childElementCount;
     queue.replaceChildren(...(workflow.requirement_queue||[]).map((row,index,rows)=>{
       const item=document.createElement("li"); const text=document.createElement("span"); text.dataset.userContent="";text.textContent=row.text; item.append(text);
       const created=row.legacy_at?new Date(row.legacy_at):row.created_at?new Date(row.created_at*1000):null;
@@ -270,7 +279,7 @@ export function agentPanel(task, transport, refresh, report) {
         button.addEventListener("click",async()=>{try{await transport.taskOperation(task.id,action,payload);await refresh();}catch(error){report(error);}});item.append(button);
       }return item;
     }));
-    for (const button of operations.querySelectorAll("button")) button.disabled = ["Running", "Pausing", "Stopping"].includes(next.status);
+    for (const button of operations.querySelectorAll("button")){const form=button.closest("form");button.disabled=form?.dataset.submitting==="true"||form?.getAttribute("aria-busy")==="true"||(["Running", "Pausing", "Stopping"].includes(next.status)&&form?.dataset.liveInput!=="true");}
   };
   panel.update(task);
   return panel;

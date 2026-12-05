@@ -244,7 +244,24 @@ fn tasks_command(args: &[OsString]) -> Result<i32, String> {
         );
         return Ok(0);
     }
-    let session = Session::open(&data_dir, &[], Vec::new())?;
+    let session = match Session::open(&data_dir, &[], Vec::new()) {
+        Ok(session) => session,
+        Err(error)
+            if ["directions", "queue"].contains(&action)
+                && error.starts_with("任务目录正由其他进程使用：") =>
+        {
+            let payload = serde_json::from_reader(
+                std::fs::File::open(value("--file")?).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+            println!(
+                "{}",
+                Session::request_input(&data_dir, value("--task")?, action, payload)?
+            );
+            return Ok(0);
+        }
+        Err(error) => return Err(error),
+    };
     let output = match action {
         "list" => serde_json::json!(session.list_tasks()),
         "create" => {

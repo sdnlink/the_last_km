@@ -275,6 +275,8 @@ pub struct WorkflowState {
     #[serde(default)]
     pub requirement_queue: Vec<Value>,
     #[serde(default)]
+    pub last_input_id: u64,
+    #[serde(default)]
     pub report_repairs: u8,
     #[serde(default)]
     pub invalid_report: Option<Value>,
@@ -436,7 +438,7 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
         })
         .collect();
     Ok(
-        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"recovery_wait":crate::native_wait::status(directory)?}),
+        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"recovery_wait":crate::native_wait::status(directory)?}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -704,6 +706,7 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
         failed_stage: None,
         deliveries: vec![],
         requirement_queue: vec![],
+        last_input_id: 0,
         report_repairs: 0,
         invalid_report: None,
         active_since: None,
@@ -788,6 +791,7 @@ pub fn run(
         if control_signal(directory, control) == 1 {
             return Ok(WorkflowOutcome::Paused);
         }
+        inputs::apply(directory, &mut state)?;
         let journal = state.checkpoint_directory.clone();
         let mut checkpoint = open_run(&journal, &state.binding).map_err(err)?;
         repositories::prepare(directory, &mut state, &checkpoint)?;
@@ -1631,8 +1635,12 @@ fn validate_scope(
     Ok(())
 }
 
+#[path = "agent_inputs.rs"]
+mod inputs;
 #[path = "agent_management.rs"]
 mod management;
+pub(crate) use inputs::apply_saved_inputs;
+pub use inputs::{pending_inputs, submit_input};
 #[path = "agent_repositories.rs"]
 mod repositories;
 pub use management::{cleanup_completed, manage};

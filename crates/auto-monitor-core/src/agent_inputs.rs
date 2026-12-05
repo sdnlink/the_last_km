@@ -1,0 +1,217 @@
+//! Durable user inputs have one writer separate from the active role's workflow journal.
+use super::*;
+use std::fs::{File, OpenOptions};
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Inbox {
+    next_id: u64,
+    messages: Vec<Input>,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Input {
+    id: u64,
+    action: String,
+    text: String,
+    created_at: u64,
+    attachments: Vec<PathBuf>,
+}
+fn lock(directory: &Path) -> Result<File, String> {
+    let file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(directory.join("input-inbox.lock"))
+        .map_err(err)?;
+    file.lock().map_err(err)?;
+    Ok(file)
+}
+fn read_inbox(directory: &Path) -> Result<Inbox, String> {
+    let path = directory.join("input-inbox.json");
+    if !path.exists() {
+        return Ok(Inbox::default());
+    }
+    if fs::metadata(&path).map_err(err)?.len() > 32 * 1024 * 1024 {
+        return Err("待处理需求记录超过 32 MiB，已保留原始内容".into());
+    }
+    let inbox: Inbox = serde_json::from_slice(&fs::read(path).map_err(err)?).map_err(err)?;
+    if inbox.messages.len() > 200
+        || inbox.messages.windows(2).any(|p| p[0].id >= p[1].id)
+        || inbox.messages.iter().any(|m| {
+            m.id == 0
+                || m.id > inbox.next_id
+                || !["directions", "queue"].contains(&m.action.as_str())
+        })
+    {
+        return Err("待处理需求记录无效，已保留原始内容".into());
+    }
+    Ok(inbox)
+}
+pub fn pending_inputs(directory: &Path) -> Result<Value, String> {
+    let state = read(directory)?;
+    Ok(json!(read_inbox(directory)?
+        .messages
+        .into_iter()
+        .filter(|m| m.id > state.last_input_id)
+        .collect::<Vec<_>>()))
+}
+pub(crate) fn apply_saved_inputs(directory: &Path) -> Result<bool, String> {
+    recover_input_update(directory)?;
+    let mut state = read(directory)?;
+    apply(directory, &mut state)
+}
+/// Save input without touching a role's binding, candidate or captured report.
+pub fn submit_input(directory: &Path, action: &str, payload: &Value) -> Result<Value, String> {
+    if !["directions", "queue"].contains(&action) {
+        return Err("未知需求操作".into());
+    }
+    let _lock = lock(directory)?;
+    let state = read(directory)?;
+    let mut inbox = read_inbox(directory)?;
+    inbox.messages.retain(|m| m.id > state.last_input_id);
+    let paths: Vec<PathBuf> = serde_json::from_value(
+        payload
+            .get("attachment_paths")
+            .cloned()
+            .unwrap_or_else(|| json!([])),
+    )
+    .map_err(|_| "附件路径无效")?;
+    let text = payload
+        .get("text")
+        .map(|value| value.as_str().ok_or("需求文字须为文本"))
+        .transpose()?
+        .unwrap_or("");
+    if text.len() > 128 * 1024 || (text.trim().is_empty() && paths.is_empty()) {
+        return Err("请填写需求或添加附件，文字不能超过 128 KiB".into());
+    }
+    if inbox.messages.len() >= 200 {
+        return Err("待处理需求最多 200 项".into());
+    }
+    let reserved = state.config.attachments.len()
+        + state
+            .requirement_queue
+            .iter()
+            .filter_map(|r| r["attachments"].as_array())
+            .map(Vec::len)
+            .sum::<usize>()
+        + inbox
+            .messages
+            .iter()
+            .map(|m| m.attachments.len())
+            .sum::<usize>();
+    if reserved + paths.len() > 20 {
+        return Err("任务累计附件超过 20 个".into());
+    }
+    if action == "queue"
+        && state.requirement_queue.len()
+            + inbox
+                .messages
+                .iter()
+                .filter(|m| m.action == "queue")
+                .count()
+            >= 200
+    {
+        return Err("后续需求最多 200 项".into());
+    }
+    let id = inbox
+        .next_id
+        .max(state.last_input_id)
+        .checked_add(1)
+        .ok_or("需求编号已达到上限")?;
+    let mut copied = Vec::new();
+    let saved = (|| -> Result<Value, String> {
+        for (index, path) in paths.iter().enumerate() {
+            let meta = fs::symlink_metadata(path).map_err(err)?;
+            if !meta.is_file() || meta.len() > 10 * 1024 * 1024 {
+                return Err("附件须为不超过 10 MiB 的普通文件".into());
+            }
+            let target = directory.join("inputs").join(format!(
+                "inbox-{id}-{index}.{}",
+                path.extension()
+                    .and_then(|s| s.to_str())
+                    .ok_or("附件扩展名无效")?
+            ));
+            copied.push(target.clone());
+            fs::copy(path, &target).map_err(err)?;
+            File::open(&target)
+                .and_then(|f| f.sync_all())
+                .map_err(err)?;
+        }
+        let message = Input {
+            id,
+            action: action.into(),
+            text: if text.trim().is_empty() {
+                "根据新增附件补充需求".into()
+            } else {
+                text.into()
+            },
+            created_at: now(),
+            attachments: copied.clone(),
+        };
+        inbox.next_id = id;
+        inbox.messages.push(message.clone());
+        save_json(&directory.join("input-inbox.json"), &inbox).map_err(err)?;
+        Ok(json!({"saved":true,"status":"pending","input":message}))
+    })();
+    if saved.is_err() {
+        for path in copied {
+            let _ = fs::remove_file(path);
+        }
+    }
+    saved
+}
+/// Called only by the workflow owner after it has routed any captured report.
+pub(super) fn apply(directory: &Path, state: &mut WorkflowState) -> Result<bool, String> {
+    if state.pending.is_some() {
+        return Ok(false);
+    }
+    let _lock = lock(directory)?;
+    let mut inbox = read_inbox(directory)?;
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    let original_len = inbox.messages.len();
+    let mut changed = false;
+    let mut revised = false;
+    for message in inbox
+        .messages
+        .iter()
+        .filter(|m| m.id > state.last_input_id)
+        .cloned()
+        .collect::<Vec<_>>()
+    {
+        if message.action == "queue" {
+            state.requirement_queue.push(json!({"input_id":message.id,"text":message.text,"attachments":message.attachments,"created_at":message.created_at}));
+        } else {
+            if !state.workspace.exists() {
+                git(
+                    state.source_root(),
+                    &[
+                        "worktree",
+                        "add",
+                        state.workspace.to_str().ok_or("工作副本路径无效")?,
+                        &state.task_branch,
+                    ],
+                )?;
+            }
+            state.config.requirement.push_str(&format!(
+                "\n\n[追加要求 {} #{}]\n{}",
+                message.created_at, message.id, message.text
+            ));
+            state.config.attachments.extend(message.attachments.clone());
+            checkpoint.receipts.insert(format!("/input/inbox-{}",message.id),json!({"text":message.text,"at":message.created_at,"attachments":message.attachments,"previous_binding":state.binding}));
+            revised = true;
+        }
+        state.last_input_id = message.id;
+        changed = true;
+    }
+    if revised {
+        update_input(directory, state, &mut checkpoint)?;
+    } else if changed {
+        persist(directory, state)?;
+    }
+    inbox.messages.retain(|m| m.id > state.last_input_id);
+    if changed || original_len != inbox.messages.len() {
+        save_json(&directory.join("input-inbox.json"), &inbox).map_err(err)?;
+    }
+    Ok(changed)
+}

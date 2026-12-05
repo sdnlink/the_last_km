@@ -1,0 +1,17 @@
+[Unit]
+Description=Auto Monitor native task console
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/auto-monitor-cli guard --state-dir %h/.auto-monitor/native-guardian --max-restarts 5 -- %h/.local/bin/auto-monitor-web --data-dir %h/.auto-monitor/native --bind 127.0.0.1:8080 --resume-interrupted
+Restart=on-abnormal
+RestartSec=10
+KillMode=control-group
+TimeoutStopSec=90
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

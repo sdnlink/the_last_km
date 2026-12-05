@@ -1,0 +1,13 @@
+[workspace]
+members = [
+    "crates/auto-monitor-core",
+    "crates/auto-monitor-cli",
+    "crates/auto-monitor-desktop",
+    "crates/auto-monitor-web",
+    "crates/auto-monitor-bootstrap",
+]
+resolver = "2"
+default-members = ["crates/auto-monitor-core", "crates/auto-monitor-cli", "crates/auto-monitor-web"]
+
+[workspace.package]
+rust-version = "1.92"

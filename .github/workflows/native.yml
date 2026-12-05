@@ -1,0 +1,72 @@
+name: Verify native migration
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare native role isolation
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: cargo test --locked
+      - run: cargo test --locked -p auto-monitor-bootstrap
+      - run: node --test web/tests/layout-preset.spec.mjs
+      - run: cargo build --locked --release -p auto-monitor-cli -p auto-monitor-web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-${{ matrix.os }}
+          path: |
+            target/release/auto-monitor-cli
+            target/release/auto-monitor-cli.exe
+            target/release/auto-monitor-web
+            target/release/auto-monitor-web.exe
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: cargo check --locked -p auto-monitor-desktop
+      - run: cargo test --locked -p auto-monitor-desktop --test task_log_session
+      - run: cargo build --locked --release -p auto-monitor-desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            target/release/auto-monitor-desktop
+            target/release/auto-monitor-desktop.exe
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare native role isolation
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: cargo build --locked -p auto-monitor-web
+      - run: npm install --prefix web --no-save --package-lock=false playwright@1.50.1
+      - run: web/node_modules/.bin/playwright install --with-deps chromium
+      - run: node --test web/tests/task-lifecycle.spec.mjs web/tests/agent-lifecycle.spec.mjs web/tests/layout-preset.spec.mjs
+        env:
+          ACCEPTANCE_DIR: artifacts/native-browser
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-browser
+          path: artifacts/native-browser

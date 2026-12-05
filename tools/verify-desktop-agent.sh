@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Controlled native role fixture, actual Tauri IPC and Git; no remote model calls.
+set -euo pipefail
+task_project=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+task_binary=${AUTO_MONITOR_VERIFY_BINARY:-$task_project/dist/native/linux-x86_64/AutoMonitor-x86_64.run}
+task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
+mkdir -p "$task_evidence/project" "$task_evidence/state"
+task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
+trap 'rm -rf -- "$task_runtime_cache"' EXIT
+sha256sum "$task_binary" > "$task_evidence/binary.sha256"
+cargo build --locked --offline --manifest-path "$task_project/Cargo.toml" -p auto-monitor-cli
+cargo test --locked --offline --manifest-path "$task_project/Cargo.toml" -p auto-monitor-core --test agent_workflow --no-run --message-format=json > "$task_evidence/build.jsonl"
+task_fixture=$(python3 - "$task_evidence/build.jsonl" <<'PY'
+import json,sys
+for line in open(sys.argv[1]):
+    value=json.loads(line)
+    if value.get('executable') and value.get('target',{}).get('name')=='agent_workflow':
+        print(value['executable'])
+PY
+)
+git -C "$task_evidence/project" init -b main
+git -C "$task_evidence/project" config user.name '原生桌面测试'
+git -C "$task_evidence/project" config user.email test@localhost
+printf 'original\n' > "$task_evidence/project/README.md"
+git -C "$task_evidence/project" add README.md
+git -C "$task_evidence/project" commit -m '初始化桌面验收项目'
+python3 - "$task_evidence" "$task_fixture" <<'PY'
+import json,pathlib,sys
+root=pathlib.Path(sys.argv[1])
+role={'program':sys.argv[2],'provider':'adapter','args':['--ignored','--exact','role_child','--nocapture','--quiet','--','{context}','{report}']}
+task={'name':'Native agent delivery','agent':{'requirement':'交付 app.txt 内容 delivered 并独立审核后合入原分支','cwd':str(root/'project'),'worker':role,'reviewer':role,'referee':role,'auto_merge':True}}
+(root/'input.json').write_text(json.dumps(task,ensure_ascii=False))
+PY
+"$task_project/target/debug/auto-monitor-cli" tasks create --data-dir "$task_evidence/state" --file "$task_evidence/input.json" > "$task_evidence/created.json"
+export AUTO_MONITOR_AGENT_EVIDENCE="$task_evidence" AUTO_MONITOR_AGENT_BINARY="$task_binary"
+export XDG_CACHE_HOME="$task_runtime_cache" LIBGL_ALWAYS_SOFTWARE=1
+dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
+    set -eu
+    task_root="$AUTO_MONITOR_AGENT_EVIDENCE"
+    "$AUTO_MONITOR_AGENT_BINARY" --data-dir "$task_root/state" > "$task_root/app.log" 2>&1 &
+    task_pid=$!
+    trap '\''kill "$task_pid" 2>/dev/null || true'\'' EXIT
+    task_window=$(timeout 25 xdotool search --sync --onlyvisible --name "^Auto Monitor$" | head -n 1)
+    sleep 5
+    xdotool windowfocus "$task_window"
+    xdotool mousemove --window "$task_window" 970 89 click 1
+    task_ready=0
+    while ! grep -q '\''"status":"Succeeded"'\'' "$task_root/state/native-tasks/task-1.json" && [ "$task_ready" -lt 30 ]; do
+        sleep 1; task_ready=$((task_ready+1))
+    done
+    grep -q '\''"status":"Succeeded"'\'' "$task_root/state/native-tasks/task-1.json"
+    test "$(cat "$task_root/project/app.txt")" = delivered
+    git -C "$task_root/project" log --oneline > "$task_root/git.log"
+    grep -q "交付原生任务" "$task_root/git.log"
+    sleep 2
+    ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x720 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/agent-delivery.png"
+    printf "tauri_ipc=passed\nrole_loop=passed\nreview_isolation=passed\ngit_delivery=passed\nremote_model_calls=0\n" > "$task_root/result.txt"
+'
+printf '原生 AI 桌面闭环验收通过：%s\n' "$task_evidence"

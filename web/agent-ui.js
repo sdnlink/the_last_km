@@ -1,0 +1,166 @@
+// Shared task inputs and operations for HTTP and Tauri.
+export function roleFields(root, disabled=false) {
+  for (const [role,title] of [["worker","Worker"],["reviewer","Reviewer"],["referee","Referee"]]) {
+    const group=document.createElement("fieldset");const legend=document.createElement("legend");legend.textContent=title;group.append(legend);
+    for(const [name,title] of [["program","执行器绝对路径"],["model","模型"]]){
+      const label=document.createElement("label");label.textContent=title;const input=document.createElement("input");input.name=`${role}-${name}`;input.disabled=disabled;input.required=name==="program"&&role!=="referee";label.append(input);group.append(label);
+    }
+    for(const [name,title,values] of [["provider","执行器类型",["codex","claude","grok","gemini","cursor","antigravity","codebuddy","glm","deepseek",...(role==="worker"?["copilot","kimi","hermes"]:[])]],["effort","推理强度",["","low","medium","high","xhigh","max"]]]){
+      const label=document.createElement("label");label.textContent=title;const select=document.createElement("select");select.name=`${role}-${name}`;select.disabled=disabled;
+      for(const value of values){const option=document.createElement("option");option.value=value;option.textContent=value||"默认";select.append(option);}label.append(select);group.append(label);
+    }root.append(group);
+  }
+}
+export async function uploadFiles(files, transport) {
+  if (files.length > 20) throw new Error("最多添加 20 个附件");
+  const result = [];
+  for (const file of files) {
+    if (!file.size || file.size > 10 * 1024 * 1024) throw new Error(`${file.name} 须为 1 字节到 10 MiB`);
+    const data = await new Promise((resolve, reject) => {
+      const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(",")[1]); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file);
+    });
+    const attachment = await transport.serviceOperation("attachments-upload", { name: file.name, base64: data });
+    result.push(attachment.id);
+  }
+  return result;
+}
+export function setupAgentCreation(form, fields, addModule, transport) {
+  const mode = form.elements.namedItem("task-kind");
+  const agent = form.querySelector("#agent-fields");
+  function update() {
+    const enabled = mode.value === "agent";
+    agent.hidden = !enabled;
+    for (const input of agent.querySelectorAll("input,textarea,select")) input.disabled = !enabled;
+    fields.hidden = enabled;
+    for (const input of fields.querySelectorAll("input,textarea,button")) input.disabled = enabled;
+    addModule.hidden = enabled;
+    form.querySelector("#create-title").textContent = enabled ? "新建开发任务" : "新建命令任务";
+  }
+  mode.addEventListener("change", update);
+  return {
+    async reset() {
+      update();
+      const config = await transport.serviceOperation?.("config").catch(() => null);
+      if (config?.providers?.codex?.executable) {
+        for (const role of ["worker", "reviewer", "referee"]) {
+          const input = form.elements.namedItem(`${role}-program`);
+          if (!input.value) input.value = config.providers.codex.executable;
+        }
+      }
+    },
+    input() {
+      if (mode.value !== "agent") return null;
+      const value = (name) => form.elements.namedItem(name).value;
+      const role = (name) => ({ program: value(`${name}-program`), provider: value(`${name}-provider`), model: value(`${name}-model`), reasoning_effort: value(`${name}-effort`) });
+      return { requirement: value("requirement"), task_type: value("delivery-type"), cwd: value("project-cwd"), worker: role("worker"), reviewer: role("reviewer"),
+        referee: value("referee-program") ? role("referee") : null,
+        max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
+        max_storage_mb: Number(value("max-storage-mb")), checks:Object.fromEntries(value("checks").split("\n").map((line)=>line.trim()).filter(Boolean).map((command,index)=>[`check:${index+1}`,command])),
+        auto_merge: form.elements.namedItem("auto-merge").checked };
+    },
+  };
+}
+
+export function agentPanel(task, transport, refresh, report) {
+  const panel = document.createElement("section");
+  panel.className = "agent-progress";
+  panel.dataset.agentTaskId = task.id;
+  const progress = document.createElement("p");
+  progress.setAttribute("role", "status");
+  const deliveries = document.createElement("ol");
+  const operations = document.createElement("details");
+  const summary = document.createElement("summary"); summary.textContent = "需求与执行配置";
+  operations.append(summary);
+  function operation(label, fields, action, payload) {
+    const form = document.createElement("form");
+    for (const [name, title, type, initial] of fields) {
+      const wrapper = document.createElement("label"); wrapper.textContent = title;
+      const input = document.createElement(type === "textarea" ? "textarea" : "input");
+      input.name = name; input.required = type !== "file";
+      if (type === "file") input.multiple = true;
+      if (type !== "textarea") input.type = type;
+      if (type === "number") { input.min = "1"; input.step = "1"; }
+      input.value = initial ?? ""; wrapper.append(input); form.append(wrapper);
+    }
+    const button = document.createElement("button"); button.type = "submit"; button.textContent = label; form.append(button);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault(); button.disabled = true;
+      try { const values = payload(new FormData(form));
+        if (action === "directions" || action === "queue") values.attachments = await uploadFiles([...form.elements.namedItem("files").files], transport);
+        const result=await transport.taskOperation(task.id, action, values);
+        if(action==="preview-start") {previewLink.href=result.url;previewLink.hidden=false;}
+        if(action==="preview-stop")previewLink.hidden=true;
+        await refresh(); }
+      catch (error) { report(error); }
+      finally { button.disabled = false; }
+    });
+    operations.append(form);
+  }
+  operation("追加需求", [["text", "补充或调整的需求", "textarea"], ["files", "图片或文档", "file"]], "directions", (data) => ({ text: data.get("text") }));
+  operation("加入后续队列", [["text", "当前交付后执行的需求", "textarea"], ["files", "图片或文档", "file"]], "queue", (data) => ({ text: data.get("text") }));
+  operation("更新运行上限", [["calls", "累计模型调用上限", "number", "1000"], ["minutes", "累计运行时间上限（分钟）", "number", "600"], ["storage", "项目存储上限（MB）", "number", "20480"]], "budget", (data) => ({ max_agent_calls: Number(data.get("calls")), max_runtime_seconds: Number(data.get("minutes")) * 60, max_storage_mb:Number(data.get("storage")) }));
+  operation("调整检查", [["checks", "检查配置（编号与命令的 JSON 对象）", "textarea", "{}"]], "checks", (data)=>({checks:JSON.parse(data.get("checks"))}));
+  const roleDetails=document.createElement("details");const roleSummary=document.createElement("summary");roleSummary.textContent="角色配置";
+  const roles=document.createElement("form");roleFields(roles,true);const saveRoles=document.createElement("button");saveRoles.type="submit";saveRoles.textContent="保存角色";roles.append(saveRoles);roleDetails.append(roleSummary,roles);operations.append(roleDetails);
+  let priorRoles={};
+  roleDetails.addEventListener("toggle",async()=>{
+    if(!roleDetails.open)return;
+    roles.setAttribute("aria-busy","true");
+    for(const input of roles.querySelectorAll("input,select,button"))input.disabled=true;
+    try{const detail=await transport.taskOperation(task.id,"detail");priorRoles=detail.workflow.config;
+      for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["effort","reasoning_effort"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":"");}
+    }catch(error){report(error);}finally{roles.removeAttribute("aria-busy");for(const input of roles.querySelectorAll("input,select,button"))input.disabled=false;}
+  });
+  roles.addEventListener("submit",async(event)=>{
+    event.preventDefault();saveRoles.disabled=true;
+    try{const value={};for(const role of ["worker","reviewer","referee"]){const field=(name)=>roles.elements.namedItem(`${role}-${name}`).value;value[role]=role==="referee"&&!field("program")?null:{...priorRoles[role],program:field("program"),provider:field("provider"),model:field("model"),reasoning_effort:field("effort")};}await transport.taskOperation(task.id,"roles",value);await refresh();}
+    catch(error){report(error);}finally{saveRoles.disabled=false;}
+  });
+  operation("激活已验收程序", [["source", "已验收程序绝对路径", "text"], ["destination", "安装目标绝对路径", "text"]], "activate", (data)=>({source:data.get("source"),destination:data.get("destination")}));
+  operation("回滚已激活程序", [], "rollback", ()=>({}));
+  operation("清理空闲编译缓存", [], "cache-cleanup", ()=>({preview:false}));
+  const previewLink=document.createElement("a");previewLink.textContent="打开预览";previewLink.target="_blank";previewLink.rel="noopener noreferrer";previewLink.hidden=true;
+  previewLink.addEventListener("click",(event)=>{if(globalThis.__TAURI__){event.preventDefault();void transport.taskOperation(task.id,"preview-open").catch(report);}});
+  operation("启动预览", [["directory","项目内静态页面目录","text","."]],"preview-start",(data)=>({directory:data.get("directory")}));
+  operation("停止预览",[],"preview-stop",()=>({}));operations.append(previewLink);
+  const queue=document.createElement("ol"); operations.append(queue);
+  const detail = document.createElement("details");
+  const detailTitle = document.createElement("summary"); detailTitle.textContent = "派单与审查记录";
+  const body = document.createElement("pre"); body.className = "workflow-detail";
+  detail.append(detailTitle, body);
+  detail.addEventListener("toggle", async () => {
+    if (!detail.open) return;
+    try {
+      const value = await transport.taskOperation(task.id, "detail");
+      body.textContent = JSON.stringify({phase: value.checkpoint.phase, assignments: value.checkpoint.tasks, accepted: value.checkpoint.accepted, receipts: value.checkpoint.receipts}, null, 2);
+    } catch (error) { report(error); }
+  });
+  panel.append(progress, deliveries, operations, detail);
+  panel.update = (next) => {
+    const workflow = next.workflow;
+    if (!workflow) return;
+    const accepted = workflow.deliveries.filter((row) => row.kind === "accepted");
+    const stage = { plan: "Reviewer 规划", coverage: "独立覆盖审核", execute: "Worker 执行", review: "Reviewer 审查", recover: "Referee 仲裁", waiting: "等待恢复条件", done: "派单已接收" }[workflow.phase] || workflow.phase;
+    const elapsed=workflow.elapsed_seconds+(workflow.active_since?Math.max(0,Date.now()/1000-workflow.active_since):0);
+    const completed = accepted.length && accepted.every((row) => row.available) ? "已完成独立验收" : "审查已接收，尚有检查缺口";
+    progress.textContent = `${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}`;
+    const items = workflow.deliveries.filter((row) => row.kind === "accepted").map((row) => {
+      const item = document.createElement("li");
+      item.textContent = `${row.task_id} · ${row.available ? "已可用" : "待补验"} · ${row.commit.slice(0, 12)} · ${row.merged ? "已合入原分支" : "已提交"} · ${new Date(row.accepted_at * 1000).toLocaleString(document.documentElement.lang)}`;
+      return item;
+    });
+    deliveries.replaceChildren(...items);
+    queue.replaceChildren(...(workflow.requirement_queue||[]).map((row,index,rows)=>{
+      const item=document.createElement("li"); const text=document.createElement("span"); text.dataset.userContent="";text.textContent=row.text; item.append(text);
+      if(row.created_at){const timestamp=document.createElement("time");timestamp.dateTime=new Date(row.created_at*1000).toISOString();timestamp.textContent=new Date(row.created_at*1000).toLocaleString(document.documentElement.lang);item.append(timestamp);}
+      for(const [label,action,payload] of [["上移","queue-move",{from:index,to:index-1}],["下移","queue-move",{from:index,to:index+1}],["移除","queue-remove",{index}]]) {
+        if ((label==="上移"&&index===0)||(label==="下移"&&index===rows.length-1)) continue;
+        const button=document.createElement("button");button.type="button";button.textContent=label;
+        button.addEventListener("click",async()=>{try{await transport.taskOperation(task.id,action,payload);await refresh();}catch(error){report(error);}});item.append(button);
+      }return item;
+    }));
+    for (const button of operations.querySelectorAll("button")) button.disabled = ["Running", "Pausing", "Stopping"].includes(next.status);
+  };
+  panel.update(task);
+  return panel;
+}

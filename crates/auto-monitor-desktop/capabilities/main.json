@@ -1,0 +1,6 @@
+{
+  "identifier": "main",
+  "local": true,
+  "webviews": ["main"],
+  "permissions": ["allow-list-tasks", "allow-start-module", "allow-create-task", "allow-task-action", "allow-module-logs", "allow-task-operation", "allow-service-operation", "core:event:allow-listen", "core:event:allow-unlisten"]
+}

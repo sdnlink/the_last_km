@@ -1,0 +1,182 @@
+# Python 到 Rust/Web 的迁移状态
+
+范围是 Python 版的全部能力。迁移尚未完成；Python CLI、控制台、安装脚本和旧任务目录继续保留。原生入口不调用 Python，已接通实际 Agent 规划、独立审查、返修、恢复和 Git 交付。尚未完全覆盖的能力见 [迁移核对](migration-gap-audit.md)。不得把原生命令成功显示成独立审核通过或业务交付。
+
+## 代码与入口
+
+| 目录 | 职责 |
+| --- | --- |
+| `crates/auto-monitor-core` | 共享模型、进程执行、状态存储、协议与调度规则、任务生命周期、Agent 配置 |
+| `crates/auto-monitor-cli` | 原生命令行、AI 角色循环、任务管理、跨进程控制与守护 |
+| `crates/auto-monitor-web` | 回环 HTTP API、SSE、内嵌静态资源 |
+| `crates/auto-monitor-desktop` | Tauri 桌面入口与原生 IPC |
+| `web` | Web 与桌面共用的页面、交互和传输适配 |
+
+构建需要 Rust 1.92+。默认 Cargo 成员是 core、cli、web，服务器构建不要求桌面系统库。桌面单独构建；Linux 还需要 GTK/WebKitGTK 开发包。Windows、macOS 和 Linux 的 CI 已配置，CI 成功前不能声称三平台均已验证。
+
+```sh
+cargo build --locked
+cargo run -p auto-monitor-web -- --bind 127.0.0.1:8080 --data-dir .auto-monitor-native
+cargo run -p auto-monitor-desktop -- --data-dir .auto-monitor-native
+```
+
+图形程序需要显式构建；默认的 `cargo build` 只生成 CLI 和 Web 服务。可使用以下入口：
+
+```sh
+tools/build-desktop.sh
+tools/run-desktop.sh
+```
+
+本机 Deepin 20.9 使用 glibc 2.28。图形程序现已改为宿主机原生编译，并随程序提供 GTK、WebKitGTK 和应用私有 libc/加载器；没有替换系统库。旧容器构建和运行入口已移除。
+
+```sh
+tools/prepare-desktop-runtime.sh
+tools/build-desktop-portable.sh
+./dist/native/linux-x86_64/AutoMonitor-x86_64.run
+```
+
+`AutoMonitor-x86_64.run` 是 Linux 原生 ELF 单文件程序，不是容器或 Python 启动脚本。首次启动用系统 `tar`/`gzip` 将运行库展开到 `$XDG_CACHE_HOME/auto-monitor/native/<产物摘要>`，未设置 XDG 路径时使用 `~/.cache`；后续直接复用。程序可移到含空格的其他目录执行，缓存内的资源与 WebKit 子进程路径会重新绑定。任务数据仍保存到独立的数据目录，不与运行库缓存混用。当前文件约 190 MiB，展开后的运行库约 534 MiB。
+
+原生入口以 glibc 2.28 为兼容基线，C 入口所需版本为 2.2.5；GTK/WebKit 使用随包提供的私有 glibc 2.34。构建脚本检查便携入口的 ABI，超过基线会停止打包。私有依赖按版本与 SHA-256 固定在 `tools/desktop-runtime.lock`；仅作为构建工具使用 micromamba，发行程序不包含 Python、Conda 或 micromamba 可执行文件。常规本机开发产物仍可通过 `tools/build-desktop.sh` / `tools/run-desktop.sh` 使用。
+
+项目内 `target/native-runtime` 是开发依赖，发行包只包含所需原生库、资源、许可证和加载入口。已验证隐藏开发依赖和未打包的发行运行库后，复制到 `/tmp` 的单文件程序仍能创建任务、执行宿主机 `/usr/bin/printf`、保存状态与日志。其他发行版、Windows/macOS 及签名安装包仍需各自验收。
+
+Web、桌面和 CLI 使用同一个数据目录时，先退出另一入口；文件锁禁止同时打开可写会话。不指定 `--data-dir` 的 Web 入口保留原来的内存加载模式，只能运行 `--task-file` / `--module-config` 提供的任务。桌面和 CLI 的默认目录遵循 `AUTO_MONITOR_DATA_DIR`，否则使用 Linux 的 XDG data、macOS 的 Application Support 或 Windows 的 LOCALAPPDATA，再追加 `auto-monitor/native`。
+
+命令任务定义示例（替换为本机绝对路径；Windows 使用 JSON 转义的反斜杠或正斜杠）：
+
+```json
+{
+  "name": "原生版本检查",
+  "modules": [{
+    "name": "查看版本",
+    "program": "/absolute/path/auto-monitor-cli",
+    "args": ["--version"],
+    "cwd": "/absolute/path/project"
+  }]
+}
+```
+
+```sh
+cargo run -p auto-monitor-cli -- tasks create --data-dir .auto-monitor-native --file task.json
+cargo run -p auto-monitor-cli -- tasks list --data-dir .auto-monitor-native
+cargo run -p auto-monitor-cli -- tasks run --data-dir .auto-monitor-native --task task-1
+cargo run -p auto-monitor-cli -- tasks logs --data-dir .auto-monitor-native --task task-1 --module module-1
+cargo run -p auto-monitor-cli -- providers
+```
+
+CLI 的 `tasks run` 输出原始 stdout/stderr，以任务执行结果返回退出码；`tasks logs` 返回含原始字节数组的 JSON。`providers` 只确认本机发现情况，不证明登录、额度或模型可用。
+
+## 已接通的命令任务行为
+
+- 从页面或 CLI 创建多模块任务，命令和参数分别保存，无隐式 shell 解释。
+- 顺序执行模块，失败后不启动后续模块；任务恢复跳过已成功模块。单独点击模块的运行按钮可显式重跑该模块。
+- 暂停在模块边界生效：当前命令继续完成，后续模块保持未执行。所有模块已经完成时保留完成结果。
+- 停止终止直接子进程，再次运行会从未成功模块重新执行。当前执行器不保证终止子进程派生的整个进程树；它与 Python 版的完整进程管理仍有差距。
+- 双路原始字节日志按尝试次数保存，刷新或重开后读取最新一次日志，每路页面最多显示最近 256 KiB，完整日志保留在磁盘。
+- 通过临时文件、文件同步和平台原子替换保存快照，通过操作系统文件锁保持一个写入进程。异常退出的运行状态恢复为 `Interrupted`，不自动重跑；重新执行前应核对命令已经产生的副作用。
+- HTTP 服务只绑定回环地址，对主机头、POST 来源和 JSON 类型执行现有校验。
+
+原生文件位于 `<data-dir>/native-tasks` 和 `<data-dir>/native-logs`，不读取或覆写 Python 的 `tasks`、`runs`、`state.json`。这提供并存条件，不等于旧任务已经迁移。任务定义包含本机绝对路径，跨机器移动后需要重新核对执行文件及工作目录。
+
+## 全量迁移差距
+
+逐项源码核对、CLI/API 兼容差距及遗漏细节见[全量迁移缺口核对](migration-gap-audit.md)。
+
+下表区分可从产品入口使用的行为与尚未接入的 Rust 规则。后续实现按完整行为交付，并保留原任务、候选、证据和累计预算。
+
+| 行为 | Python 来源 | 当前 Rust/Web 状态及剩余工作 |
+| --- | --- | --- |
+| 创建、运行、日志、暂停、恢复 | `console/tasks.py`、`launch.py`、`logs.py`，`auto_monitor/processes.py`、`storage.py` | 原生命令任务已接通；完整进程树管理和 Agent 任务尚缺 |
+| Agent 安装、认证、配置、模型目录 | `console/agents.py`、`agent_catalog.py`，`auto_monitor/providers.py`、`agent_settings.py` | core 有发现、配置存储、凭据隔离和权限校验；CLI 仅接通发现，页面管理及完整调用适配待迁 |
+| 需求、附件和增量需求 | `requirement_*.py`、`requirements_review.py`、`directions.py`、`console/attachments.py` | 待迁移 |
+| 规划、覆盖审查和派单 | `protocol_plans.py`、`function_plan.py`、`dispatch_*.py`、`plan_changes.py` | core 有协议、排序、契约校验与覆盖路由；真实角色调用和入口待接通 |
+| Worker → Reviewer 独立验收 | `protocol_pipeline.py`、`protocol_execution.py`、`supervisor*.py`、`pipeline_protocol.py` | core 有绑定报告路由、检查点和审查暂停；端到端角色循环、审查隔离、证据适用性待迁 |
+| Referee 与有限恢复 | `adaptive_recovery.py`、`business_recovery.py`、`recovery_wait.py`、`review_guard.py` | core 有仲裁路由和重试计数规则；诊断、真实调用及现场恢复待迁 |
+| 执行预算、额度和运行时间 | `limits.py`、`quota.py`、`metering.py`、`run_timing.py` | core 检查点可保存预算；实际调度扣费、累计授权和耗尽恢复待迁 |
+| 工作副本、Git 发布与回滚 | `workspace.py`、`project_workspace.py`、`publication*.py`、`main_merge*.py`、`pending_publication.py` | core 仅有发布前输入绑定门禁；完整事务和冲突恢复待迁 |
+| 原生检查、函数范围、浏览器证据 | `local_test*.py`、`native_test*.py`、`function_*.py`、`test_observation.py`、`worker_artifacts.py` | 待迁移；本次原生回归测试不能代替产品中的取证能力 |
+| 历史、进度、诊断和验收回执 | `history.py`、`approved_history.py`、`assignment_delivery.py`、`console/business_progress.py`、`diagnostics.py` | 新命令任务可读执行结果；完整业务视图和历史迁移待迁 |
+| 缓存、保留与清理 | `worker_cache.py`、`run_storage.py`、`retention.py`、`runtime_cleanup.py` | 待迁移，不能在补齐前删除既有证据 |
+| Guardian、服务与巡检 | `guardian.py`、`service.py`、`console_watch.py`、`health.py` | 待迁移，包括系统服务、重启和心跳 |
+| 自进化 | `evolution.py`、`evolution_checkpoint.py` | 待迁移，依赖隔离工作副本、独立审核、发布和回滚先完成 |
+| 旧数据迁移、安装和发行 | `migration.py`、`console/migration.py`、`install.sh`、`deploy/` | Python 兼容入口保留；旧数据转换、签名打包、安装升级及三平台现场验收待完成 |
+
+下一步优先接通“Agent 任务创建 → 规划与覆盖 → Worker 提交 → Reviewer 返修/接收 → 原检查点暂停恢复”，再接通 Git 事务及完整业务交付；依赖这些行为的自进化在后。Python 入口只能在上表全部行为完成对照验收后退场。
+
+## 验证
+
+```sh
+cargo test --locked
+node web/tests/layout-preset.spec.mjs
+cargo check --locked -p auto-monitor-desktop
+```
+
+真实浏览器测试需要 Playwright 和 Chromium（可用 `PLAYWRIGHT_MODULE` 指定包路径，`CHROME_BIN` 指定本机 Chrome）：
+
+```sh
+node web/tests/task-lifecycle.spec.mjs
+```
+
+`native_lifecycle.rs` 验证暂停时未启动后续模块、恢复保留完成项、日志字节与尝试历史、失败短路、直接子进程停止、文件锁及异常状态恢复。CLI 集成验证创建、执行、重开读取和退出状态。浏览器测试在 1100px 和 390px 验证真实创建、双路日志、暂停、刷新、恢复和服务重启，断言第一模块只执行一次。
+
+2026-12-04 本机：原生回归 122 项通过，15 个供子进程启动的测试入口忽略；Clippy（`--all-targets -- -D warnings`）通过；布局 3 项、真实浏览器 2 项通过。浏览器同时验证日志跟随开启后滚动到底部，关闭后保留手动滚动位置。Python 0.4.3 入口保留，指定临时 `AUTO_MONITER_STATE_DIR` 的离线 `selftest` 通过，模型调用为 0。Tauri 本机构建停在 GLib 系统依赖：已安装 2.58.3，依赖要求至少 2.70；未将该检查记作通过。上述日期的记录尚未包含桌面 UI；该缺口已由下述本机原生验证补齐，Windows/macOS 仍待实际验证。三平台构建及测试由 `.github/workflows/native.yml` 提供执行入口。
+
+2026-12-05：桌面交付方式已改为宿主机原生构建和单文件分发，此前的容器预览不再作为运行入口。实际窗口验证由 `tools/verify-desktop-native.sh` 执行，使用本机 Xvfb，未设置禁用 WebKit 沙箱的环境变量。
+
+共享界面参考 [CC Switch 的导航与内容层级](https://github.com/farion1231/cc-switch/blob/main/docs/user-manual/en/1-getting-started/1.3-interface.md) 和 [OpenCode](https://opencode.ai/)，采用紧凑侧栏、固定任务操作区、按模块分隔的输出和深色配色；去掉大卡片边框、空日志面板和重复留白，保留稳定的任务/模块标识与可访问名称。`Ctrl/Cmd K` 可打开真实的新建任务流程。改版后重新通过 1100px、390px 的任务创建、快捷键、双路日志、日志跟随、暂停、刷新、恢复和服务重启测试，布局持久化 3 项通过。Agent 设置等未接通能力没有添加虚假操作控件。Windows/macOS 及安装包仍待验收。
+
+2026-12-05 原生交付补充：在 Deepin 20.9 / glibc 2.28 上，从宿主机原生编译并验证窗口。新增 `tools/verify-desktop-native.sh`，记录实际任务状态 `Succeeded`、退出码 0 和 stdout；没有设置禁用 WebKit 沙箱的环境变量。私有 GTK/GIO 配置在执行目标命令前恢复为用户原环境，显式任务环境覆盖仍保留。新增环境隔离回归、ELF 前缀重定位 4 项检查和 Rust 便携入口 2 项检查。
+
+单文件在含空格的目录、仅有 tar/gzip 的 PATH 下首次展开并执行 `--help`；随后暂时隐藏本项目的开发和发行运行库，以独立的全新任务目录验证新建与运行，退出码为 0。目标命令的私有 GUI 环境恢复回归通过；目录互斥保留，锁释放与并发启动的短暂竞争经有界等待处理，生命周期并发检查重复 20 次通过。证据位于 `/tmp/auto-monitor-direct-final/`、`/tmp/auto-monitor-portable-final/`，新版程序不再依赖此前的容器运行环境。这只完成原生执行与交付方式，前文列出的旧版业务功能缺口仍需逐项迁移。
+
+
+## 原生 AI 任务
+
+页面选择“AI 开发任务”，填写项目 Git 仓库绝对路径、需求和 Worker/Reviewer 执行器路径。角色模型及推理强度各自保存。验收命令可空；Reviewer 仍须为派单定义可验证结果。附件和后续需求在同一任务中管理。默认累计 600 分钟、1000 次调用；存储单位 MB，最大 20480 MB。
+
+CLI 使用 `auto-monitor-cli tasks create --data-dir /绝对/数据目录 --file /绝对/task.json` 创建，再通过 `tasks run --data-dir ... --task task-1` 执行。最小输入：
+
+```json
+{
+  "name": "交付完整业务闭环",
+  "agent": {
+    "requirement": "填写具体需求、操作入口、期望结果和允许修改范围",
+    "task_type": "code",
+    "cwd": "/absolute/project",
+    "worker": {"program": "/absolute/codex", "provider": "codex", "model": "gpt-6.1-sol", "reasoning_effort": "high"},
+    "reviewer": {"program": "/absolute/codex", "provider": "codex", "model": "gpt-6.1-sol", "reasoning_effort": "high"},
+    "auto_merge": true
+  }
+}
+```
+
+Linux 的角色隔离需要 `/usr/bin/bwrap`。Referee 可按同样格式选配；配置后实际异常会进入仲裁，而不是伪造通过。角色登录和模型服务须事先可用。安装入口不会自动发起模型调用。
+
+工作副本位于数据目录的 `native-runs/<id>/checkout`；Rust 编译缓存位于原项目的 `target/auto-monitor-shared/<工具链摘要>`。缓存采用本地 Git 排除规则，不进入业务提交。每轮清理临时产物，保留报告与哈希证据。已合回原分支并完成的干净工作副本自动删除，任务分支与证据继续保留；未合并或有未提交内容时保留现场。
+
+`tools/install-native.sh` 安装原生 CLI/Web 及已有桌面便携包，不启动服务。`deploy/auto-monitor-native.service` 是默认 `~/.local` 安装位置的用户级 systemd 模板，服务默认仅监听回环地址；自定义安装前缀需要对应调整路径。
+
+验收入口：
+
+```sh
+cargo test --workspace --exclude auto-monitor-desktop --locked
+cargo clippy -p auto-monitor-core -p auto-monitor-web -p auto-monitor-cli --all-targets -- -D warnings
+node --test web/tests/task-lifecycle.spec.mjs web/tests/agent-lifecycle.spec.mjs web/tests/layout-preset.spec.mjs
+tools/test-desktop-native.sh
+tools/verify-desktop-native.sh
+tools/verify-desktop-agent.sh
+```
+
+后两个脚本使用虚拟显示和真实桌面窗口；AI 脚本使用编译的本地角色测试程序，不调用远程模型。测试准备脚本可使用 Python，发行程序和任务调度不依赖 Python。
+
+
+`auto-monitor-cli watch --data-dir ...` 持续读取检查点，内容变化时输出，默认每秒观察一次；自动化验收可用 `--iterations 2 --interval-ms 100` 限定次数。它不持有任务写锁。
+
+`auto-monitor-cli evolve --data-dir ... --file task.json --cycles 3` 在明确授权的项目范围内选择实际缺陷并按同一独立验收流水线推进。多周期需启用 `auto_merge`；时间和模型调用按所有周期累计。预算中断后修改原输入的上限再执行相同命令，沿原演进检查点继续，不会新建一轮绕过已消耗额度。独立验收后没有新源码变化时停止重复演进。程序激活和回滚仍通过显式任务操作完成。
+
+任务详情可启动项目内静态页面预览。预览使用独立回环端口，拒绝路径越界、隐藏文件和错误 Host，不与控制台 API 共用来源。桌面通过系统浏览器打开。页面左侧可切换中英文并在刷新后恢复，日志、报告和用户内容保持原文。
+
+`continue --data-dir ... --task task-1` 与 `tasks continue` 均会真正恢复任务：Web/Tauri 已打开时由原入口接收请求；没有可写入口时，CLI 打开原检查点直接续跑。请求先持久化并只消费一次，启动后不会重复触发已完成模块。恢复请求被领取期间进程崩溃时，下次打开会还原该请求；较新的暂停或停止指令优先。
+
+本次本机验证及产物摘要见 [原生迁移验收记录](native-migration-validation.md)。

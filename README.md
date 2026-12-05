@@ -4,6 +4,12 @@ A protocol pipeline for coding tasks: Worker implements and executes checks; Rev
 
 [中文](README.zh-CN.md) · [Pipeline](docs/protocol-pipeline.md) · [License](LICENSE)
 
+## Native migration
+
+The Rust core, CLI, HTTP server and Tauri desktop live in `crates/`; `web/` contains their shared frontend. Native entry points now connect planning, independent coverage review, Worker/Reviewer/Referee cycles, per-assignment Git delivery, source-branch merging, cumulative budgets, multi-cycle evolution, attachments and legacy-task import. Python entry points remain available until full parity is accepted. See the [migration status and native setup](docs/multi-platform-migration.md).
+
+Build the GUI natively. On Linux, prepare project-local dependencies with `tools/prepare-desktop-runtime.sh`, then run `tools/build-desktop-portable.sh`. Launch `dist/native/linux-x86_64/AutoMonitor-x86_64.run` directly. This has been verified on the local glibc 2.28 host, without Docker or replacing system glibc; Python and Conda are not runtime requirements. The default Cargo build excludes desktop.
+
 ## Requirements
 
 | Component | When it is needed |

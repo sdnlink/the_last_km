@@ -4,6 +4,12 @@
 
 [English](README.md) · [流水线](docs/protocol-pipeline.md) · [许可](LICENSE)
 
+## 多平台迁移
+
+Rust 核心、CLI、HTTP 服务和 Tauri 桌面位于 `crates/`，共享前端位于 `web/`。原生入口已接通需求规划、独立覆盖审核、Worker/Reviewer/Referee 循环、逐项 Git 提交与原分支合并、累计预算恢复、多周期演进、附件和历史任务导入。CLI、HTTP 与 Tauri 共用任务状态、日志和管理操作。Python 入口在全部能力验收完成前保留。启动方式、验证与功能差距见[多平台迁移状态](docs/multi-platform-migration.md)。
+
+图形程序采用宿主机原生构建。Linux 可先运行 `tools/prepare-desktop-runtime.sh` 准备项目内的私有运行库，再运行 `tools/build-desktop-portable.sh`，直接启动 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`。已在本机 glibc 2.28 上验证，不使用 Docker、不替换系统 glibc，运行时不需要 Python 或 Conda。默认 `cargo build` 不包含桌面程序。
+
 ## 环境要求
 
 | 组件 | 使用条件 |

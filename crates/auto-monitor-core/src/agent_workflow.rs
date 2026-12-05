@@ -1,0 +1,1230 @@
+//! Native role execution. The coordinator routes reports; roles own tests and acceptance.
+use crate::{
+    execution::{run_with_limits, ExecutionRequest, ExecutionTimeouts, OutputStream},
+    run_checkpoint::{
+        create_run, open_run, save_run, RunBinding, RunBudget, RunCheckpoint, RunPhase,
+    },
+    storage::save_json,
+    supervisor::{
+        planning_context, route_coverage, route_report, CoverageCriteria, PlanningRole, ReportRole,
+    },
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::atomic::{AtomicU8, Ordering},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoleConfig {
+    pub program: PathBuf,
+    #[serde(default = "codex")]
+    pub provider: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub reasoning_effort: String,
+    /// Explicit adapter arguments. {context} and {report} are absolute JSON paths.
+    #[serde(default)]
+    pub args: Vec<String>,
+}
+fn codex() -> String {
+    "codex".into()
+}
+fn calls() -> u64 {
+    1000
+}
+fn runtime() -> u64 {
+    36000
+}
+fn timeout() -> u64 {
+    1800
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentTask {
+    pub requirement: String,
+    #[serde(default = "code_task")]
+    pub task_type: String,
+    pub cwd: PathBuf,
+    pub worker: RoleConfig,
+    pub reviewer: RoleConfig,
+    #[serde(default)]
+    pub referee: Option<RoleConfig>,
+    #[serde(default = "calls")]
+    pub max_agent_calls: u64,
+    #[serde(default = "runtime")]
+    pub max_runtime_seconds: u64,
+    #[serde(default = "timeout")]
+    pub turn_timeout_seconds: u64,
+    #[serde(default)]
+    pub auto_merge: bool,
+    #[serde(default)]
+    pub attachments: Vec<PathBuf>,
+    #[serde(default = "storage_mb")]
+    pub max_storage_mb: u64,
+    #[serde(default)]
+    pub checks: BTreeMap<String, String>,
+    #[serde(default)]
+    pub execution_inputs: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    pub protected_paths: Vec<String>,
+    #[serde(default)]
+    pub build_environment: BTreeMap<String, String>,
+}
+fn storage_mb() -> u64 {
+    20480
+}
+fn code_task() -> String {
+    "code".into()
+}
+
+impl AgentTask {
+    pub fn validate(&self) -> Result<(), String> {
+        if !["code", "documentation", "service", "deployment", "other"]
+            .contains(&self.task_type.as_str())
+        {
+            return Err("未知任务类型".into());
+        }
+        if self.requirement.trim().is_empty() || self.requirement.len() > 128 * 1024 {
+            return Err("需求不能为空且不能超过 128 KiB".into());
+        }
+        if !self.cwd.is_absolute() || !self.cwd.is_dir() || !self.cwd.join(".git").exists() {
+            return Err("AI 开发任务须指定已有 Git 仓库的绝对路径".into());
+        }
+        if self.max_agent_calls == 0
+            || self.max_runtime_seconds == 0
+            || self.turn_timeout_seconds == 0
+        {
+            return Err("AI 调用、累计时间和单轮时间上限须大于零".into());
+        }
+        if self.attachments.len() > 20
+            || self
+                .attachments
+                .iter()
+                .any(|path| !path.is_absolute() || !path.is_file() || path.is_symlink())
+        {
+            return Err("附件须为最多 20 个现有普通文件".into());
+        }
+        if self.max_storage_mb == 0 || self.max_storage_mb > 20480 {
+            return Err("项目存储上限须为 1–20480 MB".into());
+        }
+        for path in self
+            .execution_inputs
+            .values()
+            .flatten()
+            .chain(self.protected_paths.iter())
+        {
+            if path.is_empty()
+                || path.contains('\0')
+                || Path::new(path).is_absolute()
+                || Path::new(path)
+                    .components()
+                    .any(|part| matches!(part, std::path::Component::ParentDir))
+            {
+                return Err("检查输入与保护范围须使用项目内的相对路径".into());
+            }
+        }
+        if self.build_environment.iter().any(|(key, value)| {
+            ![
+                "PATH",
+                "RUSTUP_TOOLCHAIN",
+                "CARGO_HOME",
+                "RUSTUP_HOME",
+                "RUSTFLAGS",
+                "CARGO_BUILD_TARGET",
+                "CC",
+                "CXX",
+                "CFLAGS",
+                "LDFLAGS",
+            ]
+            .contains(&key.as_str())
+                || value.contains('\0')
+        }) {
+            return Err("构建环境包含未支持的变量或无效值".into());
+        }
+        for role in [&self.worker, &self.reviewer]
+            .into_iter()
+            .chain(self.referee.iter())
+        {
+            if !role.program.is_absolute() || !role.program.is_file() {
+                return Err("角色执行器须为现有可执行文件的绝对路径".into());
+            }
+            if ![
+                "codex",
+                "claude",
+                "grok",
+                "gemini",
+                "cursor",
+                "antigravity",
+                "copilot",
+                "kimi",
+                "hermes",
+                "codebuddy",
+                "glm",
+                "deepseek",
+                "adapter",
+            ]
+            .contains(&role.provider.as_str())
+            {
+                return Err("未知原生角色执行器".into());
+            }
+            if !["", "low", "medium", "high", "xhigh", "max"]
+                .contains(&role.reasoning_effort.as_str())
+            {
+                return Err("推理强度无效".into());
+            }
+            if role.provider != "adapter" && !role.args.is_empty() {
+                return Err("原生角色不接受覆盖只读权限的附加参数".into());
+            }
+            if role.provider == "adapter"
+                && (!role.args.iter().any(|v| v.contains("{context}"))
+                    || !role.args.iter().any(|v| v.contains("{report}")))
+            {
+                return Err("adapter 必须接收 {context} 与 {report} 文件路径".into());
+            }
+        }
+        for role in [&self.reviewer].into_iter().chain(self.referee.iter()) {
+            if ["copilot", "kimi", "hermes"].contains(&role.provider.as_str()) {
+                return Err("该执行器仅支持 Worker；审查和裁判须使用支持只读模式的执行器".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct WorkflowState {
+    pub config: AgentTask,
+    pub binding: RunBinding,
+    pub workspace: PathBuf,
+    pub checkpoint_directory: PathBuf,
+    pub source_branch: String,
+    pub task_branch: String,
+    pub creation_fingerprint: String,
+    pub calls: u64,
+    pub elapsed_seconds: f64,
+    pub created_at: u64,
+    pub updated_at: u64,
+    pub last_error: String,
+    pub pending: Option<Value>,
+    #[serde(default)]
+    pub pending_phase: Option<RunPhase>,
+    pub failed_stage: Option<RunPhase>,
+    pub deliveries: Vec<Value>,
+    #[serde(default)]
+    pub requirement_queue: Vec<Value>,
+    #[serde(default)]
+    pub report_repairs: u8,
+    #[serde(default)]
+    pub invalid_report: Option<Value>,
+    #[serde(default)]
+    pub active_since: Option<u64>,
+    #[serde(default)]
+    pub execution_receipts: Vec<crate::execution_evidence::Receipt>,
+    #[serde(default)]
+    pub sessions: BTreeMap<String, String>,
+    #[serde(default)]
+    pub usage_reports: Vec<Value>,
+    #[serde(default)]
+    pub merge_verification: Option<Value>,
+    #[serde(default)]
+    pub integration_parent: Option<String>,
+}
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+fn control_signal(directory: &Path, control: &AtomicU8) -> u8 {
+    if let (Some(data), Some(id)) = (
+        directory.parent().and_then(Path::parent),
+        directory.file_name(),
+    ) {
+        let path = data
+            .join("native-control")
+            .join(format!("{}.json", id.to_string_lossy()));
+        match crate::control::read_control(path) {
+            Ok(Some(crate::control::ControlAction::Pause)) => control.store(1, Ordering::Release),
+            Ok(Some(crate::control::ControlAction::Stop)) | Err(_) => {
+                control.store(2, Ordering::Release)
+            }
+            _ => {}
+        }
+    }
+    control.load(Ordering::Acquire)
+}
+fn err(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
+    let mut command = Command::new("git");
+    crate::execution::restore_desktop_environment(&mut command);
+    let output = command
+        .arg("-C")
+        .arg(cwd)
+        .args(args)
+        .output()
+        .map_err(err)?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).into());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().into())
+}
+pub fn read(directory: &Path) -> Result<WorkflowState, String> {
+    serde_json::from_slice(&fs::read(directory.join("workflow.json")).map_err(err)?).map_err(err)
+}
+pub fn progress(directory: &Path) -> Result<Value, String> {
+    let state = read(directory)?;
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    Ok(
+        json!({"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"requirement_queue":state.requirement_queue}),
+    )
+}
+pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
+    let mut state = read(directory)?;
+    if state.calls != 0 || state.elapsed_seconds != 0.0 {
+        return Err("只能在首次执行前继承旧任务预算".into());
+    }
+    state.calls = legacy["state"]["usage"]["agent_calls"]
+        .as_u64()
+        .unwrap_or(0);
+    state.elapsed_seconds = legacy["state"]["usage"]["elapsed_s"]
+        .as_f64()
+        .unwrap_or(0.0);
+    if !state.elapsed_seconds.is_finite() || state.elapsed_seconds < 0.0 {
+        return Err("旧任务累计时间无效".into());
+    }
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    checkpoint.budget.used =
+        serde_json::from_value(json!({"calls":state.calls,"seconds":state.elapsed_seconds}))
+            .map_err(err)?;
+    checkpoint.receipts.insert(
+        "/legacy/accepted".into(),
+        legacy["state"]["function_tasks"]["accepted"].clone(),
+    );
+    checkpoint
+        .receipts
+        .insert("/legacy/snapshot".into(), json!({"origin":legacy["origin"],"original_status":legacy["original_status"],"files":legacy["files"]}));
+    save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
+    persist(directory, &mut state)
+}
+fn persist(directory: &Path, state: &mut WorkflowState) -> Result<(), String> {
+    state.updated_at = now();
+    save_json(&directory.join("workflow.json"), state).map_err(err)
+}
+pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), String> {
+    config.validate()?;
+    let fingerprint = crate::execution_evidence::digest(&serde_json::to_vec(&config).map_err(err)?);
+    if directory.exists() {
+        if let Ok(saved) = read(directory) {
+            if saved.creation_fingerprint == fingerprint && !directory.join("turns").exists() {
+                return Ok(());
+            }
+        }
+        return Err("任务运行目录已存在".into());
+    }
+    let source_branch = git(&config.cwd, &["symbolic-ref", "--short", "HEAD"])?;
+    if git(&config.cwd, &["rev-parse", "--verify", "HEAD"]).is_err() {
+        let files = fs::read_dir(&config.cwd)
+            .map_err(err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(err)?;
+        if !git(&config.cwd, &["for-each-ref", "--format=%(refname)"])?.is_empty()
+            || !git(&config.cwd, &["ls-files", "--stage"])?.is_empty()
+            || files.iter().any(|entry| entry.file_name() != ".git")
+        {
+            return Err(
+                "当前分支尚无首次 Git 提交；请先提交项目基线再创建任务，已有文件和暂存区保持不变"
+                    .into(),
+            );
+        }
+        let tree = git(&config.cwd, &["mktree"])?;
+        let commit = git(
+            &config.cwd,
+            &[
+                "-c",
+                "user.name=Auto Monitor",
+                "-c",
+                "user.email=auto-monitor@localhost",
+                "-c",
+                "commit.gpgSign=false",
+                "commit-tree",
+                &tree,
+                "-m",
+                "初始化空项目以创建原生任务",
+            ],
+        )?;
+        git(
+            &config.cwd,
+            &[
+                "update-ref",
+                &format!("refs/heads/{source_branch}"),
+                &commit,
+                &"0".repeat(commit.len()),
+            ],
+        )?;
+    }
+    fs::create_dir_all(directory).map_err(err)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).map_err(err)?;
+    }
+    let workspace = directory.join("checkout");
+    let identity = crate::execution_evidence::digest(directory.to_string_lossy().as_bytes());
+    let task_branch = format!("auto-monitor/{}-{id}", &identity[..16]);
+    git(
+        &config.cwd,
+        &[
+            "worktree",
+            "add",
+            "-b",
+            &task_branch,
+            workspace.to_str().ok_or("工作区路径无效")?,
+        ],
+    )?;
+    let binding = RunBinding {
+        run_id: id.into(),
+        candidate_id: git(&workspace, &["rev-parse", "HEAD"])?,
+        input_revision: format!("{}-{id}", now()),
+    };
+    let checkpoint = RunCheckpoint {
+        binding: binding.clone(),
+        phase: RunPhase::Plan,
+        tasks: vec![],
+        accepted: vec![],
+        budget: RunBudget {
+            authorized: serde_json::from_value(
+                json!({"calls":config.max_agent_calls,"seconds":config.max_runtime_seconds}),
+            )
+            .map_err(err)?,
+            used: Default::default(),
+        },
+        receipts: Default::default(),
+    };
+    create_run(directory, &checkpoint).map_err(err)?;
+    let mut config = config;
+    let inputs = directory.join("inputs");
+    fs::create_dir_all(&inputs).map_err(err)?;
+    let mut attached = Vec::new();
+    for (index, path) in config.attachments.iter().enumerate() {
+        let destination = inputs.join(format!(
+            "{index}-{}",
+            path.file_name().ok_or("附件文件名无效")?.to_string_lossy()
+        ));
+        fs::copy(path, &destination).map_err(err)?;
+        attached.push(destination);
+    }
+    config.attachments = attached;
+    let mut state = WorkflowState {
+        config,
+        binding,
+        workspace,
+        checkpoint_directory: directory.into(),
+        source_branch,
+        task_branch,
+        creation_fingerprint: fingerprint,
+        calls: 0,
+        elapsed_seconds: 0.,
+        created_at: now(),
+        updated_at: now(),
+        last_error: String::new(),
+        pending: None,
+        pending_phase: None,
+        failed_stage: None,
+        deliveries: vec![],
+        requirement_queue: vec![],
+        report_repairs: 0,
+        invalid_report: None,
+        active_since: None,
+        execution_receipts: vec![],
+        sessions: BTreeMap::new(),
+        usage_reports: vec![],
+        merge_verification: None,
+        integration_parent: None,
+    };
+    persist(directory, &mut state)
+}
+
+#[path = "agent_turn.rs"]
+mod turn;
+use turn::{invoke, template};
+
+pub enum WorkflowOutcome {
+    Complete,
+    Paused,
+    Stopped,
+    Waiting(String),
+}
+
+/// Continue one durable workflow without repeating captured role output.
+pub fn run(
+    directory: &Path,
+    control: &AtomicU8,
+    mut emit: impl FnMut(&str, &[u8]),
+) -> Result<WorkflowOutcome, String> {
+    recover_input_update(directory)?;
+    delivery::recover_merge(directory)?;
+    delivery::recover_conflict(directory)?;
+    let mut state = read(directory)?;
+    if let Some(started) = state.active_since.take() {
+        state.elapsed_seconds += now().saturating_sub(started) as f64;
+        let call = directory.join("turns").join(format!("{:06}", state.calls));
+        if let Ok(bytes) = fs::read(call.join("execution.json")) {
+            let execution: Value = serde_json::from_slice(&bytes).map_err(err)?;
+            if execution["exit_code"] == 0 && execution["interruption"].is_null() {
+                if let Ok(bytes) = fs::read(call.join("report.json")) {
+                    state.pending = Some(serde_json::from_slice(&bytes).unwrap_or_else(|_| {
+                        Value::String(String::from_utf8_lossy(&bytes).into_owned())
+                    }));
+                    state.pending_phase = Some(
+                        open_run(&state.checkpoint_directory, &state.binding)
+                            .map_err(err)?
+                            .phase,
+                    );
+                }
+            }
+        }
+        persist(directory, &mut state)?;
+    }
+    loop {
+        if control_signal(directory, control) == 2 {
+            return Ok(WorkflowOutcome::Stopped);
+        }
+        if control_signal(directory, control) == 1 {
+            return Ok(WorkflowOutcome::Paused);
+        }
+        let journal = state.checkpoint_directory.clone();
+        let mut checkpoint = open_run(&journal, &state.binding).map_err(err)?;
+        if checkpoint.phase == RunPhase::Execute
+            && state.pending.is_none()
+            && !checkpoint.receipts.contains_key("/worker/input-tree")
+        {
+            let tree = candidate_tree(&state.workspace, &directory.join("input-index"))?;
+            if state.binding.candidate_id != tree {
+                state.binding.candidate_id = tree.clone();
+                state.checkpoint_directory = directory
+                    .join("candidates")
+                    .join(format!("{}-{tree}", state.calls));
+                checkpoint.binding = state.binding.clone();
+                checkpoint
+                    .receipts
+                    .insert("/worker/input-tree".into(), json!(tree));
+                persist_successor(directory, &mut state, &checkpoint)?;
+                continue;
+            }
+        }
+        // Routing is committed before the outer journal. On restart consume an
+        // already-routed report instead of invoking its role or publishing twice.
+        if state.pending.is_some()
+            && state
+                .pending_phase
+                .is_some_and(|phase| phase != checkpoint.phase)
+        {
+            state.pending = None;
+            state.pending_phase = None;
+            persist(directory, &mut state)?;
+        }
+        if checkpoint.phase == RunPhase::Done {
+            if state.requirement_queue.is_empty() {
+                if let Err(error) = cleanup_completed(directory) {
+                    emit(
+                        "stderr",
+                        format!("交付已完成，工作副本清理保留现场：{error}\n").as_bytes(),
+                    );
+                }
+                return Ok(WorkflowOutcome::Complete);
+            }
+            let next = state.requirement_queue.remove(0);
+            let text = next["text"].as_str().ok_or("后续需求缺少文本")?;
+            if let Some(paths) = next["attachments"].as_array() {
+                for path in paths {
+                    state
+                        .config
+                        .attachments
+                        .push(PathBuf::from(path.as_str().ok_or("后续附件路径无效")?));
+                }
+            }
+            if !state.workspace.exists() {
+                git(
+                    &state.config.cwd,
+                    &[
+                        "worktree",
+                        "add",
+                        state.workspace.to_str().ok_or("工作副本路径无效")?,
+                        &state.task_branch,
+                    ],
+                )?;
+            }
+            state
+                .config
+                .requirement
+                .push_str(&format!("\n\n[后续需求 {}]\n{text}", now()));
+            update_input(directory, &mut state, &mut checkpoint)?;
+            continue;
+        }
+        if checkpoint.phase == RunPhase::Waiting {
+            return Ok(WorkflowOutcome::Waiting(state.last_error));
+        }
+        if directory_bytes(directory)? > state.config.max_storage_mb * 1024 * 1024 {
+            return Ok(WorkflowOutcome::Waiting(
+                "项目执行数据超过配置的 MB 上限；请先清理临时产物，证据仍保留".into(),
+            ));
+        }
+        if state.pending.is_none()
+            && (state.calls >= state.config.max_agent_calls
+                || state.elapsed_seconds >= state.config.max_runtime_seconds as f64)
+        {
+            return Ok(WorkflowOutcome::Waiting(
+                "累计预算已到上限，请追加预算后恢复".into(),
+            ));
+        }
+        let report = if let Some(pending) = state.pending.clone() {
+            pending
+        } else {
+            if checkpoint.phase == RunPhase::Execute
+                && !checkpoint.receipts.contains_key("/worker/input-tree")
+            {
+                let tree = candidate_tree(&state.workspace, &directory.join("input-index"))?;
+                checkpoint
+                    .receipts
+                    .insert("/worker/input-tree".into(), json!(tree));
+                save_run(&journal, &checkpoint).map_err(err)?;
+            }
+            state.calls += 1;
+            state.active_since = Some(now());
+            persist(directory, &mut state)?;
+            let started = Instant::now();
+            let response = invoke(directory, &mut state, &checkpoint, control, &mut emit);
+            state.elapsed_seconds += started.elapsed().as_secs_f64();
+            state.active_since = None;
+            checkpoint.budget.used = serde_json::from_value(
+                json!({"calls":state.calls,"seconds":state.elapsed_seconds}),
+            )
+            .map_err(err)?;
+            save_run(&journal, &checkpoint).map_err(err)?;
+            match response {
+                Ok(report) => {
+                    state.pending = Some(report.clone());
+                    state.pending_phase = Some(checkpoint.phase);
+                    persist(directory, &mut state)?;
+                    report
+                }
+                Err(error) => {
+                    state.last_error = error.clone();
+                    persist(directory, &mut state)?;
+                    if control.load(Ordering::Acquire) == 2 {
+                        return Ok(WorkflowOutcome::Stopped);
+                    }
+                    if state.config.referee.is_some() && checkpoint.phase != RunPhase::Recover {
+                        state.failed_stage = Some(checkpoint.phase);
+                        checkpoint.phase = RunPhase::Recover;
+                        save_run(&journal, &checkpoint).map_err(err)?;
+                        persist(directory, &mut state)?;
+                        continue;
+                    }
+                    return Err(error);
+                }
+            }
+        };
+        if control_signal(directory, control) == 2 {
+            return Ok(WorkflowOutcome::Stopped);
+        }
+        if control_signal(directory, control) == 1 {
+            return Ok(WorkflowOutcome::Paused);
+        }
+        let mut publication_deferred = false;
+        let routing = (|| -> Result<(), String> {
+            let raw = report.to_string();
+            let stage = match checkpoint.phase {
+                RunPhase::Plan => crate::protocol::ProtocolStage::Plan,
+                RunPhase::Coverage => crate::protocol::ProtocolStage::Coverage,
+                RunPhase::Execute => crate::protocol::ProtocolStage::Execute,
+                RunPhase::Recover => crate::protocol::ProtocolStage::Recover,
+                _ => crate::protocol::ProtocolStage::Review,
+            };
+            let expected = template(checkpoint.phase, &state, &checkpoint);
+            crate::protocol::parse_report(
+                &raw,
+                stage,
+                crate::protocol::ExpectedBindings {
+                    task_id: expected["task_id"].as_str().unwrap(),
+                    candidate_id: expected["candidate_id"].as_str().unwrap(),
+                    input_revision: &state.binding.input_revision,
+                },
+            )
+            .map_err(|error| format!("report-format: {error}"))?;
+            match checkpoint.phase {
+                RunPhase::Plan | RunPhase::Coverage => {
+                    let modules = BTreeMap::from([("main", &["main:1"][..])]);
+                    let criteria = CoverageCriteria {
+                        modules: &modules,
+                        requirement_criteria: &["req:1:1"],
+                    };
+                    let role = if checkpoint.phase == RunPhase::Plan {
+                        PlanningRole::Planner
+                    } else {
+                        PlanningRole::CoverageReviewer {
+                            proposal: checkpoint
+                                .receipts
+                                .get("/planning/proposal")
+                                .ok_or("缺少原规划报告")?,
+                        }
+                    };
+                    route_coverage(&journal, &state.binding, role, &raw, &criteria).map_err(err)?;
+                }
+                RunPhase::Execute | RunPhase::Review => {
+                    if checkpoint.phase == RunPhase::Execute && report["action"] == "submit" {
+                        let tree =
+                            candidate_tree(&state.workspace, &directory.join("capture-index"))?;
+                        let task = checkpoint.next_pending().ok_or("缺少派单")?;
+                        let baseline = checkpoint
+                            .receipts
+                            .get("/worker/input-tree")
+                            .and_then(Value::as_str)
+                            .unwrap_or(&state.binding.candidate_id);
+                        validate_scope(&state.workspace, baseline, &tree, task)?;
+                        let changed = git(
+                            &state.workspace,
+                            &[
+                                "diff-tree",
+                                "--no-commit-id",
+                                "--name-only",
+                                "-r",
+                                baseline,
+                                &tree,
+                            ],
+                        )?;
+                        for file in changed.lines() {
+                            if state
+                                .config
+                                .protected_paths
+                                .iter()
+                                .any(|path| Path::new(file).starts_with(path))
+                            {
+                                return Err(format!("Worker 修改了受保护路径：{file}"));
+                            }
+                        }
+                        for result in report["execution_results"].as_array().into_iter().flatten() {
+                            let id = result["check_id"]
+                                .as_str()
+                                .ok_or("report-format: 检查编号无效")?;
+                            let observed = execution_observation(
+                                &state,
+                                id,
+                                result["command"].as_str().unwrap_or(""),
+                                &tree,
+                            )?;
+                            state.execution_receipts.push(
+                                crate::execution_evidence::capture(result, &tree, observed)
+                                    .map_err(|error| format!("report-format: {error}"))?,
+                            );
+                        }
+                        state
+                            .deliveries
+                            .push(json!({"kind":"candidate","tree":tree,"at":now()}));
+                    }
+                    let role = if checkpoint.phase == RunPhase::Execute {
+                        ReportRole::Worker
+                    } else {
+                        ReportRole::Reviewer
+                    };
+                    // Publication must succeed before advancing the acceptance ledger.
+                    if checkpoint.phase == RunPhase::Review && report["action"] == "accept" {
+                        crate::protocol::parse_report(
+                            &raw,
+                            crate::protocol::ProtocolStage::Review,
+                            crate::protocol::ExpectedBindings {
+                                task_id: checkpoint
+                                    .next_pending()
+                                    .ok_or("缺少当前派单")?
+                                    .id
+                                    .as_str(),
+                                candidate_id: &state.binding.candidate_id,
+                                input_revision: &state.binding.input_revision,
+                            },
+                        )
+                        .map_err(err)?;
+                        if publish(directory, &mut state, &report)?
+                            == delivery::Publication::Deferred
+                        {
+                            publication_deferred = true;
+                            return Ok(());
+                        }
+                    }
+                    route_report(&journal, &state.binding, role, &raw).map_err(err)?;
+                    if checkpoint.phase == RunPhase::Review
+                        && matches!(report["action"].as_str(), Some("revise" | "dispatch"))
+                    {
+                        state.merge_verification = None;
+                    }
+                    if checkpoint.phase == RunPhase::Review {
+                        let mut updated = open_run(&journal, &state.binding).map_err(err)?;
+                        updated.receipts.remove("/worker/input-tree");
+                        save_run(&journal, &updated).map_err(err)?;
+                    }
+                    if checkpoint.phase == RunPhase::Review && report["action"] == "revise" {
+                        crate::review_guard::observe_rejection(
+                            &journal,
+                            &state.binding,
+                            report["task_id"].as_str().unwrap_or(""),
+                            crate::review_guard::Rejection {
+                                stage: crate::review_guard::RejectionStage::Review,
+                                candidate_id: state.binding.candidate_id.clone(),
+                                summary: report["summary"].as_str().unwrap_or("").into(),
+                                requests: serde_json::from_value(report["requests"].clone())
+                                    .map_err(err)?,
+                            },
+                        )
+                        .map_err(err)?;
+                    }
+                }
+                RunPhase::Recover => {
+                    if ["retry_worker", "retry_reviewer", "replan"]
+                        .contains(&report["action"].as_str().unwrap_or(""))
+                    {
+                        let tree =
+                            candidate_tree(&state.workspace, &directory.join("recovery-index"))?;
+                        let key = crate::execution_evidence::digest(
+                            json!([
+                                tree,
+                                state
+                                    .execution_receipts
+                                    .iter()
+                                    .map(|r| &r.artifacts)
+                                    .collect::<Vec<_>>()
+                            ])
+                            .to_string()
+                            .as_bytes(),
+                        );
+                        let admission = crate::recovery::admit_retry(
+                            directory,
+                            &key,
+                            &format!("{:?}:{}", state.failed_stage, report["action"]),
+                        )
+                        .map_err(err)?;
+                        if admission.status != crate::recovery::RetryStatus::Admitted {
+                            return Err("同一候选与证据已尝试相同恢复路径；裁判需重排计划或给出明确等待条件，不能原样循环".into());
+                        }
+                    }
+                    let arbitration =
+                        crate::review_guard::pending_arbitration(&checkpoint).map_err(err)?;
+                    let failed =
+                        state
+                            .failed_stage
+                            .unwrap_or_else(|| match arbitration.map(|a| a.stage) {
+                                Some(crate::review_guard::RejectionStage::Plan) => RunPhase::Plan,
+                                Some(crate::review_guard::RejectionStage::Coverage) => {
+                                    RunPhase::Coverage
+                                }
+                                _ => RunPhase::Review,
+                            });
+                    let failed = match failed {
+                        RunPhase::Plan => crate::recovery::FailedStage::Plan,
+                        RunPhase::Coverage => crate::recovery::FailedStage::Coverage,
+                        RunPhase::Execute => crate::recovery::FailedStage::Execute,
+                        _ => crate::recovery::FailedStage::Review,
+                    };
+                    crate::recovery::route_recovery(&journal, &state.binding, failed, &raw)
+                        .map_err(err)?;
+                }
+                _ => return Err("不支持的角色阶段，已保留检查点".into()),
+            }
+            Ok(())
+        })();
+        if let Err(error) = routing {
+            state.last_error = error.clone();
+            if (error.starts_with("report-format:")
+                || matches!(checkpoint.phase, RunPhase::Plan | RunPhase::Coverage))
+                && state.report_repairs < 2
+            {
+                state.invalid_report = Some(report);
+                state.pending = None;
+                state.pending_phase = None;
+                state.report_repairs += 1;
+                persist(directory, &mut state)?;
+                continue;
+            }
+            if state.config.referee.is_some()
+                && checkpoint.phase != RunPhase::Recover
+                && error.starts_with("report-format:")
+            {
+                state.failed_stage = Some(checkpoint.phase);
+                state.invalid_report = Some(report);
+                state.pending = None;
+                state.pending_phase = None;
+                state.report_repairs = 0;
+                let mut current = open_run(&journal, &state.binding).map_err(err)?;
+                current.phase = RunPhase::Recover;
+                save_run(&journal, &current).map_err(err)?;
+                persist(directory, &mut state)?;
+                continue;
+            }
+            persist(directory, &mut state)?;
+            return Err(error);
+        }
+        if publication_deferred {
+            continue;
+        }
+        state.pending = None;
+        state.pending_phase = None;
+        state.report_repairs = 0;
+        state.invalid_report = None;
+        state.last_error.clear();
+        if report["action"] == "wait" {
+            state.failed_stage = Some(checkpoint.phase);
+            state.last_error = report["wait_condition"].as_str().unwrap_or("").into();
+        }
+        persist(directory, &mut state)?;
+        if let Err(error) = cleanup_turn_temporaries(directory, &state, &report) {
+            emit(
+                "stderr",
+                format!("临时产物清理保留现场：{error}\n").as_bytes(),
+            );
+        }
+        emit(
+            "stdout",
+            format!(
+                "\n[{}] {}：{}\n",
+                now(),
+                report["action"].as_str().unwrap_or(""),
+                report["summary"].as_str().unwrap_or("")
+            )
+            .as_bytes(),
+        );
+    }
+}
+
+fn cleanup_turn_temporaries(
+    directory: &Path,
+    state: &WorkflowState,
+    report: &Value,
+) -> Result<(), String> {
+    fn references(value: &Value, output: &mut Vec<String>) {
+        match value {
+            Value::Object(object) => {
+                for (key, value) in object {
+                    if ["stdout", "stderr", "artifacts", "evidence"].contains(&key.as_str()) {
+                        if let Some(text) = value.as_str() {
+                            output.push(text.into());
+                        }
+                        if let Some(items) = value.as_array() {
+                            output.extend(items.iter().filter_map(Value::as_str).map(String::from));
+                        }
+                    } else {
+                        references(value, output);
+                    }
+                }
+            }
+            Value::Array(values) => {
+                for value in values {
+                    references(value, output);
+                }
+            }
+            _ => {}
+        }
+    }
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    let mut protected = Vec::new();
+    references(
+        &serde_json::to_value(&checkpoint.receipts).map_err(err)?,
+        &mut protected,
+    );
+    references(report, &mut protected);
+    for receipt in &state.execution_receipts {
+        protected.extend(receipt.artifacts.keys().cloned());
+    }
+    let call = directory.join("turns").join(format!("{:06}", state.calls));
+    for name in [
+        "tmp",
+        "cache",
+        "node_modules",
+        "browser-profile",
+        "__pycache__",
+        ".pytest_cache",
+    ] {
+        let path = call.join(name);
+        if path.is_symlink() || !path.is_dir() {
+            continue;
+        }
+        if protected
+            .iter()
+            .any(|text| text.contains(path.to_string_lossy().as_ref()))
+        {
+            continue;
+        }
+        fs::remove_dir_all(path).map_err(err)?;
+    }
+    Ok(())
+}
+
+fn execution_observation(
+    state: &WorkflowState,
+    id: &str,
+    command: &str,
+    tree: &str,
+) -> Result<String, String> {
+    let source = if let Some(paths) = state
+        .config
+        .execution_inputs
+        .get(id)
+        .filter(|paths| !paths.is_empty())
+    {
+        let mut args = vec!["ls-tree", "-r", tree, "--"];
+        args.extend(paths.iter().map(String::as_str));
+        git(&state.workspace, &args)?
+    } else {
+        tree.to_owned()
+    };
+    let full = git(&state.workspace, &["ls-tree", "-r", tree])?;
+    let configuration: Vec<_> = full
+        .lines()
+        .filter(|line| {
+            line.split('\t').nth(1).is_some_and(|path| {
+                matches!(
+                    Path::new(path).file_name().and_then(|v| v.to_str()),
+                    Some(
+                        "Cargo.lock"
+                            | "Cargo.toml"
+                            | "package.json"
+                            | "package-lock.json"
+                            | "pnpm-lock.yaml"
+                            | "pyproject.toml"
+                            | "requirements.txt"
+                            | "uv.lock"
+                            | "rust-toolchain.toml"
+                    )
+                )
+            })
+        })
+        .collect();
+    let environment: BTreeMap<_, _> = [
+        "PATH",
+        "RUSTFLAGS",
+        "RUSTUP_TOOLCHAIN",
+        "CC",
+        "CFLAGS",
+        "LDFLAGS",
+    ]
+    .into_iter()
+    .map(|name| (name, std::env::var(name).unwrap_or_default()))
+    .collect();
+    let mut executables = BTreeMap::new();
+    let path = state
+        .config
+        .build_environment
+        .get("PATH")
+        .cloned()
+        .unwrap_or_else(|| std::env::var("PATH").unwrap_or_default());
+    for command in std::iter::once(command).chain(state.config.checks.values().map(String::as_str))
+    {
+        for token in shlex::split(command).unwrap_or_default() {
+            let candidate = if token.contains('/') || token.contains('\\') {
+                Some(state.workspace.join(&token))
+            } else {
+                std::env::split_paths(&path)
+                    .map(|root| root.join(&token))
+                    .find(|file| file.is_file())
+            };
+            if let Some(file) = candidate.filter(|file| file.is_file()) {
+                let file = file.canonicalize().map_err(err)?;
+                let metadata = fs::metadata(&file).map_err(err)?;
+                executables.insert(file.to_string_lossy().into_owned(),json!({"bytes":metadata.len(),"modified":metadata.modified().map_err(err)?.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos()}));
+            }
+        }
+    }
+    Ok(crate::execution_evidence::digest(json!({"source":source,"configuration":configuration,"checks":state.config.checks,"environment":environment,"configured_environment":state.config.build_environment,"executables":executables,"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"native_cache":build_cache(state)?}).to_string().as_bytes()))
+}
+
+fn build_cache(state: &WorkflowState) -> Result<Option<PathBuf>, String> {
+    if !state.workspace.join("Cargo.toml").is_file()
+        && !state.workspace.join("src-tauri/Cargo.toml").is_file()
+    {
+        return Ok(None);
+    }
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(std::env::consts::OS.as_bytes());
+    hasher.update(std::env::consts::ARCH.as_bytes());
+    for name in [
+        "rust-toolchain",
+        "rust-toolchain.toml",
+        ".cargo/config",
+        ".cargo/config.toml",
+    ] {
+        if let Ok(bytes) = fs::read(state.workspace.join(name)) {
+            hasher.update(bytes);
+        }
+    }
+    for key in [
+        "RUSTUP_TOOLCHAIN",
+        "RUSTFLAGS",
+        "CARGO_BUILD_TARGET",
+        "CC",
+        "CFLAGS",
+    ] {
+        hasher.update(
+            state
+                .config
+                .build_environment
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| std::env::var(key).unwrap_or_default())
+                .as_bytes(),
+        );
+    }
+    for parent in state.workspace.ancestors().skip(1) {
+        for name in [".cargo/config", ".cargo/config.toml"] {
+            if let Ok(bytes) = fs::read(parent.join(name)) {
+                hasher.update(bytes);
+            }
+        }
+    }
+    let cargo_home = state
+        .config
+        .build_environment
+        .get("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("CARGO_HOME").map(PathBuf::from))
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo")));
+    if let Some(home) = cargo_home {
+        for name in ["config", "config.toml"] {
+            if let Ok(bytes) = fs::read(home.join(name)) {
+                hasher.update(bytes);
+            }
+        }
+    }
+    let output = Command::new("rustc")
+        .arg("--version")
+        .current_dir(&state.workspace)
+        .envs(&state.config.build_environment)
+        .env("RUSTUP_AUTO_INSTALL", "0")
+        .output()
+        .map_err(err)?;
+    if !output.status.success() {
+        return Err("Rust 项目的工具链探测失败，请准备工具链后恢复".into());
+    }
+    hasher.update(output.stdout);
+    let hash: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let root = state
+        .config
+        .cwd
+        .join("target/auto-monitor-shared")
+        .join(&hash[..24]);
+    if root.is_symlink() || root.ancestors().any(Path::is_symlink) {
+        return Err("共享编译缓存不能通过符号链接写入".into());
+    }
+    // Keep generated build data out of the original workspace's publication gate,
+    // including projects that do not yet ignore target/. Never edit tracked rules.
+    let common = PathBuf::from(git(&state.config.cwd, &["rev-parse", "--git-common-dir"])?);
+    let common = if common.is_absolute() {
+        common
+    } else {
+        state.config.cwd.join(common)
+    };
+    fs::create_dir_all(common.join("info")).map_err(err)?;
+    let exclude = common.join("info/exclude");
+    let rule = "/target/auto-monitor-shared/";
+    if !fs::read_to_string(&exclude)
+        .unwrap_or_default()
+        .lines()
+        .any(|line| line == rule)
+    {
+        use std::io::Write;
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(exclude)
+            .map_err(err)?;
+        writeln!(file, "\n{rule}").map_err(err)?;
+        file.sync_all().map_err(err)?;
+    }
+    fs::create_dir_all(&root).map_err(err)?;
+    Ok(Some(root))
+}
+fn directory_bytes(directory: &Path) -> Result<u64, String> {
+    let mut size = 0u64;
+    for entry in fs::read_dir(directory).map_err(err)? {
+        let entry = entry.map_err(err)?;
+        let kind = entry.file_type().map_err(err)?;
+        if kind.is_symlink() {
+            continue;
+        }
+        size = size.saturating_add(if kind.is_dir() {
+            directory_bytes(&entry.path())?
+        } else {
+            entry.metadata().map_err(err)?.len()
+        });
+    }
+    Ok(size)
+}
+
+fn validate_scope(
+    workspace: &Path,
+    before: &str,
+    after: &str,
+    task: &crate::run_checkpoint::RunTask,
+) -> Result<(), String> {
+    let changed = git(
+        workspace,
+        &[
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "-r",
+            before,
+            after,
+        ],
+    )?;
+    let verification = task.contract.get("kind").and_then(Value::as_str) == Some("verification");
+    let mut allowed = Vec::new();
+    if !verification {
+        if let Some(file) = task.contract.get("file").and_then(Value::as_str) {
+            allowed.push(file);
+        }
+        for key in ["edit_files", "test_files"] {
+            if let Some(files) = task.contract.get(key).and_then(Value::as_array) {
+                allowed.extend(files.iter().filter_map(Value::as_str));
+            }
+        }
+    }
+    for path in &allowed {
+        if Path::new(path).is_absolute()
+            || Path::new(path)
+                .components()
+                .any(|p| matches!(p, std::path::Component::ParentDir))
+        {
+            return Err("派单文件范围包含越界路径".into());
+        }
+    }
+    for path in changed.lines() {
+        if !allowed.contains(&path) {
+            return Err(format!(
+                "Worker 修改了派单范围外的文件：{path}；须由 Reviewer 调整权限后修复"
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[path = "agent_management.rs"]
+mod management;
+pub use management::{cleanup_completed, manage};
+use management::{persist_successor, recover_input_update, update_input};
+
+#[path = "agent_delivery.rs"]
+mod delivery;
+use delivery::{candidate_tree, publish};

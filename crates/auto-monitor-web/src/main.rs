@@ -1,0 +1,111 @@
+mod http;
+
+use std::{ffi::OsStr, fs::File, net::SocketAddr, path::PathBuf, process::ExitCode, sync::Arc};
+
+use auto_monitor_core::console_session::{ModuleConfig, Session};
+use tokio::net::TcpListener;
+use tokio::sync::broadcast;
+
+const USAGE: &str = "Usage: auto-monitor-web [--bind <loopback-ip:port>] [--task-file <path>]... [--module-config <path>] [--data-dir <path>]";
+
+async fn run() -> Result<(), String> {
+    let mut args = std::env::args_os().skip(1).peekable();
+    if args
+        .peek()
+        .is_some_and(|arg| arg == "--help" || arg == "-h")
+    {
+        println!("{USAGE}");
+        return Ok(());
+    }
+
+    let mut bind = None;
+    let mut paths = Vec::new();
+    let mut module_config = None;
+    let mut data_dir = None;
+    let mut resume_interrupted = false;
+    while let Some(flag) = args.next() {
+        let mut value = || {
+            args.next()
+                .filter(|arg| !arg.to_string_lossy().starts_with("--"))
+                .ok_or_else(|| format!("missing value for {}", flag.to_string_lossy()))
+        };
+        if flag == "--resume-interrupted" {
+            resume_interrupted = true;
+        } else if flag == "--bind" && bind.is_none() {
+            bind = Some(
+                value()?
+                    .to_string_lossy()
+                    .parse::<SocketAddr>()
+                    .map_err(|error| format!("invalid --bind: {error}"))?,
+            );
+        } else if flag == OsStr::new("--task-file") {
+            paths.push(PathBuf::from(value()?));
+        } else if flag == OsStr::new("--data-dir") && data_dir.is_none() {
+            data_dir = Some(PathBuf::from(value()?));
+        } else if flag == OsStr::new("--module-config") && module_config.is_none() {
+            module_config = Some(PathBuf::from(value()?));
+        } else {
+            return Err(format!("unexpected argument: {}", flag.to_string_lossy()));
+        }
+    }
+
+    let bind = bind.unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], 8080)));
+    if !bind.ip().is_loopback() {
+        return Err("--bind must use a loopback IP address".into());
+    }
+    let modules = match module_config {
+        Some(path) => {
+            let file = File::open(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+            serde_json::from_reader::<_, Vec<ModuleConfig>>(file)
+                .map_err(|error| format!("{}: {error}", path.display()))?
+        }
+        None => Vec::new(),
+    };
+    let session = Arc::new(match data_dir {
+        Some(directory) => Session::open(&directory, &paths, modules)?,
+        None => Session::load(&paths, modules)?,
+    });
+    let listener = TcpListener::bind(bind)
+        .await
+        .map_err(|error| format!("cannot bind {bind}: {error}"))?;
+    let address = listener.local_addr().map_err(|error| error.to_string())?;
+    println!("Listening on http://{address}");
+    let (updates, _) = broadcast::channel(2048);
+    if resume_interrupted {
+        let sender = updates.clone();
+        session.resume_interrupted(move |event| {
+            let _ = sender.send(event);
+        })?;
+    }
+    let sender = updates.clone();
+    let _controls = session.control_listener(move |event| {
+        let _ = sender.send(event);
+    });
+    let shutdown_session = session.clone();
+    axum::serve(listener, http::router(address, session, updates))
+        .with_graceful_shutdown(async move {
+            #[cfg(unix)]
+            {
+                let mut terminate =
+                    tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                        .expect("register termination handler");
+                tokio::select! {_=tokio::signal::ctrl_c()=>{},_=terminate.recv()=>{}}
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+            let _ = tokio::task::spawn_blocking(move || shutdown_session.shutdown()).await;
+        })
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> ExitCode {
+    if let Err(error) = run().await {
+        eprintln!("{error}\n{USAGE}");
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}

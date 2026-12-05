@@ -1,0 +1,1663 @@
+//! Shared native task lifecycle for CLI, HTTP and Tauri. Python is not invoked.
+use std::{
+    collections::{BTreeMap, HashSet},
+    fs::{self, File, OpenOptions},
+    io::{Read, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, AtomicU8, Ordering},
+        Arc, Mutex,
+    },
+    thread,
+};
+
+use crate::{
+    execution::{run_with_limits, ExecutionRequest, ExecutionTimeouts, OutputStream},
+    model::{Module, ModuleStatus, RunStatus, Task},
+    storage::{load_task, save_json},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModuleConfig {
+    pub task_id: String,
+    pub module_id: String,
+    pub program: PathBuf,
+    #[serde(default)]
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateTask {
+    pub name: String,
+    #[serde(default)]
+    pub modules: Vec<CreateModule>,
+    #[serde(default)]
+    pub agent: Option<crate::agent_workflow::AgentTask>,
+    #[serde(default)]
+    pub attachments: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateModule {
+    pub name: String,
+    pub program: PathBuf,
+    #[serde(default)]
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct ModuleUpdate {
+    pub task_id: String,
+    pub module_id: String,
+    #[serde(flatten)]
+    pub event: ModuleEvent,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ModuleEvent {
+    Started,
+    Output {
+        stream: &'static str,
+        bytes: Vec<u8>,
+    },
+    Finished {
+        success: bool,
+        detail: String,
+    },
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Record {
+    version: u32,
+    task: Task,
+    commands: Vec<ModuleConfig>,
+    #[serde(default)]
+    details: BTreeMap<String, String>,
+    #[serde(default)]
+    attempts: BTreeMap<String, u64>,
+    #[serde(default)]
+    agent: Option<crate::agent_workflow::AgentTask>,
+    #[serde(default)]
+    legacy: bool,
+}
+
+struct SessionState {
+    records: Vec<Record>,
+    // 0: run; 1: pause at the next module boundary; 2: stop direct child.
+    running: BTreeMap<String, Arc<AtomicU8>>,
+}
+
+struct Inner {
+    state: Mutex<SessionState>,
+    directory: Option<PathBuf>,
+    // Held by every worker through Inner; prevents simultaneous native writers.
+    _lock: Option<File>,
+    closing: AtomicBool,
+    previews: Mutex<BTreeMap<String, crate::native_preview::Preview>>,
+}
+
+#[derive(Clone)]
+pub struct Session(Arc<Inner>);
+
+pub struct ControlListener {
+    stop: Arc<AtomicBool>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+impl Drop for ControlListener {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Session {
+    pub fn control_listener(
+        &self,
+        emit: impl FnMut(ModuleUpdate) + Clone + Send + 'static,
+    ) -> ControlListener {
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopping = stop.clone();
+        let session = self.clone();
+        let thread = thread::spawn(move || {
+            let mut previous_error = String::new();
+            while !stopping.load(Ordering::Acquire) && !session.is_shutting_down() {
+                if let Err(error) = session.poll_continue(emit.clone()) {
+                    if error != previous_error {
+                        eprintln!("恢复请求：{error}");
+                        previous_error = error;
+                    }
+                }
+                thread::sleep(std::time::Duration::from_millis(200));
+            }
+        });
+        ControlListener {
+            stop,
+            thread: Some(thread),
+        }
+    }
+    fn poll_continue(
+        &self,
+        emit: impl FnMut(ModuleUpdate) + Clone + Send + 'static,
+    ) -> Result<(), String> {
+        let Some(directory) = &self.0.directory else {
+            return Ok(());
+        };
+        let tasks: Vec<_> = {
+            let state = self.0.state.lock().unwrap();
+            state
+                .records
+                .iter()
+                .filter(|record| {
+                    !record.legacy
+                        && record.task.status != RunStatus::Succeeded
+                        && !state.running.contains_key(&record.task.id)
+                })
+                .map(|record| record.task.id.clone())
+                .collect()
+        };
+        for id in tasks {
+            let path = directory.join("native-control").join(format!("{id}.json"));
+            let claimed = path.with_extension("resume");
+            if crate::control::read_control(&path).map_err(message)?
+                == Some(crate::control::ControlAction::Continue)
+            {
+                match fs::rename(&path, &claimed) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(error) => return Err(message(error)),
+                }
+            } else if !claimed.is_file() {
+                continue;
+            }
+            if crate::control::read_control(&claimed).map_err(message)?
+                != Some(crate::control::ControlAction::Continue)
+            {
+                match fs::hard_link(&claimed, &path) {
+                    Ok(()) => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                    Err(error) => return Err(message(error)),
+                }
+                fs::remove_file(claimed).map_err(message)?;
+                continue;
+            }
+            if matches!(
+                crate::control::read_control(&path).map_err(message)?,
+                Some(crate::control::ControlAction::Pause | crate::control::ControlAction::Stop)
+            ) {
+                fs::remove_file(claimed).map_err(message)?;
+                continue;
+            }
+            match self.launch(&id, None, emit.clone(), true) {
+                Ok(_) => fs::remove_file(claimed).map_err(message)?,
+                Err(error) => {
+                    if self.0.state.lock().unwrap().running.contains_key(&id) {
+                        fs::remove_file(claimed).map_err(message)?;
+                    } else {
+                        return Err(error);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    pub fn log_file(
+        &self,
+        task_id: &str,
+        module_id: &str,
+        attempt: u64,
+        stream: &str,
+    ) -> Result<PathBuf, String> {
+        let state = self.0.state.lock().unwrap();
+        let record = state
+            .records
+            .iter()
+            .find(|row| row.task.id == task_id)
+            .ok_or("任务不存在")?;
+        log_location(
+            self.0.directory.as_ref().ok_or("日志需要持久化数据目录")?,
+            record,
+            module_id,
+            attempt,
+            stream,
+        )
+    }
+    pub fn inspect(directory: &Path) -> Result<Value, String> {
+        let root = directory.join("native-tasks");
+        let mut tasks = Vec::new();
+        if root.is_dir() {
+            for entry in fs::read_dir(root).map_err(message)? {
+                let path = entry.map_err(message)?.path();
+                if path.extension().is_none_or(|ext| ext != "json") {
+                    continue;
+                }
+                let record: Record =
+                    serde_json::from_reader(File::open(path).map_err(message)?).map_err(message)?;
+                let mut view = serde_json::to_value(&record.task).map_err(message)?;
+                if record.agent.is_some() {
+                    view["kind"] = json!("agent");
+                    match crate::agent_workflow::progress(
+                        &directory.join("native-runs").join(&record.task.id),
+                    ) {
+                        Ok(progress) => view["workflow"] = progress,
+                        Err(error) => view["workflow_error"] = json!(error),
+                    }
+                }
+                if record.legacy {
+                    view["kind"] = json!("legacy");
+                }
+                tasks.push(view);
+            }
+        }
+        tasks.sort_by_key(|row| row["id"].as_str().unwrap_or("").to_owned());
+        Ok(json!(tasks))
+    }
+    pub fn request_control(directory: &Path, task_id: &str, action: &str) -> Result<(), String> {
+        validate_id(task_id)?;
+        if !["pause", "stop", "continue"].contains(&action) {
+            return Err("未知任务控制操作".into());
+        }
+        if !directory
+            .join("native-tasks")
+            .join(format!("{task_id}.json"))
+            .is_file()
+        {
+            return Err("任务不存在".into());
+        }
+        if action == "continue" {
+            let record: Record = serde_json::from_reader(
+                File::open(
+                    directory
+                        .join("native-tasks")
+                        .join(format!("{task_id}.json")),
+                )
+                .map_err(message)?,
+            )
+            .map_err(message)?;
+            if matches!(
+                record.task.status,
+                RunStatus::Running | RunStatus::Succeeded
+            ) {
+                return Ok(());
+            }
+        }
+        let root = directory.join("native-control");
+        fs::create_dir_all(&root).map_err(message)?;
+        save_json(
+            &root.join(format!("{task_id}.json")),
+            &json!({"action":action}),
+        )
+        .map_err(message)
+    }
+    pub fn service_operation(&self, action: &str, payload: Value) -> Result<Value, String> {
+        use crate::providers::{
+            discover_providers, probe_version, public_settings, save_settings, DiscoveryOptions,
+            ProviderAvailability,
+        };
+        let directory = self.0.directory.as_ref().ok_or("需要 --data-dir")?;
+        let settings = directory.join("agent-settings.json");
+        let mut options = DiscoveryOptions::from_environment();
+        options.settings_path = Some(settings.clone());
+        match action {
+            "legacy-import" => {
+                let source = crate::legacy_import::source(&payload)?;
+                let (id, snapshot) = crate::legacy_import::snapshot(&source, directory)?;
+                let mut state = self.0.state.lock().unwrap();
+                if !state.records.iter().any(|record| record.task.id == id) {
+                    let name = snapshot["requirement"]
+                        .as_str()
+                        .unwrap_or("旧版任务")
+                        .lines()
+                        .next()
+                        .unwrap_or("旧版任务")
+                        .chars()
+                        .take(100)
+                        .collect();
+                    let record = Record {
+                        version: 1,
+                        task: Task {
+                            id: id.clone(),
+                            name,
+                            status: RunStatus::Stopped,
+                            modules: vec![],
+                        },
+                        commands: vec![],
+                        details: BTreeMap::new(),
+                        attempts: BTreeMap::new(),
+                        agent: None,
+                        legacy: true,
+                    };
+                    self.persist(&record)?;
+                    state.records.push(record);
+                }
+                Ok(json!({"id":id,"read_only":true,"native_acceptance":false}))
+            }
+            "legacy-continue" => {
+                let id = payload["task_id"].as_str().ok_or("缺少旧任务编号")?;
+                let old = crate::legacy_import::read(directory, id)?;
+                let mut input: CreateTask =
+                    serde_json::from_value(payload["input"].clone()).map_err(message)?;
+                let agent = input
+                    .agent
+                    .as_mut()
+                    .ok_or("继续旧任务须配置原生角色与目标工作区")?;
+                agent.requirement=format!("{}\n\n[本次续接要求]\n{}\n\n历史检查点只作证据，保留已交付工作；先核对当前目标与历史候选的对应关系，不重新实施已完成能力，不把旧接受记录冒充原生验收。",old["requirement"].as_str().unwrap_or(""),agent.requirement);
+                self.create_task_with_legacy(input, Some(old))
+            }
+            "attachments-upload" => crate::attachments::upload(directory, &payload),
+            "config" | "agents" | "doctor" => {
+                let discovered = discover_providers(&options).map_err(message)?;
+                let mut agents = serde_json::Map::new();
+                for (name, available) in discovered {
+                    let view = match available {
+                        ProviderAvailability::Available(path) => {
+                            json!({"available":true,"executable":path})
+                        }
+                        ProviderAvailability::Missing => json!({"available":false}),
+                    };
+                    agents.insert(name.into(), view);
+                }
+                Ok(
+                    json!({"data_dir":directory,"providers":agents,"settings":public_settings(&settings).map_err(message)?,"version":env!("CARGO_PKG_VERSION")}),
+                )
+            }
+            "agents-save" => Ok(json!(save_settings(&settings, &payload).map_err(message)?)),
+            "agents-install" => {
+                let (package, binary) =
+                    match payload["provider"].as_str().ok_or("缺少执行器类型")? {
+                        "codex" => ("@openai/codex", "codex"),
+                        "claude" | "glm" | "deepseek" => ("@anthropic-ai/claude-code", "claude"),
+                        "gemini" => ("@google/gemini-cli", "gemini"),
+                        "copilot" => ("@github/copilot", "copilot"),
+                        "kimi" => ("@moonshot-ai/kimi-code", "kimi"),
+                        "codebuddy" => ("@tencent-ai/codebuddy-code", "codebuddy"),
+                        _ => {
+                            return Err(
+                                "此执行器使用官方安装入口；请填写已有可执行文件路径后检测".into()
+                            )
+                        }
+                    };
+                let prefix = directory.join("agent-tools/npm");
+                fs::create_dir_all(&prefix).map_err(message)?;
+                let request = ExecutionRequest {
+                    program: "npm".into(),
+                    args: [
+                        "install",
+                        "--global",
+                        "--engine-strict",
+                        "--prefix",
+                        prefix.to_str().ok_or("安装路径无效")?,
+                        package,
+                    ]
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
+                    cwd: directory.clone(),
+                    environment: vec![],
+                };
+                let stop = || self.is_shutting_down();
+                let result = run_with_limits(
+                    &request,
+                    ExecutionTimeouts {
+                        turn_timeout: std::time::Duration::from_secs(600),
+                        idle_timeout: std::time::Duration::from_secs(90),
+                    }
+                    .with_stop_request(&stop)
+                    .with_output_limit(2 * 1024 * 1024),
+                    |_| {},
+                )
+                .map_err(message)?;
+                let path = directory.join("agent-install.json");
+                let receipt = json!({"success":result.status.success() && result.interruption.is_none(),"package":package,"stdout":String::from_utf8_lossy(&result.stdout),"stderr":String::from_utf8_lossy(&result.stderr),"interruption":result.interruption,"executable":prefix.join(if cfg!(windows){binary.to_owned()+".cmd"}else{format!("bin/{binary}")})});
+                save_json(&path, &receipt).map_err(message)?;
+                Ok(receipt)
+            }
+            "agents-probe" => {
+                let name = payload["provider"].as_str().ok_or("缺少执行器名称")?;
+                let discovered = discover_providers(&options).map_err(message)?;
+                let available = discovered.get(name).ok_or("未知执行器")?;
+                match probe_version(available, directory).map_err(message)? {
+                    Some(probe) => Ok(
+                        json!({"success":probe.status.success(),"completion":format!("{:?}",probe.completion),"stdout":String::from_utf8_lossy(&probe.stdout),"stderr":String::from_utf8_lossy(&probe.stderr)}),
+                    ),
+                    None => Err("执行器不存在".into()),
+                }
+            }
+            "resources" => crate::native_resources::snapshot(directory),
+            "overview" => Ok(
+                json!({"tasks":self.list_tasks(),"active":self.0.state.lock().unwrap().running.len()}),
+            ),
+            "experience" => {
+                let path = directory.join("experience.json");
+                let lock = OpenOptions::new()
+                    .create(true)
+                    .truncate(false)
+                    .write(true)
+                    .open(directory.join("experience.lock"))
+                    .map_err(message)?;
+                lock.lock().map_err(message)?;
+                let mut entries: Vec<Value> = if path.is_file() {
+                    serde_json::from_reader(File::open(&path).map_err(message)?).map_err(message)?
+                } else {
+                    vec![]
+                };
+                if let Some(text) = payload.get("text").and_then(Value::as_str) {
+                    if text.trim().is_empty() || text.len() > 16000 {
+                        return Err("修复经验须为 1–16000 字节".into());
+                    }
+                    entries.push(json!({"text":text,"at":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs(),"evidence":payload.get("evidence").cloned().unwrap_or(json!([]))}));
+                    save_json(&path, &entries).map_err(message)?;
+                }
+                Ok(json!({"entries":entries}))
+            }
+            _ => Err("未知服务操作".into()),
+        }
+    }
+    pub fn task_operation(
+        &self,
+        task_id: &str,
+        action: &str,
+        payload: Value,
+    ) -> Result<Value, String> {
+        validate_id(task_id)?;
+        let mut state = self.0.state.lock().unwrap();
+        let index = state
+            .records
+            .iter()
+            .position(|record| record.task.id == task_id)
+            .ok_or("任务不存在")?;
+        let directory = self
+            .0
+            .directory
+            .as_ref()
+            .ok_or("此操作需要持久化数据目录")?;
+        let run = directory.join("native-runs").join(task_id);
+        if [
+            "preview-start",
+            "preview-stop",
+            "preview-status",
+            "preview-open",
+        ]
+        .contains(&action)
+        {
+            let mut previews = self.0.previews.lock().unwrap();
+            if action == "preview-stop" {
+                previews.remove(task_id);
+                return Ok(json!({"running":false}));
+            }
+            if action == "preview-start" {
+                let record = &state.records[index];
+                let project = if record.agent.is_some() {
+                    let workflow = crate::agent_workflow::read(&run)?;
+                    if workflow.workspace.is_dir() {
+                        workflow.workspace
+                    } else {
+                        workflow.config.cwd
+                    }
+                } else {
+                    record
+                        .commands
+                        .first()
+                        .ok_or("此任务没有可预览的项目")?
+                        .cwd
+                        .clone()
+                };
+                let root = crate::native_preview::project_root(
+                    &project,
+                    payload["directory"].as_str().unwrap_or(""),
+                )?;
+                let preview = crate::native_preview::start(&root)?;
+                previews.insert(task_id.into(), preview);
+            }
+            if action == "preview-open" {
+                crate::native_preview::open(&previews.get(task_id).ok_or("请先启动预览")?.url)?;
+            }
+            return Ok(previews
+                .get(task_id)
+                .map(|preview| json!({"running":true,"url":preview.url}))
+                .unwrap_or(json!({"running":false})));
+        }
+        if ["detail", "progress", "history"].contains(&action) {
+            if state.records[index].legacy {
+                return crate::legacy_import::read(directory, task_id);
+            }
+            if state.records[index].agent.is_some() {
+                return crate::agent_workflow::manage(&run, action, &payload);
+            }
+            return serde_json::to_value(&state.records[index]).map_err(message);
+        }
+        if action == "log-history" {
+            let module = payload["module_id"].as_str().ok_or("缺少模块编号")?;
+            validate_id(module)?;
+            if !state.records[index]
+                .task
+                .modules
+                .iter()
+                .any(|m| m.id == module)
+            {
+                return Err("模块不存在".into());
+            }
+            let root = directory.join("native-logs").join(task_id).join(module);
+            let mut attempts = Vec::new();
+            if root.is_dir() {
+                for entry in fs::read_dir(root).map_err(message)? {
+                    let entry = entry.map_err(message)?;
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    if !entry.file_type().map_err(message)?.is_file() {
+                        continue;
+                    }
+                    attempts.push(
+                        json!({"file":name,"bytes":entry.metadata().map_err(message)?.len()}),
+                    );
+                }
+            }
+            attempts.sort_by_key(|row| row["file"].as_str().unwrap_or("").to_owned());
+            return Ok(json!({"files":attempts}));
+        }
+        if action == "read-log" || action == "export-log" {
+            let module = payload["module_id"].as_str().ok_or("缺少模块编号")?;
+            let attempt = payload["attempt"].as_u64().ok_or("缺少日志尝试编号")?;
+            let stream = payload["stream"].as_str().ok_or("缺少日志流名称")?;
+            let path = log_location(directory, &state.records[index], module, attempt, stream)?;
+            if action == "export-log" {
+                let destination =
+                    PathBuf::from(payload["destination"].as_str().ok_or("缺少导出目标文件")?);
+                if !destination.is_absolute() || destination.ancestors().any(Path::is_symlink) {
+                    return Err("导出目标须为不含符号链接的绝对路径".into());
+                }
+                let mut target = OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&destination)
+                    .map_err(message)?;
+                std::io::copy(&mut File::open(path).map_err(message)?, &mut target)
+                    .map_err(message)?;
+                target.sync_all().map_err(message)?;
+                return Ok(json!({"destination":destination}));
+            }
+            let mut file = File::open(path).map_err(message)?;
+            let offset = payload["offset"].as_u64().unwrap_or(0);
+            let limit = payload["limit"]
+                .as_u64()
+                .unwrap_or(65536)
+                .clamp(1, 1024 * 1024);
+            if offset > file.metadata().map_err(message)?.len() {
+                return Err("读取位置超出日志长度".into());
+            }
+            file.seek(SeekFrom::Start(offset)).map_err(message)?;
+            let mut bytes = Vec::new();
+            (&mut file)
+                .take(limit)
+                .read_to_end(&mut bytes)
+                .map_err(message)?;
+            let next = offset + bytes.len() as u64;
+            let total = file.metadata().map_err(message)?.len();
+            return Ok(
+                json!({"bytes":bytes,"offset":offset,"next_offset":next,"total_bytes":total,"eof":next>=total}),
+            );
+        }
+        if state.running.contains_key(task_id) {
+            return Err("请先暂停或停止任务，再修改执行配置".into());
+        }
+        if action == "activate" || action == "rollback" {
+            if state.records[index].agent.is_none()
+                || state.records[index].task.status != RunStatus::Succeeded
+            {
+                return Err("只能激活已完成独立接收的原生任务产物".into());
+            }
+            return if action == "activate" {
+                crate::native_activation::activate(&run, &payload)
+            } else {
+                crate::native_activation::rollback(&run)
+            };
+        }
+        if action == "archive" || action == "delete" {
+            let archive = directory.join("native-archive");
+            fs::create_dir_all(&archive).map_err(message)?;
+            let path = archive.join(format!("{task_id}.json"));
+            if path.exists() {
+                return Err("归档编号已存在".into());
+            }
+            fs::rename(
+                directory
+                    .join("native-tasks")
+                    .join(format!("{task_id}.json")),
+                &path,
+            )
+            .map_err(message)?;
+            state.records.remove(index);
+            return Ok(json!({"archived":true,"evidence_retained":true}));
+        }
+        if action == "cleanup" {
+            if state.records[index].task.status != RunStatus::Succeeded {
+                return Err("只清理已经完成交付的工作副本".into());
+            }
+            if state.records[index].agent.is_none() {
+                return Ok(json!({"removed":false}));
+            }
+            return crate::agent_workflow::cleanup_completed(&run);
+        }
+        if state.records[index].agent.is_none() {
+            return Err("当前任务不是 AI 开发任务".into());
+        }
+        let mut payload = payload;
+        if action == "directions" || action == "queue" {
+            if let Some(ids) = payload.get("attachments").and_then(Value::as_array) {
+                if ids.len() > 20 {
+                    return Err("最多添加 20 个附件".into());
+                }
+                let mut files = Vec::new();
+                for id in ids {
+                    files.push(crate::attachments::resolve(
+                        directory,
+                        id.as_str().ok_or("附件编号无效")?,
+                    )?);
+                }
+                payload["attachment_paths"] = json!(files);
+            }
+        }
+        let result = crate::agent_workflow::manage(&run, action, &payload)?;
+        state.records[index].agent = Some(crate::agent_workflow::read(&run)?.config);
+        if action == "directions"
+            || (action == "queue" && state.records[index].task.status == RunStatus::Succeeded)
+        {
+            state.records[index].task.status = RunStatus::Pending;
+            for module in &mut state.records[index].task.modules {
+                module.status = ModuleStatus::Pending;
+            }
+        }
+        self.persist(&state.records[index])?;
+        Ok(result)
+    }
+    pub fn load(paths: &[PathBuf], configs: Vec<ModuleConfig>) -> Result<Self, String> {
+        Self::build(paths, configs, None)
+    }
+    pub fn is_shutting_down(&self) -> bool {
+        self.0.closing.load(Ordering::Acquire)
+    }
+    pub fn resume_interrupted(
+        &self,
+        emit: impl FnMut(ModuleUpdate) + Clone + Send + 'static,
+    ) -> Result<usize, String> {
+        let tasks: Vec<_> = {
+            let state = self.0.state.lock().unwrap();
+            state
+                .records
+                .iter()
+                .filter(|row| row.agent.is_some() && row.task.status == RunStatus::Interrupted)
+                .map(|row| row.task.id.clone())
+                .collect()
+        };
+        let mut resumed = 0;
+        for task in tasks {
+            if let Some(directory) = &self.0.directory {
+                let control = crate::control::read_control(
+                    directory
+                        .join("native-control")
+                        .join(format!("{task}.json")),
+                )
+                .map_err(message)?;
+                if matches!(
+                    control,
+                    Some(
+                        crate::control::ControlAction::Pause | crate::control::ControlAction::Stop
+                    )
+                ) {
+                    continue;
+                }
+            }
+            self.start_task(&task, emit.clone())?;
+            resumed += 1;
+        }
+        Ok(resumed)
+    }
+
+    pub fn shutdown(&self) -> Result<(), String> {
+        self.0.closing.store(true, Ordering::Release);
+        self.0.previews.lock().unwrap().clear();
+        {
+            let state = self.0.state.lock().unwrap();
+            for (task, control) in &state.running {
+                if let Some(directory) = &self.0.directory {
+                    Self::request_control(directory, task, "stop")?;
+                }
+                control.store(2, Ordering::Release);
+            }
+        }
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !self.0.state.lock().unwrap().running.is_empty() {
+            if std::time::Instant::now() >= until {
+                return Err("任务进程尚未完成退出，已保留停止请求与检查点".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        Ok(())
+    }
+
+    pub fn open(
+        directory: &Path,
+        paths: &[PathBuf],
+        configs: Vec<ModuleConfig>,
+    ) -> Result<Self, String> {
+        Self::build(paths, configs, Some(directory))
+    }
+
+    fn build(
+        paths: &[PathBuf],
+        configs: Vec<ModuleConfig>,
+        directory: Option<&Path>,
+    ) -> Result<Self, String> {
+        let mut lock = None;
+        let directory = directory
+            .map(|dir| -> Result<PathBuf, String> {
+                fs::create_dir_all(dir).map_err(message)?;
+                let dir = dir.canonicalize().map_err(message)?;
+                let file = OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .create(true)
+                    .truncate(false)
+                    .open(dir.join("native-session.lock"))
+                    .map_err(message)?;
+                // A concurrently spawned child may retain an inherited file
+                // description briefly until exec closes it. Bound this grace
+                // period; a live writer must still prevent a second session.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_millis(250);
+                loop {
+                    match file.try_lock() {
+                        Ok(()) => break,
+                        Err(std::fs::TryLockError::WouldBlock)
+                            if std::time::Instant::now() < deadline =>
+                        {
+                            thread::sleep(std::time::Duration::from_millis(5));
+                        }
+                        Err(error) => {
+                            return Err(format!(
+                                "任务目录正由其他进程使用：{}（{error}）",
+                                dir.display()
+                            ))
+                        }
+                    }
+                }
+                lock = Some(file);
+                Ok(dir)
+            })
+            .transpose()?;
+        let mut records = Vec::new();
+        if let Some(dir) = &directory {
+            let tasks = dir.join("native-tasks");
+            fs::create_dir_all(&tasks).map_err(message)?;
+            let mut files = fs::read_dir(tasks)
+                .map_err(message)?
+                .map(|item| item.map(|e| e.path()))
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(message)?;
+            files.sort();
+            for path in files
+                .into_iter()
+                .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
+            {
+                let mut record: Record =
+                    serde_json::from_reader(File::open(&path).map_err(message)?)
+                        .map_err(|error| format!("{}: {error}", path.display()))?;
+                if record.version != 1 {
+                    return Err(format!("不支持的任务版本：{}", path.display()));
+                }
+                if path.file_stem().and_then(|s| s.to_str()) != Some(&record.task.id) {
+                    return Err(format!("任务文件名与 ID 不一致：{}", path.display()));
+                }
+                if matches!(
+                    record.task.status,
+                    RunStatus::Running | RunStatus::Pausing | RunStatus::Stopping
+                ) {
+                    record.task.status = RunStatus::Interrupted;
+                }
+                for module in &mut record.task.modules {
+                    if matches!(
+                        module.status,
+                        ModuleStatus::Running | ModuleStatus::Pausing | ModuleStatus::Stopping
+                    ) {
+                        module.status = ModuleStatus::Interrupted;
+                        record.details.insert(
+                            module.id.clone(),
+                            "上次运行中断；请核对命令产生的结果后再运行".into(),
+                        );
+                    }
+                }
+                records.push(record);
+            }
+        }
+        for path in paths {
+            let task = load_task(path).map_err(|error| format!("{}: {error}", path.display()))?;
+            records.push(Record {
+                version: 1,
+                task,
+                commands: Vec::new(),
+                details: BTreeMap::new(),
+                attempts: BTreeMap::new(),
+                agent: None,
+                legacy: false,
+            });
+        }
+        let mut ids = HashSet::new();
+        for record in &records {
+            validate_id(&record.task.id)?;
+            if !ids.insert(&record.task.id) {
+                return Err(format!("duplicate task: {}", record.task.id));
+            }
+            let mut modules = HashSet::new();
+            for module in &record.task.modules {
+                validate_id(&module.id)?;
+                if !modules.insert(&module.id) {
+                    return Err(format!(
+                        "duplicate module: {} / {}",
+                        record.task.id, module.id
+                    ));
+                }
+            }
+            for command in &record.commands {
+                validate_command(record, command)?;
+            }
+            let unique: HashSet<_> = record.commands.iter().map(|c| &c.module_id).collect();
+            if unique.len() != record.commands.len() {
+                return Err("duplicate module configuration".into());
+            }
+        }
+        for config in configs {
+            let record = records
+                .iter_mut()
+                .find(|r| r.task.id == config.task_id)
+                .ok_or_else(|| format!("unknown task: {}", config.task_id))?;
+            validate_command(record, &config)?;
+            if record
+                .commands
+                .iter()
+                .any(|c| c.module_id == config.module_id)
+            {
+                return Err(format!(
+                    "duplicate module configuration: {} / {}",
+                    config.task_id, config.module_id
+                ));
+            }
+            record.commands.push(config);
+        }
+        if let Some(directory) = &directory {
+            for record in &records {
+                let path = directory
+                    .join("native-control")
+                    .join(format!("{}.json", record.task.id));
+                let claimed = path.with_extension("resume");
+                if claimed.is_file() {
+                    match fs::hard_link(&claimed, &path) {
+                        Ok(()) => {}
+                        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                        Err(error) => return Err(message(error)),
+                    }
+                    fs::remove_file(claimed).map_err(message)?;
+                }
+            }
+        }
+        let session = Self(Arc::new(Inner {
+            state: Mutex::new(SessionState {
+                records,
+                running: BTreeMap::new(),
+            }),
+            directory,
+            _lock: lock,
+            closing: AtomicBool::new(false),
+            previews: Mutex::new(BTreeMap::new()),
+        }));
+        {
+            let state = session.0.state.lock().unwrap();
+            for record in &state.records {
+                session.persist(record)?;
+            }
+        }
+        Ok(session)
+    }
+
+    fn persist(&self, record: &Record) -> Result<(), String> {
+        if let Some(dir) = &self.0.directory {
+            save_json(
+                &dir.join("native-tasks")
+                    .join(format!("{}.json", record.task.id)),
+                record,
+            )
+            .map_err(message)?;
+        }
+        Ok(())
+    }
+
+    pub fn tasks(&self) -> Vec<Task> {
+        self.0
+            .state
+            .lock()
+            .unwrap()
+            .records
+            .iter()
+            .map(|r| r.task.clone())
+            .collect()
+    }
+
+    pub fn list_tasks(&self) -> Vec<Value> {
+        let state = self.0.state.lock().unwrap();
+        state.records.iter().map(|record| {
+            let modules: Vec<_> = record.task.modules.iter().map(|module| {
+                let mut view = json!({ "id": module.id, "name": module.name, "status": module.status,
+                    "runnable": record.commands.iter().any(|c| c.module_id == module.id) });
+                if self.0.directory.is_some() { view["persistent"] = json!(true); }
+                if let Some(detail) = record.details.get(&module.id) { view["detail"] = json!(detail); }
+                if let Some(attempt) = record.attempts.get(&module.id) { view["attempt"] = json!(attempt); }
+                view
+            }).collect();
+            {
+                let mut view = json!({ "id": record.task.id, "name": record.task.name, "status": record.task.status, "modules": modules });
+                if record.legacy{view["kind"]=json!("legacy");}
+                if record.agent.is_some() {
+                    view["kind"]=json!("agent");
+                    if let Some(directory) = &self.0.directory {
+                        match crate::agent_workflow::progress(&directory.join("native-runs").join(&record.task.id)) {
+                            Ok(progress) => view["workflow"] = progress,
+                            Err(error) => view["workflow_error"] = json!(error),
+                        }
+                    }
+                }
+                view
+            }
+        }).collect()
+    }
+
+    pub fn runnable(&self, task_id: &str, module_id: &str) -> bool {
+        self.0
+            .state
+            .lock()
+            .unwrap()
+            .records
+            .iter()
+            .any(|r| r.task.id == task_id && r.commands.iter().any(|c| c.module_id == module_id))
+    }
+
+    pub fn create_task(&self, input: CreateTask) -> Result<Value, String> {
+        self.create_task_with_legacy(input, None)
+    }
+
+    fn create_task_with_legacy(
+        &self,
+        mut input: CreateTask,
+        legacy: Option<Value>,
+    ) -> Result<Value, String> {
+        if self.0.directory.is_none() {
+            return Err("创建任务需要 --data-dir".into());
+        }
+        if input.name.trim().is_empty()
+            || input.name.len() > 1000
+            || (input.modules.is_empty() && input.agent.is_none())
+            || (!input.modules.is_empty() && input.agent.is_some())
+            || input.modules.len() > 100
+        {
+            return Err("任务名称不能为空，模块数量须为 1–100".into());
+        }
+        if input.attachments.len() > 20 {
+            return Err("最多添加 20 个附件".into());
+        }
+        if !input.attachments.is_empty() {
+            let agent = input.agent.as_mut().ok_or("附件需求须选择 AI 开发任务")?;
+            for id in &input.attachments {
+                agent.attachments.push(crate::attachments::resolve(
+                    self.0.directory.as_ref().unwrap(),
+                    id,
+                )?);
+            }
+        }
+        if let Some(agent) = &input.agent {
+            agent.validate()?;
+        }
+        let mut state = self.0.state.lock().unwrap();
+        let mut serial = 1;
+        while state
+            .records
+            .iter()
+            .any(|r| r.task.id == format!("task-{serial}"))
+            || self.0.directory.as_ref().is_some_and(|directory| {
+                directory
+                    .join("native-runs")
+                    .join(format!("task-{serial}"))
+                    .exists()
+                    || directory
+                        .join("native-archive")
+                        .join(format!("task-{serial}.json"))
+                        .exists()
+                    || directory
+                        .join("native-logs")
+                        .join(format!("task-{serial}"))
+                        .exists()
+            })
+        {
+            serial += 1;
+        }
+        let id = format!("task-{serial}");
+        let mut record = Record {
+            version: 1,
+            task: Task {
+                id: id.clone(),
+                name: input.name.trim().into(),
+                status: RunStatus::Pending,
+                modules: Vec::new(),
+            },
+            commands: Vec::new(),
+            details: BTreeMap::new(),
+            attempts: BTreeMap::new(),
+            agent: input.agent.clone(),
+            legacy: false,
+        };
+        for (i, module) in input.modules.into_iter().enumerate() {
+            if module.name.trim().is_empty() {
+                return Err("模块名称不能为空".into());
+            }
+            let module_id = format!("module-{}", i + 1);
+            record.task.modules.push(Module {
+                id: module_id.clone(),
+                name: module.name.trim().into(),
+                status: ModuleStatus::Pending,
+            });
+            let config = ModuleConfig {
+                task_id: id.clone(),
+                module_id,
+                program: module.program,
+                args: module.args,
+                cwd: module.cwd,
+            };
+            validate_command(&record, &config)?;
+            if !config.cwd.is_dir() {
+                return Err(format!("工作目录不存在：{}", config.cwd.display()));
+            }
+            record.commands.push(config);
+        }
+        if let Some(agent) = input.agent {
+            let directory = self
+                .0
+                .directory
+                .as_ref()
+                .unwrap()
+                .join("native-runs")
+                .join(&id);
+            crate::agent_workflow::initialize(&directory, &id, agent.clone())?;
+            if let Some(legacy) = legacy {
+                crate::agent_workflow::inherit_legacy(&directory, legacy)?;
+            }
+            let module_id = "agent".to_string();
+            record.task.modules.push(Module {
+                id: module_id.clone(),
+                name: "需求开发与独立验收".into(),
+                status: ModuleStatus::Pending,
+            });
+            record.commands.push(ModuleConfig {
+                task_id: id.clone(),
+                module_id,
+                program: agent.worker.program,
+                args: vec![],
+                cwd: agent.cwd,
+            });
+        }
+        self.persist(&record)?;
+        let view = serde_json::to_value(&record.task).map_err(message)?;
+        state.records.push(record);
+        Ok(view)
+    }
+
+    /// Pause is cooperative at command boundaries. Stop terminates the direct child.
+    pub fn control_task(&self, task_id: &str, action: &str) -> Result<(), String> {
+        let mut state = self.0.state.lock().unwrap();
+        let control = state
+            .running
+            .get(task_id)
+            .cloned()
+            .ok_or("任务当前没有运行")?;
+        if control.load(Ordering::Acquire) == 2 {
+            return Err("任务正在停止，请等待当前命令退出".into());
+        }
+        let current = state
+            .records
+            .iter_mut()
+            .find(|r| r.task.id == task_id)
+            .unwrap();
+        let mut next = current.clone();
+        let signal = match action {
+            "pause" => {
+                next.task.status = RunStatus::Pausing;
+                1
+            }
+            "stop" => {
+                next.task.status = RunStatus::Stopping;
+                2
+            }
+            _ => return Err("仅支持 pause 或 stop".into()),
+        };
+        self.persist(&next)?;
+        *current = next;
+        if let Some(directory) = &self.0.directory {
+            Self::request_control(directory, task_id, action)?;
+        }
+        control.store(signal, Ordering::Release);
+        Ok(())
+    }
+
+    pub fn start_module(
+        &self,
+        task_id: &str,
+        module_id: &str,
+        emit: impl FnMut(ModuleUpdate) + Send + 'static,
+    ) -> Result<thread::JoinHandle<()>, String> {
+        self.launch(task_id, Some(module_id), emit, false)
+    }
+
+    /// Execute only unfinished modules in order. Explicit module starts may rerun completed commands.
+    pub fn start_task(
+        &self,
+        task_id: &str,
+        emit: impl FnMut(ModuleUpdate) + Send + 'static,
+    ) -> Result<thread::JoinHandle<()>, String> {
+        self.launch(task_id, None, emit, false)
+    }
+
+    fn launch(
+        &self,
+        task_id: &str,
+        module_id: Option<&str>,
+        mut emit: impl FnMut(ModuleUpdate) + Send + 'static,
+        preserve_control: bool,
+    ) -> Result<thread::JoinHandle<()>, String> {
+        if self.is_shutting_down() {
+            return Err("程序正在退出，已保留检查点".into());
+        }
+        let mut state = self.0.state.lock().unwrap();
+        let record = state
+            .records
+            .iter()
+            .find(|r| r.task.id == task_id)
+            .ok_or_else(|| format!("unknown task: {task_id}"))?;
+        let modules: Vec<_> = if let Some(id) = module_id {
+            if !record.task.modules.iter().any(|m| m.id == id) {
+                return Err(format!("unknown module: {task_id} / {id}"));
+            }
+            vec![id.to_owned()]
+        } else {
+            record
+                .task
+                .modules
+                .iter()
+                .filter(|m| m.status != ModuleStatus::Succeeded)
+                .map(|m| m.id.clone())
+                .collect()
+        };
+        if modules.is_empty() {
+            return Err("任务没有待执行模块".into());
+        }
+        let commands: Vec<_> = modules
+            .iter()
+            .map(|id| {
+                record
+                    .commands
+                    .iter()
+                    .find(|c| c.module_id == *id)
+                    .cloned()
+                    .ok_or_else(|| format!("module has no registered command: {task_id} / {id}"))
+            })
+            .collect::<Result<_, _>>()?;
+        if state.running.contains_key(task_id) {
+            return Err(format!(
+                "module already running: {task_id} / {}",
+                module_id.unwrap_or("*")
+            ));
+        }
+        if let Some(directory) = self.0.directory.as_ref().filter(|_| !preserve_control) {
+            let path = directory
+                .join("native-control")
+                .join(format!("{task_id}.json"));
+            match fs::remove_file(path) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.to_string()),
+            }
+        }
+        let control = Arc::new(AtomicU8::new(0));
+        let id = task_id.to_owned();
+        let session = self.clone();
+        let worker_control = control.clone();
+        // Reserve under the same mutex used by the worker. Persist before any process starts.
+        let index = state.records.iter().position(|r| r.task.id == id).unwrap();
+        let previous = state.records[index].clone();
+        state.records[index].task.status = RunStatus::Running;
+        if let Err(error) = self.persist(&state.records[index]) {
+            state.records[index] = previous;
+            return Err(error);
+        }
+        state.running.insert(id.clone(), control);
+        let worker_id = id.clone();
+        let handle = thread::Builder::new().spawn(move || {
+            let result = session.execute_modules(&worker_id, commands, &worker_control, &mut emit);
+            let mut state = session.0.state.lock().unwrap();
+            let record = state
+                .records
+                .iter_mut()
+                .find(|r| r.task.id == worker_id)
+                .unwrap();
+            let mut failures = Vec::new();
+            if let Err(error) = result {
+                record.task.status = RunStatus::Failed;
+                for module in &mut record.task.modules {
+                    if module.status == ModuleStatus::Running {
+                        module.status = ModuleStatus::Failed;
+                        record.details.insert(module.id.clone(), error.clone());
+                        failures.push(ModuleUpdate {
+                            task_id: worker_id.clone(),
+                            module_id: module.id.clone(),
+                            event: ModuleEvent::Finished {
+                                success: false,
+                                detail: error.clone(),
+                            },
+                        });
+                    }
+                }
+                eprintln!("任务 {} 保存或执行失败：{error}", worker_id);
+            } else if record
+                .task
+                .modules
+                .iter()
+                .all(|m| m.status == ModuleStatus::Succeeded)
+            {
+                record.task.status = RunStatus::Succeeded;
+            } else if worker_control.load(Ordering::Acquire) == 2 {
+                record.task.status = RunStatus::Stopped;
+            } else if worker_control.load(Ordering::Acquire) == 1 {
+                record.task.status = RunStatus::Paused;
+            } else if record
+                .task
+                .modules
+                .iter()
+                .any(|m| m.status == ModuleStatus::Failed)
+            {
+                record.task.status = RunStatus::Failed;
+            } else {
+                record.task.status = RunStatus::Pending;
+            }
+            if let Err(error) = session.persist(record) {
+                eprintln!("任务 {} 状态保存失败：{error}", worker_id);
+            }
+            state.running.remove(&worker_id);
+            drop(state);
+            for event in failures {
+                emit(event);
+            }
+        });
+        handle.map_err(|error| {
+            state.running.remove(&id);
+            state.records[index] = previous;
+            let _ = self.persist(&state.records[index]);
+            format!("cannot start module thread: {error}")
+        })
+    }
+
+    fn execute_modules(
+        &self,
+        task_id: &str,
+        commands: Vec<ModuleConfig>,
+        control: &AtomicU8,
+        emit: &mut impl FnMut(ModuleUpdate),
+    ) -> Result<(), String> {
+        for config in commands {
+            if self.control_signal(task_id, control) != 0 {
+                break;
+            }
+            let module_id = &config.module_id;
+            let attempt = {
+                let mut state = self.0.state.lock().unwrap();
+                let record = state
+                    .records
+                    .iter_mut()
+                    .find(|r| r.task.id == task_id)
+                    .unwrap();
+                let mut next = record.clone();
+                next.task
+                    .modules
+                    .iter_mut()
+                    .find(|m| m.id == *module_id)
+                    .unwrap()
+                    .status = ModuleStatus::Running;
+                let attempt = next.attempts.entry(module_id.clone()).or_default();
+                *attempt += 1;
+                let attempt = *attempt;
+                next.details.remove(module_id);
+                self.persist(&next)?;
+                *record = next;
+                attempt
+            };
+            let mut logs = if let Some(dir) = &self.0.directory {
+                let dir = dir.join("native-logs").join(task_id).join(module_id);
+                fs::create_dir_all(&dir).map_err(message)?;
+                Some((
+                    File::create(dir.join(format!("{attempt}.stdout"))).map_err(message)?,
+                    File::create(dir.join(format!("{attempt}.stderr"))).map_err(message)?,
+                ))
+            } else {
+                None
+            };
+            let event = |event| ModuleUpdate {
+                task_id: task_id.into(),
+                module_id: module_id.clone(),
+                event,
+            };
+            emit(event(ModuleEvent::Started));
+            let request = ExecutionRequest {
+                program: config.program,
+                args: config.args.into_iter().map(Into::into).collect(),
+                cwd: config.cwd,
+                environment: Vec::new(),
+            };
+            let agent = self
+                .0
+                .state
+                .lock()
+                .unwrap()
+                .records
+                .iter()
+                .find(|r| r.task.id == task_id)
+                .and_then(|r| r.agent.as_ref())
+                .is_some();
+            if agent {
+                let directory = self
+                    .0
+                    .directory
+                    .as_ref()
+                    .unwrap()
+                    .join("native-runs")
+                    .join(task_id);
+                let mut log_error = None;
+                let outcome = crate::agent_workflow::run(&directory, control, |stream, bytes| {
+                    if let Some((out, err)) = &mut logs {
+                        let target = if stream == "stdout" { out } else { err };
+                        if let Err(error) = target.write_all(bytes).and_then(|_| target.flush()) {
+                            log_error = Some(error.to_string());
+                        }
+                    }
+                    emit(event(ModuleEvent::Output {
+                        stream: if stream == "stdout" {
+                            "stdout"
+                        } else {
+                            "stderr"
+                        },
+                        bytes: bytes.to_vec(),
+                    }));
+                });
+                let (success, detail, status) = match outcome {
+                    Ok(crate::agent_workflow::WorkflowOutcome::Complete) => {
+                        (true, "全部派单已独立验收".into(), ModuleStatus::Succeeded)
+                    }
+                    Ok(crate::agent_workflow::WorkflowOutcome::Paused) => (
+                        false,
+                        "已保存角色检查点并暂停".into(),
+                        ModuleStatus::Pending,
+                    ),
+                    Ok(crate::agent_workflow::WorkflowOutcome::Stopped) => (
+                        false,
+                        "已停止，保留候选和累计预算".into(),
+                        ModuleStatus::Stopped,
+                    ),
+                    Ok(crate::agent_workflow::WorkflowOutcome::Waiting(reason)) => {
+                        (false, reason, ModuleStatus::Failed)
+                    }
+                    Err(error) => (false, error, ModuleStatus::Failed),
+                };
+                if let Some(error) = log_error {
+                    return Err(error);
+                }
+                let mut state = self.0.state.lock().unwrap();
+                let record = state
+                    .records
+                    .iter_mut()
+                    .find(|r| r.task.id == task_id)
+                    .unwrap();
+                record
+                    .task
+                    .modules
+                    .iter_mut()
+                    .find(|m| m.id == *module_id)
+                    .unwrap()
+                    .status = status;
+                record.details.insert(module_id.clone(), detail.clone());
+                self.persist(record)?;
+                drop(state);
+                emit(event(ModuleEvent::Finished { success, detail }));
+                break;
+            }
+            let stop = || self.control_signal(task_id, control) == 2;
+            let mut log_error = None;
+            let result = run_with_limits(
+                &request,
+                ExecutionTimeouts::default()
+                    .with_stop_request(&stop)
+                    .without_capture(),
+                |output| {
+                    let stream = match output.stream {
+                        OutputStream::Stdout => "stdout",
+                        OutputStream::Stderr => "stderr",
+                    };
+                    if let Some((out, err)) = &mut logs {
+                        let target = if stream == "stdout" { out } else { err };
+                        if let Err(error) =
+                            target.write_all(&output.bytes).and_then(|_| target.flush())
+                        {
+                            log_error = Some(error.to_string());
+                        }
+                    }
+                    emit(event(ModuleEvent::Output {
+                        stream,
+                        bytes: output.bytes,
+                    }));
+                },
+            );
+            if let Some((out, err)) = &logs {
+                if let Err(error) = out.sync_all().and_then(|_| err.sync_all()) {
+                    log_error = Some(error.to_string());
+                }
+            }
+            let (success, detail, status) = match result {
+                Ok(result) if result.interruption.is_some() => (
+                    false,
+                    "已停止；再次运行将重新执行此模块".into(),
+                    ModuleStatus::Stopped,
+                ),
+                Ok(result) => (
+                    result.status.success(),
+                    result.status.to_string(),
+                    if result.status.success() {
+                        ModuleStatus::Succeeded
+                    } else {
+                        ModuleStatus::Failed
+                    },
+                ),
+                Err(error) => (false, error.to_string(), ModuleStatus::Failed),
+            };
+            let (success, detail, status) = match log_error {
+                Some(error) => (
+                    false,
+                    format!("日志保存失败：{error}；进程结果：{detail}"),
+                    ModuleStatus::Failed,
+                ),
+                None => (success, detail, status),
+            };
+            {
+                let mut state = self.0.state.lock().unwrap();
+                let record = state
+                    .records
+                    .iter_mut()
+                    .find(|r| r.task.id == task_id)
+                    .unwrap();
+                record
+                    .task
+                    .modules
+                    .iter_mut()
+                    .find(|m| m.id == *module_id)
+                    .unwrap()
+                    .status = status;
+                record.details.insert(module_id.clone(), detail.clone());
+                self.persist(record)?;
+            }
+            emit(event(ModuleEvent::Finished { success, detail }));
+            if !success {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn control_signal(&self, task_id: &str, control: &AtomicU8) -> u8 {
+        if let Some(directory) = &self.0.directory {
+            let path = directory
+                .join("native-control")
+                .join(format!("{task_id}.json"));
+            match crate::control::read_control(path) {
+                Ok(Some(crate::control::ControlAction::Pause)) => {
+                    control.store(1, Ordering::Release);
+                }
+                Ok(Some(crate::control::ControlAction::Stop)) | Err(_) => {
+                    control.store(2, Ordering::Release);
+                }
+                _ => {}
+            }
+        }
+        control.load(Ordering::Acquire)
+    }
+
+    /// Return a bounded tail; binary bytes remain unchanged and old attempts stay on disk.
+    pub fn module_logs(&self, task_id: &str, module_id: &str) -> Result<Value, String> {
+        let state = self.0.state.lock().unwrap();
+        let record = state
+            .records
+            .iter()
+            .find(|r| r.task.id == task_id)
+            .ok_or_else(|| format!("unknown task: {task_id}"))?;
+        if !record.task.modules.iter().any(|m| m.id == module_id) {
+            return Err(format!("unknown module: {task_id} / {module_id}"));
+        }
+        let attempt = record.attempts.get(module_id).copied().unwrap_or(0);
+        let mut view = json!({ "attempt": attempt, "persistent": self.0.directory.is_some(), "stdout": [], "stderr": [], "truncated": false });
+        if let Some(dir) = &self.0.directory {
+            for stream in ["stdout", "stderr"] {
+                let path = dir
+                    .join("native-logs")
+                    .join(task_id)
+                    .join(module_id)
+                    .join(format!("{attempt}.{stream}"));
+                let mut file = match File::open(path) {
+                    Ok(file) => file,
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(e) => return Err(message(e)),
+                };
+                let length = file.metadata().map_err(message)?.len();
+                if length > 262_144 {
+                    view["truncated"] = json!(true);
+                }
+                file.seek(SeekFrom::Start(length.saturating_sub(262_144)))
+                    .map_err(message)?;
+                let mut bytes = Vec::new();
+                file.take(262_144)
+                    .read_to_end(&mut bytes)
+                    .map_err(message)?;
+                view[stream] = json!(bytes);
+            }
+        }
+        Ok(view)
+    }
+}
+
+fn validate_id(id: &str) -> Result<(), String> {
+    if id.is_empty()
+        || id.len() > 200
+        || id == "."
+        || id == ".."
+        || id.trim() != id
+        || id.ends_with('.')
+        || reserved_windows_name(id)
+        || id.chars().any(|ch| {
+            ch.is_control() || matches!(ch, '/' | '\\' | ':' | '<' | '>' | '"' | '|' | '?' | '*')
+        })
+    {
+        return Err("任务和模块 ID 必须使用跨平台有效的文件名".into());
+    }
+    Ok(())
+}
+fn log_location(
+    directory: &Path,
+    record: &Record,
+    module_id: &str,
+    attempt: u64,
+    stream: &str,
+) -> Result<PathBuf, String> {
+    validate_id(module_id)?;
+    if !["stdout", "stderr"].contains(&stream)
+        || attempt == 0
+        || attempt > record.attempts.get(module_id).copied().unwrap_or(0)
+    {
+        return Err("日志尝试编号或输出流无效".into());
+    }
+    if !record
+        .task
+        .modules
+        .iter()
+        .any(|module| module.id == module_id)
+    {
+        return Err("模块不存在".into());
+    }
+    let path = directory
+        .join("native-logs")
+        .join(&record.task.id)
+        .join(module_id)
+        .join(format!("{attempt}.{stream}"));
+    if path.ancestors().any(Path::is_symlink) || !path.is_file() {
+        return Err("日志文件不存在或通过符号链接访问".into());
+    }
+    Ok(path)
+}
+
+fn reserved_windows_name(id: &str) -> bool {
+    let name = id
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase();
+    matches!(name.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || ["COM", "LPT"].iter().any(|prefix| {
+            name.strip_prefix(prefix).is_some_and(|suffix| {
+                matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9")
+            })
+        })
+}
+
+fn validate_command(record: &Record, config: &ModuleConfig) -> Result<(), String> {
+    if config.task_id != record.task.id
+        || !record.task.modules.iter().any(|m| m.id == config.module_id)
+    {
+        return Err(format!(
+            "unknown module: {} / {}",
+            config.task_id, config.module_id
+        ));
+    }
+    if !config.program.is_absolute() || !config.cwd.is_absolute() {
+        return Err("module program and working directory must be absolute".into());
+    }
+    Ok(())
+}
+
+fn message(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}

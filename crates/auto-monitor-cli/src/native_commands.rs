@@ -1,0 +1,184 @@
+use auto_monitor_core::console_session::Session;
+use serde_json::{json, Value};
+use std::{collections::BTreeMap, ffi::OsString, fs, path::PathBuf};
+
+pub fn run(args: &[OsString]) -> Result<i32, String> {
+    let action = args[0].to_str().ok_or("命令编码无效")?;
+    let mut values = BTreeMap::new();
+    let mut index = 1;
+    while index < args.len() {
+        let flag = args[index].to_str().ok_or("参数编码无效")?;
+        if ![
+            "--data-dir",
+            "--task",
+            "--file",
+            "--iterations",
+            "--interval-ms",
+            "--cycles",
+        ]
+        .contains(&flag)
+        {
+            return Err(format!("未知参数：{flag}"));
+        }
+        let value = args
+            .get(index + 1)
+            .and_then(|v| v.to_str())
+            .ok_or("缺少参数值")?;
+        if values.insert(flag, value).is_some() {
+            return Err("参数重复".into());
+        }
+        index += 2;
+    }
+    if action != "watch"
+        && (values.contains_key("--iterations") || values.contains_key("--interval-ms"))
+    {
+        return Err("观察参数只能用于 watch".into());
+    }
+    if action != "evolve" && values.contains_key("--cycles") {
+        return Err("演进轮数只能用于 evolve".into());
+    }
+    let directory = values
+        .get("--data-dir")
+        .map(PathBuf::from)
+        .map(Ok)
+        .unwrap_or_else(|| auto_monitor_core::paths::data_dir().map(|p| p.join("native")))?;
+    let task = || {
+        values
+            .get("--task")
+            .copied()
+            .ok_or("缺少 --task".to_string())
+    };
+    let payload = || -> Result<Value, String> {
+        if let Some(file) = values.get("--file") {
+            serde_json::from_slice(&fs::read(file).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())
+        } else {
+            Ok(json!({}))
+        }
+    };
+    let result = match action {
+        "watch" => {
+            let interval = values
+                .get("--interval-ms")
+                .unwrap_or(&"1000")
+                .parse::<u64>()
+                .ok()
+                .filter(|n| *n >= 100 && *n <= 60000)
+                .ok_or("刷新间隔须为 100–60000 毫秒")?;
+            let iterations = values
+                .get("--iterations")
+                .map(|n| n.parse::<u64>())
+                .transpose()
+                .map_err(|_| "观察次数须为正整数")?;
+            if iterations == Some(0) {
+                return Err("观察次数须大于零".into());
+            }
+            let mut previous = String::new();
+            let mut count = 0u64;
+            loop {
+                let snapshot = serde_json::to_string(&Session::inspect(&directory)?)
+                    .map_err(|e| e.to_string())?;
+                if snapshot != previous {
+                    println!("{snapshot}");
+                    previous = snapshot;
+                }
+                count += 1;
+                if iterations.is_some_and(|limit| count >= limit) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(interval));
+            }
+            return Ok(0);
+        }
+        "status" | "runs" => Session::inspect(&directory)?,
+        "pause" | "stop" | "continue" => {
+            Session::request_control(&directory, task()?, action)?;
+            if action == "continue" {
+                match Session::open(&directory, &[], vec![]) {
+                    Ok(session) => {
+                        if session.tasks().iter().any(|row| {
+                            row.id == task().unwrap()
+                                && row.status == auto_monitor_core::RunStatus::Succeeded
+                        }) {
+                            println!("{}", json!(session.list_tasks()));
+                            return Ok(0);
+                        }
+                        session
+                            .start_task(task()?, |_| {})?
+                            .join()
+                            .map_err(|_| "原生任务恢复线程异常退出")?;
+                        let succeeded = session.tasks().iter().any(|row| {
+                            row.id == task().unwrap()
+                                && row.status == auto_monitor_core::RunStatus::Succeeded
+                        });
+                        println!("{}", json!(session.list_tasks()));
+                        return Ok(if succeeded { 0 } else { 1 });
+                    }
+                    Err(error) if error.starts_with("任务目录正由其他进程使用") => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            json!({"requested":action,"task":task()?})
+        }
+        "history" | "cleanup" => {
+            let session = Session::open(&directory, &[], vec![])?;
+            session.task_operation(task()?, action, json!({}))?
+        }
+        "doctor" | "experience" => {
+            let session = Session::open(&directory, &[], vec![])?;
+            session.service_operation(action, payload()?)?
+        }
+        "evolve" => {
+            let cycles = values
+                .get("--cycles")
+                .unwrap_or(&"1")
+                .parse::<u64>()
+                .map_err(|_| "演进轮数无效")?;
+            let result = auto_monitor_core::native_evolution::run(&directory, payload()?, cycles)?;
+            let complete = result["status"] == "completed";
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?
+            );
+            return Ok(if complete { 0 } else { 1 });
+        }
+        "selftest" => {
+            let unique = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| e.to_string())?
+                .as_nanos();
+            let root = std::env::temp_dir().join(format!(
+                "auto-monitor-selftest-{}-{unique}",
+                std::process::id()
+            ));
+            fs::create_dir(&root).map_err(|e| e.to_string())?;
+            let tested = (|| -> Result<bool, String> {
+                let session = Session::open(&root.join("state"), &[], vec![])?;
+                let input=serde_json::from_value(json!({"name":"原生命令与持久化检查","modules":[{"name":"版本检查","program":std::env::current_exe().map_err(|e|e.to_string())?,"args":["--version"],"cwd":root}]})).map_err(|e|e.to_string())?;
+                let created = session.create_task(input)?;
+                let id = created["id"].as_str().unwrap();
+                session
+                    .start_task(id, |_| {})?
+                    .join()
+                    .map_err(|_| "检查线程失败")?;
+                let passed = session.tasks()[0].status == auto_monitor_core::RunStatus::Succeeded;
+                drop(session);
+                let reopened = Session::open(&root.join("state"), &[], vec![])?;
+                Ok(passed && reopened.tasks()[0].status == auto_monitor_core::RunStatus::Succeeded)
+            })();
+            fs::remove_dir_all(&root).map_err(|e| e.to_string())?;
+            let passed = tested?;
+            println!(
+                "{}",
+                json!({"passed":passed,"scope":"native command, persistence and reopen","remote_model_calls":0})
+            );
+            return Ok(if passed { 0 } else { 1 });
+        }
+        _ => return Err("未知原生命令".into()),
+    };
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?
+    );
+    Ok(0)
+}

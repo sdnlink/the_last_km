@@ -1,0 +1,9 @@
+[package]
+name = "auto-monitor-cli"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+
+[dependencies]
+auto-monitor-core = { path = "../auto-monitor-core" }
+serde_json = "1"

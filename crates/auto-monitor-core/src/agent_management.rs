@@ -1,0 +1,301 @@
+//! Idle-task input changes and durable recovery of version updates.
+use super::*;
+
+/// Task-local management is serialized by Session while roles are idle.
+pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, String> {
+    if !["detail", "progress", "history"].contains(&action) {
+        recover_input_update(directory)?;
+        delivery::recover_merge(directory)?;
+        delivery::recover_conflict(directory)?;
+    }
+    let mut state = read(directory)?;
+    match action {
+        "detail" | "progress" | "history" => {
+            let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+            return Ok(json!({"workflow":state,"checkpoint":checkpoint}));
+        }
+        "cache-cleanup" => {
+            return crate::native_cache::prune(
+                &state.config.cwd,
+                0,
+                payload["preview"].as_bool().unwrap_or(true),
+            )
+        }
+        "budget" => {
+            if let Some(value) = payload.get("max_storage_mb") {
+                state.config.max_storage_mb = value
+                    .as_u64()
+                    .filter(|n| *n > 0 && *n <= 20480)
+                    .ok_or("项目存储上限须为 1–20480 MB")?;
+            }
+            for (key, current, used) in [
+                (
+                    "max_agent_calls",
+                    &mut state.config.max_agent_calls,
+                    state.calls,
+                ),
+                (
+                    "max_runtime_seconds",
+                    &mut state.config.max_runtime_seconds,
+                    state.elapsed_seconds.ceil() as u64,
+                ),
+            ] {
+                if let Some(value) = payload.get(key) {
+                    let total = value
+                        .as_u64()
+                        .filter(|n| *n >= used && *n > 0)
+                        .ok_or("新上限须为不小于已消耗用量的正整数")?;
+                    *current = total;
+                }
+            }
+        }
+        "roles" => {
+            let mut next = state.config.clone();
+            if let Some(role) = payload.get("worker") {
+                next.worker = serde_json::from_value(role.clone()).map_err(err)?;
+            }
+            if let Some(role) = payload.get("reviewer") {
+                next.reviewer = serde_json::from_value(role.clone()).map_err(err)?;
+            }
+            if let Some(role) = payload.get("referee") {
+                next.referee = serde_json::from_value(role.clone()).map_err(err)?;
+            }
+            next.validate()?;
+            state.config = next;
+        }
+        "directions" => {
+            let text = payload["text"]
+                .as_str()
+                .filter(|text| !text.trim().is_empty() && text.len() <= 128 * 1024)
+                .ok_or("补充要求不能为空或超过 128 KiB")?;
+            let mut checkpoint =
+                open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+            if state.pending.is_some() {
+                return Err("存在未接收角色报告，请先接收报告或明确修正报告后再追加需求".into());
+            }
+            if !state.workspace.exists() {
+                git(
+                    &state.config.cwd,
+                    &[
+                        "worktree",
+                        "add",
+                        state.workspace.to_str().ok_or("工作副本路径无效")?,
+                        &state.task_branch,
+                    ],
+                )?;
+            }
+            state
+                .config
+                .requirement
+                .push_str(&format!("\n\n[追加要求 {}]\n{text}", now()));
+            if let Some(paths) = payload["attachment_paths"].as_array() {
+                if state.config.attachments.len() + paths.len() > 20 {
+                    return Err("任务累计附件超过 20 个".into());
+                }
+                let inputs = directory.join("inputs");
+                for value in paths {
+                    let path = PathBuf::from(value.as_str().ok_or("附件路径无效")?);
+                    let destination = inputs.join(format!(
+                        "{}-{}",
+                        state.config.attachments.len(),
+                        path.file_name().ok_or("附件文件名无效")?.to_string_lossy()
+                    ));
+                    fs::copy(&path, &destination).map_err(err)?;
+                    state.config.attachments.push(destination);
+                }
+            }
+            checkpoint.receipts.insert(
+                format!("/input/{}-{}", now(), checkpoint.receipts.len()),
+                json!({"text":text,"at":now()}),
+            );
+            update_input(directory, &mut state, &mut checkpoint)?;
+        }
+        "queue" => {
+            let text = payload["text"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty() && s.len() <= 128 * 1024)
+                .ok_or("后续需求不能为空或超过 128 KiB")?;
+            if state.requirement_queue.len() >= 200 {
+                return Err("后续需求最多 200 项".into());
+            }
+            let mut attachments = Vec::new();
+            if let Some(paths) = payload["attachment_paths"].as_array() {
+                let reserved = state.config.attachments.len()
+                    + state
+                        .requirement_queue
+                        .iter()
+                        .filter_map(|row| row["attachments"].as_array())
+                        .map(Vec::len)
+                        .sum::<usize>();
+                if reserved + paths.len() > 20 {
+                    return Err("任务累计附件超过 20 个".into());
+                }
+                for (index, path) in paths.iter().enumerate() {
+                    let path = PathBuf::from(path.as_str().ok_or("后续附件路径无效")?);
+                    let target = directory.join("inputs").join(format!(
+                        "queued-{}-{index}-{}",
+                        state.requirement_queue.len(),
+                        path.file_name().ok_or("附件文件名无效")?.to_string_lossy()
+                    ));
+                    fs::copy(&path, &target).map_err(err)?;
+                    attachments.push(target);
+                }
+            }
+            state
+                .requirement_queue
+                .push(json!({"text":text,"attachments":attachments,"created_at":now()}));
+        }
+        "queue-remove" => {
+            let index = payload["index"].as_u64().ok_or("缺少队列位置")? as usize;
+            if index >= state.requirement_queue.len() {
+                return Err("队列位置不存在".into());
+            }
+            state.requirement_queue.remove(index);
+        }
+        "queue-move" => {
+            let from = payload["from"].as_u64().ok_or("缺少队列原位置")? as usize;
+            let to = payload["to"].as_u64().ok_or("缺少队列目标位置")? as usize;
+            if from >= state.requirement_queue.len() || to >= state.requirement_queue.len() {
+                return Err("队列位置不存在".into());
+            }
+            let row = state.requirement_queue.remove(from);
+            state.requirement_queue.insert(to, row);
+        }
+        "checks" => {
+            if state.pending.is_some() {
+                return Err("存在未接收报告，请先处理报告后调整检查".into());
+            }
+            let checks: BTreeMap<String, String> =
+                serde_json::from_value(payload["checks"].clone()).map_err(err)?;
+            if checks.iter().any(|(id, command)| {
+                id.trim().is_empty() || command.trim().is_empty() || command.len() > 16000
+            }) {
+                return Err("检查编号和命令不能为空，单条命令不能超过 16000 字节".into());
+            }
+            let mut checkpoint =
+                open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+            state.config.checks = checks;
+            state.config.requirement.push_str(&format!(
+                "\n\n[检查配置调整 {}]\n{}",
+                now(),
+                serde_json::to_string(&state.config.checks).map_err(err)?
+            ));
+            update_input(directory, &mut state, &mut checkpoint)?;
+        }
+        "retry-report" => {
+            if state.pending.is_none() {
+                return Err("没有待修正报告".into());
+            }
+            let replacement = payload.get("report").ok_or("须提供修正后的角色报告")?;
+            state.pending = Some(replacement.clone());
+        }
+        "resume-wait" => {
+            let mut checkpoint =
+                open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+            if checkpoint.phase != RunPhase::Waiting {
+                return Err("当前没有角色等待条件".into());
+            }
+            checkpoint.phase = state.failed_stage.unwrap_or(RunPhase::Plan);
+            save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
+        }
+        _ => return Err("未知原生 AI 任务操作".into()),
+    }
+    persist(directory, &mut state)?;
+    Ok(
+        json!({"updated_at":state.updated_at,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds}),
+    )
+}
+
+pub(super) fn update_input(
+    directory: &Path,
+    state: &mut WorkflowState,
+    checkpoint: &mut RunCheckpoint,
+) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    state.binding.input_revision = Sha256::digest(state.config.requirement.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    state.checkpoint_directory = directory
+        .join("revisions")
+        .join(&state.binding.input_revision);
+    checkpoint.binding = state.binding.clone();
+    checkpoint.phase = RunPhase::Plan;
+    checkpoint.receipts.remove("/planning/proposal");
+    checkpoint.receipts.remove("/planning/feedback");
+    state.last_error.clear();
+    state.pending = None;
+    state.pending_phase = None;
+    persist_successor(directory, state, checkpoint)
+}
+pub(super) fn persist_successor(
+    directory: &Path,
+    state: &mut WorkflowState,
+    checkpoint: &RunCheckpoint,
+) -> Result<(), String> {
+    // Authoritative version transaction survives a crash between the journals.
+    save_json(
+        &directory.join("input-update.json"),
+        &json!({"workflow":state,"checkpoint":checkpoint}),
+    )
+    .map_err(err)?;
+    fs::create_dir_all(&state.checkpoint_directory).map_err(err)?;
+    create_run(&state.checkpoint_directory, checkpoint).map_err(err)?;
+    persist(directory, state)?;
+    fs::remove_file(directory.join("input-update.json")).map_err(err)
+}
+pub(super) fn recover_input_update(directory: &Path) -> Result<(), String> {
+    let path = directory.join("input-update.json");
+    if !path.exists() {
+        return Ok(());
+    }
+    let transaction: Value = serde_json::from_slice(&fs::read(&path).map_err(err)?).map_err(err)?;
+    let checkpoint: RunCheckpoint =
+        serde_json::from_value(transaction["checkpoint"].clone()).map_err(err)?;
+    let mut state: WorkflowState =
+        serde_json::from_value(transaction["workflow"].clone()).map_err(err)?;
+    fs::create_dir_all(&state.checkpoint_directory).map_err(err)?;
+    if state.checkpoint_directory.join("state.json").exists() {
+        open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    } else {
+        create_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
+    }
+    persist(directory, &mut state)?;
+    fs::remove_file(path).map_err(err)
+}
+
+pub fn cleanup_completed(directory: &Path) -> Result<Value, String> {
+    let state = read(directory)?;
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    if checkpoint.phase != RunPhase::Done {
+        return Err("任务尚未完成，保留工作副本".into());
+    }
+    if !state.workspace.exists() {
+        return Ok(json!({"removed":false,"already_removed":true}));
+    }
+    let head = git(&state.workspace, &["rev-parse", "HEAD"])?;
+    if git(
+        &state.config.cwd,
+        &["merge-base", &state.source_branch, &head],
+    )? != head
+    {
+        return Err("交付尚未合入原分支，保留工作副本".into());
+    }
+    if !git(&state.workspace, &["status", "--porcelain"])?.is_empty() {
+        return Err("工作副本存在未提交文件，清理已保留现场".into());
+    }
+    git(
+        &state.config.cwd,
+        &[
+            "worktree",
+            "remove",
+            state.workspace.to_str().ok_or("工作副本路径无效")?,
+        ],
+    )?;
+    save_json(
+        &directory.join("workspace-cleanup.json"),
+        &json!({"removed_at":now(),"head":head,"evidence_retained":true}),
+    )
+    .map_err(err)?;
+    Ok(json!({"removed":true,"evidence_retained":true}))
+}

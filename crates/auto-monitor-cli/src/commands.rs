@@ -1,0 +1,293 @@
+#[path = "native_commands.rs"]
+mod native_commands;
+use auto_monitor_core::events::run_task_streaming;
+use auto_monitor_core::execution::{ExecutionRequest, OutputStream};
+use std::{ffi::OsString, io::Write};
+
+const HELP: &str = "auto-monitor-cli\nUsage: auto-monitor-cli [--help] [--version]\n       auto-monitor-cli tasks <list|create|run|logs|detail|progress|history|pause|stop|directions|queue|queue-move|queue-remove|budget|roles|checks|cleanup|cache-cleanup|archive|activate|rollback> --data-dir <path> [--file <path>] [--task <id>] [--module <id>]\n       auto-monitor-cli providers [--settings <path>]\n       auto-monitor-cli <status|runs|watch|pause|stop|continue|history|cleanup|doctor|experience|evolve|selftest> [--data-dir <path>] [--task <id>] [--file <path>]\n       auto-monitor-cli watch [--data-dir <path>] [--iterations <count>] [--interval-ms <100-60000>]\n       auto-monitor-cli evolve --file <task.json> [--data-dir <path>] [--cycles <1-100>]\n       auto-monitor-cli guard --state-dir <path> [--max-restarts <count>] -- <program> [args...]\n       auto-monitor-cli run --task <id> --module <id> --cwd <path> -- <program> [args...]";
+
+pub fn cli_run_command(args: Vec<OsString>) -> i32 {
+    if args.is_empty() || args == ["--help"] || args == ["-h"] {
+        println!("{HELP}");
+        return 0;
+    }
+    if args == ["--version"] {
+        println!("auto-monitor-cli {}", env!("CARGO_PKG_VERSION"));
+        return 0;
+    }
+    let result = if args[0] == "guard" {
+        auto_monitor_core::native_guardian::cli(&args[1..])
+    } else if args[0] == "tasks" {
+        tasks_command(&args[1..])
+    } else if args[0] == "providers" {
+        providers_command(&args[1..])
+    } else if args[0].to_str().is_some_and(|name| {
+        [
+            "status",
+            "runs",
+            "watch",
+            "pause",
+            "stop",
+            "continue",
+            "history",
+            "cleanup",
+            "doctor",
+            "experience",
+            "evolve",
+            "selftest",
+        ]
+        .contains(&name)
+    }) {
+        native_commands::run(&args)
+    } else {
+        run(args)
+    };
+    match result {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("{error}\n{HELP}");
+            2
+        }
+    }
+}
+
+fn run(args: Vec<OsString>) -> Result<i32, String> {
+    if args[0] != "run" {
+        return Err("Unknown command".into());
+    }
+    let mut task = None;
+    let mut module = None;
+    let mut cwd = None;
+    let mut i = 1;
+    while i < args.len() && args[i] != "--" {
+        let slot = match args[i].to_str() {
+            Some("--task") => &mut task,
+            Some("--module") => &mut module,
+            Some("--cwd") => &mut cwd,
+            _ => return Err("Unknown option".into()),
+        };
+        if slot.is_some() {
+            return Err("Duplicate option".into());
+        }
+        i += 1;
+        let value = args
+            .get(i)
+            .filter(|v| !v.is_empty() && *v != "--")
+            .ok_or("Missing option value")?;
+        *slot = Some(value.clone());
+        i += 1;
+    }
+    let task = task
+        .ok_or("Missing --task")?
+        .into_string()
+        .map_err(|_| "Invalid task ID")?;
+    let module = module
+        .ok_or("Missing --module")?
+        .into_string()
+        .map_err(|_| "Invalid module ID")?;
+    let cwd = cwd.ok_or("Missing --cwd")?.into();
+    if args.get(i).is_none() {
+        return Err("Missing -- program separator".into());
+    }
+    i += 1;
+    let program = args
+        .get(i)
+        .filter(|v| !v.is_empty())
+        .ok_or("Missing program")?
+        .into();
+    let request = ExecutionRequest {
+        program,
+        args: args[i + 1..].to_vec(),
+        cwd,
+        environment: vec![],
+    };
+    let mut write_error = None;
+    let result = run_task_streaming(&task, &module, &request, |event| {
+        let result = match event.stream {
+            OutputStream::Stdout => std::io::stdout()
+                .write_all(&event.bytes)
+                .and_then(|_| std::io::stdout().flush()),
+            OutputStream::Stderr => std::io::stderr()
+                .write_all(&event.bytes)
+                .and_then(|_| std::io::stderr().flush()),
+        };
+        if let Err(error) = result {
+            write_error = Some(error);
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    if let Some(error) = write_error {
+        return Err(format!("Output forwarding failed: {error}"));
+    }
+    // Signal termination has no portable normal exit code.
+    Ok(result.status.code().unwrap_or(1))
+}
+
+fn providers_command(args: &[OsString]) -> Result<i32, String> {
+    use auto_monitor_core::providers::{
+        discover_providers, DiscoveryOptions, ProviderAvailability,
+    };
+    let mut options = DiscoveryOptions::from_environment();
+    if !args.is_empty() {
+        if args.len() != 2 || args[0] != "--settings" {
+            return Err("Usage: providers [--settings <path>]".into());
+        }
+        options.settings_path = Some((&args[1]).into());
+    }
+    let providers = discover_providers(&options).map_err(|error| error.to_string())?;
+    let view: serde_json::Map<_, _> = providers
+        .into_iter()
+        .map(|(id, availability)| {
+            (
+                id.into(),
+                match availability {
+                    ProviderAvailability::Available(path) => {
+                        serde_json::json!({"available": true, "executable": path})
+                    }
+                    ProviderAvailability::Missing => serde_json::json!({"available": false}),
+                },
+            )
+        })
+        .collect();
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&view).map_err(|error| error.to_string())?
+    );
+    Ok(0)
+}
+
+fn tasks_command(args: &[OsString]) -> Result<i32, String> {
+    use auto_monitor_core::console_session::Session;
+    use std::{collections::BTreeMap, path::PathBuf};
+    let action = args
+        .first()
+        .and_then(|arg| arg.to_str())
+        .ok_or("Missing tasks action")?;
+    let mut options = BTreeMap::new();
+    let mut i = 1;
+    while i < args.len() {
+        let flag = args[i].to_str().ok_or("Invalid option")?;
+        if !["--data-dir", "--file", "--task", "--module"].contains(&flag) {
+            return Err(format!("Unknown option: {flag}"));
+        }
+        let value = args
+            .get(i + 1)
+            .filter(|value| !value.is_empty() && !value.to_string_lossy().starts_with("--"))
+            .ok_or("Missing option value")?;
+        if options.insert(flag, value).is_some() {
+            return Err(format!("Duplicate option: {flag}"));
+        }
+        i += 2;
+    }
+    let allowed: &[&str] = match action {
+        "list" => &["--data-dir"],
+        "create" => &["--data-dir", "--file"],
+        "run" => &["--data-dir", "--task"],
+        "logs" => &["--data-dir", "--task", "--module"],
+        "pause" | "stop" | "continue" | "detail" | "progress" | "history" | "cleanup"
+        | "archive" | "delete" | "resume-wait" | "rollback" => &["--data-dir", "--task"],
+        "directions" | "queue" | "budget" | "roles" | "retry-report" | "checks"
+        | "queue-remove" | "queue-move" | "cache-cleanup" | "activate" | "log-history"
+        | "read-log" | "export-log" => &["--data-dir", "--task", "--file"],
+        _ => return Err("Unknown tasks action".into()),
+    };
+    if options.keys().any(|flag| !allowed.contains(flag)) {
+        return Err("Option is not valid for this tasks action".into());
+    }
+    let data_dir = match options.get("--data-dir") {
+        Some(path) => PathBuf::from(path),
+        None => auto_monitor_core::paths::data_dir()?.join("native"),
+    };
+    let value = |flag| {
+        options
+            .get(flag)
+            .and_then(|value| value.to_str())
+            .ok_or_else(|| format!("Missing or invalid {flag}"))
+    };
+    // Validate required options before opening or creating storage.
+    match action {
+        "create" => {
+            value("--file")?;
+        }
+        "run" => {
+            value("--task")?;
+        }
+        "logs" => {
+            value("--task")?;
+            value("--module")?;
+        }
+        _ => {}
+    }
+    if ["pause", "stop", "continue"].contains(&action) {
+        if action == "continue" {
+            return native_commands::run(&[
+                "continue".into(),
+                "--data-dir".into(),
+                data_dir.as_os_str().to_owned(),
+                "--task".into(),
+                value("--task")?.into(),
+            ]);
+        }
+        Session::request_control(&data_dir, value("--task")?, action)?;
+        println!("{}", serde_json::json!({"requested":action}));
+        return Ok(0);
+    }
+    let session = Session::open(&data_dir, &[], Vec::new())?;
+    let output = match action {
+        "list" => serde_json::json!(session.list_tasks()),
+        "create" => {
+            let path = options["--file"];
+            let input = serde_json::from_reader(
+                std::fs::File::open(path).map_err(|error| error.to_string())?,
+            )
+            .map_err(|error| error.to_string())?;
+            session.create_task(input)?
+        }
+        "run" => {
+            let id = value("--task")?;
+            session
+                .start_task(id, |update| {
+                    if let auto_monitor_core::console_session::ModuleEvent::Output {
+                        stream,
+                        bytes,
+                    } = update.event
+                    {
+                        let result = if stream == "stdout" {
+                            std::io::stdout()
+                                .write_all(&bytes)
+                                .and_then(|_| std::io::stdout().flush())
+                        } else {
+                            std::io::stderr()
+                                .write_all(&bytes)
+                                .and_then(|_| std::io::stderr().flush())
+                        };
+                        if let Err(error) = result {
+                            eprintln!("Output forwarding failed: {error}");
+                        }
+                    }
+                })?
+                .join()
+                .map_err(|_| "Task worker panicked")?;
+            let success = session.tasks().iter().any(|task| {
+                task.id == id && task.status == auto_monitor_core::RunStatus::Succeeded
+            });
+            return Ok(if success { 0 } else { 1 });
+        }
+        "logs" => session.module_logs(value("--task")?, value("--module")?)?,
+        "detail" | "progress" | "history" | "cleanup" | "archive" | "delete" | "resume-wait"
+        | "rollback" => session.task_operation(value("--task")?, action, serde_json::json!({}))?,
+        "directions" | "queue" | "budget" | "roles" | "retry-report" | "checks"
+        | "queue-remove" | "queue-move" | "cache-cleanup" | "activate" | "log-history"
+        | "read-log" | "export-log" => {
+            let file = std::fs::File::open(value("--file")?).map_err(|e| e.to_string())?;
+            let payload = serde_json::from_reader(file).map_err(|e| e.to_string())?;
+            session.task_operation(value("--task")?, action, payload)?
+        }
+        _ => unreachable!(),
+    };
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&output).map_err(|error| error.to_string())?
+    );
+    Ok(0)
+}

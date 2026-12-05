@@ -1,0 +1,44 @@
+{
+  "productName": "Auto Monitor",
+  "version": "0.1.0",
+  "identifier": "org.auto-monitor.desktop",
+  "build": {
+    "frontendDist": [
+      "../../web/index.html",
+      "../../web/style.css",
+      "../../web/app.js",
+      "../../web/agent-ui.js",
+      "../../web/settings-ui.js",
+      "../../web/overview-ui.js",
+      "../../web/log-ui.js",
+      "../../web/localization.js",
+      "../../console/static/translations.js",
+      "../../web/layout.js",
+      "../../web/transport.js"
+    ]
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Auto Monitor",
+        "width": 1040,
+        "height": 720,
+        "devtools": false
+      }
+    ],
+    "security": {
+      "capabilities": [
+        "main"
+      ],
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/icon.png"
+    ]
+  }
+}

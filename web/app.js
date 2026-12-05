@@ -1,0 +1,347 @@
+import { setupAgentCreation, agentPanel, uploadFiles, roleFields } from "./agent-ui.js";
+import { createTransport } from "./transport.js";
+import { initializeLayout } from "./layout.js";
+import { initializeOverview, legacyPanel } from "./overview-ui.js";
+import { moduleHistory } from "./log-ui.js";
+import { initializeSettings } from "./settings-ui.js";
+import { initializeLocalization } from "./localization.js";
+
+initializeLocalization();
+
+const taskList = document.querySelector("#task-list");
+const detail = document.querySelector("#task-detail");
+const template = document.querySelector("#log-panel");
+const notice = document.querySelector("#notice");
+const views = new Map();
+const taskButtons = [];
+const layoutRoot = document.querySelector(".workspace");
+const layoutButton = document.querySelector("#layout-toggle");
+initializeLayout({ root: layoutRoot, button: layoutButton });
+const statuses = { Pending: "待运行", Running: "运行中", Pausing: "暂停中", Paused: "已暂停", Stopping: "停止中", Stopped: "已停止", Interrupted: "运行中断", Succeeded: "命令执行完成", Failed: "失败" };
+let transport;
+let refreshing = false;
+
+function setStatus(node, state, detail = "") {
+  const label = state === "Succeeded" && node.dataset.kind === "agent" ? "审查已接收" : statuses[state] ?? state;
+  const description = detail ? `${label} · ${detail}` : label;
+  node.dataset.state = state;
+  node.setAttribute("aria-label", description);
+  node.title = description;
+  node.textContent = state === "Succeeded" ? label : description;
+}
+
+function emptyState(text) {
+  const state = document.createElement("p");
+  state.className = "empty-state";
+  state.textContent = text;
+  return state;
+}
+
+function report(error) {
+  notice.textContent = String(error);
+  notice.hidden = false;
+}
+
+function logStreams(panel) {
+  return Object.fromEntries(["stdout", "stderr"].map((name) => [
+    name, { node: panel.querySelector("." + name), decoder: new TextDecoder() },
+  ]));
+}
+
+function applyUpdate(update) {
+  const view = views.get(update.task_id)?.modules.get(update.module_id);
+  if (!view) return;
+  if (update.kind === "started") {
+    view.run.disabled = true;
+    setStatus(view.status, "Running");
+    delete view.panel.dataset.hasOutput;
+    for (const stream of Object.values(view.streams)) {
+      stream.node.textContent = "";
+      stream.decoder = new TextDecoder();
+    }
+  } else if (update.kind === "output") {
+    if (view.diskLogs) return;
+    const stream = view.streams[update.stream];
+    if (update.bytes.length) view.panel.dataset.hasOutput = "true";
+    stream.node.append(stream.decoder.decode(Uint8Array.from(update.bytes), { stream: true }));
+    if (view.follow.checked) stream.node.scrollTop = stream.node.scrollHeight;
+  } else if (update.kind === "finished") {
+    for (const stream of Object.values(view.streams)) {
+      stream.node.append(stream.decoder.decode());
+    }
+    setStatus(view.status, update.success ? "Succeeded" : "Failed", update.detail);
+    view.run.disabled = false;
+    void refreshTasks().catch(report);
+  }
+}
+
+function addTask(task, transport) {
+  const page = document.createElement("section");
+  page.dataset.taskId = task.id;
+  page.className = "task-page";
+  const toolbar = document.createElement("header");
+  toolbar.className = "task-toolbar";
+  const heading = document.createElement("h1");
+  heading.className = "task-heading";
+  heading.textContent = task.name;
+  toolbar.append(heading);
+  const taskStatus = document.createElement("span");
+  taskStatus.className = "status task-status";
+  taskStatus.dataset.kind = task.kind || "command";
+  setStatus(taskStatus, task.status);
+  const actions = document.createElement("div");
+  actions.className = "task-actions";
+  actions.append(taskStatus);
+  const controls = new Map();
+  for (const [action, label] of [["start", "运行任务"], ["resume", "恢复任务"], ["pause", "在模块结束后暂停"], ["stop", "停止当前命令"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.dataset.action = action;
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try { await transport.taskAction(task.id, action); await refreshTasks(); }
+      catch (error) { report(error); }
+      finally { button.disabled = false; }
+    });
+    controls.set(action, button);
+    actions.append(button);
+  }
+  toolbar.append(actions);
+  page.append(toolbar);
+  const agent = task.kind === "agent" ? agentPanel(task, transport, refreshTasks, report) : null;
+  if (agent) page.append(agent);
+  if (task.kind === "legacy") page.append(legacyPanel(task,transport,report));
+  const modules = new Map();
+  for (const module of task.modules) {
+    const panel = template.content.firstElementChild.cloneNode(true);
+    if(module.persistent)panel.append(moduleHistory(task.id,module.id,transport,report));
+    panel.dataset.taskId = task.id;
+    panel.dataset.moduleId = module.id;
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-label", module.name);
+    panel.querySelector(".module-title").textContent = module.name;
+    const status = panel.querySelector(".status");
+    setStatus(status, module.status, module.detail);
+    const run = panel.querySelector(".run");
+    run.hidden = !module.runnable;
+    run.disabled = ["Running", "Pausing", "Stopping"].includes(task.status);
+    run.setAttribute("aria-label", `运行模块：${module.name}`);
+    run.addEventListener("click", async () => {
+      notice.hidden = true;
+      run.disabled = true;
+      try {
+        await transport.startModule(task.id, module.id);
+      } catch (error) {
+        run.disabled = false;
+        report(error);
+      }
+    });
+    modules.set(module.id, { panel, status, run, diskLogs: Boolean(module.persistent), attempt: module.attempt ?? 0, follow: panel.querySelector("input"), streams: logStreams(panel) });
+    page.append(panel);
+  }
+  if (!task.modules.length) page.append(emptyState("暂无模块"));
+  views.set(task.id, { page, modules, taskStatus, controls, agent });
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "task-button";
+  button.dataset.taskId = task.id;
+  button.setAttribute("aria-label", task.name);
+  button.setAttribute("aria-pressed", "false");
+  const name = document.createElement("span");
+  name.className = "task-name";
+  name.textContent = task.name;
+  const status = document.createElement("span");
+  status.className = "status-indicator";
+  status.id = `task-state-${taskButtons.length}`;
+  button.setAttribute("aria-describedby", status.id);
+  status.dataset.state = task.status;
+  status.setAttribute("role", "img");
+  status.setAttribute("aria-label", statuses[task.status] ?? task.status);
+  status.title = statuses[task.status] ?? task.status;
+  button.append(name, status);
+  button.addEventListener("click", () => {
+    for (const item of taskButtons) item.setAttribute("aria-pressed", String(item === button));
+    detail.replaceChildren(views.get(task.id).page);
+    document.title = `${task.name} · Auto Monitor`;
+    for (const module of task.modules) void restoreLogs(task.id, module.id).catch(report);
+    for (const view of modules.values()) {
+      if (view.follow.checked) {
+        for (const stream of Object.values(view.streams)) stream.node.scrollTop = stream.node.scrollHeight;
+      }
+    }
+  });
+  taskButtons.push(button);
+  taskList.append(button);
+  document.querySelector("#task-count").textContent = `${taskButtons.length} 个任务`;
+  updateTask(task);
+}
+
+async function restoreLogs(taskId, moduleId) {
+  const logs = await transport.moduleLogs(taskId, moduleId);
+  const view = views.get(taskId)?.modules.get(moduleId);
+  if (!view || !logs.persistent || logs.attempt < view.attempt) return;
+  view.attempt = logs.attempt;
+  view.diskLogs = true;
+  if (logs.stdout.length || logs.stderr.length) view.panel.dataset.hasOutput = "true";
+  else delete view.panel.dataset.hasOutput;
+  for (const name of ["stdout", "stderr"]) {
+    // Disk is the authoritative snapshot; replacing avoids duplicate SSE chunks.
+    const text = new TextDecoder().decode(Uint8Array.from(logs[name]));
+    const node = view.streams[name].node;
+    const scrollTop = node.scrollTop;
+    if (node.textContent !== text) node.textContent = text;
+    node.scrollTop = view.follow.checked ? node.scrollHeight : scrollTop;
+    view.streams[name].decoder = new TextDecoder();
+    if (text) view.panel.dataset.hasOutput = "true";
+  }
+  if (logs.truncated) view.panel.title = "显示最近 256 KiB，完整日志保存在任务数据目录";
+}
+
+function updateTask(task) {
+  const view = views.get(task.id);
+  if (!view) return;
+  view.agent?.update(task);
+  const active = ["Running", "Pausing", "Stopping"].includes(task.status);
+  const runnable = task.modules.some((module) => module.runnable);
+  setStatus(view.taskStatus, task.status);
+  view.controls.get("start").hidden = active || !runnable || task.status === "Succeeded" || ["Paused", "Stopped", "Interrupted"].includes(task.status);
+  view.controls.get("resume").hidden = active || !runnable || !["Paused", "Stopped", "Interrupted"].includes(task.status);
+  view.controls.get("pause").hidden = !active || ["Pausing", "Stopping"].includes(task.status);
+  view.controls.get("stop").hidden = !active || task.status === "Stopping";
+  const indicator = taskButtons.find((button) => button.dataset.taskId === task.id)?.querySelector(".status-indicator");
+  if (indicator) {
+    indicator.dataset.state = task.status;
+    indicator.setAttribute("aria-label", statuses[task.status] ?? task.status);
+    indicator.title = statuses[task.status] ?? task.status;
+  }
+  for (const module of task.modules) {
+    const panel = view.modules.get(module.id);
+    if (!panel) continue;
+    setStatus(panel.status, module.status, module.detail);
+    panel.run.disabled = active;
+    panel.attempt = Math.max(panel.attempt, module.attempt ?? 0);
+  }
+}
+
+async function refreshTasks() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    const tasks = await transport.listTasks();
+    for (let index=taskButtons.length-1; index>=0; index--) {
+      const button=taskButtons[index];
+      if (!tasks.some((task)=>task.id===button.dataset.taskId)) {
+        const selected=button.getAttribute("aria-pressed")==="true";
+        views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
+        if (selected) { if(taskButtons.length) taskButtons[0].click();else detail.replaceChildren(welcomeState()); }
+      }
+    }
+    document.querySelector("#task-count").textContent=`${tasks.length} 个任务`;
+    for (const task of tasks) {
+      if (!views.has(task.id)) addTask(task, transport);
+      else updateTask(task);
+    }
+    // Periodic disk snapshots also recover from a missed/disconnected event stream.
+    const selected = taskButtons.find((button) => button.getAttribute("aria-pressed") === "true")?.dataset.taskId;
+    const task = tasks.find((task) => task.id === selected);
+    if (task) await Promise.all(task.modules.map((module) => restoreLogs(task.id, module.id)));
+  } finally { refreshing = false; }
+}
+
+function initializeCreation() {
+  const dialog = document.querySelector("#create-dialog");
+  const form = document.querySelector("#create-form");
+  const fields = document.querySelector("#module-fields");
+  const errorNode = document.querySelector("#create-error");
+  const addModule = () => {
+    const field = document.querySelector("#module-fields-template").content.firstElementChild.cloneNode(true);
+    field.querySelector(".remove-module").addEventListener("click", () => { if (fields.children.length > 1) field.remove(); });
+    fields.append(field);
+  };
+  roleFields(form.querySelector("#role-fields"), true);
+  const agentCreation = setupAgentCreation(form, fields, document.querySelector("#add-module"), transport);
+  document.querySelector("#create-task").addEventListener("click", () => {
+    delete form.dataset.legacyTaskId; form.reset(); fields.replaceChildren(); addModule(); void agentCreation.reset(); errorNode.hidden = true; dialog.showModal();
+  });
+  document.querySelector("#add-module").addEventListener("click", addModule);
+  document.querySelector("#cancel-create").addEventListener("click", () => dialog.close());
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    try {
+      const agent = agentCreation.input();
+      const modules = agent ? [] : [...fields.children].map((field) => {
+        const value = (name) => field.querySelector(`[name="${name}"]`).value;
+        const args = JSON.parse(value("args"));
+        if (!Array.isArray(args) || args.some((arg) => typeof arg !== "string")) throw new Error("参数必须是字符串 JSON 数组");
+        return { name: value("module-name"), program: value("program"), cwd: value("cwd"), args };
+      });
+      const attachments = agent ? await uploadFiles([...form.elements.namedItem("requirement-files").files], transport) : [];
+      const input={ name: form.elements.namedItem("name").value, modules, ...(agent ? { agent, attachments } : {}) };
+      const task = form.dataset.legacyTaskId ? await transport.serviceOperation("legacy-continue",{task_id:form.dataset.legacyTaskId,input}) : await transport.createTask(input);
+      await refreshTasks();
+      taskButtons.find((button) => button.dataset.taskId === task.id)?.click();
+      dialog.close();
+    } catch (error) { errorNode.textContent = String(error); errorNode.hidden = false; }
+    finally { submit.disabled = false; }
+  });
+}
+
+function welcomeState() {
+  const welcome = document.createElement("section");
+  welcome.className = "welcome";
+  const mark = document.createElement("span");
+  mark.className = "welcome-mark";
+  mark.setAttribute("aria-hidden", "true");
+  mark.textContent = ">_";
+  const title = document.createElement("h1");
+  title.textContent = "开始一个任务";
+  const action = document.createElement("button");
+  action.type = "button";
+  action.textContent = "新建命令任务";
+  action.addEventListener("click", () => document.querySelector("#create-task").click());
+  welcome.append(mark, title, action);
+  return welcome;
+}
+
+async function initialize() {
+  transport = createTransport();
+  initializeSettings(transport, report);
+  initializeOverview(transport,(id)=>taskButtons.find((button)=>button.dataset.taskId===id)?.click(),report);
+  const legacyDialog=document.querySelector("#legacy-dialog");
+  document.querySelector("#import-legacy").addEventListener("click",()=>legacyDialog.showModal());
+  document.querySelector("#cancel-legacy").addEventListener("click",()=>legacyDialog.close());
+  document.querySelector("#legacy-form").addEventListener("submit",async(event)=>{
+    event.preventDefault();const form=event.currentTarget;const button=form.querySelector('[type="submit"]');button.disabled=true;
+    try {const result=await transport.serviceOperation("legacy-import",{path:form.elements.namedItem("path").value});await refreshTasks();taskButtons.find((button)=>button.dataset.taskId===result.id)?.click();legacyDialog.close();}
+    catch(error){const node=document.querySelector("#legacy-error");node.textContent=String(error);node.hidden=false;}
+    finally{button.disabled=false;}
+  });
+  // Native persistent sessions recover logs through bounded snapshots. Legacy
+  // sessions still use the raw event channel when there is no disk log.
+  const unsubscribe = await transport.onModuleUpdate((update) => {
+    applyUpdate(update);
+  });
+  window.addEventListener("pagehide", () => { void unsubscribe(); }, { once: true });
+  const tasks = await transport.listTasks();
+  for (const task of tasks) addTask(task, transport);
+  if (taskButtons.length) taskButtons[0].click();
+  else detail.replaceChildren(welcomeState());
+  initializeCreation();
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      if (!document.querySelector("#create-dialog").open) document.querySelector("#create-task").click();
+    }
+  });
+  const timer = setInterval(() => { void refreshTasks().catch(report); }, 1000);
+  window.addEventListener("pagehide", () => clearInterval(timer), { once: true });
+}
+
+initialize().catch((error) => {
+  detail.textContent = "";
+  report(error);
+});

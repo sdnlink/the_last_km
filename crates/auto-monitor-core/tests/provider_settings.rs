@@ -1,0 +1,329 @@
+use auto_monitor_core::providers::{
+    discover_providers, load_settings, public_settings, save_settings, DiscoveryOptions,
+    ProviderAvailability,
+};
+use serde_json::{json, Value};
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const KEY: &str = "p03-synthetic-provider-key";
+
+struct Fixture(PathBuf);
+
+impl Fixture {
+    fn new() -> Self {
+        static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let root = std::env::temp_dir().join(format!(
+            "provider-settings-{}-{now}-{sequence}",
+            std::process::id()
+        ));
+        fs::create_dir(&root).unwrap();
+        Self(root)
+    }
+
+    fn path(&self) -> PathBuf {
+        self.0.join("agents.json")
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn save_initial(path: &Path) {
+    save_settings(
+        path,
+        &json!({
+            "complete": true,
+            "agents": [{
+                "id": "codex", "enabled": true, "auth_mode": "api_key",
+                "model": "配置模型", "endpoint": "https://provider.example/v1", "api_key": KEY
+            }]
+        }),
+    )
+    .unwrap();
+}
+
+#[test]
+fn empty_keys_retain_credentials_until_explicit_clear() {
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    assert!(!public_settings(&path).unwrap().initialized);
+    assert!(!path.exists());
+    save_initial(&path);
+    let summary = save_settings(
+        &path,
+        &json!({
+            "agents": [{"id": "codex", "model": "updated-model", "api_key": "   "}]
+        }),
+    )
+    .unwrap();
+    assert!(summary.initialized);
+    assert_eq!(summary.agents["codex"].enabled, Some(true));
+    assert!(summary.agents["codex"].api_key_set);
+    assert_eq!(summary, public_settings(&path).unwrap());
+    assert!(!serde_json::to_string(&summary).unwrap().contains(KEY));
+
+    let local = load_settings(&path).unwrap();
+    let codex = &local.agents["codex"];
+    assert_eq!(codex.api_key(), Some(KEY));
+    assert_eq!(codex.model.as_deref(), Some("updated-model"));
+    assert_eq!(
+        codex.endpoint.as_deref(),
+        Some("https://provider.example/v1")
+    );
+
+    let cleared = save_settings(
+        &path,
+        &json!({"agents": [{
+            "id": "codex", "api_key": "an-unused-synthetic-replacement", "clear_api_key": true
+        }]}),
+    )
+    .unwrap();
+    assert!(!cleared.agents["codex"].api_key_set);
+    assert!(cleared.initialized);
+    assert_eq!(
+        load_settings(&path).unwrap().agents["codex"].api_key(),
+        None
+    );
+    let bytes = fs::read(&path).unwrap();
+    let disk: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(disk["version"], 1);
+    assert_eq!(disk["agents"]["codex"]["auth_mode"], "api_key");
+    assert!(disk["agents"]["codex"].get("api_key").is_none());
+}
+
+#[test]
+fn embedded_url_credentials_alone_are_rejected_without_exposing_them() {
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    save_initial(&path);
+    let original = fs::read(&path).unwrap();
+    let username = "p03-synthetic-user";
+    let password = "p03-synthetic-password";
+    let update = json!({"agents": [{
+        "id": "codex", "endpoint": format!("https://{username}:{password}@provider.example:8443/v1")
+    }]});
+    let error = save_settings(&path, &update).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    assert!(error.to_string().contains("endpoint"));
+    for diagnostic in [error.to_string(), format!("{error:?}")] {
+        assert!(!diagnostic.contains(username));
+        assert!(!diagnostic.contains(password));
+    }
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(
+        load_settings(&path).unwrap().agents["codex"].api_key(),
+        Some(KEY)
+    );
+    assert!(!serde_json::to_string(&public_settings(&path).unwrap())
+        .unwrap()
+        .contains(KEY));
+}
+
+#[test]
+fn invalid_rows_reject_the_entire_batch() {
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    save_initial(&path);
+    let original = fs::read(&path).unwrap();
+    for invalid in [
+        json!({"id":"unknown"}),
+        json!({"id":"codex","enabled":"true"}),
+        json!({"id":"codex","executable":"relative"}),
+        json!({"id":"codex","endpoint":"file:///not-an-http-endpoint"}),
+        json!({"id":"codex","endpoint":"https://provider.example?api_key=synthetic"}),
+        json!({"id":"codex","endpoint":"https://provider.example/#fragment"}),
+        json!({"id":"codex","endpoint":"https://provider.example:70000"}),
+        json!({"id":"codex","endpoint":"https://@provider.example"}),
+        json!({"id":"codex","endpoint":"https://provider.example\\other.example"}),
+        json!({"id":"codex","model":"bad\nmodel"}),
+        json!({"id":"codex","model":null}),
+        json!({"id":"codex","unexpected":true}),
+        json!({"id":"codex","command":"arbitrary shell command"}),
+        json!({"id":"copilot","endpoint":"https://provider.example"}),
+        json!({"id":"kimi","auth_mode":"api_key","api_key":"another-synthetic-key"}),
+        json!({"id":"codex","provider_type":"openai"}),
+        json!({"id":"kimi","provider_type":"unknown"}),
+        json!({"id":"claude","model":"duplicate"}),
+    ] {
+        let update = json!({"agents": [{"id":"claude","model":"must-not-be-saved"}, invalid]});
+        assert_eq!(
+            save_settings(&path, &update).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+    assert!(save_settings(&path, &json!({"agents": [], "typo": true})).is_err());
+    assert_eq!(fs::read(&path).unwrap(), original);
+}
+
+#[test]
+fn positional_arrays_are_rejected_as_updates_and_profiles() {
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    save_initial(&path);
+    let original = fs::read(&path).unwrap();
+    let positional_profile = json!(["claude", true, false, "model", "", "", "", "existing", ""]);
+    for update in [json!([[], true]), json!({"agents": [positional_profile]})] {
+        assert_eq!(
+            save_settings(&path, &update).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
+
+#[test]
+fn persisted_arrays_are_rejected_by_private_and_public_readers() {
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    for original in [
+        br#"[true,{"codex":{}}]"#.as_slice(),
+        br#"{"initialized":true,"agents":[]}"#,
+        br#"{"initialized":true,"agents":{"codex":["",true,"model",null,null,null,"synthetic"]}}"#,
+    ] {
+        fs::write(&path, original).unwrap();
+        let private_error = load_settings(&path)
+            .err()
+            .expect("invalid private settings");
+        let public_error = public_settings(&path).expect_err("invalid public settings");
+        for error in [private_error, public_error] {
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+            assert!(!error.to_string().contains("synthetic"));
+        }
+        assert_eq!(fs::read(&path).unwrap(), original);
+    }
+}
+
+#[test]
+fn a_persisted_array_profile_blocks_saving_another_provider() {
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    let original = b"{\n  \"agents\": {\"codex\": [\"\", true, \"model\", null, null, null, \"synthetic\"]}\n}\n";
+    fs::write(&path, original).unwrap();
+    let update = json!({"agents": [{"id": "claude", "enabled": true}]});
+    let error = save_settings(&path, &update).expect_err("invalid existing profile");
+    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    assert_eq!(fs::read(&path).unwrap(), original);
+}
+
+#[test]
+fn internationalized_endpoints_roundtrip_without_rewriting() {
+    for endpoint in [
+        "https://例え.テスト:8443/v1",
+        "https://provider.example/v1/模型",
+    ] {
+        let fixture = Fixture::new();
+        let path = fixture.path();
+        save_settings(
+            &path,
+            &json!({"agents": [{"id": "codex", "endpoint": endpoint}]}),
+        )
+        .unwrap();
+        assert_eq!(
+            load_settings(&path).unwrap().agents["codex"]
+                .endpoint
+                .as_deref(),
+            Some(endpoint)
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn every_successful_replacement_is_private_and_preserves_open_readers() {
+    use std::io::Read;
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    save_initial(&path);
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    let initial_mode = mode(&path);
+    assert_eq!(initial_mode, 0o600);
+    let old_bytes = fs::read(&path).unwrap();
+    let mut old_file = fs::File::open(&path).unwrap();
+
+    save_settings(
+        &path,
+        &json!({"agents": [{
+            "id": "codex", "endpoint": "http://[::1]:8443/v1/a%20b"
+        }]}),
+    )
+    .unwrap();
+    let replacement_mode = mode(&path);
+    assert_eq!(replacement_mode, 0o600);
+    let mut old_reader_bytes = Vec::new();
+    old_file.read_to_end(&mut old_reader_bytes).unwrap();
+    assert_eq!(old_reader_bytes, old_bytes);
+    assert_ne!(fs::read(&path).unwrap(), old_bytes);
+    assert_eq!(
+        load_settings(&path).unwrap().agents["codex"]
+            .endpoint
+            .as_deref(),
+        Some("http://[::1]:8443/v1/a%20b")
+    );
+    assert!(fs::read_dir(&fixture.0).unwrap().all(|entry| !entry
+        .unwrap()
+        .path()
+        .extension()
+        .is_some_and(|ext| ext == "tmp")));
+    println!("observed file modes: initial={initial_mode:04o} replacement={replacement_mode:04o}");
+}
+
+#[test]
+fn concurrent_disjoint_updates_both_survive_reload() {
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    save_initial(&path);
+    let start = std::sync::Barrier::new(2);
+    std::thread::scope(|scope| {
+        for (id, model) in [("claude", "claude-model"), ("gemini", "gemini-model")] {
+            let path = &path;
+            let start = &start;
+            scope.spawn(move || {
+                start.wait();
+                save_settings(path, &json!({"agents": [{"id": id, "model": model}]})).unwrap();
+            });
+        }
+    });
+    let settings = load_settings(&path).unwrap();
+    assert_eq!(
+        settings.agents["claude"].model.as_deref(),
+        Some("claude-model")
+    );
+    assert_eq!(
+        settings.agents["gemini"].model.as_deref(),
+        Some("gemini-model")
+    );
+    assert_eq!(settings.agents["codex"].api_key(), Some(KEY));
+}
+
+#[test]
+fn saved_absolute_executable_is_available_to_discovery() {
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    let program = std::env::current_exe().unwrap();
+    save_settings(
+        &path,
+        &json!({"agents": [{"id": "codex", "executable": program}]}),
+    )
+    .unwrap();
+    let available = discover_providers(&DiscoveryOptions {
+        settings_path: Some(path),
+        ..DiscoveryOptions::default()
+    })
+    .unwrap();
+    assert_eq!(available["codex"], ProviderAvailability::Available(program));
+}

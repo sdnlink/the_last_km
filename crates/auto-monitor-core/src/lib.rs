@@ -1,0 +1,46 @@
+pub mod model;
+
+pub use model::{LogEvent, Module, ModuleStatus, RunStatus, Task};
+pub mod storage {
+    include!("storage.rs");
+
+    // Share the T8 replacement implementation with the run store.
+    pub(crate) fn replace_run_file(source: &Path, destination: &Path) -> io::Result<()> {
+        replace_snapshot(source, destination)
+    }
+}
+
+pub mod run_checkpoint;
+
+pub mod protocol;
+
+pub mod execution;
+
+pub mod events;
+
+pub mod planning;
+
+pub mod supervisor;
+
+pub mod recovery;
+
+pub mod review_guard;
+
+pub mod control;
+
+pub mod module_ledger;
+
+pub mod console_session;
+pub mod providers;
+
+pub mod agent_workflow;
+pub mod attachments;
+pub mod execution_evidence;
+pub mod legacy_import;
+pub mod native_activation;
+pub mod native_cache;
+pub mod native_evolution;
+pub mod native_guardian;
+pub mod native_preview;
+pub mod native_resources;
+pub mod paths;

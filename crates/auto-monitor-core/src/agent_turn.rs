@@ -1,0 +1,567 @@
+//! Build and execute one native role turn, preserving original output.
+use super::*;
+
+pub(super) fn template(
+    stage: RunPhase,
+    state: &WorkflowState,
+    checkpoint: &RunCheckpoint,
+) -> Value {
+    let planning = matches!(stage, RunPhase::Plan | RunPhase::Coverage);
+    json!({"version":1,"action": match stage {RunPhase::Plan=>"dispatch",RunPhase::Execute=>"submit",RunPhase::Recover=>"replan",_=>"accept"},
+      "summary":"具体结论","task_id":if planning {""} else {checkpoint.next_pending().map_or("",|t|t.id.as_str())},
+      "candidate_id":if planning {""} else {state.binding.candidate_id.as_str()},"input_revision":state.binding.input_revision,
+      "wait_condition":"","requests":[],"evidence":[],"blockers":[],"module_ids":[],"retired_task_ids":[],"plan":[],"modules":[],"execution_results":[],"issue_resolutions":[]})
+}
+
+fn prompt(context: &Value, report: &Path) -> String {
+    format!("你是 Auto Monitor 的原生开发流水线角色。仅执行本轮 stage 所属工作，最终回复只返回一个 JSON 报告，原生 CLI 会将它保存至 {}。显式 adapter 按其协议写入 report 路径。\n\
+    Worker 修改授权文件并运行所有检查、准备环境和采集真实证据；Reviewer/独立覆盖会话只读，判断业务验收；Referee 诊断异常并决定有限恢复。Watcher 只检查协议、绑定和派单格式，不替代角色验收。\n\
+    按完整可独立使用业务闭环派单，复用已有 UI 和有效证据。源码、测试、持久化及失败恢复归同一派单。保留已接收工作及编号。\n\
+    规划仅使用 main 模块，criterion_ids 须覆盖 main:1，最终 requirement 范围的验证派单还须覆盖 req:1:1。完整合同包含 id,module_id,file,symbol,objective,inputs,outputs,boundaries,verification,depends_on,delivery_scope,criterion_ids,check_ids,test_files,edit_files,dispatch_requirements,publication_check_ids,review_test；实现派单 dispatch_requirements={{\"workspace\":\"project_worktree\",\"tests\":[]}}，验证派单 kind=verification、dispatch_requirements=null。按需要实现完整闭环并以最终验证结束；已有实现满足需求时可仅安排只读验证，禁止为凑派单改代码或拆成单按钮。\n\
+    文档任务以报告、文档和原文引用为交付；明确区分原文证据、推断和实际观察，不把范围外的产品修复作为文档验收前提。部署任务按已授权范围执行预检、构建、发布及运行验证，保存实际版本、目标状态和产物摘要；本地构建不能证明远程部署成功，恢复先核对现场避免重复发布。\n\
+    merge_execute/merge_review 表示原分支更新后的合并候选，只读取证；需要修改请 Reviewer 返回 dispatch，重新规划后由可写 Worker 修复。\n\
+    execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回。实际源码变更不改变输入绑定。禁止伪造通过；只读阶段需修复则返回 dispatch 交规划。\n\
+    严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
+    本轮输入：{}",report.display(),context)
+}
+
+pub(super) fn invoke(
+    directory: &Path,
+    state: &mut WorkflowState,
+    checkpoint: &RunCheckpoint,
+    control: &AtomicU8,
+    emit: &mut impl FnMut(&str, &[u8]),
+) -> Result<Value, String> {
+    let stage = checkpoint.phase;
+    let writable_execution = stage == RunPhase::Execute && state.report_repairs == 0;
+    let read_only = state.merge_verification.is_some()
+        || state.report_repairs > 0
+        || stage != RunPhase::Execute
+        || checkpoint.next_pending().is_some_and(|task| {
+            task.contract.get("kind").and_then(Value::as_str) == Some("verification")
+        });
+    let mut role = match stage {
+        RunPhase::Execute => state.config.worker.clone(),
+        RunPhase::Recover => state
+            .config
+            .referee
+            .clone()
+            .ok_or("当前异常需要 Referee；请配置后恢复")?,
+        _ => state.config.reviewer.clone(),
+    };
+    let settings_path = directory
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("运行目录无效")?
+        .join("agent-settings.json");
+    let settings = crate::providers::load_settings(settings_path).map_err(err)?;
+    if role.model.is_empty() {
+        if let Some(model) = settings
+            .agents
+            .get(&role.provider)
+            .and_then(|profile| profile.model.as_ref())
+        {
+            role.model = model.clone();
+        }
+    }
+    let call = directory.join("turns").join(format!("{:06}", state.calls));
+    fs::create_dir_all(&call).map_err(err)?;
+    fs::create_dir_all(call.join("tmp")).map_err(err)?;
+    let report = call.join("report.json");
+    let planning = planning_context(checkpoint);
+    let task_id = checkpoint
+        .next_pending()
+        .map_or("", |task| task.id.as_str());
+    let relevant_receipts: BTreeMap<_, _> = checkpoint
+        .receipts
+        .iter()
+        .filter(|(key, _)| {
+            key.as_str() == task_id
+                || key.as_str() == format!("/review/{task_id}")
+                || key.as_str() == "/execution/replan"
+                || key.as_str() == "/recovery/referee"
+                || key.as_str() == "/legacy/accepted"
+                || key.as_str() == "/evolution/history"
+                || key.starts_with("/publication/")
+        })
+        .collect();
+    let attachments: Vec<Value> = state
+        .config
+        .attachments
+        .iter()
+        .map(|path| match crate::attachments::extract(path) {
+            Ok(text) => json!({"path":path,"text":text}),
+            Err(error) => json!({"path":path,"extraction_error":error}),
+        })
+        .collect();
+    let mut observations = BTreeMap::new();
+    if !state.execution_receipts.is_empty() {
+        let tree = candidate_tree(&state.workspace, &directory.join("observation-index"))?;
+        for receipt in state.execution_receipts.iter().rev() {
+            if !observations.contains_key(&receipt.check_id) {
+                observations.insert(
+                    receipt.check_id.clone(),
+                    execution_observation(state, &receipt.check_id, &receipt.command, &tree)?,
+                );
+            }
+        }
+    }
+    let reusable = crate::execution_evidence::select(&state.execution_receipts, &observations);
+    let mut task = checkpoint
+        .next_pending()
+        .map(serde_json::to_value)
+        .transpose()
+        .map_err(err)?
+        .unwrap_or(Value::Null);
+    if state.merge_verification.is_some() && stage == RunPhase::Execute {
+        task["kind"] = json!("verification");
+        task["edit_files"] = json!([]);
+        task["test_files"] = json!([]);
+        task["dispatch_requirements"] = Value::Null;
+    }
+    let stage_name = if state.merge_verification.is_some() {
+        match stage {
+            RunPhase::Execute => "merge_execute",
+            RunPhase::Review => "merge_review",
+            _ => "recover",
+        }
+    } else {
+        match stage {
+            RunPhase::Plan => "plan",
+            RunPhase::Coverage => "coverage",
+            RunPhase::Execute => "execute",
+            RunPhase::Review => "review",
+            _ => "recover",
+        }
+    };
+    let context = json!({"stage":stage_name,"task_type":state.config.task_type,"agent":{"provider":role.provider,"model":role.model,"reasoning_effort":role.reasoning_effort},"requirement":state.config.requirement,"workspace":state.workspace,"attachments":attachments,"merge_verification":state.merge_verification,
+        "checks":state.config.checks,"reusable_execution_results":reusable,"build_environment":state.config.build_environment,
+        "execution_root":call,"binding":state.binding,"task":task,"accepted":checkpoint.accepted,
+        "proposal":planning.proposal,"feedback":planning.feedback,"receipts":relevant_receipts,"accepted_deliveries":state.deliveries.iter().filter(|row|row["kind"]=="accepted").collect::<Vec<_>>(),
+        "repair_only":state.report_repairs>0,"invalid_report":state.invalid_report,"report_error":state.last_error,
+        "report_template":template(stage,state,checkpoint)});
+    save_json(&call.join("context.json"), &context).map_err(err)?;
+    let mut instruction = prompt(&context, &report);
+    if state.report_repairs > 0 {
+        instruction.push_str("\n本轮仅修正上轮报告格式或规划合同。禁止重新实施、运行检查或采集证据；原始输出仍在上轮 turns 目录。保持已有代码和操作事实，只返回修正后的报告。");
+    }
+    fs::write(call.join("prompt.md"), &instruction).map_err(err)?;
+    let uses_stdin = [
+        "codex",
+        "claude",
+        "glm",
+        "deepseek",
+        "codebuddy",
+        "cursor",
+        "antigravity",
+        "gemini",
+    ]
+    .contains(&role.provider.as_str());
+    let session_key = format!(
+        "{}:{}:{}:{}",
+        role.provider,
+        role.model,
+        role.reasoning_effort,
+        checkpoint.next_pending().map_or("", |t| t.id.as_str())
+    );
+    let prior_session = if !read_only {
+        state.sessions.get(&session_key).cloned()
+    } else {
+        None
+    };
+    let cache = build_cache(state)?;
+    let _cache_lease = cache
+        .as_deref()
+        .map(crate::native_cache::lease)
+        .transpose()?;
+    // Reuse this toolchain's cache; evict only idle, registered caches under pressure.
+    crate::native_cache::prune(
+        &state.config.cwd,
+        state.config.max_storage_mb * 1024 * 1024,
+        false,
+    )?;
+    let args: Vec<String> = match role.provider.as_str() {
+        "codex" => {
+            let mut args = vec![
+                "exec".into(),
+                "--sandbox".into(),
+                if !writable_execution {
+                    "read-only".into()
+                } else {
+                    "workspace-write".into()
+                },
+            ];
+            if writable_execution {
+                args.extend(["--add-dir".into(), call.to_string_lossy().into()]);
+                if let Some(cache) = &cache {
+                    args.extend(["--add-dir".into(), cache.to_string_lossy().into()]);
+                }
+            }
+            if let Some(session) = &prior_session {
+                args.extend(["resume".into(), session.clone()]);
+            }
+            args.extend(["--json".into(), "--skip-git-repo-check".into()]);
+            if prior_session.is_none() {
+                args.extend(["-C".into(), state.workspace.to_string_lossy().into()]);
+            }
+            // The report is allowed outside the read-only source tree.
+            args.extend(["-o".into(), report.to_string_lossy().into()]);
+            args.extend(["-c".into(), "approval_policy=\"never\"".into()]);
+            if !role.model.is_empty() {
+                args.extend(["-m".into(), role.model.clone()]);
+            }
+            for image in &state.config.attachments {
+                if image
+                    .extension()
+                    .and_then(|v| v.to_str())
+                    .is_some_and(|ext| ["png", "jpg", "jpeg", "webp"].contains(&ext))
+                {
+                    args.extend(["--image".into(), image.to_string_lossy().into()]);
+                }
+            }
+            if !role.reasoning_effort.is_empty() {
+                args.extend([
+                    "-c".into(),
+                    format!("model_reasoning_effort=\"{}\"", role.reasoning_effort),
+                ]);
+            }
+            args.push("-".into());
+            args
+        }
+        "claude" | "glm" | "deepseek" | "codebuddy" => {
+            let mut args = vec![
+                "-p".into(),
+                "--output-format".into(),
+                "json".into(),
+                "--permission-mode".into(),
+                if !writable_execution {
+                    "plan".into()
+                } else {
+                    "bypassPermissions".into()
+                },
+            ];
+            if !role.model.is_empty() {
+                args.extend(["--model".into(), role.model.clone()]);
+            }
+            if let Some(session) = &prior_session {
+                args.extend(["--resume".into(), session.clone()]);
+            }
+            args
+        }
+        "cursor" => {
+            let mut args = vec![
+                "-p".into(),
+                "--output-format".into(),
+                "json".into(),
+                "--trust".into(),
+                "--workspace".into(),
+                state.workspace.to_string_lossy().into(),
+            ];
+            if !writable_execution {
+                args.extend(["--mode".into(), "plan".into()]);
+            } else {
+                args.push("--force".into());
+            }
+            if !role.model.is_empty() {
+                args.extend(["--model".into(), role.model.clone()]);
+            }
+            args
+        }
+        "gemini" => {
+            let mut args = vec![
+                "--skip-trust".into(),
+                "--output-format".into(),
+                "json".into(),
+                "--include-directories".into(),
+                state.workspace.to_string_lossy().into(),
+                "--approval-mode".into(),
+                if !writable_execution {
+                    "plan".into()
+                } else {
+                    "yolo".into()
+                },
+                "--prompt".into(),
+                "按标准输入的本轮合同执行并返回 JSON。".into(),
+            ];
+            if !role.model.is_empty() {
+                args.extend(["--model".into(), role.model.clone()]);
+            }
+            args
+        }
+        "antigravity" => {
+            let mut args = vec![
+                "--print".into(),
+                "--output-format".into(),
+                "json".into(),
+                "--add-dir".into(),
+                state.workspace.to_string_lossy().into(),
+            ];
+            if !writable_execution {
+                args.extend(["--mode".into(), "plan".into()]);
+            } else {
+                args.push("--dangerously-skip-permissions".into());
+            }
+            if !role.model.is_empty() {
+                args.extend(["--model".into(), role.model.clone()]);
+            }
+            args
+        }
+        "grok" => {
+            let mut args = vec![
+                "--cwd".into(),
+                state.workspace.to_string_lossy().into(),
+                "--permission-mode".into(),
+                if !writable_execution {
+                    "plan".into()
+                } else {
+                    "bypassPermissions".into()
+                },
+                "--output-format".into(),
+                "streaming-json".into(),
+                "--prompt-file".into(),
+                call.join("prompt.md").to_string_lossy().into(),
+            ];
+            if writable_execution {
+                args.push("--always-approve".into());
+            }
+            if !role.model.is_empty() {
+                args.extend(["-m".into(), role.model.clone()]);
+            }
+            args
+        }
+        "copilot" | "kimi" | "hermes" => {
+            let prompt_file = call.join("prompt.md").to_string_lossy().into_owned();
+            let brief =
+                format!("读取 {prompt_file} 中的完整本轮合同，执行后只返回合同要求的 JSON。");
+            let mut args = match role.provider.as_str() {
+                "copilot" => vec![
+                    "--prompt".into(),
+                    brief,
+                    "--allow-all".into(),
+                    "--no-ask-user".into(),
+                    "--silent".into(),
+                    "--stream=off".into(),
+                ],
+                "kimi" => vec![
+                    "--prompt".into(),
+                    brief,
+                    "--auto".into(),
+                    "--output-format".into(),
+                    "text".into(),
+                ],
+                _ => vec![
+                    "chat".into(),
+                    "--query-file".into(),
+                    prompt_file,
+                    "--yolo".into(),
+                ],
+            };
+            if !role.model.is_empty() {
+                args.extend(["--model".into(), role.model.clone()]);
+            }
+            args
+        }
+        _ => role
+            .args
+            .iter()
+            .map(|arg| {
+                arg.replace("{context}", &call.join("context.json").to_string_lossy())
+                    .replace("{report}", &report.to_string_lossy())
+            })
+            .collect(),
+    };
+    let mut request = ExecutionRequest {
+        program: role.program,
+        args: args.into_iter().map(Into::into).collect(),
+        cwd: state.workspace.clone(),
+        environment: vec![],
+    };
+    request.environment.extend(
+        state
+            .config
+            .build_environment
+            .iter()
+            .map(|(key, value)| (key.into(), value.into())),
+    );
+    for key in ["TMPDIR", "TEMP", "TMP"] {
+        request
+            .environment
+            .push((key.into(), call.join("tmp").as_os_str().into()));
+    }
+    if let Some(cache) = &cache {
+        request
+            .environment
+            .push(("CARGO_TARGET_DIR".into(), cache.as_os_str().into()));
+    }
+    // The Linux read-only boundary applies to custom adapters as well as native CLIs.
+    #[cfg(target_os = "linux")]
+    {
+        let bwrap = Path::new("/usr/bin/bwrap");
+        if !bwrap.is_file() {
+            return Err("原生角色隔离需要 Bubblewrap；请准备后恢复".into());
+        }
+        let mut args: Vec<std::ffi::OsString> = [
+            "--die-with-parent",
+            "--unshare-pid",
+            "--ro-bind",
+            "/",
+            "/",
+            "--proc",
+            "/proc",
+            "--dev",
+            "/dev",
+            "--bind",
+        ]
+        .into_iter()
+        .map(Into::into)
+        .collect();
+        args.extend([call.as_os_str().into(), call.as_os_str().into()]);
+        if let Some(cache) = &cache {
+            args.extend([
+                "--bind".into(),
+                cache.as_os_str().into(),
+                cache.as_os_str().into(),
+            ]);
+        }
+        if !read_only {
+            args.extend([
+                "--bind".into(),
+                state.workspace.as_os_str().into(),
+                state.workspace.as_os_str().into(),
+            ]);
+            let marker = state.workspace.join(".git");
+            args.extend([
+                "--ro-bind".into(),
+                marker.as_os_str().into(),
+                marker.as_os_str().into(),
+            ]);
+        }
+        if let Some(home) = std::env::var_os("HOME") {
+            for name in [".codex", ".claude"] {
+                let path = PathBuf::from(&home).join(name);
+                if path.is_dir() {
+                    args.extend([
+                        "--bind".into(),
+                        path.as_os_str().into(),
+                        path.as_os_str().into(),
+                    ]);
+                }
+            }
+        }
+        args.extend([
+            "--chdir".into(),
+            state.workspace.as_os_str().into(),
+            "--".into(),
+            request.program.as_os_str().into(),
+        ]);
+        args.extend(request.args);
+        request.args = args;
+        request.program = bwrap.into();
+    }
+    let mut out = fs::File::create(call.join("stdout.log")).map_err(err)?;
+    let mut stderr = fs::File::create(call.join("stderr.log")).map_err(err)?;
+    let stop = || control_signal(directory, control) == 2;
+    let remaining = (state.config.max_runtime_seconds as f64 - state.elapsed_seconds).max(0.01);
+    use std::io::Write;
+    let mut write_error = None;
+    let mut pending_output: BTreeMap<&str, Vec<u8>> = BTreeMap::new();
+    let scope = if role.provider == "adapter" {
+        crate::execution::ScopedEnvironment::default()
+    } else {
+        let empty = crate::providers::ProviderProfile::default();
+        crate::providers::role_environment(
+            &role.provider,
+            settings.agents.get(&role.provider).unwrap_or(&empty),
+            Some(&role.model),
+        )
+        .map_err(err)?
+    };
+    let result = run_with_limits(
+        &request,
+        ExecutionTimeouts {
+            turn_timeout: Duration::from_secs_f64(
+                remaining.min(state.config.turn_timeout_seconds as f64),
+            ),
+            idle_timeout: Duration::from_secs(900),
+        }
+        .with_stop_request(&stop)
+        .without_capture()
+        .with_output_limit(8 * 1024 * 1024)
+        .with_environment(&scope)
+        .with_input(uses_stdin.then_some(instruction.as_bytes())),
+        |event| {
+            let (name, file) = if event.stream == OutputStream::Stdout {
+                ("stdout", &mut out)
+            } else {
+                ("stderr", &mut stderr)
+            };
+            if let Err(error) = file.write_all(&event.bytes) {
+                write_error = Some(error.to_string());
+            }
+            let buffer = pending_output.entry(name).or_default();
+            buffer.extend_from_slice(&event.bytes);
+            if let Some(end) = buffer.iter().rposition(|byte| *byte == b'\n') {
+                let tail = buffer.split_off(end + 1);
+                let complete = std::mem::replace(buffer, tail);
+                emit(
+                    name,
+                    scope.redact(&String::from_utf8_lossy(&complete)).as_bytes(),
+                );
+            }
+        },
+    )
+    .map_err(err)?;
+    for (name, bytes) in pending_output {
+        if !bytes.is_empty() {
+            emit(
+                name,
+                scope.redact(&String::from_utf8_lossy(&bytes)).as_bytes(),
+            );
+        }
+    }
+    out.sync_all().map_err(err)?;
+    stderr.sync_all().map_err(err)?;
+    save_json(&call.join("execution.json"),&json!({"exit_code":result.status.code(),"interruption":result.interruption,"recorded_at":now()})).map_err(err)?;
+    if let Some(error) = write_error {
+        return Err(format!("原始日志保存失败：{error}"));
+    }
+    if !result.status.success() || result.interruption.is_some() {
+        return Err(format!(
+            "角色执行失败：{} {:?}；原始日志 {}",
+            result.status,
+            result.interruption,
+            call.display()
+        ));
+    }
+    let raw = fs::read(call.join("stdout.log")).map_err(err)?;
+    for line in String::from_utf8_lossy(&raw).lines() {
+        if let Ok(event) = serde_json::from_str::<Value>(line) {
+            if !read_only {
+                if let Some(session) = event["thread_id"]
+                    .as_str()
+                    .or_else(|| event["session_id"].as_str())
+                    .or_else(|| event["sessionId"].as_str())
+                {
+                    state.sessions.insert(session_key.clone(), session.into());
+                }
+            }
+            if event["usage"].is_object() || event.get("total_cost_usd").is_some() {
+                state.usage_reports.push(json!({"call":state.calls,"provider":role.provider,"usage":event["usage"],"cost_usd":event["total_cost_usd"],"recorded_at":now()}));
+            }
+        }
+    }
+    if role.provider != "adapter" && !report.exists() {
+        let bytes = fs::read(call.join("stdout.log")).map_err(err)?;
+        fs::write(
+            &report,
+            crate::protocol::extract_native_output(&String::from_utf8_lossy(&bytes)),
+        )
+        .map_err(err)?;
+    }
+    if fs::metadata(&report).map_err(err)?.len() > 2 * 1024 * 1024 {
+        return Err("角色报告超过 2 MiB".into());
+    }
+    let bytes = fs::read(report).map_err(err)?;
+    Ok(serde_json::from_slice(&bytes)
+        .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned())))
+}

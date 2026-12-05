@@ -1,0 +1,16 @@
+[package]
+name = "auto-monitor-web"
+version = "0.1.0"
+edition = "2021"
+rust-version.workspace = true
+
+[dependencies]
+auto-monitor-core = { path = "../auto-monitor-core" }
+axum = { version = "0.7.9", default-features = false, features = ["http1", "json", "tokio"] }
+futures-util = "0.3"
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "signal", "fs"] }
+tokio-util = { version = "0.7", features = ["io"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

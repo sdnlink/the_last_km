@@ -1,0 +1,142 @@
+//! Explicit multi-cycle evolution, using the same independent review pipeline.
+use crate::{
+    agent_workflow,
+    console_session::{CreateTask, Session},
+    run_checkpoint::{open_run, save_run, RunPhase},
+    storage::save_json,
+};
+use serde_json::{json, Value};
+use std::{fs, path::Path, process::Command};
+
+pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String> {
+    if !(1..=100).contains(&cycles) {
+        return Err("演进轮数须为 1–100".into());
+    }
+    let config: CreateTask = serde_json::from_value(input.clone()).map_err(|e| e.to_string())?;
+    let agent = config
+        .agent
+        .as_ref()
+        .ok_or("演进须配置原生角色与明确授权的项目")?;
+    agent.validate()?;
+    if cycles > 1 && !agent.auto_merge {
+        return Err("多周期演进需启用 auto_merge，使下一轮沿已验收交付继续".into());
+    }
+    let mut identity = input.clone();
+    if let Some(agent) = identity["agent"].as_object_mut() {
+        for key in ["max_agent_calls", "max_runtime_seconds", "max_storage_mb"] {
+            agent.remove(key);
+        }
+    }
+    let key = crate::execution_evidence::digest(identity.to_string().as_bytes());
+    let journal = directory
+        .join("native-evolutions")
+        .join(format!("{key}.json"));
+    fs::create_dir_all(journal.parent().unwrap()).map_err(|e| e.to_string())?;
+    let session = Session::open(directory, &[], vec![])?;
+    let mut state: Value = if journal.is_file() {
+        serde_json::from_slice(&fs::read(&journal).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?
+    } else {
+        json!({"version":1,"fingerprint":key,"history":[],"current":null,"calls":0,"elapsed_seconds":0.0,"no_change":false})
+    };
+    if state["fingerprint"] != key {
+        return Err("演进检查点与输入不匹配".into());
+    }
+    state["authorized_cycles"] = json!(cycles);
+    while state["history"].as_array().ok_or("演进历史无效")?.len() < cycles as usize
+        && state["no_change"] != true
+    {
+        if state["current"].is_null()
+            && (state["calls"].as_u64().unwrap_or(0) >= agent.max_agent_calls
+                || state["elapsed_seconds"].as_f64().unwrap_or(0.0)
+                    >= agent.max_runtime_seconds as f64)
+        {
+            state["status"] = json!("waiting");
+            state["reason"] = json!("累计授权预算已耗尽，请在原配置追加预算后续接");
+            save_json(&journal, &state).map_err(|e| e.to_string())?;
+            return Ok(state);
+        }
+        let cycle = state["history"].as_array().unwrap().len() + 1;
+        let name = format!("{} · 演进 {} · 第 {cycle} 轮", config.name, &key[..8]);
+        let id = if let Some(id) = state["current"]["task_id"].as_str() {
+            id.to_owned()
+        } else {
+            let id = if let Some(existing) = session.tasks().iter().find(|task| task.name == name) {
+                existing.id.clone()
+            } else {
+                let mut next = input.clone();
+                next["name"] = json!(name);
+                next["agent"]["requirement"]=json!(format!("在已授权项目范围内，选择当前最重要且能实测的缺陷形成完整交付。先读历史交付，保留已有能力与断言，禁止重复建设。如果当前范围已满足，安排只读验证，不为凑轮数改代码。不得扩大外部操作权限，程序激活仍需显式操作。\n\n{}",agent.requirement));
+                session.create_task(serde_json::from_value(next).map_err(|e| e.to_string())?)?["id"]
+                    .as_str()
+                    .ok_or("演进任务缺少编号")?
+                    .to_owned()
+            };
+            let before = Command::new("git")
+                .arg("-C")
+                .arg(&agent.cwd)
+                .args(["rev-parse", "HEAD"])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !before.status.success() {
+                return Err("无法读取演进项目版本".into());
+            }
+            state["current"] =
+                json!({"task_id":id,"source_head":String::from_utf8_lossy(&before.stdout).trim()});
+            save_json(&journal, &state).map_err(|e| e.to_string())?;
+            id
+        };
+        let run = directory.join("native-runs").join(&id);
+        let mut workflow = agent_workflow::read(&run)?;
+        if workflow.calls == 0 && !run.join("turns").exists() {
+            workflow.calls = state["calls"].as_u64().unwrap_or(0);
+            workflow.elapsed_seconds = state["elapsed_seconds"].as_f64().unwrap_or(0.0);
+            let mut checkpoint = open_run(&workflow.checkpoint_directory, &workflow.binding)
+                .map_err(|e| e.to_string())?;
+            checkpoint.budget.used = serde_json::from_value(
+                json!({"calls":workflow.calls,"seconds":workflow.elapsed_seconds}),
+            )
+            .map_err(|e| e.to_string())?;
+            checkpoint
+                .receipts
+                .insert("/evolution/history".into(), state["history"].clone());
+            save_run(&workflow.checkpoint_directory, &checkpoint).map_err(|e| e.to_string())?;
+            save_json(&run.join("workflow.json"), &workflow).map_err(|e| e.to_string())?;
+        }
+        session.task_operation(&id,"budget",json!({"max_agent_calls":agent.max_agent_calls,"max_runtime_seconds":agent.max_runtime_seconds,"max_storage_mb":agent.max_storage_mb}))?;
+        if !session
+            .tasks()
+            .iter()
+            .any(|task| task.id == id && task.status == crate::RunStatus::Succeeded)
+        {
+            session
+                .start_task(&id, |_| {})?
+                .join()
+                .map_err(|_| "演进线程异常退出")?;
+        }
+        let workflow = agent_workflow::read(&run)?;
+        let checkpoint = open_run(&workflow.checkpoint_directory, &workflow.binding)
+            .map_err(|e| e.to_string())?;
+        state["calls"] = json!(workflow.calls);
+        state["elapsed_seconds"] = json!(workflow.elapsed_seconds);
+        if checkpoint.phase != RunPhase::Done {
+            state["status"] = json!("waiting");
+            save_json(&journal, &state).map_err(|e| e.to_string())?;
+            return Ok(state);
+        }
+        let commit = workflow
+            .deliveries
+            .iter()
+            .rev()
+            .find(|row| row["kind"] == "accepted")
+            .map(|row| row["commit"].clone())
+            .unwrap_or(Value::Null);
+        state["no_change"] = json!(commit == state["current"]["source_head"]);
+        state["history"].as_array_mut().unwrap().push(json!({"cycle":cycle,"task_id":id,"deliveries":workflow.deliveries,"calls":workflow.calls,"elapsed_seconds":workflow.elapsed_seconds}));
+        state["current"] = Value::Null;
+        save_json(&journal, &state).map_err(|e| e.to_string())?;
+    }
+    state["status"] = json!("completed");
+    save_json(&journal, &state).map_err(|e| e.to_string())?;
+    Ok(state)
+}

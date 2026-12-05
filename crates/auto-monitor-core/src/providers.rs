@@ -1,0 +1,1173 @@
+//! Local provider discovery, private settings, permissions, and version probing.
+
+use crate::execution::{ExecutionError, ScopedEnvironment};
+use icu_normalizer::uts46::Uts46Mapper;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+use std::env;
+use std::fmt;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::net::Ipv6Addr;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+const ADAPTERS: &[(&str, &[&str])] = &[
+    ("paseo", &["paseo"]),
+    ("claude", &["claude"]),
+    ("codex", &["codex"]),
+    ("grok", &["grok"]),
+    ("antigravity", &["agy", "antigravity"]),
+    ("cursor", &["cursor-agent"]),
+    ("gemini", &["gemini"]),
+    ("copilot", &["copilot"]),
+    ("hermes", &["hermes"]),
+    ("kimi", &["kimi"]),
+    ("codebuddy", &["codebuddy"]),
+    ("glm", &["claude"]),
+    ("deepseek", &["claude"]),
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewRole {
+    Reviewer,
+    DiagnosticReferee,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewTurn {
+    Start,
+    Resume,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadOnlyMode {
+    Plan,
+    ReadOnly,
+}
+
+impl ReadOnlyMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Plan => "plan",
+            Self::ReadOnly => "read-only",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewPermissionProblem {
+    UnsupportedProvider,
+    FreshSessionRequired,
+    IncompatibleMode { required: ReadOnlyMode },
+    UnapprovedArgument { index: usize },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReviewPermissionError {
+    pub role: ReviewRole,
+    pub problem: ReviewPermissionProblem,
+}
+
+impl fmt::Display for ReviewPermissionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let role = match self.role {
+            ReviewRole::Reviewer => "Reviewer",
+            ReviewRole::DiagnosticReferee => "Diagnostic Referee",
+        };
+        write!(f, "{role} read-only permissions: ")?;
+        match self.problem {
+            ReviewPermissionProblem::UnsupportedProvider => {
+                f.write_str("the selected provider interface cannot enforce read-only review")
+            }
+            ReviewPermissionProblem::FreshSessionRequired => {
+                f.write_str("Paseo review requires a fresh session")
+            }
+            ReviewPermissionProblem::IncompatibleMode { required } => {
+                write!(f, "the configured mode must be {}", required.as_str())
+            }
+            ReviewPermissionProblem::UnapprovedArgument { index } => {
+                write!(
+                    f,
+                    "extra argument at index {index} is not permitted for review"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for ReviewPermissionError {}
+
+/// Resolve the mode that the adapter must apply before dispatching either
+/// review role. Use the selected provider ID and, for Paseo, its backend ID.
+/// Pass only caller-supplied extras. The adapter supplies its own mode, session,
+/// and workspace arguments separately.
+pub fn validate_review(
+    role: ReviewRole,
+    provider: &str,
+    paseo_backend: Option<&str>,
+    turn: ReviewTurn,
+    configured_mode: Option<&str>,
+    extra_args: &[String],
+) -> Result<ReadOnlyMode, ReviewPermissionError> {
+    let reject = |problem| ReviewPermissionError { role, problem };
+    let provider = provider.trim().to_ascii_lowercase();
+    let required = match provider.as_str() {
+        "codex" => ReadOnlyMode::ReadOnly,
+        "claude" | "grok" | "gemini" | "cursor" | "antigravity" | "codebuddy" | "glm"
+        | "deepseek" => ReadOnlyMode::Plan,
+        "paseo"
+            if paseo_backend
+                .is_some_and(|backend| backend.trim().split('/').next() == Some("claude")) =>
+        {
+            if turn == ReviewTurn::Resume {
+                return Err(reject(ReviewPermissionProblem::FreshSessionRequired));
+            }
+            ReadOnlyMode::Plan
+        }
+        _ => return Err(reject(ReviewPermissionProblem::UnsupportedProvider)),
+    };
+
+    let mode = configured_mode
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+        .replace('_', "-");
+    if !matches!(mode.as_str(), "" | "plan" | "read-only" | "readonly") {
+        return Err(reject(ReviewPermissionProblem::IncompatibleMode {
+            required,
+        }));
+    }
+
+    // Raw extras are accepted only for known, standalone output flags.
+    // Unknown options, positional arguments, and alternative spellings can
+    // otherwise select a different mode, workspace, or inherited session.
+    for (index, arg) in extra_args.iter().enumerate() {
+        if !matches!(
+            (provider.as_str(), arg.as_str()),
+            ("codex", "--json") | ("claude" | "glm" | "deepseek", "--verbose")
+        ) {
+            return Err(reject(ReviewPermissionProblem::UnapprovedArgument {
+                index,
+            }));
+        }
+    }
+
+    Ok(required)
+}
+
+#[derive(Debug, Default)]
+pub struct DiscoveryOptions {
+    /// Settings file and anchor for its sibling agent-tools directory.
+    pub settings_path: Option<PathBuf>,
+    pub path_entries: Vec<PathBuf>,
+    pub home_directory: Option<PathBuf>,
+}
+
+impl DiscoveryOptions {
+    pub fn from_environment() -> Self {
+        Self {
+            settings_path: env::var_os("AUTO_MONITER_AGENT_SETTINGS")
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from),
+            path_entries: env::var_os("PATH")
+                .map(|value| env::split_paths(&value).collect())
+                .unwrap_or_default(),
+            home_directory: env::home_dir(),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum ProviderAvailability {
+    Available(PathBuf),
+    Missing,
+}
+
+/// Local settings can contain credentials, so they have no public Debug or
+/// serialization implementation. Use `public_settings` for a shareable view.
+#[derive(Default, Deserialize)]
+pub struct ProviderSettings {
+    #[serde(default)]
+    pub initialized: bool,
+    #[serde(default)]
+    pub agents: BTreeMap<String, ProviderProfile>,
+}
+
+#[derive(Default, Deserialize)]
+pub struct ProviderProfile {
+    #[serde(default)]
+    pub executable: PathBuf,
+    pub enabled: Option<bool>,
+    pub model: Option<String>,
+    pub endpoint: Option<String>,
+    pub auth_mode: Option<String>,
+    pub provider_type: Option<String>,
+    api_key: Option<String>,
+}
+
+impl ProviderProfile {
+    /// Credential for local use by the provider.
+    pub fn api_key(&self) -> Option<&str> {
+        self.api_key.as_deref()
+    }
+}
+
+/// Build the child environment from the profile selected for a single role.
+/// The optional turn model takes precedence over the saved model.
+pub fn role_environment(
+    provider: &str,
+    profile: &ProviderProfile,
+    turn_model: Option<&str>,
+) -> io::Result<ScopedEnvironment> {
+    const ANTHROPIC_MODELS: &[&str] = &[
+        "ANTHROPIC_MODEL",
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    ];
+    let (key_var, endpoint_var) = match provider {
+        "codex" | "hermes" => (Some("OPENAI_API_KEY"), Some("OPENAI_BASE_URL")),
+        "claude" | "glm" => (Some("ANTHROPIC_AUTH_TOKEN"), Some("ANTHROPIC_BASE_URL")),
+        "deepseek" => (Some("ANTHROPIC_API_KEY"), Some("ANTHROPIC_BASE_URL")),
+        "kimi" => (Some("KIMI_MODEL_API_KEY"), Some("KIMI_MODEL_BASE_URL")),
+        "grok" => (Some("XAI_API_KEY"), None),
+        "gemini" => (Some("GEMINI_API_KEY"), None),
+        "copilot" => (Some("COPILOT_GITHUB_TOKEN"), None),
+        "codebuddy" => (Some("CODEBUDDY_API_KEY"), None),
+        "antigravity" | "cursor" | "paseo" | "command" => (None, None),
+        _ => return Err(invalid_settings("unknown provider")),
+    };
+
+    let mut entries = Vec::new();
+    let claude_backend = matches!(provider, "claude" | "glm" | "deepseek");
+    let key_mode = match profile.auth_mode.as_deref().unwrap_or("existing") {
+        "existing" if !matches!(provider, "glm" | "deepseek") => false,
+        "api_key" => true,
+        _ => return Err(invalid_settings("unsupported provider authentication mode")),
+    };
+    let credential = if key_mode {
+        let key_var =
+            key_var.ok_or_else(|| invalid_settings("unsupported provider authentication mode"))?;
+        let key = profile
+            .api_key()
+            .filter(|key| !key.trim().is_empty() && !key.contains('\0'))
+            .ok_or_else(|| invalid_settings("provider API key is missing or invalid"))?;
+        match provider {
+            "claude" | "glm" => entries.push(("ANTHROPIC_API_KEY", None)),
+            "deepseek" => entries.push(("ANTHROPIC_AUTH_TOKEN", None)),
+            "codebuddy" => entries.push(("CODEBUDDY_AUTH_TOKEN", None)),
+            _ => {}
+        }
+        Some((key_var, key.to_owned()))
+    } else {
+        None
+    };
+
+    let endpoint = profile
+        .endpoint
+        .as_deref()
+        .filter(|value| !value.is_empty());
+    if let Some(endpoint) = endpoint {
+        if endpoint_var.is_none() || !valid_endpoint(endpoint) {
+            return Err(invalid_settings("invalid provider endpoint"));
+        }
+    }
+    let default_endpoint = match provider {
+        "glm" => Some("https://api.z.ai/api/anthropic"),
+        "deepseek" => Some("https://api.deepseek.com/anthropic"),
+        "hermes" if key_mode => Some("https://api.openai.com/v1"),
+        _ => None,
+    };
+    if let Some(var) = endpoint_var {
+        let endpoint = endpoint.or(default_endpoint);
+        if endpoint.is_some() || key_mode {
+            entries.push((var, endpoint.map(str::to_owned)));
+        }
+    }
+
+    let model = turn_model
+        .filter(|model| !model.is_empty())
+        .or(profile.model.as_deref().filter(|model| !model.is_empty()));
+    if model.is_some_and(|model| model.contains('\0')) {
+        return Err(invalid_settings("invalid provider model"));
+    }
+    if claude_backend {
+        for &var in ANTHROPIC_MODELS {
+            if model.is_some() || key_mode {
+                entries.push((var, model.map(str::to_owned)));
+            }
+        }
+    }
+    if provider == "kimi" && key_mode {
+        let model = model.ok_or_else(|| invalid_settings("Kimi API key mode requires a model"))?;
+        let interface = profile.provider_type.as_deref().unwrap_or("kimi");
+        if !matches!(interface, "kimi" | "openai" | "anthropic") {
+            return Err(invalid_settings("unsupported provider interface type"));
+        }
+        entries.push(("KIMI_MODEL_NAME", Some(model.to_owned())));
+        entries.push(("KIMI_MODEL_PROVIDER_TYPE", Some(interface.to_owned())));
+    }
+    Ok(ScopedEnvironment::new(entries, credential))
+}
+
+/// Resolve executable paths without starting a process. An explicit override
+/// is authoritative even when missing. Otherwise search the private install,
+/// PATH (primary name before aliases), then the known home install locations.
+pub fn discover_providers(
+    options: &DiscoveryOptions,
+) -> io::Result<BTreeMap<&'static str, ProviderAvailability>> {
+    let settings = match options.settings_path.as_deref() {
+        Some(path) => load_settings(path)?,
+        None => ProviderSettings::default(),
+    };
+    let private = options
+        .settings_path
+        .as_ref()
+        .and_then(|path| path.parent());
+    let cwd = env::current_dir()?;
+    Ok(ADAPTERS
+        .iter()
+        .map(|&(id, names)| {
+            let custom = settings
+                .agents
+                .get(id)
+                .map(|profile| &profile.executable)
+                .filter(|path| !path.as_os_str().is_empty());
+            let found = if let Some(path) = custom {
+                let path = match (path.strip_prefix("~"), &options.home_directory) {
+                    (Ok(rest), Some(home)) => home.join(rest),
+                    _ => path.to_path_buf(),
+                };
+                let path = cwd.join(path);
+                is_executable(&path).then_some(path)
+            } else {
+                private
+                    .and_then(|dir| {
+                        let found =
+                            find_binary(&cwd.join(dir).join("agent-tools/npm/bin"), names[0]);
+                        #[cfg(windows)]
+                        let found = found.or_else(|| {
+                            find_binary(&cwd.join(dir).join("agent-tools/npm"), names[0])
+                        });
+                        found
+                    })
+                    .or_else(|| {
+                        names.iter().find_map(|name| {
+                            options
+                                .path_entries
+                                .iter()
+                                .filter(|dir| !dir.as_os_str().is_empty())
+                                .find_map(|dir| find_binary(&cwd.join(dir), name))
+                        })
+                    })
+                    .or_else(|| {
+                        let home = options.home_directory.as_ref()?;
+                        [
+                            ".local/bin",
+                            ".grok/bin",
+                            ".hermes/hermes-agent/.hermes/bin",
+                            ".hermes/hermes-agent/venv/bin",
+                        ]
+                        .iter()
+                        .find_map(|dir| find_binary(&cwd.join(home).join(dir), names[0]))
+                    })
+            };
+            (
+                id,
+                found.map_or(
+                    ProviderAvailability::Missing,
+                    ProviderAvailability::Available,
+                ),
+            )
+        })
+        .collect())
+}
+
+const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
+const PROBE_OUTPUT_LIMIT: usize = 65_536;
+const PROBE_POLL_INTERVAL: Duration = Duration::from_millis(5);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProbeCompletion {
+    Exited,
+    TimedOut,
+    OutputLimit,
+}
+
+#[derive(Debug)]
+pub struct VersionProbe {
+    pub completion: ProbeCompletion,
+    pub status: ExitStatus,
+    pub stdout: Vec<u8>,
+    pub stderr: Vec<u8>,
+}
+
+/// Start the resolved executable with only `--version` and closed stdin.
+/// The probe has an eight-second deadline and retains at most 65,536 bytes
+/// across both streams, preserving each stream's byte order.
+pub fn probe_version(
+    provider: &ProviderAvailability,
+    cwd: &Path,
+) -> Result<Option<VersionProbe>, ExecutionError> {
+    let ProviderAvailability::Available(program) = provider else {
+        return Ok(None);
+    };
+    let started = Instant::now();
+    let mut command = Command::new(program);
+    crate::execution::restore_desktop_environment(&mut command);
+    command
+        .arg("--version")
+        .current_dir(cwd)
+        .stdin(Stdio::null());
+
+    #[cfg(unix)]
+    let (stdout, stderr) = (
+        probe_socket(|stdio| {
+            command.stdout(stdio);
+        })
+        .map_err(ExecutionError::Spawn)?,
+        probe_socket(|stdio| {
+            command.stderr(stdio);
+        })
+        .map_err(ExecutionError::Spawn)?,
+    );
+    #[cfg(windows)]
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(ExecutionError::Spawn)?;
+    // Drop the parent's copies of the write ends before looking for EOF.
+    drop(command);
+    #[cfg(windows)]
+    let (stdout, stderr) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+
+    let result = collect_version(&mut child, stdout, stderr, started);
+    if result.is_err() {
+        // Reap the child on collection errors whenever termination succeeds.
+        let _ = stop_probe(&mut child);
+    }
+    result.map(Some).map_err(ExecutionError::Wait)
+}
+
+#[cfg(unix)]
+fn probe_socket(attach: impl FnOnce(Stdio)) -> io::Result<std::os::unix::net::UnixStream> {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+    let (reader, writer) = UnixStream::pair()?;
+    reader.set_nonblocking(true)?;
+    attach(OwnedFd::from(writer).into());
+    Ok(reader)
+}
+
+#[cfg(unix)]
+trait ProbePipe: Read {}
+#[cfg(unix)]
+impl ProbePipe for std::os::unix::net::UnixStream {}
+#[cfg(windows)]
+trait ProbePipe: Read + std::os::windows::io::AsRawHandle {}
+#[cfg(windows)]
+impl ProbePipe for std::process::ChildStdout {}
+#[cfg(windows)]
+impl ProbePipe for std::process::ChildStderr {}
+
+#[cfg(windows)]
+fn read_probe_pipe(pipe: &mut impl ProbePipe, buffer: &mut [u8]) -> io::Result<usize> {
+    use std::ffi::c_void;
+    use std::ptr::null_mut;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn PeekNamedPipe(
+            pipe: *mut c_void,
+            buffer: *mut c_void,
+            size: u32,
+            read: *mut u32,
+            available: *mut u32,
+            remaining: *mut u32,
+        ) -> i32;
+    }
+    let mut available = 0;
+    // The pipe is owned for the duration of the call and only this reader drains it.
+    let ok = unsafe {
+        PeekNamedPipe(
+            pipe.as_raw_handle(),
+            null_mut(),
+            0,
+            null_mut(),
+            &mut available,
+            null_mut(),
+        )
+    };
+    if ok == 0 {
+        let error = io::Error::last_os_error();
+        return match error.kind() {
+            io::ErrorKind::BrokenPipe => Ok(0),
+            _ => Err(error),
+        };
+    }
+    if available == 0 {
+        return Err(io::ErrorKind::WouldBlock.into());
+    }
+    let count = buffer.len().min(available as usize);
+    pipe.read(&mut buffer[..count])
+}
+
+fn collect_version(
+    child: &mut Child,
+    stdout: impl ProbePipe,
+    stderr: impl ProbePipe,
+    started: Instant,
+) -> io::Result<VersionProbe> {
+    let mut stdout = Some(stdout);
+    let mut stderr = Some(stderr);
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let mut buffer = [0; 8192];
+    let (completion, status) = loop {
+        let remaining_time = PROBE_TIMEOUT.saturating_sub(started.elapsed());
+        if remaining_time.is_zero() {
+            break (ProbeCompletion::TimedOut, stop_probe(child)?);
+        }
+        let remaining_bytes = PROBE_OUTPUT_LIMIT - out.len() - err.len();
+        let a = capture_probe_chunk(&mut stdout, &mut out, &mut buffer, remaining_bytes)?;
+        let b = capture_probe_chunk(&mut stderr, &mut err, &mut buffer, remaining_bytes - a.0)?;
+        if a.1 || b.1 {
+            break (ProbeCompletion::OutputLimit, stop_probe(child)?);
+        }
+        if stdout.is_none() && stderr.is_none() {
+            if let Some(status) = child.try_wait()? {
+                break (ProbeCompletion::Exited, status);
+            }
+        }
+        if a.0 == 0 && b.0 == 0 {
+            std::thread::sleep(PROBE_POLL_INTERVAL.min(remaining_time));
+        }
+    };
+    Ok(VersionProbe {
+        completion,
+        status,
+        stdout: out,
+        stderr: err,
+    })
+}
+
+// The extra read byte distinguishes output exactly at the limit from overflow.
+fn capture_probe_chunk(
+    pipe: &mut Option<impl ProbePipe>,
+    output: &mut Vec<u8>,
+    buffer: &mut [u8],
+    remaining: usize,
+) -> io::Result<(usize, bool)> {
+    let Some(reader) = pipe else {
+        return Ok((0, false));
+    };
+    let size = buffer.len().min(remaining + 1);
+    #[cfg(unix)]
+    let read = reader.read(&mut buffer[..size]);
+    #[cfg(windows)]
+    let read = read_probe_pipe(reader, &mut buffer[..size]);
+    match read {
+        Ok(0) => {
+            *pipe = None;
+            Ok((0, false))
+        }
+        Ok(count) => {
+            let captured = count.min(remaining);
+            output.extend_from_slice(&buffer[..captured]);
+            Ok((captured, count > remaining))
+        }
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+            ) =>
+        {
+            Ok((0, false))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn stop_probe(child: &mut Child) -> io::Result<ExitStatus> {
+    if let Some(status) = child.try_wait()? {
+        return Ok(status);
+    }
+    if let Err(error) = child.kill() {
+        return child.try_wait()?.ok_or(error);
+    }
+    child.wait()
+}
+
+const SETTINGS_LIMIT: usize = 256 * 1024;
+static SETTINGS_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// Public status contains only known provider IDs and flags.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct PublicSettings {
+    pub initialized: bool,
+    pub agents: BTreeMap<&'static str, PublicProfile>,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct PublicProfile {
+    pub enabled: Option<bool>,
+    pub api_key_set: bool,
+}
+
+/// Read local settings. A missing file represents empty settings.
+pub fn load_settings(path: impl AsRef<Path>) -> io::Result<ProviderSettings> {
+    let Some(bytes) = read_settings_bytes(path.as_ref())? else {
+        return Ok(ProviderSettings::default());
+    };
+    let (_, settings) = decode_settings(&bytes)?;
+    Ok(settings)
+}
+
+/// Read a shareable summary without exposing any configured strings.
+pub fn public_settings(path: impl AsRef<Path>) -> io::Result<PublicSettings> {
+    Ok(summarize_settings(&load_settings(path)?))
+}
+
+fn summarize_settings(settings: &ProviderSettings) -> PublicSettings {
+    PublicSettings {
+        initialized: settings.initialized,
+        agents: ADAPTERS
+            .iter()
+            .map(|&(id, _)| {
+                let profile = settings.agents.get(id);
+                (
+                    id,
+                    PublicProfile {
+                        enabled: profile.and_then(|profile| profile.enabled),
+                        api_key_set: profile
+                            .and_then(ProviderProfile::api_key)
+                            .is_some_and(|key| !key.is_empty()),
+                    },
+                )
+            })
+            .collect(),
+    }
+}
+
+fn decode_settings(bytes: &[u8]) -> io::Result<(Value, ProviderSettings)> {
+    let invalid_format = || {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid provider settings format",
+        )
+    };
+    let document: Value = serde_json::from_slice(bytes).map_err(|_| invalid_format())?;
+    let fields = document.as_object().ok_or_else(invalid_format)?;
+    if let Some(agents) = fields.get("agents") {
+        let agents = agents.as_object().ok_or_else(invalid_format)?;
+        if agents.values().any(|profile| !profile.is_object()) {
+            return Err(invalid_format());
+        }
+    }
+    // Deserialize from the original bytes to retain duplicate-field checks.
+    let settings = serde_json::from_slice(bytes).map_err(|_| invalid_format())?;
+    Ok((document, settings))
+}
+
+fn read_settings_bytes(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+        Ok(_) => {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid provider settings file",
+            ))
+        }
+    }
+    let mut bytes = Vec::new();
+    File::open(path)?
+        .take(SETTINGS_LIMIT as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > SETTINGS_LIMIT {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "provider settings exceed size limit",
+        ));
+    }
+    Ok(Some(bytes))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettingsUpdate {
+    agents: Vec<ProfileUpdate>,
+    #[serde(default)]
+    complete: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProfileUpdate {
+    id: String,
+    #[serde(default, deserialize_with = "supplied")]
+    enabled: Option<bool>,
+    #[serde(default)]
+    clear_api_key: bool,
+    #[serde(default, deserialize_with = "supplied")]
+    model: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
+    endpoint: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
+    executable: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
+    api_key: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
+    auth_mode: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
+    provider_type: Option<String>,
+}
+
+fn supplied<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+/// Apply a batch of agent profile updates in a caller-controlled local directory.
+/// The JSON object contains an `agents` array and an optional `complete` flag.
+/// Writers to the same settings file serialize via a sibling lock.
+/// Internationalized endpoint text is preserved as entered after trimming.
+pub fn save_settings(path: impl AsRef<Path>, update: &Value) -> io::Result<PublicSettings> {
+    if update
+        .get("agents")
+        .and_then(Value::as_array)
+        .is_none_or(|rows| rows.iter().any(|row| !row.is_object()))
+    {
+        return Err(invalid_settings(
+            "provider settings require an array of profile objects",
+        ));
+    }
+    let update: SettingsUpdate = SettingsUpdate::deserialize(update)
+        .map_err(|_| invalid_settings("invalid provider settings update fields or types"))?;
+    let mut seen = BTreeSet::new();
+    for row in &update.agents {
+        if !ADAPTERS.iter().any(|&(id, _)| id == row.id) || !seen.insert(&row.id) {
+            return Err(invalid_settings("unknown or duplicate provider"));
+        }
+    }
+
+    let path = path.as_ref();
+    let mut lock_name = path
+        .file_name()
+        .ok_or_else(|| invalid_settings("settings path requires a filename"))?
+        .to_os_string();
+    lock_name.push(".lock");
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.with_file_name(lock_name))?;
+    lock.lock()?;
+
+    let mut document = if let Some(bytes) = read_settings_bytes(path)? {
+        decode_settings(&bytes)?.0
+    } else {
+        serde_json::json!({})
+    };
+    let fields = document
+        .as_object_mut()
+        .ok_or_else(|| invalid_settings("invalid provider settings format"))?;
+    let agents = fields
+        .entry("agents")
+        .or_insert_with(|| serde_json::json!({}))
+        .as_object_mut()
+        .ok_or_else(|| invalid_settings("invalid provider profiles"))?;
+    for row in update.agents {
+        let profile = agents
+            .entry(&row.id)
+            .or_insert_with(|| serde_json::json!({}))
+            .as_object_mut()
+            .ok_or_else(|| invalid_settings("invalid provider profile"))?;
+        apply_profile(row, profile)?;
+    }
+    let initialized = fields
+        .get("initialized")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    fields.insert(
+        "initialized".into(),
+        (initialized || update.complete).into(),
+    );
+    fields.insert("version".into(), 1.into());
+
+    let mut bytes = serde_json::to_vec(&document)
+        .map_err(|_| invalid_settings("cannot encode provider settings"))?;
+    bytes.push(b'\n');
+    if bytes.len() > SETTINGS_LIMIT {
+        return Err(invalid_settings("provider settings exceed size limit"));
+    }
+    let (_, settings) = decode_settings(&bytes)?;
+    let summary = summarize_settings(&settings);
+    write_private_settings(path, &bytes)?;
+    Ok(summary)
+}
+
+fn apply_profile(
+    row: ProfileUpdate,
+    profile: &mut serde_json::Map<String, Value>,
+) -> io::Result<()> {
+    for (field, value, limit) in [
+        ("model", row.model, 200),
+        ("endpoint", row.endpoint, 2000),
+        ("executable", row.executable, 4000),
+        ("api_key", row.api_key, 8192),
+        ("auth_mode", row.auth_mode, 20),
+        ("provider_type", row.provider_type, 20),
+    ] {
+        if let Some(value) = value {
+            if value.chars().count() > limit || value.chars().any(char::is_control) {
+                return Err(invalid_settings("invalid provider settings text"));
+            }
+            let value = value.trim();
+            if field != "api_key" || !value.is_empty() {
+                profile.insert(field.into(), value.into());
+            }
+        }
+    }
+    if let Some(enabled) = row.enabled {
+        profile.insert("enabled".into(), enabled.into());
+    }
+    if row.clear_api_key {
+        profile.remove("api_key");
+    }
+    validate_profile(&row.id, profile)
+}
+
+fn validate_profile(id: &str, profile: &serde_json::Map<String, Value>) -> io::Result<()> {
+    let get = |field: &str| profile.get(field).and_then(Value::as_str);
+    let auth_mode = get("auth_mode").unwrap_or("existing");
+    if !matches!(auth_mode, "existing" | "api_key")
+        || (auth_mode == "api_key" && matches!(id, "antigravity" | "cursor" | "paseo"))
+    {
+        return Err(invalid_settings("unsupported provider authentication mode"));
+    }
+    if get("provider_type")
+        .is_some_and(|value| id != "kimi" || !matches!(value, "kimi" | "openai" | "anthropic"))
+    {
+        return Err(invalid_settings("unsupported provider interface type"));
+    }
+    if let Some(endpoint) = get("endpoint").filter(|value| !value.is_empty()) {
+        if !matches!(
+            id,
+            "codex" | "claude" | "hermes" | "kimi" | "glm" | "deepseek"
+        ) || !valid_endpoint(endpoint)
+        {
+            return Err(invalid_settings("provider endpoint must be a valid HTTP(S) URL without credentials, query, or fragment"));
+        }
+    }
+    if let Some(value) = get("executable").filter(|value| !value.is_empty()) {
+        let path = Path::new(value);
+        if !path.is_absolute()
+            && !(path
+                .strip_prefix("~")
+                .is_ok_and(|rest| !rest.as_os_str().is_empty())
+                && env::home_dir().is_some_and(|home| home.is_absolute()))
+        {
+            return Err(invalid_settings(
+                "provider executable requires an absolute path",
+            ));
+        }
+    }
+    if id == "kimi"
+        && auth_mode == "api_key"
+        && get("api_key").is_some_and(|key| !key.is_empty())
+        && get("model").unwrap_or_default().is_empty()
+    {
+        return Err(invalid_settings("Kimi API key mode requires a model"));
+    }
+    Ok(())
+}
+
+fn invalid_settings(message: &'static str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, message)
+}
+
+fn valid_endpoint(endpoint: &str) -> bool {
+    let Some((scheme, rest)) = endpoint.split_once("://") else {
+        return false;
+    };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return false;
+    }
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let port = if let Some(ipv6) = authority.strip_prefix('[') {
+        let Some((host, suffix)) = ipv6.split_once(']') else {
+            return false;
+        };
+        if host.parse::<Ipv6Addr>().is_err() {
+            return false;
+        }
+        suffix
+    } else {
+        let end = authority.find(':').unwrap_or(authority.len());
+        let (host, suffix) = authority.split_at(end);
+        let mapper = Uts46Mapper::new();
+        let mapped: String = mapper.map_normalize(host.chars()).collect();
+        let host = mapped.strip_suffix('.').unwrap_or(&mapped);
+        if host.chars().count() > 253
+            || !host.split('.').all(|label| {
+                !label.is_empty()
+                    && label.chars().count() <= 63
+                    && !label.starts_with('-')
+                    && !label.ends_with('-')
+                    && label.chars().all(|character| {
+                        character.is_ascii_alphanumeric()
+                            || character == '-'
+                            || (!character.is_ascii() && character != '\u{fffd}')
+                    })
+            })
+        {
+            return false;
+        }
+        suffix
+    };
+    if !port.is_empty()
+        && !port.strip_prefix(':').is_some_and(|value| {
+            value.bytes().all(|byte| byte.is_ascii_digit()) && value.parse::<u16>().is_ok()
+        })
+    {
+        return false;
+    }
+    let mut path = path.chars();
+    while let Some(character) = path.next() {
+        if character == '%' {
+            if !(0..2).all(|_| path.next().is_some_and(|hex| hex.is_ascii_hexdigit())) {
+                return false;
+            }
+        } else if !character.is_ascii_alphanumeric()
+            && !"-._~!$&'()*+,;=:@/".contains(character)
+            && !is_iri_path_character(character)
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_iri_path_character(character: char) -> bool {
+    // RFC 3987 ucschar ranges for internationalized paths.
+    let code = u32::from(character);
+    matches!(code, 0xa0..=0xd7ff | 0xf900..=0xfdcf | 0xfdf0..=0xffef)
+        || ((0x10000..=0xdfffd).contains(&code) || (0xe1000..=0xefffd).contains(&code))
+            && code & 0xffff <= 0xfffd
+}
+
+fn write_private_settings(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let (temporary, mut file) = loop {
+        let sequence = SETTINGS_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let temporary = path.with_file_name(format!(
+            ".provider-settings-{}-{sequence}.tmp",
+            std::process::id()
+        ));
+        match create_private_settings_file(&temporary) {
+            Ok(file) => break (temporary, file),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    };
+    let result = (|| {
+        #[cfg(windows)]
+        require_persistent_acls(&file)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        crate::storage::replace_run_file(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(temporary);
+    }
+    result
+}
+
+#[cfg(unix)]
+fn create_private_settings_file(path: &Path) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+}
+
+#[cfg(windows)]
+fn require_persistent_acls(file: &File) -> io::Result<()> {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+    use std::ptr::null_mut;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetVolumeInformationByHandleW(
+            file: *mut c_void,
+            volume: *mut u16,
+            volume_len: u32,
+            serial: *mut u32,
+            component_len: *mut u32,
+            flags: *mut u32,
+            filesystem: *mut u16,
+            filesystem_len: u32,
+        ) -> i32;
+    }
+    let mut flags = 0;
+    let result = unsafe {
+        GetVolumeInformationByHandleW(
+            file.as_raw_handle(),
+            null_mut(),
+            0,
+            null_mut(),
+            null_mut(),
+            &mut flags,
+            null_mut(),
+            0,
+        )
+    };
+    const FILE_PERSISTENT_ACLS: u32 = 0x8;
+    if result == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if flags & FILE_PERSISTENT_ACLS == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "provider settings require a filesystem with persistent access controls",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn create_private_settings_file(path: &Path) -> io::Result<File> {
+    use std::ffi::c_void;
+    use std::os::windows::{ffi::OsStrExt, io::FromRawHandle};
+    use std::ptr::{null_mut, NonNull};
+
+    #[repr(C)]
+    struct SecurityAttributes {
+        length: u32,
+        descriptor: *mut c_void,
+        inherit: i32,
+    }
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            text: *const u16,
+            revision: u32,
+            descriptor: *mut *mut c_void,
+            size: *mut u32,
+        ) -> i32;
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateFileW(
+            name: *const u16,
+            access: u32,
+            share: u32,
+            security: *mut SecurityAttributes,
+            disposition: u32,
+            flags: u32,
+            template: *mut c_void,
+        ) -> *mut c_void;
+        fn LocalFree(memory: *mut c_void) -> *mut c_void;
+    }
+
+    let wide_path: Vec<u16> = path.as_os_str().encode_wide().collect();
+    if wide_path.contains(&0) {
+        return Err(invalid_settings("invalid provider settings path"));
+    }
+    let wide_path: Vec<u16> = wide_path.into_iter().chain(Some(0)).collect();
+    // Protected DACL grants access to the file owner and Local System.
+    let acl: Vec<u16> = "D:P(A;;GA;;;OW)(A;;GA;;;SY)"
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+    let mut descriptor = null_mut();
+    // The descriptor is allocated by Windows and remains live until CreateFileW returns.
+    let converted = unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            acl.as_ptr(),
+            1,
+            &mut descriptor,
+            null_mut(),
+        )
+    };
+    if converted == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut security = SecurityAttributes {
+        length: std::mem::size_of::<SecurityAttributes>() as u32,
+        descriptor,
+        inherit: 0,
+    };
+    const FILE_READ_ATTRIBUTES: u32 = 0x80;
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+    const CREATE_NEW: u32 = 1;
+    const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
+    let handle = unsafe {
+        CreateFileW(
+            wide_path.as_ptr(),
+            GENERIC_WRITE | FILE_READ_ATTRIBUTES,
+            0,
+            &mut security,
+            CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL,
+            null_mut(),
+        )
+    };
+    let result = if handle as isize == -1 {
+        Err(io::Error::last_os_error())
+    } else {
+        let handle =
+            NonNull::new(handle).ok_or_else(|| io::Error::other("invalid settings file handle"));
+        handle.map(|handle| unsafe { File::from_raw_handle(handle.as_ptr()) })
+    };
+    unsafe { LocalFree(descriptor) };
+    result
+}
+
+fn find_binary(dir: &Path, name: &str) -> Option<PathBuf> {
+    #[cfg(windows)]
+    let suffixes = [".com", ".exe", ".bat", ".cmd"];
+    #[cfg(not(windows))]
+    let suffixes = [""];
+    suffixes
+        .iter()
+        .map(|suffix| dir.join(format!("{name}{suffix}")))
+        .find(|path| is_executable(path))
+}
+
+fn is_executable(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::{ffi::CString, os::unix::ffi::OsStrExt};
+        unsafe extern "C" {
+            fn access(path: *const std::ffi::c_char, mode: std::ffi::c_int) -> std::ffi::c_int;
+        }
+        const X_OK: std::ffi::c_int = 1;
+        // The C string lives through the call and access only reads it.
+        CString::new(path.as_os_str().as_bytes())
+            .is_ok_and(|path| unsafe { access(path.as_ptr(), X_OK) == 0 })
+    }
+    #[cfg(windows)]
+    {
+        path.extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| {
+                ["com", "exe", "bat", "cmd"]
+                    .iter()
+                    .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+            })
+    }
+}

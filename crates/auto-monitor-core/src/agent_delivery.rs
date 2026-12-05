@@ -1,0 +1,408 @@
+//! Capture exact candidate trees and publish independently accepted changes.
+use super::*;
+
+pub(super) fn candidate_tree(workspace: &Path, index: &Path) -> Result<String, String> {
+    let mut command = Command::new("git");
+    command
+        .arg("-C")
+        .arg(workspace)
+        .env("GIT_INDEX_FILE", index)
+        .args(["read-tree", "HEAD"]);
+    if !command.status().map_err(err)?.success() {
+        return Err("无法创建候选暂存区".into());
+    }
+    for args in [&["add", "-A"][..], &["write-tree"][..]] {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(workspace)
+            .env("GIT_INDEX_FILE", index)
+            .args(args)
+            .output()
+            .map_err(err)?;
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).into());
+        }
+        if args[0] == "write-tree" {
+            return Ok(String::from_utf8_lossy(&output.stdout).trim().into());
+        }
+    }
+    unreachable!()
+}
+#[derive(PartialEq)]
+pub(super) enum Publication {
+    Published,
+    Deferred,
+}
+
+pub(super) fn publish(
+    directory: &Path,
+    state: &mut WorkflowState,
+    report: &Value,
+) -> Result<Publication, String> {
+    if state
+        .deliveries
+        .iter()
+        .any(|row| row["kind"] == "accepted" && row["task_id"] == report["task_id"])
+    {
+        return Ok(Publication::Published);
+    }
+    let index = directory.join("publication-index");
+    let tree = candidate_tree(&state.workspace, &index)?;
+    let captured = state
+        .deliveries
+        .iter()
+        .rev()
+        .find(|v| v["kind"] == "candidate")
+        .and_then(|v| v["tree"].as_str())
+        .ok_or("缺少已审查候选")?;
+    if captured != tree {
+        return Err("审查期间源码变化；已保留审核，不提交不同候选".into());
+    }
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    let task = checkpoint.next_pending().ok_or("缺少被接收派单")?;
+    let results = checkpoint
+        .receipts
+        .get(&task.id)
+        .and_then(|row| row["execution_results"].as_array())
+        .cloned()
+        .unwrap_or_default();
+    let mut latest = BTreeMap::new();
+    for result in &results {
+        if let Some(id) = result["check_id"].as_str() {
+            latest.insert(id, result);
+        }
+    }
+    let mut required = task
+        .contract
+        .get("check_ids")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    required.extend(
+        task.contract
+            .get("publication_check_ids")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .cloned(),
+    );
+    if task.contract.get("delivery_scope").and_then(Value::as_str) == Some("requirement") {
+        required.extend(state.config.checks.keys().map(|id| json!(id)));
+    }
+    let complete = required.iter().all(|value| {
+        value
+            .as_str()
+            .and_then(|id| latest.get(id))
+            .is_some_and(|row| row["status"] == "passed" && row["exit_code"] == 0)
+    });
+    let intact = required.iter().all(|id| {
+        let Some(id) = id.as_str() else {
+            return false;
+        };
+        let Some(result) = latest.get(id) else {
+            return false;
+        };
+        state
+            .execution_receipts
+            .iter()
+            .rev()
+            .find(|receipt| receipt.check_id == id)
+            .is_some_and(|receipt| {
+                receipt.source_tree == tree
+                    && receipt.original == **result
+                    && !receipt.artifacts.is_empty()
+                    && receipt.artifacts.iter().all(|(path, hash)| {
+                        crate::execution_evidence::file_hash(Path::new(path))
+                            .ok()
+                            .as_ref()
+                            == Some(hash)
+                    })
+            })
+    });
+    if state.config.auto_merge && !(complete && intact) {
+        let mut checkpoint = checkpoint;
+        let attempts = checkpoint
+            .receipts
+            .get("/publication/check-gate")
+            .and_then(|row| row["attempts"].as_u64())
+            .unwrap_or(0)
+            + 1;
+        checkpoint.receipts.insert("/publication/check-gate".into(),json!({"status":"not_ready","required_checks":required,"execution_results":results,"current_tree":tree,"checks_complete":complete,"artifacts_intact":intact,"attempts":attempts,"at":now()}));
+        if attempts >= 10 {
+            checkpoint.phase = RunPhase::Recover;
+            state.failed_stage = Some(RunPhase::Review);
+        }
+        state.last_error =
+            "自动合并缺少匹配当前候选的有效检查结果，已将实际检查状态交回 Reviewer".into();
+        state.pending = None;
+        state.pending_phase = None;
+        save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
+        persist(directory, state)?;
+        return Ok(Publication::Deferred);
+    }
+    let head = git(&state.workspace, &["rev-parse", "HEAD"])?;
+    let mut commit = head.clone();
+    if git(&state.workspace, &["rev-parse", "HEAD^{tree}"])? != tree
+        || state.integration_parent.is_some()
+    {
+        let summary = report["summary"].as_str().unwrap_or("交付已验收业务行为");
+        let mut parents = vec!["-p", head.as_str()];
+        if let Some(parent) = &state.integration_parent {
+            parents.extend(["-p", parent.as_str()]);
+        }
+        let mut args = vec!["-c", "commit.gpgSign=false", "commit-tree", tree.as_str()];
+        args.extend(parents);
+        let message = format!("交付原生任务：{summary}");
+        args.extend(["-m", message.as_str()]);
+        commit = git(&state.workspace, &args)?;
+        git(&state.workspace, &["update-ref", "HEAD", &commit, &head])?;
+        git(&state.workspace, &["reset", "--mixed", "HEAD"])?;
+    }
+    let mut merged = false;
+    if state.config.auto_merge {
+        if git(&state.config.cwd, &["symbolic-ref", "--short", "HEAD"])? != state.source_branch {
+            return Err("原工作区分支已变化，保留提交等待合并".into());
+        }
+        if !git(&state.config.cwd, &["status", "--porcelain"])?.is_empty() {
+            return Err("原工作区有未提交修改，保留提交等待合并".into());
+        }
+        let source = git(&state.config.cwd, &["rev-parse", "HEAD"])?;
+        let ancestor = Command::new("git")
+            .arg("-C")
+            .arg(&state.workspace)
+            .args(["merge-base", "--is-ancestor", &source, &commit])
+            .status()
+            .map_err(err)?;
+        if !ancestor.success() {
+            if ancestor.code() != Some(1) {
+                return Err("无法核对原分支合并关系".into());
+            }
+            return prepare_merge(directory, state, &source, &commit);
+        }
+        git(&state.config.cwd, &["merge", "--ff-only", &commit])?;
+        merged = true;
+    }
+    state.deliveries.push(json!({"kind":"accepted","task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"evidence":report["evidence"],"checks":results,"available":complete && intact}));
+    state.merge_verification = None;
+    state.integration_parent = None;
+    persist(directory, state)?;
+    Ok(Publication::Published)
+}
+
+fn prepare_merge(
+    directory: &Path,
+    state: &mut WorkflowState,
+    source: &str,
+    candidate: &str,
+) -> Result<Publication, String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(&state.workspace)
+        .args(["merge-tree", "--write-tree", candidate, source])
+        .output()
+        .map_err(err)?;
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    let facts = json!({"source_head":source,"candidate_commit":candidate,"stdout":String::from_utf8_lossy(&output.stdout),"stderr":String::from_utf8_lossy(&output.stderr),"exit_code":output.status.code(),"at":now()});
+    if output.status.success() {
+        let tree = String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .next()
+            .ok_or("缺少合并树")?
+            .to_owned();
+        let commit = git(
+            &state.workspace,
+            &[
+                "-c",
+                "commit.gpgSign=false",
+                "commit-tree",
+                &tree,
+                "-p",
+                candidate,
+                "-p",
+                source,
+                "-m",
+                "合并原分支更新并等待独立补验",
+            ],
+        )?;
+        state.merge_verification = Some(facts.clone());
+        checkpoint.phase = RunPhase::Execute;
+        state.binding.candidate_id = tree.clone();
+        checkpoint.binding = state.binding.clone();
+        checkpoint
+            .receipts
+            .insert("/publication/merge".into(), facts);
+        checkpoint.receipts.remove("/worker/input-tree");
+        state.checkpoint_directory = directory
+            .join("merges")
+            .join(format!("{source}-{tree}-{}", state.calls));
+        state.pending = None;
+        state.pending_phase = None;
+        // Journal the intended checkout before changing it, so a crash cannot strand
+        // the saved review on a different source tree.
+        save_json(
+            &directory.join("merge-transaction.json"),
+            &json!({"workflow":state,"checkpoint":checkpoint,"before":candidate,"commit":commit}),
+        )
+        .map_err(err)?;
+        recover_merge(directory)?;
+        *state = read(directory)?;
+        Ok(Publication::Deferred)
+    } else if output.status.code() == Some(1) {
+        save_json(
+            &directory.join("conflict-transaction.json"),
+            &json!({"workflow":state,"source":source,"candidate":candidate,"facts":facts}),
+        )
+        .map_err(err)?;
+        recover_conflict(directory)?;
+        *state = read(directory)?;
+        Ok(Publication::Deferred)
+    } else {
+        Err(format!(
+            "无法生成合并候选：{}",
+            String::from_utf8_lossy(&output.stderr)
+        ))
+    }
+}
+
+pub(super) fn recover_merge(directory: &Path) -> Result<(), String> {
+    let path = directory.join("merge-transaction.json");
+    if !path.is_file() {
+        return Ok(());
+    }
+    let transaction: Value = serde_json::from_slice(&fs::read(&path).map_err(err)?).map_err(err)?;
+    let mut state: WorkflowState =
+        serde_json::from_value(transaction["workflow"].clone()).map_err(err)?;
+    let checkpoint: RunCheckpoint =
+        serde_json::from_value(transaction["checkpoint"].clone()).map_err(err)?;
+    let before = transaction["before"].as_str().ok_or("合并事务缺少原提交")?;
+    let commit = transaction["commit"]
+        .as_str()
+        .ok_or("合并事务缺少目标提交")?;
+    let head = git(&state.workspace, &["rev-parse", "HEAD"])?;
+    let actual = candidate_tree(&state.workspace, &directory.join("merge-recovery-index"))?;
+    let expected = git(&state.workspace, &["rev-parse", "HEAD^{tree}"])?;
+    if (head != before && head != commit) || actual != expected {
+        return Err("合并恢复发现工作副本被修改，已保留现场".into());
+    }
+    // Only this managed checkout is reset; the original project is untouched.
+    git(&state.workspace, &["reset", "--hard", commit])?;
+    fs::create_dir_all(&state.checkpoint_directory).map_err(err)?;
+    if state.checkpoint_directory.join("state.json").exists() {
+        open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    } else {
+        create_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
+    }
+    persist(directory, &mut state)?;
+    fs::remove_file(path).map_err(err)
+}
+
+pub(super) fn recover_conflict(directory: &Path) -> Result<(), String> {
+    let path = directory.join("conflict-transaction.json");
+    if !path.is_file() {
+        return Ok(());
+    }
+    let mut transaction: Value =
+        serde_json::from_slice(&fs::read(&path).map_err(err)?).map_err(err)?;
+    let mut state: WorkflowState =
+        serde_json::from_value(transaction["workflow"].clone()).map_err(err)?;
+    let source = transaction["source"]
+        .as_str()
+        .ok_or("冲突事务缺少原分支版本")?
+        .to_owned();
+    let candidate = transaction["candidate"]
+        .as_str()
+        .ok_or("冲突事务缺少候选版本")?
+        .to_owned();
+    if git(&state.workspace, &["rev-parse", "HEAD"])? != candidate {
+        return Err("冲突恢复发现任务分支已被修改，已保留现场".into());
+    }
+    if transaction["conflict_tree"].is_null() {
+        let merging = git(
+            &state.workspace,
+            &["rev-parse", "-q", "--verify", "MERGE_HEAD"],
+        )
+        .ok();
+        let output = if let Some(merging) = merging {
+            if merging != source {
+                return Err("任务工作副本存在另一项未完成合并，已保留现场".into());
+            }
+            None
+        } else {
+            let tree =
+                candidate_tree(&state.workspace, &directory.join("conflict-recovery-index"))?;
+            if tree != git(&state.workspace, &["rev-parse", "HEAD^{tree}"])? {
+                return Err("冲突恢复发现新的未提交修改，已保留现场".into());
+            }
+            Some(
+                Command::new("git")
+                    .arg("-C")
+                    .arg(&state.workspace)
+                    .args([
+                        "-c",
+                        "commit.gpgSign=false",
+                        "merge",
+                        "--no-commit",
+                        "--no-ff",
+                        &source,
+                    ])
+                    .output()
+                    .map_err(err)?,
+            )
+        };
+        let conflicts = git(
+            &state.workspace,
+            &["diff", "--name-only", "--diff-filter=U"],
+        )?;
+        if conflicts.is_empty() {
+            return Err(format!(
+                "合并未产生可交接的冲突文件，已保留现场：{}",
+                output
+                    .as_ref()
+                    .map(|out| String::from_utf8_lossy(&out.stderr).into_owned())
+                    .unwrap_or_default()
+            ));
+        }
+        transaction["conflicts"] = json!(conflicts);
+        transaction["resumed_merge"] = json!(output.is_none());
+        if let Some(output) = output {
+            transaction["stdout"] = json!(String::from_utf8_lossy(&output.stdout));
+            transaction["stderr"] = json!(String::from_utf8_lossy(&output.stderr));
+        }
+        transaction["conflict_tree"] = json!(candidate_tree(
+            &state.workspace,
+            &directory.join("conflict-recovery-index")
+        )?);
+        save_json(&path, &transaction).map_err(err)?;
+    }
+    let tree = transaction["conflict_tree"]
+        .as_str()
+        .ok_or("冲突事务缺少现场树")?
+        .to_owned();
+    if candidate_tree(&state.workspace, &directory.join("conflict-recovery-index"))? != tree {
+        return Err("冲突现场在恢复前发生变化，保留修改等待核对".into());
+    }
+    // Clear merge state while retaining conflict markers for the next authorized Worker.
+    git(&state.workspace, &["reset", "--mixed", "HEAD"])?;
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    state.integration_parent = Some(source.clone());
+    state.merge_verification = None;
+    state.binding.candidate_id = tree.clone();
+    checkpoint.binding = state.binding.clone();
+    checkpoint.phase = RunPhase::Plan;
+    checkpoint.receipts.insert("/publication/failure".into(),json!({"git":transaction["facts"],"conflicts":transaction["conflicts"],"stdout":transaction["stdout"],"stderr":transaction["stderr"],"resumed_merge":transaction["resumed_merge"]}));
+    checkpoint.receipts.remove("/planning/proposal");
+    checkpoint.receipts.remove("/worker/input-tree");
+    state.checkpoint_directory = directory
+        .join("merges")
+        .join(format!("{source}-{tree}-{}", state.calls));
+    state.pending = None;
+    state.pending_phase = None;
+    fs::create_dir_all(&state.checkpoint_directory).map_err(err)?;
+    if state.checkpoint_directory.join("state.json").exists() {
+        open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    } else {
+        create_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
+    }
+    persist(directory, &mut state)?;
+    fs::remove_file(path).map_err(err)
+}

@@ -178,6 +178,13 @@ fn finish_paseo_agent(
             }
             _ => {}
         }
+        if crate::native_quota::enabled(state) {
+            let (reason, _) = crate::native_quota::gate(directory, state)?;
+            if let Some(reason) = reason {
+                let _ = stop_session();
+                return Err(reason);
+            }
+        }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return Err(format!(
@@ -460,6 +467,7 @@ pub(super) fn invoke(
         }
     };
     let mut context = json!({"stage":stage_name,"repository_id":state.active_repository,"repositories":state.repository_workspaces,"task_type":state.config.task_type,"agent":{"provider":role.provider,"model":role.model,"reasoning_effort":role.reasoning_effort},"requirement":state.config.requirement,"workspace":state.workspace,"attachments":attachments,"merge_verification":state.merge_verification,
+        "resource_limits":{"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb},"resource_usage":crate::native_quota::saved(directory),
         "checks":state.config.checks,"acceptance_catalog":acceptance::catalog(&state.config),"acceptance_status":acceptance::status(state,checkpoint),"reusable_execution_results":reusable,"artifact_archive_index":directory.join("artifact-archive.json").is_file().then(||directory.join("artifact-archive.json")),"build_environment":state.config.build_environment,
         "execution_root":call,"binding":state.binding,"input_tree":checkpoint.receipts.get("/worker/input-tree"),"submitted_tree":state.deliveries.iter().rev().find(|row|row["kind"]=="candidate"&&row["task_id"]==task_id&&row["repository"].as_str().unwrap_or("main")==state.active_repository).map(|row|&row["tree"]),"task":task,"accepted":checkpoint.accepted,
         "proposal":planning.proposal,"feedback":planning.feedback,"receipts":relevant_receipts,"accepted_deliveries":state.deliveries.iter().filter(|row|row["kind"]=="accepted").collect::<Vec<_>>(),
@@ -814,7 +822,30 @@ pub(super) fn invoke(
     crate::native_isolation::isolate_role(&mut request, &call, cache.as_deref(), read_only)?;
     let mut out = fs::File::create(call.join("stdout.log")).map_err(err)?;
     let mut stderr = fs::File::create(call.join("stderr.log")).map_err(err)?;
-    let stop = || control_signal(directory, control) == 2;
+    let quota_error = std::cell::RefCell::new(None::<String>);
+    let quota_check = std::cell::RefCell::new(Instant::now());
+    let stop = || {
+        if control_signal(directory, control) == 2 {
+            return true;
+        }
+        if crate::native_quota::enabled(state)
+            && quota_check.borrow().elapsed() >= Duration::from_secs(10)
+        {
+            *quota_check.borrow_mut() = Instant::now();
+            match crate::native_quota::gate(directory, state) {
+                Ok((Some(reason), _)) => {
+                    *quota_error.borrow_mut() = Some(reason);
+                    return true;
+                }
+                Err(error) => {
+                    *quota_error.borrow_mut() = Some(format!("共享存储统计失败：{error}"));
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        false
+    };
     let remaining = (state.config.max_runtime_seconds as f64 - state.elapsed_seconds).max(0.01);
     let turn_started = Instant::now();
     use std::io::Write;
@@ -841,6 +872,7 @@ pub(super) fn invoke(
         }
         .with_stop_request(&stop)
         .without_capture()
+        .with_process_limits(state.config.process_limits())
         .with_output_limit(8 * 1024 * 1024)
         .with_environment(&scope)
         .with_input(uses_stdin.then_some(instruction.as_bytes())),
@@ -905,7 +937,26 @@ pub(super) fn invoke(
             fs::write(&report, crate::protocol::extract_native_output(&transcript)).map_err(err)?;
         }
     }
-    save_json(&call.join("execution.json"),&json!({"exit_code":result.status.code(),"interruption":result.interruption,"recorded_at":now()})).map_err(err)?;
+    #[cfg(unix)]
+    let file_limit_reached = {
+        use std::os::unix::process::ExitStatusExt;
+        state.config.file_size_mb > 0
+            && (result.status.signal() == Some(libc::SIGXFSZ)
+            // Bubblewrap encodes a killed sandbox child as 128 + signal.
+            || request.program.file_name().is_some_and(|name|name=="bwrap") && result.status.code()==Some(128+libc::SIGXFSZ))
+    };
+    #[cfg(not(unix))]
+    let file_limit_reached = false;
+    save_json(&call.join("execution.json"),&json!({"exit_code":result.status.code(),"interruption":result.interruption,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now()})).map_err(err)?;
+    if file_limit_reached {
+        return Err(format!(
+            "角色写入达到单文件 {} MB 上限，请调整该上限后继续；已保留原始日志",
+            state.config.file_size_mb
+        ));
+    }
+    if let Some(error) = quota_error.into_inner() {
+        return Err(error);
+    }
     if let Some(error) = write_error {
         return Err(format!("原始日志保存失败：{error}"));
     }

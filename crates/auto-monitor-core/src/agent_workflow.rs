@@ -82,6 +82,16 @@ pub struct AgentTask {
     #[serde(default = "storage_mb")]
     pub max_storage_mb: u64,
     #[serde(default)]
+    pub memory_mb: u64,
+    #[serde(default)]
+    pub file_size_mb: u64,
+    #[serde(default)]
+    pub max_history_mb: u64,
+    #[serde(default)]
+    pub max_agent_state_mb: u64,
+    #[serde(default)]
+    pub max_shared_cache_mb: u64,
+    #[serde(default)]
     pub checks: BTreeMap<String, String>,
     #[serde(default)]
     pub acceptance_plan: Option<crate::project_checks::Selection>,
@@ -138,6 +148,7 @@ impl AgentTask {
         {
             return Err("附件须为最多 20 个现有普通文件".into());
         }
+        self.validate_resource_limits()?;
         if self.max_storage_mb == 0 || self.max_storage_mb > 20480 {
             return Err("项目存储上限须为 1–20480 MB".into());
         }
@@ -367,8 +378,40 @@ impl WorkflowState {
     }
 }
 impl AgentTask {
+    pub(crate) fn validate_resource_limits(&self) -> Result<(), String> {
+        if [
+            self.memory_mb,
+            self.file_size_mb,
+            self.max_history_mb,
+            self.max_agent_state_mb,
+            self.max_shared_cache_mb,
+        ]
+        .iter()
+        .any(|v| *v > 1_048_576)
+        {
+            return Err("进程与共享存储上限须为 0–1048576 MB，0 表示不限制".into());
+        }
+        self.process_limits()
+            .validate()
+            .map_err(|e| e.to_string())?;
+        if (self.memory_mb > 0 || self.file_size_mb > 0)
+            && [&self.worker, &self.reviewer]
+                .into_iter()
+                .chain(self.referee.iter())
+                .any(|r| r.provider == "paseo")
+        {
+            return Err("Paseo 的角色运行在独立 daemon 中，不能继承 CLI 的进程限制；请关闭进程上限或改用直接执行器".into());
+        }
+        Ok(())
+    }
+    pub(crate) fn process_limits(&self) -> crate::process_resources::ProcessLimits {
+        crate::process_resources::ProcessLimits {
+            memory_bytes: self.memory_mb * 1024 * 1024,
+            file_bytes: self.file_size_mb * 1024 * 1024,
+        }
+    }
     pub(crate) fn authorized_budget(&self) -> Value {
-        json!({"calls":self.max_agent_calls,"seconds":self.max_runtime_seconds,"tokens":self.max_tokens,"cost_usd":self.max_cost_usd})
+        json!({"calls":self.max_agent_calls,"seconds":self.max_runtime_seconds,"tokens":self.max_tokens,"cost_usd":self.max_cost_usd,"memory_mb":self.memory_mb,"file_size_mb":self.file_size_mb,"max_history_mb":self.max_history_mb,"max_agent_state_mb":self.max_agent_state_mb,"max_shared_cache_mb":self.max_shared_cache_mb})
     }
 }
 pub fn progress(directory: &Path) -> Result<Value, String> {
@@ -393,7 +436,7 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
         })
         .collect();
     Ok(
-        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"requirement_queue":state.requirement_queue,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"recovery_wait":crate::native_wait::status(directory)?}),
+        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"recovery_wait":crate::native_wait::status(directory)?}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -843,6 +886,18 @@ pub fn run(
                 "项目执行数据超过配置的 MB 上限；请先清理临时产物，证据仍保留".into(),
             );
         }
+        if state.pending.is_none() {
+            let (reason, _) = crate::native_quota::gate(directory, &state)
+                .unwrap_or_else(|error| (Some(format!("共享存储统计失败：{error}")), Value::Null));
+            if let Some(reason) = reason {
+                return crate::native_wait::defer(
+                    directory,
+                    &state,
+                    crate::native_wait::WaitProbe::SharedStorageAvailable,
+                    reason,
+                );
+            }
+        }
         if let Some(reason) = state
             .budget_block_reason()
             .filter(|_| state.pending.is_none())
@@ -903,6 +958,39 @@ pub fn run(
                     }
                     if control.load(Ordering::Acquire) == 1 {
                         return Ok(WorkflowOutcome::Paused);
+                    }
+                    let execution = fs::read(
+                        directory
+                            .join("turns")
+                            .join(format!("{:06}", state.calls))
+                            .join("execution.json"),
+                    )
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+                    if execution
+                        .as_ref()
+                        .is_some_and(|value| value["resource_limit"] == "file_size")
+                    {
+                        return crate::native_wait::defer(
+                            directory,
+                            &state,
+                            crate::native_wait::WaitProbe::ConfigurationChanged,
+                            error,
+                        );
+                    }
+                    if crate::native_quota::enabled(&state) {
+                        let (reason, _) = crate::native_quota::gate(directory, &state)
+                            .unwrap_or_else(|e| {
+                                (Some(format!("共享存储统计失败：{e}")), Value::Null)
+                            });
+                        if let Some(reason) = reason {
+                            return crate::native_wait::defer(
+                                directory,
+                                &state,
+                                crate::native_wait::WaitProbe::SharedStorageAvailable,
+                                reason,
+                            );
+                        }
                     }
                     if state.config.referee.is_some() && checkpoint.phase != RunPhase::Recover {
                         state.failed_stage = Some(checkpoint.phase);

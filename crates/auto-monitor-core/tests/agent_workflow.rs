@@ -254,6 +254,37 @@ fn role_child() {
             if context["requirement"]
                 .as_str()
                 .unwrap()
+                .contains("file-limit-failure")
+                && context["task"]["id"] == "BUILD"
+            {
+                // The Rust test harness inherits SIG_IGN in some launch environments.
+                // Exercise the kernel signal path explicitly; ordinary EFBIG remains a role failure.
+                unsafe {
+                    libc::signal(libc::SIGXFSZ, libc::SIG_DFL);
+                }
+                fs::write(
+                    report_path.parent().unwrap().join("large-output.bin"),
+                    vec![0u8; 2 * 1024 * 1024],
+                )
+                .unwrap();
+            }
+            if context["requirement"]
+                .as_str()
+                .unwrap()
+                .contains("quota-grow-during-worker")
+                && context["task"]["id"] == "BUILD"
+                && report_path.parent().unwrap().file_name().unwrap() == "000003"
+            {
+                fs::write(
+                    report_path.parent().unwrap().join("quota-active-ready"),
+                    "ready",
+                )
+                .unwrap();
+                std::thread::sleep(std::time::Duration::from_secs(30));
+            }
+            if context["requirement"]
+                .as_str()
+                .unwrap()
                 .contains("role-failure-once")
                 && context["task"]["id"] == "BUILD"
                 && !report_path
@@ -2910,4 +2941,228 @@ fn interrupted_plan_recovers_terminal_usage_and_captured_report_once_before_next
         (final_state.calls, final_state.provider_usage.tokens),
         (6, 72)
     );
+}
+
+#[test]
+fn shared_history_quota_waits_without_spending_calls_and_resumes_after_the_cap_changes() {
+    let (fixture, project, mut input) = setup();
+    fs::write(
+        project.join(".git/quota-test.bin"),
+        vec![0u8; 2 * 1024 * 1024],
+    )
+    .unwrap();
+    input["agent"]["max_history_mb"] = json!(1);
+    input["agent"]["file_size_mb"] = json!(16);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 0);
+    let binding = state.binding.clone();
+    let detail = session.list_tasks();
+    assert_eq!(
+        detail[0]["workflow"]["recovery_wait"]["probe"]["kind"],
+        "shared_storage_available"
+    );
+    assert!(detail[0]["workflow"]["recovery_wait"]["condition"]
+        .as_str()
+        .unwrap()
+        .contains("Git 历史已达到"));
+    let observation = session
+        .task_operation(id, "resource-usage", json!({}))
+        .unwrap();
+    assert_eq!(observation["history"]["complete"], true);
+    assert!(observation["history"]["bytes"].as_u64().unwrap() >= 2 * 1024 * 1024);
+    assert!(session
+        .task_operation(id, "budget", json!({"max_history_mb":-1}))
+        .is_err());
+    session
+        .task_operation(id, "budget", json!({"max_history_mb":8}))
+        .unwrap();
+    assert_eq!(agent_workflow::read(&run).unwrap().binding, binding);
+    drop(session);
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let listener = session.control_listener(|_| {});
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while session.list_tasks()[0]["status"] != "Succeeded" && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    drop(listener);
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 6);
+    let execution: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000003/execution.json")).unwrap())
+            .unwrap();
+    assert_eq!(execution["file_size_mb"], 16);
+    assert_eq!(
+        fs::metadata(project.join(".git/quota-test.bin"))
+            .unwrap()
+            .len(),
+        2 * 1024 * 1024,
+        "不得清理共享历史来通过配额"
+    );
+}
+#[test]
+fn shared_build_cache_quota_keeps_unknown_cache_data_and_explicit_disable_preserves_usage() {
+    let (fixture, project, mut input) = setup();
+    fs::write(
+        project.join(".git/info/exclude"),
+        "/target/auto-monitor-shared/\n",
+    )
+    .unwrap();
+    let cache = project.join("target/auto-monitor-shared/unknown");
+    fs::create_dir_all(&cache).unwrap();
+    fs::write(cache.join("large.bin"), vec![0u8; 2 * 1024 * 1024]).unwrap();
+    input["agent"]["max_shared_cache_mb"] = json!(1);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 0);
+    let prune = session
+        .task_operation(id, "cache-cleanup", json!({"preview":false}))
+        .unwrap();
+    assert_eq!(prune["repositories"][0]["result"]["removed_bytes"], 0);
+    assert!(cache.join("large.bin").exists());
+    session
+        .task_operation(id, "budget", json!({"max_shared_cache_mb":0}))
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(session.list_tasks()[0]["status"], "Succeeded");
+    assert!(cache.join("large.bin").exists());
+}
+#[test]
+fn process_limits_are_validated_without_charging_an_external_daemon_or_creating_a_worktree() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["memory_mb"] = json!(1_048_577);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    assert!(session
+        .create_task(serde_json::from_value(input.clone()).unwrap())
+        .is_err());
+    input["agent"]["memory_mb"] = json!(256);
+    input["agent"]["worker"]["provider"] = json!("paseo");
+    input["agent"]["worker"]["args"] = json!([]);
+    assert!(session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap_err()
+        .contains("独立 daemon"));
+    assert!(session.list_tasks().is_empty());
+}
+
+#[test]
+fn an_active_worker_stops_for_shared_growth_and_resumes_after_space_is_released() {
+    let (fixture, project, mut input) = setup();
+    let cache = project.join("target/auto-monitor-shared/external-data");
+    fs::create_dir_all(&cache).unwrap();
+    fs::write(
+        project.join(".git/info/exclude"),
+        "/target/auto-monitor-shared/\n",
+    )
+    .unwrap();
+    input["agent"]["requirement"] = json!("quota-grow-during-worker：保留候选后完成交付");
+    input["agent"]["max_shared_cache_mb"] = json!(1);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let handle = session.start_task(id, |_| {}).unwrap();
+    let ready = run.join("turns/000003/quota-active-ready");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !ready.exists() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(ready.exists());
+    assert!(
+        session
+            .task_operation(id, "resource-usage", json!({}))
+            .is_ok(),
+        "运行中应支持读取资源统计"
+    );
+    fs::write(cache.join("growth.bin"), vec![0u8; 2 * 1024 * 1024]).unwrap();
+    handle.join().unwrap();
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 3);
+    assert!(!state.workspace.join("app.txt").exists());
+    let execution: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000003/execution.json")).unwrap())
+            .unwrap();
+    assert!(execution["resource_error"]
+        .as_str()
+        .unwrap()
+        .contains("共享编译缓存已达到"));
+    fs::remove_file(cache.join("growth.bin")).unwrap();
+    session
+        .task_operation(id, "resource-usage", json!({}))
+        .unwrap();
+    let listener = session.control_listener(|_| {});
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(25);
+    while session.list_tasks()[0]["status"] != "Succeeded" && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    drop(listener);
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 7);
+}
+
+#[test]
+fn a_native_file_limit_failure_waits_for_configuration_instead_of_spending_referee_calls() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("file-limit-failure：限制恢复后完成原交付");
+    input["agent"]["file_size_mb"] = json!(1);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(
+        state.calls,
+        3,
+        "execution={} stderr={}",
+        fs::read_to_string(run.join("turns/000003/execution.json")).unwrap(),
+        fs::read_to_string(run.join("turns/000003/stderr.log")).unwrap()
+    );
+    let execution: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000003/execution.json")).unwrap())
+            .unwrap();
+    assert_eq!(execution["resource_limit"], "file_size");
+    assert!(
+        fs::metadata(run.join("turns/000003/large-output.bin"))
+            .unwrap()
+            .len()
+            <= 1024 * 1024
+    );
+    session
+        .task_operation(id, "budget", json!({"file_size_mb":4}))
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(session.list_tasks()[0]["status"], "Succeeded");
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 7);
 }

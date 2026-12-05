@@ -190,3 +190,10 @@ form input[name="program"],form input[name="cwd"],form textarea { font: 12px/1.6
 .usage-metrics { display: flex; flex-wrap: wrap; gap: 16px 32px; margin: 0; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .usage-metrics dt { font-size: 12px; color: var(--muted); }
 .usage-metrics dd { margin: 6px 0 0; font: 13px var(--mono); overflow-wrap: anywhere; }
+
+#resource-fields { display: grid; gap: 12px; padding: 16px 18px; }
+.resource-observations { display: grid; gap: 12px; padding: 12px 18px; }
+.resource-observations section { min-width: 0; }
+.resource-observations h3 { font-size: 13px; margin: 0; }
+.resource-observations p,.resource-observations code { overflow-wrap: anywhere; }
+.resource-observations code { font: 11px var(--mono); }

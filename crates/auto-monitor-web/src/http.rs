@@ -72,6 +72,15 @@ pub fn router(
             }),
         )
         .route(
+            "/resource-ui.js",
+            get(|| async {
+                asset(
+                    "text/javascript",
+                    include_str!("../../../web/resource-ui.js"),
+                )
+            }),
+        )
+        .route(
             "/supervision-ui.js",
             get(|| async {
                 asset(

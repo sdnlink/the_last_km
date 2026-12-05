@@ -1,5 +1,6 @@
 // Shared task inputs and operations for HTTP and Tauri.
 import { acceptanceEditor, acceptanceView } from "./acceptance-ui.js";
+import {resourceFields,configureResourceFields,resourceInput,resourceCreation,resourcePanel} from "./resource-ui.js";
 import { projectChecks } from "./project-checks-ui.js";
 export function automaticRecoveryPending(task) {
   return task.kind === "agent" && ["Failed", "Interrupted"].includes(task.status)
@@ -86,6 +87,7 @@ export async function uploadFiles(files, transport) {
   return result;
 }
 export function setupAgentCreation(form, fields, addModule, transport) {
+  resourceCreation(form.querySelector("#resource-fields"));
   const discovery=projectChecks(form,transport);
   const acceptance=acceptanceEditor(form.querySelector("#acceptance-fields"),form.elements.namedItem("checks"));
   const mode = form.elements.namedItem("task-kind");
@@ -126,7 +128,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
       return { requirement: value("requirement"), task_type: value("delivery-type"), cwd: value("project-cwd"), repositories:parseRepositories(value("repositories")), worker: role("worker"), reviewer: role("reviewer"),
         referee: value("referee-program") ? role("referee") : null,
         max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
-        max_tokens:Number(value("max-tokens")),max_cost_usd:Number(value("max-cost-usd")),
+        max_tokens:Number(value("max-tokens")),max_cost_usd:Number(value("max-cost-usd")),...resourceInput(form),
         max_storage_mb: Number(value("max-storage-mb")), checks:Object.fromEntries(value("checks").split("\n").map((line)=>line.trim()).filter(Boolean).map((command,index)=>[`check:${index+1}`,command])),
         auto_merge: form.elements.namedItem("auto-merge").checked, acceptance_plan:plan, ...acceptance.input() };
     },
@@ -181,7 +183,8 @@ export function agentPanel(task, transport, refresh, report) {
   }
   operation("追加需求", [["text", "补充或调整的需求", "textarea"], ["files", "图片或文档", "file"]], "directions", (data) => ({ text: data.get("text") }));
   operation("加入后续队列", [["text", "当前交付后执行的需求", "textarea"], ["files", "图片或文档", "file"]], "queue", (data) => ({ text: data.get("text") }));
-  const budgetForm=operation("更新运行上限", [["calls", "累计模型调用上限", "number", "1000"], ["minutes", "累计运行时间上限（分钟）", "number", "600"], ["storage", "项目存储上限（MB）", "number", "20480"], ["tokens","累计 Token 上限（0 为不限）","number","0"], ["cost","累计费用上限（美元，0 为不限）","number","0"]], "budget", (data) => ({ max_agent_calls: Number(data.get("calls")), max_runtime_seconds: Number(data.get("minutes")) * 60, max_storage_mb:Number(data.get("storage")),max_tokens:Number(data.get("tokens")),max_cost_usd:Number(data.get("cost")) }));
+  const budgetForm=operation("更新运行上限", [["calls", "累计模型调用上限", "number", "1000"], ["minutes", "累计运行时间上限（分钟）", "number", "600"], ["storage", "项目存储上限（MB）", "number", "20480"], ["tokens","累计 Token 上限（0 为不限）","number","0"], ["cost","累计费用上限（美元，0 为不限）","number","0"],...resourceFields], "budget", (data) => ({ max_agent_calls: Number(data.get("calls")), max_runtime_seconds: Number(data.get("minutes")) * 60, max_storage_mb:Number(data.get("storage")),max_tokens:Number(data.get("tokens")),max_cost_usd:Number(data.get("cost")),...Object.fromEntries(resourceFields.map(([key])=>[key,Number(data.get(key))])) }));
+  configureResourceFields(budgetForm);
   for(const name of ["tokens","cost"]){const input=budgetForm.elements.namedItem(name);input.min="0";input.required=false;input.step=name==="tokens"?"1":"0.00000001";input.max=name==="tokens"?"1000000000000":"1000000000";}
   budgetForm.addEventListener("input",()=>{budgetForm.dataset.dirty="true";});
   const usage=document.createElement("dl");usage.className="usage-metrics";usage.setAttribute("aria-label","模型用量");
@@ -228,11 +231,12 @@ export function agentPanel(task, transport, refresh, report) {
   });
   const manifest=document.createElement("details"),manifestTitle=document.createElement("summary"),manifestBody=document.createElement("pre");manifestTitle.textContent="交付版本";manifestBody.className="workflow-detail";manifestBody.dataset.reportKind="delivery-manifest";manifest.append(manifestTitle,manifestBody);
   manifest.addEventListener("toggle",async()=>{if(!manifest.open)return;try{const value=await transport.taskOperation(task.id,"delivery-manifest");manifestBody.textContent=JSON.stringify(value,null,2);}catch(error){report(error);}});
-  panel.append(pipeline,progress,metrics,usage,acceptance,deliveries,manifest,operations,detail);
+  const resources=resourcePanel(task,transport);
+  panel.append(pipeline,progress,metrics,usage,resources,acceptance,deliveries,manifest,operations,detail);
   panel.update = (next) => {
     const workflow = next.workflow;
     if (!workflow) return;
-    acceptance.update(workflow.acceptance);
+    acceptance.update(workflow.acceptance);resources.update(workflow);
     const meter=workflow.provider_usage||{};
     for(const [index,key,missing] of [[0,"tokens","unknown_token_turns"],[1,"cost_usd","unknown_cost_turns"]]){
       const known=meter[key],unknown=meter[missing]||0;
@@ -240,7 +244,7 @@ export function agentPanel(task, transport, refresh, report) {
       usageValues[index].textContent=unknown?known?`${amount}（另有 ${unknown} 次未报告）`:`未报告（${unknown} 次）`:amount;
     }
     if(!budgetForm.dataset.dirty&&!budgetForm.contains(document.activeElement)){
-      for(const [name,value] of [["calls",workflow.max_agent_calls],["minutes",workflow.max_runtime_seconds/60],["storage",workflow.max_storage_mb],["tokens",workflow.max_tokens??0],["cost",workflow.max_cost_usd??0]])if(value!=null)budgetForm.elements.namedItem(name).value=String(value);
+      for(const [name,value] of [["calls",workflow.max_agent_calls],["minutes",workflow.max_runtime_seconds/60],["storage",workflow.max_storage_mb],["tokens",workflow.max_tokens??0],["cost",workflow.max_cost_usd??0],...resourceFields.map(([key])=>[key,workflow[key]??0])])if(value!=null)budgetForm.elements.namedItem(name).value=String(value);
     }
     const accepted = workflow.deliveries.filter((row) => row.kind === "accepted");
     const repositoryNames=Object.keys(workflow.repositories||{});if(!repositoryNames.length)repositoryNames.push("main");

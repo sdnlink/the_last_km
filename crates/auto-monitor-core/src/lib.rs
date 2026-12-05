@@ -15,6 +15,7 @@ pub mod run_checkpoint;
 pub mod protocol;
 
 pub mod execution;
+pub mod process_resources;
 
 pub mod events;
 
@@ -46,6 +47,7 @@ pub mod native_evolution;
 pub mod native_guardian;
 pub mod native_isolation;
 pub mod native_preview;
+pub mod native_quota;
 pub mod native_resources;
 pub mod native_supervision;
 mod native_wait;

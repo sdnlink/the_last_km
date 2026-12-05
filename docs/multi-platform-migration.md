@@ -357,3 +357,24 @@ R04 将 `agent.modules`、`agent.requirements` 贯通创建、HTTP/IPC/CLI、配
 最终 Linux 程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`a2974f194a755109300e95be28d6ae6617a9cce3fd7320ecca131ce1bbf74333`。Rust 原始日志为 `/tmp/auto-monitor-r07-workspace-tests.log`、`/tmp/auto-monitor-r07-accounting-final.log`；浏览器回执为 `/tmp/auto-monitor-r07-browser-release.log`，截图为 `/tmp/auto-monitor-r07-ui-evidence/`。Clippy、交叉编译及桌面构建回执分别为 `/tmp/auto-monitor-r07-clippy-final.log`、`/tmp/auto-monitor-r07-macos-final.log`、`/tmp/auto-monitor-r07-desktop-final.log`。
 
 本轮使用受控子进程，远端模型调用为 0；用量数字来自实际执行的测试终结事件，不代表真实账户账单。限额在调用边界生效，不能保证单次调用不超出剩余额度；真实模型上报完整性与 Windows/macOS 桌面仍待现场验证。R08–R15 继续保留为缺口，Python 兼容入口保留。
+
+
+## R08：进程限制与共享存储配额
+
+AI 创建、运行上限、HTTP/IPC/CLI 接通单进程内存、单文件、Git 历史、本机会话库及共享编译缓存的 MB 上限，均默认 0 为不限制。资源面板按类别展示时间、共享根目录、用量及不完整统计；展开和手动刷新复用同一服务，普通列表轮询只读已保存的观察，保留共享目录展开状态。字段和平台语义见 [原生资源限制](native-resource-limits.md)。
+
+直接角色由原生系统调用设置继承的 POSIX 地址空间及文件限制，父进程保持不变。Windows 挂起启动后登记 Job 再恢复，提供单进程提交内存限制、停止与超时的后代结束路径。Windows 单文件硬上限明确拒绝；Paseo daemon 不能继承 CLI 进程上限，配置时拒绝这种组合，不假报限制生效。角色上下文与执行回执保留当前限制；Linux `SIGXFSZ` 及 Bubblewrap 转交的退出码 153 会等待配置变更，不反复消耗裁判调用。
+
+共享统计只读文件元数据，不跟随符号链接、不重复计算重叠根目录；目录发现、遍历时间和条目数均有界。不完整统计不能作为零用量放行。达到共享配额时保留候选和证据，运行中的直接角色约每十秒复核并停止超限调用；释放空间或更新限额后按原探测调度继续。已登记缓存的安全清理规则保留，未知缓存、Git 历史和会话库不会被自动删除。CLI 的 `tasks resource-usage` 可在控制台持有写会话期间读取统计。
+
+本轮验证：
+
+- 完整原生回归 225 项通过、22 个受控子进程入口或显式运行项忽略；补齐活动 Worker 超限和 Bubblewrap 文件限制恢复后，最终 53 项角色回归与 5 项进程/配额回归再次通过（3 个子进程入口忽略）。覆盖超大内存申请拒绝、文件限制继承、父进程不变、停止后代、共享历史零调用等待、配置调整恢复、未知缓存保留、活动调用停止和释放空间后续跑。普通 EFBIG 错误继续由既有角色失败流程处理，不以 stderr 自述代替系统退出状态。
+- core/cli/web Clippy `-D warnings`、格式检查、macOS ARM64 core 交叉编译和 Windows GNU core 全目标交叉编译通过。交叉编译不代表相应系统已完成真实运行验收。
+- 页面、布局和刷新共 21 项已验证：新资源流程两个宽度通过，其他原有流程 19 项中两项因新增内存标签与旧资源文字断言冲突而修正为状态区域定位，两个宽度复测通过。覆盖 1100px、390px 的配置、共享统计、刷新持久化、额度等待、自动交付和 Paseo 无法继承进程上限时的明确拒绝。截图已实际核对，无横向溢出。
+
+Rust 原文在 `/tmp/auto-monitor-r08-workspace-tests.log`、`/tmp/auto-monitor-r08-role-final.log`；页面原文在 `/tmp/auto-monitor-r08-browser-regression.log`、`/tmp/auto-monitor-r08-browser-agent-final.log`，新资源流程回执为 `/tmp/auto-monitor-r08-browser-resources.log`，截图为 `/tmp/auto-monitor-r08-ui-evidence/`。最终 Clippy 与两个目标编译回执为 `/tmp/auto-monitor-r08-clippy-complete.log`、`/tmp/auto-monitor-r08-macos-complete.log`、`/tmp/auto-monitor-r08-windows-complete.log`，打包回执为 `/tmp/auto-monitor-r08-desktop-complete.log`。
+
+最终程序在 glibc 2.28 主机以 `AUTO_MONITOR_NATIVE_RESOURCES=1 tools/verify-desktop-agent.sh` 完成真实窗口、IPC、只读审查和 main/master 双仓交付；单文件 16 MB、Git 历史 16 MB 及共享缓存 64 MB 进入实际角色上下文与执行回执。已实际打开资源面板并刷新，共享统计具备时间和根目录；控制台持锁时 CLI 查询及无 GUI watch 均成功，任务文件摘要保持不变。相同程序的窗口截图、状态、Git 记录、统计和二进制摘要位于 `/tmp/auto-monitor-r08-desktop-final-20261206/`，原始日志为 `/tmp/auto-monitor-r08-native-complete.log`。
+
+最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`c207f43854c5cb335c28781867c54c92b3d8060f5db43fd1c365ab203dfba2ce`。本轮远端模型调用为 0；共享存储是有界观察，扫描间隔内仍可能增长，未承诺文件系统硬配额。macOS/Windows 现场运行、Windows 单文件硬上限、Paseo daemon 等效隔离仍保留为平台缺口；剩余业务迁移从 R09 继续，Python 兼容入口保留。

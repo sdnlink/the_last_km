@@ -3,7 +3,15 @@ use super::*;
 
 /// Task-local management is serialized by Session while roles are idle.
 pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, String> {
-    if !["detail", "progress", "history", "delivery-manifest"].contains(&action) {
+    if ![
+        "detail",
+        "progress",
+        "history",
+        "delivery-manifest",
+        "resource-usage",
+    ]
+    .contains(&action)
+    {
         recover_input_update(directory)?;
         delivery::recover_merge(directory)?;
         delivery::recover_conflict(directory)?;
@@ -42,7 +50,26 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             }
             return Ok(json!({"repositories":rows}));
         }
+        "resource-usage" => {
+            return crate::native_quota::observe(directory, &state, true);
+        }
         "budget" => {
+            for (key, field) in [
+                ("memory_mb", &mut state.config.memory_mb),
+                ("file_size_mb", &mut state.config.file_size_mb),
+                ("max_history_mb", &mut state.config.max_history_mb),
+                ("max_agent_state_mb", &mut state.config.max_agent_state_mb),
+                ("max_shared_cache_mb", &mut state.config.max_shared_cache_mb),
+            ] {
+                if let Some(value) = payload.get(key) {
+                    *field = value
+                        .as_u64()
+                        .filter(|v| *v <= 1_048_576)
+                        .ok_or("进程与共享存储上限须为 0–1048576 MB，0 表示不限制")?;
+                }
+            }
+            state.config.validate_resource_limits()?;
+
             if let Some(value) = payload.get("max_tokens") {
                 state.config.max_tokens = value
                     .as_u64()

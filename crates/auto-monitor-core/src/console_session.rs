@@ -669,7 +669,15 @@ impl Session {
                 .map(|preview| json!({"running":true,"url":preview.url}))
                 .unwrap_or(json!({"running":false})));
         }
-        if ["detail", "progress", "history", "delivery-manifest"].contains(&action) {
+        if [
+            "detail",
+            "progress",
+            "history",
+            "delivery-manifest",
+            "resource-usage",
+        ]
+        .contains(&action)
+        {
             if action == "delivery-manifest"
                 && (state.records[index].legacy || state.records[index].agent.is_none())
             {

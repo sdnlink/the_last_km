@@ -256,7 +256,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   await page.getByRole("button",{name:"概览",exact:true}).click();
   if(process.env.AUTO_MONITOR_UI_SCREENSHOTS)await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`overview-${width}.png`)});
   await page.getByRole("button",{name:"资源使用",exact:true}).click();
-  await page.getByText("进程内存",{exact:false}).waitFor();
+  await page.getByRole("status").filter({hasText:/^进程内存 /}).waitFor();
   await page.locator("#language-select").selectOption("en");
   await page.getByRole("button",{name:"Overview",exact:true}).waitFor();
   await page.getByText("Tasks: 1 · Running: 0 · Accepted deliveries: 3",{exact:true}).waitFor();

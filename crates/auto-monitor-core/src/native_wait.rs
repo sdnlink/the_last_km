@@ -36,6 +36,7 @@ pub(crate) enum WaitProbe {
     ConfigurationChanged,
     BudgetAvailable,
     StorageAvailable,
+    SharedStorageAvailable,
     SessionCleanup,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -155,7 +156,10 @@ fn read(directory: &Path) -> Result<Option<WaitRecord>, String> {
         return Err("自动恢复记录的版本或恢复阶段无效".into());
     }
     match record.probe {
-        WaitProbe::BudgetAvailable | WaitProbe::StorageAvailable | WaitProbe::SessionCleanup
+        WaitProbe::BudgetAvailable
+        | WaitProbe::StorageAvailable
+        | WaitProbe::SharedStorageAvailable
+        | WaitProbe::SessionCleanup
             if !record.role_wait => {}
         _ => {
             WaitProbe::from_report(
@@ -377,6 +381,10 @@ fn check(
             state.pending.is_some() || state.budget_block_reason().is_none(),
             json!({"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd}),
         )),
+        WaitProbe::SharedStorageAvailable => {
+            let (reason, snapshot) = crate::native_quota::gate(directory, state)?;
+            Ok((state.pending.is_some() || reason.is_none(), snapshot))
+        }
         WaitProbe::StorageAvailable => {
             let bytes = agent_workflow::directory_bytes(directory)?;
             Ok((
@@ -464,7 +472,10 @@ pub(crate) fn observe(directory: &Path, now: u64) -> Result<Option<Observation>,
         && record.attempts >= MAX_RESUMES
         && !matches!(
             record.probe,
-            WaitProbe::SessionCleanup | WaitProbe::BudgetAvailable | WaitProbe::StorageAvailable
+            WaitProbe::SessionCleanup
+                | WaitProbe::BudgetAvailable
+                | WaitProbe::StorageAvailable
+                | WaitProbe::SharedStorageAvailable
         )
     {
         ready = false;

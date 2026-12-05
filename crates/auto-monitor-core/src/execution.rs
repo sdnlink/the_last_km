@@ -181,7 +181,11 @@ fn command(request: &ExecutionRequest, scope: &ScopedEnvironment) -> Command {
     command
 }
 
-fn stop_child(child: &mut Child) -> io::Result<ExitStatus> {
+fn stop_child(
+    child: &mut Child,
+    guard: &crate::process_resources::ProcessGuard,
+) -> io::Result<ExitStatus> {
+    guard.terminate(child)?;
     #[cfg(unix)]
     {
         // This group was created by command(), never inherited from the GUI.
@@ -434,6 +438,7 @@ pub struct ExecutionOptions<'a> {
     max_output_bytes: usize,
     environment: Option<&'a ScopedEnvironment>,
     input: Option<&'a [u8]>,
+    resources: crate::process_resources::ProcessLimits,
 }
 
 impl ExecutionTimeouts {
@@ -447,6 +452,7 @@ impl ExecutionTimeouts {
             max_output_bytes: 0,
             environment: None,
             input: None,
+            resources: Default::default(),
         }
     }
 }
@@ -460,11 +466,17 @@ impl<T: Into<ExecutionTimeouts>> From<T> for ExecutionOptions<'_> {
             max_output_bytes: 0,
             environment: None,
             input: None,
+            resources: Default::default(),
         }
     }
 }
 
 impl<'a> ExecutionOptions<'a> {
+    pub fn with_process_limits(mut self, limits: crate::process_resources::ProcessLimits) -> Self {
+        self.resources = limits;
+        self
+    }
+
     pub fn with_input(mut self, input: Option<&'a [u8]>) -> Self {
         self.input = input;
         self
@@ -516,6 +528,7 @@ pub fn run_with_limits<'a>(
         max_output_bytes,
         environment,
         input,
+        resources,
     } = options.into();
     if capture_output
         && timeouts.turn_timeout.is_zero()
@@ -524,6 +537,8 @@ pub fn run_with_limits<'a>(
         && max_output_bytes == 0
         && environment.is_none()
         && input.is_none()
+        && resources.memory_bytes == 0
+        && resources.file_bytes == 0
     {
         let result = run_command_streaming(request, on_output)?;
         return Ok(LimitedExecutionResult {
@@ -537,7 +552,9 @@ pub fn run_with_limits<'a>(
 
     let started = Instant::now();
     let default_environment = ScopedEnvironment::default();
-    let mut child = command(request, environment.unwrap_or(&default_environment))
+    let mut prepared = command(request, environment.unwrap_or(&default_environment));
+    crate::process_resources::prepare(&mut prepared, resources).map_err(ExecutionError::Spawn)?;
+    let mut child = prepared
         .stdin(if input.is_some() {
             Stdio::piped()
         } else {
@@ -545,13 +562,21 @@ pub fn run_with_limits<'a>(
         })
         .spawn()
         .map_err(ExecutionError::Spawn)?;
+    let guard = match crate::process_resources::ProcessGuard::attach(&child, resources) {
+        Ok(guard) => guard,
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(ExecutionError::Spawn(error));
+        }
+    };
     if let Some(input) = input {
         let mut stdin = child.stdin.take().expect("piped input");
         let input = input.to_vec();
         if let Err(error) = std::thread::Builder::new().spawn(move || {
             let _ = stdin.write_all(&input);
         }) {
-            let _ = stop_child(&mut child);
+            let _ = stop_child(&mut child, &guard);
             return Err(ExecutionError::Wait(error));
         }
     }
@@ -618,7 +643,7 @@ pub fn run_with_limits<'a>(
                     None
                 };
                 if let Some(reason) = pending {
-                    let status = match stop_child(&mut child) {
+                    let status = match stop_child(&mut child, &guard) {
                         Ok(status) => {
                             termination = Some(reason);
                             status
@@ -661,7 +686,7 @@ pub fn run_with_limits<'a>(
     })();
 
     if collected.is_err() {
-        let _ = stop_child(&mut child);
+        let _ = stop_child(&mut child, &guard);
     }
     collected.map_err(ExecutionError::Wait)
 }

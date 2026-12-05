@@ -29,6 +29,11 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             "max_storage_mb",
             "max_tokens",
             "max_cost_usd",
+            "memory_mb",
+            "file_size_mb",
+            "max_history_mb",
+            "max_agent_state_mb",
+            "max_shared_cache_mb",
         ] {
             agent.remove(key);
         }
@@ -156,7 +161,7 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             save_run(&workflow.checkpoint_directory, &checkpoint).map_err(|e| e.to_string())?;
             save_json(&run.join("workflow.json"), &workflow).map_err(|e| e.to_string())?;
         }
-        session.task_operation(&id,"budget",json!({"max_agent_calls":agent.max_agent_calls,"max_runtime_seconds":agent.max_runtime_seconds,"max_storage_mb":agent.max_storage_mb,"max_tokens":agent.max_tokens,"max_cost_usd":agent.max_cost_usd}))?;
+        session.task_operation(&id,"budget",json!({"max_agent_calls":agent.max_agent_calls,"max_runtime_seconds":agent.max_runtime_seconds,"max_storage_mb":agent.max_storage_mb,"max_tokens":agent.max_tokens,"max_cost_usd":agent.max_cost_usd,"memory_mb":agent.memory_mb,"file_size_mb":agent.file_size_mb,"max_history_mb":agent.max_history_mb,"max_agent_state_mb":agent.max_agent_state_mb,"max_shared_cache_mb":agent.max_shared_cache_mb}))?;
         if !session
             .tasks()
             .iter()

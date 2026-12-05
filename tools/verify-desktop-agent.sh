@@ -8,6 +8,7 @@ task_acceptance=${AUTO_MONITOR_NATIVE_ACCEPTANCE:-0}
 task_scan_ui=${AUTO_MONITOR_NATIVE_SCAN_UI:-0}
 task_supervision=${AUTO_MONITOR_NATIVE_SUPERVISION:-0}
 task_metering=${AUTO_MONITOR_NATIVE_METERING:-0}
+task_resources=${AUTO_MONITOR_NATIVE_RESOURCES:-0}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
 mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
@@ -39,7 +40,7 @@ git -C "$task_evidence/api" config user.email test@localhost
 printf 'original\n' > "$task_evidence/api/README.md"
 git -C "$task_evidence/api" add README.md
 git -C "$task_evidence/api" commit -m '初始化接口验收仓库'
-python3 - "$task_evidence" "$task_fixture" "$task_wait_recovery" "$task_acceptance" "$task_metering" <<'PY'
+python3 - "$task_evidence" "$task_fixture" "$task_wait_recovery" "$task_acceptance" "$task_metering" "$task_resources" <<'PY'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1])
 role={'program':sys.argv[2],'provider':'adapter','args':['--ignored','--exact','role_child','--nocapture','--quiet','--','{context}','{report}']}
@@ -61,6 +62,10 @@ if sys.argv[5]=='1':
     task['agent']['requirement']+=' metered-usage'
     task['agent']['max_tokens']=10000
     task['agent']['max_cost_usd']=10
+if sys.argv[6]=='1':
+    task['agent']['file_size_mb']=16
+    task['agent']['max_history_mb']=16
+    task['agent']['max_shared_cache_mb']=64
 (root/'input.json').write_text(json.dumps(task,ensure_ascii=False))
 PY
 "$task_project/target/debug/auto-monitor-cli" tasks create --data-dir "$task_evidence/state" --file "$task_evidence/input.json" > "$task_evidence/created.json"
@@ -92,7 +97,7 @@ GLib.timeout_add(4000,Gtk.main_quit)
 Gtk.main()
 CLIPBOARD
 fi
-export AUTO_MONITOR_AGENT_EVIDENCE="$task_evidence" AUTO_MONITOR_AGENT_BINARY="$task_binary"
+export AUTO_MONITOR_AGENT_EVIDENCE="$task_evidence" AUTO_MONITOR_AGENT_BINARY="$task_binary" AUTO_MONITOR_AGENT_CLI="$task_project/target/debug/auto-monitor-cli"
 export AUTO_MONITOR_NATIVE_WAIT_RECOVERY="$task_wait_recovery"
 export AUTO_MONITOR_NATIVE_SCAN_UI="$task_scan_ui"
 if [[ "$task_supervision" == 1 ]]; then
@@ -110,7 +115,7 @@ wrapper.chmod(0o755)
 (root/'state/agent-settings.json').write_text(json.dumps({'agents':{'paseo':{'executable':str(wrapper)}}}))
 SUPERVISION
 fi
-export AUTO_MONITOR_NATIVE_SUPERVISION="$task_supervision"
+export AUTO_MONITOR_NATIVE_SUPERVISION="$task_supervision" AUTO_MONITOR_NATIVE_RESOURCES="$task_resources"
 export XDG_CACHE_HOME="$task_runtime_cache" LIBGL_ALWAYS_SOFTWARE=1
 dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     set -eu
@@ -152,6 +157,16 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     DISPLAY= "$AUTO_MONITOR_AGENT_BINARY" watch --data-dir "$task_root/state" --task task-1 --iterations 1 > "$task_root/native-watch.json"
     test "$task_before_watch" = "$(sha256sum "$task_root/state/native-tasks/task-1.json")"
     printf "installed_readonly_watch=passed\n" >> "$task_root/result.txt"
+    if [ "$AUTO_MONITOR_NATIVE_RESOURCES" = 1 ]; then
+        "$AUTO_MONITOR_AGENT_CLI" tasks resource-usage --data-dir "$task_root/state" --task task-1 > "$task_root/cli-resource-usage.json"
+        xdotool windowmove "$task_window" 0 0
+        xdotool windowsize "$task_window" 1040 900
+        xdotool mousemove --window "$task_window" 350 550 click 1
+        sleep 1
+        xdotool mousemove --window "$task_window" 350 595 click 1
+        sleep 4
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-resources.png"
+    fi
     if [ "$AUTO_MONITOR_NATIVE_SUPERVISION" = 1 ]; then
         xdotool windowmove "$task_window" 0 0
         xdotool windowsize "$task_window" 1040 900
@@ -209,9 +224,19 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
         printf "native_scan_preflight_screenshot=native-check-preflight.png\nscan_executed_tests=0\n" >> "$task_root/result.txt"
     fi
 '
-python3 - "$task_evidence" "$task_supervision" "$task_binary" "$task_metering" <<'WATCH'
+python3 - "$task_evidence" "$task_supervision" "$task_binary" "$task_metering" "$task_resources" <<'WATCH'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1]);rows=json.loads((root/'native-watch.json').read_text());assert len(rows)==1 and rows[0]['id']=='task-1' and rows[0]['status']=='Succeeded'
+if sys.argv[5]=='1':
+    workflow=rows[0]['workflow']
+    assert workflow['file_size_mb']==16 and workflow['max_history_mb']==16
+    assert workflow['resource_usage']['history']['complete']
+    assert workflow['resource_usage']['history']['bytes']>0
+    assert json.loads((root/'cli-resource-usage.json').read_text())['history']['complete']
+    context=json.loads((root/'state/native-runs/task-1/turns/000003/context.json').read_text())
+    execution=json.loads((root/'state/native-runs/task-1/turns/000003/execution.json').read_text())
+    assert context['resource_limits']['file_size_mb']==execution['file_size_mb']==16
+    with (root/'result.txt').open('a') as output:output.write('native_resource_limits=passed\nshared_storage_observation=passed\n')
 if sys.argv[4]=='1':
     workflow=rows[0]['workflow'];meter=workflow['provider_usage']
     assert meter['tokens']==workflow['calls']*12 and meter['cost_usd']==round(workflow['calls']*.02,8)

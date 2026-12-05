@@ -61,6 +61,28 @@ fn matches_queue(item: &Value, checkpoint: &Value) -> bool {
 /// remains separate from native acceptance and is saved with the new workflow.
 pub fn prepare_task(legacy: &Value, data: &Path, agent: &mut AgentTask) -> Result<Value, String> {
     inherit_acceptance(legacy, agent)?;
+    for (old, current) in [
+        ("memory_bytes", &mut agent.memory_mb),
+        ("file_bytes", &mut agent.file_size_mb),
+        ("max_history_bytes", &mut agent.max_history_mb),
+        ("max_agent_state_bytes", &mut agent.max_agent_state_mb),
+    ] {
+        if *current == 0 {
+            if let Some(value) = legacy["state"]["usage"]
+                .get(old)
+                .or_else(|| legacy["state"].get(old))
+            {
+                let bytes = value.as_u64().ok_or("旧任务资源上限无效")?;
+                if bytes % (1024 * 1024) != 0 {
+                    return Err(
+                        "旧任务资源上限不是整 MB，请在续接配置中明确填写对应 MB 上限".into(),
+                    );
+                }
+                *current = bytes / (1024 * 1024);
+            }
+        }
+    }
+    agent.validate_resource_limits()?;
     // Keep existing positive caps unless the continuation explicitly supplies a replacement.
     let policy = &legacy["state"]["quality_policy"];
     if agent.max_tokens == 0 {

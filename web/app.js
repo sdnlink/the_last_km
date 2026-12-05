@@ -275,6 +275,7 @@ function initializeCreation() {
   document.querySelector("#cancel-create").addEventListener("click", () => dialog.close());
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    errorNode.hidden = true;
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
     try {

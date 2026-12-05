@@ -170,3 +170,13 @@ form input[name="program"],form input[name="cwd"],form textarea { font: 12px/1.6
 .overview-table td.empty-state { display: table-cell; text-align: center; height: 24vh; }
 
 .checks-catalog>div { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 12px; font-size: 12px; padding: 9px 0; overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }.checks-catalog code { color: var(--accent); font-family: var(--mono); }
+#project-checks { display: grid; gap: 12px; }
+.check-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#project-checks>p,.check-preflight { font-size: 12px; color: var(--muted); }
+#project-checks>details>label { margin: 14px 18px; }
+.discovered-checks:empty,.check-preflight:empty { display: none; }
+.discovered-checks { display: grid; gap: 10px; }
+.discovered-checks>section { padding: 14px; border: 1px solid var(--line); border-radius: 8px; display: grid; gap: 8px; }
+.discovered-checks code { font: 11px/1.7 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; color: var(--text); }
+.discovered-checks small { color: var(--muted); font-size: 11px; }
+.check-preflight { padding-left: 20px; margin: 0; overflow-wrap: anywhere; }

@@ -465,6 +465,19 @@ pub(super) fn invoke(
         "proposal":planning.proposal,"feedback":planning.feedback,"receipts":relevant_receipts,"accepted_deliveries":state.deliveries.iter().filter(|row|row["kind"]=="accepted").collect::<Vec<_>>(),
         "repair_only":state.report_repairs>0,"invalid_report":state.invalid_report,"report_error":state.last_error,"failed_stage":state.failed_stage,
         "report_template":template(stage,state,checkpoint)});
+    context["acceptance_plan"] = json!(state.config.acceptance_plan);
+    if let Some(selection) = state
+        .config
+        .acceptance_plan
+        .as_ref()
+        .filter(|_| state.report_repairs == 0)
+    {
+        // Console observation only: the role loop does not execute dependency probes.
+        context["acceptance_preflight"] = fs::read(directory.join("acceptance-preflight.json")).ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .filter(|snapshot| snapshot["selection"] == json!(selection))
+            .unwrap_or_else(|| json!({"acceptance":false,"result":{"ready":false,"executed":false,"errors":["未保留匹配配置的预检快照，由 Worker 核对运行前提"]}}));
+    }
     context["skills"] = json!(crate::agent_skills::for_turn(&context));
     save_json(&call.join("context.json"), &context).map_err(err)?;
     let mut instruction = prompt(&context, &report);

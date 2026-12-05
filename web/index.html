@@ -45,6 +45,7 @@
         <label>累计模型调用上限<input name="max-calls" type="number" min="1" value="1000" required disabled></label>
         <label>项目存储上限（MB）<input name="max-storage-mb" type="number" min="1" max="20480" value="20480" required disabled></label>
         <label>验收命令（每行一条，可选）<textarea name="checks" rows="2" disabled></textarea></label>
+        <div id="project-checks"></div>
         <details><summary>模块与逐条需求验收</summary><div id="acceptance-fields"></div></details>
         <label><input name="auto-merge" type="checkbox" disabled>每项验收后合回原分支</label>
       </div>

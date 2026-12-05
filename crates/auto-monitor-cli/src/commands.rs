@@ -4,7 +4,7 @@ use auto_monitor_core::events::run_task_streaming;
 use auto_monitor_core::execution::{ExecutionRequest, OutputStream};
 use std::{ffi::OsString, io::Write};
 
-const HELP: &str = "auto-monitor-cli\nUsage: auto-monitor-cli [--help] [--version]\n       auto-monitor-cli tasks <list|create|run|logs|detail|progress|history|pause|stop|directions|queue|queue-move|queue-remove|budget|roles|checks|cleanup|cache-cleanup|archive|activate|rollback> --data-dir <path> [--file <path>] [--task <id>] [--module <id>]\n       auto-monitor-cli providers [--settings <path>]\n       auto-monitor-cli <status|runs|watch|pause|stop|continue|history|cleanup|doctor|experience|evolve|selftest> [--data-dir <path>] [--task <id>] [--file <path>]\n       auto-monitor-cli watch [--data-dir <path>] [--iterations <count>] [--interval-ms <100-60000>]\n       auto-monitor-cli evolve --file <task.json> [--data-dir <path>] [--cycles <1-100>]\n       auto-monitor-cli guard --state-dir <path> [--max-restarts <count>] -- <program> [args...]\n       auto-monitor-cli run --task <id> --module <id> --cwd <path> -- <program> [args...]";
+const HELP: &str = "auto-monitor-cli\nUsage: auto-monitor-cli [--help] [--version]\n       auto-monitor-cli tasks <list|create|run|logs|detail|progress|history|pause|stop|directions|queue|queue-move|queue-remove|budget|roles|checks|cleanup|cache-cleanup|archive|activate|rollback> --data-dir <path> [--file <path>] [--task <id>] [--module <id>]\n       auto-monitor-cli providers [--settings <path>]\n       auto-monitor-cli <status|runs|watch|pause|stop|continue|history|cleanup|doctor|acceptance-scan|acceptance-preflight|experience|evolve|selftest> [--data-dir <path>] [--task <id>] [--file <path>]\n       auto-monitor-cli watch [--data-dir <path>] [--iterations <count>] [--interval-ms <100-60000>]\n       auto-monitor-cli evolve --file <task.json> [--data-dir <path>] [--cycles <1-100>]\n       auto-monitor-cli guard --state-dir <path> [--max-restarts <count>] -- <program> [args...]\n       auto-monitor-cli run --task <id> --module <id> --cwd <path> -- <program> [args...]";
 
 pub fn cli_run_command(args: Vec<OsString>) -> i32 {
     if args.is_empty() || args == ["--help"] || args == ["-h"] {
@@ -32,6 +32,8 @@ pub fn cli_run_command(args: Vec<OsString>) -> i32 {
             "history",
             "cleanup",
             "doctor",
+            "acceptance-scan",
+            "acceptance-preflight",
             "experience",
             "evolve",
             "selftest",

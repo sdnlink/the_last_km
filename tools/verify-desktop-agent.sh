@@ -5,6 +5,7 @@ task_project=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 task_binary=${AUTO_MONITOR_VERIFY_BINARY:-$task_project/dist/native/linux-x86_64/AutoMonitor-x86_64.run}
 task_wait_recovery=${AUTO_MONITOR_NATIVE_WAIT_RECOVERY:-0}
 task_acceptance=${AUTO_MONITOR_NATIVE_ACCEPTANCE:-0}
+task_scan_ui=${AUTO_MONITOR_NATIVE_SCAN_UI:-0}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
 mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
@@ -24,7 +25,11 @@ git -C "$task_evidence/project" init -b main
 git -C "$task_evidence/project" config user.name '原生桌面测试'
 git -C "$task_evidence/project" config user.email test@localhost
 printf 'original\n' > "$task_evidence/project/README.md"
+if [[ "$task_scan_ui" == 1 ]]; then
+    printf '%s\n' 'require("node:fs").writeFileSync("scan-executed", "must not run during discovery");' > "$task_evidence/project/test_native_scan.cjs"
+fi
 git -C "$task_evidence/project" add README.md
+if [[ "$task_scan_ui" == 1 ]]; then git -C "$task_evidence/project" add test_native_scan.cjs; fi
 git -C "$task_evidence/project" commit -m '初始化桌面验收项目'
 git -C "$task_evidence/api" init -b master
 git -C "$task_evidence/api" config user.name '原生桌面测试'
@@ -70,8 +75,20 @@ role=state['config']['reviewer'];role['model']='after-config'
 PY
     "$task_project/target/debug/auto-monitor-cli" tasks roles --data-dir "$task_evidence/state" --task task-1 --file "$task_evidence/roles.json" > "$task_evidence/config-repaired.json"
 fi
+if [[ "$task_scan_ui" == 1 ]]; then
+    cat > "$task_evidence/clipboard.py" <<'CLIPBOARD'
+import sys,gi
+gi.require_version("Gtk","3.0")
+from gi.repository import Gtk,Gdk,GLib
+Gtk.init(None)
+Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(sys.argv[1],-1)
+GLib.timeout_add(4000,Gtk.main_quit)
+Gtk.main()
+CLIPBOARD
+fi
 export AUTO_MONITOR_AGENT_EVIDENCE="$task_evidence" AUTO_MONITOR_AGENT_BINARY="$task_binary"
 export AUTO_MONITOR_NATIVE_WAIT_RECOVERY="$task_wait_recovery"
+export AUTO_MONITOR_NATIVE_SCAN_UI="$task_scan_ui"
 export XDG_CACHE_HOME="$task_runtime_cache" LIBGL_ALWAYS_SOFTWARE=1
 dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     set -eu
@@ -102,6 +119,48 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     printf "tauri_ipc=passed\nrole_loop=passed\nreview_isolation=passed\ngit_delivery=passed\nmulti_repository_delivery=passed\nremote_model_calls=0\n" > "$task_root/result.txt"
     if [ "$AUTO_MONITOR_NATIVE_WAIT_RECOVERY" = 1 ]; then
         printf "automatic_wait_recovery=passed\nmanual_start_clicks=0\n" >> "$task_root/result.txt"
+    fi
+    if [ "$AUTO_MONITOR_NATIVE_SCAN_UI" = 1 ]; then
+        # Fixed 1040x720 native WebKit viewport; browser checks use semantic selectors.
+        xdotool windowmove "$task_window" 0 0
+        xdotool windowsize "$task_window" 1040 720
+        xdotool key --window "$task_window" ctrl+k
+        sleep 1
+        xdotool key Tab Home Down Tab
+        sleep 2
+        xdotool mousemove --window "$task_window" 919 150
+        xdotool mousedown 1
+        sleep .3
+        xdotool mousemove --window "$task_window" 919 300
+        sleep .3
+        xdotool mouseup 1
+        sleep 2
+        /usr/bin/python3 "$task_root/clipboard.py" "$task_root/project" > "$task_root/clipboard.log" 2>&1 &
+        task_clipboard=$!
+        sleep .5
+        xdotool mousemove --window "$task_window" 400 274 click 1
+        xdotool key ctrl+v
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x720 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/scan-project-input.png"
+        wait "$task_clipboard"
+        xdotool mousemove --window "$task_window" 919 300
+        xdotool mousedown 1
+        sleep .3
+        xdotool mousemove --window "$task_window" 919 617
+        sleep .3
+        xdotool mouseup 1
+        sleep 2
+        xdotool mousemove --window "$task_window" 195 395 click 1
+        sleep 3
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x720 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-scan-options.png"
+        xdotool mousemove --window "$task_window" 164 543 click 1
+        sleep 1
+        xdotool mousemove --window "$task_window" 310 395 click 1
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x720 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-check-preflight.png"
+        test ! -e "$task_root/project/scan-executed"
+        test "$(find "$task_root/state/native-tasks" -maxdepth 1 -name "*.json" | wc -l)" -eq 1
+        printf "native_scan_preflight_screenshot=native-check-preflight.png\nscan_executed_tests=0\n" >> "$task_root/result.txt"
     fi
 '
 if [[ "$task_acceptance" == 1 ]]; then

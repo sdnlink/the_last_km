@@ -53,12 +53,15 @@ fn task_operation(
 }
 
 #[tauri::command]
-fn service_operation(
+async fn service_operation(
     session: State<'_, Session>,
     action: String,
     payload: Value,
 ) -> Result<Value, String> {
-    session.service_operation(&action, payload)
+    let session = session.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || session.service_operation(&action, payload))
+        .await
+        .map_err(|error| format!("服务操作线程异常退出：{error}"))?
 }
 
 #[tauri::command]

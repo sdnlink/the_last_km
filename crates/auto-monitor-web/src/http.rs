@@ -63,6 +63,15 @@ pub fn router(
             }),
         )
         .route(
+            "/project-checks-ui.js",
+            get(|| async {
+                asset(
+                    "text/javascript",
+                    include_str!("../../../web/project-checks-ui.js"),
+                )
+            }),
+        )
+        .route(
             "/settings-ui.js",
             get(|| async {
                 asset(

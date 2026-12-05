@@ -134,7 +134,7 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
             let session = Session::open(&directory, &[], vec![])?;
             session.task_operation(task()?, action, json!({}))?
         }
-        "doctor" | "experience" => {
+        "doctor" | "experience" | "acceptance-scan" | "acceptance-preflight" => {
             let session = Session::open(&directory, &[], vec![])?;
             session.service_operation(action, payload()?)?
         }

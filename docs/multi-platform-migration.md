@@ -308,3 +308,15 @@ R04 将 `agent.modules`、`agent.requirements` 贯通创建、HTTP/IPC/CLI、配
 - `AUTO_MONITOR_NATIVE_ACCEPTANCE=1 tools/verify-desktop-agent.sh` 在 glibc 2.28 主机启动最终 Tauri 单文件程序，使用真实窗口和 IPC 完成两个业务模块、两条需求、只读独立审查及 main/master 双仓交付，累计 8 次受控角色调用。最终清单中模块和需求均关联有效交付；测试未调用收费远端模型。
 
 最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`d3151239a4c278ad302afde22f440b0f33a33ec741004036c6f0ef5aa512f744`。真实桌面状态、Git 记录、截图与程序摘要位于 `/tmp/auto-monitor-r04-desktop-20261205/`；界面截图位于 `/tmp/auto-monitor-r04-ui-evidence/`。回归原文保存在 `/tmp/auto-monitor-r04-workspace-tests.log`、`/tmp/auto-monitor-r04-role-final.log`、`/tmp/auto-monitor-r04-capacity-tests.log`、`/tmp/auto-monitor-r04-browser-final.log`、`/tmp/auto-monitor-r04-desktop-verify.log`。R05–R15 和 Windows/macOS 现场验收仍在迁移清单中，Python 兼容入口继续保留。
+
+## R05：已有检查扫描、选择与预检
+
+原生新建任务接通只读检查发现、显式选择及依赖预检，HTTP、Tauri 和 CLI 使用 `project_checks.rs`。扫描不执行项目代码；选择保留手填命令，创建时重新核对签名及实际 Git 工作副本，避免检查入口变化或未提交文件被静默遗漏。预检缺项不阻断任务创建，控制台保存带时间的初始观察，Watcher 只转交，Worker 准备环境并提供实际检查证据。桌面服务调用改为后台线程，避免文件读取或解释器探测占用窗口线程。使用方法、范围及局限见 [检查扫描说明](native-check-discovery.md)。
+
+本轮完整原生回归 206 项通过、20 个子进程入口忽略；最终将预检快照移到控制台创建阶段后，两个扫描/真实执行/恢复回归再次通过。Clippy、格式检查及 macOS ARM64 core 交叉编译通过。CLI 的 acceptance-scan / acceptance-preflight 实际运行通过；预检 executed=false，未生成扫描测试的副作用文件。
+
+真实 Chrome 的五组业务流程共 10 项通过，覆盖 1100px、390px 的扫描选择与实际测试交付、多模块及双仓交付、命令生命周期、旧任务续接和等待恢复。最终快照调整后，扫描流程两个宽度再次通过。新增检查包含手填命令保留、npm 缺依赖提示、入口变化后拒绝旧选择、重新扫描及实际执行已有 Node 测试。测试服务器清除继承的 NODE_TEST_CONTEXT，避免子项目 Node 测试因处在嵌套测试环境中而跳过；断言核对真实 TAP 输出，不仅检查退出码。
+
+最终 Linux 便携程序在 glibc 2.28 主机通过真实 Tauri 窗口、只读审查及 main/master 双仓交付。`AUTO_MONITOR_NATIVE_SCAN_UI=1 tools/verify-desktop-agent.sh` 还实际打开新建任务，在原生 WebKit 页面填写路径、扫描、选择 Node 检查并预检；已查看截图，确认显示所发现入口、自动加入的命令及「运行前提已具备，尚未执行检查」。扫描项目中的副作用测试没有执行，也没有创建额外任务。原生验收采用固定 1040×720 窗口和真实鼠标操作，浏览器回归继续使用语义选择器。
+
+最终程序仍为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`a416d79641f719a80d4de57e7e2c1b6349c433947bdcc93654469bba5f87a33d`。同一程序的原生状态、Git 记录、窗口截图和摘要在 `/tmp/auto-monitor-r05-desktop-final-20261205/`；浏览器截图在 `/tmp/auto-monitor-r05-ui-evidence/`，CLI 回执在 `/tmp/auto-monitor-r05-cli-20261205/`。原始结果见 `/tmp/auto-monitor-r05-workspace-tests.log`、`/tmp/auto-monitor-r05-final-lifecycle.log`、`/tmp/auto-monitor-r05-browser-final.log`、`/tmp/auto-monitor-r05-browser-scan-final.log` 和 `/tmp/auto-monitor-r05-desktop-final.log`。远端模型调用为 0，不替代真实模型及 Windows/macOS 桌面验收；剩余迁移从 R06 继续，Python 兼容入口保留。

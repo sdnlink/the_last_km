@@ -197,6 +197,7 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
                 open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
             let mut next = state.config.clone();
             next.checks = checks;
+            next.acceptance_plan = None;
             acceptance::validate(&next)?;
             state.config = next;
             state.config.requirement.push_str(&format!(

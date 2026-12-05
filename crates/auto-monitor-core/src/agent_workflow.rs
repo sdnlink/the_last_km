@@ -80,6 +80,8 @@ pub struct AgentTask {
     #[serde(default)]
     pub checks: BTreeMap<String, String>,
     #[serde(default)]
+    pub acceptance_plan: Option<crate::project_checks::Selection>,
+    #[serde(default)]
     pub modules: Vec<Value>,
     #[serde(default)]
     pub requirements: Vec<RequirementDefinition>,
@@ -436,6 +438,27 @@ fn persist(directory: &Path, state: &mut WorkflowState) -> Result<(), String> {
 }
 pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), String> {
     config.validate()?;
+    let scanned = if let Some(selection) = &config.acceptance_plan {
+        let (found, selected) = crate::project_checks::select(
+            &crate::project_checks::ScanRequest {
+                cwd: config.cwd.clone(),
+                task_type: config.task_type.clone(),
+                python: selection.python.clone(),
+            },
+            selection,
+        )?;
+        if selected.iter().any(|check| {
+            !config
+                .checks
+                .values()
+                .any(|command| command == &check.command)
+        }) {
+            return Err("所选检查与验收命令不一致，请重新选择或清除扫描选择后编辑命令".into());
+        }
+        Some((found, selected))
+    } else {
+        None
+    };
     let fingerprint = crate::execution_evidence::digest(&serde_json::to_vec(&config).map_err(err)?);
     if directory.exists() {
         if let Ok(saved) = read(directory) {
@@ -512,6 +535,25 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
         task_branch: task_branch.clone(),
         workspace: workspace.clone(),
     })?;
+    if let Some((found, selected)) = &scanned {
+        if let Err(error) = crate::project_checks::validate_workspace(found, selected, &workspace) {
+            drop(setup);
+            let _ = fs::remove_dir(directory);
+            return Err(error);
+        }
+    }
+    if let Some(selection) = &config.acceptance_plan {
+        let result = crate::project_checks::preflight(
+            &crate::project_checks::ScanRequest {
+                cwd: config.cwd.clone(),
+                task_type: config.task_type.clone(),
+                python: selection.python.clone(),
+            },
+            selection,
+        )
+        .unwrap_or_else(|error| json!({"ready":false,"executed":false,"errors":[error]}));
+        save_json(&directory.join("acceptance-preflight.json"), &json!({"selection":selection,"observed_at":now(),"result":result,"acceptance":false,"note":"控制台创建时的运行前提快照；Worker 按当前工作副本准备环境并实际验证，不根据此快照判定验收"})).map_err(err)?;
+    }
     let binding = RunBinding {
         run_id: id.into(),
         candidate_id: git(&workspace, &["rev-parse", "HEAD"])?,

@@ -408,6 +408,17 @@ impl Session {
         let mut options = DiscoveryOptions::from_environment();
         options.settings_path = Some(settings.clone());
         match action {
+            "acceptance-scan" => {
+                let request = serde_json::from_value(payload).map_err(message)?;
+                Ok(json!(crate::project_checks::scan(&request)?))
+            }
+            "acceptance-preflight" => {
+                let request =
+                    serde_json::from_value(payload["request"].clone()).map_err(message)?;
+                let selection =
+                    serde_json::from_value(payload["selection"].clone()).map_err(message)?;
+                crate::project_checks::preflight(&request, &selection)
+            }
             "legacy-import" => {
                 let source = crate::legacy_import::source(&payload)?;
                 let (id, snapshot) = crate::legacy_import::snapshot(&source, directory)?;

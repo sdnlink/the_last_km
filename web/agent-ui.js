@@ -1,5 +1,6 @@
 // Shared task inputs and operations for HTTP and Tauri.
 import { acceptanceEditor, acceptanceView } from "./acceptance-ui.js";
+import { projectChecks } from "./project-checks-ui.js";
 export function automaticRecoveryPending(task) {
   return task.kind === "agent" && ["Failed", "Interrupted"].includes(task.status)
     && ["waiting", "starting"].includes(task.workflow?.recovery_wait?.status);
@@ -85,6 +86,7 @@ export async function uploadFiles(files, transport) {
   return result;
 }
 export function setupAgentCreation(form, fields, addModule, transport) {
+  const discovery=projectChecks(form,transport);
   const acceptance=acceptanceEditor(form.querySelector("#acceptance-fields"),form.elements.namedItem("checks"));
   const mode = form.elements.namedItem("task-kind");
   const agent = form.querySelector("#agent-fields");
@@ -95,12 +97,14 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     fields.hidden = enabled;
     for (const input of fields.querySelectorAll("input,textarea,button")) input.disabled = enabled;
     addModule.hidden = enabled;
+    discovery.update();
     form.querySelector("#create-title").textContent = enabled ? "新建开发任务" : "新建命令任务";
   }
   mode.addEventListener("change", update);
   return {
     async reset() {
       acceptance.reset();
+      discovery.reset();
       update();
       const config = await transport.serviceOperation?.("config").catch(() => null);
       const roleRoot=form.querySelector("#role-fields");
@@ -116,13 +120,14 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     },
     input() {
       if (mode.value !== "agent") return null;
+      const plan = discovery.selection();
       const value = (name) => form.elements.namedItem(name).value;
       const role = (name) => ({ program: value(`${name}-program`), provider: value(`${name}-provider`), backend:value(`${name}-backend`), model: value(`${name}-model`), reasoning_effort: value(`${name}-effort`) });
       return { requirement: value("requirement"), task_type: value("delivery-type"), cwd: value("project-cwd"), repositories:parseRepositories(value("repositories")), worker: role("worker"), reviewer: role("reviewer"),
         referee: value("referee-program") ? role("referee") : null,
         max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
         max_storage_mb: Number(value("max-storage-mb")), checks:Object.fromEntries(value("checks").split("\n").map((line)=>line.trim()).filter(Boolean).map((command,index)=>[`check:${index+1}`,command])),
-        auto_merge: form.elements.namedItem("auto-merge").checked, ...acceptance.input() };
+        auto_merge: form.elements.namedItem("auto-merge").checked, acceptance_plan:plan, ...acceptance.input() };
     },
   };
 }

@@ -367,6 +367,32 @@ fn role_child() {
                     .unwrap()
                     .push(json!(binary));
             }
+            if context["requirement"]
+                .as_str()
+                .unwrap()
+                .contains("scanned-checks")
+            {
+                assert_eq!(context["acceptance_preflight"]["acceptance"], false);
+                assert_eq!(context["acceptance_preflight"]["result"]["ready"], false);
+                let command = context["checks"]["check:1"].as_str().unwrap();
+                let argv = shlex::split(command).unwrap();
+                let result = Command::new(&argv[0])
+                    .args(&argv[1..])
+                    .current_dir(root)
+                    .output()
+                    .unwrap();
+                assert!(
+                    result.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&result.stderr)
+                );
+                let stdout = report_path.parent().unwrap().join("selected.stdout");
+                let stderr = report_path.parent().unwrap().join("selected.stderr");
+                fs::write(&stdout, &result.stdout).unwrap();
+                fs::write(&stderr, &result.stderr).unwrap();
+                report["execution_results"] = json!([{"check_id":"check:1","command":command,"status":"passed","exit_code":0,"stdout":stdout,"stderr":stderr,"artifacts":[stdout,stderr]}]);
+                report["evidence"] = json!([stdout, stderr]);
+            }
             println!("native-worker-evidence-saved");
         }
         "review" | "merge_review" => {
@@ -376,7 +402,15 @@ fn role_child() {
             assert_eq!(receipt["execution_results"][0]["status"], "passed");
             let log = receipt["execution_results"][0]["stdout"].as_str().unwrap();
             if !missing_proof {
-                assert!(fs::read_to_string(log).unwrap().contains("passed"));
+                let actual = fs::read_to_string(log).unwrap();
+                assert!(
+                    actual.contains("passed")
+                        || context["requirement"]
+                            .as_str()
+                            .unwrap()
+                            .contains("scanned-checks")
+                            && actual.contains("# pass")
+                );
             }
             assert!(fs::write(root.join("reviewer-must-not-write"), "invalid").is_err());
             report["evidence"] = json!([log]);
@@ -457,6 +491,16 @@ fn role_child() {
         && context["task"]["id"] == "BUILD"
     {
         report["version"] = json!(0);
+    }
+    if context["requirement"]
+        .as_str()
+        .unwrap()
+        .contains("scanned-checks")
+        && context["stage"] == "plan"
+    {
+        for task in report["plan"].as_array_mut().unwrap() {
+            task["check_ids"] = json!(["check:1"]);
+        }
     }
     fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
     println!(
@@ -2483,4 +2527,152 @@ fn legacy_continuation_inherits_module_and_requirement_definitions_without_claim
         progress["acceptance"]["requirements"][0]["status"],
         "pending"
     );
+}
+
+#[test]
+fn selected_project_checks_survive_budget_resume_and_missing_dependencies_do_not_block_worker() {
+    use auto_monitor_core::project_checks::{scan, ScanRequest, Selection};
+    let (fixture, project, mut input) = setup();
+    fs::create_dir(project.join("tests")).unwrap();
+    fs::write(project.join("tests/delivery.test.cjs"),"const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');test('delivered file',()=>assert.equal(fs.readFileSync('app.txt','utf8'),'delivered'));\n").unwrap();
+    fs::write(project.join("package.json"),json!({"scripts":{"test":"node --test tests/delivery.test.cjs"},"devDependencies":{"unused-for-this-check":"1"}}).to_string()).unwrap();
+    git(&project, &["add", "."]);
+    git(&project, &["commit", "-m", "增加真实 Node 验收测试数据"]);
+    let found = scan(&ScanRequest {
+        cwd: project.clone(),
+        task_type: "code".into(),
+        python: String::new(),
+    })
+    .unwrap();
+    let command = found
+        .checks
+        .iter()
+        .find(|check| check.id == "npm-test")
+        .unwrap()
+        .command
+        .clone();
+    let selection = Selection {
+        signature: found.signature,
+        selected_ids: vec!["npm-test".into()],
+        python: found.python,
+        task_type: found.task_type,
+    };
+    input["agent"]["requirement"] = json!("scanned-checks 实现已有测试定义的业务");
+    input["agent"]["checks"] = json!({"check:1":command});
+    input["agent"]["acceptance_plan"] = json!(selection);
+    input["agent"]["max_agent_calls"] = json!(3);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = fs::read(run.join("acceptance-preflight.json")).unwrap();
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 3);
+    assert!(state
+        .deliveries
+        .iter()
+        .any(|row| row["kind"] == "candidate"));
+    session
+        .task_operation(id, "budget", json!({"max_agent_calls":30}))
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    assert_eq!(
+        fs::read(run.join("acceptance-preflight.json")).unwrap(),
+        before,
+        "恢复不应反复探测环境"
+    );
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 6);
+    assert!(state.config.acceptance_plan.is_some());
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    fs::write(
+        project.join("tests/delivery.test.cjs"),
+        "// source has changed after delivery",
+    )
+    .unwrap();
+    session
+        .task_operation(id, "roles", json!({"worker":state.config.worker}))
+        .unwrap();
+}
+
+#[test]
+fn stale_or_forged_project_check_selection_is_rejected_before_creating_worktrees() {
+    use auto_monitor_core::project_checks::{scan, ScanRequest};
+    let (fixture, project, mut input) = setup();
+    fs::write(project.join("test.cjs"), "throw new Error('must not run')").unwrap();
+    let found = scan(&ScanRequest {
+        cwd: project.clone(),
+        task_type: "code".into(),
+        python: String::new(),
+    })
+    .unwrap();
+    let command = found
+        .checks
+        .iter()
+        .find(|check| check.id == "node-test")
+        .unwrap()
+        .command
+        .clone();
+    input["agent"]["acceptance_plan"] = json!({"signature":found.signature,"python":found.python,"task_type":"code","selected_ids":["node-test"]});
+    input["agent"]["checks"] = json!({"check:1":command});
+    let session = Session::open(&fixture.0.join("data"), &[], vec![]).unwrap();
+    let mut forged = input.clone();
+    forged["agent"]["checks"] = json!({"check:1":"touch forbidden"});
+    assert!(session
+        .create_task(serde_json::from_value(forged).unwrap())
+        .unwrap_err()
+        .contains("验收命令不一致"));
+    fs::write(project.join("test.cjs"), "// changed").unwrap();
+    assert!(session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap_err()
+        .contains("重新扫描"));
+    assert_eq!(
+        git(&project, &["worktree", "list", "--porcelain"])
+            .matches("worktree ")
+            .count(),
+        1
+    );
+    let fresh = scan(&ScanRequest {
+        cwd: project.clone(),
+        task_type: "code".into(),
+        python: String::new(),
+    })
+    .unwrap();
+    let command = fresh
+        .checks
+        .iter()
+        .find(|check| check.id == "node-test")
+        .unwrap()
+        .command
+        .clone();
+    let mut input = serde_json::json!({"name":"检查未提交入口","agent":{"cwd":project,"requirement":"核对已有检查","worker":{"program":std::env::current_exe().unwrap()},"reviewer":{"program":std::env::current_exe().unwrap()}}});
+    input["agent"]["cwd"] = json!(project);
+    input["agent"]["acceptance_plan"] = json!({"signature":fresh.signature,"python":fresh.python,"task_type":"code","selected_ids":["node-test"]});
+    input["agent"]["checks"] = json!({"check:1":command});
+    assert!(session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap_err()
+        .contains("未进入任务工作副本"));
+    assert_eq!(
+        git(&project, &["worktree", "list", "--porcelain"])
+            .matches("worktree ")
+            .count(),
+        1
+    );
+    assert!(git(&project, &["branch", "--list", "auto-monitor/*"]).is_empty());
+    assert!(!project.join("forbidden").exists());
 }

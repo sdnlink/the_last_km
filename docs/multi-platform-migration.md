@@ -85,27 +85,26 @@ CLI 的 `tasks run` 输出原始 stdout/stderr，以任务执行结果返回退�
 
 逐项源码核对、CLI/API 兼容差距及遗漏细节见[全量迁移缺口核对](migration-gap-audit.md)。
 
-下表区分可从产品入口使用的行为与尚未接入的 Rust 规则。后续实现按完整行为交付，并保留原任务、候选、证据和累计预算。
+下表记录当前已进入产品入口的业务能力及尚存缺口，细项以[全量迁移缺口核对](migration-gap-audit.md)为准。
 
 | 行为 | Python 来源 | 当前 Rust/Web 状态及剩余工作 |
 | --- | --- | --- |
-| 创建、运行、日志、暂停、恢复 | `console/tasks.py`、`launch.py`、`logs.py`，`auto_monitor/processes.py`、`storage.py` | 原生命令任务已接通；完整进程树管理和 Agent 任务尚缺 |
-| Agent 安装、认证、配置、模型目录 | `console/agents.py`、`agent_catalog.py`，`auto_monitor/providers.py`、`agent_settings.py` | core 有发现、配置存储、凭据隔离和权限校验；CLI 仅接通发现，页面管理及完整调用适配待迁 |
-| 需求、附件和增量需求 | `requirement_*.py`、`requirements_review.py`、`directions.py`、`console/attachments.py` | 待迁移 |
-| 规划、覆盖审查和派单 | `protocol_plans.py`、`function_plan.py`、`dispatch_*.py`、`plan_changes.py` | core 有协议、排序、契约校验与覆盖路由；真实角色调用和入口待接通 |
-| Worker → Reviewer 独立验收 | `protocol_pipeline.py`、`protocol_execution.py`、`supervisor*.py`、`pipeline_protocol.py` | core 有绑定报告路由、检查点和审查暂停；端到端角色循环、审查隔离、证据适用性待迁 |
-| Referee 与有限恢复 | `adaptive_recovery.py`、`business_recovery.py`、`recovery_wait.py`、`review_guard.py` | core 有仲裁路由和重试计数规则；诊断、真实调用及现场恢复待迁 |
-| 执行预算、额度和运行时间 | `limits.py`、`quota.py`、`metering.py`、`run_timing.py` | core 检查点可保存预算；实际调度扣费、累计授权和耗尽恢复待迁 |
-| 工作副本、Git 发布与回滚 | `workspace.py`、`project_workspace.py`、`publication*.py`、`main_merge*.py`、`pending_publication.py` | core 仅有发布前输入绑定门禁；完整事务和冲突恢复待迁 |
-| 原生检查、函数范围、浏览器证据 | `local_test*.py`、`native_test*.py`、`function_*.py`、`test_observation.py`、`worker_artifacts.py` | 待迁移；本次原生回归测试不能代替产品中的取证能力 |
-| 历史、进度、诊断和验收回执 | `history.py`、`approved_history.py`、`assignment_delivery.py`、`console/business_progress.py`、`diagnostics.py` | 新命令任务可读执行结果；完整业务视图和历史迁移待迁 |
-| 缓存、保留与清理 | `worker_cache.py`、`run_storage.py`、`retention.py`、`runtime_cleanup.py` | 待迁移，不能在补齐前删除既有证据 |
-| Guardian、服务与巡检 | `guardian.py`、`service.py`、`console_watch.py`、`health.py` | 待迁移，包括系统服务、重启和心跳 |
-| 自进化 | `evolution.py`、`evolution_checkpoint.py` | 待迁移，依赖隔离工作副本、独立审核、发布和回滚先完成 |
-| 旧数据迁移、安装和发行 | `migration.py`、`console/migration.py`、`install.sh`、`deploy/` | Python 兼容入口保留；旧数据转换、签名打包、安装升级及三平台现场验收待完成 |
+| 创建、运行、日志、暂停、恢复 | `console/tasks.py`、`launch.py`、`logs.py`、`auto_monitor/processes.py`、`storage.py` | 原生命令和 AI 任务可从 CLI、HTTP、Tauri 管理；检查点恢复、日志历史、进程超时和停止已接通。完整 Windows/macOS 进程树终止仍需验收 |
+| Agent 安装、认证、配置、模型目录 | `console/agents.py`、`agent_catalog.py`、`auto_monitor/providers.py`、`agent_settings.py` | 原生设置页面管理执行器、凭据和推理强度；配置接口发现本机缓存及 Paseo/Grok/Cursor 实时模型目录。Paseo daemon 角色会话仍待迁移 |
+| 需求、附件和增量需求 | `requirement_*.py`、`requirements_review.py`、`directions.py`、`console/attachments.py` | 原生任务支持创建、追加、调整及后续队列，支持图片、文本、PDF、Office；PDF 提取依赖本机 `pdftotext` |
+| 规划、覆盖审查和派单 | `protocol_plans.py`、`function_plan.py`、`dispatch_*.py`、`plan_changes.py` | 原生 Reviewer 规划、独立需求覆盖审查、依赖排序、范围校验和派单路由已接通 |
+| Worker → Reviewer 独立验收 | `protocol_pipeline.py`、`protocol_execution.py`、`supervisor*.py`、`pipeline_protocol.py` | 原生角色循环、只读审查、返修、检查证据绑定和候选接收已接通；Paseo daemon 会话尚未进入原生角色循环 |
+| Referee 与有限恢复 | `adaptive_recovery.py`、`business_recovery.py`、`recovery_wait.py`、`review_guard.py` | 原生 Referee 诊断与恢复路由、有限格式修复和重复路径阻断已接通；现场恢复依赖已登记的本机执行能力 |
+| 执行预算、额度和运行时间 | `limits.py`、`quota.py`、`metering.py`、`run_timing.py` | 原生流水线累计保存运行时间、模型调用与存储预算，支持追加上限后沿检查点恢复 |
+| 工作副本、Git 发布与回滚 | `workspace.py`、`project_workspace.py`、`publication*.py`、`main_merge*.py`、`pending_publication.py` | 多仓库隔离工作副本、逐派单提交与合并、冲突返工和交付清单已接通；不同仓库的 Git 引用不具备瞬时原子更新 |
+| 原生检查、函数范围、浏览器证据 | `local_test*.py`、`native_test*.py`、`function_*.py`、`test_observation.py`、`worker_artifacts.py` | 原生任务支持检查命令、允许修改范围、现场回执与候选证据复用；浏览器操作仍须由实际浏览器执行并回传对应候选证据 |
+| 历史、进度、诊断和验收回执 | `history.py`、`approved_history.py`、`assignment_delivery.py`、`console/business_progress.py`、`diagnostics.py` | 原生任务页面展示阶段、角色报告、检查、日志、提交与合并时间；旧跨仓任务回执的自动关联仍待补齐 |
+| 缓存、保留与清理 | `worker_cache.py`、`run_storage.py`、`retention.py`、`runtime_cleanup.py` | 编译缓存共享、MB 存储上限、轮后临时产物清理及完成后工作副本清理已接通；活动缓存增长不承诺硬磁盘限额 |
+| Guardian、服务与巡检 | `guardian.py`、`service.py`、`console_watch.py`、`health.py` | 原生 `guard`、累计重启、退避和用户级 systemd 模板已接通；Paseo 巡检、跨平台服务安装及 Windows/macOS 实测仍待完成 |
+| 自进化 | `evolution.py`、`evolution_checkpoint.py` | 原生 `evolve --cycles` 复用规划、独立审核、发布、断点续接和累计预算；只在明确配置的项目范围内执行 |
+| 旧数据迁移、安装和发行 | `migration.py`、`console/migration.py`、`install.sh`、`deploy/` | 原生只读导入旧检查点与证据，支持显式续接；Linux 原生桌面便携发行已验收，Windows/macOS 隔离、签名、升级和现场验收待完成 |
 
-下一步优先接通“Agent 任务创建 → 规划与覆盖 → Worker 提交 → Reviewer 返修/接收 → 原检查点暂停恢复”，再接通 Git 事务及完整业务交付；依赖这些行为的自进化在后。Python 入口只能在上表全部行为完成对照验收后退场。
-
+后续优先迁移 Paseo daemon 角色会话控制与巡检，再补齐旧跨仓任务回执自动关联和 Windows/macOS 隔离、签名发行。Python CLI、控制台、安装脚本及旧任务目录继续保留，直至所有业务行为完成对照验收。
 ## 验证
 
 ```sh

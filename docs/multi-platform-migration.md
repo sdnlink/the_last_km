@@ -12,6 +12,8 @@
 | `crates/auto-monitor-desktop` | Tauri 桌面入口与原生 IPC |
 | `web` | Web 与桌面共用的页面、交互和传输适配 |
 
+原生界面设计参考 [Meta Astryx](https://github.com/meta/astryx)，使用主题变量、可组合的原生控件、清晰的交互语义和无障碍名称。本项目继续使用现有 HTML/CSS/JS 页面，通过 CSS 令牌统一表面、状态、边框和圆角，不把 React/StyleX 作为运行依赖。
+
 构建需要 Rust 1.92+。默认 Cargo 成员是 core、cli、web，服务器构建不要求桌面系统库。桌面单独构建；Linux 还需要 GTK/WebKitGTK 开发包。Windows、macOS 和 Linux 的 CI 已配置，CI 成功前不能声称三平台均已验证。
 
 ```sh

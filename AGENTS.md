@@ -17,6 +17,7 @@
 - 拆分或调整派单时，使用 `auto_monitor/skills/task-decomposition/SKILL.md`。
 - 验证页面操作、刷新和浏览器存储时，使用 `auto_monitor/skills/browser-acceptance/SKILL.md`。
 - 设计、重构或精简界面时，使用 `auto_monitor/skills/interface-clarity/SKILL.md`，同时核对 UX、DX、AX 和既有行为。
+- 原生界面视觉设计参考 [Meta Astryx](https://github.com/meta/astryx) 的主题令牌、可组合控件和无障碍实践；沿用本项目 HTML/CSS/JS 结构，不为视觉参考单独引入 React 或 StyleX。
 - 审查检查结果或补交回执时，使用 `auto_monitor/skills/review-evidence/SKILL.md`。
 
 按当前任务读取相关技能。新增或修改技能时沿用 `skill-creator` 的编写和验证流程。

@@ -621,7 +621,7 @@ pub fn model_catalog(
         _ => None,
     };
     if let Some(paseo) = paseo.as_ref() {
-        if let Some(output) = command_output(&paseo, &["provider", "ls", "--json"], cwd) {
+        if let Some(output) = command_output(paseo, &["provider", "ls", "--json"], cwd) {
             if let Ok(value) = serde_json::from_str::<serde_json::Value>(&output) {
                 if let Some(items) = value.as_array() {
                     for item in items.iter().take(100) {

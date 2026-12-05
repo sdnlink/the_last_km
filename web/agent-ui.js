@@ -19,9 +19,23 @@ export function roleFields(root, disabled=false) {
       }
       label.append(input);group.append(label);
     }
-    for(const [name,title,values] of [["provider","执行器类型",["codex","claude","grok","gemini","cursor","antigravity","codebuddy","glm","deepseek",...(role==="worker"?["copilot","kimi","hermes"]:[])]],["effort","推理强度",["","low","medium","high","xhigh","max"]]]){
+    const backendLabel=document.createElement("label");backendLabel.textContent="Paseo 后端";backendLabel.hidden=true;
+    const backend=document.createElement("input");backend.name=`${role}-backend`;backend.value="claude";backend.disabled=disabled;
+    const backendList=document.createElement("datalist");backendList.id=`backend-options-${++modelListSequence}`;backendList.dataset.backendRole=role;backend.setAttribute("list",backendList.id);backendLabel.append(backend,backendList);group.append(backendLabel);
+    for(const [name,title,values] of [["provider","执行器类型",["codex","claude","grok","gemini","cursor","antigravity","codebuddy","glm","deepseek","paseo",...(role==="worker"?["copilot","kimi","hermes"]:[])]],["effort","推理强度",["","low","medium","high","xhigh","max"]]]){
       const label=document.createElement("label");label.textContent=title;const select=document.createElement("select");select.name=`${role}-${name}`;select.disabled=disabled;
       for(const value of values){const option=document.createElement("option");option.value=value;option.textContent=value||"默认";select.append(option);}label.append(select);group.append(label);
+      if(name==="provider")select.addEventListener("change",()=>{
+        const program=root.querySelector(`[name="${role}-program"]`);
+        const executables=root.agentProviderExecutables||{};
+        if(program&&(!program.value||program.value===executables[select.dataset.previousProvider]?.executable)){
+          program.value=executables[select.value]?.executable||"";
+        }
+        select.dataset.previousProvider=select.value;
+        backendLabel.hidden=select.value!=="paseo";
+        const effort=group.querySelector(`[name="${role}-effort"]`);
+        if(effort?.parentElement){effort.parentElement.hidden=select.value==="paseo";if(select.value==="paseo")effort.value="";}
+      });
     }root.append(group);
   }
 }
@@ -30,10 +44,23 @@ export function applyModelCatalog(root, catalog) {
   for(const list of root.querySelectorAll("datalist[data-role]")){
     const role=list.dataset.role;
     const provider=root.querySelector(`[name="${role}-provider"]`)?.value;
-    const models=catalog?.models?.[provider]?.models||[];
+    const backend=root.querySelector(`[name="${role}-backend"]`)?.value;
+    const models=catalog?.models?.[provider==="paseo"?backend:provider]?.models||[];
     list.replaceChildren(...models.map((model)=>{
       const option=document.createElement("option");option.value=model.id;option.label=model.label||model.id;return option;
     }));
+  }
+  for(const list of root.querySelectorAll("datalist[data-backend-role]")){
+    const role=list.dataset.backendRole;
+    list.replaceChildren(...(catalog?.paseo_backends||[]).map((backend)=>{
+      const option=document.createElement("option");option.value=backend.id;option.label=backend.label||backend.id;return option;
+    }));
+    const field=root.querySelector(`[name="${role}-backend"]`);
+    const provider=root.querySelector(`[name="${role}-provider"]`);
+    if(field?.parentElement)field.parentElement.hidden=provider?.value!=="paseo";
+    const effort=root.querySelector(`[name="${role}-effort"]`);
+    if(effort?.parentElement)effort.parentElement.hidden=provider?.value==="paseo";
+    if(field&&!field.dataset.catalogBound){field.dataset.catalogBound="true";field.addEventListener("input",()=>applyModelCatalog(root,root.agentModelCatalog));}
   }
   for(const select of root.querySelectorAll('select[name$="-provider"]')){
     if(select.dataset.catalogBound)continue;
@@ -71,6 +98,9 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     async reset() {
       update();
       const config = await transport.serviceOperation?.("config").catch(() => null);
+      const roleRoot=form.querySelector("#role-fields");
+      roleRoot.agentProviderExecutables=config?.providers||{};
+      for(const select of roleRoot.querySelectorAll('select[name$="-provider"]'))select.dataset.previousProvider=select.value;
       if(config?.agent_catalog)applyModelCatalog(form.querySelector("#role-fields"),config.agent_catalog);
       if (config?.providers?.codex?.executable) {
         for (const role of ["worker", "reviewer", "referee"]) {
@@ -82,7 +112,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     input() {
       if (mode.value !== "agent") return null;
       const value = (name) => form.elements.namedItem(name).value;
-      const role = (name) => ({ program: value(`${name}-program`), provider: value(`${name}-provider`), model: value(`${name}-model`), reasoning_effort: value(`${name}-effort`) });
+      const role = (name) => ({ program: value(`${name}-program`), provider: value(`${name}-provider`), backend:value(`${name}-backend`), model: value(`${name}-model`), reasoning_effort: value(`${name}-effort`) });
       return { requirement: value("requirement"), task_type: value("delivery-type"), cwd: value("project-cwd"), repositories:parseRepositories(value("repositories")), worker: role("worker"), reviewer: role("reviewer"),
         referee: value("referee-program") ? role("referee") : null,
         max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
@@ -139,15 +169,15 @@ export function agentPanel(task, transport, refresh, report) {
     if(!roleDetails.open)return;
     roles.setAttribute("aria-busy","true");
     for(const input of roles.querySelectorAll("input,select,button"))input.disabled=true;
-    try{const [detail,config]=await Promise.all([transport.taskOperation(task.id,"detail"),transport.serviceOperation("config")]);priorRoles=detail.workflow.config;
+    try{const [detail,config]=await Promise.all([transport.taskOperation(task.id,"detail"),transport.serviceOperation("config")]);priorRoles=detail.workflow.config;roles.agentProviderExecutables=config?.providers||{};
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
-      for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["effort","reasoning_effort"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":"");}
+      for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["backend","backend"],["effort","reasoning_effort"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":field==="backend"?"claude":"");roles.elements.namedItem(`${role}-provider`).dataset.previousProvider=roles.elements.namedItem(`${role}-provider`).value;}
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
     }catch(error){report(error);}finally{roles.removeAttribute("aria-busy");for(const input of roles.querySelectorAll("input,select,button"))input.disabled=false;}
   });
   roles.addEventListener("submit",async(event)=>{
     event.preventDefault();saveRoles.disabled=true;
-    try{const value={};for(const role of ["worker","reviewer","referee"]){const field=(name)=>roles.elements.namedItem(`${role}-${name}`).value;value[role]=role==="referee"&&!field("program")?null:{...priorRoles[role],program:field("program"),provider:field("provider"),model:field("model"),reasoning_effort:field("effort")};}await transport.taskOperation(task.id,"roles",value);await refresh();}
+    try{const value={};for(const role of ["worker","reviewer","referee"]){const field=(name)=>roles.elements.namedItem(`${role}-${name}`).value;value[role]=role==="referee"&&!field("program")?null:{...priorRoles[role],program:field("program"),provider:field("provider"),backend:field("backend"),model:field("model"),reasoning_effort:field("effort")};}await transport.taskOperation(task.id,"roles",value);await refresh();}
     catch(error){report(error);}finally{saveRoles.disabled=false;}
   });
   operation("激活已验收程序", [["source", "已验收程序绝对路径", "text"], ["destination", "安装目标绝对路径", "text"]], "activate", (data)=>({source:data.get("source"),destination:data.get("destination")}));

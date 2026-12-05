@@ -26,6 +26,8 @@ pub struct RoleConfig {
     pub program: PathBuf,
     #[serde(default = "codex")]
     pub provider: String,
+    #[serde(default = "paseo_backend")]
+    pub backend: String,
     #[serde(default)]
     pub model: String,
     #[serde(default)]
@@ -36,6 +38,9 @@ pub struct RoleConfig {
 }
 fn codex() -> String {
     "codex".into()
+}
+fn paseo_backend() -> String {
+    "claude".into()
 }
 fn calls() -> u64 {
     1000
@@ -173,6 +178,7 @@ impl AgentTask {
                 "codebuddy",
                 "glm",
                 "deepseek",
+                "paseo",
                 "adapter",
             ]
             .contains(&role.provider.as_str())
@@ -193,10 +199,25 @@ impl AgentTask {
             {
                 return Err("adapter 必须接收 {context} 与 {report} 文件路径".into());
             }
+            if role.provider == "paseo"
+                && (role.backend.is_empty()
+                    || role.backend.len() > 200
+                    || role.backend.chars().any(|character| {
+                        !character.is_ascii_alphanumeric() && !"_./-".contains(character)
+                    }))
+            {
+                return Err("Paseo 后端须为有效的 provider ID".into());
+            }
+            if role.provider == "paseo" && !role.reasoning_effort.is_empty() {
+                return Err("Paseo 推理强度由后端配置，原生任务暂不接受该字段".into());
+            }
         }
         for role in [&self.reviewer].into_iter().chain(self.referee.iter()) {
             if ["copilot", "kimi", "hermes"].contains(&role.provider.as_str()) {
                 return Err("该执行器仅支持 Worker；审查和裁判须使用支持只读模式的执行器".into());
+            }
+            if role.provider == "paseo" && role.backend.split('/').next() != Some("claude") {
+                return Err("Paseo 的只读审查仅支持 Claude plan 后端".into());
             }
         }
         Ok(())
@@ -238,6 +259,8 @@ pub struct WorkflowState {
     pub execution_receipts: Vec<crate::execution_evidence::Receipt>,
     #[serde(default)]
     pub sessions: BTreeMap<String, String>,
+    #[serde(default)]
+    pub paseo_programs: BTreeMap<String, PathBuf>,
     #[serde(default)]
     pub usage_reports: Vec<Value>,
     #[serde(default)]
@@ -464,6 +487,7 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
         active_since: None,
         execution_receipts: vec![],
         sessions: BTreeMap::new(),
+        paseo_programs: BTreeMap::new(),
         usage_reports: vec![],
         merge_verification: None,
         integration_parent: None,

@@ -90,10 +90,10 @@ CLI 的 `tasks run` 输出原始 stdout/stderr，以任务执行结果返回退�
 | 行为 | Python 来源 | 当前 Rust/Web 状态及剩余工作 |
 | --- | --- | --- |
 | 创建、运行、日志、暂停、恢复 | `console/tasks.py`、`launch.py`、`logs.py`、`auto_monitor/processes.py`、`storage.py` | 原生命令和 AI 任务可从 CLI、HTTP、Tauri 管理；检查点恢复、日志历史、进程超时和停止已接通。完整 Windows/macOS 进程树终止仍需验收 |
-| Agent 安装、认证、配置、模型目录 | `console/agents.py`、`agent_catalog.py`、`auto_monitor/providers.py`、`agent_settings.py` | 原生设置页面管理执行器、凭据和推理强度；配置接口发现本机缓存及 Paseo/Grok/Cursor 实时模型目录。Paseo daemon 角色会话仍待迁移 |
+| Agent 安装、认证、配置、模型目录 | `console/agents.py`、`agent_catalog.py`、`auto_monitor/providers.py`、`agent_settings.py` | 原生设置页面管理执行器、凭据和推理强度；配置接口发现本机缓存及 Paseo/Grok/Cursor 实时模型目录。Paseo daemon 角色启动、轮询、停止和归档已接入原生循环；当前本机 daemon 停止，端到端验收待完成 |
 | 需求、附件和增量需求 | `requirement_*.py`、`requirements_review.py`、`directions.py`、`console/attachments.py` | 原生任务支持创建、追加、调整及后续队列，支持图片、文本、PDF、Office；PDF 提取依赖本机 `pdftotext` |
 | 规划、覆盖审查和派单 | `protocol_plans.py`、`function_plan.py`、`dispatch_*.py`、`plan_changes.py` | 原生 Reviewer 规划、独立需求覆盖审查、依赖排序、范围校验和派单路由已接通 |
-| Worker → Reviewer 独立验收 | `protocol_pipeline.py`、`protocol_execution.py`、`supervisor*.py`、`pipeline_protocol.py` | 原生角色循环、只读审查、返修、检查证据绑定和候选接收已接通；Paseo daemon 会话尚未进入原生角色循环 |
+| Worker → Reviewer 独立验收 | `protocol_pipeline.py`、`protocol_execution.py`、`supervisor*.py`、`pipeline_protocol.py` | 原生角色循环、只读审查、返修、检查证据绑定和候选接收已接通；Paseo daemon 会话控制已接入；本机 daemon 停止，端到端验收待完成 |
 | Referee 与有限恢复 | `adaptive_recovery.py`、`business_recovery.py`、`recovery_wait.py`、`review_guard.py` | 原生 Referee 诊断与恢复路由、有限格式修复和重复路径阻断已接通；现场恢复依赖已登记的本机执行能力 |
 | 执行预算、额度和运行时间 | `limits.py`、`quota.py`、`metering.py`、`run_timing.py` | 原生流水线累计保存运行时间、模型调用与存储预算，支持追加上限后沿检查点恢复 |
 | 工作副本、Git 发布与回滚 | `workspace.py`、`project_workspace.py`、`publication*.py`、`main_merge*.py`、`pending_publication.py` | 多仓库隔离工作副本、逐派单提交与合并、冲突返工和交付清单已接通；不同仓库的 Git 引用不具备瞬时原子更新 |
@@ -104,7 +104,7 @@ CLI 的 `tasks run` 输出原始 stdout/stderr，以任务执行结果返回退�
 | 自进化 | `evolution.py`、`evolution_checkpoint.py` | 原生 `evolve --cycles` 复用规划、独立审核、发布、断点续接和累计预算；只在明确配置的项目范围内执行 |
 | 旧数据迁移、安装和发行 | `migration.py`、`console/migration.py`、`install.sh`、`deploy/` | 原生只读导入旧检查点与证据，支持显式续接；Linux 原生桌面便携发行已验收，Windows/macOS 隔离、签名、升级和现场验收待完成 |
 
-后续优先迁移 Paseo daemon 角色会话控制与巡检，再补齐旧跨仓任务回执自动关联和 Windows/macOS 隔离、签名发行。Python CLI、控制台、安装脚本及旧任务目录继续保留，直至所有业务行为完成对照验收。
+后续先在 Paseo daemon 可用环境完成角色会话端到端验收并迁入巡检，再补齐旧跨仓任务回执自动关联和 Windows/macOS 隔离、签名发行。Python CLI、控制台、安装脚本及旧任务目录继续保留，直至所有业务行为完成对照验收。
 ## 验证
 
 ```sh

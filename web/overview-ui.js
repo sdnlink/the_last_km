@@ -35,7 +35,7 @@ export function initializeOverview(transport, chooseTask, report) {
       page.append(resources,resourceValue);
       document.querySelector("#task-detail").replaceChildren(page);
       for (const task of document.querySelectorAll(".task-button")) task.setAttribute("aria-pressed", "false");
-      button.setAttribute("aria-pressed","true");
+      button.setAttribute("aria-pressed","true");document.querySelector("#archives").setAttribute("aria-pressed","false");
       document.title = "概览 · Auto Monitor";
     } catch (error) { report(error); }
   });

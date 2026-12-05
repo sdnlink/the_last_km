@@ -11,6 +11,7 @@ task_metering=${AUTO_MONITOR_NATIVE_METERING:-0}
 task_resources=${AUTO_MONITOR_NATIVE_RESOURCES:-0}
 task_preview=${AUTO_MONITOR_NATIVE_PREVIEW:-0}
 task_live_inputs=${AUTO_MONITOR_NATIVE_LIVE_INPUTS:-0}
+task_management=${AUTO_MONITOR_NATIVE_TASK_MANAGEMENT:-0}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
 mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
@@ -130,6 +131,7 @@ fi
 export AUTO_MONITOR_NATIVE_SUPERVISION="$task_supervision" AUTO_MONITOR_NATIVE_RESOURCES="$task_resources"
 export AUTO_MONITOR_NATIVE_PREVIEW="$task_preview"
 export AUTO_MONITOR_NATIVE_LIVE_INPUTS="$task_live_inputs"
+export AUTO_MONITOR_NATIVE_TASK_MANAGEMENT="$task_management"
 if [[ "$task_preview" == 1 ]]; then
     cat > "$task_evidence/verify-preview.py" <<'PREVIEW'
 import json,pathlib,sys,time,urllib.request
@@ -244,6 +246,37 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     DISPLAY= "$AUTO_MONITOR_AGENT_BINARY" watch --data-dir "$task_root/state" --task task-1 --iterations 1 > "$task_root/native-watch.json"
     test "$task_before_watch" = "$(sha256sum "$task_root/state/native-tasks/task-1.json")"
     printf "installed_readonly_watch=passed\n" >> "$task_root/result.txt"
+    if [ "$AUTO_MONITOR_NATIVE_TASK_MANAGEMENT" = 1 ]; then
+        xdotool windowmove "$task_window" 0 0
+        xdotool windowsize "$task_window" 1040 900
+        xdotool mousemove --window "$task_window" 750 700 click --repeat 30 --delay 60 5
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-management-before.png"
+        sha256sum "$task_root/state/native-runs/task-1/workflow.json" > "$task_root/workflow-before-archive.sha256"
+        xdotool mousemove --window "$task_window" 350 821 click 1
+        xdotool key Tab Return
+        task_archived=0
+        while [ ! -f "$task_root/state/native-archive/task-1.json" ] && [ "$task_archived" -lt 10 ]; do
+            sleep 1; task_archived=$((task_archived+1))
+        done
+        test -f "$task_root/state/native-archive/task-1.json"
+        test ! -f "$task_root/state/native-tasks/task-1.json"
+        sha256sum -c "$task_root/workflow-before-archive.sha256"
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-archives.png"
+        xdotool mousemove --window "$task_window" 947 183 click 1
+        task_restored=0
+        while [ ! -f "$task_root/state/native-tasks/task-1.json" ] && [ "$task_restored" -lt 10 ]; do
+            sleep 1; task_restored=$((task_restored+1))
+        done
+        test -f "$task_root/state/native-tasks/task-1.json"
+        test ! -f "$task_root/state/native-archive/task-1.json"
+        sha256sum -c "$task_root/workflow-before-archive.sha256"
+        grep -q '\''"status":"Succeeded"'\'' "$task_root/state/native-tasks/task-1.json"
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-restored.png"
+        printf "native_archive_restore=passed\narchive_workflow_unchanged=passed\n" >> "$task_root/result.txt"
+    fi
     if [ "$AUTO_MONITOR_NATIVE_PREVIEW" = 1 ]; then
         xdotool windowmove "$task_window" 0 0
         xdotool windowsize "$task_window" 1040 900

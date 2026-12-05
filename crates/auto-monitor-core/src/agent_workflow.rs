@@ -742,6 +742,7 @@ pub fn run(
     mut emit: impl FnMut(&str, &[u8]),
 ) -> Result<WorkflowOutcome, String> {
     recover_input_update(directory)?;
+    report_correction::recover(directory)?;
     delivery::recover_merge(directory)?;
     delivery::recover_conflict(directory)?;
     crate::native_wait::started(directory)?;
@@ -1639,6 +1640,8 @@ fn validate_scope(
 mod inputs;
 #[path = "agent_management.rs"]
 mod management;
+#[path = "agent_report_correction.rs"]
+mod report_correction;
 pub(crate) use inputs::apply_saved_inputs;
 pub use inputs::{pending_inputs, submit_input};
 #[path = "agent_repositories.rs"]

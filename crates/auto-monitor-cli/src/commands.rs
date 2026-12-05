@@ -4,7 +4,7 @@ use auto_monitor_core::events::run_task_streaming;
 use auto_monitor_core::execution::{ExecutionRequest, OutputStream};
 use std::{ffi::OsString, io::Write};
 
-const HELP: &str = "auto-monitor-cli\nUsage: auto-monitor-cli [--help] [--version]\n       auto-monitor-cli tasks <list|create|run|logs|detail|progress|history|pause|stop|directions|queue|queue-move|queue-remove|budget|roles|checks|resource-usage|cleanup|cache-cleanup|archive|activate|rollback> --data-dir <path> [--file <path>] [--task <id>] [--module <id>]\n       auto-monitor-cli providers [--settings <path>]\n       auto-monitor-cli <status|runs|watch|pause|stop|continue|history|cleanup|doctor|supervision|acceptance-scan|acceptance-preflight|experience|evolve|selftest> [--data-dir <path>] [--task <id>] [--file <path>]\n       auto-monitor-cli watch [--data-dir <path>] [--iterations <count>] [--interval-ms <100-60000>]\n       auto-monitor-cli evolve --file <task.json> [--data-dir <path>] [--cycles <1-100>]\n       auto-monitor-cli guard --state-dir <path> [--max-restarts <count>] -- <program> [args...]\n       auto-monitor-cli run --task <id> --module <id> --cwd <path> -- <program> [args...]";
+const HELP: &str = "auto-monitor-cli\nUsage: auto-monitor-cli [--help] [--version]\n       auto-monitor-cli tasks <list|create|run|logs|detail|progress|history|pause|stop|directions|queue|queue-move|queue-remove|budget|roles|checks|resource-usage|cleanup|cache-cleanup|archive|delete|archives|archive-detail|restore-task|report-draft|retry-report|activate|rollback> --data-dir <path> [--file <path>] [--task <id>] [--module <id>]\n       auto-monitor-cli providers [--settings <path>]\n       auto-monitor-cli <status|runs|watch|pause|stop|continue|history|cleanup|doctor|supervision|acceptance-scan|acceptance-preflight|experience|evolve|selftest> [--data-dir <path>] [--task <id>] [--file <path>]\n       auto-monitor-cli watch [--data-dir <path>] [--iterations <count>] [--interval-ms <100-60000>]\n       auto-monitor-cli evolve --file <task.json> [--data-dir <path>] [--cycles <1-100>]\n       auto-monitor-cli guard --state-dir <path> [--max-restarts <count>] -- <program> [args...]\n       auto-monitor-cli run --task <id> --module <id> --cwd <path> -- <program> [args...]";
 
 pub fn cli_run_command(args: Vec<OsString>) -> i32 {
     if args.is_empty() || args == ["--help"] || args == ["-h"] {
@@ -183,14 +183,13 @@ fn tasks_command(args: &[OsString]) -> Result<i32, String> {
         i += 2;
     }
     let allowed: &[&str] = match action {
-        "list" => &["--data-dir"],
+        "list" | "archives" => &["--data-dir"],
         "create" => &["--data-dir", "--file"],
         "run" => &["--data-dir", "--task"],
         "logs" => &["--data-dir", "--task", "--module"],
         "pause" | "stop" | "continue" | "detail" | "progress" | "history" | "delivery-manifest"
-        | "resource-usage" | "cleanup" | "archive" | "delete" | "resume-wait" | "rollback" => {
-            &["--data-dir", "--task"]
-        }
+        | "resource-usage" | "cleanup" | "archive" | "delete" | "resume-wait" | "rollback"
+        | "archive-detail" | "restore-task" | "report-draft" => &["--data-dir", "--task"],
         "directions" | "queue" | "budget" | "roles" | "retry-report" | "checks"
         | "queue-remove" | "queue-move" | "cache-cleanup" | "activate" | "log-history"
         | "read-log" | "export-log" => &["--data-dir", "--task", "--file"],
@@ -301,6 +300,13 @@ fn tasks_command(args: &[OsString]) -> Result<i32, String> {
                 task.id == id && task.status == auto_monitor_core::RunStatus::Succeeded
             });
             return Ok(if success { 0 } else { 1 });
+        }
+        "archives" => session.service_operation("archives", serde_json::json!({}))?,
+        "archive-detail" | "restore-task" => {
+            session.service_operation(action, serde_json::json!({"task_id":value("--task")?}))?
+        }
+        "report-draft" => {
+            session.task_operation(value("--task")?, action, serde_json::json!({}))?
         }
         "logs" => session.module_logs(value("--task")?, value("--module")?)?,
         "detail" | "progress" | "history" | "delivery-manifest" | "cleanup" | "archive"

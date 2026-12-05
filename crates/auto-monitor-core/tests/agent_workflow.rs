@@ -3539,3 +3539,302 @@ fn a_native_file_limit_failure_waits_for_configuration_instead_of_spending_refer
     assert_eq!(session.list_tasks()[0]["status"], "Succeeded");
     assert_eq!(agent_workflow::read(&run).unwrap().calls, 7);
 }
+
+#[test]
+fn archive_and_delete_preserve_evidence_and_restore_without_starting_work() {
+    for action in ["archive", "delete"] {
+        let (fixture, project, input) = setup();
+        let data = fixture.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let task = session
+            .create_task(serde_json::from_value(input).unwrap())
+            .unwrap();
+        let id = task["id"].as_str().unwrap().to_owned();
+        session.start_task(&id, |_| {}).unwrap().join().unwrap();
+        let run = data.join("native-runs").join(&id);
+        let before = fs::read(run.join("workflow.json")).unwrap();
+        let head = git(&project, &["rev-parse", "HEAD"]);
+        let archived = session.task_operation(&id, action, json!({})).unwrap();
+        assert_eq!(archived["evidence_retained"], true);
+        assert!(archived["at"].as_u64().unwrap() > 0);
+        assert!(session.list_tasks().is_empty());
+        let rows = session.service_operation("archives", json!({})).unwrap();
+        assert_eq!(rows["tasks"][0]["archive"]["action"], action);
+        let detail = session
+            .service_operation("archive-detail", json!({"task_id":id}))
+            .unwrap();
+        assert_eq!(detail["workflow_detail"]["workflow"]["calls"], 6);
+        assert_eq!(
+            detail["workflow_detail"]["checkpoint"]["accepted"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        let logs=session.service_operation("archive-log",json!({"task_id":id,"module_id":"agent","attempt":1,"stream":"stdout","limit":1024})).unwrap();
+        assert!(!logs["bytes"].as_array().unwrap().is_empty());
+        assert!(session
+            .service_operation(
+                "archive-log",
+                json!({"task_id":id,"module_id":"../bad","attempt":1,"stream":"stdout"})
+            )
+            .is_err());
+        drop(session);
+        let reopened = Session::open(&data, &[], vec![]).unwrap();
+        reopened
+            .service_operation("restore-task", json!({"task_id":id}))
+            .unwrap();
+        assert_eq!(reopened.list_tasks()[0]["status"], "Succeeded");
+        assert_eq!(fs::read(run.join("workflow.json")).unwrap(), before);
+        assert_eq!(git(&project, &["rev-parse", "HEAD"]), head);
+        assert!(reopened
+            .service_operation("restore-task", json!({"task_id":id}))
+            .is_err());
+        reopened.task_operation(&id, action, json!({})).unwrap();
+        assert_eq!(
+            reopened.service_operation("archives", json!({})).unwrap()["total"],
+            1
+        );
+    }
+}
+#[test]
+fn archiving_stops_preview_and_restore_preserves_pending_inputs_without_auto_run() {
+    use std::net::TcpStream;
+    let (fixture, _, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap().to_owned();
+    let run = data.join("native-runs").join(&id);
+    agent_workflow::submit_input(&run, "directions", &json!({"text":"恢复后保留的需求"})).unwrap();
+    let preview = session
+        .task_operation(&id, "preview-start", json!({"mode":"static"}))
+        .unwrap();
+    session.task_operation(&id, "archive", json!({})).unwrap();
+    assert!(TcpStream::connect(
+        preview["url"]
+            .as_str()
+            .unwrap()
+            .trim_start_matches("http://")
+            .trim_end_matches('/')
+    )
+    .is_err());
+    session
+        .service_operation("restore-task", json!({"task_id":id}))
+        .unwrap();
+    assert_eq!(
+        session.tasks()[0].status,
+        auto_monitor_core::RunStatus::Paused
+    );
+    let listener = session.control_listener(|_| {});
+    std::thread::sleep(std::time::Duration::from_millis(450));
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 0);
+    assert_eq!(
+        session.tasks()[0].status,
+        auto_monitor_core::RunStatus::Paused
+    );
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.tasks()[0].status,
+        auto_monitor_core::RunStatus::Succeeded
+    );
+    drop(listener);
+}
+#[test]
+fn malformed_archives_are_visible_and_cannot_overwrite_an_active_task() {
+    let (fixture, _, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.task_operation(id, "archive", json!({})).unwrap();
+    let active = data.join("native-tasks").join(format!("{id}.json"));
+    fs::write(&active, "keep active record").unwrap();
+    assert!(session
+        .service_operation("restore-task", json!({"task_id":id}))
+        .is_err());
+    assert_eq!(fs::read_to_string(active).unwrap(), "keep active record");
+    fs::write(data.join("native-archive/broken.json"), "not json").unwrap();
+    let rows = session.service_operation("archives", json!({})).unwrap();
+    assert_eq!(rows["total"], 2);
+    assert!(rows["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["id"] == "broken" && r["error"].is_string()));
+    assert!(session
+        .service_operation("archive-detail", json!({"task_id":"../task-1"}))
+        .is_err());
+}
+fn pause_with_captured_worker(session: &Session, id: &str) {
+    use auto_monitor_core::console_session::ModuleEvent;
+    use std::sync::{atomic::AtomicBool, Arc};
+    let controller = session.clone();
+    let target = id.to_owned();
+    let once = Arc::new(AtomicBool::new(false));
+    session
+        .start_task(id, move |event| {
+            if let ModuleEvent::Output { bytes, .. } = event.event {
+                if String::from_utf8_lossy(&bytes).contains("native-worker-evidence-saved")
+                    && !once.swap(true, Ordering::SeqCst)
+                {
+                    controller.control_task(&target, "pause").unwrap();
+                }
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+#[test]
+fn corrected_report_keeps_original_output_requires_current_binding_and_resumes_the_candidate() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    pause_with_captured_worker(&session, id);
+    let run = data.join("native-runs").join(id);
+    let before = agent_workflow::read(&run).unwrap();
+    let raw = fs::read(run.join("turns/000003/report.json")).unwrap();
+    let draft = session
+        .task_operation(id, "report-draft", json!({}))
+        .unwrap();
+    assert_eq!(draft["can_edit"], true);
+    let mut report = draft["report"].clone();
+    report["candidate_id"] = json!("wrong");
+    assert!(session
+        .task_operation(
+            id,
+            "retry-report",
+            json!({"report":report,"revision":draft["revision"]})
+        )
+        .is_err());
+    assert_eq!(agent_workflow::read(&run).unwrap().pending, before.pending);
+    report = draft["report"].clone();
+    report["summary"] = json!("修正保存的角色结论说明");
+    let saved = session
+        .task_operation(
+            id,
+            "retry-report",
+            json!({"report":report,"revision":draft["revision"]}),
+        )
+        .unwrap();
+    assert_eq!(saved["saved"], true);
+    assert!(saved["at"].as_u64().unwrap() > 0);
+    assert!(session
+        .task_operation(
+            id,
+            "retry-report",
+            json!({"report":report,"revision":draft["revision"]})
+        )
+        .is_err());
+    let audit: Value =
+        serde_json::from_slice(&fs::read(run.join(saved["audit"].as_str().unwrap())).unwrap())
+            .unwrap();
+    assert_eq!(audit["operator"], "user");
+    assert_eq!(audit["original"], before.pending.unwrap());
+    assert_eq!(fs::read(run.join("turns/000003/report.json")).unwrap(), raw);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.tasks()[0].status,
+        auto_monitor_core::RunStatus::Succeeded
+    );
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 6);
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+#[test]
+fn report_correction_transaction_recovers_after_audit_write_failure() {
+    let (fixture, _, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap().to_owned();
+    pause_with_captured_worker(&session, &id);
+    let run = data.join("native-runs").join(&id);
+    let draft = session
+        .task_operation(&id, "report-draft", json!({}))
+        .unwrap();
+    let mut report = draft["report"].clone();
+    report["summary"] = json!("恢复写入中的报告修正");
+    fs::write(run.join("report-corrections"), "blocked").unwrap();
+    assert!(session
+        .task_operation(
+            &id,
+            "retry-report",
+            json!({"report":report,"revision":draft["revision"]})
+        )
+        .is_err());
+    assert!(run.join("report-update.json").is_file());
+    fs::remove_file(run.join("report-corrections")).unwrap();
+    drop(session);
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    reopened.start_task(&id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        reopened.tasks()[0].status,
+        auto_monitor_core::RunStatus::Succeeded
+    );
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 6);
+    assert!(!run.join("report-update.json").exists());
+    assert_eq!(
+        fs::read_dir(run.join("report-corrections"))
+            .unwrap()
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn an_invalid_planning_report_can_be_corrected_from_its_saved_waiting_stage() {
+    let (fixture, _, mut input) = setup();
+    configure_modules(&mut input);
+    input["agent"]["requirement"] = json!("multi-module bad-module-coverage");
+    input["agent"]["max_agent_calls"] = json!(1);
+    input["agent"]["referee"] = Value::Null;
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let original = agent_workflow::read(&run).unwrap();
+    assert!(original.pending.is_none());
+    assert!(original.invalid_report.is_some());
+    let draft = session
+        .task_operation(id, "report-draft", json!({}))
+        .unwrap();
+    assert_eq!(draft["stage"], "plan");
+    let mut report = draft["report"].clone();
+    report["plan"][0]["criterion_ids"] = json!(["data:1", "data:2"]);
+    session
+        .task_operation(
+            id,
+            "retry-report",
+            json!({"report":report,"revision":draft["revision"]}),
+        )
+        .unwrap();
+    session
+        .task_operation(id, "budget", json!({"max_agent_calls":30}))
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.tasks()[0].status,
+        auto_monitor_core::RunStatus::Succeeded,
+        "{}",
+        session.list_tasks()[0]
+    );
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 8);
+}

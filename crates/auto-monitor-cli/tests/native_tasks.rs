@@ -258,3 +258,64 @@ fn requirements_can_be_submitted_while_a_console_owns_the_session() {
     );
     drop(listener);
 }
+
+#[test]
+fn archive_commands_restore_a_removed_task_and_keep_its_logs() {
+    let dir = Directory::new();
+    let input = dir.0.join("command.json");
+    fs::write(&input,json!({"name":"可恢复归档","modules":[{"name":"版本检查","program":BIN,"cwd":dir.0,"args":["--version"]}]}).to_string()).unwrap();
+    assert!(dir
+        .command("create")
+        .arg("--file")
+        .arg(input)
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert!(dir
+        .command("run")
+        .args(["--task", "task-1"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert!(dir
+        .command("delete")
+        .args(["--task", "task-1"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let archived = dir.command("archives").output().unwrap();
+    assert!(archived.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&archived.stdout).unwrap()["tasks"][0]["archive"]["action"],
+        "delete"
+    );
+    let detail = dir
+        .command("archive-detail")
+        .args(["--task", "task-1"])
+        .output()
+        .unwrap();
+    assert!(detail.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&detail.stdout).unwrap()["attempts"]["module-1"],
+        1
+    );
+    assert!(dir
+        .command("restore-task")
+        .args(["--task", "task-1"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let rows = dir.command("list").output().unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&rows.stdout).unwrap()[0]["status"],
+        "Succeeded"
+    );
+    assert!(dir
+        .0
+        .join("data/native-logs/task-1/module-1/1.stdout")
+        .is_file());
+}

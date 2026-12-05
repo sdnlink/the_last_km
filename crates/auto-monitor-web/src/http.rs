@@ -138,6 +138,15 @@ pub fn router(
                 )
             }),
         )
+        .route(
+            "/task-management-ui.js",
+            get(|| async {
+                asset(
+                    "text/javascript",
+                    include_str!("../../../web/task-management-ui.js"),
+                )
+            }),
+        )
         .route("/api/service/:action", post(service_operation))
         .route("/api/tasks", get(list_tasks).post(create_task))
         .route("/api/tasks/:task_id/:action", post(task_action))

@@ -9,10 +9,12 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
         "history",
         "delivery-manifest",
         "resource-usage",
+        "report-draft",
     ]
     .contains(&action)
     {
         recover_input_update(directory)?;
+        report_correction::recover(directory)?;
         delivery::recover_merge(directory)?;
         delivery::recover_conflict(directory)?;
     }
@@ -185,13 +187,8 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             ));
             update_input(directory, &mut state, &mut checkpoint)?;
         }
-        "retry-report" => {
-            if state.pending.is_none() {
-                return Err("没有待修正报告".into());
-            }
-            let replacement = payload.get("report").ok_or("须提供修正后的角色报告")?;
-            state.pending = Some(replacement.clone());
-        }
+        "report-draft" => return report_correction::draft(directory, &state),
+        "retry-report" => return report_correction::correct(directory, &mut state, payload),
         "resume-wait" => {
             let mut checkpoint =
                 open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;

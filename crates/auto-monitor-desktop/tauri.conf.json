@@ -8,6 +8,7 @@
       "../../web/style.css",
       "../../web/app.js",
       "../../web/agent-ui.js",
+      "../../web/task-management-ui.js",
       "../../web/acceptance-ui.js",
       "../../web/project-checks-ui.js",
       "../../web/supervision-ui.js",

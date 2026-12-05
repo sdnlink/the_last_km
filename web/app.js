@@ -4,6 +4,7 @@ import { initializeLayout, initializeTheme } from "./layout.js";
 import {supervisionPanel,supervisionCreation} from "./supervision-ui.js";
 import { initializeOverview, legacyPanel } from "./overview-ui.js";
 import { moduleHistory } from "./log-ui.js";
+import {taskManagement,initializeArchives} from "./task-management-ui.js";
 import { initializeSettings } from "./settings-ui.js";
 import { initializeLocalization } from "./localization.js";
 
@@ -148,7 +149,8 @@ function addTask(task, transport) {
     page.append(panel);
   }
   if (!task.modules.length) page.append(emptyState("暂无模块"));
-  views.set(task.id, { page, modules, taskStatus, controls, agent, supervision });
+  const management=taskManagement(task,transport,refreshTasks,async()=>{await refreshTasks();document.querySelector("#archives").click();});page.append(management);
+  views.set(task.id, { page, modules, taskStatus, controls, agent, supervision, management });
 
   const button = document.createElement("button");
   button.type = "button";
@@ -171,7 +173,7 @@ function addTask(task, transport) {
   button.addEventListener("click", () => {
     for (const item of taskButtons) item.setAttribute("aria-pressed", String(item === button));
     detail.replaceChildren(views.get(task.id).page);
-    document.querySelector("#overview").setAttribute("aria-pressed","false");
+    document.querySelector("#overview").setAttribute("aria-pressed","false");document.querySelector("#archives").setAttribute("aria-pressed","false");
     document.title = `${task.name} · Auto Monitor`;
     for (const module of task.modules) void restoreLogs(task.id, module.id).catch(report);
     for (const view of modules.values()) {
@@ -211,7 +213,7 @@ async function restoreLogs(taskId, moduleId) {
 function updateTask(task) {
   const view = views.get(task.id);
   if (!view) return;
-  view.agent?.update(task);
+  view.agent?.update(task);view.management?.update(task);
   const active = ["Running", "Pausing", "Stopping"].includes(task.status);
   const autoWaiting=automaticRecoveryPending(task);
   const runnable = task.modules.some((module) => module.runnable);
@@ -324,6 +326,7 @@ function welcomeState() {
 async function initialize() {
   transport = createTransport();
   initializeSettings(transport, report);
+  initializeArchives(transport,refreshTasks,(id)=>taskButtons.find(button=>button.dataset.taskId===id)?.click());
   initializeOverview(transport,(id)=>taskButtons.find((button)=>button.dataset.taskId===id)?.click(),report);
   const legacyDialog=document.querySelector("#legacy-dialog");
   document.querySelector("#import-legacy").addEventListener("click",()=>legacyDialog.showModal());

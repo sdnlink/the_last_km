@@ -89,6 +89,8 @@ struct Record {
     agent: Option<crate::agent_workflow::AgentTask>,
     #[serde(default)]
     legacy: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    archive: Option<archive::ArchiveMetadata>,
 }
 
 struct SessionState {
@@ -108,6 +110,8 @@ struct Inner {
 
 #[derive(Clone)]
 pub struct Session(Arc<Inner>);
+#[path = "native_archive.rs"]
+mod archive;
 
 pub struct ControlListener {
     stop: Arc<AtomicBool>,
@@ -528,6 +532,9 @@ impl Session {
         let settings = directory.join("agent-settings.json");
         let mut options = DiscoveryOptions::from_environment();
         options.settings_path = Some(settings.clone());
+        if ["archives", "archive-detail", "archive-log", "restore-task"].contains(&action) {
+            return self.archive_operation(action, &payload);
+        }
         match action {
             "supervision" => {
                 let task = payload
@@ -588,6 +595,7 @@ impl Session {
                         attempts: BTreeMap::new(),
                         agent: None,
                         legacy: true,
+                        archive: None,
                     };
                     self.persist(&record)?;
                     state.records.push(record);
@@ -844,6 +852,7 @@ impl Session {
             "history",
             "delivery-manifest",
             "resource-usage",
+            "report-draft",
         ]
         .contains(&action)
         {
@@ -856,7 +865,11 @@ impl Session {
                 return crate::legacy_import::read(directory, task_id);
             }
             if state.records[index].agent.is_some() {
-                return crate::agent_workflow::manage(&run, action, &payload);
+                let mut result = crate::agent_workflow::manage(&run, action, &payload)?;
+                if action == "report-draft" {
+                    result["can_edit"] = json!(!state.running.contains_key(task_id));
+                }
+                return Ok(result);
             }
             return serde_json::to_value(&state.records[index]).map_err(message);
         }
@@ -947,21 +960,7 @@ impl Session {
             };
         }
         if action == "archive" || action == "delete" {
-            let archive = directory.join("native-archive");
-            fs::create_dir_all(&archive).map_err(message)?;
-            let path = archive.join(format!("{task_id}.json"));
-            if path.exists() {
-                return Err("归档编号已存在".into());
-            }
-            fs::rename(
-                directory
-                    .join("native-tasks")
-                    .join(format!("{task_id}.json")),
-                &path,
-            )
-            .map_err(message)?;
-            state.records.remove(index);
-            return Ok(json!({"archived":true,"evidence_retained":true}));
+            return self.archive_task(&mut state, index, action);
         }
         if action == "cleanup" {
             if state.records[index].task.status != RunStatus::Succeeded {
@@ -1191,6 +1190,7 @@ impl Session {
                 attempts: BTreeMap::new(),
                 agent: None,
                 legacy: false,
+                archive: None,
             });
         }
         let mut ids = HashSet::new();
@@ -1414,6 +1414,7 @@ impl Session {
             attempts: BTreeMap::new(),
             agent: input.agent.clone(),
             legacy: false,
+            archive: None,
         };
         for (i, module) in input.modules.into_iter().enumerate() {
             if module.name.trim().is_empty() {

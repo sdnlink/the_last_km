@@ -410,3 +410,18 @@ Vite 使用项目现有 Node/Vite 依赖，执行真实模块转换并更新已�
 - 最终发行程序在 glibc 2.28 上完成真实 Tauri 验收：使用窗口输入并保存活动任务的新需求，核对保存时调用数仍为 3、输入尚未改变活动绑定；角色结束后应用一次，原版本候选保留，双仓交付分别合回 main/master。另核对发行程序持锁时的只读 watch。状态、Git 记录、截图与程序摘要位于 `/tmp/auto-monitor-r10-desktop-verified-20261206/`，原文 `/tmp/auto-monitor-r10-desktop-verified.log`。
 
 最终程序仍为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`a768e0d340fec31064579f803adcac4362ffb7b47fff3b12ef33de64954400a4`，与真实窗口回执一致。本轮远端模型调用为 0；其他系统仅完成核心交叉编译，Windows/macOS 的真实桌面与安装发行仍待现场验证。R11–R15 继续保留为业务迁移缺口，Python 兼容入口保留。
+
+## R11：归档、恢复与报告修正
+
+2026-12-06，补齐原生任务管理的共享页面：任务详情可归档或删除记录，侧栏可查看归档、分页读取原始日志及检查点，并恢复到活动列表。删除沿用保留证据的既有行为，以已移除状态区分；归档停止项目预览并保留暂停控制。恢复不调用模型、不重新验收或重做候选，完成任务保留完成状态，其余任务保持暂停，编号冲突不覆盖现有记录。
+
+角色报告修正入口可读取待处理报告和无效报告，包括等待阶段的原规划报告。共享页面校验 JSON 并绑定读取时的版本摘要，后端校验协议与任务/候选/输入版本；旧页面提交会被拒绝，编辑内容保留。用户可保存或保存后沿原候选续审。每次修正保存原文、替换内容、时间与操作者，原始报告和日志不改动；修正事务可在审计写入中断后恢复。保存修正不代表验收通过，后续仍经过实际检查和接收流程。操作与接口说明见 [原生任务管理](native-task-management.md)。
+
+验证记录：
+
+- 最终工作区回归 242 项通过，原文 `/tmp/auto-monitor-r11-workspace-final.log`。覆盖归档后重开、证据和日志保留、预览退出、恢复不自动运行、编号冲突、损坏记录、旧报告拒绝、原始输出保留、用户修正审计、候选续接、事务中断恢复，以及无效规划报告从等待阶段修正；CLI 同时验证归档、详情和恢复。
+- Clippy 与 Windows GNU、macOS ARM64 核心全目标编译通过，见 `/tmp/auto-monitor-r11-clippy-final.log`、`/tmp/auto-monitor-r11-windows-final.log` 和 `/tmp/auto-monitor-r11-macos-final.log`。
+- 浏览器回归共 27 个场景都有通过回执：整批运行 `/tmp/auto-monitor-r11-browser-final.log` 记录 24 项通过后进程提前结束，尚未返回的窄屏 Vite 与两项等待恢复在 `/tmp/auto-monitor-r11-browser-remaining.log` 单独补验，三项全部通过。新增真实 Chrome 宽窄屏验收通过，原文 `/tmp/auto-monitor-r11-browser-management.log`。实际操作包括归档、恢复、读取旧日志、删除、刷新、非法 JSON、版本冲突和保存后续审；修正后只新增最终验证的两次调用，未重复执行已交付的 Worker，保留原始报告和唯一用户修正记录。页面截图位于 `/tmp/auto-monitor-r11-ui-evidence/`。
+- 最终 `.run` 在宿主 glibc 2.28 上通过真实 Tauri 窗口的归档与恢复操作。双仓 Git 交付、持锁只读 watch 与原有闭环同时通过；归档前后、恢复前后的工作流 SHA-256 一致，调用数和交付记录不变。状态、日志、Git 记录、截图和程序摘要保存在 `/tmp/auto-monitor-r11-desktop-verified-20261206/`，原文 `/tmp/auto-monitor-r11-desktop-verified.log`。报告编辑的页面操作由 Chrome 验收，报告事务与原候选续接由原生核心回归验证。
+
+最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`986a3d6c138a7b5bd864005878ec43c3476e3318040a81b8c157e4d42fe3bb69`，与真实桌面回执一致。本轮远端模型调用为 0；Windows/macOS 的真实桌面、安装发行与原有隔离缺口仍待现场验证。R12–R15 继续保留为业务迁移缺口，Python 兼容入口保留。

@@ -378,3 +378,20 @@ Rust 原文在 `/tmp/auto-monitor-r08-workspace-tests.log`、`/tmp/auto-monitor-
 最终程序在 glibc 2.28 主机以 `AUTO_MONITOR_NATIVE_RESOURCES=1 tools/verify-desktop-agent.sh` 完成真实窗口、IPC、只读审查和 main/master 双仓交付；单文件 16 MB、Git 历史 16 MB 及共享缓存 64 MB 进入实际角色上下文与执行回执。已实际打开资源面板并刷新，共享统计具备时间和根目录；控制台持锁时 CLI 查询及无 GUI watch 均成功，任务文件摘要保持不变。相同程序的窗口截图、状态、Git 记录、统计和二进制摘要位于 `/tmp/auto-monitor-r08-desktop-final-20261206/`，原始日志为 `/tmp/auto-monitor-r08-native-complete.log`。
 
 最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`c207f43854c5cb335c28781867c54c92b3d8060f5db43fd1c365ab203dfba2ce`。本轮远端模型调用为 0；共享存储是有界观察，扫描间隔内仍可能增长，未承诺文件系统硬配额。macOS/Windows 现场运行、Windows 单文件硬上限、Paseo daemon 等效隔离仍保留为平台缺口；剩余业务迁移从 R09 继续，Python 兼容入口保留。
+
+## R09：开发预览与测试后端
+
+2026-12-06，将旧版 Vite 预览迁入 Rust 会话与共享页面。任务详情的「项目预览」统一选择仓库、静态/Vite 类型、相对目录和可选测试后端，支持启动、停止、刷新与独立窗口。偏好、状态和有界失败日志持久化；缺少后端或依赖时保留具体原因，补齐后沿同一配置重试。预览操作不占用 Worker 的运行权限或模型预算。
+
+Vite 使用项目现有 Node/Vite 依赖，执行真实模块转换并更新已有代理规则的后端目标。源码快照放在原仓库 `target/auto-monitor-shared`，稳定路径复用 Vite 缓存；停止或失败后清理源码和当次运行文件，活动预览通过租约免受缓存清理影响。服务使用回环随机端口，多预览可并行；修正了 Vite 6 对端口 0 的默认端口回退。共享依赖和项目插件不构成操作系统隔离，配置、清理边界及操作说明见 [原生开发预览](native-development-preview.md)。
+
+验证回执：
+
+- Rust 工作区回归 229 项通过，原文 `/tmp/auto-monitor-r09-workspace-tests.log`。新增预览定向测试包含真实 Vite 的并行端口、代理、TypeScript 转换及清理，四项通过，原文 `/tmp/auto-monitor-r09-preview-tests.log`。
+- Clippy 与 Windows GNU、macOS ARM64 核心全目标编译通过，分别见 `/tmp/auto-monitor-r09-clippy.log`、`/tmp/auto-monitor-r09-windows.log`、`/tmp/auto-monitor-r09-macos.log`。
+- 浏览器回归共 23 项，其中 19 项其他业务的通过结果保存在 `/tmp/auto-monitor-r09-browser-final.log`；该日志还保留了随后已修正的预览控件名称失败。受影响的双仓静态预览与 Vite 宽窄屏四项重跑全部通过，见 `/tmp/auto-monitor-r09-browser-preview-final.log`。状态轮询保持焦点的新增断言与 Vite 全流程再次通过，见 `/tmp/auto-monitor-r09-browser-focus-final.log`。实际截图位于 `/tmp/auto-monitor-r09-ui-evidence/`。
+- 最终发行程序在宿主 glibc 2.28 上完成真实 Tauri 窗口验收：双仓交付合并、持锁只读巡检、键盘启动 Vite、实际 TypeScript 响应，以及点击停止后的端口关闭、源码清理和缓存保留。状态、模块响应、截图及程序摘要位于 `/tmp/auto-monitor-r09-desktop-verified-20261206/`，原始日志为 `/tmp/auto-monitor-r09-desktop-verified.log`。
+
+最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`a56705e881c034d0988cce1eee98236145f28a3b08d41e70330c5e5ffc590430`，与真实桌面回执记录一致。
+
+本轮远端模型调用为 0。Windows/macOS 仅完成核心编译，真实桌面预览、Node/Vite 环境与发行验收仍待对应平台现场核对；R10–R15 继续列为业务迁移缺口，Python 兼容入口保留。

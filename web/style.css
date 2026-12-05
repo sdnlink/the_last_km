@@ -197,3 +197,9 @@ form input[name="program"],form input[name="cwd"],form textarea { font: 12px/1.6
 .resource-observations h3 { font-size: 13px; margin: 0; }
 .resource-observations p,.resource-observations code { overflow-wrap: anywhere; }
 .resource-observations code { font: 11px var(--mono); }
+
+.preview-panel>form { margin: 14px 18px; }
+.preview-panel>p,.preview-panel>time { display: block; margin: 14px 18px; font-size: 12px; }
+.preview-panel .form-actions { position: static; flex-wrap: wrap; }
+.preview-panel .form-actions>* { white-space: nowrap; flex-shrink: 0; }
+.preview-panel>[role="alert"] { color: var(--danger); }

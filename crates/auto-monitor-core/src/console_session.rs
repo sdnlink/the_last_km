@@ -103,7 +103,7 @@ struct Inner {
     // Held by every worker through Inner; prevents simultaneous native writers.
     _lock: Option<File>,
     closing: AtomicBool,
-    previews: Mutex<BTreeMap<String, crate::native_preview::Preview>>,
+    previews: Mutex<BTreeMap<String, crate::managed_preview::ManagedPreview>>,
 }
 
 #[derive(Clone)]
@@ -630,44 +630,94 @@ impl Session {
         ]
         .contains(&action)
         {
-            let mut previews = self.0.previews.lock().unwrap();
-            if action == "preview-stop" {
-                previews.remove(task_id);
-                return Ok(json!({"running":false}));
-            }
-            if action == "preview-start" {
+            let preview_directory = directory.join("native-previews").join(task_id);
+            let starting = action == "preview-start";
+            let preferences = if starting {
+                Some(crate::managed_preview::Preferences::merge(
+                    &preview_directory,
+                    &payload,
+                )?)
+            } else {
+                None
+            };
+            let paths = if let Some(prefs) = &preferences {
                 let record = &state.records[index];
-                let project = if record.agent.is_some() {
+                let (project, base) = if record.agent.is_some() {
                     let workflow = crate::agent_workflow::read(&run)?;
-                    let repo =
-                        workflow.repository(payload["repository"].as_str().unwrap_or("main"))?;
-                    if repo.workspace.is_dir() {
-                        repo.workspace
-                    } else {
-                        repo.source_root
-                    }
+                    let repo = workflow.repository(&prefs.repository)?;
+                    (
+                        if repo.workspace.is_dir() {
+                            repo.workspace
+                        } else {
+                            repo.source_root.clone()
+                        },
+                        repo.source_root,
+                    )
                 } else {
-                    record
+                    if prefs.repository != "main" {
+                        return Err("命令任务仅有 main 预览仓库".into());
+                    }
+                    let project = record
                         .commands
                         .first()
                         .ok_or("此任务没有可预览的项目")?
                         .cwd
-                        .clone()
+                        .clone();
+                    (project.clone(), project)
                 };
-                let root = crate::native_preview::project_root(
-                    &project,
-                    payload["directory"].as_str().unwrap_or(""),
+                let root = crate::native_preview::project_root(&project, &prefs.directory)?;
+                let fallback = base.join(&prefs.directory);
+                Some((base, root, fallback))
+            } else {
+                None
+            };
+            drop(state);
+            let mut previews = self.0.previews.lock().unwrap();
+            if action == "preview-stop" {
+                previews.remove(task_id);
+                let mut value = crate::managed_preview::idle(&preview_directory)?;
+                value["status"] = json!("idle");
+                value["running"] = json!(false);
+                value["url"] = Value::Null;
+                value["message"] = json!("");
+                if preview_directory.is_dir() {
+                    save_json(&preview_directory.join("state.json"), &value).map_err(message)?;
+                }
+                return Ok(value);
+            }
+            if self.is_shutting_down() {
+                return Err("控制台正在关闭，无法启动预览".into());
+            }
+            if let Some(prefs) = preferences {
+                if let Some(existing) = previews.get(task_id).filter(|p| p.same(&prefs)) {
+                    let value = existing.status();
+                    if value["status"] == "starting" || value["status"] == "ready" {
+                        return Ok(value);
+                    }
+                }
+                previews.remove(task_id);
+                let (base, root, fallback) = paths.unwrap();
+                let preview = crate::managed_preview::ManagedPreview::start(
+                    &preview_directory,
+                    &base,
+                    &root,
+                    &fallback,
+                    prefs,
                 )?;
-                let preview = crate::native_preview::start(&root)?;
                 previews.insert(task_id.into(), preview);
             }
-            if action == "preview-open" {
-                crate::native_preview::open(&previews.get(task_id).ok_or("请先启动预览")?.url)?;
-            }
-            return Ok(previews
+            let value = previews
                 .get(task_id)
-                .map(|preview| json!({"running":true,"url":preview.url}))
-                .unwrap_or(json!({"running":false})));
+                .map(|p| p.status())
+                .map(Ok)
+                .unwrap_or_else(|| crate::managed_preview::idle(&preview_directory))?;
+            if action == "preview-open" {
+                if value["status"] != "ready" {
+                    return Err("预览尚未就绪，请先启动并检查状态".into());
+                }
+                crate::native_preview::open(value["url"].as_str().ok_or("预览地址无效")?)?;
+            }
+            return Ok(value);
         }
         if [
             "detail",

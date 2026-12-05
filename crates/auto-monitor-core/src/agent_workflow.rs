@@ -1560,42 +1560,7 @@ fn build_cache(state: &WorkflowState) -> Result<Option<PathBuf>, String> {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    let root = state
-        .source_root()
-        .join("target/auto-monitor-shared")
-        .join(&hash[..24]);
-    if root.is_symlink() || root.ancestors().any(Path::is_symlink) {
-        return Err("共享编译缓存不能通过符号链接写入".into());
-    }
-    // Keep generated build data out of the original workspace's publication gate,
-    // including projects that do not yet ignore target/. Never edit tracked rules.
-    let common = PathBuf::from(git(
-        state.source_root(),
-        &["rev-parse", "--git-common-dir"],
-    )?);
-    let common = if common.is_absolute() {
-        common
-    } else {
-        state.source_root().join(common)
-    };
-    fs::create_dir_all(common.join("info")).map_err(err)?;
-    let exclude = common.join("info/exclude");
-    let rule = "/target/auto-monitor-shared/";
-    if !fs::read_to_string(&exclude)
-        .unwrap_or_default()
-        .lines()
-        .any(|line| line == rule)
-    {
-        use std::io::Write;
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(exclude)
-            .map_err(err)?;
-        writeln!(file, "\n{rule}").map_err(err)?;
-        file.sync_all().map_err(err)?;
-    }
-    fs::create_dir_all(&root).map_err(err)?;
+    let root = crate::native_cache::directory(state.source_root(), &hash[..24])?;
     Ok(Some(root))
 }
 pub(crate) fn directory_bytes(directory: &Path) -> Result<u64, String> {

@@ -86,6 +86,9 @@ impl ProcessGuard {
 }
 #[cfg(windows)]
 pub(crate) struct ProcessGuard(windows_sys::Win32::Foundation::HANDLE);
+// Job handles are owned, non-inheritable kernel handles and may move to their owner thread.
+#[cfg(windows)]
+unsafe impl Send for ProcessGuard {}
 #[cfg(windows)]
 impl Drop for ProcessGuard {
     fn drop(&mut self) {

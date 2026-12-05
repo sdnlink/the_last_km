@@ -218,6 +218,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   assert.equal(saved.config.attachments.length,1);
   assert.match(await readFile(saved.config.attachments[0],"utf8"),/必须是 delivered/);
   await page.getByText("需求与执行配置",{exact:true}).click();
+  await page.getByText("项目预览",{exact:true}).click();
   assert.equal(await page.getByLabel("预览仓库",{exact:true}).inputValue(),"main");
   await page.getByLabel("预览仓库",{exact:true}).selectOption("api");
   await page.getByRole("button",{name:"启动预览",exact:true}).click();

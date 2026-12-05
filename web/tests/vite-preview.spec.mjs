@@ -1,0 +1,40 @@
+// Real Vite, browser module execution and HTTP backend; no model calls.
+import test from 'node:test';import assert from 'node:assert/strict';
+import {spawn,execFileSync} from 'node:child_process';import {createInterface} from 'node:readline';
+import {mkdtemp,mkdir,writeFile,readFile,rm,symlink,readdir} from 'node:fs/promises';
+import {createServer} from 'node:http';import {tmpdir} from 'node:os';import path from 'node:path';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const dependencies=process.env.AUTO_MONITOR_REAL_VITE_ROOT||path.resolve('web');
+for(const width of [1100,390])test(`Vite preview backend, refresh and recovery at ${width}px`,{timeout:90000},async(t)=>{
+ const root=await mkdtemp(path.join(tmpdir(),'native-vite-browser-')),project=path.join(root,'project'),state=path.join(root,'state');await mkdir(project);
+ const git=(...args)=>execFileSync('git',['-C',project,...args],{encoding:'utf8'});git('init','-b','main');git('config','user.name','预览验收');git('config','user.email','test@localhost');
+ await writeFile(path.join(project,'package.json'),JSON.stringify({type:'module',devDependencies:{vite:'6'}}));await writeFile(path.join(project,'.gitignore'),'node_modules/\n');
+ await writeFile(path.join(project,'index.html'),'<h1>Loading</h1><p data-testid="backend"></p><script type="module" src="/main.ts"></script>');
+ await writeFile(path.join(project,'main.ts'),`const text: string='Vite ready';document.querySelector('h1').textContent=text;fetch(import.meta.env.VITE_APP_BASE_API+'/status').then(r=>r.text()).then(text=>document.querySelector('[data-testid="backend"]').textContent=text);`);
+ await writeFile(path.join(project,'.env.development'),'VITE_APP_BASE_API=/api\n');
+ const config=`import {writeFileSync} from 'node:fs';writeFileSync('generated-config.txt','snapshot only');export default {server:{proxy:{'/api':{target:'http://127.0.0.1:1',rewrite:path=>path.replace(/^\\/api/,'')}}}};`;
+ await writeFile(path.join(project,'vite.config.mjs'),config);await symlink(path.join(dependencies,'node_modules'),path.join(project,'node_modules'),process.platform==='win32'?'junction':'dir');git('add','.');git('commit','-m','初始化真实 Vite 验收项目');
+ const backend=createServer((request,response)=>{response.end(request.method==='HEAD'?'':'backend reached');});await new Promise(resolve=>backend.listen(0,'127.0.0.1',resolve));const backendUrl=`http://127.0.0.1:${backend.address().port}`;t.after(()=>new Promise(resolve=>backend.close(resolve)));
+ const server=spawn(process.env.AUTO_MONITOR_WEB_BIN||path.resolve('target/debug/auto-monitor-web'),['--bind','127.0.0.1:0','--data-dir',state],{stdio:['ignore','pipe','pipe']});let errors='';server.stderr.on('data',v=>errors+=v);t.after(async()=>{if(server.exitCode===null){const end=new Promise(resolve=>server.once('exit',resolve));server.kill();await end;}await rm(root,{recursive:true,force:true});});
+ const url=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error(errors)),15000);createInterface({input:server.stdout}).on('line',line=>{if(line.startsWith('Listening on ')){clearTimeout(timer);resolve(line.slice(13));}});server.on('error',reject);});
+ const role={program:process.execPath,provider:'adapter',args:['{context}','{report}']};
+ const response=await fetch(url+'/api/tasks',{method:'POST',headers:{'content-type':'application/json',origin:new URL(url).origin},body:JSON.stringify({name:'Vite 交互预览',agent:{requirement:'预览项目，保留源文件',cwd:project,worker:role,reviewer:role}})});assert.equal(response.status,201,await response.text());
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}});const errorsOnPage=[];page.on('pageerror',e=>errorsOnPage.push(String(e)));
+ const panel=page.locator('.preview-panel');const start=()=>panel.getByRole('button',{name:'启动预览',exact:true}).click();const openPanel=async()=>{await page.getByText('项目预览',{exact:true}).click();await panel.getByRole('button',{name:'刷新预览',exact:true}).waitFor();};
+ await page.goto(url);await openPanel();await panel.getByText('尚未启动',{exact:true}).waitFor();await start();await panel.getByText('需要测试后端地址',{exact:true}).waitFor();
+ await panel.getByLabel('测试后端地址（可选）',{exact:true}).fill('http://user:secret@localhost');await start();await panel.getByRole('alert').filter({hasText:/不含账号/}).waitFor();
+ await panel.getByLabel('测试后端地址（可选）',{exact:true}).fill(backendUrl);await start();await panel.getByText('预览已就绪',{exact:true}).waitFor();
+ const stopButton=panel.getByRole('button',{name:'停止预览',exact:true});await stopButton.focus();await page.waitForTimeout(3300);assert.equal(await stopButton.evaluate(node=>node===document.activeElement),true,'status polling must retain keyboard focus');
+ const link=panel.getByRole('link',{name:'打开预览',exact:true}),previewUrl=await link.getAttribute('href');assert.notEqual(new URL(url).origin,new URL(previewUrl).origin);
+ const opened=page.context().waitForEvent('page');await link.click();const preview=await opened;await preview.getByRole('heading',{name:'Vite ready',exact:true}).waitFor();await preview.getByTestId('backend').filter({hasText:'backend reached'}).waitFor();
+ const workflow=()=>readFile(path.join(state,'native-runs/task-1/workflow.json'),'utf8').then(JSON.parse);let record=await workflow();assert.equal(record.calls,0);assert.equal(git('status','--porcelain'),'');
+ await assert.rejects(readFile(path.join(project,'generated-config.txt')));
+ await page.reload();await openPanel();await panel.getByText('预览已就绪',{exact:true}).waitFor();assert.equal(await panel.getByRole('link',{name:'打开预览',exact:true}).getAttribute('href'),previewUrl);assert.equal(await panel.getByLabel('测试后端地址（可选）',{exact:true}).inputValue(),backendUrl);
+ if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await panel.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`vite-ready-${width}.png`)});}
+ await panel.getByRole('button',{name:'停止预览',exact:true}).click();await panel.getByText('尚未启动',{exact:true}).waitFor();await preview.close();await assert.rejects(fetch(previewUrl));
+ const cache=(await readdir(path.join(project,'target/auto-monitor-shared'),{withFileTypes:true})).find(e=>e.isDirectory()).name;
+ await assert.rejects(readFile(path.join(project,'target/auto-monitor-shared',cache,'source/index.html')));await readdir(path.join(project,'target/auto-monitor-shared',cache,'vite-cache'));
+ await writeFile(path.join(record.workspace,'vite.config.mjs'),'throw new Error("controlled Vite config failure");');await start();await panel.getByText('预览启动失败',{exact:true}).waitFor();await panel.getByText('预览日志',{exact:true}).click();await panel.locator('pre').getByText(/controlled Vite config failure/).waitFor();
+ await page.reload();await openPanel();await panel.getByText('预览启动失败',{exact:true}).waitFor();await writeFile(path.join(record.workspace,'vite.config.mjs'),config);await start();await panel.getByText('预览已就绪',{exact:true}).waitFor();await panel.getByRole('button',{name:'停止预览',exact:true}).click();await panel.getByText('尚未启动',{exact:true}).waitFor();
+ assert.equal((await workflow()).calls,0);assert.equal(git('status','--porcelain'),'');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errorsOnPage,[]);
+});

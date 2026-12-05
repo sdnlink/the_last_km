@@ -41,6 +41,7 @@ mod artifact_archive;
 pub mod attachments;
 pub mod execution_evidence;
 pub mod legacy_import;
+pub mod managed_preview;
 pub mod native_activation;
 pub mod native_cache;
 pub mod native_evolution;

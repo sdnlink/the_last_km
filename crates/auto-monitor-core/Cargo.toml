@@ -18,6 +18,7 @@ zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2
 quick-xml = "0.42.0"
 shlex = "2.0"
 jiff = "0.2.46"
+url = "2.5.9"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"

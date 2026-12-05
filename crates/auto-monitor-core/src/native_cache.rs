@@ -8,6 +8,12 @@ use std::{
 };
 
 pub fn lease(path: &Path) -> Result<File, String> {
+    acquire(path, false)
+}
+pub(crate) fn exclusive_lease(path: &Path) -> Result<File, String> {
+    acquire(path, true)
+}
+fn acquire(path: &Path, exclusive: bool) -> Result<File, String> {
     let name = path
         .file_name()
         .ok_or("缓存路径无效")?
@@ -20,7 +26,12 @@ pub fn lease(path: &Path) -> Result<File, String> {
         .truncate(false)
         .open(parent.join(format!("{name}.lease")))
         .map_err(|e| e.to_string())?;
-    file.lock_shared().map_err(|e| e.to_string())?;
+    if exclusive {
+        file.try_lock()
+            .map_err(|_| "预览缓存仍被使用，请停止现有预览后重试".to_owned())?;
+    } else {
+        file.lock_shared().map_err(|e| e.to_string())?;
+    }
     fs::create_dir_all(path).map_err(|e| e.to_string())?;
     save_json(
         &parent.join(format!("{name}.cache.json")),
@@ -125,4 +136,49 @@ fn bytes_in(path: &Path) -> Result<u64, String> {
         });
     }
     Ok(total)
+}
+
+/// Share the generated-directory exclusion across toolchain caches and preview snapshots.
+pub(crate) fn directory(project: &Path, key: &str) -> Result<PathBuf, String> {
+    if key.len() != 24 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("缓存编号无效".into());
+    }
+    let root = project.join("target/auto-monitor-shared").join(key);
+    if root.ancestors().any(Path::is_symlink) {
+        return Err("共享缓存不能通过符号链接写入".into());
+    }
+    let mut command = std::process::Command::new("git");
+    crate::execution::restore_desktop_environment(&mut command);
+    let result = command
+        .arg("-C")
+        .arg(project)
+        .args(["rev-parse", "--git-common-dir"])
+        .output();
+    if result.is_err() && project.join(".git").exists() {
+        return Err("无法读取项目的 Git 缓存目录，请检查 Git 工具".into());
+    }
+    if let Some(result) = result.ok().filter(|r| r.status.success()) {
+        let common = PathBuf::from(String::from_utf8_lossy(&result.stdout).trim());
+        let common = project.join(common);
+        fs::create_dir_all(common.join("info")).map_err(|e| e.to_string())?;
+        let exclude = common.join("info/exclude");
+        let rule = "/target/auto-monitor-shared/";
+        if !fs::read_to_string(&exclude)
+            .unwrap_or_default()
+            .lines()
+            .any(|line| line == rule)
+        {
+            use std::io::Write;
+            let mut file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(exclude)
+                .map_err(|e| e.to_string())?;
+            writeln!(file, "\n{rule}")
+                .and_then(|_| file.sync_all())
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    Ok(root)
 }

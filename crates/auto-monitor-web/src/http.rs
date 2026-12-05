@@ -72,6 +72,15 @@ pub fn router(
             }),
         )
         .route(
+            "/preview-ui.js",
+            get(|| async {
+                asset(
+                    "text/javascript",
+                    include_str!("../../../web/preview-ui.js"),
+                )
+            }),
+        )
+        .route(
             "/resource-ui.js",
             get(|| async {
                 asset(

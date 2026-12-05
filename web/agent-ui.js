@@ -1,4 +1,5 @@
 // Shared task inputs and operations for HTTP and Tauri.
+import {previewPanel} from "./preview-ui.js";
 import { acceptanceEditor, acceptanceView } from "./acceptance-ui.js";
 import {resourceFields,configureResourceFields,resourceInput,resourceCreation,resourcePanel} from "./resource-ui.js";
 import { projectChecks } from "./project-checks-ui.js";
@@ -172,8 +173,6 @@ export function agentPanel(task, transport, refresh, report) {
         if (action === "directions" || action === "queue") values.attachments = await uploadFiles([...form.elements.namedItem("files").files], transport);
         const result=await transport.taskOperation(task.id, action, values);
         if(action==="budget")form.dataset.dirty="";
-        if(action==="preview-start") {previewLink.href=result.url;previewLink.hidden=false;}
-        if(action==="preview-stop")previewLink.hidden=true;
         await refresh(); }
       catch (error) { if(localError){localError.textContent=error.message||String(error);localError.hidden=false;}else report(error); }
       finally { button.disabled = false; }
@@ -211,12 +210,6 @@ export function agentPanel(task, transport, refresh, report) {
   operation("激活已验收程序", [["source", "已验收程序绝对路径", "text"], ["destination", "安装目标绝对路径", "text"]], "activate", (data)=>({source:data.get("source"),destination:data.get("destination")}));
   operation("回滚已激活程序", [], "rollback", ()=>({}));
   operation("清理空闲编译缓存", [], "cache-cleanup", ()=>({preview:false}));
-  const previewLink=document.createElement("a");previewLink.textContent="打开预览";previewLink.target="_blank";previewLink.rel="noopener noreferrer";previewLink.hidden=true;
-  previewLink.addEventListener("click",(event)=>{if(globalThis.__TAURI__){event.preventDefault();void transport.taskOperation(task.id,"preview-open").catch(report);}});
-  const previewForm=operation("启动预览", [["directory","项目内静态页面目录","text","."]],"preview-start",(data)=>({directory:data.get("directory"),repository:data.get("repository")||"main"}));
-  const previewRepositoryLabel=document.createElement("label");previewRepositoryLabel.textContent="预览仓库";
-  const previewRepository=document.createElement("select");previewRepository.name="repository";previewRepository.setAttribute("aria-label","预览仓库");previewRepositoryLabel.append(previewRepository);previewForm.prepend(previewRepositoryLabel);
-  operation("停止预览",[],"preview-stop",()=>({}));operations.append(previewLink);
   const queue=document.createElement("ol"); operations.append(queue);
   const detail = document.createElement("details");
   const detailTitle = document.createElement("summary"); detailTitle.textContent = "派单与审查记录";
@@ -231,12 +224,12 @@ export function agentPanel(task, transport, refresh, report) {
   });
   const manifest=document.createElement("details"),manifestTitle=document.createElement("summary"),manifestBody=document.createElement("pre");manifestTitle.textContent="交付版本";manifestBody.className="workflow-detail";manifestBody.dataset.reportKind="delivery-manifest";manifest.append(manifestTitle,manifestBody);
   manifest.addEventListener("toggle",async()=>{if(!manifest.open)return;try{const value=await transport.taskOperation(task.id,"delivery-manifest");manifestBody.textContent=JSON.stringify(value,null,2);}catch(error){report(error);}});
-  const resources=resourcePanel(task,transport);
-  panel.append(pipeline,progress,metrics,usage,resources,acceptance,deliveries,manifest,operations,detail);
+  const resources=resourcePanel(task,transport),preview=previewPanel(task,transport);
+  panel.append(pipeline,progress,metrics,usage,resources,preview,acceptance,deliveries,manifest,operations,detail);
   panel.update = (next) => {
     const workflow = next.workflow;
     if (!workflow) return;
-    acceptance.update(workflow.acceptance);resources.update(workflow);
+    acceptance.update(workflow.acceptance);resources.update(workflow);preview.update(workflow);
     const meter=workflow.provider_usage||{};
     for(const [index,key,missing] of [[0,"tokens","unknown_token_turns"],[1,"cost_usd","unknown_cost_turns"]]){
       const known=meter[key],unknown=meter[missing]||0;
@@ -249,10 +242,6 @@ export function agentPanel(task, transport, refresh, report) {
     const accepted = workflow.deliveries.filter((row) => row.kind === "accepted");
     const repositoryNames=Object.keys(workflow.repositories||{});if(!repositoryNames.length)repositoryNames.push("main");
     const multipleRepositories=repositoryNames.length>1;
-    previewRepositoryLabel.hidden=!multipleRepositories;
-    if([...previewRepository.options].map((option)=>option.value).join("\n")!==repositoryNames.join("\n")){
-      const prior=previewRepository.value;previewRepository.replaceChildren(...repositoryNames.map((name)=>{const option=document.createElement("option");option.value=name;option.textContent=name;return option;}));previewRepository.value=repositoryNames.includes(prior)?prior:(repositoryNames.includes("main")?"main":repositoryNames[0]);
-    }
     const stage = { plan: "Reviewer 规划", coverage: "独立覆盖审核", execute: "Worker 执行", review: "Reviewer 审查", recover: "Referee 仲裁", waiting: "等待恢复条件", done: "派单已接收" }[workflow.phase] || workflow.phase;
     const elapsed=workflow.elapsed_seconds+(workflow.active_since?Math.max(0,Date.now()/1000-workflow.active_since):0);
     const index={plan:0,coverage:1,execute:2,review:3,done:4}[workflow.phase];

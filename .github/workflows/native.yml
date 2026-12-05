@@ -60,9 +60,9 @@ jobs:
       - name: Prepare native role isolation
         run: sudo apt-get update && sudo apt-get install -y bubblewrap && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: cargo build --locked -p auto-monitor-web
-      - run: npm install --prefix web --no-save --package-lock=false playwright@1.50.1
+      - run: npm install --prefix web --no-save --package-lock=false playwright@1.50.1 vite@6.4.6
       - run: web/node_modules/.bin/playwright install --with-deps chromium
-      - run: node --test --test-concurrency=1 web/tests/task-lifecycle.spec.mjs web/tests/agent-lifecycle.spec.mjs web/tests/legacy-continuation.spec.mjs web/tests/wait-recovery.spec.mjs web/tests/project-checks.spec.mjs web/tests/supervision.spec.mjs web/tests/metering.spec.mjs web/tests/resources.spec.mjs web/tests/layout-preset.spec.mjs
+      - run: node --test --test-concurrency=1 web/tests/task-lifecycle.spec.mjs web/tests/agent-lifecycle.spec.mjs web/tests/legacy-continuation.spec.mjs web/tests/wait-recovery.spec.mjs web/tests/project-checks.spec.mjs web/tests/supervision.spec.mjs web/tests/metering.spec.mjs web/tests/resources.spec.mjs web/tests/vite-preview.spec.mjs web/tests/layout-preset.spec.mjs
         env:
           ACCEPTANCE_DIR: artifacts/native-browser
           AUTO_MONITOR_UI_SCREENSHOTS: artifacts/native-browser/ui

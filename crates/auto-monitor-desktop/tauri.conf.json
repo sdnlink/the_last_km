@@ -12,6 +12,7 @@
       "../../web/project-checks-ui.js",
       "../../web/supervision-ui.js",
       "../../web/resource-ui.js",
+      "../../web/preview-ui.js",
       "../../web/settings-ui.js",
       "../../web/overview-ui.js",
       "../../web/log-ui.js",

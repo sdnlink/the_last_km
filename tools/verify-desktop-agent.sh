@@ -9,6 +9,7 @@ task_scan_ui=${AUTO_MONITOR_NATIVE_SCAN_UI:-0}
 task_supervision=${AUTO_MONITOR_NATIVE_SUPERVISION:-0}
 task_metering=${AUTO_MONITOR_NATIVE_METERING:-0}
 task_resources=${AUTO_MONITOR_NATIVE_RESOURCES:-0}
+task_preview=${AUTO_MONITOR_NATIVE_PREVIEW:-0}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
 mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
@@ -28,6 +29,15 @@ git -C "$task_evidence/project" init -b main
 git -C "$task_evidence/project" config user.name '原生桌面测试'
 git -C "$task_evidence/project" config user.email test@localhost
 printf 'original\n' > "$task_evidence/project/README.md"
+if [[ "$task_preview" == 1 ]]; then
+    test -d "${AUTO_MONITOR_REAL_VITE_ROOT:?设置已安装 Vite 的测试目录}/node_modules/vite"
+    printf '%s\n' 'node_modules' > "$task_evidence/project/.gitignore"
+    printf '%s\n' '{"type":"module","devDependencies":{"vite":"6"}}' > "$task_evidence/project/package.json"
+    printf '%s\n' '<h1>Loading preview</h1><script type="module" src="/main.ts"></script>' > "$task_evidence/project/index.html"
+    printf '%s\n' 'const title: string="Native Vite ready";document.querySelector("h1").textContent=title;' > "$task_evidence/project/main.ts"
+    ln -s "$AUTO_MONITOR_REAL_VITE_ROOT/node_modules" "$task_evidence/project/node_modules"
+    git -C "$task_evidence/project" add .gitignore package.json index.html main.ts
+fi
 if [[ "$task_scan_ui" == 1 ]]; then
     printf '%s\n' 'require("node:fs").writeFileSync("scan-executed", "must not run during discovery");' > "$task_evidence/project/test_native_scan.cjs"
 fi
@@ -116,6 +126,34 @@ wrapper.chmod(0o755)
 SUPERVISION
 fi
 export AUTO_MONITOR_NATIVE_SUPERVISION="$task_supervision" AUTO_MONITOR_NATIVE_RESOURCES="$task_resources"
+export AUTO_MONITOR_NATIVE_PREVIEW="$task_preview"
+if [[ "$task_preview" == 1 ]]; then
+    cat > "$task_evidence/verify-preview.py" <<'PREVIEW'
+import json,pathlib,sys,time,urllib.request
+root=pathlib.Path(sys.argv[1]);mode=sys.argv[2]
+record=root/'state/native-previews/task-1/state.json'
+for _ in range(200):
+    try: state=json.loads(record.read_text())
+    except (OSError,ValueError): state={}
+    if state.get('status')==('ready' if mode=='ready' else 'idle'): break
+    time.sleep(.1)
+else: raise AssertionError(state)
+if mode=='ready':
+    url=state['url'];(root/'preview-url.txt').write_text(url)
+    module=urllib.request.urlopen(url+'main.ts',timeout=5).read().decode()
+    assert 'Native Vite ready' in module and 'title: string' not in module
+    (root/'preview-module.js').write_text(module)
+else:
+    url=(root/'preview-url.txt').read_text()
+    try: urllib.request.urlopen(url,timeout=2)
+    except OSError: pass
+    else: raise AssertionError('停止后预览端口仍可访问')
+    caches=list((root/'project/target/auto-monitor-shared').glob('*/vite-cache'))
+    assert caches and all(not (p.parent/'source').exists() for p in caches)
+    with (root/'result.txt').open('a') as output:
+        output.write('native_vite_preview=passed\nnative_preview_stop_cleanup=passed\n')
+PREVIEW
+fi
 export XDG_CACHE_HOME="$task_runtime_cache" LIBGL_ALWAYS_SOFTWARE=1
 dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     set -eu
@@ -157,6 +195,28 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     DISPLAY= "$AUTO_MONITOR_AGENT_BINARY" watch --data-dir "$task_root/state" --task task-1 --iterations 1 > "$task_root/native-watch.json"
     test "$task_before_watch" = "$(sha256sum "$task_root/state/native-tasks/task-1.json")"
     printf "installed_readonly_watch=passed\n" >> "$task_root/result.txt"
+    if [ "$AUTO_MONITOR_NATIVE_PREVIEW" = 1 ]; then
+        xdotool windowmove "$task_window" 0 0
+        xdotool windowsize "$task_window" 1040 900
+        xdotool mousemove --window "$task_window" 750 560 click --repeat 3 --delay 200 5
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-preview-before.png"
+        # Coordinates are recorded for the fixed native viewport; HTTP browser tests
+        # cover the same actions with semantic selectors at wide and narrow sizes.
+        xdotool mousemove --window "$task_window" 350 324 click 1
+        sleep 2
+        xdotool mousemove --window "$task_window" 750 700 click --repeat 3 --delay 200 5
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-preview-form.png"
+        xdotool key Tab Tab Tab Tab Tab Return
+        /usr/bin/python3 "$task_root/verify-preview.py" "$task_root" ready
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-preview-ready.png"
+        xdotool mousemove --window "$task_window" 774 537 click 1
+        /usr/bin/python3 "$task_root/verify-preview.py" "$task_root" stopped
+        sleep 1
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-preview-stopped.png"
+    fi
     if [ "$AUTO_MONITOR_NATIVE_RESOURCES" = 1 ]; then
         "$AUTO_MONITOR_AGENT_CLI" tasks resource-usage --data-dir "$task_root/state" --task task-1 > "$task_root/cli-resource-usage.json"
         xdotool windowmove "$task_window" 0 0

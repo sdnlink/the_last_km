@@ -105,7 +105,19 @@ fn role_child() {
     }
     match context["stage"].as_str().unwrap() {
         "plan" => {
-            if multiple_repositories {
+            let requirement = context["requirement"].as_str().unwrap();
+            if requirement.contains("legacy-input-check") && requirement.contains("[后续需求") {
+                let mut verify = contract(
+                    if requirement.contains("后续实现 B") {
+                        "FOLLOWUP-B"
+                    } else {
+                        "FOLLOWUP-A"
+                    },
+                    true,
+                );
+                verify["depends_on"] = json!([]);
+                report["plan"] = json!([verify]);
+            } else if multiple_repositories {
                 let mut api = contract("API", false);
                 api["repository"] = json!("api");
                 let mut client = contract("BUILD", false);
@@ -1492,4 +1504,283 @@ fn paseo_completed_report_survives_archive_failure_without_repeating_planning() 
         "delivered"
     );
     assert!(!saved.workspace.exists());
+}
+
+fn legacy_attachment(
+    run: &Path,
+    id: &str,
+    extension: &str,
+    bytes: &[u8],
+    extracted: &str,
+) -> Value {
+    let root = run.join("requirement-files").join(id);
+    fs::create_dir_all(&root).unwrap();
+    let path = root.join(format!("original.{extension}"));
+    let text_path = root.join("extracted.txt");
+    fs::write(&path, bytes).unwrap();
+    fs::write(&text_path, extracted).unwrap();
+    json!({"id":id,"path":path,"text_path":text_path,"image_paths":[],"sha256":auto_monitor_core::execution_evidence::digest(bytes),"name":format!("需求.{extension}")})
+}
+
+#[test]
+fn legacy_continuation_preserves_user_inputs_queue_order_and_attachments_after_source_removal() {
+    let (fixture, _project, mut input) = setup();
+    let data = fixture.0.join("state");
+    let old = fixture.0.join("old-inputs");
+    fs::create_dir_all(&old).unwrap();
+    let image = legacy_attachment(&old, "image", "png", b"\x89PNG\r\n\x1a\nlegacy", "");
+    let document = legacy_attachment(
+        &old,
+        "document",
+        "txt",
+        b"\xff\xfea\x00",
+        "从旧文档保留的 UTF-8 需求",
+    );
+    let queued = legacy_attachment(
+        &old,
+        "queued",
+        "txt",
+        b"queued attachment",
+        "queued attachment",
+    );
+    let first = json!({"id":"done","text":"已经完成的队列项","at":"2026-12-01T10:00:00Z"});
+    let active = json!({"id":"active","text":"正在实施的队列需求","at":"2026-12-02T10:00:00Z","attachments":[image]});
+    let pending = json!({"id":"pending","text":"后续实现 A","at":"2026-12-03T10:00:00Z","attachments":[queued]});
+    let last =
+        json!({"id":"last","text":"后续实现 B","at":"2026-12-04T10:00:00Z","attachments":[queued]});
+    let cycles =
+        json!([{"index":1,"handoff":{"queued_requirement":first,"commit":"historic-commit"}}]);
+    let mut active_checkpoint = active.clone();
+    active_checkpoint
+        .as_object_mut()
+        .unwrap()
+        .remove("attachments");
+    let directions = json!([{"id":"direction-1","text":"保留旧界面颜色","at":"2026-12-02T09:00:00Z","attachments":[document]}, {"id":"direction-2","text":"旧版第二次追加","at":"2026-12-02T09:30:00Z"}]);
+    fs::write(old.join("state.json"),json!({"status":"stopped","requirement":"原始需求","usage":{"agent_calls":7,"elapsed_s":12.5},"function_tasks":{"accepted":[]},"active_queued_requirement":active_checkpoint,"requirement_cycles":cycles}).to_string()).unwrap();
+    fs::write(
+        old.join("requirement-attachments.json"),
+        json!({"attachments":[image]}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        old.join("directions.json"),
+        json!({"messages":directions}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        old.join("requirement-queue.json"),
+        json!({"items":[first,active,pending,last]}).to_string(),
+    )
+    .unwrap();
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let imported = session
+        .service_operation("legacy-import", json!({"path":old}))
+        .unwrap();
+    fs::remove_dir_all(&old).unwrap();
+    input["agent"]["requirement"] = json!("legacy-input-check 新指令使用绿色");
+    input["agent"]["max_agent_calls"] = json!(8);
+    let created = session
+        .service_operation(
+            "legacy-continue",
+            json!({"task_id":imported["id"],"input":input}),
+        )
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 7);
+    assert_eq!(state.elapsed_seconds, 12.5);
+    let requirement = &state.config.requirement;
+    assert!(
+        requirement.find("保留旧界面颜色").unwrap() < requirement.find("旧版第二次追加").unwrap()
+    );
+    assert!(
+        requirement.find("正在实施的队列需求").unwrap()
+            < requirement.find("新指令使用绿色").unwrap()
+    );
+    assert!(!requirement.contains("已经完成的队列项"));
+    assert_eq!(state.requirement_queue.len(), 2);
+    assert_eq!(state.requirement_queue[0]["legacy_id"], "pending");
+    assert_eq!(state.requirement_queue[1]["legacy_id"], "last");
+    assert_eq!(
+        state.requirement_queue[0]["legacy_at"],
+        "2026-12-03T10:00:00Z"
+    );
+    for row in &state.requirement_queue {
+        let file = row["attachments"][0].as_str().unwrap();
+        assert!(Path::new(file).starts_with(run.join("inputs")));
+        assert_eq!(fs::read_to_string(file).unwrap(), "queued attachment");
+    }
+    assert_eq!(state.config.attachments.len(), 2);
+    assert!(state
+        .config
+        .attachments
+        .iter()
+        .any(|path| path.extension().unwrap() == "png"));
+    assert!(state
+        .config
+        .attachments
+        .iter()
+        .any(|path| fs::read_to_string(path).ok().as_deref() == Some("从旧文档保留的 UTF-8 需求")));
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(
+        checkpoint.receipts["/legacy/requirements"]["cycles"],
+        cycles
+    );
+    assert_eq!(
+        checkpoint.receipts["/legacy/requirements"]["directions"],
+        directions
+    );
+    assert!(checkpoint.accepted.is_empty());
+    assert_eq!(
+        checkpoint.receipts["/legacy/requirements"]["native_acceptance"],
+        false
+    );
+    for record in checkpoint.receipts["/legacy/requirements"]["attachments"]
+        .as_object()
+        .unwrap()
+        .values()
+    {
+        for file in record["files"].as_array().unwrap() {
+            assert!(Path::new(file.as_str().unwrap()).starts_with(run.join("inputs")));
+        }
+    }
+    drop(session);
+    fs::remove_dir_all(data.join("attachments")).unwrap();
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    reopened.start_task(id, |_| {}).unwrap().join().unwrap();
+    let saved = agent_workflow::read(&run).unwrap();
+    assert_eq!(saved.calls, 8);
+    assert_eq!(saved.requirement_queue, state.requirement_queue);
+    let context: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000008/context.json")).unwrap()).unwrap();
+    assert_eq!(
+        context["receipts"]["/legacy/requirements"]["cycles"],
+        cycles
+    );
+    assert!(context["requirement"]
+        .as_str()
+        .unwrap()
+        .contains("旧版第二次追加"));
+    assert_eq!(context["attachments"].as_array().unwrap().len(), 2);
+    let uploaded: Value = serde_json::from_slice(
+        &fs::read(data.join("native-tasks").join(format!("{id}.json"))).unwrap(),
+    )
+    .unwrap();
+    assert!(uploaded["agent"]["requirement"]
+        .as_str()
+        .unwrap()
+        .contains("正在实施的队列需求"));
+    reopened
+        .task_operation(id, "budget", json!({"max_agent_calls":40}))
+        .unwrap();
+    reopened.start_task(id, |_| {}).unwrap().join().unwrap();
+    let completed = agent_workflow::read(&run).unwrap();
+    assert!(
+        completed.requirement_queue.is_empty(),
+        "calls={} error={}",
+        completed.calls,
+        completed.last_error
+    );
+    assert!(
+        completed.config.requirement.find("后续实现 A").unwrap()
+            < completed.config.requirement.find("后续实现 B").unwrap()
+    );
+    assert_eq!(completed.config.attachments.len(), 4);
+    assert_eq!(
+        open_run(&completed.checkpoint_directory, &completed.binding)
+            .unwrap()
+            .phase,
+        RunPhase::Done
+    );
+}
+
+#[test]
+fn legacy_continuation_counts_new_uploads_with_inherited_queued_attachments() {
+    use base64::Engine;
+    let (fixture, project, mut input) = setup();
+    let data = fixture.0.join("state");
+    let old = fixture.0.join("old-attachment-limit");
+    fs::create_dir_all(&old).unwrap();
+    let attachment = legacy_attachment(&old, "queued", "txt", b"queued", "queued");
+    fs::write(
+        old.join("state.json"),
+        json!({"status":"stopped","requirement":"需求"}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        old.join("requirement-queue.json"),
+        json!({"items":[{"id":"pending","text":"后续需求","attachments":[attachment]}]})
+            .to_string(),
+    )
+    .unwrap();
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let imported = session
+        .service_operation("legacy-import", json!({"path":old}))
+        .unwrap();
+    let uploaded = session.service_operation("attachments-upload", json!({"name":"new.txt","base64":base64::engine::general_purpose::STANDARD.encode("本次新附件")})).unwrap();
+    input["attachments"] = json!(vec![uploaded["id"].clone(); 20]);
+    let before = git(&project, &["worktree", "list", "--porcelain"]);
+    let error = session
+        .service_operation(
+            "legacy-continue",
+            json!({"task_id":imported["id"],"input":input}),
+        )
+        .unwrap_err();
+    assert!(error.contains("累计附件超过"), "{error}");
+    assert_eq!(session.tasks().len(), 1);
+    assert_eq!(git(&project, &["worktree", "list", "--porcelain"]), before);
+}
+
+#[test]
+fn legacy_continuation_validates_missing_and_changed_inputs_before_creating_a_worktree() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("state");
+    let old = fixture.0.join("old-broken-inputs");
+    fs::create_dir_all(&old).unwrap();
+    let attachment = legacy_attachment(&old, "missing", "txt", b"document", "document");
+    fs::write(
+        old.join("state.json"),
+        json!({"status":"stopped","requirement":"需求"}).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        old.join("requirement-attachments.json"),
+        json!({"attachments":[attachment]}).to_string(),
+    )
+    .unwrap();
+    fs::remove_file(attachment["path"].as_str().unwrap()).unwrap();
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let imported = session
+        .service_operation("legacy-import", json!({"path":old}))
+        .unwrap();
+    let before = git(&project, &["worktree", "list", "--porcelain"]);
+    let payload = json!({"task_id":imported["id"],"input":input});
+    let error = session
+        .service_operation("legacy-continue", payload.clone())
+        .unwrap_err();
+    assert!(error.contains("旧任务附件缺失"), "{error}");
+    assert_eq!(session.tasks().len(), 1);
+    assert!(!data.join("native-runs/task-1").exists());
+    assert_eq!(git(&project, &["worktree", "list", "--porcelain"]), before);
+    fs::write(attachment["path"].as_str().unwrap(), b"document").unwrap();
+    let created = session
+        .service_operation("legacy-continue", payload.clone())
+        .unwrap();
+    assert_eq!(created["id"], "task-1");
+    let detail = session
+        .task_operation(imported["id"].as_str().unwrap(), "detail", json!({}))
+        .unwrap();
+    let evidence = detail["evidence"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["origin"] == attachment["path"])
+        .unwrap();
+    fs::write(evidence["file"].as_str().unwrap(), b"tampered").unwrap();
+    let error = session
+        .service_operation("legacy-continue", payload)
+        .unwrap_err();
+    assert!(error.contains("摘要不匹配"), "{error}");
+    assert!(!data.join("native-runs/task-2").exists());
 }

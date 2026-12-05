@@ -344,13 +344,12 @@ impl Session {
             "legacy-continue" => {
                 let id = payload["task_id"].as_str().ok_or("缺少旧任务编号")?;
                 let old = crate::legacy_import::prepare_continuation(directory, id)?;
-                let mut input: CreateTask =
+                let input: CreateTask =
                     serde_json::from_value(payload["input"].clone()).map_err(message)?;
-                let agent = input
+                input
                     .agent
-                    .as_mut()
+                    .as_ref()
                     .ok_or("继续旧任务须配置原生角色与目标工作区")?;
-                agent.requirement=format!("{}\n\n[本次续接要求]\n{}\n\n历史检查点只作证据，保留已交付工作；先核对当前目标与历史候选的对应关系，不重新实施已完成能力，不把旧接受记录冒充原生验收。",old["requirement"].as_str().unwrap_or(""),agent.requirement);
                 self.create_task_with_legacy(input, Some(old))
             }
             "attachments-upload" => crate::attachments::upload(directory, &payload),
@@ -1000,7 +999,7 @@ impl Session {
     fn create_task_with_legacy(
         &self,
         mut input: CreateTask,
-        legacy: Option<Value>,
+        mut legacy: Option<Value>,
     ) -> Result<Value, String> {
         if self.0.directory.is_none() {
             return Err("创建任务需要 --data-dir".into());
@@ -1024,6 +1023,14 @@ impl Session {
                     id,
                 )?);
             }
+        }
+        if let Some(old) = legacy.as_mut() {
+            let agent = input
+                .agent
+                .as_mut()
+                .ok_or("继续旧任务须配置原生角色与目标工作区")?;
+            old["continuation"] =
+                crate::legacy_import::prepare_task(old, self.0.directory.as_ref().unwrap(), agent)?;
         }
         if let Some(agent) = &input.agent {
             agent.validate()?;

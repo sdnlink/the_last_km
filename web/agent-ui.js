@@ -225,7 +225,8 @@ export function agentPanel(task, transport, refresh, report) {
     deliveries.replaceChildren(...items);
     queue.replaceChildren(...(workflow.requirement_queue||[]).map((row,index,rows)=>{
       const item=document.createElement("li"); const text=document.createElement("span"); text.dataset.userContent="";text.textContent=row.text; item.append(text);
-      if(row.created_at){const timestamp=document.createElement("time");timestamp.dateTime=new Date(row.created_at*1000).toISOString();timestamp.textContent=new Date(row.created_at*1000).toLocaleString(document.documentElement.lang);item.append(timestamp);}
+      const created=row.legacy_at?new Date(row.legacy_at):row.created_at?new Date(row.created_at*1000):null;
+      if(created&&!Number.isNaN(created.valueOf())){const timestamp=document.createElement("time");timestamp.dateTime=created.toISOString();timestamp.textContent=created.toLocaleString(document.documentElement.lang);item.append(timestamp);}
       for(const [label,action,payload] of [["上移","queue-move",{from:index,to:index-1}],["下移","queue-move",{from:index,to:index+1}],["移除","queue-remove",{index}]]) {
         if ((label==="上移"&&index===0)||(label==="下移"&&index===rows.length-1)) continue;
         const button=document.createElement("button");button.type="button";button.textContent=label;

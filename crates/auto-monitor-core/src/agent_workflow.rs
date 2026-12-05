@@ -372,8 +372,58 @@ pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
             &state.config.cwd,
         ),
     );
-    save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
-    persist(directory, &mut state)
+    if let Some(continuation) = legacy.get("continuation") {
+        let mut relocated = BTreeMap::new();
+        if let Some(originals) = continuation["current_attachments"].as_array() {
+            for (original, local) in originals.iter().zip(&state.config.attachments) {
+                relocated.insert(
+                    original.as_str().ok_or("旧任务附件路径无效")?.to_owned(),
+                    json!(local),
+                );
+            }
+        }
+        state.requirement_queue =
+            serde_json::from_value(continuation["queue"].clone()).map_err(err)?;
+        for (row_index, row) in state.requirement_queue.iter_mut().enumerate() {
+            for (index, file) in row["attachments"]
+                .as_array_mut()
+                .ok_or("旧队列附件格式无效")?
+                .iter_mut()
+                .enumerate()
+            {
+                let path = PathBuf::from(file.as_str().ok_or("旧队列附件路径无效")?);
+                let target = directory.join("inputs").join(format!(
+                    "legacy-queued-{row_index}-{index}-{}",
+                    path.file_name()
+                        .ok_or("旧队列附件文件名无效")?
+                        .to_string_lossy()
+                ));
+                fs::copy(&path, &target).map_err(err)?;
+                relocated
+                    .entry(path.to_string_lossy().into_owned())
+                    .or_insert_with(|| json!(target));
+                *file = json!(target);
+            }
+        }
+        let mut history = continuation.clone();
+        history["current_attachments"] = json!(state.config.attachments);
+        history["queue"] = json!(state.requirement_queue);
+        if let Some(records) = history["attachments"].as_object_mut() {
+            for record in records.values_mut() {
+                for file in record["files"].as_array_mut().ok_or("旧任务附件映射无效")? {
+                    *file = relocated
+                        .get(file.as_str().ok_or("旧任务附件映射路径无效")?)
+                        .cloned()
+                        .ok_or("旧任务附件尚未迁入任务目录")?;
+                }
+            }
+        }
+        checkpoint
+            .receipts
+            .insert("/legacy/requirements".into(), history);
+    }
+    state.checkpoint_directory = directory.join("legacy-continuation");
+    persist_successor(directory, &mut state, &checkpoint)
 }
 fn persist(directory: &Path, state: &mut WorkflowState) -> Result<(), String> {
     state.updated_at = now();

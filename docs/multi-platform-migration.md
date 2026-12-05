@@ -225,3 +225,16 @@ Paseo 完成报告先落盘，再停止并归档 agent。清理失败时保留�
 `cargo test -p auto-monitor-core --test native_isolation` 在 Linux 和 macOS 上执行实际文件操作，核对源码写入权限、Git 保护、其他仓库、符号链接和硬链接越界、子进程继承以及缓存和报告写入。该测试已进入现有的原生三平台 CI 矩阵，Windows 暂不执行这组 Unix 文件边界用例。
 
 本机只安装并使用 macOS Rust 标准库进行交叉编译检查，真实 Seatbelt 行为仍需 macOS 系统验证。Paseo daemon 的执行进程在 CLI 进程之外，其隔离继续单独列为缺口。
+
+
+## 旧任务需求与队列续接
+
+“导入旧任务 → 配置原生续接任务”会继承原始需求、`directions.json` 中的追加要求及当前队列要求，并把本次续接指令放在最后。`requirement-queue.json` 中已完成项通过需求周期排除，当前项并入当前需求，其余项保留顺序、原编号和原时间，交付后依次进入下一需求。`protocol-pipeline.json.routing` 中已有的队列进度优先于旧 `state.json`。
+
+初始附件、历史追加附件、当前及待办队列附件都会核对保留副本的 SHA-256。原始文件、UTF-8 提取文件和扫描文档页面图片均保留；旧 UTF-16/GB 文本使用已保存的 UTF-8 提取内容进入原生输入。文件复制到原生任务 `inputs/` 后，后续运行不依赖旧运行目录或上传缓存。新旧输入及衍生文件累计沿用 20 个附件、单文件 10 MiB 的原生限制，缺失、摘要变化或超限在创建工作副本前返回具体错误。
+
+历史追加要求、周期和附件对应关系进入角色的 `/legacy/requirements`，历史接收仍由 Reviewer 判断适用范围。旧预算继续累计；续接不会把旧接收记录直接写成原生验收。更早导入的快照可从已保留的原始输入清单补齐，清单摘要变化时拒绝续接；原文件仍在时可补拷此前未保留的附件。
+
+回归入口为 `cargo test -p auto-monitor-core --test legacy_inputs`、`cargo test -p auto-monitor-core --test agent_workflow legacy_continuation` 和 `node web/tests/legacy-continuation.spec.mjs`。真实 Chrome 已验证 1100px、390px 的导入、续接上传新附件、队列时间、排序、删除与刷新恢复；角色子进程验证旧目录和上传缓存删除后，当前要求及两项后续要求连续交付。使用受控执行器，没有调用收费模型。其余迁移差距继续见 [迁移缺口清单](migration-gap-audit.md)。
+
+本轮最终验证：Rust 回归 177 项通过（20 个子进程入口或显式运行项忽略）、Clippy 通过、macOS ARM64 core 交叉编译通过。Linux glibc 2.28 主机使用新便携程序通过真实 Tauri IPC、角色循环、只读审查及双仓库提交/合并验收，原始结果与截图在 `/tmp/auto-monitor-r01-desktop-20261205/`。该程序 SHA-256 为 `ad526735fa02f54b39f2551b27b3ea53c2d5c1765d4757a68df7d8e7a94a3815`，路径仍为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`；浏览器回执位于 `/tmp/auto-monitor-r01-browser-final.log`，Rust 和 Clippy 回执为 `/tmp/auto-monitor-r01-rust-tests-final.log`、`/tmp/auto-monitor-r01-clippy.log`。

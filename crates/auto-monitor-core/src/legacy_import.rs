@@ -5,6 +5,9 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+#[path = "legacy_requirements.rs"]
+mod requirements;
+pub use requirements::prepare_task;
 
 pub fn snapshot(source: &Path, directory: &Path) -> Result<(String, Value), String> {
     snapshot_run(source, directory, true, &mut (512 * 1024 * 1024))
@@ -83,13 +86,15 @@ fn snapshot_run(
     } else {
         state["protocol"].clone()
     };
+    let inputs = requirements::capture(&source, &state, &protocol)?;
     let evidence = copy_evidence(
         &source,
         &destination,
-        &json!({"state":state,"protocol":protocol}),
+        &json!({"state":state,"protocol":protocol,"inputs":inputs}),
         remaining_bytes,
     )?;
     let mut snapshot = json!({"version":1,"origin":source,"original_status":state["status"],"requirement":requirement,"state":state,"protocol":protocol,"files":hashes,"evidence":evidence,"read_only":true,"native_acceptance":false});
+    snapshot["inputs"] = inputs;
     if follow_links {
         snapshot["linked_deliveries"] =
             linked_deliveries(&snapshot["state"], directory, remaining_bytes);
@@ -280,6 +285,8 @@ fn copy_evidence(
                             "attachment_paths",
                             "path",
                             "review_log",
+                            "text_path",
+                            "image_paths",
                         ]
                         .contains(&key.as_str()),
                         output,
@@ -355,6 +362,24 @@ pub fn read(directory: &Path, id: &str) -> Result<Value, String> {
             value["state"]["protocol"].clone()
         };
     }
+    if value.get("inputs").is_none() {
+        for name in [
+            "directions.json",
+            "requirement-queue.json",
+            "requirement-attachments.json",
+        ] {
+            let path = root.join("original").join(name);
+            if let Some(expected) = value["files"][name].as_str() {
+                if crate::execution_evidence::file_hash(&path)? != expected {
+                    return Err(format!("旧任务输入摘要不匹配：{name}"));
+                }
+            } else if value["files"].get(name).is_some() || path.exists() {
+                return Err(format!("旧任务输入缺少有效摘要：{name}"));
+            }
+        }
+        value["inputs"] =
+            requirements::capture(&root.join("original"), &value["state"], &value["protocol"])?;
+    }
     Ok(value)
 }
 
@@ -363,14 +388,34 @@ pub fn prepare_continuation(directory: &Path, id: &str) -> Result<Value, String>
     if saved.get("linked_deliveries").is_none() {
         saved["linked_deliveries"] =
             linked_deliveries(&saved["state"], directory, &mut (512 * 1024 * 1024));
-        save_snapshot(
-            &directory
-                .join("native-legacy")
-                .join(id)
-                .join("snapshot.json"),
-            &saved,
-        )?;
     }
+    let source = PathBuf::from(saved["origin"].as_str().ok_or("旧任务来源无效")?);
+    if source.is_dir() && !source.ancestors().any(Path::is_symlink) {
+        let root = directory.join("native-legacy").join(id);
+        let restored = copy_evidence(&source, &root, &saved["inputs"], &mut (512 * 1024 * 1024))?;
+        let rows = saved["evidence"]
+            .as_array_mut()
+            .ok_or("旧任务证据列表无效")?;
+        for row in restored {
+            match rows
+                .iter_mut()
+                .find(|previous| previous["origin"] == row["origin"])
+            {
+                Some(previous) if previous.get("file").is_none() && row.get("file").is_some() => {
+                    *previous = row
+                }
+                Some(_) => {}
+                None => rows.push(row),
+            }
+        }
+    }
+    save_snapshot(
+        &directory
+            .join("native-legacy")
+            .join(id)
+            .join("snapshot.json"),
+        &saved,
+    )?;
     Ok(saved)
 }
 fn save_snapshot(path: &Path, value: &Value) -> Result<(), String> {

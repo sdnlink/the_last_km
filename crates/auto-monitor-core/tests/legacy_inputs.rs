@@ -182,3 +182,111 @@ fn linked_runs_preserve_repository_receipts_and_report_missing_links() {
     );
     assert!(unmatched["linked_deliveries"][0]["repository"].is_null());
 }
+
+fn continuation_fixture() -> (
+    Fixture,
+    PathBuf,
+    PathBuf,
+    auto_monitor_core::agent_workflow::AgentTask,
+) {
+    let root = std::env::temp_dir().join(format!(
+        "native-legacy-inputs-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    let old = root.join("old");
+    let project = root.join("project");
+    fs::create_dir_all(&old).unwrap();
+    fs::create_dir_all(project.join(".git")).unwrap();
+    let role = json!({"provider":"codex","program":std::env::current_exe().unwrap()});
+    let agent = serde_json::from_value(
+        json!({"requirement":"本次需求","cwd":project,"worker":role,"reviewer":role}),
+    )
+    .unwrap();
+    (Fixture(root), old, project, agent)
+}
+
+#[test]
+fn continuation_uses_protocol_queue_state_and_skips_completed_active_inputs() {
+    use auto_monitor_core::legacy_import;
+    let (fixture, old, _project, mut agent) = continuation_fixture();
+    let data = fixture.0.join("data");
+    let done = json!({"id":"done","text":"已交付需求","at":"2026-12-01T00:00:00Z"});
+    let active = json!({"id":"active","text":"最后已完成的需求","at":"2026-12-02T00:00:00Z"});
+    let mut queue_active = active.clone();
+    // A completed input may already have been removed by legacy retention.
+    queue_active["attachments"] = json!([{"id":"missing","path":"removed.txt"}]);
+    let pending = json!({"id":"next","text":"尚未开始的需求","at":"2026-12-03T00:00:00Z"});
+    fs::write(old.join("state.json"), json!({"status":"done","requirement":"原始需求","active_queued_requirement":done,"requirement_cycles":[]}).to_string()).unwrap();
+    fs::write(old.join("protocol-pipeline.json"), json!({"routing":{"active_queued_requirement":active,"requirement_cycles":[{"handoff":{"queued_requirement":done}}]}}).to_string()).unwrap();
+    fs::write(
+        old.join("requirement-queue.json"),
+        json!({"items":[done,queue_active,pending]}).to_string(),
+    )
+    .unwrap();
+    let (_, saved) = legacy_import::snapshot(&old, &data).unwrap();
+    let history = legacy_import::prepare_task(&saved, &data, &mut agent).unwrap();
+    assert_eq!(history["queue"].as_array().unwrap().len(), 1);
+    assert_eq!(history["queue"][0]["legacy_id"], "next");
+    assert_eq!(history["completed_queue_ids"], json!(["active", "done"]));
+    assert!(!agent.requirement.contains("最后已完成的需求"));
+    assert!(agent.attachments.is_empty());
+    let mut conflict = saved;
+    conflict["inputs"]["active"]["text"] = json!("与原队列不一致的内容");
+    assert!(legacy_import::prepare_task(&conflict, &data, &mut agent)
+        .unwrap_err()
+        .contains("当前需求与队列记录不一致"));
+}
+
+#[test]
+fn continuation_restores_scanned_document_text_and_page_images_from_retained_evidence() {
+    use auto_monitor_core::legacy_import;
+    let (fixture, old, _project, mut agent) = continuation_fixture();
+    let data = fixture.0.join("data");
+    let original = old.join("scan.pdf");
+    let extracted = old.join("extracted.txt");
+    let page = old.join("page.png");
+    fs::write(&original, b"%PDF-1.4 retained scan").unwrap();
+    fs::write(&extracted, "旧版已提取的需求").unwrap();
+    fs::write(&page, b"\x89PNG\r\n\x1a\npage").unwrap();
+    fs::write(
+        old.join("state.json"),
+        json!({"status":"stopped","requirement":"原始需求"}).to_string(),
+    )
+    .unwrap();
+    fs::write(old.join("requirement-attachments.json"), json!({"attachments":[{"id":"scan","path":original,"text_path":extracted,"image_paths":[page],"sha256":auto_monitor_core::execution_evidence::digest(b"%PDF-1.4 retained scan")}]}).to_string()).unwrap();
+    let (id, saved) = legacy_import::snapshot(&old, &data).unwrap();
+    // Exercise an import produced before input translation was introduced.
+    let mut previous = saved;
+    previous.as_object_mut().unwrap().remove("inputs");
+    let snapshot = data.join("native-legacy").join(&id).join("snapshot.json");
+    fs::write(&snapshot, previous.to_string()).unwrap();
+    fs::remove_dir_all(&old).unwrap();
+    let restored = legacy_import::prepare_continuation(&data, &id).unwrap();
+    legacy_import::prepare_task(&restored, &data, &mut agent).unwrap();
+    assert_eq!(agent.attachments.len(), 3);
+    assert!(agent
+        .attachments
+        .iter()
+        .any(|path| path.extension().unwrap() == "pdf"));
+    assert!(agent
+        .attachments
+        .iter()
+        .any(|path| path.extension().unwrap() == "png"));
+    assert!(agent
+        .attachments
+        .iter()
+        .any(|path| fs::read_to_string(path).ok().as_deref() == Some("旧版已提取的需求")));
+    // Older snapshots must not trust a modified retained user-input manifest.
+    fs::write(&snapshot, previous.to_string()).unwrap();
+    fs::write(
+        data.join("native-legacy")
+            .join(&id)
+            .join("original/requirement-attachments.json"),
+        "{\"attachments\":[]}",
+    )
+    .unwrap();
+    assert!(legacy_import::prepare_continuation(&data, &id)
+        .unwrap_err()
+        .contains("输入摘要不匹配"));
+}

@@ -254,6 +254,18 @@ pub(super) fn complete(
     {
         return Err("交付检查点缺少对应的已接收派单记录，保留现场等待核对".into());
     }
+    let acceptance = acceptance::status(state, checkpoint);
+    if acceptance::custom(&state.config)
+        && ["modules", "requirements"].iter().any(|field| {
+            acceptance[field]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["status"] != "accepted")
+        })
+    {
+        return Err("模块或逐条需求缺少已接收的有效交付证据，保留现场等待复核".into());
+    }
     let mut versions = Vec::new();
     let prior_artifacts = crate::artifact_archive::read(directory)?;
     let repos = if state.repository_workspaces.is_empty() {
@@ -360,7 +372,7 @@ pub(super) fn complete(
         .collect();
     let artifact_archive =
         crate::artifact_archive::preserve(directory, &state.execution_receipts, &workspaces)?;
-    let manifest = json!({"version":1,"binding":state.binding,"completed_at":now(),"accepted":checkpoint.accepted,"repositories":versions,"artifact_archive":artifact_archive,"available":deliveries.iter().all(|row|row["available"]==true),"merged":deliveries.iter().all(|row|row["merged"]==true),"publication":"per_assignment"});
+    let manifest = json!({"version":1,"binding":state.binding,"completed_at":now(),"accepted":checkpoint.accepted,"repositories":versions,"artifact_archive":artifact_archive,"available":deliveries.iter().all(|row|row["available"]==true),"merged":deliveries.iter().all(|row|row["merged"]==true),"publication":"per_assignment","acceptance":acceptance});
     let history = directory.join("delivery-manifests");
     fs::create_dir_all(&history).map_err(err)?;
     save_json(

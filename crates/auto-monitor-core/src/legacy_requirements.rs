@@ -60,6 +60,7 @@ fn matches_queue(item: &Value, checkpoint: &Value) -> bool {
 /// Validate retained inputs before creating a worktree. The returned history
 /// remains separate from native acceptance and is saved with the new workflow.
 pub fn prepare_task(legacy: &Value, data: &Path, agent: &mut AgentTask) -> Result<Value, String> {
+    inherit_acceptance(legacy, agent)?;
     let inputs = &legacy["inputs"];
     let directions = items(inputs, "directions", 64)?;
     let queue = items(inputs, "queue", 200)?;
@@ -172,6 +173,50 @@ pub fn prepare_task(legacy: &Value, data: &Path, agent: &mut AgentTask) -> Resul
     Ok(
         json!({"directions":directions,"cycles":cycles,"active":active,"completed_queue_ids":completed,"queue":pending,"attachments":imported,"current_attachments":agent.attachments,"native_acceptance":false}),
     )
+}
+
+fn inherit_acceptance(legacy: &Value, agent: &mut AgentTask) -> Result<(), String> {
+    let state = &legacy["state"];
+    let inherit_modules = agent.modules.is_empty()
+        && state["modules"]
+            .as_array()
+            .is_some_and(|modules| !modules.is_empty());
+    let inherit_requirements = agent.requirements.is_empty()
+        && state["quality_policy"]["requirements"]
+            .as_array()
+            .is_some_and(|items| !items.is_empty());
+    if inherit_modules {
+        agent.modules = state["modules"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|module| {
+                let definition: serde_json::Map<String, Value> =
+                    ["id", "title", "acceptance", "depends_on", "checks", "files"]
+                        .iter()
+                        .filter_map(|key| {
+                            module.get(key).map(|value| ((*key).into(), value.clone()))
+                        })
+                        .collect();
+                Value::Object(definition)
+            })
+            .collect();
+    }
+    if inherit_requirements {
+        agent.requirements =
+            serde_json::from_value(state["quality_policy"]["requirements"].clone())
+                .map_err(|error| format!("旧任务逐条验收配置无效：{error}"))?;
+    }
+    if inherit_modules || inherit_requirements {
+        for (index, command) in state["checks"].as_array().into_iter().flatten().enumerate() {
+            let command = command.as_str().ok_or("旧任务检查命令无效")?;
+            agent
+                .checks
+                .entry(format!("check:{}", index + 1))
+                .or_insert_with(|| command.into());
+        }
+    }
+    Ok(())
 }
 
 fn attach_row(

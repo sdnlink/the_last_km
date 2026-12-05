@@ -125,7 +125,31 @@ pub(super) fn publish(
                     })
             })
     });
-    if state.config.auto_merge && !(complete && intact) {
+    let paths_intact = acceptance::evidence_paths(&state.config, &task.contract)
+        .iter()
+        .all(|path| {
+            let path = state.workspace.join(path);
+            path.is_file()
+                && path
+                    .canonicalize()
+                    .ok()
+                    .zip(state.workspace.canonicalize().ok())
+                    .is_some_and(|(path, workspace)| path.starts_with(workspace))
+                && state.execution_receipts.iter().any(|receipt| {
+                    receipt.repository_id == state.active_repository
+                        && receipt.source_tree == tree
+                        && receipt.original["status"] == "passed"
+                        && receipt.original["exit_code"] == 0
+                        && results.contains(&receipt.original)
+                        && receipt.artifacts.iter().any(|(saved, hash)| {
+                            Path::new(saved) == path
+                                && crate::execution_evidence::file_hash(&path).ok().as_ref()
+                                    == Some(hash)
+                        })
+                })
+        });
+    let intact = intact && paths_intact;
+    if (state.config.auto_merge || acceptance::custom(&state.config)) && !(complete && intact) {
         let mut checkpoint = checkpoint;
         let attempts = checkpoint
             .receipts
@@ -139,7 +163,7 @@ pub(super) fn publish(
             state.failed_stage = Some(RunPhase::Review);
         }
         state.last_error =
-            "自动合并缺少匹配当前候选的有效检查结果，已将实际检查状态交回 Reviewer".into();
+            "交付缺少匹配当前候选的检查结果或配置证据，已将实际状态交回 Reviewer".into();
         state.pending = None;
         state.pending_phase = None;
         save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
@@ -188,7 +212,7 @@ pub(super) fn publish(
         git(state.source_root(), &["merge", "--ff-only", &commit])?;
         merged = true;
     }
-    state.deliveries.push(json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"evidence":report["evidence"],"checks":results,"available":complete && intact}));
+    state.deliveries.push(json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"input_revision":state.binding.input_revision,"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"delivery_scope":task.contract.get("delivery_scope"),"evidence":report["evidence"],"checks":results,"available":complete && intact}));
     state.merge_verification = None;
     state.integration_parent = None;
     persist(directory, state)?;

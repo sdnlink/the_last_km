@@ -1,6 +1,6 @@
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
 import { createTransport, createRefreshQueue } from "./transport.js";
-import { initializeLayout } from "./layout.js";
+import { initializeLayout, initializeTheme } from "./layout.js";
 import { initializeOverview, legacyPanel } from "./overview-ui.js";
 import { moduleHistory } from "./log-ui.js";
 import { initializeSettings } from "./settings-ui.js";
@@ -17,6 +17,10 @@ const taskButtons = [];
 const layoutRoot = document.querySelector(".workspace");
 const layoutButton = document.querySelector("#layout-toggle");
 initializeLayout({ root: layoutRoot, button: layoutButton });
+initializeTheme(document.documentElement, document.querySelector("#theme-toggle"));
+const search = document.querySelector("#task-search");
+const filterTasks = () => { for (const button of taskButtons) button.hidden = !button.getAttribute("aria-label").toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()); };
+search.addEventListener("input", filterTasks);
 const statuses = { Pending: "待运行", Running: "运行中", Pausing: "暂停中", Paused: "已暂停", Stopping: "停止中", Stopped: "已停止", Interrupted: "运行中断", Succeeded: "命令执行完成", Failed: "失败" };
 let transport;
 
@@ -83,7 +87,9 @@ function addTask(task, transport) {
   const heading = document.createElement("h1");
   heading.className = "task-heading";
   heading.textContent = task.name;
-  toolbar.append(heading);
+  const titleGroup=document.createElement("div");titleGroup.className="task-title-group";
+  const meta=document.createElement("p");meta.className="task-meta";meta.dataset.userContent="";meta.textContent=`${task.id} / ${task.kind === "agent" ? "AI" : task.kind === "legacy" ? "Legacy" : "Command"}`;
+  titleGroup.append(heading,meta);toolbar.append(titleGroup);
   const taskStatus = document.createElement("span");
   taskStatus.className = "status task-status";
   taskStatus.dataset.kind = task.kind || "command";
@@ -163,6 +169,7 @@ function addTask(task, transport) {
   button.addEventListener("click", () => {
     for (const item of taskButtons) item.setAttribute("aria-pressed", String(item === button));
     detail.replaceChildren(views.get(task.id).page);
+    document.querySelector("#overview").setAttribute("aria-pressed","false");
     document.title = `${task.name} · Auto Monitor`;
     for (const module of task.modules) void restoreLogs(task.id, module.id).catch(report);
     for (const view of modules.values()) {
@@ -172,6 +179,7 @@ function addTask(task, transport) {
     }
   });
   taskButtons.push(button);
+  filterTasks();
   taskList.append(button);
   document.querySelector("#task-count").textContent = `${taskButtons.length} 个任务`;
   updateTask(task);
@@ -301,7 +309,10 @@ function welcomeState() {
   action.type = "button";
   action.textContent = "新建命令任务";
   action.addEventListener("click", () => document.querySelector("#create-task").click());
-  welcome.append(mark, title, action);
+  const actions=document.createElement("div");actions.className="welcome-actions";
+  const ai=document.createElement("button");ai.type="button";ai.textContent="新建开发任务";
+  ai.addEventListener("click",()=>{document.querySelector("#create-task").click();const kind=document.querySelector('[name="task-kind"]');kind.value="agent";kind.dispatchEvent(new Event("change"));});
+  actions.append(ai,action);welcome.append(mark,title,actions);
   return welcome;
 }
 
@@ -330,6 +341,10 @@ async function initialize() {
   else detail.replaceChildren(welcomeState());
   initializeCreation();
   document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !document.querySelector("dialog[open]")) {
+      const run=detail.querySelector('.task-actions button[data-action="start"]:not([hidden]),.task-actions button[data-action="resume"]:not([hidden])');
+      if(run&&!run.disabled){event.preventDefault();run.click();}
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       if (!document.querySelector("#create-dialog").open) document.querySelector("#create-task").click();

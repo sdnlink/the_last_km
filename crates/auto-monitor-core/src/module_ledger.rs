@@ -15,6 +15,12 @@ const MAX_MODULES: usize = 200;
 const MAX_DEFINITION_BYTES: usize = 128 * 1024;
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
+/// Validate user definitions before creating a run or its worktrees.
+pub fn validate_definitions(records: &[Value]) -> io::Result<()> {
+    validate_batch(records, false)?;
+    validate_combined(records, 0)
+}
+
 /// Reopen the saved module ledger. A missing ledger represents an empty run.
 pub fn load_definitions(path: impl AsRef<Path>) -> io::Result<Vec<Value>> {
     let bytes = match fs::read(path) {

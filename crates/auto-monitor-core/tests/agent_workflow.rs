@@ -127,7 +127,67 @@ fn role_child() {
                 return;
             }
             let requirement = context["requirement"].as_str().unwrap();
-            if requirement.contains("legacy-input-check") && requirement.contains("[后续需求") {
+            if requirement.contains("multi-module") {
+                assert_eq!(
+                    context["acceptance_catalog"]["modules"][0]["criteria"][1]["id"],
+                    "data:2"
+                );
+                assert_eq!(
+                    context["acceptance_catalog"]["requirements"][0]["criterion_id"],
+                    "req:r-data:1"
+                );
+                let mut api = contract("API", false);
+                if multiple_repositories {
+                    api["repository"] = json!("api");
+                }
+                api["module_id"] = json!("data");
+                api["delivery_scope"] = json!("module");
+                api["criterion_ids"] = json!(["data:1", "data:2"]);
+                if requirement.contains("bad-module-coverage") {
+                    api["criterion_ids"] = json!(["data:1"]);
+                }
+                if requirement.contains("bad-module-check") {
+                    api["check_ids"] = json!(["another-check"]);
+                }
+                let mut client = contract("BUILD", false);
+                client["module_id"] = json!("client");
+                client["delivery_scope"] = json!("module");
+                client["criterion_ids"] = json!(["client:1"]);
+                client["depends_on"] = json!(["API"]);
+                client["edit_files"] = json!(["app.txt", "client.txt"]);
+                if requirement.contains("bad-module-dependency") {
+                    client["depends_on"] = json!([]);
+                }
+                let mut verify = contract(
+                    if context["accepted"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&json!("VERIFY"))
+                    {
+                        "VERIFY-AGAIN"
+                    } else {
+                        "VERIFY"
+                    },
+                    true,
+                );
+                verify["module_id"] = json!("client");
+                verify["criterion_ids"] = json!(["client:1", "req:r-data:1", "req:r-client:1"]);
+                if requirement.contains("bad-requirement-kind") {
+                    verify.as_object_mut().unwrap().remove("kind");
+                }
+                if requirement.contains("bad-requirement-coverage") {
+                    verify["criterion_ids"] = json!(["client:1", "req:r-data:1"]);
+                }
+                report["plan"] = json!([api, client, verify]
+                    .into_iter()
+                    .filter(|task| !context["accepted"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&task["id"]))
+                    .collect::<Vec<_>>());
+            } else if requirement.contains("legacy-input-check")
+                && requirement.contains("[后续需求")
+            {
                 let mut verify = contract(
                     if requirement.contains("后续实现 B") {
                         "FOLLOWUP-B"
@@ -191,6 +251,21 @@ fn role_child() {
             {
                 fs::write(root.join("app.txt"), expected).unwrap();
             }
+            if context["requirement"]
+                .as_str()
+                .unwrap()
+                .contains("multi-module")
+            {
+                if context["task"]["id"] == "BUILD" {
+                    fs::write(root.join("client.txt"), "uses delivered API").unwrap();
+                }
+                if context["task"]["kind"] == "verification" {
+                    assert_eq!(
+                        fs::read_to_string(root.join("client.txt")).unwrap(),
+                        "uses delivered API"
+                    );
+                }
+            }
             if multiple_repositories {
                 let api = Path::new(
                     context["repositories"]["api"]["workspace"]
@@ -239,6 +314,27 @@ fn role_child() {
             fs::write(&log, "assert app.txt == delivered: passed\n").unwrap();
             report["execution_results"] = json!([{"check_id":"actual-content","command":"role_child content assertion","status":"passed","exit_code":0,"stdout":log,"stderr":"","artifacts":[log]}]);
             report["evidence"] = json!([log]);
+            if context["requirement"]
+                .as_str()
+                .unwrap()
+                .contains("multi-module")
+                && context["task"]["kind"] == "verification"
+            {
+                report["execution_results"][0]["artifacts"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!(root.join("app.txt")));
+                if !context["requirement"]
+                    .as_str()
+                    .unwrap()
+                    .contains("missing-module-evidence")
+                {
+                    report["execution_results"][0]["artifacts"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(json!(root.join("client.txt")));
+                }
+            }
             if missing_proof {
                 report["execution_results"][0]["artifacts"] = json!([]);
                 report["execution_results"][0]["stdout"] = json!("");
@@ -2170,5 +2266,221 @@ fn referee_service_failures_retry_readonly_with_a_limit_and_resume_after_configu
     assert_eq!(
         fs::read_to_string(project.join("app.txt")).unwrap(),
         "delivered"
+    );
+}
+
+fn configure_modules(input: &mut Value) {
+    input["agent"]["requirement"] = json!("multi-module 实现两个业务模块并逐条验收");
+    input["agent"]["checks"] = json!({"actual-content":"role_child content assertion"});
+    input["agent"]["modules"] = json!([
+        {"id":"data","title":"数据模块","acceptance":["app.txt 内容正确","可读取接口结果"],"checks":["actual-content"],"files":["app.txt"]},
+        {"id":"client","title":"客户端","acceptance":["client.txt 关联接口结果"],"depends_on":["data"],"checks":["actual-content"],"files":["client.txt"]}
+    ]);
+    input["agent"]["requirements"] = json!([
+        {"id":"r-data","text":"接口可读取","module_ids":["data"],"evidence_paths":["app.txt"],"checks":["actual-content"]},
+        {"id":"r-client","text":"客户端使用接口","module_ids":["data","client"],"evidence_paths":["client.txt"]}
+    ]);
+}
+
+#[test]
+fn multi_module_acceptance_resumes_and_preserves_accepted_evidence_on_new_requirements() {
+    let (fixture, project, mut input) = setup();
+    configure_modules(&mut input);
+    input["agent"]["max_agent_calls"] = json!(5);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = agent_workflow::progress(&run).unwrap();
+    assert_eq!(before["acceptance"]["modules"][0]["status"], "accepted");
+    assert_eq!(before["acceptance"]["requirements"][0]["status"], "pending");
+    agent_workflow::manage(&run, "budget", &json!({"max_agent_calls":30})).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    let completed = agent_workflow::progress(&run).unwrap();
+    for field in ["modules", "requirements"] {
+        for item in completed["acceptance"][field].as_array().unwrap() {
+            assert_eq!(item["status"], "accepted");
+            assert!(!item["deliveries"].as_array().unwrap().is_empty());
+        }
+    }
+    let manifest = agent_workflow::manage(&run, "delivery-manifest", &json!({})).unwrap();
+    assert_eq!(manifest["acceptance"], completed["acceptance"]);
+    assert!(agent_workflow::manage(&run, "checks", &json!({"checks":{}})).is_err());
+    assert_eq!(agent_workflow::read(&run).unwrap().config.checks.len(), 1);
+    assert_eq!(
+        fs::read_to_string(project.join("client.txt")).unwrap(),
+        "uses delivered API"
+    );
+    session
+        .task_operation(
+            id,
+            "directions",
+            json!({"text":"再次核对已有业务，不重复实施"}),
+        )
+        .unwrap();
+    let revised = agent_workflow::progress(&run).unwrap();
+    assert_eq!(revised["acceptance"]["modules"][0]["status"], "accepted");
+    assert_eq!(
+        revised["acceptance"]["requirements"][0]["status"],
+        "pending"
+    );
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(
+        state.calls, 12,
+        "再次验收只需规划、覆盖审核、验证和独立审查"
+    );
+    assert_eq!(
+        state
+            .deliveries
+            .iter()
+            .filter(|row| row["kind"] == "accepted" && row["task_id"] == "API")
+            .count(),
+        1
+    );
+    assert_eq!(
+        agent_workflow::progress(&run).unwrap()["acceptance"]["requirements"][0]["status"],
+        "accepted"
+    );
+}
+
+#[test]
+fn invalid_acceptance_configuration_creates_no_worktree() {
+    let (fixture, project, input) = setup();
+    let session = Session::open(&fixture.0.join("data"), &[], vec![]).unwrap();
+    for case in [
+        "cycle",
+        "unknown-module",
+        "unknown-check",
+        "duplicate",
+        "unsafe-evidence",
+    ] {
+        let mut input = input.clone();
+        configure_modules(&mut input);
+        match case {
+            "cycle" => input["agent"]["modules"][0]["depends_on"] = json!(["client"]),
+            "unknown-module" => input["agent"]["requirements"][0]["module_ids"] = json!(["absent"]),
+            "unknown-check" => input["agent"]["modules"][0]["checks"] = json!(["absent"]),
+            "duplicate" => input["agent"]["requirements"][1]["id"] = json!("r-data"),
+            _ => input["agent"]["requirements"][0]["evidence_paths"] = json!(["../secret"]),
+        }
+        assert!(
+            session
+                .create_task(serde_json::from_value(input).unwrap())
+                .is_err(),
+            "{case}"
+        );
+        assert_eq!(
+            git(&project, &["worktree", "list", "--porcelain"])
+                .matches("worktree ")
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
+fn invalid_module_dependencies_and_missing_requirement_coverage_do_not_reach_worker() {
+    for marker in [
+        "bad-module-dependency",
+        "bad-requirement-coverage",
+        "bad-module-coverage",
+        "bad-module-check",
+        "bad-requirement-kind",
+    ] {
+        let (fixture, _, mut input) = setup();
+        configure_modules(&mut input);
+        input["agent"]["requirement"] = json!(format!("multi-module {marker}"));
+        input["agent"]["max_agent_calls"] = json!(1);
+        let data = fixture.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let created = session
+            .create_task(serde_json::from_value(input).unwrap())
+            .unwrap();
+        let id = created["id"].as_str().unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let state = agent_workflow::read(&data.join("native-runs").join(id)).unwrap();
+        assert!(state.deliveries.is_empty());
+        assert!(state.invalid_report.is_some());
+        let diagnostic = format!("{} {:?}", state.last_error, state.invalid_report);
+        assert!(diagnostic.contains("report-format"), "{diagnostic}");
+    }
+}
+
+#[test]
+fn missing_configured_evidence_is_not_accepted_even_without_auto_merge() {
+    let (fixture, _, mut input) = setup();
+    configure_modules(&mut input);
+    input["agent"]["requirement"] = json!("multi-module missing-module-evidence");
+    input["agent"]["auto_merge"] = json!(false);
+    input["agent"]["max_agent_calls"] = json!(8);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let progress = agent_workflow::progress(&run).unwrap();
+    assert_eq!(
+        progress["acceptance"]["requirements"][0]["status"],
+        "pending"
+    );
+    assert_eq!(progress["accepted"], json!(["API", "BUILD"]));
+    let state = agent_workflow::read(&run).unwrap();
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(
+        checkpoint.receipts["/publication/check-gate"]["artifacts_intact"],
+        false
+    );
+}
+
+#[test]
+fn legacy_continuation_inherits_module_and_requirement_definitions_without_claiming_acceptance() {
+    let (fixture, _, input) = setup();
+    let data = fixture.0.join("state");
+    let old = fixture.0.join("old");
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join("state.json"),json!({"status":"stopped","checks":["actual command"],"modules":[{"id":"data","title":"数据模块","acceptance":["可读取数据"],"checks":["check:1"],"status":"accepted","evidence":["old.log"],"round":8}],"quality_policy":{"requirements":[{"id":"r1","text":"读取数据","module_ids":["data"],"evidence_paths":["app.txt"]}]}}).to_string()).unwrap();
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let imported = session
+        .service_operation("legacy-import", json!({"path":old}))
+        .unwrap();
+    let created = session
+        .service_operation(
+            "legacy-continue",
+            json!({"task_id":imported["id"],"input":input}),
+        )
+        .unwrap();
+    let run = data
+        .join("native-runs")
+        .join(created["id"].as_str().unwrap());
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.config.modules[0]["id"], "data");
+    assert!(state.config.modules[0].get("status").is_none());
+    assert_eq!(state.config.requirements[0].id, "r1");
+    assert_eq!(state.config.checks["check:1"], "actual command");
+    let progress = agent_workflow::progress(&run).unwrap();
+    assert_eq!(progress["acceptance"]["modules"][0]["status"], "pending");
+    assert_eq!(
+        progress["acceptance"]["requirements"][0]["status"],
+        "pending"
     );
 }

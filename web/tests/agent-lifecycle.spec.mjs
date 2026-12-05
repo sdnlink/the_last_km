@@ -35,8 +35,16 @@ if(context.stage==='review')assert.ok(context.skills.some((skill)=>skill.name===
 if(context.stage==='execute'&&context.task.kind==='verification')assert.ok(context.skills.some((skill)=>skill.name==='task-recovery'));
 const result=context.report_template;const root=context.workspace;
 assert.equal(context.agent.model,'saved-default-model');
-const contract=(id,verification)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'交付行为',inputs:'需求',outputs:'交付文件',boundaries:['仅 app.txt'],verification:['Given 需求 | When 运行 | Then app.txt 是 delivered'],depends_on:verification?['BUILD']:[],delivery_scope:verification?'requirement':'function',criterion_ids:verification?['main:1','req:1:1']:['main:1'],check_ids:['content'],test_files:[],edit_files:verification?[]:['app.txt'],dispatch_requirements:verification?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verification?{kind:'verification',publication_source_task:null}:{})});
-if(context.stage==='plan'){const api={...contract('API',false),repository:'api'};const client={...contract('BUILD',false),depends_on:['API']};result.plan=[api,client,contract('VERIFY',true)];}
+const contract=(id,verification)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'交付行为',inputs:'需求',outputs:'交付文件',boundaries:['仅 app.txt'],verification:['Given 需求 | When 运行 | Then app.txt 是 delivered'],depends_on:verification?['BUILD']:[],delivery_scope:verification?'requirement':'function',criterion_ids:verification?['main:1','req:1:1']:['main:1'],check_ids:['check:1'],test_files:[],edit_files:verification?[]:['app.txt'],dispatch_requirements:verification?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verification?{kind:'verification',publication_source_task:null}:{})});
+if(context.stage==='plan'){
+ assert.equal(context.acceptance_catalog.modules[0].criteria[0].id,'data:1');
+ assert.equal(context.acceptance_catalog.requirements[0].criterion_id,'req:r-data:1');
+ const api={...contract('API',false),repository:'api',module_id:'data',delivery_scope:'module',criterion_ids:['data:1']};
+ const client={...contract('BUILD',false),module_id:'client',delivery_scope:'module',criterion_ids:['client:1'],depends_on:['API']};
+ const verify={...contract('VERIFY',true),module_id:'client',criterion_ids:['client:1','req:r-data:1','req:r-client:1']};
+ result.plan=[api,client,verify];
+}
+
 if(context.stage==='coverage')result.action='accept';
 if(context.stage==='execute'){
  if(args.includes('resume'))assert.ok(args.indexOf('--add-dir')<args.indexOf('resume'),'Codex exec root options must precede resume');
@@ -47,7 +55,7 @@ if(context.stage==='execute'){
  const other=context.repository_id==='api'?context.repositories.main.workspace:context.repositories.api.workspace;assert.throws(()=>fs.writeFileSync(path.join(other,'forbidden-write'),'bad'));
  if(context.task.id==='VERIFY')assert.equal(fs.readFileSync(path.join(context.repositories.api.workspace,'app.txt'),'utf8'),'delivered');
  const log=path.join(context.execution_root,'actual.log');fs.writeFileSync(log,'content assertion passed');
- result.execution_results=[{check_id:'content',command:'Node content assertion',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts:[log]}];result.evidence=[log];
+ result.execution_results=[{check_id:'check:1',command:'Node content assertion',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts:[log,path.join(root,'app.txt')]}];result.evidence=[log];
 }
 if(context.stage==='review'){
  assert.equal(fs.readFileSync(path.join(root,'app.txt'),'utf8'),'delivered');
@@ -102,6 +110,31 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   await page.getByText("附加仓库",{exact:true}).click();
   await page.getByLabel("仓库绑定",{exact:true}).fill(`api=${apiProject}`);
   await page.getByLabel("每项验收后合回原分支").check();
+  await page.getByLabel("验收命令（每行一条，可选）").fill("Node content assertion");
+  await page.locator("#create-dialog").getByText("模块与逐条需求验收",{exact:true}).click();
+  for(const [id,title,dependency] of [["data","接口模块",""],["client","客户端","data"]]){
+    await page.getByRole("button",{name:"添加业务模块",exact:true}).click();
+    const row=page.locator('[data-acceptance-kind="modules"]').last();
+    await row.getByLabel("模块编号",{exact:true}).fill(id);
+    await row.getByLabel("模块名称",{exact:true}).fill(title);
+    await row.getByLabel("模块验收标准（每行一项）",{exact:true}).fill("实际交付 app.txt");
+    await row.getByLabel("依赖模块编号（逗号分隔）",{exact:true}).fill(dependency);
+    await row.getByLabel("检查编号（逗号分隔）",{exact:true}).fill("check:1");
+  }
+  for(const [id,module] of [["r-data","data"],["r-client","data,client"]]){
+    await page.getByRole("button",{name:"添加需求验收项",exact:true}).click();
+    const row=page.locator('[data-acceptance-kind="requirements"]').last();
+    await row.getByLabel("需求编号",{exact:true}).fill(id);
+    await row.getByLabel("需求验收内容",{exact:true}).fill("内容应为 delivered");
+    await row.getByLabel("关联模块编号（逗号分隔）",{exact:true}).fill(module);
+    await row.getByLabel("证据文件路径（每行一项）",{exact:true}).fill("app.txt");
+  }
+
+  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){
+    await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});
+    await page.locator('#create-dialog').evaluate((dialog)=>{dialog.scrollTop=0;});
+    await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`create-${width}.png`)});
+  }
   let releaseList;
   if(width===1100){
     let notifyBlocked;
@@ -136,7 +169,9 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
     }))));throw error;
   });
   assert.equal(await page.locator("#create-error").isVisible(),false,await page.locator("#create-error").textContent());
-  await page.getByRole("button",{name:"运行任务",exact:true}).click();
+  await page.locator(".acceptance-view > summary").click();
+  assert.equal(await page.locator('.acceptance-view [data-acceptance-id] .status').filter({hasText:"待验收"}).count(),4);
+  if(width===1100)await page.keyboard.press("Control+Enter");else await page.getByRole("button",{name:"运行任务",exact:true}).click();
   await page.getByText("已完成独立验收",{exact:false}).waitFor({timeout:30000});
   assert.equal(await readFile(path.join(project,"app.txt"),"utf8"),"delivered");
   assert.match(git("log","-1","--pretty=%s"),/交付原生任务/);
@@ -153,6 +188,33 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   const workflowFile=path.join(root,"state/native-runs/task-1/workflow.json");
   let saved=JSON.parse(await readFile(workflowFile,"utf8"));
   assert.equal(saved.calls,10);
+  assert.equal(saved.config.modules.length,2);
+  assert.equal(saved.config.requirements.length,2);
+  await page.locator(".acceptance-view > summary").click();
+  await page.waitForFunction(()=>[...document.querySelectorAll('.acceptance-view [data-acceptance-id]>.status')].every((node)=>node.textContent==='已验收'));
+  assert.equal(await page.locator('.acceptance-view [data-acceptance-id]>.status').count(),4);
+  const appearanceErrors=[];page.on('pageerror',(error)=>appearanceErrors.push(String(error)));
+  const theme=page.getByRole('button',{name:'切换深色主题',exact:true});
+  await theme.click();await page.reload();
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
+  await page.getByRole('button',{name:'切换浅色主题',exact:true}).click();
+  if(width>460){
+    await page.getByRole('searchbox',{name:'搜索任务',exact:true}).fill('不匹配的名称');
+    assert.equal(await page.locator('.task-button:visible').count(),0);
+    await page.getByRole('searchbox',{name:'搜索任务',exact:true}).fill('原生');
+    assert.equal(await page.locator('.task-button:visible').count(),1);
+  }
+  await page.locator(".acceptance-view > summary").click();
+  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){
+    await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});
+    await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`task-light-${width}.png`)});
+    await page.getByRole('button',{name:'切换深色主题',exact:true}).click();
+    await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`task-dark-${width}.png`)});
+    await page.getByRole('button',{name:'切换浅色主题',exact:true}).click();
+  }
+  assert.deepEqual(appearanceErrors,[]);
+  await page.getByText("派单与审查记录",{exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('[data-report-kind="assignments"]')?.textContent.includes('"done"'));
   assert.equal(saved.config.attachments.length,1);
   assert.match(await readFile(saved.config.attachments[0],"utf8"),/必须是 delivered/);
   await page.getByText("需求与执行配置",{exact:true}).click();
@@ -192,6 +254,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   assert.equal(saved.requirement_queue.length,1);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.getByRole("button",{name:"概览",exact:true}).click();
+  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS)await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`overview-${width}.png`)});
   await page.getByRole("button",{name:"资源使用",exact:true}).click();
   await page.getByText("进程内存",{exact:false}).waitFor();
   await page.locator("#language-select").selectOption("en");

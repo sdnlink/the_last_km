@@ -12,7 +12,7 @@
 | `crates/auto-monitor-desktop` | Tauri 桌面入口与原生 IPC |
 | `web` | Web 与桌面共用的页面、交互和传输适配 |
 
-原生界面设计参考 [Meta Astryx](https://github.com/meta/astryx)，使用主题变量、可组合的原生控件、清晰的交互语义和无障碍名称。本项目继续使用现有 HTML/CSS/JS 页面，通过 CSS 令牌统一表面、状态、边框和圆角，不把 React/StyleX 作为运行依赖。
+原生界面设计参考 [Meta Astryx](https://github.com/meta/astryx) 的主题与无障碍实践，并参考 [CC Switch](https://github.com/farion1231/cc-switch) 的侧栏分区和内容分组、[OpenCode](https://github.com/anomalyco/opencode) 的紧凑工作流与日志层级。浅色/深色主题、任务搜索、阶段与真实指标共用现有 HTML/CSS/JS 页面，保留稳定的操作名称与选择器，不引入 React/StyleX 或引用产品的品牌资源。
 
 构建需要 Rust 1.92+。默认 Cargo 成员是 core、cli、web，服务器构建不要求桌面系统库。桌面单独构建；Linux 还需要 GTK/WebKitGTK 开发包。Windows、macOS 和 Linux 的 CI 已配置，CI 成功前不能声称三平台均已验证。
 
@@ -293,3 +293,18 @@ Web/Tauri 的常驻调度器现在会接管原生任务已登记的等待。`rec
 `AUTO_MONITOR_NATIVE_WAIT_RECOVERY=1 tools/verify-desktop-agent.sh` 新增真实桌面等待续接场景：先用 CLI 执行到 Plan 等待，再修复角色配置并关闭 CLI；启动最终 Tauri 便携程序后不点击运行，自动沿原 Plan 继续，完成 main/master 双仓库交付。实际调用数从 1 累计到 9，耗时继续累计，观察未冒充验收。Linux glibc 2.28 主机已通过，原始状态、Git 记录、截图、回执和程序摘要保存在 `/tmp/auto-monitor-r02-desktop-final-20261205/`。
 
 最终程序 SHA-256 为 `9ccd520c4bc8600b100cb59be58976ed420fca53d90be302fc4fda4a95faadf9`，仍位于 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`。原生回归为 `/tmp/auto-monitor-r02-rust-tests-final.log`、定向交接回归为 `/tmp/auto-monitor-r02-workflow-final.log`，浏览器回执为 `/tmp/auto-monitor-r02-browser-wait.log` 与 `/tmp/auto-monitor-r02-browser-lifecycle.log`。验收使用受控本地角色，远端模型调用为 0；macOS/Windows 现场验收和 R04–R15 仍保留在迁移缺口清单中。
+
+## 工作区改版与 R04 验收配置
+
+工作区采用分区侧栏、独立内容栏和统一表面令牌。任务详情按阶段、实际指标、模块/逐条验收、交付记录和执行配置组织；日志保持便于阅读的暗色区域。浅色为默认主题，深色选择在刷新后保留；桌面支持任务搜索及 Ctrl/Cmd+Enter 运行或恢复，Ctrl/Cmd+K 新建入口保留。窄屏改为顶部导航和横向任务条，创建弹窗保留原业务字段。没有添加标语、装饰进度或虚构示例任务。
+
+R04 将 `agent.modules`、`agent.requirements` 贯通创建、HTTP/IPC/CLI、配置校验、原生持久化、角色上下文、覆盖审核、模块依赖、正式交付和验收视图。标准沿稳定编号关联真实候选与接收证据；最终需求验收使用只读派单，配置证据须有匹配当前候选的原始成功回执和文件摘要。未开启自动合并时仍校验自定义验收证据。旧配置、断点恢复和追加要求保留已接收模块，需求验收等待当前输入版本的最终验证；旧 Python 定义可继承，但其历史接收记录不直接认定为原生验收。完整字段与示例见 [多模块与逐条需求验收](native-acceptance.md)。
+
+验证记录（2026-12-05）：
+
+- `cargo test --workspace --exclude auto-monitor-desktop --locked --offline`：196 项通过、20 个子进程入口忽略。最终调整后，角色全量 42 项再次通过，规划验证 14 项通过（新增 200 条需求/检查编号容量回归），覆盖审核 5 项通过；包含断点恢复、追加要求保留成果、非法依赖、漏标准/检查、旧定义继承和缺证据不接收。
+- `cargo fmt --check`、core/cli/web 的 Clippy `-D warnings`、macOS ARM64 core 交叉编译通过。交叉编译不代表 macOS 桌面运行验收。
+- 最终 Web 资源的真实 Chrome 回归 8 项通过，覆盖 1100px 和 390px 下的 AI 多模块双仓交付、命令任务生命周期、等待恢复和旧任务续接；另验证浅色/深色切换与持久化、任务搜索、键盘运行和无页面横向溢出。截图实际核对了任务、概览和创建弹窗；布局/刷新原有检查通过。
+- `AUTO_MONITOR_NATIVE_ACCEPTANCE=1 tools/verify-desktop-agent.sh` 在 glibc 2.28 主机启动最终 Tauri 单文件程序，使用真实窗口和 IPC 完成两个业务模块、两条需求、只读独立审查及 main/master 双仓交付，累计 8 次受控角色调用。最终清单中模块和需求均关联有效交付；测试未调用收费远端模型。
+
+最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`d3151239a4c278ad302afde22f440b0f33a33ec741004036c6f0ef5aa512f744`。真实桌面状态、Git 记录、截图与程序摘要位于 `/tmp/auto-monitor-r04-desktop-20261205/`；界面截图位于 `/tmp/auto-monitor-r04-ui-evidence/`。回归原文保存在 `/tmp/auto-monitor-r04-workspace-tests.log`、`/tmp/auto-monitor-r04-role-final.log`、`/tmp/auto-monitor-r04-capacity-tests.log`、`/tmp/auto-monitor-r04-browser-final.log`、`/tmp/auto-monitor-r04-desktop-verify.log`。R05–R15 和 Windows/macOS 现场验收仍在迁移清单中，Python 兼容入口继续保留。

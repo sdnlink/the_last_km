@@ -570,8 +570,8 @@ impl<'a> Assignment<'a> {
                 format!("invalid prerequisite ID {dependency:?}"),
             ));
         }
-        let criteria = list("criterion_ids", 1, 128, 512, true)?;
-        let checks = list("check_ids", 1, 30, 512, true)?;
+        let criteria = list("criterion_ids", 1, 512, 512, true)?;
+        let checks = list("check_ids", 1, 200, 512, true)?;
         let tests = list("test_files", 0, 30, 512, true)?;
 
         if value["kind"] == "integration" {
@@ -643,7 +643,7 @@ impl<'a> Assignment<'a> {
             }
         }
         let publication = if task.contains_key("publication_check_ids") {
-            list("publication_check_ids", 0, 30, 512, true)?
+            list("publication_check_ids", 0, 200, 512, true)?
         } else {
             Vec::new()
         };

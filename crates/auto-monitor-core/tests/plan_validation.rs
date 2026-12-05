@@ -91,6 +91,27 @@ fn accepts_and_preserves_complete_ordered_contracts_and_accepted_coverage() {
 }
 
 #[test]
+fn final_assignment_can_cover_two_hundred_requirement_and_check_ids() {
+    let mut tasks = valid_tasks();
+    let requirements: Vec<_> = (1..=200).map(|id| format!("req:r{id}:1")).collect();
+    let checks: Vec<_> = (1..=200).map(|id| format!("check:{id}")).collect();
+    tasks[1]["criterion_ids"] = json!(std::iter::once("release:1".to_owned())
+        .chain(requirements.clone())
+        .collect::<Vec<_>>());
+    tasks[1]["check_ids"] = json!(checks);
+    tasks[1]["publication_check_ids"] = tasks[1]["check_ids"].clone();
+    let parsed = report(tasks);
+    with_context(None, |context| {
+        let refs: Vec<_> = requirements.iter().map(String::as_str).collect();
+        let context = PlanContext {
+            requirement_criteria: &refs,
+            ..*context
+        };
+        assert!(validate_plan(&parsed, &context).is_ok());
+    });
+}
+
+#[test]
 fn compares_registered_first_assignment_after_normalization_and_preserves_input() {
     let mut tasks = valid_tasks();
     let first = tasks[0].as_object_mut().unwrap();

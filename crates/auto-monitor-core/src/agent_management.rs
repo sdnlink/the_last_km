@@ -23,7 +23,9 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
         }
         "detail" | "progress" | "history" => {
             let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
-            return Ok(json!({"workflow":state,"checkpoint":checkpoint}));
+            return Ok(
+                json!({"workflow":state,"checkpoint":checkpoint,"acceptance":acceptance::status(&state,&checkpoint)}),
+            );
         }
         "cache-cleanup" => {
             let mut rows = Vec::new();
@@ -193,7 +195,10 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             }
             let mut checkpoint =
                 open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
-            state.config.checks = checks;
+            let mut next = state.config.clone();
+            next.checks = checks;
+            acceptance::validate(&next)?;
+            state.config = next;
             state.config.requirement.push_str(&format!(
                 "\n\n[检查配置调整 {}]\n{}",
                 now(),

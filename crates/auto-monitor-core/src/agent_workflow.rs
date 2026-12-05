@@ -80,6 +80,10 @@ pub struct AgentTask {
     #[serde(default)]
     pub checks: BTreeMap<String, String>,
     #[serde(default)]
+    pub modules: Vec<Value>,
+    #[serde(default)]
+    pub requirements: Vec<RequirementDefinition>,
+    #[serde(default)]
     pub execution_inputs: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub protected_paths: Vec<String>,
@@ -107,6 +111,7 @@ impl AgentTask {
             return Err("AI 开发任务须指定已有 Git 仓库的绝对路径".into());
         }
         repositories::validate(self)?;
+        acceptance::validate(self)?;
         if self.max_agent_calls == 0
             || self.max_runtime_seconds == 0
             || self.turn_timeout_seconds == 0
@@ -331,7 +336,7 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
         })
         .collect();
     Ok(
-        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"requirement_queue":state.requirement_queue,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"recovery_wait":crate::native_wait::status(directory)?}),
+        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"requirement_queue":state.requirement_queue,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"recovery_wait":crate::native_wait::status(directory)?}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -862,10 +867,26 @@ pub fn run(
                 RunPhase::Plan | RunPhase::Coverage => {
                     repositories::validate_plan(&state, &report)
                         .map_err(|error| format!("report-format: {error}"))?;
-                    let modules = BTreeMap::from([("main", &["main:1"][..])]);
+                    acceptance::validate_plan(&state, &checkpoint, &report)
+                        .map_err(|error| format!("report-format: {error}"))?;
+                    let catalog = acceptance::catalog(&state.config);
+                    let owned = acceptance::module_criteria(&catalog);
+                    let slices: BTreeMap<_, Vec<_>> = owned
+                        .iter()
+                        .map(|(id, criteria)| {
+                            (id.as_str(), criteria.iter().map(String::as_str).collect())
+                        })
+                        .collect();
+                    let modules = slices
+                        .iter()
+                        .map(|(id, criteria)| (*id, criteria.as_slice()))
+                        .collect();
+                    let requirements = acceptance::requirement_criteria(&catalog);
+                    let requirement_refs: Vec<_> =
+                        requirements.iter().map(String::as_str).collect();
                     let criteria = CoverageCriteria {
                         modules: &modules,
-                        requirement_criteria: &["req:1:1"],
+                        requirement_criteria: &requirement_refs,
                     };
                     let role = if checkpoint.phase == RunPhase::Plan {
                         PlanningRole::Planner
@@ -1465,3 +1486,6 @@ pub use repositories::RepositoryWorkspace;
 #[path = "agent_delivery.rs"]
 mod delivery;
 use delivery::{candidate_tree, publish};
+#[path = "agent_acceptance.rs"]
+mod acceptance;
+pub use acceptance::RequirementDefinition;

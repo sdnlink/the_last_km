@@ -4,6 +4,7 @@ set -euo pipefail
 task_project=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 task_binary=${AUTO_MONITOR_VERIFY_BINARY:-$task_project/dist/native/linux-x86_64/AutoMonitor-x86_64.run}
 task_wait_recovery=${AUTO_MONITOR_NATIVE_WAIT_RECOVERY:-0}
+task_acceptance=${AUTO_MONITOR_NATIVE_ACCEPTANCE:-0}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
 mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
@@ -31,13 +32,24 @@ git -C "$task_evidence/api" config user.email test@localhost
 printf 'original\n' > "$task_evidence/api/README.md"
 git -C "$task_evidence/api" add README.md
 git -C "$task_evidence/api" commit -m '初始化接口验收仓库'
-python3 - "$task_evidence" "$task_fixture" "$task_wait_recovery" <<'PY'
+python3 - "$task_evidence" "$task_fixture" "$task_wait_recovery" "$task_acceptance" <<'PY'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1])
 role={'program':sys.argv[2],'provider':'adapter','args':['--ignored','--exact','role_child','--nocapture','--quiet','--','{context}','{report}']}
 task={'name':'Native agent delivery','agent':{'requirement':'multi-repository：交付接口与客户端完整业务并独立审核后合回各原分支','cwd':str(root/'project'),'repositories':{'api':str(root/'api')},'worker':role,'reviewer':role,'referee':role,'auto_merge':True}}
 if sys.argv[3]=='1':
     task['agent']['requirement']='multi-repository wait-plan-config：等待配置修复后自动完成接口与客户端交付'
+if sys.argv[4]=='1':
+    task['agent']['requirement']='multi-repository multi-module：交付接口与客户端两个业务模块并逐条验收'
+    task['agent']['checks']={'actual-content':'role_child content assertion'}
+    task['agent']['modules']=[
+        {'id':'data','title':'数据模块','acceptance':['数据正确','接口可读取'],'checks':['actual-content']},
+        {'id':'client','title':'客户端','acceptance':['使用接口结果'],'depends_on':['data'],'checks':['actual-content']},
+    ]
+    task['agent']['requirements']=[
+        {'id':'r-data','text':'接口交付','module_ids':['data'],'evidence_paths':['app.txt']},
+        {'id':'r-client','text':'客户端关联接口','module_ids':['data','client'],'evidence_paths':['client.txt']},
+    ]
 (root/'input.json').write_text(json.dumps(task,ensure_ascii=False))
 PY
 "$task_project/target/debug/auto-monitor-cli" tasks create --data-dir "$task_evidence/state" --file "$task_evidence/input.json" > "$task_evidence/created.json"
@@ -71,7 +83,7 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     sleep 5
     xdotool windowfocus "$task_window"
     if [ "$AUTO_MONITOR_NATIVE_WAIT_RECOVERY" != 1 ]; then
-        xdotool mousemove --window "$task_window" 970 89 click 1
+        xdotool key --window "$task_window" ctrl+Return
     fi
     task_ready=0
     while ! grep -q '\''"status":"Succeeded"'\'' "$task_root/state/native-tasks/task-1.json" && [ "$task_ready" -lt 30 ]; do
@@ -92,4 +104,15 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
         printf "automatic_wait_recovery=passed\nmanual_start_clicks=0\n" >> "$task_root/result.txt"
     fi
 '
+if [[ "$task_acceptance" == 1 ]]; then
+    python3 - "$task_evidence" <<'PY'
+import json,pathlib,sys
+root=pathlib.Path(sys.argv[1]);manifest=json.loads((root/'state/native-runs/task-1/delivery-manifest.json').read_text())
+for field in ('modules','requirements'):
+    assert len(manifest['acceptance'][field])==2
+    assert all(item['status']=='accepted' and item['deliveries'] for item in manifest['acceptance'][field])
+with (root/'result.txt').open('a') as output:
+    output.write('multi_module_acceptance=passed\nrequirement_evidence=passed\n')
+PY
+fi
 printf '原生 AI 桌面闭环验收通过：%s\n' "$task_evidence"

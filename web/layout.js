@@ -58,3 +58,19 @@ export function initializeLayout({ root, button, storage = globalThis.localStora
   });
   return () => ({ ...layout });
 }
+
+export function initializeTheme(root, button, storage = globalThis.localStorage) {
+  let theme = "light";
+  try { if (storage?.getItem("auto-monitor-theme") === "dark") theme = "dark"; } catch { /* Keep the usable default when storage is unavailable. */ }
+  const apply = () => {
+    root.dataset.theme = theme;
+    button.setAttribute("aria-pressed", String(theme === "dark"));
+    button.setAttribute("aria-label", theme === "dark" ? "切换浅色主题" : "切换深色主题");
+  };
+  apply();
+  button.addEventListener("click", () => {
+    theme = theme === "dark" ? "light" : "dark";
+    apply();
+    try { storage?.setItem("auto-monitor-theme", theme); } catch { /* Theme switching still works for this window. */ }
+  });
+}

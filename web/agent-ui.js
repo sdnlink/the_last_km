@@ -1,4 +1,5 @@
 // Shared task inputs and operations for HTTP and Tauri.
+import { acceptanceEditor, acceptanceView } from "./acceptance-ui.js";
 export function automaticRecoveryPending(task) {
   return task.kind === "agent" && ["Failed", "Interrupted"].includes(task.status)
     && ["waiting", "starting"].includes(task.workflow?.recovery_wait?.status);
@@ -84,12 +85,13 @@ export async function uploadFiles(files, transport) {
   return result;
 }
 export function setupAgentCreation(form, fields, addModule, transport) {
+  const acceptance=acceptanceEditor(form.querySelector("#acceptance-fields"),form.elements.namedItem("checks"));
   const mode = form.elements.namedItem("task-kind");
   const agent = form.querySelector("#agent-fields");
   function update() {
     const enabled = mode.value === "agent";
     agent.hidden = !enabled;
-    for (const input of agent.querySelectorAll("input,textarea,select")) input.disabled = !enabled;
+    for (const input of agent.querySelectorAll("input,textarea,select,button")) input.disabled = !enabled;
     fields.hidden = enabled;
     for (const input of fields.querySelectorAll("input,textarea,button")) input.disabled = enabled;
     addModule.hidden = enabled;
@@ -98,6 +100,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
   mode.addEventListener("change", update);
   return {
     async reset() {
+      acceptance.reset();
       update();
       const config = await transport.serviceOperation?.("config").catch(() => null);
       const roleRoot=form.querySelector("#role-fields");
@@ -119,18 +122,25 @@ export function setupAgentCreation(form, fields, addModule, transport) {
         referee: value("referee-program") ? role("referee") : null,
         max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
         max_storage_mb: Number(value("max-storage-mb")), checks:Object.fromEntries(value("checks").split("\n").map((line)=>line.trim()).filter(Boolean).map((command,index)=>[`check:${index+1}`,command])),
-        auto_merge: form.elements.namedItem("auto-merge").checked };
+        auto_merge: form.elements.namedItem("auto-merge").checked, ...acceptance.input() };
     },
   };
 }
 
 export function agentPanel(task, transport, refresh, report) {
+  const acceptance=acceptanceView();
   const panel = document.createElement("section");
   panel.className = "agent-progress";
   panel.dataset.agentTaskId = task.id;
   const progress = document.createElement("p");
   progress.setAttribute("role", "status");
-  const deliveries = document.createElement("ol");
+  const deliveries = document.createElement("ol");deliveries.className="deliveries";
+  const pipeline=document.createElement("ol");pipeline.className="pipeline";pipeline.setAttribute("aria-label","交付流程");
+  const steps=["规划","覆盖审核","实现","独立审查","交付"];
+  for(const [index,label] of steps.entries()){const item=document.createElement("li"),number=document.createElement("span"),name=document.createElement("span");number.className="step-number";number.textContent=String(index+1);name.textContent=label;item.append(number,name);pipeline.append(item);}
+  const metrics=document.createElement("div");metrics.className="agent-metrics";
+  const metricValues=[];
+  for(const label of ["已验收交付","模型调用","运行时长","后续需求"]){const card=document.createElement("dl"),title=document.createElement("dt"),value=document.createElement("dd");card.className="metric";title.textContent=label;card.append(title,value);metricValues.push(value);metrics.append(card);}
   const operations = document.createElement("details");
   const summary = document.createElement("summary"); summary.textContent = "需求与执行配置";
   operations.append(summary);
@@ -205,10 +215,11 @@ export function agentPanel(task, transport, refresh, report) {
   });
   const manifest=document.createElement("details"),manifestTitle=document.createElement("summary"),manifestBody=document.createElement("pre");manifestTitle.textContent="交付版本";manifestBody.className="workflow-detail";manifestBody.dataset.reportKind="delivery-manifest";manifest.append(manifestTitle,manifestBody);
   manifest.addEventListener("toggle",async()=>{if(!manifest.open)return;try{const value=await transport.taskOperation(task.id,"delivery-manifest");manifestBody.textContent=JSON.stringify(value,null,2);}catch(error){report(error);}});
-  panel.append(progress, deliveries, manifest, operations, detail);
+  panel.append(pipeline,progress,metrics,acceptance,deliveries,manifest,operations,detail);
   panel.update = (next) => {
     const workflow = next.workflow;
     if (!workflow) return;
+    acceptance.update(workflow.acceptance);
     const accepted = workflow.deliveries.filter((row) => row.kind === "accepted");
     const repositoryNames=Object.keys(workflow.repositories||{});if(!repositoryNames.length)repositoryNames.push("main");
     const multipleRepositories=repositoryNames.length>1;
@@ -218,6 +229,9 @@ export function agentPanel(task, transport, refresh, report) {
     }
     const stage = { plan: "Reviewer 规划", coverage: "独立覆盖审核", execute: "Worker 执行", review: "Reviewer 审查", recover: "Referee 仲裁", waiting: "等待恢复条件", done: "派单已接收" }[workflow.phase] || workflow.phase;
     const elapsed=workflow.elapsed_seconds+(workflow.active_since?Math.max(0,Date.now()/1000-workflow.active_since):0);
+    const index={plan:0,coverage:1,execute:2,review:3,done:4}[workflow.phase];
+    for(const [position,item] of [...pipeline.children].entries()){item.dataset.state=next.status==="Succeeded"&&accepted.length>0&&accepted.every((row)=>row.available)?"complete":position===index?"current":position<index?"complete":"pending";if(position===index)item.setAttribute("aria-current","step");else item.removeAttribute("aria-current");}
+    for(const [position,value] of [accepted.length,workflow.calls,`${Math.round(elapsed)} s`,(workflow.requirement_queue||[]).length].entries())metricValues[position].textContent=String(value);
     const completed = accepted.length && accepted.every((row) => row.available) ? "已完成独立验收" : "审查已接收，尚有检查缺口";
     const waiting=automaticRecoveryPending(next), recovery=workflow.recovery_wait;
     const probeTime=waiting&&recovery.next_probe_at?new Date(recovery.next_probe_at*1000):null;

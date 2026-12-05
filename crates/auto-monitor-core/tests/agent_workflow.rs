@@ -71,6 +71,26 @@ fn role_child() {
     let args: Vec<_> = std::env::args().collect();
     let context: Value = serde_json::from_slice(&fs::read(&args[args.len() - 2]).unwrap()).unwrap();
     let report_path = Path::new(args.last().unwrap());
+    if context["requirement"]
+        .as_str()
+        .unwrap()
+        .contains("metered-usage")
+    {
+        let mut usage = json!({"type":"turn.completed","usage":{"input_tokens":10,"cached_input_tokens":8,"output_tokens":2}});
+        if !context["requirement"]
+            .as_str()
+            .unwrap()
+            .contains("missing-cost")
+        {
+            usage["total_cost_usd"] = json!(0.02);
+        }
+        println!(
+            "{}",
+            json!({"type":"assistant","usage":{"input_tokens":1000000,"output_tokens":1000000},"total_cost_usd":99999})
+        );
+        println!("{usage}");
+        println!("{usage}");
+    }
     let root = Path::new(context["workspace"].as_str().unwrap());
     let mut report = context["report_template"].clone();
     let skills = context["skills"]
@@ -1299,7 +1319,7 @@ fn pause_after_captured_worker_result_defers_review_without_reexecuting_worker()
 #[test]
 fn real_execution_failure_is_forwarded_to_referee_before_retrying_the_worker() {
     let (fixture, _, mut input) = setup();
-    input["agent"]["requirement"] = json!("role-failure-once 后完成原派单");
+    input["agent"]["requirement"] = json!("role-failure-once metered-usage 后完成原派单");
     let data = fixture.0.join("data");
     let session = Session::open(&data, &[], vec![]).unwrap();
     let task = session
@@ -1316,6 +1336,9 @@ fn real_execution_failure_is_forwarded_to_referee_before_retrying_the_worker() {
     let directory = data.join("native-runs").join(id);
     let saved = agent_workflow::read(&directory).unwrap();
     assert_eq!(saved.calls, 8);
+    assert_eq!(saved.provider_usage.tokens, 96);
+    assert_eq!(saved.provider_usage.unknown_token_turns, 0);
+    assert_eq!(saved.provider_usage.cost_usd, 0.16);
     let context: serde_json::Value =
         serde_json::from_slice(&fs::read(directory.join("turns/000004/context.json")).unwrap())
             .unwrap();
@@ -1612,7 +1635,7 @@ fn legacy_continuation_exposes_imported_protocol_evidence_to_roles() {
     let old = fixture.0.join("old-run");
     fs::create_dir_all(&old).unwrap();
     fs::write(old.join("check.log"), "observed legacy behavior").unwrap();
-    fs::write(old.join("state.json"), json!({"status":"stopped","usage":{"agent_calls":7,"elapsed_s":12.5},"function_tasks":{"accepted":[]}}).to_string()).unwrap();
+    fs::write(old.join("state.json"), json!({"status":"stopped","quality_policy":{"max_tokens":5000,"max_cost_usd":2.5},"usage":{"agent_calls":7,"elapsed_s":12.5,"provider_reported":{"tokens":1234,"cost_usd":0.25,"reported_turns":6,"unreported_turns":1}},"function_tasks":{"accepted":[]}}).to_string()).unwrap();
     fs::write(old.join("protocol-pipeline.json"), json!({"candidate_id":"legacy-candidate","execution_receipts":[{"stdout":"check.log","status":"passed"}]}).to_string()).unwrap();
     let session = Session::open(&data, &[], vec![]).unwrap();
     let imported = session
@@ -1633,6 +1656,11 @@ fn legacy_continuation_exposes_imported_protocol_evidence_to_roles() {
     assert_eq!(history["protocol"]["candidate_id"], "legacy-candidate");
     assert_eq!(history["native_acceptance"], false);
     assert_eq!(state.calls, 7);
+    assert_eq!(state.config.max_tokens, 5000);
+    assert_eq!(state.config.max_cost_usd, 2.5);
+    assert_eq!(state.provider_usage.tokens, 1234);
+    assert_eq!(state.provider_usage.cost_usd, 0.25);
+    assert_eq!(state.provider_usage.unknown_cost_turns, 1);
     assert_eq!(state.elapsed_seconds, 12.5);
     assert!(checkpoint.accepted.is_empty());
     assert_eq!(
@@ -2675,4 +2703,211 @@ fn stale_or_forged_project_check_selection_is_rejected_before_creating_worktrees
     );
     assert!(git(&project, &["branch", "--list", "auto-monitor/*"]).is_empty());
     assert!(!project.join("forbidden").exists());
+}
+
+#[test]
+fn metered_budgets_recover_captured_usage_and_preserve_the_candidate_without_replanning() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("交付 app.txt metered-usage");
+    input["agent"]["max_tokens"] = json!(24);
+    input["agent"]["max_cost_usd"] = json!(1.0);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!((state.calls, state.provider_usage.tokens), (2, 24));
+    assert_eq!(state.provider_usage.cost_usd, 0.04);
+    assert_eq!(
+        open_run(&state.checkpoint_directory, &state.binding)
+            .unwrap()
+            .phase,
+        RunPhase::Execute
+    );
+    assert!(!state.workspace.join("app.txt").exists());
+    assert_eq!(state.usage_reports.len(), 2);
+    session
+        .task_operation(id, "budget", json!({"max_tokens":1000,"max_cost_usd":0.06}))
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!((state.calls, state.provider_usage.tokens), (3, 36));
+    assert_eq!(state.provider_usage.cost_usd, 0.06);
+    assert_eq!(
+        open_run(&state.checkpoint_directory, &state.binding)
+            .unwrap()
+            .phase,
+        RunPhase::Review
+    );
+    assert_eq!(
+        fs::read_to_string(state.workspace.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    assert!(!project.join("app.txt").exists());
+    let candidate = state.binding.clone();
+    // Recover an unaccounted terminal log without changing the routed checkpoint or candidate.
+    let mut interrupted = state.clone();
+    interrupted.provider_usage.tokens = 24;
+    interrupted.provider_usage.cost_usd = 0.04;
+    interrupted.provider_usage.reported_turns = 2;
+    interrupted.provider_usage.accounted_calls = 2;
+    fs::write(
+        run.join("workflow.json"),
+        serde_json::to_vec(&interrupted).unwrap(),
+    )
+    .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let recovered = agent_workflow::read(&run).unwrap();
+    assert_eq!((recovered.calls, recovered.provider_usage.tokens), (3, 36));
+    assert_eq!(recovered.provider_usage.cost_usd, 0.06);
+    assert_eq!(recovered.binding, candidate);
+    assert_eq!(recovered.provider_usage.unknown_cost_turns, 0);
+    assert!(session
+        .task_operation(id, "budget", json!({"max_tokens":35}))
+        .is_err());
+    assert!(session
+        .task_operation(id, "budget", json!({"max_cost_usd":0.05}))
+        .is_err());
+    drop(session);
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    session
+        .task_operation(id, "budget", json!({"max_cost_usd":1}))
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let completed = agent_workflow::read(&run).unwrap();
+    assert_eq!(session.list_tasks()[0]["status"], "Succeeded");
+    assert_eq!((completed.calls, completed.provider_usage.tokens), (6, 72));
+    assert_eq!(completed.provider_usage.cost_usd, 0.12);
+    assert_eq!(completed.provider_usage.accounted_calls, 6);
+    assert_eq!(completed.usage_reports.len(), 6);
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    let mut old: Value =
+        serde_json::from_slice(&fs::read(run.join("workflow.json")).unwrap()).unwrap();
+    old.as_object_mut().unwrap().remove("provider_usage");
+    let original = serde_json::to_vec(&old).unwrap();
+    fs::write(run.join("workflow.json"), &original).unwrap();
+    let migrated = agent_workflow::read(&run).unwrap();
+    assert_eq!(migrated.provider_usage.tokens, 72);
+    assert_eq!(migrated.provider_usage.cost_usd, 0.12);
+    assert_eq!(
+        fs::read(run.join("workflow.json")).unwrap(),
+        original,
+        "只读查询不得写回旧检查点"
+    );
+}
+
+#[test]
+fn missing_cost_waits_only_when_its_limit_is_enabled_and_disabling_it_keeps_unknown_usage() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("交付 metered-usage missing-cost");
+    input["agent"]["max_cost_usd"] = json!(1);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 1);
+    assert_eq!(state.provider_usage.unknown_cost_turns, 1);
+    assert_eq!(state.provider_usage.unknown_token_turns, 0);
+    assert!(
+        session.list_tasks()[0]["workflow"]["recovery_wait"]["condition"]
+            .as_str()
+            .unwrap()
+            .contains("未报告费用")
+    );
+    session
+        .task_operation(id, "budget", json!({"max_cost_usd":0,"max_tokens":1000}))
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 6);
+    assert_eq!(state.provider_usage.tokens, 72);
+    assert_eq!(state.provider_usage.unknown_cost_turns, 6);
+    assert_eq!(session.list_tasks()[0]["status"], "Succeeded");
+}
+
+#[test]
+fn evolution_keeps_usage_across_cycles_and_uses_the_same_journal_after_raising_caps() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("交付 metered-usage");
+    input["agent"]["max_tokens"] = json!(72);
+    let data = fixture.0.join("data");
+    let stopped = auto_monitor_core::native_evolution::run(&data, input.clone(), 3).unwrap();
+    assert_eq!(stopped["status"], "waiting");
+    assert_eq!(stopped["calls"], 6);
+    assert_eq!(stopped["provider_usage"]["tokens"], 72);
+    assert_eq!(stopped["history"].as_array().unwrap().len(), 1);
+    input["agent"]["max_tokens"] = json!(1000);
+    let completed = auto_monitor_core::native_evolution::run(&data, input.clone(), 3).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 12);
+    assert_eq!(completed["provider_usage"]["tokens"], 144);
+    assert_eq!(completed["provider_usage"]["cost_usd"], 0.24);
+    let reopened = auto_monitor_core::native_evolution::run(&data, input, 3).unwrap();
+    assert_eq!(reopened["provider_usage"], completed["provider_usage"]);
+}
+
+#[test]
+fn interrupted_plan_recovers_terminal_usage_and_captured_report_once_before_next_call() {
+    use std::sync::atomic::AtomicU8;
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("交付 metered-usage");
+    input["agent"]["max_tokens"] = json!(12);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let mut before = agent_workflow::read(&run).unwrap();
+    let checkpoint = open_run(&before.checkpoint_directory, &before.binding).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    before.calls = 1;
+    before.active_since = Some(before.updated_at);
+    save_run(&before.checkpoint_directory, &checkpoint).unwrap();
+    fs::write(
+        run.join("workflow.json"),
+        serde_json::to_vec(&before).unwrap(),
+    )
+    .unwrap();
+    assert!(matches!(
+        agent_workflow::run(&run, &AtomicU8::new(0), |_, _| {}).unwrap(),
+        agent_workflow::WorkflowOutcome::Waiting(_)
+    ));
+    let recovered = agent_workflow::read(&run).unwrap();
+    assert_eq!((recovered.calls, recovered.provider_usage.tokens), (1, 12));
+    assert_eq!(recovered.provider_usage.cost_usd, 0.02);
+    assert_eq!(recovered.provider_usage.unknown_token_turns, 0);
+    assert_eq!(
+        open_run(&recovered.checkpoint_directory, &recovered.binding)
+            .unwrap()
+            .phase,
+        RunPhase::Coverage
+    );
+    let receipt = open_run(&recovered.checkpoint_directory, &recovered.binding).unwrap();
+    assert_eq!(receipt.budget.used["tokens"], 12);
+    assert_eq!(receipt.budget.used["cost_usd"], 0.02);
+    assert_eq!(receipt.budget.authorized["tokens"], 12);
+    assert_eq!(recovered.usage_reports.len(), 1);
+    session
+        .task_operation(id, "budget", json!({"max_tokens":1000}))
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let final_state = agent_workflow::read(&run).unwrap();
+    assert_eq!(
+        (final_state.calls, final_state.provider_usage.tokens),
+        (6, 72)
+    );
 }

@@ -23,7 +23,13 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
     }
     let mut identity = input.clone();
     if let Some(agent) = identity["agent"].as_object_mut() {
-        for key in ["max_agent_calls", "max_runtime_seconds", "max_storage_mb"] {
+        for key in [
+            "max_agent_calls",
+            "max_runtime_seconds",
+            "max_storage_mb",
+            "max_tokens",
+            "max_cost_usd",
+        ] {
             agent.remove(key);
         }
     }
@@ -42,6 +48,35 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
     if state["fingerprint"] != key {
         return Err("演进检查点与输入不匹配".into());
     }
+    if state["provider_usage"].is_null() {
+        let mut meter = crate::provider_usage::UsageMeter::default();
+        // Old cycles shared call numbers; reconcile each task's own range in order.
+        let ids: Vec<_> = state["history"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v["task_id"].as_str())
+            .chain(state["current"]["task_id"].as_str())
+            .map(str::to_owned)
+            .collect();
+        for id in ids {
+            let run = directory.join("native-runs").join(id);
+            let prior = agent_workflow::read(&run)?;
+            meter.reconcile(
+                &run,
+                prior
+                    .calls
+                    .saturating_sub(u64::from(prior.active_since.is_some())),
+            )?;
+        }
+        if let Some(id) = state["current"]["task_id"].as_str() {
+            let run = directory.join("native-runs").join(id);
+            let mut current = agent_workflow::read(&run)?;
+            current.provider_usage = meter.clone();
+            save_json(&run.join("workflow.json"), &current).map_err(|e| e.to_string())?;
+        }
+        state["provider_usage"] = json!(meter);
+    }
     state["authorized_cycles"] = json!(cycles);
     while state["history"].as_array().ok_or("演进历史无效")?.len() < cycles as usize
         && state["no_change"] != true
@@ -49,7 +84,13 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
         if state["current"].is_null()
             && (state["calls"].as_u64().unwrap_or(0) >= agent.max_agent_calls
                 || state["elapsed_seconds"].as_f64().unwrap_or(0.0)
-                    >= agent.max_runtime_seconds as f64)
+                    >= agent.max_runtime_seconds as f64
+                || serde_json::from_value::<crate::provider_usage::UsageMeter>(
+                    state["provider_usage"].clone(),
+                )
+                .map_err(|e| e.to_string())?
+                .block_reason(agent.max_tokens, agent.max_cost_usd)
+                .is_some())
         {
             state["status"] = json!("waiting");
             state["reason"] = json!("累计授权预算已耗尽，请在原配置追加预算后续接");
@@ -103,19 +144,19 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
         if workflow.calls == 0 && !run.join("turns").exists() {
             workflow.calls = state["calls"].as_u64().unwrap_or(0);
             workflow.elapsed_seconds = state["elapsed_seconds"].as_f64().unwrap_or(0.0);
+            workflow.provider_usage = serde_json::from_value(state["provider_usage"].clone())
+                .map_err(|e| e.to_string())?;
             let mut checkpoint = open_run(&workflow.checkpoint_directory, &workflow.binding)
                 .map_err(|e| e.to_string())?;
-            checkpoint.budget.used = serde_json::from_value(
-                json!({"calls":workflow.calls,"seconds":workflow.elapsed_seconds}),
-            )
-            .map_err(|e| e.to_string())?;
+            checkpoint.budget.used =
+                serde_json::from_value(workflow.used_budget()).map_err(|e| e.to_string())?;
             checkpoint
                 .receipts
                 .insert("/evolution/history".into(), state["history"].clone());
             save_run(&workflow.checkpoint_directory, &checkpoint).map_err(|e| e.to_string())?;
             save_json(&run.join("workflow.json"), &workflow).map_err(|e| e.to_string())?;
         }
-        session.task_operation(&id,"budget",json!({"max_agent_calls":agent.max_agent_calls,"max_runtime_seconds":agent.max_runtime_seconds,"max_storage_mb":agent.max_storage_mb}))?;
+        session.task_operation(&id,"budget",json!({"max_agent_calls":agent.max_agent_calls,"max_runtime_seconds":agent.max_runtime_seconds,"max_storage_mb":agent.max_storage_mb,"max_tokens":agent.max_tokens,"max_cost_usd":agent.max_cost_usd}))?;
         if !session
             .tasks()
             .iter()
@@ -131,6 +172,7 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             .map_err(|e| e.to_string())?;
         state["calls"] = json!(workflow.calls);
         state["elapsed_seconds"] = json!(workflow.elapsed_seconds);
+        state["provider_usage"] = json!(workflow.provider_usage);
         if checkpoint.phase != RunPhase::Done {
             state["status"] = json!("waiting");
             save_json(&journal, &state).map_err(|e| e.to_string())?;
@@ -152,7 +194,7 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             };
             *commit == before
         }));
-        state["history"].as_array_mut().unwrap().push(json!({"cycle":cycle,"task_id":id,"deliveries":workflow.deliveries,"calls":workflow.calls,"elapsed_seconds":workflow.elapsed_seconds}));
+        state["history"].as_array_mut().unwrap().push(json!({"cycle":cycle,"task_id":id,"deliveries":workflow.deliveries,"calls":workflow.calls,"elapsed_seconds":workflow.elapsed_seconds,"provider_usage":workflow.provider_usage}));
         state["current"] = Value::Null;
         save_json(&journal, &state).map_err(|e| e.to_string())?;
     }

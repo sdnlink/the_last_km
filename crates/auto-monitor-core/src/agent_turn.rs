@@ -929,9 +929,6 @@ pub(super) fn invoke(
                     state.sessions.insert(session_key.clone(), session.into());
                 }
             }
-            if event["usage"].is_object() || event.get("total_cost_usd").is_some() {
-                state.usage_reports.push(json!({"call":state.calls,"provider":role.provider,"usage":event["usage"],"cost_usd":event["total_cost_usd"],"recorded_at":now()}));
-            }
         }
     }
     if role.provider != "adapter" && !report.exists() {

@@ -69,6 +69,10 @@ pub struct AgentTask {
     pub max_agent_calls: u64,
     #[serde(default = "runtime")]
     pub max_runtime_seconds: u64,
+    #[serde(default)]
+    pub max_tokens: u64,
+    #[serde(default)]
+    pub max_cost_usd: f64,
     #[serde(default = "timeout")]
     pub turn_timeout_seconds: u64,
     #[serde(default)]
@@ -119,6 +123,12 @@ impl AgentTask {
             || self.turn_timeout_seconds == 0
         {
             return Err("AI 调用、累计时间和单轮时间上限须大于零".into());
+        }
+        if self.max_tokens > 1_000_000_000_000
+            || !self.max_cost_usd.is_finite()
+            || !(0.0..=1_000_000_000.0).contains(&self.max_cost_usd)
+        {
+            return Err("Token 上限须为 0–1000000000000 的整数，费用上限须为 0–1000000000 美元；0 表示不限制".into());
         }
         if self.attachments.len() > 20
             || self
@@ -268,6 +278,8 @@ pub struct WorkflowState {
     #[serde(default)]
     pub usage_reports: Vec<Value>,
     #[serde(default)]
+    pub provider_usage: crate::provider_usage::UsageMeter,
+    #[serde(default)]
     pub merge_verification: Option<Value>,
     #[serde(default)]
     pub integration_parent: Option<String>,
@@ -314,7 +326,50 @@ fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&output.stdout).trim().into())
 }
 pub fn read(directory: &Path) -> Result<WorkflowState, String> {
-    serde_json::from_slice(&fs::read(directory.join("workflow.json")).map_err(err)?).map_err(err)
+    let mut state: WorkflowState =
+        serde_json::from_slice(&fs::read(directory.join("workflow.json")).map_err(err)?)
+            .map_err(err)?;
+    account_usage(directory, &mut state, false)?;
+    Ok(state)
+}
+fn account_usage(
+    directory: &Path,
+    state: &mut WorkflowState,
+    include_active: bool,
+) -> Result<(), String> {
+    let completed = state
+        .calls
+        .saturating_sub(u64::from(!include_active && state.active_since.is_some()));
+    let reports = state.provider_usage.reconcile(directory, completed)?;
+    for report in reports {
+        if !state.usage_reports.iter().any(|old| {
+            old["call"] == report["call"]
+                && old["usage"] == report["usage"]
+                && old["cost_usd"] == report["cost_usd"]
+        }) {
+            state.usage_reports.push(report);
+        }
+    }
+    Ok(())
+}
+impl WorkflowState {
+    pub(crate) fn budget_block_reason(&self) -> Option<String> {
+        if self.calls >= self.config.max_agent_calls
+            || self.elapsed_seconds >= self.config.max_runtime_seconds as f64
+        {
+            return Some("累计调用或运行时间已到上限，请追加预算后继续".into());
+        }
+        self.provider_usage
+            .block_reason(self.config.max_tokens, self.config.max_cost_usd)
+    }
+    pub(crate) fn used_budget(&self) -> Value {
+        json!({"calls":self.calls,"seconds":self.elapsed_seconds,"tokens":self.provider_usage.tokens,"cost_usd":self.provider_usage.cost_usd,"unknown_token_turns":self.provider_usage.unknown_token_turns,"unknown_cost_turns":self.provider_usage.unknown_cost_turns})
+    }
+}
+impl AgentTask {
+    pub(crate) fn authorized_budget(&self) -> Value {
+        json!({"calls":self.max_agent_calls,"seconds":self.max_runtime_seconds,"tokens":self.max_tokens,"cost_usd":self.max_cost_usd})
+    }
 }
 pub fn progress(directory: &Path) -> Result<Value, String> {
     let state = read(directory)?;
@@ -338,7 +393,7 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
         })
         .collect();
     Ok(
-        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"requirement_queue":state.requirement_queue,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"recovery_wait":crate::native_wait::status(directory)?}),
+        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"requirement_queue":state.requirement_queue,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"recovery_wait":crate::native_wait::status(directory)?}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -355,10 +410,12 @@ pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
     if !state.elapsed_seconds.is_finite() || state.elapsed_seconds < 0.0 {
         return Err("旧任务累计时间无效".into());
     }
+    state.provider_usage = crate::provider_usage::UsageMeter::from_legacy(
+        &legacy["state"]["usage"]["provider_reported"],
+        state.calls,
+    )?;
     let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
-    checkpoint.budget.used =
-        serde_json::from_value(json!({"calls":state.calls,"seconds":state.elapsed_seconds}))
-            .map_err(err)?;
+    checkpoint.budget.used = serde_json::from_value(state.used_budget()).map_err(err)?;
     checkpoint.receipts.insert(
         "/legacy/accepted".into(),
         legacy["state"]["function_tasks"]["accepted"].clone(),
@@ -565,10 +622,7 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
         tasks: vec![],
         accepted: vec![],
         budget: RunBudget {
-            authorized: serde_json::from_value(
-                json!({"calls":config.max_agent_calls,"seconds":config.max_runtime_seconds}),
-            )
-            .map_err(err)?,
+            authorized: serde_json::from_value(config.authorized_budget()).map_err(err)?,
             used: Default::default(),
         },
         receipts: Default::default(),
@@ -614,6 +668,7 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
         sessions: BTreeMap::new(),
         paseo_programs: BTreeMap::new(),
         usage_reports: vec![],
+        provider_usage: Default::default(),
         merge_verification: None,
         integration_parent: None,
     };
@@ -663,8 +718,16 @@ pub fn run(
                 }
             }
         }
-        persist(directory, &mut state)?;
+        account_usage(directory, &mut state, true)?;
     }
+    // Keep the budget receipt consistent when recovery consumes saved output without a new call.
+    let mut recovered_checkpoint =
+        open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    recovered_checkpoint.budget.used = serde_json::from_value(state.used_budget()).map_err(err)?;
+    recovered_checkpoint.budget.authorized =
+        serde_json::from_value(state.config.authorized_budget()).map_err(err)?;
+    save_run(&state.checkpoint_directory, &recovered_checkpoint).map_err(err)?;
+    persist(directory, &mut state)?;
     loop {
         if let Err(error) = turn::quiesce_paseo_sessions(directory, &mut state, control) {
             state.last_error = format!("Paseo 遗留会话清理失败，等待会话服务恢复：{error}");
@@ -780,15 +843,15 @@ pub fn run(
                 "项目执行数据超过配置的 MB 上限；请先清理临时产物，证据仍保留".into(),
             );
         }
-        if state.pending.is_none()
-            && (state.calls >= state.config.max_agent_calls
-                || state.elapsed_seconds >= state.config.max_runtime_seconds as f64)
+        if let Some(reason) = state
+            .budget_block_reason()
+            .filter(|_| state.pending.is_none())
         {
             return crate::native_wait::defer(
                 directory,
                 &state,
                 crate::native_wait::WaitProbe::BudgetAvailable,
-                "累计预算已到上限，请追加预算后恢复".into(),
+                reason,
             );
         }
         let report = if let Some(pending) = state.pending.clone() {
@@ -810,10 +873,8 @@ pub fn run(
             let response = invoke(directory, &mut state, &checkpoint, control, &mut emit);
             state.elapsed_seconds += started.elapsed().as_secs_f64();
             state.active_since = None;
-            checkpoint.budget.used = serde_json::from_value(
-                json!({"calls":state.calls,"seconds":state.elapsed_seconds}),
-            )
-            .map_err(err)?;
+            account_usage(directory, &mut state, true)?;
+            checkpoint.budget.used = serde_json::from_value(state.used_budget()).map_err(err)?;
             save_run(&journal, &checkpoint).map_err(err)?;
             match response {
                 Ok(report) => {

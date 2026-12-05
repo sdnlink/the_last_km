@@ -338,3 +338,22 @@ R04 将 `agent.modules`、`agent.requirements` 贯通创建、HTTP/IPC/CLI、配
 最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`bfdb3d410331fcd183e21e0bea87b81792145941753cf21f01ae8215b1fe25fc`。同一程序的窗口截图、版本摘要和任务回执位于 `/tmp/auto-monitor-r06-desktop-final-20261205/`；浏览器截图位于 `/tmp/auto-monitor-r06-ui-evidence/`。真实服务回执位于 `/tmp/auto-monitor-r06-real-acceptance-20261205/`，最终状态为 `final-inspect.json`，清理回执为 `deleted.json`、`empty-list.json`、`stopped.txt`。原始验证日志为 `/tmp/auto-monitor-r06-workspace-tests.log`、`/tmp/auto-monitor-r06-tests-final.log`、`/tmp/auto-monitor-r06-clippy.log`、`/tmp/auto-monitor-r06-macos.log`、`/tmp/auto-monitor-r06-browser-regression.log` 和 `/tmp/auto-monitor-r06-native-acceptance-final.log`。
 
 本轮远端模型调用为 0，未验证实际定时模型运行。Paseo 模型用量独立于开发任务预算；Codex auto/Claude plan 及只读提示不等于 OS 隔离，G11 仍保留。Windows/macOS 真实桌面、R07–R15 继续列为缺口，Python 兼容入口保留。
+
+
+## R07：模型用量、费用与预算恢复
+
+新建 AI 任务及运行上限接通 `max_tokens`、`max_cost_usd`，默认 0 为不限制。HTTP、Tauri 和 CLI 共用校验、累计计量、预算等待及自动恢复。详情展示已报告 Token、费用与各自未知次数，预算表单回填现有值并保留编辑草稿；不足已消耗量的上限会在对应表单报错，成功重试后清除。等待状态明确指出哪项预算达到上限或缺少哪种用量，避免只看到笼统失败。字段与边界见 [原生计量说明](native-metering.md)。
+
+`provider_usage.rs` 只解析原生顶层终结事件，不信任助手、工具或结论中的计费自述；同一调用的完全重复事件去重，Codex 缓存输入不重复累加，费用按上游明确报告值累计。无用量时保留未知次数，不估算价格、不自动补写回执；Paseo 当前角色文本仍按未知处理。已捕获报告先沿原流程接收，达到限额只停止后续新增调用。追加预算或显式关闭对应限额后沿原候选继续，原暂停、停止及时间/调用限制保留。
+
+累计计量绑定已入账调用编号，崩溃恢复只补记尚未入账的日志；原生旧检查点可从保留日志只读补算，旧任务续接继承已知、未知用量及原正数限额；演进各周期共用累计计量和原演进检查点。失败子进程及格式错误报告不会抹掉实际已报告用量。
+
+本轮验证：完整 Rust 回归 217 项通过、21 个受控子进程入口或显式运行项忽略。最终补齐中断恢复的检查点预算同步后，48 项角色回归及 2 项计量回归再次通过，包含按 Token/费用暂停、原候选续接、未知费用、失败调用、实际中断恢复、旧检查点只读兼容及演进跨周期累计。Clippy `-D warnings`、格式检查和 macOS ARM64 core 交叉编译通过。真实 Chrome 业务、布局及刷新共 19 项通过，覆盖 1100px、390px 的创建、数值回填、两种预算等待、非法下调拒绝、刷新持久化、未知费用保留和自动交付，以及原有多仓验收、检查、日程和旧任务续接。界面截图已实际核对，未发生页面横向溢出。
+
+最终便携程序在 glibc 2.28 主机通过 `AUTO_MONITOR_NATIVE_METERING=1 tools/verify-desktop-agent.sh` 的真实 Tauri 窗口、只读审查及 main/master 双仓交付。实际窗口显示 8 次受控调用、96 Token、0.16 美元，与工作流、检查点预算及发行程序只读 watch 结果一致；原始用量记录包含执行时间。持锁任务文件在无显示巡检前后摘要不变。最终截图、状态、Git 记录及同一程序的 SHA-256 位于 `/tmp/auto-monitor-r07-desktop-final-20261205/`，窗口截图已实际核对；原始日志为 `/tmp/auto-monitor-r07-native-final.log`。
+
+回归新增预算流程已进入原生 CI，浏览器文件串行运行以避免多个 Chrome 同时争用验收资源；桌面检查在窗口可见后有界等待初始任务加载，避免把尚未生效的键盘输入当作运行失败。
+
+最终 Linux 程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`a2974f194a755109300e95be28d6ae6617a9cce3fd7320ecca131ce1bbf74333`。Rust 原始日志为 `/tmp/auto-monitor-r07-workspace-tests.log`、`/tmp/auto-monitor-r07-accounting-final.log`；浏览器回执为 `/tmp/auto-monitor-r07-browser-release.log`，截图为 `/tmp/auto-monitor-r07-ui-evidence/`。Clippy、交叉编译及桌面构建回执分别为 `/tmp/auto-monitor-r07-clippy-final.log`、`/tmp/auto-monitor-r07-macos-final.log`、`/tmp/auto-monitor-r07-desktop-final.log`。
+
+本轮使用受控子进程，远端模型调用为 0；用量数字来自实际执行的测试终结事件，不代表真实账户账单。限额在调用边界生效，不能保证单次调用不超出剩余额度；真实模型上报完整性与 Windows/macOS 桌面仍待现场验证。R08–R15 继续保留为缺口，Python 兼容入口保留。

@@ -186,3 +186,7 @@ form input[name="program"],form input[name="cwd"],form textarea { font: 12px/1.6
 #supervision-create { display: grid; gap: 15px; padding: 16px 18px; }
 #supervision-create>div { display: grid; gap: 12px; }
 .supervision-panel .form-actions { position: static; }
+
+.usage-metrics { display: flex; flex-wrap: wrap; gap: 16px 32px; margin: 0; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.usage-metrics dt { font-size: 12px; color: var(--muted); }
+.usage-metrics dd { margin: 6px 0 0; font: 13px var(--mono); overflow-wrap: anywhere; }

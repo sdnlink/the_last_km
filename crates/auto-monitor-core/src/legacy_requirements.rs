@@ -61,6 +61,30 @@ fn matches_queue(item: &Value, checkpoint: &Value) -> bool {
 /// remains separate from native acceptance and is saved with the new workflow.
 pub fn prepare_task(legacy: &Value, data: &Path, agent: &mut AgentTask) -> Result<Value, String> {
     inherit_acceptance(legacy, agent)?;
+    // Keep existing positive caps unless the continuation explicitly supplies a replacement.
+    let policy = &legacy["state"]["quality_policy"];
+    if agent.max_tokens == 0 {
+        if let Some(value) = policy.get("max_tokens") {
+            agent.max_tokens = value
+                .as_u64()
+                .filter(|v| *v <= 1_000_000_000_000)
+                .ok_or("旧任务 Token 上限无效")?;
+        }
+    }
+    if agent.max_cost_usd == 0.0 {
+        if let Some(value) = policy.get("max_cost_usd") {
+            agent.max_cost_usd = value
+                .as_f64()
+                .filter(|v| v.is_finite() && (0.0..=1_000_000_000.0).contains(v))
+                .ok_or("旧任务费用上限无效")?;
+        }
+    }
+    crate::provider_usage::UsageMeter::from_legacy(
+        &legacy["state"]["usage"]["provider_reported"],
+        legacy["state"]["usage"]["agent_calls"]
+            .as_u64()
+            .unwrap_or(0),
+    )?;
     let inputs = &legacy["inputs"];
     let directions = items(inputs, "directions", 64)?;
     let queue = items(inputs, "queue", 200)?;

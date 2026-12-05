@@ -43,6 +43,24 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             return Ok(json!({"repositories":rows}));
         }
         "budget" => {
+            if let Some(value) = payload.get("max_tokens") {
+                state.config.max_tokens = value
+                    .as_u64()
+                    .filter(|v| {
+                        *v <= 1_000_000_000_000 && (*v == 0 || *v >= state.provider_usage.tokens)
+                    })
+                    .ok_or("Token 上限须为不小于已报告用量的整数，0 表示不限制")?;
+            }
+            if let Some(value) = payload.get("max_cost_usd") {
+                state.config.max_cost_usd = value
+                    .as_f64()
+                    .filter(|v| {
+                        v.is_finite()
+                            && (0.0..=1_000_000_000.0).contains(v)
+                            && (*v == 0.0 || *v >= state.provider_usage.cost_usd)
+                    })
+                    .ok_or("费用上限须不小于已报告费用，0 表示不限制")?;
+            }
             if let Some(value) = payload.get("max_storage_mb") {
                 state.config.max_storage_mb = value
                     .as_u64()
@@ -223,6 +241,13 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             crate::native_wait::resume_manual(directory, &state, &mut checkpoint)?;
         }
         _ => return Err("未知原生 AI 任务操作".into()),
+    }
+    if action == "budget" {
+        let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+        checkpoint.budget.authorized =
+            serde_json::from_value(state.config.authorized_budget()).map_err(err)?;
+        checkpoint.budget.used = serde_json::from_value(state.used_budget()).map_err(err)?;
+        save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
     }
     persist(directory, &mut state)?;
     if ["budget", "roles", "retry-report"].contains(&action) {

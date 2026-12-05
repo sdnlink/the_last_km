@@ -126,6 +126,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
       return { requirement: value("requirement"), task_type: value("delivery-type"), cwd: value("project-cwd"), repositories:parseRepositories(value("repositories")), worker: role("worker"), reviewer: role("reviewer"),
         referee: value("referee-program") ? role("referee") : null,
         max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
+        max_tokens:Number(value("max-tokens")),max_cost_usd:Number(value("max-cost-usd")),
         max_storage_mb: Number(value("max-storage-mb")), checks:Object.fromEntries(value("checks").split("\n").map((line)=>line.trim()).filter(Boolean).map((command,index)=>[`check:${index+1}`,command])),
         auto_merge: form.elements.namedItem("auto-merge").checked, acceptance_plan:plan, ...acceptance.input() };
     },
@@ -161,15 +162,18 @@ export function agentPanel(task, transport, refresh, report) {
       input.value = initial ?? ""; wrapper.append(input); form.append(wrapper);
     }
     const button = document.createElement("button"); button.type = "submit"; button.textContent = label; form.append(button);
+    const localError=action==="budget"?document.createElement("p"):null;
+    if(localError){localError.setAttribute("role","alert");localError.hidden=true;form.append(localError);}
     form.addEventListener("submit", async (event) => {
-      event.preventDefault(); button.disabled = true;
+      event.preventDefault(); button.disabled = true;if(localError)localError.hidden=true;
       try { const values = payload(new FormData(form));
         if (action === "directions" || action === "queue") values.attachments = await uploadFiles([...form.elements.namedItem("files").files], transport);
         const result=await transport.taskOperation(task.id, action, values);
+        if(action==="budget")form.dataset.dirty="";
         if(action==="preview-start") {previewLink.href=result.url;previewLink.hidden=false;}
         if(action==="preview-stop")previewLink.hidden=true;
         await refresh(); }
-      catch (error) { report(error); }
+      catch (error) { if(localError){localError.textContent=error.message||String(error);localError.hidden=false;}else report(error); }
       finally { button.disabled = false; }
     });
     operations.append(form);
@@ -177,7 +181,11 @@ export function agentPanel(task, transport, refresh, report) {
   }
   operation("追加需求", [["text", "补充或调整的需求", "textarea"], ["files", "图片或文档", "file"]], "directions", (data) => ({ text: data.get("text") }));
   operation("加入后续队列", [["text", "当前交付后执行的需求", "textarea"], ["files", "图片或文档", "file"]], "queue", (data) => ({ text: data.get("text") }));
-  operation("更新运行上限", [["calls", "累计模型调用上限", "number", "1000"], ["minutes", "累计运行时间上限（分钟）", "number", "600"], ["storage", "项目存储上限（MB）", "number", "20480"]], "budget", (data) => ({ max_agent_calls: Number(data.get("calls")), max_runtime_seconds: Number(data.get("minutes")) * 60, max_storage_mb:Number(data.get("storage")) }));
+  const budgetForm=operation("更新运行上限", [["calls", "累计模型调用上限", "number", "1000"], ["minutes", "累计运行时间上限（分钟）", "number", "600"], ["storage", "项目存储上限（MB）", "number", "20480"], ["tokens","累计 Token 上限（0 为不限）","number","0"], ["cost","累计费用上限（美元，0 为不限）","number","0"]], "budget", (data) => ({ max_agent_calls: Number(data.get("calls")), max_runtime_seconds: Number(data.get("minutes")) * 60, max_storage_mb:Number(data.get("storage")),max_tokens:Number(data.get("tokens")),max_cost_usd:Number(data.get("cost")) }));
+  for(const name of ["tokens","cost"]){const input=budgetForm.elements.namedItem(name);input.min="0";input.required=false;input.step=name==="tokens"?"1":"0.00000001";input.max=name==="tokens"?"1000000000000":"1000000000";}
+  budgetForm.addEventListener("input",()=>{budgetForm.dataset.dirty="true";});
+  const usage=document.createElement("dl");usage.className="usage-metrics";usage.setAttribute("aria-label","模型用量");
+  const usageValues=[];for(const label of ["已报告 Token","已报告费用（美元）"]){const group=document.createElement("div"),title=document.createElement("dt"),value=document.createElement("dd");title.textContent=label;group.append(title,value);usage.append(group);usageValues.push(value);}
   operation("调整检查", [["checks", "检查配置（编号与命令的 JSON 对象）", "textarea", "{}"]], "checks", (data)=>({checks:JSON.parse(data.get("checks"))}));
   const roleDetails=document.createElement("details");const roleSummary=document.createElement("summary");roleSummary.textContent="角色配置";
   const roles=document.createElement("form");roleFields(roles,true);const saveRoles=document.createElement("button");saveRoles.type="submit";saveRoles.textContent="保存角色";roles.append(saveRoles);roleDetails.append(roleSummary,roles);operations.append(roleDetails);
@@ -220,11 +228,20 @@ export function agentPanel(task, transport, refresh, report) {
   });
   const manifest=document.createElement("details"),manifestTitle=document.createElement("summary"),manifestBody=document.createElement("pre");manifestTitle.textContent="交付版本";manifestBody.className="workflow-detail";manifestBody.dataset.reportKind="delivery-manifest";manifest.append(manifestTitle,manifestBody);
   manifest.addEventListener("toggle",async()=>{if(!manifest.open)return;try{const value=await transport.taskOperation(task.id,"delivery-manifest");manifestBody.textContent=JSON.stringify(value,null,2);}catch(error){report(error);}});
-  panel.append(pipeline,progress,metrics,acceptance,deliveries,manifest,operations,detail);
+  panel.append(pipeline,progress,metrics,usage,acceptance,deliveries,manifest,operations,detail);
   panel.update = (next) => {
     const workflow = next.workflow;
     if (!workflow) return;
     acceptance.update(workflow.acceptance);
+    const meter=workflow.provider_usage||{};
+    for(const [index,key,missing] of [[0,"tokens","unknown_token_turns"],[1,"cost_usd","unknown_cost_turns"]]){
+      const known=meter[key],unknown=meter[missing]||0;
+      const amount=known==null?"未采集":Number(known).toLocaleString(document.documentElement.lang,{maximumFractionDigits:index===0?0:8});
+      usageValues[index].textContent=unknown?known?`${amount}（另有 ${unknown} 次未报告）`:`未报告（${unknown} 次）`:amount;
+    }
+    if(!budgetForm.dataset.dirty&&!budgetForm.contains(document.activeElement)){
+      for(const [name,value] of [["calls",workflow.max_agent_calls],["minutes",workflow.max_runtime_seconds/60],["storage",workflow.max_storage_mb],["tokens",workflow.max_tokens??0],["cost",workflow.max_cost_usd??0]])if(value!=null)budgetForm.elements.namedItem(name).value=String(value);
+    }
     const accepted = workflow.deliveries.filter((row) => row.kind === "accepted");
     const repositoryNames=Object.keys(workflow.repositories||{});if(!repositoryNames.length)repositoryNames.push("main");
     const multipleRepositories=repositoryNames.length>1;
@@ -241,7 +258,8 @@ export function agentPanel(task, transport, refresh, report) {
     const waiting=automaticRecoveryPending(next), recovery=workflow.recovery_wait;
     const probeTime=waiting&&recovery.next_probe_at?new Date(recovery.next_probe_at*1000):null;
     const probeLabel=probeTime&&!Number.isNaN(probeTime.valueOf())?` · 下次探测 ${probeTime.toLocaleTimeString(document.documentElement.lang)}`:"";
-    progress.textContent = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}${probeLabel}${waiting&&recovery.last_error?` · ${recovery.last_error}`:""}`;
+    const waitReason=waiting?(recovery.last_error||recovery.condition):"";
+    progress.textContent = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}${probeLabel}${waitReason&&waitReason!==workflow.error?` · ${waitReason}`:""}`;
     const items = workflow.deliveries.filter((row) => row.kind === "accepted").map((row) => {
       const item = document.createElement("li");
       item.dataset.repository=row.repository||"main";

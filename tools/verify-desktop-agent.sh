@@ -7,6 +7,7 @@ task_wait_recovery=${AUTO_MONITOR_NATIVE_WAIT_RECOVERY:-0}
 task_acceptance=${AUTO_MONITOR_NATIVE_ACCEPTANCE:-0}
 task_scan_ui=${AUTO_MONITOR_NATIVE_SCAN_UI:-0}
 task_supervision=${AUTO_MONITOR_NATIVE_SUPERVISION:-0}
+task_metering=${AUTO_MONITOR_NATIVE_METERING:-0}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
 mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
@@ -38,7 +39,7 @@ git -C "$task_evidence/api" config user.email test@localhost
 printf 'original\n' > "$task_evidence/api/README.md"
 git -C "$task_evidence/api" add README.md
 git -C "$task_evidence/api" commit -m '初始化接口验收仓库'
-python3 - "$task_evidence" "$task_fixture" "$task_wait_recovery" "$task_acceptance" <<'PY'
+python3 - "$task_evidence" "$task_fixture" "$task_wait_recovery" "$task_acceptance" "$task_metering" <<'PY'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1])
 role={'program':sys.argv[2],'provider':'adapter','args':['--ignored','--exact','role_child','--nocapture','--quiet','--','{context}','{report}']}
@@ -56,6 +57,10 @@ if sys.argv[4]=='1':
         {'id':'r-data','text':'接口交付','module_ids':['data'],'evidence_paths':['app.txt']},
         {'id':'r-client','text':'客户端关联接口','module_ids':['data','client'],'evidence_paths':['client.txt']},
     ]
+if sys.argv[5]=='1':
+    task['agent']['requirement']+=' metered-usage'
+    task['agent']['max_tokens']=10000
+    task['agent']['max_cost_usd']=10
 (root/'input.json').write_text(json.dumps(task,ensure_ascii=False))
 PY
 "$task_project/target/debug/auto-monitor-cli" tasks create --data-dir "$task_evidence/state" --file "$task_evidence/input.json" > "$task_evidence/created.json"
@@ -118,7 +123,12 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     sleep 5
     xdotool windowfocus "$task_window"
     if [ "$AUTO_MONITOR_NATIVE_WAIT_RECOVERY" != 1 ]; then
-        xdotool key --window "$task_window" ctrl+Return
+        # A visible WebKit window can precede the initial task snapshot.
+        task_input_ready=0
+        while grep -q '\''"status":"Pending"'\'' "$task_root/state/native-tasks/task-1.json" && [ "$task_input_ready" -lt 20 ]; do
+            xdotool key --window "$task_window" ctrl+Return
+            sleep 1; task_input_ready=$((task_input_ready+1))
+        done
     fi
     task_ready=0
     while ! grep -q '\''"status":"Succeeded"'\'' "$task_root/state/native-tasks/task-1.json" && [ "$task_ready" -lt 30 ]; do
@@ -199,9 +209,15 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
         printf "native_scan_preflight_screenshot=native-check-preflight.png\nscan_executed_tests=0\n" >> "$task_root/result.txt"
     fi
 '
-python3 - "$task_evidence" "$task_supervision" "$task_binary" <<'WATCH'
+python3 - "$task_evidence" "$task_supervision" "$task_binary" "$task_metering" <<'WATCH'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1]);rows=json.loads((root/'native-watch.json').read_text());assert len(rows)==1 and rows[0]['id']=='task-1' and rows[0]['status']=='Succeeded'
+if sys.argv[4]=='1':
+    workflow=rows[0]['workflow'];meter=workflow['provider_usage']
+    assert meter['tokens']==workflow['calls']*12 and meter['cost_usd']==round(workflow['calls']*.02,8)
+    assert meter['accounted_calls']==workflow['calls'] and meter['unknown_token_turns']==meter['unknown_cost_turns']==0
+    assert workflow['max_tokens']==10000 and workflow['max_cost_usd']==10
+    with (root/'result.txt').open('a') as output:output.write('native_usage_accounting=passed\n')
 if sys.argv[2]=='1':
     schedules=json.loads((root/'state/mock-schedules.json').read_text());assert len(schedules)==1
     prompt=schedules[0]['prompt'];command=prompt.splitlines()[1]

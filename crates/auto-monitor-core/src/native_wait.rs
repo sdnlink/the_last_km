@@ -374,10 +374,8 @@ fn check(
             json!({"retry":record.attempts,"config_digest":config}),
         )),
         WaitProbe::BudgetAvailable => Ok((
-            state.pending.is_some()
-                || state.calls < state.config.max_agent_calls
-                    && state.elapsed_seconds < state.config.max_runtime_seconds as f64,
-            json!({"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds}),
+            state.pending.is_some() || state.budget_block_reason().is_none(),
+            json!({"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd}),
         )),
         WaitProbe::StorageAvailable => {
             let bytes = agent_workflow::directory_bytes(directory)?;
@@ -502,11 +500,10 @@ pub(crate) fn apply(directory: &Path, mut observed: Observation) -> Result<bool,
     if observed.ready
         && !matches!(observed.record.probe, WaitProbe::SessionCleanup)
         && state.pending.is_none()
-        && (state.calls >= state.config.max_agent_calls
-            || state.elapsed_seconds >= state.config.max_runtime_seconds as f64)
+        && state.budget_block_reason().is_some()
     {
         observed.ready = false;
-        observed.record.last_error = "累计预算已到上限，等待追加预算".into();
+        observed.record.last_error = state.budget_block_reason().unwrap();
     }
     observed.record.last_observation = observed.value;
     if observed.ready {

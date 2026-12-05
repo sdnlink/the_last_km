@@ -31,6 +31,7 @@ pub mod control;
 pub mod module_ledger;
 
 pub mod console_session;
+pub mod provider_usage;
 pub mod providers;
 
 mod agent_skills;

@@ -3,7 +3,9 @@ use serde_json::{json, Value};
 use std::{fs, path::Path};
 
 pub fn snapshot(directory: &Path) -> Result<Value, String> {
-    let mut value = json!({"pid":std::process::id(),"platform":std::env::consts::OS,"data_bytes":bytes(directory)?,"process_rss_bytes":null,"system_memory":null,"load_average":null});
+    let value = json!({"pid":std::process::id(),"platform":std::env::consts::OS,"data_bytes":bytes(directory)?,"process_rss_bytes":null,"system_memory":null,"load_average":null});
+    #[cfg(target_os = "linux")]
+    let mut value = value;
     #[cfg(target_os = "linux")]
     {
         if let Ok(status) = fs::read_to_string("/proc/self/status") {

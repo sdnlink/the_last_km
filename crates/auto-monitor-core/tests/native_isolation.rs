@@ -1,0 +1,155 @@
+#![cfg(any(target_os = "linux", target_os = "macos"))]
+use auto_monitor_core::{
+    execution::{run_with_limits, ExecutionRequest, ExecutionTimeouts},
+    native_isolation::isolate_role,
+};
+use std::{
+    fs,
+    path::PathBuf,
+    sync::atomic::{AtomicUsize, Ordering},
+    time::Duration,
+};
+
+#[test]
+#[ignore = "filesystem isolation child, explicitly launched by its parent"]
+fn isolated_filesystem_child() {
+    let root = PathBuf::from(std::env::var_os("AUTO_MONITOR_ISOLATION_ROOT").unwrap());
+    let workspace = root.join("worktree");
+    let read_only = std::env::var("AUTO_MONITOR_ISOLATION_READ_ONLY").unwrap() == "true";
+    assert_eq!(
+        fs::read_to_string(workspace.join("source.txt")).unwrap(),
+        "original"
+    );
+    assert_eq!(
+        fs::write(workspace.join("source.txt"), "changed").is_err(),
+        read_only
+    );
+    let git_marker = workspace.join(".git");
+    let git_target = if git_marker.is_dir() {
+        git_marker.join("HEAD")
+    } else {
+        git_marker
+    };
+    assert!(fs::write(&git_target, "bad reference").is_err());
+    let mut protected_files = vec![git_target, root.join("peer/source.txt")];
+    if read_only {
+        protected_files.push(workspace.join("source.txt"));
+    }
+    for (index, source) in protected_files.iter().enumerate() {
+        let alias = root.join("execution").join(format!("hard-link-{index}"));
+        if fs::hard_link(source, &alias).is_ok() {
+            assert!(fs::write(alias, "bad hard-link change").is_err());
+        }
+    }
+    assert!(fs::rename(workspace.join(".git"), workspace.join("moved-git")).is_err());
+    assert!(fs::write(root.join("peer/source.txt"), "bad peer change").is_err());
+    assert!(fs::write(root.join("outside.txt"), "bad outside change").is_err());
+    assert!(fs::write(
+        root.join("execution/peer-link/source.txt"),
+        "bad symlink change"
+    )
+    .is_err());
+    fs::write(root.join("execution/report.json"), "actual role result").unwrap();
+    fs::write(root.join("cache/result.bin"), "shared build result").unwrap();
+    let result = std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg("printf forbidden > \"$AUTO_MONITOR_ISOLATION_ROOT/peer/child-write\"")
+        .status()
+        .unwrap();
+    assert!(!result.success());
+}
+
+struct Directory(PathBuf);
+impl Drop for Directory {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn role_isolation_preserves_execution_and_cache_writes_and_protects_source_and_git() {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    for (read_only, git_directory) in [(true, true), (true, false), (false, true), (false, false)] {
+        let root = std::env::temp_dir().join(format!(
+            "native-isolation-{}-{}-中文 \"quoted\" space",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _directory = Directory(root.clone());
+        for directory in ["worktree", "peer", "execution", "cache"] {
+            fs::create_dir_all(root.join(directory)).unwrap();
+        }
+        for file in ["worktree/source.txt", "peer/source.txt"] {
+            fs::write(root.join(file), "original").unwrap();
+        }
+        let git_target = if git_directory {
+            fs::create_dir(root.join("worktree/.git")).unwrap();
+            root.join("worktree/.git/HEAD")
+        } else {
+            root.join("worktree/.git")
+        };
+        fs::write(&git_target, "original").unwrap();
+        std::os::unix::fs::symlink(root.join("peer"), root.join("execution/peer-link")).unwrap();
+        let mut request = ExecutionRequest {
+            program: std::env::current_exe().unwrap(),
+            args: [
+                "--ignored",
+                "--exact",
+                "isolated_filesystem_child",
+                "--nocapture",
+            ]
+            .into_iter()
+            .map(Into::into)
+            .collect(),
+            cwd: root.join("worktree"),
+            environment: vec![
+                (
+                    "AUTO_MONITOR_ISOLATION_ROOT".into(),
+                    root.as_os_str().into(),
+                ),
+                (
+                    "AUTO_MONITOR_ISOLATION_READ_ONLY".into(),
+                    read_only.to_string().into(),
+                ),
+            ],
+        };
+        isolate_role(
+            &mut request,
+            &root.join("execution"),
+            Some(&root.join("cache")),
+            read_only,
+        )
+        .unwrap();
+        let result = run_with_limits(
+            &request,
+            ExecutionTimeouts {
+                turn_timeout: Duration::from_secs(15),
+                idle_timeout: Duration::from_secs(15),
+            },
+            |_| {},
+        )
+        .unwrap();
+        assert!(
+            result.status.success(),
+            "{}\n{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(!result.timed_out);
+        assert_eq!(
+            fs::read_to_string(root.join("execution/report.json")).unwrap(),
+            "actual role result"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("cache/result.bin")).unwrap(),
+            "shared build result"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("worktree/source.txt")).unwrap(),
+            if read_only { "original" } else { "changed" }
+        );
+        assert_eq!(fs::read_to_string(&git_target).unwrap(), "original");
+        assert!(!root.join("peer/child-write").exists());
+        assert!(!root.join("worktree/moved-git").exists());
+    }
+}

@@ -104,7 +104,7 @@ CLI 的 `tasks run` 输出原始 stdout/stderr，以任务执行结果返回退�
 | 自进化 | `evolution.py`、`evolution_checkpoint.py` | 原生 `evolve --cycles` 复用规划、独立审核、发布、断点续接和累计预算；只在明确配置的项目范围内执行 |
 | 旧数据迁移、安装和发行 | `migration.py`、`console/migration.py`、`install.sh`、`deploy/` | 原生只读导入旧检查点与证据，支持显式续接；Linux 原生桌面便携发行已验收，Windows/macOS 隔离、签名、升级和现场验收待完成 |
 
-后续需要完成 Paseo 真实模型角色会话与 daemon OS 隔离、Windows/macOS 的 OS 隔离、签名发行及升级验收。Python CLI、控制台、安装脚本及旧任务目录继续保留，直至所有业务行为完成对照验收。
+后续需要完成 Paseo 真实模型角色会话与 daemon OS 隔离、Windows 的 OS 隔离、macOS 隔离实测以及 Windows/macOS 的签名发行和升级验收。Python CLI、控制台、安装脚本及旧任务目录继续保留，直至所有业务行为完成对照验收。
 ## 验证
 
 ```sh
@@ -214,3 +214,14 @@ tools/verify-desktop-agent.sh
 `watch --data-dir ... --task task-1` 可在控制台运行时只读观察该任务，包含累计预算、Paseo agent ID 和带观察时间的最近状态；缺少现场观察时返回 null。Paseo 推理强度通过 `--thinking` 传递，构建变量、共享缓存和临时目录通过 daemon 的 `--env` 传递。
 
 Paseo 完成报告先落盘，再停止并归档 agent。清理失败时保留报告与会话标识，恢复先处理清理，不新增模型调用。Linux 的 Bubblewrap 覆盖直接角色子进程，Paseo daemon 的执行进程位于该命名空间之外，其等效 OS 隔离仍在剩余范围内。
+
+
+## macOS 角色文件隔离
+
+直接角色进程统一经过 `native_isolation.rs`。Linux 使用 Bubblewrap，macOS 使用系统 `/usr/bin/sandbox-exec`。macOS 的策略以独立路径参数传递可写目录，覆盖当前执行目录、共享缓存和角色运行数据目录。实现派单可写当前 worktree，Git 标记和元数据继续受保护。只读审查和验证派单仅获得其执行与缓存目录的写入范围。
+
+策略保护可写目录本身，禁止通过重命名移除边界，并限制能通过只读文件描述符修改文件的 `fcntl` 操作。路径参数处理和过滤语法参考 [OpenAI Codex 的 Seatbelt 实现](https://github.com/openai/codex/blob/main/codex-rs/sandboxing/src/seatbelt.rs)。
+
+`cargo test -p auto-monitor-core --test native_isolation` 在 Linux 和 macOS 上执行实际文件操作，核对源码写入权限、Git 保护、其他仓库、符号链接和硬链接越界、子进程继承以及缓存和报告写入。该测试已进入现有的原生三平台 CI 矩阵，Windows 暂不执行这组 Unix 文件边界用例。
+
+本机只安装并使用 macOS Rust 标准库进行交叉编译检查，真实 Seatbelt 行为仍需 macOS 系统验证。Paseo daemon 的执行进程在 CLI 进程之外，其隔离继续单独列为缺口。

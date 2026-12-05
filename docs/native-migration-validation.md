@@ -73,3 +73,28 @@ Paseo 的真实模型角色会话仍待验收。Paseo daemon 的执行进程位�
 ```
 
 打包日志为 `/tmp/auto-monitor-remaining-desktop-serial.log`，窗口回执及截图分别位于 `/tmp/auto-monitor-remaining-final-command-window/` 和 `/tmp/auto-monitor-remaining-final-agent-window/`。构建及运行继续使用应用私有运行库，宿主机 glibc 为 2.28。
+
+
+## macOS 角色文件隔离接入
+
+2026-12-05，直接角色的文件边界统一放入 `native_isolation.rs`，Linux 使用 Bubblewrap，macOS 新增 Seatbelt 后端。macOS 路径通过独立参数传递，包含源码只读、当前 worktree 可写、Git 保护、执行目录与缓存例外、目录边界和文件描述符写入限制。
+
+| 验证 | 实际结果 |
+| --- | --- |
+| Linux 非桌面回归 | 50 组、172 项通过，20 个显式子进程入口忽略 |
+| 角色流水线 | 26 项通过，2 个子进程入口忽略，覆盖真实实现、审查、恢复及多仓 Git 交付 |
+| 文件边界 | 只读/可写派单与 Git 目录/工作副本标记文件四种组合通过，执行目录与缓存可写，跨仓和符号链接写入、硬链接写入逃逸、Git 修改及子进程越界受限 |
+| macOS ARM64 | 安装 Rust 标准库目标后，Core、CLI、Web 及全部测试代码的交叉编译和 Clippy `-D warnings` 通过 |
+| Linux Clippy | Core、CLI、Web 全部目标通过 `-D warnings` |
+
+macOS 交叉编译不执行 Seatbelt。现有 macOS CI 矩阵包含新的文件边界用例，该平台结果尚待 CI 或实机执行后确认。Windows 文件隔离、Paseo daemon 隔离及其他系统的签名和升级发行继续列为缺口。
+
+编译及回归日志位于 `/tmp/auto-monitor-macos-isolation-check.log`、`/tmp/auto-monitor-macos-isolation-clippy.log`、`/tmp/auto-monitor-macos-isolation-regression.log` 和 `/tmp/auto-monitor-macos-isolation-workflow.log`。
+
+本轮 Linux 便携包继续在宿主机 glibc 2.28 上使用应用私有运行库构建，最终真实 Tauri 双仓窗口回归通过，包含角色循环、只读审查和 Git 提交合并。
+
+```text
+8ba6082a06ba75b6a6acfe2fc056163eadc40e965b855172fd1174a198b7c923
+```
+
+产物位于 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，打包日志为 `/tmp/auto-monitor-macos-isolation-desktop-release.log`，对应的窗口回执、截图和摘要位于 `/tmp/auto-monitor-macos-isolation-final-window/`。

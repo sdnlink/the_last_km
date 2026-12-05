@@ -789,71 +789,7 @@ pub(super) fn invoke(
             .environment
             .push(("CARGO_TARGET_DIR".into(), cache.as_os_str().into()));
     }
-    // The Linux read-only boundary applies to custom adapters as well as native CLIs.
-    #[cfg(target_os = "linux")]
-    {
-        let bwrap = Path::new("/usr/bin/bwrap");
-        if !bwrap.is_file() {
-            return Err("原生角色隔离需要 Bubblewrap；请准备后恢复".into());
-        }
-        let mut args: Vec<std::ffi::OsString> = [
-            "--die-with-parent",
-            "--unshare-pid",
-            "--ro-bind",
-            "/",
-            "/",
-            "--proc",
-            "/proc",
-            "--dev",
-            "/dev",
-            "--bind",
-        ]
-        .into_iter()
-        .map(Into::into)
-        .collect();
-        args.extend([call.as_os_str().into(), call.as_os_str().into()]);
-        if let Some(cache) = &cache {
-            args.extend([
-                "--bind".into(),
-                cache.as_os_str().into(),
-                cache.as_os_str().into(),
-            ]);
-        }
-        if !read_only {
-            args.extend([
-                "--bind".into(),
-                state.workspace.as_os_str().into(),
-                state.workspace.as_os_str().into(),
-            ]);
-            let marker = state.workspace.join(".git");
-            args.extend([
-                "--ro-bind".into(),
-                marker.as_os_str().into(),
-                marker.as_os_str().into(),
-            ]);
-        }
-        if let Some(home) = std::env::var_os("HOME") {
-            for name in [".codex", ".claude"] {
-                let path = PathBuf::from(&home).join(name);
-                if path.is_dir() {
-                    args.extend([
-                        "--bind".into(),
-                        path.as_os_str().into(),
-                        path.as_os_str().into(),
-                    ]);
-                }
-            }
-        }
-        args.extend([
-            "--chdir".into(),
-            state.workspace.as_os_str().into(),
-            "--".into(),
-            request.program.as_os_str().into(),
-        ]);
-        args.extend(request.args);
-        request.args = args;
-        request.program = bwrap.into();
-    }
+    crate::native_isolation::isolate_role(&mut request, &call, cache.as_deref(), read_only)?;
     let mut out = fs::File::create(call.join("stdout.log")).map_err(err)?;
     let mut stderr = fs::File::create(call.join("stderr.log")).map_err(err)?;
     let stop = || control_signal(directory, control) == 2;

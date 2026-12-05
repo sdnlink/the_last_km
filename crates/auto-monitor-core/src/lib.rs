@@ -42,6 +42,7 @@ pub mod native_activation;
 pub mod native_cache;
 pub mod native_evolution;
 pub mod native_guardian;
+pub mod native_isolation;
 pub mod native_preview;
 pub mod native_resources;
 pub mod paths;

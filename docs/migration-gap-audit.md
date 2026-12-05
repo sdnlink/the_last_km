@@ -39,4 +39,38 @@
 
 已运行原生 Rust 回归、Clippy、真实 Chrome 的 AI 交付与命令生命周期、Linux 便携程序的真实窗口操作。角色测试使用实际执行的受控程序，执行源码修改、内容断言、只读边界和 Git 发布；没有调用收费远端模型。
 
-尚不能标为“全部迁移完成”：Paseo 真实模型角色会话验收与 daemon OS 隔离、Windows 的 OS 隔离、macOS 隔离实测以及 Windows/macOS 的签名和升级发行还存在差距。多仓库交付使用统一版本清单作为整体交付依据，每个仓库仍按逐项验收策略提交和合并。Python 兼容入口必须继续保留。具体产物和命令见 [迁移运行说明](multi-platform-migration.md)。
+尚不能标为“全部迁移完成”：除平台隔离、真实模型与发行验收外，本次旧版入口复核还发现 R01–R15 所列的续接、自动恢复、技能、验收配置和操作入口差距，详见下节。多仓库交付使用统一版本清单作为整体交付依据，每个仓库仍按逐项验收策略提交和合并。Python 兼容入口必须继续保留。具体产物和命令见 [迁移运行说明](multi-platform-migration.md)。
+
+
+## 按旧版实际入口补充核对
+
+2026-12-05，对照旧版 CLI 参数、HTTP 路由、控制台操作和原生调用链进行源码核对。此前“剩余范围”主要列出隔离和发行，遗漏了以下功能差距。本节为静态核对，沿用前文已记录的运行证据，未重新执行产品验收。优先级按需求丢失、恢复中断和日常操作影响排列。
+
+| 编号 | 优先级 | 尚未迁入或未完整接通的行为 | 旧版来源与原生核对依据 |
+| --- | --- | --- | --- |
+| R01 | 高 | 旧任务追加需求、后续队列、需求周期及附件的自动续接 | `legacy_import.rs` 可保存历史状态和引用证据，`inherit_legacy` 只继承调用/时间、已接受项和证据上下文。`legacy-continue` 拼接原始 requirement 与本次输入，未将旧 directions、requirement_queue、requirement_cycles 或已绑定图片转换成原生配置和队列。旧数据可作为历史查看，原生下一轮尚无完整的输入继承路径 |
+| R02 | 高 | 等待条件变化后的定时探测与自动恢复 | 旧 `console/lifecycle.py`、`recovery_wait.py` 和 `ConsoleServer.service_actions` 定期检查等待条件及退避。原生有 Referee、Guardian、外部 continue 和显式 resume-wait，也可选择启动时恢复 Interrupted，但未接入同等的等待条件扫描器；服务恢复后，等待任务仍需显式恢复入口 |
+| R03 | 高 | 内置 skill 按角色和派单自动装入模型提示 | 旧 `protocol_pipeline.py` 按阶段调用 `auto_monitor/skills/__init__.py`，加载拆单、证据审核、恢复、浏览器和界面技能。原生 `agent_turn.rs` 使用固定 prompt，未读取或内嵌这些 SKILL.md。仓库内文件存在及当前人工开发使用技能，均不能证明原生流水线已自动应用 |
+| R04 | 高 | 多模块及逐条需求验收配置 | 旧 `--modules`、`modules.py` 与 quality.requirements 可定义模块、验收项和对应证据。原生 AgentTask 未提供这些配置，规划提示与路由固定使用 main、main:1、req:1:1。`module_ledger.rs` 和 coverage 规则已有可复用实现，产品 AI 任务入口尚未接通用户自定义模块和逐条要求。普通命令任务的多个模块不等同于 AI 需求模块 |
+| R05 | 中 | 项目已有检查扫描、建议选择与依赖预检 | 旧 `/api/acceptance/scan`、`/api/acceptance/preflight` 由 `console/acceptance.py` 分析 Python、Node、Cargo、Go、Swift 和 CI。原生服务动作和新建页面只有手填 checks，未提供对应扫描/预检入口。最初“扫描项目已有检查”的操作尚未迁入原生页面 |
+| R06 | 中 | Paseo 定时巡检日程的创建、更新、暂停与恢复 | 旧 `console/supervision.py` 和 `/api/supervision` 管理全局及单任务 Cron、时区、执行器和模型。原生 watch/status 能只读观察任务，尚无相应的 schedule 服务动作与页面。会话观察和定时日程管理是两个独立操作 |
+| R07 | 中 | Token 与费用累计、上限和未报告用量处理 | 旧 `metering.py`、`quality.py` 有明确 usage 解析、max_tokens、max_cost_usd 及未知用量计数。原生保存 usage_reports 原始记录，但 AgentTask 与 budget 操作只有调用次数、时间和存储上限，未接通 Token/费用累计和预算耗尽控制 |
+| R08 | 中 | 进程资源限额与共享存储分类预算 | 旧 `limits.py`、`quota.py` 提供 memory_bytes、file_bytes、Git 历史和 Agent 会话库用量及上限。原生有任务目录 MB 限额和共享编译缓存清理，尚无这些独立资源预算字段及执行器限制；Windows 的 stop_child 仍仅终止直接 child，进程树结束路径待补齐 |
+| R09 | 中 | Vite 开发预览和后端地址交互 | 旧 `console/debug_preview.py` 在隔离副本启动 Vite，维护后端地址、启动阶段和停止状态。原生 `native_preview.rs` 只服务静态文件，能预览 HTML/构建结果，尚无 Vite 进程、开发模块转换及后端地址流程 |
+| R10 | 中 | 运行中保存追加需求及下一轮生效 | 旧 `TaskStore.add_direction` 先持久化补充要求，运行时可下一轮发送或请求暂停。原生 `Session.task_operation` 在任务运行期间拒绝配置变更，页面禁用对应按钮；新需求、附件和队列能力已有，但运行中提交入口尚未保留 |
+| R11 | 中 | 归档、删除、等待恢复及报告修正的图形入口 | 原生后端/CLI 已有 archive、delete、resume-wait 和 retry-report，当前 Web/Tauri 共享页面未提供对应操作。尤其等待条件恢复和待处理报告修正仍需 CLI/API；归档后的列表及恢复入口也未接通。服务端支持不等于桌面用户已能操作 |
+| R12 | 中 | 执行器设置回填与类型配置 | 原生 `settings-ui.js` 选中执行器时只回填 provider 和 executable，未回填 model、endpoint、auth_mode；再次保存会发送表单当前值，存在覆盖配置的风险。后端支持 Kimi provider_type 等配置，页面缺少该字段；设置下拉也未列出已发现的 Paseo。此项属于迁入后尚未补齐的编辑闭环 |
+| R13 | 中 | 离线环境诊断和角色超时/重试参数 | 旧 `preflight.doctor`、CLI 的 idle-timeout、retry-delay、max-output-bytes、network_retry_s 提供诊断与配置。原生 doctor 与 config/agents 共用返回值，主要提供发现、设置和模型目录；角色空闲超时固定 900 秒、输出固定 8 MiB，缺少这些可配置参数及同等环境诊断 |
+| R14 | 中 | 结构化业务进度、Git 记录详情和历史审计管理 | 旧 `business_progress.py`、`conclusions.py`、`git_records.py`、`history` 提供业务覆盖、提交内结论与引用校验，以及审计引用迁移/清理/恢复。原生已有提交摘要、交付清单、原始 JSON 和日志，尚无同等 Git 详情及审计引用管理操作；任务详情 history 返回的工作流数据也不包含该套行为 |
+| R15 | 中 | 日志保留策略、归档数据清理与运行资源展示 | 旧 `keep-rounds`、`retention.py` 与 `history` 有按轮次/时间保留及保护被引用证据的清理策略；原生只清理指定临时子目录、空闲缓存和已完成工作副本，归档保留证据，缺少按轮/时间清理旧报告与日志的产品入口。旧 `console/metrics.py` 有 CPU、磁盘和子进程树资源统计，原生 Linux 主要展示当前服务 RSS、系统内存与任务数据量，其他系统指标仍多为 null |
+
+### 平台与验收缺口
+
+以下事项继续保留在 G02、G10、G11 和 G20 中。
+
+- Windows 文件隔离尚无执行实现，`native_isolation.rs` 在该平台当前返回成功而不施加文件边界。
+- macOS Seatbelt 代码及 ARM64 交叉编译完成，实际沙箱文件操作和真实桌面业务仍需 macOS 现场结果。
+- Paseo daemon 执行进程位于 CLI 隔离边界之外，实际模型角色会话及等效 OS 隔离仍待补齐。
+- Windows/macOS 的签名、安装升级与真实桌面验收尚未交付。Tauri 配置 bundle.active=false，现有 CI 主要构建并上传可执行文件；Linux 本地安装脚本不能代替其他系统的安装发行。
+
+建议下一轮优先完成 R01–R04，再沿“新建任务扫描检查 → 运行中追加 → 等待自动恢复 → 页面接收与归档”的完整操作链补齐其余入口。已完成的多仓交付、证据封存和 Linux 桌面闭环继续复用现有实现与回执。

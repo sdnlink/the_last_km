@@ -48,7 +48,7 @@ export function legacyPanel(task, transport, report) {
   });
   panel.append(heading, body, continueTask);
   void transport.taskOperation(task.id, "detail").then((value) => {
-    body.textContent = JSON.stringify({ original_status: value.original_status, requirement: value.requirement, accepted: value.state.function_tasks?.accepted, usage: value.state.usage, evidence:value.evidence, origin: value.origin }, null, 2);
+    body.textContent = JSON.stringify({ original_status: value.original_status, requirement: value.requirement, accepted: value.state.function_tasks?.accepted, usage: value.state.usage, evidence:value.evidence, linked_deliveries:value.linked_deliveries, origin: value.origin }, null, 2);
   }).catch(report);
   return panel;
 }

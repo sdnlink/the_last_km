@@ -288,3 +288,60 @@ fn exact_output_limit_preserves_natural_nonzero_exit() {
     assert_eq!(result.stdout, vec![0x91; 32_768]);
     assert_eq!(result.stderr, vec![0xe2; 32_768]);
 }
+
+#[cfg(unix)]
+#[test]
+fn live_model_catalog_keeps_native_and_paseo_backends_with_the_same_id() {
+    use auto_monitor_core::providers::model_catalog;
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::PermissionsExt;
+    let root = env::temp_dir().join(format!(
+        "model-catalog-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir_all(root.join(".grok")).unwrap();
+    fs::write(
+        root.join(".grok/models_cache.json"),
+        json!({"models":[{"id":"cached-model"}]}).to_string(),
+    )
+    .unwrap();
+    let paseo = root.join("paseo");
+    let grok = root.join("grok");
+    fs::write(&paseo,"#!/bin/sh\ncase \"$1 $2\" in\n'provider ls') printf '%s' '[{\"provider\":\"grok\",\"status\":\"loading\"}]';;\n'provider models') test \"$3\" = grok || exit 8; printf '%s' '[{\"id\":\"paseo-model\"}]';;\n*) exit 9;;\nesac\n").unwrap();
+    fs::write(&grok,"#!/bin/sh\ntest \"$1\" = models || exit 7\nprintf 'Available models:\\nlocal-model (default)\\n'\n").unwrap();
+    for path in [&paseo, &grok] {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let options = DiscoveryOptions {
+        home_directory: Some(root.clone()),
+        ..Default::default()
+    };
+    let mut available = BTreeMap::from([
+        ("paseo", ProviderAvailability::Available(paseo)),
+        ("grok", ProviderAvailability::Available(grok)),
+    ]);
+    let catalog = model_catalog(&options, &available, &root);
+    let ids: Vec<_> = catalog["models"]["grok"]["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, vec!["cached-model", "local-model", "paseo-model"]);
+    assert_eq!(
+        catalog["paseo_backends"][0]["models"][0]["id"],
+        "paseo-model"
+    );
+    available.remove("paseo");
+    let native_only = model_catalog(&options, &available, &root);
+    assert!(native_only["models"]["grok"]["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["id"] == "local-model"));
+    fs::remove_dir_all(root).unwrap();
+}

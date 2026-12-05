@@ -638,6 +638,7 @@ pub fn model_catalog(
                             "id":id,
                             "label":item["label"].as_str().unwrap_or(id).chars().take(100).collect::<String>(),
                             "available":item["status"] == "available",
+                            "status":item["status"],
                             "models":[],
                             "source":"paseo_cli"
                         }));
@@ -646,80 +647,62 @@ pub fn model_catalog(
             }
         }
     }
-    let mut queries: Vec<(String, Vec<String>)> = backends
-        .iter()
-        .filter(|backend| backend["available"] == true)
-        .take(8)
-        .filter_map(|backend| {
-            backend["id"].as_str().map(|id| {
-                (
-                    id.to_owned(),
-                    vec![
-                        "provider".into(),
-                        "models".into(),
-                        id.into(),
-                        "--json".into(),
-                    ],
-                )
-            })
-        })
-        .collect();
-    for provider in ["grok", "cursor"] {
-        let executable = available.get(provider).and_then(|status| match status {
-            ProviderAvailability::Available(path) => Some(path),
-            ProviderAvailability::Missing => None,
-        });
-        if let Some(executable) = executable {
+    let mut queries = Vec::new();
+    if let Some(program) = paseo.as_ref() {
+        for backend in backends
+            .iter()
+            .filter(|backend| backend["available"] == true || backend["status"] == "loading")
+            .take(8)
+        {
+            let id = backend["id"].as_str().unwrap_or_default();
             queries.push((
-                provider.to_owned(),
-                vec![executable.to_string_lossy().into_owned(), "models".into()],
+                id.to_owned(),
+                false,
+                program.clone(),
+                vec![
+                    "provider".to_owned(),
+                    "models".into(),
+                    id.into(),
+                    "--json".into(),
+                ],
             ));
         }
     }
-
-    let mut results = Vec::new();
-    if paseo.is_some() || queries.iter().any(|(id, _)| id == "grok" || id == "cursor") {
-        let paseo_program = paseo.clone();
-        std::thread::scope(|scope| {
-            let handles: Vec<_> = queries
-                .iter()
-                .map(|(id, args)| {
-                    let id = id.clone();
-                    let args = args.clone();
-                    let program = if id == "grok" || id == "cursor" {
-                        Some(PathBuf::from(args[0].clone()))
-                    } else {
-                        paseo_program.clone()
-                    };
-                    scope.spawn(move || {
-                        let arguments: Vec<&str> = if id == "grok" || id == "cursor" {
-                            vec!["models"]
-                        } else {
-                            args.iter().map(String::as_str).collect()
-                        };
-                        (
-                            id,
-                            program.and_then(|program| command_output(&program, &arguments, cwd)),
-                        )
-                    })
-                })
-                .collect();
-            results.extend(handles.into_iter().filter_map(|handle| handle.join().ok()));
-        });
+    for provider in ["grok", "cursor"] {
+        if let Some(ProviderAvailability::Available(program)) = available.get(provider) {
+            queries.push((
+                provider.to_owned(),
+                true,
+                program.clone(),
+                vec!["models".to_owned()],
+            ));
+        }
     }
+    let results = std::thread::scope(|scope| {
+        let handles: Vec<_> = queries
+            .iter()
+            .map(|(id, native, program, args)| {
+                scope.spawn(move || {
+                    let arguments: Vec<&str> = args.iter().map(String::as_str).collect();
+                    (
+                        id.clone(),
+                        *native,
+                        command_output(program, &arguments, cwd),
+                    )
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|handle| handle.join().ok())
+            .collect::<Vec<_>>()
+    });
 
-    for (id, output) in results {
+    for (id, native, output) in results {
         let Some(output) = output else { continue };
         let parsed = serde_json::from_str::<serde_json::Value>(&output).ok();
         let discovered = if let Some(value) = parsed {
-            rows(
-                &value,
-                if id == "grok" || id == "cursor" {
-                    "native_cli"
-                } else {
-                    "paseo_cli"
-                },
-            )
+            rows(&value, if native { "native_cli" } else { "paseo_cli" })
         } else {
             let grok = id == "grok";
             let mut in_list = !grok;
@@ -732,11 +715,12 @@ pub fn model_catalog(
                 if !in_list {
                     continue;
                 }
+                let line = line.trim_start_matches(['-', '*', ' ']);
                 let candidate = line
-                    .trim_start_matches(['-', '*', ' '])
-                    .split(" - ")
-                    .next()
-                    .unwrap_or("")
+                    .split_once(" - ")
+                    .or_else(|| line.split_once(" – "))
+                    .map_or(line, |(id, _)| id)
+                    .trim_end_matches(" (default)")
                     .trim();
                 if candidate.len() > 1
                     && candidate.len() <= 200
@@ -749,7 +733,7 @@ pub fn model_catalog(
             }
             rows(&serde_json::Value::Array(parsed), "native_cli")
         };
-        if id == "grok" || id == "cursor" {
+        if native {
             merge(
                 &mut catalog,
                 &id,

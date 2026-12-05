@@ -208,9 +208,6 @@ impl AgentTask {
             {
                 return Err("Paseo 后端须为有效的 provider ID".into());
             }
-            if role.provider == "paseo" && !role.reasoning_effort.is_empty() {
-                return Err("Paseo 推理强度由后端配置，原生任务暂不接受该字段".into());
-            }
         }
         for role in [&self.reviewer].into_iter().chain(self.referee.iter()) {
             if ["copilot", "kimi", "hermes"].contains(&role.provider.as_str()) {
@@ -315,8 +312,26 @@ pub fn read(directory: &Path) -> Result<WorkflowState, String> {
 pub fn progress(directory: &Path) -> Result<Value, String> {
     let state = read(directory)?;
     let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    let inspection = fs::read(
+        directory
+            .join("turns")
+            .join(format!("{:06}", state.calls))
+            .join("paseo-inspect.json"),
+    )
+    .ok()
+    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    let paseo_sessions: Vec<_> = state
+        .paseo_programs
+        .keys()
+        .filter_map(|key| {
+            let id = state.sessions.get(key)?;
+            let observation = inspection.as_ref().filter(|value| value["agent_id"] == *id)
+                .map(|value| json!({"agent_id":id,"observed_at":value["observed_at"],"state":{"status":value["state"]["status"]}}));
+            Some(json!({"session_key":key,"agent_id":id,"observation":observation}))
+        })
+        .collect();
     Ok(
-        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"requirement_queue":state.requirement_queue}),
+        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"requirement_queue":state.requirement_queue,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -344,6 +359,19 @@ pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
     checkpoint
         .receipts
         .insert("/legacy/snapshot".into(), json!({"origin":legacy["origin"],"original_status":legacy["original_status"],"files":legacy["files"]}));
+    let data_directory = directory
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("运行目录无效")?;
+    checkpoint.receipts.insert(
+        "/legacy/evidence".into(),
+        crate::legacy_import::continuation_receipts(
+            &legacy,
+            data_directory,
+            &state.config.repositories,
+            &state.config.cwd,
+        ),
+    );
     save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
     persist(directory, &mut state)
 }
@@ -540,6 +568,11 @@ pub fn run(
         persist(directory, &mut state)?;
     }
     loop {
+        if let Err(error) = turn::quiesce_paseo_sessions(directory, &mut state, control) {
+            state.last_error = format!("Paseo 遗留会话清理失败，等待会话服务恢复：{error}");
+            persist(directory, &mut state)?;
+            return Ok(WorkflowOutcome::Waiting(state.last_error.clone()));
+        }
         if control_signal(directory, control) == 2 {
             return Ok(WorkflowOutcome::Stopped);
         }
@@ -674,8 +707,18 @@ pub fn run(
                 Err(error) => {
                     state.last_error = error.clone();
                     persist(directory, &mut state)?;
+                    if let Err(cleanup) =
+                        turn::quiesce_paseo_sessions(directory, &mut state, control)
+                    {
+                        state.last_error = format!("{error}；Paseo 会话清理失败：{cleanup}");
+                        persist(directory, &mut state)?;
+                        return Ok(WorkflowOutcome::Waiting(state.last_error.clone()));
+                    }
                     if control.load(Ordering::Acquire) == 2 {
                         return Ok(WorkflowOutcome::Stopped);
+                    }
+                    if control.load(Ordering::Acquire) == 1 {
+                        return Ok(WorkflowOutcome::Paused);
                     }
                     if state.config.referee.is_some() && checkpoint.phase != RunPhase::Recover {
                         state.failed_stage = Some(checkpoint.phase);
@@ -688,6 +731,11 @@ pub fn run(
                 }
             }
         };
+        if let Err(error) = turn::quiesce_paseo_sessions(directory, &mut state, control) {
+            state.last_error = format!("角色报告已保存，Paseo 会话清理后继续接收：{error}");
+            persist(directory, &mut state)?;
+            return Ok(WorkflowOutcome::Waiting(state.last_error.clone()));
+        }
         if control_signal(directory, control) == 2 {
             return Ok(WorkflowOutcome::Stopped);
         }

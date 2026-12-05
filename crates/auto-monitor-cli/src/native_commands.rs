@@ -56,6 +56,17 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
             Ok(json!({}))
         }
     };
+    let snapshot = || -> Result<Value, String> {
+        let mut tasks = Session::inspect(&directory)?;
+        if let Some(task) = values.get("--task") {
+            let rows = tasks.as_array_mut().ok_or("任务清单格式无效")?;
+            rows.retain(|row| row["id"] == *task);
+            if rows.is_empty() {
+                return Err(format!("任务不存在：{task}"));
+            }
+        }
+        Ok(tasks)
+    };
     let result = match action {
         "watch" => {
             let interval = values
@@ -76,8 +87,7 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
             let mut previous = String::new();
             let mut count = 0u64;
             loop {
-                let snapshot = serde_json::to_string(&Session::inspect(&directory)?)
-                    .map_err(|e| e.to_string())?;
+                let snapshot = serde_json::to_string(&snapshot()?).map_err(|e| e.to_string())?;
                 if snapshot != previous {
                     println!("{snapshot}");
                     previous = snapshot;
@@ -90,7 +100,7 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
             }
             return Ok(0);
         }
-        "status" | "runs" => Session::inspect(&directory)?,
+        "status" | "runs" => snapshot()?,
         "pause" | "stop" | "continue" => {
             Session::request_control(&directory, task()?, action)?;
             if action == "continue" {

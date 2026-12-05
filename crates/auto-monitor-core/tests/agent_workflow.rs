@@ -1294,3 +1294,202 @@ fn cleanup_retains_original_evidence_and_archive_keeps_the_run() {
         .list_tasks()
         .is_empty());
 }
+
+#[test]
+fn paseo_cleanup_waits_without_spending_calls_and_preserves_pending_report() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::AtomicU8;
+    let (fixture, _project, input) = setup();
+    let run = fixture.0.join("state/native-runs/task-1");
+    agent_workflow::initialize(
+        &run,
+        "task-1",
+        serde_json::from_value(input["agent"].clone()).unwrap(),
+    )
+    .unwrap();
+    let program = fixture.0.join("paseo-test");
+    let blocked = fixture.0.join("block-archive");
+    fs::write(&blocked, "block").unwrap();
+    let script = format!(
+        "#!/bin/sh\nif [ \"$2\" = archive ] && [ -f '{}' ]; then exit 7; fi\nprintf '{{}}'\n",
+        blocked.display()
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut state = agent_workflow::read(&run).unwrap();
+    state.calls = 9;
+    state
+        .sessions
+        .insert("paseo:worker".into(), "agent-test".into());
+    state.paseo_programs.insert("paseo:worker".into(), program);
+    state.pending = Some(json!({"captured":"report"}));
+    fs::write(
+        run.join("workflow.json"),
+        serde_json::to_vec(&state).unwrap(),
+    )
+    .unwrap();
+    let control = AtomicU8::new(1);
+    assert!(matches!(
+        agent_workflow::run(&run, &control, |_, _| {}).unwrap(),
+        agent_workflow::WorkflowOutcome::Waiting(_)
+    ));
+    let failed = agent_workflow::read(&run).unwrap();
+    assert_eq!(failed.calls, 9);
+    assert_eq!(failed.pending, state.pending);
+    assert_eq!(failed.sessions, state.sessions);
+    fs::remove_file(blocked).unwrap();
+    assert!(matches!(
+        agent_workflow::run(&run, &control, |_, _| {}).unwrap(),
+        agent_workflow::WorkflowOutcome::Paused
+    ));
+    let resumed = agent_workflow::read(&run).unwrap();
+    assert!(resumed.sessions.is_empty());
+    assert!(resumed.paseo_programs.is_empty());
+    assert_eq!(resumed.pending, state.pending);
+    assert_eq!(resumed.calls, 9);
+}
+
+#[test]
+fn legacy_continuation_exposes_imported_protocol_evidence_to_roles() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("state");
+    let old = fixture.0.join("old-run");
+    fs::create_dir_all(&old).unwrap();
+    fs::write(old.join("check.log"), "observed legacy behavior").unwrap();
+    fs::write(old.join("state.json"), json!({"status":"stopped","usage":{"agent_calls":7,"elapsed_s":12.5},"function_tasks":{"accepted":[]}}).to_string()).unwrap();
+    fs::write(old.join("protocol-pipeline.json"), json!({"candidate_id":"legacy-candidate","execution_receipts":[{"stdout":"check.log","status":"passed"}]}).to_string()).unwrap();
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let imported = session
+        .service_operation("legacy-import", json!({"path":old}))
+        .unwrap();
+    let created = session
+        .service_operation(
+            "legacy-continue",
+            json!({"task_id":imported["id"],"input":input}),
+        )
+        .unwrap();
+    let run = data
+        .join("native-runs")
+        .join(created["id"].as_str().unwrap());
+    let state = agent_workflow::read(&run).unwrap();
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    let history = &checkpoint.receipts["/legacy/evidence"];
+    assert_eq!(history["protocol"]["candidate_id"], "legacy-candidate");
+    assert_eq!(history["native_acceptance"], false);
+    assert_eq!(state.calls, 7);
+    assert_eq!(state.elapsed_seconds, 12.5);
+    assert!(checkpoint.accepted.is_empty());
+    assert_eq!(
+        fs::read_to_string(project.join("README.md")).unwrap(),
+        "original\n"
+    );
+    fs::remove_dir_all(old).unwrap();
+    let copied = history["evidence"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["origin"] == "check.log")
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(copied["file"].as_str().unwrap()).unwrap(),
+        "observed legacy behavior"
+    );
+}
+
+#[test]
+#[ignore = "controlled Paseo CLI child, invoked by daemon recovery test"]
+fn paseo_daemon_child() {
+    let args: Vec<_> = std::env::args().collect();
+    let separator = args.iter().position(|arg| arg == "--").unwrap();
+    let run = Path::new(&args[separator + 1]);
+    let command = &args[separator + 2];
+    let output = match command.as_str() {
+        "run" => {
+            let prompt = args.last().unwrap();
+            let (_, context) = prompt.split_once("本轮输入：").unwrap();
+            let context: Value = serde_json::from_str(context).unwrap();
+            let mut report = context["report_template"].clone();
+            if context["stage"] == "plan" {
+                report["plan"] = json!([contract("BUILD", false), contract("VERIFY", true)]);
+            } else {
+                report["action"] = json!("accept");
+                if context["stage"] == "review" {
+                    report["evidence"] = context["receipts"]
+                        [context["task"]["id"].as_str().unwrap()]["evidence"]
+                        .clone();
+                }
+            }
+            let call = Path::new(context["execution_root"].as_str().unwrap());
+            fs::write(call.join("paseo-test-report.json"), report.to_string()).unwrap();
+            json!({"agentId":format!("agent-{}",call.file_name().unwrap().to_str().unwrap()),"sessionId":"provider-session-id"})
+        }
+        "inspect" => json!({"status":"completed"}),
+        "logs" => {
+            let id = args.last().unwrap().strip_prefix("agent-").unwrap();
+            let report =
+                fs::read_to_string(run.join("turns").join(id).join("paseo-test-report.json"))
+                    .unwrap();
+            json!({"type":"assistant_message","text":report})
+        }
+        "agent" => {
+            if args[separator + 3] == "archive" && run.join("block-archive").exists() {
+                std::process::exit(7);
+            }
+            json!({"success":true})
+        }
+        other => panic!("unexpected Paseo command {other}"),
+    };
+    println!("PASEO_JSON {output}");
+}
+
+#[test]
+fn paseo_completed_report_survives_archive_failure_without_repeating_planning() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::AtomicU8;
+    let (fixture, project, mut input) = setup();
+    let run = fixture.0.join("state/native-runs/task-1");
+    let program = fixture.0.join("paseo-controlled");
+    let executable = std::env::current_exe().unwrap();
+    let quote = |value: &Path| format!("'{}'", value.to_string_lossy().replace('\'', "'\\''"));
+    fs::write(&program, format!("#!/bin/sh\nset -eu\noutput=$({} --ignored --exact paseo_daemon_child --nocapture --quiet -- {} \"$@\")\nprintf '%s\\n' \"$output\" | sed -n 's/^PASEO_JSON //p'\n",quote(&executable),quote(&run))).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    input["agent"]["reviewer"] = json!({"program":program,"provider":"paseo","backend":"claude"});
+    agent_workflow::initialize(
+        &run,
+        "task-1",
+        serde_json::from_value(input["agent"].clone()).unwrap(),
+    )
+    .unwrap();
+    fs::write(run.join("block-archive"), "blocked").unwrap();
+    let control = AtomicU8::new(0);
+    assert!(matches!(
+        agent_workflow::run(&run, &control, |_, _| {}).unwrap(),
+        agent_workflow::WorkflowOutcome::Waiting(_)
+    ));
+    let saved = agent_workflow::read(&run).unwrap();
+    assert_eq!(saved.calls, 1);
+    assert!(saved.pending.is_some(), "{}", saved.last_error);
+    assert_eq!(saved.pending.as_ref().unwrap()["action"], "dispatch");
+    assert_eq!(saved.sessions.values().next().unwrap(), "agent-000001");
+    let progress = agent_workflow::progress(&run).unwrap();
+    assert_eq!(progress["paseo_sessions"][0]["agent_id"], "agent-000001");
+    assert_eq!(
+        progress["paseo_sessions"][0]["observation"]["state"]["status"],
+        "completed"
+    );
+    assert!(run.join("turns/000001/paseo-transcript.log").is_file());
+    fs::remove_file(run.join("block-archive")).unwrap();
+    assert!(matches!(
+        agent_workflow::run(&run, &control, |_, _| {}).unwrap(),
+        agent_workflow::WorkflowOutcome::Complete
+    ));
+    let saved = agent_workflow::read(&run).unwrap();
+    assert_eq!(saved.calls, 6);
+    assert!(saved.sessions.keys().all(|key| !key.starts_with("paseo:")));
+    assert!(saved.paseo_programs.is_empty());
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    assert!(!saved.workspace.exists());
+}

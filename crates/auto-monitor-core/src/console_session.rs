@@ -343,7 +343,7 @@ impl Session {
             }
             "legacy-continue" => {
                 let id = payload["task_id"].as_str().ok_or("缺少旧任务编号")?;
-                let old = crate::legacy_import::read(directory, id)?;
+                let old = crate::legacy_import::prepare_continuation(directory, id)?;
                 let mut input: CreateTask =
                     serde_json::from_value(payload["input"].clone()).map_err(message)?;
                 let agent = input

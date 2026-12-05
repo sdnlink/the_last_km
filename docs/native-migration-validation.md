@@ -45,3 +45,31 @@ b7482083cf9f0b827c50fac41c08946fc0e64e7e1edd3514db30c18537a816b0
 本次原始日志位于 `/tmp/auto-monitor-multi-repository-rust.log`、`/tmp/auto-monitor-multi-repository-browser-all.log`、`/tmp/auto-monitor-multi-repository-native-window-final.log`、`/tmp/auto-monitor-multi-repository-command-window-final.log` 和 `/tmp/auto-monitor-multi-repository-desktop-session-final.log`。窗口证据目录为 `/tmp/auto-monitor-native-agent-window-jo0dU8` 和 `/tmp/auto-monitor-native-window-leQfWX`，两者的 `binary.sha256` 均与本段摘要一致。
 
 虚拟显示会话日志包含宿主机 portal/GVFS 权限及退出诊断；两组应用的 `app.log` 均为空，实际任务检查点、Git 结果和窗口断言通过。上述角色测试没有调用收费远端模型。多仓库按逐项验收合回原分支，统一版本清单记录整体交付，不提供跨仓库引用瞬时原子更新。Paseo daemon/巡检、旧跨仓回执自动关联及 Windows/macOS 的隔离、签名与升级发行仍待完成。
+
+
+## 跨仓历史续接与 Paseo 恢复补充验收
+
+2026-12-05，继续使用 Linux x86_64 / glibc 2.28。本轮接通旧跨仓关联导入、仓库映射和原生续接的证据上下文，增加 Paseo 完成报告先保存、会话清理后接收的恢复路径，以及原生巡检的会话观察与任务筛选。
+
+| 验证 | 实际结果 |
+| --- | --- |
+| Rust 非桌面工作区 | 49 组、170 项通过，19 个显式派生的子进程入口忽略。另行复验了整单多文件派单的仓库映射和 Paseo 归档失败恢复 |
+| Clippy | core、CLI、Web 全部目标通过 `-D warnings` |
+| Chrome | 串行 7 项通过，覆盖宽窄屏双仓交付、Paseo 后端模型建议、推理强度、保存后重开、语言切换及既有命令生命周期 |
+| 旧跨仓回执 | 原始运行目录删除后仍能读取导入的证据，缺失关联保留原因，历史 schema 续接补全关联索引，历史用量和原生验收属性保持正确 |
+| Paseo 受控会话 | 完成报告保存后模拟归档失败，原候选恢复完成 6 次角色调用，没有重复规划。清理失败期间调用数保持不变 |
+| 真实 Paseo daemon | 独立 `/tmp` home 使用自动分配回环端口，服务启动、可达状态和 provider 目录查询通过，验证后已关闭 |
+
+一次并发 Chrome 回归在宽屏创建后等待运行按钮超时。宽屏定向复跑通过，完整串行复验 7 项通过，原始失败日志继续保留。
+
+原始日志位于 `/tmp/auto-monitor-remaining-native-tests.log`、`/tmp/auto-monitor-remaining-browser-tests.log`、`/tmp/auto-monitor-remaining-browser-final.log`。真实 daemon 的状态、provider 目录和关闭回执位于 `/tmp/auto-monitor-paseo-daemon-xF5v8u/`，其首次启动因默认端口占用失败，随后使用临时配置的自动分配端口完成验证。
+
+Paseo 的真实模型角色会话仍待验收。Paseo daemon 的执行进程位于 CLI 的 Bubblewrap 命名空间之外，等效 OS 隔离仍待补齐。Windows/macOS 的 OS 隔离、签名发行和升级验收仍在剩余范围内。
+
+最终便携包位于 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`。两次打包检查曾重叠，已等待它们退出后串行重建。最终两组真实 Tauri 窗口验收使用相同 SHA-256 的产物，命令任务创建/运行/输出及双仓角色循环/独立审查/Git 合并均通过。
+
+```text
+93283f54696c1d91fda727f925f8f8ae1725090ae5fd3f82d4aca0f62a88922d
+```
+
+打包日志为 `/tmp/auto-monitor-remaining-desktop-serial.log`，窗口回执及截图分别位于 `/tmp/auto-monitor-remaining-final-command-window/` 和 `/tmp/auto-monitor-remaining-final-agent-window/`。构建及运行继续使用应用私有运行库，宿主机 glibc 为 2.28。

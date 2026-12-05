@@ -127,3 +127,50 @@ fn invalid_native_options_do_not_create_a_store() {
         .status
         .success());
 }
+
+#[test]
+fn native_watch_filters_the_selected_task_without_acquiring_a_write_lock() {
+    let dir = Directory::new();
+    let input = dir.0.join("input.json");
+    fs::write(&input,json!({"name":"观察任务","modules":[{"name":"版本","program":BIN,"cwd":dir.0,"args":["--version"]}]}).to_string()).unwrap();
+    for _ in 0..2 {
+        assert!(dir
+            .command("create")
+            .arg("--file")
+            .arg(&input)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+    let _open_session =
+        auto_monitor_core::console_session::Session::open(&dir.0.join("data"), &[], vec![])
+            .unwrap();
+    for action in ["status", "watch"] {
+        let mut command = Command::new(BIN);
+        command
+            .args([action, "--data-dir"])
+            .arg(dir.0.join("data"))
+            .args(["--task", "task-2"]);
+        if action == "watch" {
+            command.args(["--iterations", "2", "--interval-ms", "100"]);
+        }
+        let result = command.output().unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let tasks: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(tasks.as_array().unwrap().len(), 1);
+        assert_eq!(tasks[0]["id"], "task-2");
+    }
+    let invalid = Command::new(BIN)
+        .args(["watch", "--data-dir"])
+        .arg(dir.0.join("data"))
+        .args(["--task", "missing", "--iterations", "1"])
+        .output()
+        .unwrap();
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("任务不存在"));
+}

@@ -20,7 +20,7 @@ export function roleFields(root, disabled=false) {
       label.append(input);group.append(label);
     }
     const backendLabel=document.createElement("label");backendLabel.textContent="Paseo 后端";backendLabel.hidden=true;
-    const backend=document.createElement("input");backend.name=`${role}-backend`;backend.value="claude";backend.disabled=disabled;
+    const backend=document.createElement("input");backend.name=`${role}-backend`;backend.defaultValue="claude";backend.disabled=disabled;
     const backendList=document.createElement("datalist");backendList.id=`backend-options-${++modelListSequence}`;backendList.dataset.backendRole=role;backend.setAttribute("list",backendList.id);backendLabel.append(backend,backendList);group.append(backendLabel);
     for(const [name,title,values] of [["provider","执行器类型",["codex","claude","grok","gemini","cursor","antigravity","codebuddy","glm","deepseek","paseo",...(role==="worker"?["copilot","kimi","hermes"]:[])]],["effort","推理强度",["","low","medium","high","xhigh","max"]]]){
       const label=document.createElement("label");label.textContent=title;const select=document.createElement("select");select.name=`${role}-${name}`;select.disabled=disabled;
@@ -33,8 +33,6 @@ export function roleFields(root, disabled=false) {
         }
         select.dataset.previousProvider=select.value;
         backendLabel.hidden=select.value!=="paseo";
-        const effort=group.querySelector(`[name="${role}-effort"]`);
-        if(effort?.parentElement){effort.parentElement.hidden=select.value==="paseo";if(select.value==="paseo")effort.value="";}
       });
     }root.append(group);
   }
@@ -45,7 +43,9 @@ export function applyModelCatalog(root, catalog) {
     const role=list.dataset.role;
     const provider=root.querySelector(`[name="${role}-provider"]`)?.value;
     const backend=root.querySelector(`[name="${role}-backend"]`)?.value;
-    const models=catalog?.models?.[provider==="paseo"?backend:provider]?.models||[];
+    const models=provider==="paseo"
+      ?catalog?.paseo_backends?.find((item)=>item.id===backend)?.models||catalog?.models?.[backend]?.models||[]
+      :catalog?.models?.[provider]?.models||[];
     list.replaceChildren(...models.map((model)=>{
       const option=document.createElement("option");option.value=model.id;option.label=model.label||model.id;return option;
     }));
@@ -58,8 +58,6 @@ export function applyModelCatalog(root, catalog) {
     const field=root.querySelector(`[name="${role}-backend"]`);
     const provider=root.querySelector(`[name="${role}-provider"]`);
     if(field?.parentElement)field.parentElement.hidden=provider?.value!=="paseo";
-    const effort=root.querySelector(`[name="${role}-effort"]`);
-    if(effort?.parentElement)effort.parentElement.hidden=provider?.value==="paseo";
     if(field&&!field.dataset.catalogBound){field.dataset.catalogBound="true";field.addEventListener("input",()=>applyModelCatalog(root,root.agentModelCatalog));}
   }
   for(const select of root.querySelectorAll('select[name$="-provider"]')){

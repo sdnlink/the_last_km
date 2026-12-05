@@ -9,7 +9,7 @@ fn paseo_agent_id(output: &str) -> Option<String> {
                     || ["provider", "cwd", "title", "parentAgentId"]
                         .iter()
                         .any(|key| object.contains_key(*key));
-                for key in ["session_id", "sessionId", "agentId", "agent_id", "Id", "id"] {
+                for key in ["agentId", "agent_id", "Id", "id"] {
                     if let Some(id) = object.get(key).and_then(Value::as_str).filter(|id| {
                         !id.is_empty()
                             && id.len() <= 200
@@ -17,7 +17,7 @@ fn paseo_agent_id(output: &str) -> Option<String> {
                                 .bytes()
                                 .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
                     }) {
-                        if key == "id" && !agent_record {
+                        if matches!(key, "id" | "Id") && !agent_record {
                             continue;
                         }
                         return Some(id.to_owned());
@@ -150,6 +150,8 @@ fn finish_paseo_agent(
             Duration::from_secs(10),
         )
     };
+    let call = directory.join("turns").join(format!("{:06}", state.calls));
+    let mut previous_status = String::new();
     let deadline = started
         + Duration::from_secs(
             state.config.turn_timeout_seconds.min(
@@ -206,16 +208,24 @@ fn finish_paseo_agent(
                 return Err(format!("Paseo inspect 返回无效 JSON，停止结果：{stopped}"));
             }
         };
+        save_json(
+            &call.join("paseo-inspect.json"),
+            &json!({"agent_id":agent_id,"observed_at":now(),"state":value}),
+        )
+        .map_err(err)?;
         let state_name = value["status"]
             .as_str()
             .or_else(|| value["Status"].as_str())
             .unwrap_or("")
             .to_ascii_lowercase()
             .replace('-', "_");
-        emit(
-            "stdout",
-            format!("Paseo {agent_id}: {state_name}\n").as_bytes(),
-        );
+        if state_name != previous_status {
+            emit(
+                "stdout",
+                format!("Paseo {agent_id}: {state_name}\n").as_bytes(),
+            );
+            previous_status.clone_from(&state_name);
+        }
         if ["idle", "completed", "done"].contains(&state_name.as_str()) {
             break;
         }
@@ -255,18 +265,50 @@ fn finish_paseo_agent(
         Duration::from_secs(15),
     )?;
     let transcript = paseo_text(&logs);
+    fs::write(call.join("paseo-transcript.log"), logs).map_err(err)?;
     if transcript.is_empty() {
         return Err("Paseo 会话结束，但未返回角色报告".into());
     }
-    paseo_command(
-        directory,
-        control,
-        &role.program,
-        &["agent", "archive", "--json", agent_id],
-        &state.workspace,
-        Duration::from_secs(10),
-    )?;
     Ok(transcript)
+}
+
+pub(super) fn quiesce_paseo_sessions(
+    directory: &Path,
+    state: &mut WorkflowState,
+    control: &AtomicU8,
+) -> Result<(), String> {
+    let retained_paseo_sessions: Vec<_> = state
+        .paseo_programs
+        .iter()
+        .filter_map(|(key, program)| {
+            state
+                .sessions
+                .get(key)
+                .map(|session| (key.clone(), program.clone(), session.clone()))
+        })
+        .collect();
+    for (key, program, session) in retained_paseo_sessions {
+        paseo_command(
+            directory,
+            control,
+            &program,
+            &["agent", "stop", "--json", &session],
+            &state.workspace,
+            Duration::from_secs(10),
+        )?;
+        paseo_command(
+            directory,
+            control,
+            &program,
+            &["agent", "archive", "--json", &session],
+            &state.workspace,
+            Duration::from_secs(10),
+        )?;
+        state.sessions.remove(&key);
+        state.paseo_programs.remove(&key);
+        super::persist(directory, state)?;
+    }
+    Ok(())
 }
 
 pub(super) fn template(
@@ -332,37 +374,6 @@ pub(super) fn invoke(
             role.model = model.clone();
         }
     }
-    let retained_paseo_sessions: Vec<_> = state
-        .paseo_programs
-        .iter()
-        .filter_map(|(key, program)| {
-            state
-                .sessions
-                .get(key)
-                .map(|session| (key.clone(), program.clone(), session.clone()))
-        })
-        .collect();
-    for (key, program, session) in retained_paseo_sessions {
-        paseo_command(
-            directory,
-            control,
-            &program,
-            &["agent", "stop", "--json", &session],
-            &state.workspace,
-            Duration::from_secs(10),
-        )?;
-        paseo_command(
-            directory,
-            control,
-            &program,
-            &["agent", "archive", "--json", &session],
-            &state.workspace,
-            Duration::from_secs(10),
-        )?;
-        state.sessions.remove(&key);
-        state.paseo_programs.remove(&key);
-        super::persist(directory, state)?;
-    }
     let call = directory.join("turns").join(format!("{:06}", state.calls));
     fs::create_dir_all(&call).map_err(err)?;
     fs::create_dir_all(call.join("tmp")).map_err(err)?;
@@ -380,6 +391,8 @@ pub(super) fn invoke(
                 || key.as_str() == "/execution/replan"
                 || key.as_str() == "/recovery/referee"
                 || key.as_str() == "/legacy/accepted"
+                || key.as_str() == "/legacy/evidence"
+                || key.as_str() == "/legacy/snapshot"
                 || key.as_str() == "/evolution/history"
                 || key.starts_with("/publication/")
         })
@@ -498,11 +511,8 @@ pub(super) fn invoke(
     )?;
     let args: Vec<String> = match role.provider.as_str() {
         "paseo" => {
-            if read_only && !role.backend.starts_with("claude") {
+            if read_only && role.backend.split('/').next() != Some("claude") {
                 return Err("Paseo 的只读审查仅支持 Claude plan 后端".into());
-            }
-            if instruction.len() > 100_000 {
-                return Err("Paseo CLI 单条任务提示超过 100 KB".into());
             }
             let mut args = vec![
                 "run".into(),
@@ -517,6 +527,24 @@ pub(super) fn invoke(
             ];
             if !role.model.is_empty() {
                 args.extend(["--model".into(), role.model.clone()]);
+            }
+            if !role.reasoning_effort.is_empty() {
+                args.extend(["--thinking".into(), role.reasoning_effort.clone()]);
+            }
+            for (key, value) in &state.config.build_environment {
+                args.extend(["--env".into(), format!("{key}={value}")]);
+            }
+            if let Some(cache) = &cache {
+                args.extend([
+                    "--env".into(),
+                    format!("CARGO_TARGET_DIR={}", cache.display()),
+                ]);
+            }
+            for key in ["TMPDIR", "TEMP", "TMP"] {
+                args.extend([
+                    "--env".into(),
+                    format!("{key}={}", call.join("tmp").display()),
+                ]);
             }
             let mode = if read_only {
                 "plan"
@@ -539,7 +567,14 @@ pub(super) fn invoke(
                     args.extend(["--image".into(), image.to_string_lossy().into_owned()]);
                 }
             }
-            args.push(instruction.clone());
+            args.push(if instruction.len() > 100_000 {
+                format!(
+                    "读取 {} 中的完整本轮合同并执行，最终只回复合同要求的 JSON。",
+                    call.join("prompt.md").display()
+                )
+            } else {
+                instruction.clone()
+            });
             args
         }
         "codex" => {
@@ -883,34 +918,34 @@ pub(super) fn invoke(
     }
     out.sync_all().map_err(err)?;
     stderr.sync_all().map_err(err)?;
-    let mut paseo_report = None;
-    if role.provider == "paseo" && result.status.success() && result.interruption.is_none() {
+    if role.provider == "paseo" {
         let launch_output = fs::read_to_string(call.join("stdout.log")).map_err(err)?;
-        let agent_id =
-            paseo_agent_id(&launch_output).ok_or("Paseo 未返回 agentId，无法跟踪角色会话")?;
-        state.sessions.insert(session_key.clone(), agent_id.clone());
-        state
-            .paseo_programs
-            .insert(session_key.clone(), role.program.clone());
-        super::persist(directory, state)?;
-        let transcript = finish_paseo_agent(
-            directory,
-            state,
-            control,
-            &role,
-            &agent_id,
-            turn_started,
-            emit,
-        )?;
-        out.write_all(b"\n")
-            .and_then(|_| out.write_all(transcript.as_bytes()))
-            .map_err(err)?;
-        out.sync_all().map_err(err)?;
-        emit("stdout", transcript.as_bytes());
-        paseo_report = Some(transcript);
-        state.sessions.remove(&session_key);
-        state.paseo_programs.remove(&session_key);
-        super::persist(directory, state)?;
+        let agent_id = paseo_agent_id(&launch_output);
+        if let Some(agent_id) = &agent_id {
+            state.sessions.insert(session_key.clone(), agent_id.clone());
+            state
+                .paseo_programs
+                .insert(session_key.clone(), role.program.clone());
+            super::persist(directory, state)?;
+        }
+        if result.status.success() && result.interruption.is_none() {
+            let agent_id = agent_id.ok_or("Paseo 未返回 agentId，无法跟踪角色会话")?;
+            let transcript = finish_paseo_agent(
+                directory,
+                state,
+                control,
+                &role,
+                &agent_id,
+                turn_started,
+                emit,
+            )?;
+            out.write_all(b"\n")
+                .and_then(|_| out.write_all(transcript.as_bytes()))
+                .map_err(err)?;
+            out.sync_all().map_err(err)?;
+            emit("stdout", transcript.as_bytes());
+            fs::write(&report, crate::protocol::extract_native_output(&transcript)).map_err(err)?;
+        }
     }
     save_json(&call.join("execution.json"),&json!({"exit_code":result.status.code(),"interruption":result.interruption,"recorded_at":now()})).map_err(err)?;
     if let Some(error) = write_error {
@@ -927,7 +962,7 @@ pub(super) fn invoke(
     let raw = fs::read(call.join("stdout.log")).map_err(err)?;
     for line in String::from_utf8_lossy(&raw).lines() {
         if let Ok(event) = serde_json::from_str::<Value>(line) {
-            if !read_only {
+            if !read_only && role.provider != "paseo" {
                 if let Some(session) = event["thread_id"]
                     .as_str()
                     .or_else(|| event["session_id"].as_str())
@@ -941,9 +976,7 @@ pub(super) fn invoke(
             }
         }
     }
-    if let Some(transcript) = paseo_report {
-        fs::write(&report, transcript).map_err(err)?;
-    } else if role.provider != "adapter" && !report.exists() {
+    if role.provider != "adapter" && !report.exists() {
         let bytes = fs::read(call.join("stdout.log")).map_err(err)?;
         fs::write(
             &report,

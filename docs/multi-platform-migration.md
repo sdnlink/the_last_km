@@ -90,21 +90,21 @@ CLI 的 `tasks run` 输出原始 stdout/stderr，以任务执行结果返回退�
 | 行为 | Python 来源 | 当前 Rust/Web 状态及剩余工作 |
 | --- | --- | --- |
 | 创建、运行、日志、暂停、恢复 | `console/tasks.py`、`launch.py`、`logs.py`、`auto_monitor/processes.py`、`storage.py` | 原生命令和 AI 任务可从 CLI、HTTP、Tauri 管理；检查点恢复、日志历史、进程超时和停止已接通。完整 Windows/macOS 进程树终止仍需验收 |
-| Agent 安装、认证、配置、模型目录 | `console/agents.py`、`agent_catalog.py`、`auto_monitor/providers.py`、`agent_settings.py` | 原生设置页面管理执行器、凭据和推理强度；配置接口发现本机缓存及 Paseo/Grok/Cursor 实时模型目录。Paseo daemon 角色启动、轮询、停止和归档已接入原生循环；当前本机 daemon 停止，端到端验收待完成 |
+| Agent 安装、认证、配置、模型目录 | `console/agents.py`、`agent_catalog.py`、`auto_monitor/providers.py`、`agent_settings.py` | 原生设置页面管理执行器、凭据和推理强度；配置接口发现本机缓存及 Paseo/Grok/Cursor 实时模型目录。Paseo daemon 角色启动、轮询、停止和归档已接入原生循环；受控 CLI 生命周期及真实 daemon 连接/目录查询通过，真实模型角色会话仍待验收 |
 | 需求、附件和增量需求 | `requirement_*.py`、`requirements_review.py`、`directions.py`、`console/attachments.py` | 原生任务支持创建、追加、调整及后续队列，支持图片、文本、PDF、Office；PDF 提取依赖本机 `pdftotext` |
 | 规划、覆盖审查和派单 | `protocol_plans.py`、`function_plan.py`、`dispatch_*.py`、`plan_changes.py` | 原生 Reviewer 规划、独立需求覆盖审查、依赖排序、范围校验和派单路由已接通 |
-| Worker → Reviewer 独立验收 | `protocol_pipeline.py`、`protocol_execution.py`、`supervisor*.py`、`pipeline_protocol.py` | 原生角色循环、只读审查、返修、检查证据绑定和候选接收已接通；Paseo daemon 会话控制已接入；本机 daemon 停止，端到端验收待完成 |
+| Worker → Reviewer 独立验收 | `protocol_pipeline.py`、`protocol_execution.py`、`supervisor*.py`、`pipeline_protocol.py` | 原生角色循环、只读审查、返修、检查证据绑定和候选接收已接通；Paseo daemon 会话控制已接入；受控会话完成归档失败恢复回归，真实模型角色会话仍待验收 |
 | Referee 与有限恢复 | `adaptive_recovery.py`、`business_recovery.py`、`recovery_wait.py`、`review_guard.py` | 原生 Referee 诊断与恢复路由、有限格式修复和重复路径阻断已接通；现场恢复依赖已登记的本机执行能力 |
 | 执行预算、额度和运行时间 | `limits.py`、`quota.py`、`metering.py`、`run_timing.py` | 原生流水线累计保存运行时间、模型调用与存储预算，支持追加上限后沿检查点恢复 |
 | 工作副本、Git 发布与回滚 | `workspace.py`、`project_workspace.py`、`publication*.py`、`main_merge*.py`、`pending_publication.py` | 多仓库隔离工作副本、逐派单提交与合并、冲突返工和交付清单已接通；不同仓库的 Git 引用不具备瞬时原子更新 |
 | 原生检查、函数范围、浏览器证据 | `local_test*.py`、`native_test*.py`、`function_*.py`、`test_observation.py`、`worker_artifacts.py` | 原生任务支持检查命令、允许修改范围、现场回执与候选证据复用；浏览器操作仍须由实际浏览器执行并回传对应候选证据 |
-| 历史、进度、诊断和验收回执 | `history.py`、`approved_history.py`、`assignment_delivery.py`、`console/business_progress.py`、`diagnostics.py` | 原生任务页面展示阶段、角色报告、检查、日志、提交与合并时间；旧跨仓任务回执的自动关联仍待补齐 |
+| 历史、进度、诊断和验收回执 | `history.py`、`approved_history.py`、`assignment_delivery.py`、`console/business_progress.py`、`diagnostics.py` | 原生任务页面展示阶段、角色报告、检查、日志、提交与合并时间；旧跨仓任务按声明的运行目录及仓库前缀自动关联回执，供续接 Reviewer 核对候选和适用范围 |
 | 缓存、保留与清理 | `worker_cache.py`、`run_storage.py`、`retention.py`、`runtime_cleanup.py` | 编译缓存共享、MB 存储上限、轮后临时产物清理及完成后工作副本清理已接通；活动缓存增长不承诺硬磁盘限额 |
-| Guardian、服务与巡检 | `guardian.py`、`service.py`、`console_watch.py`、`health.py` | 原生 `guard`、累计重启、退避和用户级 systemd 模板已接通；Paseo 巡检、跨平台服务安装及 Windows/macOS 实测仍待完成 |
+| Guardian、服务与巡检 | `guardian.py`、`service.py`、`console_watch.py`、`health.py` | 原生 `guard`、累计重启、退避和用户级 systemd 模板已接通；原生 watch/status 已显示 Paseo 会话、观察时间和预算并支持按任务筛选；跨平台服务安装及 Windows/macOS 实测仍待完成 |
 | 自进化 | `evolution.py`、`evolution_checkpoint.py` | 原生 `evolve --cycles` 复用规划、独立审核、发布、断点续接和累计预算；只在明确配置的项目范围内执行 |
 | 旧数据迁移、安装和发行 | `migration.py`、`console/migration.py`、`install.sh`、`deploy/` | 原生只读导入旧检查点与证据，支持显式续接；Linux 原生桌面便携发行已验收，Windows/macOS 隔离、签名、升级和现场验收待完成 |
 
-后续先在 Paseo daemon 可用环境完成角色会话端到端验收并迁入巡检，再补齐旧跨仓任务回执自动关联和 Windows/macOS 隔离、签名发行。Python CLI、控制台、安装脚本及旧任务目录继续保留，直至所有业务行为完成对照验收。
+后续需要完成 Paseo 真实模型角色会话与 daemon OS 隔离、Windows/macOS 的 OS 隔离、签名发行及升级验收。Python CLI、控制台、安装脚本及旧任务目录继续保留，直至所有业务行为完成对照验收。
 ## 验证
 
 ```sh
@@ -203,3 +203,14 @@ tools/verify-desktop-agent.sh
 任务详情中的“交付版本”显示每个仓库的 commit、tree、检查证据、输入版本和完成时间。CLI 可用 `tasks delivery-manifest --data-dir ... --task task-1` 读取同一清单。完成后清理所有已经合并且干净的工作副本，保留任务分支、原始回执和版本清单；追加需求时沿原分支重建所需工作副本。预览可以选择对应仓库，默认使用主仓库。
 
 完成交付时，位于工作副本或外部构建缓存中的已声明产物会先按 SHA-256 封存到任务的 `artifacts/`，再清理工作副本。`artifact-archive.json` 和交付清单保留原始路径、摘要、仓库和封存路径，原始角色报告不改写。相同内容只保存一份。激活入口既接受封存路径，也可在原路径已删除时解析对应的已验收副本；副本摘要不匹配时拒绝激活，不覆盖已安装程序。
+
+
+## 旧跨仓回执与 Paseo 续接
+
+旧任务导入会读取 `assignment_deliveries` 及已接收记录中的 `external_delivery.run_dir`，只导入其明确关联的运行目录；子任务链接保持一层，循环关联不会递归扩大范围。原始日志与证据单文件上限为 64 MiB，整次导入的文件复制总上限为 512 MiB，缺失或超限均记录原因。
+
+显式原生续接会根据旧派单文件与 `assignment_workspaces` 的最长匹配前缀映射已登记的原生仓库，将独立的 `protocol-pipeline.json`、历史候选、接收报告及证据副本索引传给角色的 `/legacy/evidence`。无法对应仓库的记录保留空映射，供 Reviewer 进一步核对。原生任务继续累计旧用量，历史验收记录由 Reviewer 判断适用性。
+
+`watch --data-dir ... --task task-1` 可在控制台运行时只读观察该任务，包含累计预算、Paseo agent ID 和带观察时间的最近状态；缺少现场观察时返回 null。Paseo 推理强度通过 `--thinking` 传递，构建变量、共享缓存和临时目录通过 daemon 的 `--env` 传递。
+
+Paseo 完成报告先落盘，再停止并归档 agent。清理失败时保留报告与会话标识，恢复先处理清理，不新增模型调用。Linux 的 Bubblewrap 覆盖直接角色子进程，Paseo daemon 的执行进程位于该命名空间之外，其等效 OS 隔离仍在剩余范围内。

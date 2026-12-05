@@ -264,3 +264,32 @@ Paseo 完成报告先落盘，再停止并归档 agent。清理失败时保留�
 本轮最终验证：Rust 回归 180 项通过（20 个子进程入口忽略），Clippy、macOS ARM64 core 交叉编译通过；刷新 2 项与布局 3 项检查通过，Web HTTP 回归通过，Chrome 1100px、390px 全流程通过。Linux glibc 2.28 的最终 Tauri 便携程序通过真实窗口、只读审查和双仓库交付验收，且实际角色上下文中的技能正文和源文件摘要与仓库逐一匹配。该程序 SHA-256 为 `81dd9c436af7ab4684f29b3dac8a40b7ee2b1e250d6ae4c3f1ab226d213f3770`。
 
 原始回执：`/tmp/auto-monitor-r03-rust-tests.log`、`/tmp/auto-monitor-r03-clippy.log`、`/tmp/auto-monitor-r03-browser-final.log`；刷新竞争修复前的确定性失败保留在 `/tmp/auto-monitor-r03-refresh-before-fix.log`，最终桌面状态、截图、二进制摘要和技能核对在 `/tmp/auto-monitor-r03-desktop-20261205/`。以上验证使用受控本地执行器，远端模型调用为 0；不替代 macOS/Windows 现场验收或真实模型验收。
+
+
+## 等待条件探测与自动恢复
+
+Web/Tauri 的常驻调度器现在会接管原生任务已登记的等待。`recovery-wait.json` 保存候选和输入绑定、等待前角色、下次探测时间、实际观察、退避及累计恢复次数。单次 CLI `tasks run` 仍在等待时退出并保留记录；启动同一数据目录的 Web/Tauri 后继续探测，不自动安装后台服务。
+
+角色的 `wait_condition` 继续描述责任方与缺少的前提，可附加 `wait_probe` 对象。旧报告无需增加字段，已有协议字段和接收结构保持兼容。
+
+```json
+{"kind":"path_exists","repository":"main","location":"source","path":".cache/dependencies-ready"}
+{"kind":"tcp_ready","address":"127.0.0.1:8080"}
+{"kind":"retry_after","seconds":15}
+{"kind":"configuration_changed"}
+```
+
+`path_exists` 仅观察已登记仓库内的相对路径，`location` 可选 source 或 workspace，拒绝路径越界和符号链接。TCP 使用数字 IPv4/IPv6 与非零端口，单次连接最多等待 200 毫秒，不做 DNS 查询，也不发送业务请求。`retry_after` 适用于暂时不可用，允许 15–3600 秒。未给出结构化探测时，仅观察角色、构建、检查、预算、执行器设置/程序及已保存报告的变化；不会根据文字自行执行任意命令。
+
+探测默认从 15 秒开始退避，最多 300 秒；角色指定更长的 retry_after 时遵守其最小间隔。同一绑定及等待条件最多自动续跑三次，跨应用重启保留次数；配置修复或显式恢复可以重新继续。预算和存储只在既有上限已满足时恢复，不增加授权上限；Paseo 会话清理按退避继续，不重复提交已捕获报告。Referee 服务自身故障进行有限只读重试；缺少 Referee 的执行异常及报告修正受阻时等待配置或报告的实际变化，不盲目重跑 Worker。
+
+每次恢复先保存启动意图，再推进角色阶段，并再次核对候选、输入、调用数和检查点；并发配置修改使旧观察失效。探测发生在控制台状态锁之外，每轮最多轮转四个等待任务；正式检查、环境准备、业务判断和 Git 接收仍沿 Worker/Reviewer 流程。`/recovery/observation` 绑定当前候选及输入，并标明 `acceptance:false`，不能作为业务通过证据；原等待报告通过 `/recovery/wait-source` 交回对应角色，避免丢失既有取证路径。Referee 等待前的执行失败阶段单独保留，通过 failed_stage 明确交给模型，不再被 Recover 阶段覆盖。
+
+等待页面显示下次探测时间，可以暂停或停止自动恢复，刷新和重启后继续遵守用户指令。“运行任务/恢复任务”和外部 continue 会沿等待前的角色继续，无需先补填验收命令或手动调用 resume-wait。调度记录损坏时保留原文件，显式恢复根据已保存的角色等待回执重建，不能由辅助记录阻断原候选续审。归档、删除和完整报告修正编辑器仍属于后续迁移范围。
+
+
+本轮验证：完整原生回归 191 项通过（20 个子进程入口忽略）；恢复交接绑定调整后，37 项角色回归再次通过。Clippy、macOS ARM64 core 交叉编译通过；Chrome 的等待恢复与原有生命周期各两个宽度通过，刷新 2 项、布局 3 项检查通过。旧生命周期测试现分别等待 stdout、stderr 到达后再断言，避免把两路独立输出的时序当作产品失败。
+
+`AUTO_MONITOR_NATIVE_WAIT_RECOVERY=1 tools/verify-desktop-agent.sh` 新增真实桌面等待续接场景：先用 CLI 执行到 Plan 等待，再修复角色配置并关闭 CLI；启动最终 Tauri 便携程序后不点击运行，自动沿原 Plan 继续，完成 main/master 双仓库交付。实际调用数从 1 累计到 9，耗时继续累计，观察未冒充验收。Linux glibc 2.28 主机已通过，原始状态、Git 记录、截图、回执和程序摘要保存在 `/tmp/auto-monitor-r02-desktop-final-20261205/`。
+
+最终程序 SHA-256 为 `9ccd520c4bc8600b100cb59be58976ed420fca53d90be302fc4fda4a95faadf9`，仍位于 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`。原生回归为 `/tmp/auto-monitor-r02-rust-tests-final.log`、定向交接回归为 `/tmp/auto-monitor-r02-workflow-final.log`，浏览器回执为 `/tmp/auto-monitor-r02-browser-wait.log` 与 `/tmp/auto-monitor-r02-browser-lifecycle.log`。验收使用受控本地角色，远端模型调用为 0；macOS/Windows 现场验收和 R04–R15 仍保留在迁移缺口清单中。

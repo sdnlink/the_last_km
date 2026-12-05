@@ -46,4 +46,5 @@ pub mod native_guardian;
 pub mod native_isolation;
 pub mod native_preview;
 pub mod native_resources;
+mod native_wait;
 pub mod paths;

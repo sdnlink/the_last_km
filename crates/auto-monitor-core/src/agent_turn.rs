@@ -320,7 +320,7 @@ pub(super) fn template(
     json!({"version":1,"action": match stage {RunPhase::Plan=>"dispatch",RunPhase::Execute=>"submit",RunPhase::Recover=>"replan",_=>"accept"},
       "summary":"具体结论","task_id":if planning {""} else {checkpoint.next_pending().map_or("",|t|t.id.as_str())},
       "candidate_id":if planning {""} else {state.binding.candidate_id.as_str()},"input_revision":state.binding.input_revision,
-      "wait_condition":"","requests":[],"evidence":[],"blockers":[],"module_ids":[],"retired_task_ids":[],"plan":[],"modules":[],"execution_results":[],"issue_resolutions":[]})
+      "wait_condition":"","wait_probe":null,"requests":[],"evidence":[],"blockers":[],"module_ids":[],"retired_task_ids":[],"plan":[],"modules":[],"execution_results":[],"issue_resolutions":[]})
 }
 
 fn prompt(context: &Value, report: &Path) -> String {
@@ -331,6 +331,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     规划仅使用 main 模块，criterion_ids 须覆盖 main:1，最终 requirement 范围的验证派单还须覆盖 req:1:1。每项派单可用 repository 指定已登记仓库，省略时为 main；file、edit_files、test_files 都相对于该仓库。按依赖顺序交付各仓库，在最终只读验证中使用 repositories 中的工作副本路径核对跨仓业务。不得修改其他仓库；发现需改动时交 Reviewer 重排依赖。完整合同包含 id,module_id,file,symbol,objective,inputs,outputs,boundaries,verification,depends_on,delivery_scope,criterion_ids,check_ids,test_files,edit_files,dispatch_requirements,publication_check_ids,review_test；实现派单 dispatch_requirements={{\"workspace\":\"project_worktree\",\"tests\":[]}}，验证派单 kind=verification、dispatch_requirements=null。按需要实现完整闭环并以最终验证结束；已有实现满足需求时可仅安排只读验证，禁止为凑派单改代码或拆成单按钮。\n\
     文档任务以报告、文档和原文引用为交付；明确区分原文证据、推断和实际观察，不把范围外的产品修复作为文档验收前提。部署任务按已授权范围执行预检、构建、发布及运行验证，保存实际版本、目标状态和产物摘要；本地构建不能证明远程部署成功，恢复先核对现场避免重复发布。\n\
     merge_execute/merge_review 表示原分支更新后的合并候选，只读取证；需要修改请 Reviewer 返回 dispatch，重新规划后由可写 Worker 修复。\n\
+    wait 必须说明不可替代的外部条件和责任方。wait_probe 为可选对象，以 kind 区分：path_exists（repository=main，location=source 或 workspace，path=项目相对路径）、tcp_ready（address=数字 IP:端口）、retry_after（seconds=15，允许 15–3600 秒）或 configuration_changed。retry_after 仅用于暂时不可用；同一等待最多自动续跑 3 次。未提供探测条件时仅观察执行配置变化。探测只触发原角色续跑，不证明业务成功；不能用文字猜测恢复、执行任意探测命令或要求 Watcher 做正式检查。\n\
     execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过；只读阶段需修复则返回 dispatch 交规划。\n\
     严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
     本轮输入：{}",report.display(),context)
@@ -386,11 +387,16 @@ pub(super) fn invoke(
     let relevant_receipts: BTreeMap<_, _> = checkpoint
         .receipts
         .iter()
-        .filter(|(key, _)| {
+        .filter(|(key, receipt)| {
             key.as_str() == task_id
                 || key.as_str() == format!("/review/{task_id}")
                 || key.as_str() == "/execution/replan"
                 || key.as_str() == "/recovery/referee"
+                || key.as_str() == "/recovery/observation"
+                    && receipt["binding"] == json!(state.binding)
+                || key.as_str() == "/recovery/wait-source"
+                    && receipt["report"]["task_id"] == task_id
+                    && receipt["report"]["input_revision"] == state.binding.input_revision
                 || key.as_str() == "/legacy/accepted"
                 || key.as_str() == "/legacy/evidence"
                 || key.as_str() == "/legacy/snapshot"
@@ -457,7 +463,7 @@ pub(super) fn invoke(
         "checks":state.config.checks,"reusable_execution_results":reusable,"artifact_archive_index":directory.join("artifact-archive.json").is_file().then(||directory.join("artifact-archive.json")),"build_environment":state.config.build_environment,
         "execution_root":call,"binding":state.binding,"input_tree":checkpoint.receipts.get("/worker/input-tree"),"submitted_tree":state.deliveries.iter().rev().find(|row|row["kind"]=="candidate"&&row["task_id"]==task_id&&row["repository"].as_str().unwrap_or("main")==state.active_repository).map(|row|&row["tree"]),"task":task,"accepted":checkpoint.accepted,
         "proposal":planning.proposal,"feedback":planning.feedback,"receipts":relevant_receipts,"accepted_deliveries":state.deliveries.iter().filter(|row|row["kind"]=="accepted").collect::<Vec<_>>(),
-        "repair_only":state.report_repairs>0,"invalid_report":state.invalid_report,"report_error":state.last_error,
+        "repair_only":state.report_repairs>0,"invalid_report":state.invalid_report,"report_error":state.last_error,"failed_stage":state.failed_stage,
         "report_template":template(stage,state,checkpoint)});
     context["skills"] = json!(crate::agent_skills::for_turn(&context));
     save_json(&call.join("context.json"), &context).map_err(err)?;

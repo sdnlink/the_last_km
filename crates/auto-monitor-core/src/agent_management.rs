@@ -214,12 +214,14 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             if checkpoint.phase != RunPhase::Waiting {
                 return Err("当前没有角色等待条件".into());
             }
-            checkpoint.phase = state.failed_stage.unwrap_or(RunPhase::Plan);
-            save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
+            crate::native_wait::resume_manual(directory, &state, &mut checkpoint)?;
         }
         _ => return Err("未知原生 AI 任务操作".into()),
     }
     persist(directory, &mut state)?;
+    if ["budget", "roles", "retry-report"].contains(&action) {
+        crate::native_wait::nudge(directory)?;
+    }
     Ok(
         json!({"updated_at":state.updated_at,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds}),
     )

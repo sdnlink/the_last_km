@@ -130,13 +130,20 @@ impl Session {
         let session = self.clone();
         let thread = thread::spawn(move || {
             let mut previous_error = String::new();
+            let mut recovery_cursor = 0;
             while !stopping.load(Ordering::Acquire) && !session.is_shutting_down() {
-                if let Err(error) = session.poll_continue(emit.clone()) {
-                    if error != previous_error {
-                        eprintln!("恢复请求：{error}");
-                        previous_error = error;
-                    }
+                let errors: Vec<_> = [
+                    session.poll_continue(emit.clone()),
+                    session.poll_waiting(&mut recovery_cursor, emit.clone()),
+                ]
+                .into_iter()
+                .filter_map(Result::err)
+                .collect();
+                let error = errors.join("；");
+                if !error.is_empty() && error != previous_error {
+                    eprintln!("恢复请求：{error}");
                 }
+                previous_error = error;
                 thread::sleep(std::time::Duration::from_millis(200));
             }
         });
@@ -209,6 +216,99 @@ impl Session {
             }
         }
         Ok(())
+    }
+    fn poll_waiting(
+        &self,
+        cursor: &mut usize,
+        emit: impl FnMut(ModuleUpdate) + Clone + Send + 'static,
+    ) -> Result<(), String> {
+        let Some(directory) = &self.0.directory else {
+            return Ok(());
+        };
+        let ids: Vec<_> = {
+            let state = self.0.state.lock().unwrap();
+            state
+                .records
+                .iter()
+                .filter(|record| {
+                    record.agent.is_some()
+                        && !record.legacy
+                        && matches!(
+                            record.task.status,
+                            RunStatus::Failed | RunStatus::Interrupted
+                        )
+                        && !state.running.contains_key(&record.task.id)
+                })
+                .map(|record| record.task.id.clone())
+                .collect()
+        };
+        if ids.is_empty() {
+            *cursor = 0;
+            return Ok(());
+        }
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let mut errors = Vec::new();
+        for offset in 0..ids.len().min(4) {
+            let id = &ids[(*cursor + offset) % ids.len()];
+            let run = directory.join("native-runs").join(id);
+            let result = (|| -> Result<(), String> {
+                let control = directory.join("native-control").join(format!("{id}.json"));
+                if matches!(
+                    crate::control::read_control(&control).map_err(message)?,
+                    Some(
+                        crate::control::ControlAction::Pause | crate::control::ControlAction::Stop
+                    )
+                ) {
+                    return Ok(());
+                }
+                let Some(observed) = crate::native_wait::observe(&run, now)? else {
+                    return Ok(());
+                };
+                {
+                    let state = self.0.state.lock().unwrap();
+                    if state.running.contains_key(id)
+                        || !state.records.iter().any(|r| {
+                            r.task.id == *id
+                                && matches!(
+                                    r.task.status,
+                                    RunStatus::Failed | RunStatus::Interrupted
+                                )
+                        })
+                    {
+                        return Ok(());
+                    }
+                    if matches!(
+                        crate::control::read_control(&control).map_err(message)?,
+                        Some(
+                            crate::control::ControlAction::Pause
+                                | crate::control::ControlAction::Stop
+                        )
+                    ) {
+                        return Ok(());
+                    }
+                    if !crate::native_wait::apply(&run, observed)? {
+                        return Ok(());
+                    }
+                }
+                if let Err(error) = self.launch(id, None, emit.clone(), true) {
+                    crate::native_wait::launch_failed(&run, &error)?;
+                    return Err(error);
+                }
+                Ok(())
+            })();
+            if let Err(error) = result {
+                errors.push(format!("{id}：{error}"));
+            }
+        }
+        *cursor = (*cursor + ids.len().min(4)) % ids.len();
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("；"))
+        }
     }
     pub fn log_file(
         &self,
@@ -1131,6 +1231,35 @@ impl Session {
     /// Pause is cooperative at command boundaries. Stop terminates the direct child.
     pub fn control_task(&self, task_id: &str, action: &str) -> Result<(), String> {
         let mut state = self.0.state.lock().unwrap();
+        if !state.running.contains_key(task_id) {
+            let record = state
+                .records
+                .iter_mut()
+                .find(|r| {
+                    r.task.id == task_id
+                        && r.agent.is_some()
+                        && r.task.status != RunStatus::Succeeded
+                })
+                .ok_or("任务当前没有运行")?;
+            let mut next = record.clone();
+            let (status, module_status) = match action {
+                "pause" => (RunStatus::Paused, ModuleStatus::Pending),
+                "stop" => (RunStatus::Stopped, ModuleStatus::Stopped),
+                _ => return Err("仅支持 pause 或 stop".into()),
+            };
+            next.task.status = status;
+            for module in &mut next.task.modules {
+                if module.status != ModuleStatus::Succeeded {
+                    module.status = module_status.clone();
+                }
+            }
+            self.persist(&next)?;
+            if let Some(directory) = &self.0.directory {
+                Self::request_control(directory, task_id, action)?;
+            }
+            *record = next;
+            return Ok(());
+        }
         let control = state
             .running
             .get(task_id)
@@ -1233,6 +1362,21 @@ impl Session {
                 module_id.unwrap_or("*")
             ));
         }
+        if preserve_control {
+            if let Some(directory) = &self.0.directory {
+                let path = directory
+                    .join("native-control")
+                    .join(format!("{task_id}.json"));
+                if matches!(
+                    crate::control::read_control(path).map_err(message)?,
+                    Some(
+                        crate::control::ControlAction::Pause | crate::control::ControlAction::Stop
+                    )
+                ) {
+                    return Err("已保留用户的暂停或停止指令".into());
+                }
+            }
+        }
         if let Some(directory) = self.0.directory.as_ref().filter(|_| !preserve_control) {
             let path = directory
                 .join("native-control")
@@ -1241,6 +1385,22 @@ impl Session {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.to_string()),
+            }
+        }
+        if record.agent.is_some() {
+            let run = self
+                .0
+                .directory
+                .as_ref()
+                .ok_or("恢复任务需要持久化目录")?
+                .join("native-runs")
+                .join(task_id);
+            let workflow = crate::agent_workflow::read(&run)?;
+            let checkpoint =
+                crate::run_checkpoint::open_run(&workflow.checkpoint_directory, &workflow.binding)
+                    .map_err(message)?;
+            if checkpoint.phase == crate::run_checkpoint::RunPhase::Waiting {
+                crate::agent_workflow::manage(&run, "resume-wait", &json!({}))?;
             }
         }
         let control = Arc::new(AtomicU8::new(0));

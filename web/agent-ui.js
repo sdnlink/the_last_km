@@ -1,4 +1,8 @@
 // Shared task inputs and operations for HTTP and Tauri.
+export function automaticRecoveryPending(task) {
+  return task.kind === "agent" && ["Failed", "Interrupted"].includes(task.status)
+    && ["waiting", "starting"].includes(task.workflow?.recovery_wait?.status);
+}
 export function parseRepositories(text){
   const result={},names=new Set(["main"]);
   for(const line of text.split("\n").map((line)=>line.trim()).filter(Boolean)){
@@ -215,7 +219,10 @@ export function agentPanel(task, transport, refresh, report) {
     const stage = { plan: "Reviewer 规划", coverage: "独立覆盖审核", execute: "Worker 执行", review: "Reviewer 审查", recover: "Referee 仲裁", waiting: "等待恢复条件", done: "派单已接收" }[workflow.phase] || workflow.phase;
     const elapsed=workflow.elapsed_seconds+(workflow.active_since?Math.max(0,Date.now()/1000-workflow.active_since):0);
     const completed = accepted.length && accepted.every((row) => row.available) ? "已完成独立验收" : "审查已接收，尚有检查缺口";
-    progress.textContent = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}`;
+    const waiting=automaticRecoveryPending(next), recovery=workflow.recovery_wait;
+    const probeTime=waiting&&recovery.next_probe_at?new Date(recovery.next_probe_at*1000):null;
+    const probeLabel=probeTime&&!Number.isNaN(probeTime.valueOf())?` · 下次探测 ${probeTime.toLocaleTimeString(document.documentElement.lang)}`:"";
+    progress.textContent = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}${probeLabel}${waiting&&recovery.last_error?` · ${recovery.last_error}`:""}`;
     const items = workflow.deliveries.filter((row) => row.kind === "accepted").map((row) => {
       const item = document.createElement("li");
       item.dataset.repository=row.repository||"main";

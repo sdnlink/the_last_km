@@ -1,4 +1,4 @@
-import { setupAgentCreation, agentPanel, uploadFiles, roleFields } from "./agent-ui.js";
+import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
 import { createTransport, createRefreshQueue } from "./transport.js";
 import { initializeLayout } from "./layout.js";
 import { initializeOverview, legacyPanel } from "./overview-ui.js";
@@ -203,12 +203,15 @@ function updateTask(task) {
   if (!view) return;
   view.agent?.update(task);
   const active = ["Running", "Pausing", "Stopping"].includes(task.status);
+  const autoWaiting=automaticRecoveryPending(task);
   const runnable = task.modules.some((module) => module.runnable);
   setStatus(view.taskStatus, task.status);
   view.controls.get("start").hidden = active || !runnable || task.status === "Succeeded" || ["Paused", "Stopped", "Interrupted"].includes(task.status);
   view.controls.get("resume").hidden = active || !runnable || !["Paused", "Stopped", "Interrupted"].includes(task.status);
-  view.controls.get("pause").hidden = !active || ["Pausing", "Stopping"].includes(task.status);
-  view.controls.get("stop").hidden = !active || task.status === "Stopping";
+  view.controls.get("pause").hidden = !(active||autoWaiting) || ["Pausing", "Stopping"].includes(task.status);
+  view.controls.get("stop").hidden = !(active||autoWaiting) || task.status === "Stopping";
+  view.controls.get("pause").textContent=autoWaiting?"暂停自动恢复":"在模块结束后暂停";
+  view.controls.get("stop").textContent=autoWaiting?"停止自动恢复":"停止当前命令";
   const indicator = taskButtons.find((button) => button.dataset.taskId === task.id)?.querySelector(".status-indicator");
   if (indicator) {
     indicator.dataset.state = task.status;

@@ -263,6 +263,10 @@ pub fn route_coverage(
             CoverageRoute::Review(proposal)
         }
         (ProtocolStage::Plan, Some("wait")) => {
+            state.receipts.insert(
+                "/recovery/wait-source".into(),
+                serde_json::json!({"phase":"plan","report":report.value()}),
+            );
             state.phase = RunPhase::Waiting;
             CoverageRoute::Wait(report)
         }
@@ -783,6 +787,9 @@ fn route(
         state
             .receipts
             .insert("/execution/replan".into(), report.value().clone());
+    }
+    if action == "wait" {
+        state.receipts.insert("/recovery/wait-source".into(),serde_json::json!({"phase":if role==ReportRole::Worker {"execute"} else {"review"},"report":report.value()}));
     }
     state.phase = match action {
         "submit" => {

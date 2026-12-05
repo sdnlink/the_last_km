@@ -114,6 +114,19 @@ fn role_child() {
     match context["stage"].as_str().unwrap() {
         "plan" => {
             let requirement = context["requirement"].as_str().unwrap();
+            if requirement.contains("wait-plan-forever")
+                || requirement.contains("wait-plan-config")
+                    && context["agent"]["model"] != "after-config"
+            {
+                report["action"] = json!("wait");
+                report["wait_condition"] = json!("环境提供方准备配置后再规划");
+                if requirement.contains("wait-plan-forever") {
+                    report["wait_probe"] = json!({"kind":"retry_after","seconds":15});
+                }
+                fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
+                return;
+            }
+            let requirement = context["requirement"].as_str().unwrap();
             if requirement.contains("legacy-input-check") && requirement.contains("[后续需求") {
                 let mut verify = contract(
                     if requirement.contains("后续实现 B") {
@@ -271,6 +284,23 @@ fn role_child() {
             }
             assert!(fs::write(root.join("reviewer-must-not-write"), "invalid").is_err());
             report["evidence"] = json!([log]);
+            if context["requirement"]
+                .as_str()
+                .unwrap()
+                .contains("wait-review-source")
+                && context["task"]["id"] == "BUILD"
+                && !Path::new(
+                    context["repositories"]["main"]["source_root"]
+                        .as_str()
+                        .unwrap(),
+                )
+                .join("ready")
+                .exists()
+            {
+                report["action"] = json!("wait");
+                report["wait_condition"] = json!("等待环境提供方准备 ready，保留 Worker 候选");
+                report["wait_probe"] = json!({"kind":"path_exists","repository":"main","location":"source","path":"ready"});
+            }
             if needs_revision && context["task"]["id"] == "BUILD" && !has_feedback {
                 report["action"] = json!("revise");
                 report["requests"] = json!(["将 app.txt 实际结果修正为 delivered-v2，并重新验证"]);
@@ -283,8 +313,43 @@ fn role_child() {
             }
         }
         "recover" => {
+            if context["requirement"]
+                .as_str()
+                .unwrap()
+                .contains("referee-service-failure")
+                && context["agent"]["model"] != "service-restored"
+            {
+                std::process::exit(9);
+            }
             report["action"] = json!("retry_worker");
             report["requests"] = json!(["修复本轮临时执行失败，沿原派单继续"]);
+            let requirement = context["requirement"].as_str().unwrap();
+            if requirement.contains("wait-referee-source")
+                && !Path::new(
+                    context["repositories"]["main"]["source_root"]
+                        .as_str()
+                        .unwrap(),
+                )
+                .join("ready")
+                .exists()
+            {
+                report["action"] = json!("wait");
+                report["wait_condition"] =
+                    json!("环境提供方准备 ready 后，由 Referee 复核恢复路径");
+                report["wait_probe"] = json!({"kind":"path_exists","repository":"main","location":"source","path":"ready"});
+            }
+            if let Some(address) = requirement
+                .split("wait-tcp:")
+                .nth(1)
+                .and_then(|text| text.split_whitespace().next())
+            {
+                if context["receipts"]["/recovery/observation"]["observation"]["connected"] != true
+                {
+                    report["action"] = json!("wait");
+                    report["wait_condition"] = json!("环境提供方启动 TCP 服务后，由 Referee 复核");
+                    report["wait_probe"] = json!({"kind":"tcp_ready","address":address});
+                }
+            }
         }
         stage => panic!("unexpected stage {stage}"),
     }
@@ -1115,6 +1180,7 @@ fn real_execution_failure_is_forwarded_to_referee_before_retrying_the_worker() {
         serde_json::from_slice(&fs::read(directory.join("turns/000004/context.json")).unwrap())
             .unwrap();
     assert_eq!(context["stage"], "recover");
+    assert_eq!(context["failed_stage"], "execute");
     assert_eq!(context["skills"][0]["name"], "task-recovery");
     assert!(context["report_error"]
         .as_str()
@@ -1821,4 +1887,288 @@ fn legacy_continuation_validates_missing_and_changed_inputs_before_creating_a_wo
         .unwrap_err();
     assert!(error.contains("摘要不匹配"), "{error}");
     assert!(!data.join("native-runs/task-2").exists());
+}
+
+fn wait_for_native(session: &Session, id: &str, predicate: impl Fn(&Value) -> bool) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(12);
+    loop {
+        let task = session
+            .list_tasks()
+            .into_iter()
+            .find(|task| task["id"] == id)
+            .unwrap();
+        if predicate(&task) {
+            return;
+        }
+        assert!(std::time::Instant::now() < until, "{task}");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+fn probe_now(run: &Path) {
+    let path = run.join("recovery-wait.json");
+    let mut record: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    record["next_probe_at"] = json!(0);
+    let temporary = path.with_extension("test-clock");
+    fs::write(&temporary, record.to_string()).unwrap();
+    fs::rename(temporary, path).unwrap();
+}
+fn begin_native_wait(marker: &str) -> (Fixture, PathBuf, PathBuf, Session, String) {
+    let (fixture, project, mut input) = setup();
+    fs::write(project.join(".git/info/exclude"), "ready\n").unwrap();
+    input["agent"]["requirement"] = json!(marker);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap().to_owned();
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(session.list_tasks()[0]["status"], "Failed");
+    (fixture, project, data, session, id)
+}
+#[test]
+fn readiness_survives_restart_and_preserves_referees_original_failed_stage() {
+    let (_fixture, project, data, session, id) =
+        begin_native_wait("role-failure-once wait-referee-source");
+    let run = data.join("native-runs").join(&id);
+    let before = agent_workflow::read(&run).unwrap();
+    assert_eq!(before.calls, 4);
+    assert_eq!(before.failed_stage, Some(RunPhase::Execute));
+    drop(session);
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    // An external symlink is not a valid readiness marker.
+    let external = data.join("external-marker");
+    fs::write(&external, "ready").unwrap();
+    std::os::unix::fs::symlink(&external, project.join("ready")).unwrap();
+    probe_now(&run);
+    let _listener = reopened.control_listener(|_| {});
+    wait_for_native(&reopened, &id, |task| {
+        task["workflow"]["recovery_wait"]["last_error"]
+            .as_str()
+            .is_some_and(|error| error.contains("符号链接"))
+    });
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 4);
+    fs::remove_file(project.join("ready")).unwrap();
+    fs::write(project.join("ready"), "ready").unwrap();
+    probe_now(&run);
+    wait_for_native(&reopened, &id, |task| task["status"] == "Succeeded");
+    let saved = agent_workflow::read(&run).unwrap();
+    assert_eq!(saved.calls, 9);
+    assert_eq!(saved.failed_stage, Some(RunPhase::Execute));
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    let context: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000005/context.json")).unwrap()).unwrap();
+    assert_eq!(context["stage"], "recover");
+    assert_eq!(
+        context["receipts"]["/recovery/observation"]["acceptance"],
+        false
+    );
+    assert_eq!(
+        context["receipts"]["/recovery/observation"]["binding"]["input_revision"],
+        before.binding.input_revision
+    );
+    assert_eq!(
+        context["receipts"]["/recovery/wait-source"]["phase"],
+        "recover"
+    );
+}
+#[test]
+fn waiting_review_respects_pause_stop_and_manual_resume_keeps_the_saved_submission() {
+    for action in ["pause", "stop"] {
+        let (_fixture, project, data, session, id) = begin_native_wait("wait-review-source");
+        let run = data.join("native-runs").join(&id);
+        session.control_task(&id, action).unwrap();
+        fs::write(project.join("ready"), "ready").unwrap();
+        probe_now(&run);
+        let _listener = session.control_listener(|_| {});
+        std::thread::sleep(std::time::Duration::from_millis(450));
+        assert_eq!(agent_workflow::read(&run).unwrap().calls, 4);
+        assert_eq!(
+            session.list_tasks()[0]["status"],
+            if action == "pause" {
+                "Paused"
+            } else {
+                "Stopped"
+            }
+        );
+        session.start_task(&id, |_| {}).unwrap().join().unwrap();
+        assert_eq!(session.list_tasks()[0]["status"], "Succeeded");
+        let saved = agent_workflow::read(&run).unwrap();
+        assert_eq!(saved.calls, 7);
+        let context: Value =
+            serde_json::from_slice(&fs::read(run.join("turns/000005/context.json")).unwrap())
+                .unwrap();
+        assert_eq!(context["stage"], "review");
+        assert_eq!(context["receipts"]["BUILD"]["action"], "submit");
+        assert_eq!(
+            context["receipts"]["/recovery/wait-source"]["phase"],
+            "review"
+        );
+    }
+}
+#[test]
+fn increasing_budget_automatically_resumes_the_saved_candidate_without_reexecution() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["max_agent_calls"] = json!(3);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let _listener = session.control_listener(|_| {});
+    session
+        .task_operation(id, "budget", json!({"max_agent_calls":6}))
+        .unwrap();
+    wait_for_native(&session, id, |task| task["status"] == "Succeeded");
+    assert_eq!(
+        agent_workflow::read(&data.join("native-runs").join(id))
+            .unwrap()
+            .calls,
+        6
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+#[test]
+fn repeated_timer_waits_keep_their_limit_and_backoff_across_restart() {
+    let (_fixture, _project, data, session, id) = begin_native_wait("wait-plan-forever");
+    let run = data.join("native-runs").join(&id);
+    let listener = session.control_listener(|_| {});
+    for expected in 2..=4 {
+        probe_now(&run);
+        wait_for_native(&session, &id, |task| {
+            task["status"] == "Failed" && task["workflow"]["calls"] == expected
+        });
+    }
+    drop(listener);
+    drop(session);
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    let record: Value =
+        serde_json::from_slice(&fs::read(run.join("recovery-wait.json")).unwrap()).unwrap();
+    assert_eq!(record["attempts"], 3);
+    assert!(record["next_probe_at"].as_u64().unwrap() > record["last_probe_at"].as_u64().unwrap());
+    probe_now(&run);
+    let _listener = reopened.control_listener(|_| {});
+    wait_for_native(&reopened, &id, |task| {
+        task["workflow"]["recovery_wait"]["last_error"]
+            .as_str()
+            .is_some_and(|error| error.contains("自动恢复 3 次"))
+    });
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 4);
+}
+#[test]
+fn a_wait_without_a_probe_resumes_only_after_real_configuration_changes() {
+    let (_fixture, _project, data, session, id) = begin_native_wait("wait-plan-config");
+    let run = data.join("native-runs").join(&id);
+    probe_now(&run);
+    let _listener = session.control_listener(|_| {});
+    wait_for_native(&session, &id, |task| {
+        !task["workflow"]["recovery_wait"]["last_probe_at"].is_null()
+    });
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 1);
+    let mut reviewer =
+        serde_json::to_value(agent_workflow::read(&run).unwrap().config.reviewer).unwrap();
+    reviewer["model"] = json!("after-config");
+    session
+        .task_operation(&id, "roles", json!({"reviewer":reviewer}))
+        .unwrap();
+    wait_for_native(&session, &id, |task| task["status"] == "Succeeded");
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 7);
+}
+#[test]
+fn tcp_availability_only_triggers_referee_and_still_requires_real_worker_delivery() {
+    let address = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap()
+    };
+    let (_fixture, project, data, session, id) =
+        begin_native_wait(&format!("role-failure-once wait-tcp:{address}"));
+    let run = data.join("native-runs").join(&id);
+    probe_now(&run);
+    let _controller = session.control_listener(|_| {});
+    wait_for_native(&session, &id, |task| {
+        !task["workflow"]["recovery_wait"]["last_probe_at"].is_null()
+    });
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 4);
+    let _service = std::net::TcpListener::bind(address).unwrap();
+    probe_now(&run);
+    wait_for_native(&session, &id, |task| task["status"] == "Succeeded");
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 9);
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+
+#[test]
+fn an_invalid_scheduler_record_does_not_block_explicit_resume_of_the_saved_candidate() {
+    let (_fixture, project, data, session, id) = begin_native_wait("wait-review-source");
+    let run = data.join("native-runs").join(&id);
+    fs::write(
+        run.join("recovery-wait.json"),
+        "broken original scheduler record",
+    )
+    .unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["workflow"]["recovery_wait"]["status"],
+        "invalid"
+    );
+    fs::write(project.join("ready"), "ready").unwrap();
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(session.list_tasks()[0]["status"], "Succeeded");
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 7);
+    let archived = fs::read_dir(&run)
+        .unwrap()
+        .map(Result::unwrap)
+        .find(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("recovery-wait.invalid-")
+        })
+        .unwrap();
+    assert_eq!(
+        fs::read_to_string(archived.path()).unwrap(),
+        "broken original scheduler record"
+    );
+}
+
+#[test]
+fn referee_service_failures_retry_readonly_with_a_limit_and_resume_after_configuration_repair() {
+    let (_fixture, project, data, session, id) =
+        begin_native_wait("role-failure-once referee-service-failure");
+    let run = data.join("native-runs").join(&id);
+    let _listener = session.control_listener(|_| {});
+    for expected in 5..=7 {
+        probe_now(&run);
+        wait_for_native(&session, &id, |task| {
+            task["status"] == "Failed" && task["workflow"]["calls"] == expected
+        });
+    }
+    assert!(!project.join("app.txt").exists());
+    probe_now(&run);
+    wait_for_native(&session, &id, |task| {
+        task["workflow"]["recovery_wait"]["last_error"]
+            .as_str()
+            .is_some_and(|error| error.contains("自动恢复 3 次"))
+    });
+    let mut referee =
+        serde_json::to_value(agent_workflow::read(&run).unwrap().config.referee.unwrap()).unwrap();
+    referee["model"] = json!("service-restored");
+    session
+        .task_operation(&id, "roles", json!({"referee":referee}))
+        .unwrap();
+    wait_for_native(&session, &id, |task| task["status"] == "Succeeded");
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 12);
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
 }

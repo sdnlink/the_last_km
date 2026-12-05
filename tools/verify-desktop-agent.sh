@@ -3,6 +3,7 @@
 set -euo pipefail
 task_project=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 task_binary=${AUTO_MONITOR_VERIFY_BINARY:-$task_project/dist/native/linux-x86_64/AutoMonitor-x86_64.run}
+task_wait_recovery=${AUTO_MONITOR_NATIVE_WAIT_RECOVERY:-0}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
 mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
@@ -30,15 +31,35 @@ git -C "$task_evidence/api" config user.email test@localhost
 printf 'original\n' > "$task_evidence/api/README.md"
 git -C "$task_evidence/api" add README.md
 git -C "$task_evidence/api" commit -m '初始化接口验收仓库'
-python3 - "$task_evidence" "$task_fixture" <<'PY'
+python3 - "$task_evidence" "$task_fixture" "$task_wait_recovery" <<'PY'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1])
 role={'program':sys.argv[2],'provider':'adapter','args':['--ignored','--exact','role_child','--nocapture','--quiet','--','{context}','{report}']}
 task={'name':'Native agent delivery','agent':{'requirement':'multi-repository：交付接口与客户端完整业务并独立审核后合回各原分支','cwd':str(root/'project'),'repositories':{'api':str(root/'api')},'worker':role,'reviewer':role,'referee':role,'auto_merge':True}}
+if sys.argv[3]=='1':
+    task['agent']['requirement']='multi-repository wait-plan-config：等待配置修复后自动完成接口与客户端交付'
 (root/'input.json').write_text(json.dumps(task,ensure_ascii=False))
 PY
 "$task_project/target/debug/auto-monitor-cli" tasks create --data-dir "$task_evidence/state" --file "$task_evidence/input.json" > "$task_evidence/created.json"
+if [[ "$task_wait_recovery" == 1 ]]; then
+    if "$task_project/target/debug/auto-monitor-cli" tasks run --data-dir "$task_evidence/state" --task task-1 > "$task_evidence/initial-wait.log" 2>&1; then
+        printf '%s\n' '等待场景在配置修复前意外完成。' >&2
+        exit 1
+    fi
+    "$task_project/target/debug/auto-monitor-cli" tasks detail --data-dir "$task_evidence/state" --task task-1 > "$task_evidence/initial-wait.json"
+    python3 - "$task_evidence" <<'PY'
+import json,pathlib,sys
+root=pathlib.Path(sys.argv[1]);detail=json.loads((root/'initial-wait.json').read_text())
+state=detail['workflow']
+assert state['calls']==1
+assert detail['checkpoint']['phase']=='waiting'
+role=state['config']['reviewer'];role['model']='after-config'
+(root/'roles.json').write_text(json.dumps({'reviewer':role}))
+PY
+    "$task_project/target/debug/auto-monitor-cli" tasks roles --data-dir "$task_evidence/state" --task task-1 --file "$task_evidence/roles.json" > "$task_evidence/config-repaired.json"
+fi
 export AUTO_MONITOR_AGENT_EVIDENCE="$task_evidence" AUTO_MONITOR_AGENT_BINARY="$task_binary"
+export AUTO_MONITOR_NATIVE_WAIT_RECOVERY="$task_wait_recovery"
 export XDG_CACHE_HOME="$task_runtime_cache" LIBGL_ALWAYS_SOFTWARE=1
 dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     set -eu
@@ -49,7 +70,9 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     task_window=$(timeout 25 xdotool search --sync --onlyvisible --name "^Auto Monitor$" | head -n 1)
     sleep 5
     xdotool windowfocus "$task_window"
-    xdotool mousemove --window "$task_window" 970 89 click 1
+    if [ "$AUTO_MONITOR_NATIVE_WAIT_RECOVERY" != 1 ]; then
+        xdotool mousemove --window "$task_window" 970 89 click 1
+    fi
     task_ready=0
     while ! grep -q '\''"status":"Succeeded"'\'' "$task_root/state/native-tasks/task-1.json" && [ "$task_ready" -lt 30 ]; do
         sleep 1; task_ready=$((task_ready+1))
@@ -65,5 +88,8 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     sleep 2
     ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x720 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/agent-delivery.png"
     printf "tauri_ipc=passed\nrole_loop=passed\nreview_isolation=passed\ngit_delivery=passed\nmulti_repository_delivery=passed\nremote_model_calls=0\n" > "$task_root/result.txt"
+    if [ "$AUTO_MONITOR_NATIVE_WAIT_RECOVERY" = 1 ]; then
+        printf "automatic_wait_recovery=passed\nmanual_start_clicks=0\n" >> "$task_root/result.txt"
+    fi
 '
 printf '原生 AI 桌面闭环验收通过：%s\n' "$task_evidence"

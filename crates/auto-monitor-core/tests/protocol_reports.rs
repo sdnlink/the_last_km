@@ -244,3 +244,43 @@ fn accepts_empty_bindings_and_preserves_all_valid_fields_without_side_effects() 
     .unwrap();
     assert_eq!(parsed.value(), &input);
 }
+
+#[test]
+fn wait_probes_are_additive_and_reject_commands_unsafe_paths_and_unbounded_probes() {
+    for probe in [
+        json!({"kind":"path_exists","repository":"main","location":"source","path":".cache/dependencies-ready"}),
+        json!({"kind":"tcp_ready","address":"127.0.0.1:8080"}),
+        json!({"kind":"tcp_ready","address":"[::1]:3000"}),
+        json!({"kind":"retry_after","seconds":15}),
+        json!({"kind":"configuration_changed"}),
+    ] {
+        let mut waiting = report("wait");
+        waiting["wait_probe"] = probe.clone();
+        assert_eq!(
+            parse(&waiting, ProtocolStage::Recover).unwrap().value()["wait_probe"],
+            probe
+        );
+        waiting["action"] = json!("submit");
+        assert!(parse(&waiting, ProtocolStage::Execute).is_err());
+    }
+    for probe in [
+        json!({"kind":"command","command":"touch ready"}),
+        json!({"kind":"path_exists","repository":"main","location":"source","path":"../secret"}),
+        json!({"kind":"path_exists","repository":"main","location":"source","path":"/tmp/secret"}),
+        json!({"kind":"path_exists","repository":"main","location":"source","path":"C:\\secret"}),
+        json!({"kind":"tcp_ready","address":"localhost:8080"}),
+        json!({"kind":"tcp_ready","address":"0.0.0.0:8080"}),
+        json!({"kind":"tcp_ready","address":"127.0.0.1:0"}),
+        json!({"kind":"retry_after","seconds":0}),
+        json!({"kind":"retry_after","seconds":3601}),
+        json!({"kind":"budget_available"}),
+        json!({"kind":"configuration_changed","command":"ignored"}),
+    ] {
+        let mut waiting = report("wait");
+        waiting["wait_probe"] = probe;
+        assert!(
+            parse(&waiting, ProtocolStage::Recover).is_err(),
+            "{waiting}"
+        );
+    }
+}

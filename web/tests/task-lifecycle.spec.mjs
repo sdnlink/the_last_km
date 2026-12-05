@@ -65,6 +65,8 @@ for (const viewport of [{ width: 1100, height: 800 }, { width: 390, height: 844 
       await page.getByRole("button", { name: "运行任务", exact: true }).click();
       const firstPanel = page.getByRole("region", { name: "第一步", exact: true });
       await page.waitForFunction(() => document.querySelector('[data-module-id="module-1"] .stdout')?.textContent.includes("中文输出"));
+      // stdout 和 stderr 独立到达，分别等待对应输出后再核对断言。
+      await page.waitForFunction(() => document.querySelector('[data-module-id="module-1"] .stderr')?.textContent.includes("错误流"));
       assert.match(await firstPanel.getByLabel("stderr", { exact: true }).textContent(), /错误流/);
       await page.waitForFunction(() => document.querySelector('[data-module-id="module-1"] .stdout')?.scrollTop > 0);
       await firstPanel.getByRole("checkbox", { name: "跟随输出", exact: true }).uncheck();

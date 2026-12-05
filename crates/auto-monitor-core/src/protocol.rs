@@ -178,7 +178,11 @@ pub fn parse_report(
         REQUIRED_FIELDS.iter().copied().collect();
     let actual_fields: std::collections::BTreeSet<&str> =
         object.keys().map(String::as_str).collect();
-    if actual_fields != expected_fields {
+    if !expected_fields.is_subset(&actual_fields)
+        || actual_fields
+            .difference(&expected_fields)
+            .any(|field| *field != "wait_probe")
+    {
         return Err(invalid(
             "required fields are missing or unknown fields are present",
         ));
@@ -234,6 +238,12 @@ pub fn parse_report(
 
     if action == "wait" && object["wait_condition"].as_str().unwrap().trim().is_empty() {
         return Err(invalid("wait requires a specific wait_condition"));
+    }
+    if let Some(probe) = object.get("wait_probe").filter(|probe| !probe.is_null()) {
+        if action != "wait" {
+            return Err(invalid("wait_probe requires the wait action"));
+        }
+        crate::native_wait::WaitProbe::from_report(probe).map_err(invalid)?;
     }
     if action == "revise" || action == "replan" {
         let requests = object["requests"].as_array().unwrap();

@@ -331,7 +331,7 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
         })
         .collect();
     Ok(
-        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"requirement_queue":state.requirement_queue,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds}),
+        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"requirement_queue":state.requirement_queue,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"recovery_wait":crate::native_wait::status(directory)?}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -596,6 +596,7 @@ pub fn run(
     recover_input_update(directory)?;
     delivery::recover_merge(directory)?;
     delivery::recover_conflict(directory)?;
+    crate::native_wait::started(directory)?;
     let mut state = read(directory)?;
     if let Some(started) = state.active_since.take() {
         state.elapsed_seconds += now().saturating_sub(started) as f64;
@@ -621,7 +622,12 @@ pub fn run(
         if let Err(error) = turn::quiesce_paseo_sessions(directory, &mut state, control) {
             state.last_error = format!("Paseo 遗留会话清理失败，等待会话服务恢复：{error}");
             persist(directory, &mut state)?;
-            return Ok(WorkflowOutcome::Waiting(state.last_error.clone()));
+            return crate::native_wait::defer(
+                directory,
+                &state,
+                crate::native_wait::WaitProbe::SessionCleanup,
+                state.last_error.clone(),
+            );
         }
         if control_signal(directory, control) == 2 {
             return Ok(WorkflowOutcome::Stopped);
@@ -659,6 +665,15 @@ pub fn run(
                 .pending_phase
                 .is_some_and(|phase| phase != checkpoint.phase)
         {
+            if checkpoint.phase == RunPhase::Waiting {
+                if let Some(condition) = state
+                    .pending
+                    .as_ref()
+                    .and_then(|r| r["wait_condition"].as_str())
+                {
+                    state.last_error = condition.to_owned();
+                }
+            }
             state.pending = None;
             state.pending_phase = None;
             if checkpoint.phase == RunPhase::Execute {
@@ -708,20 +723,26 @@ pub fn run(
             continue;
         }
         if checkpoint.phase == RunPhase::Waiting {
-            return Ok(WorkflowOutcome::Waiting(state.last_error));
+            return crate::native_wait::defer_role(directory, &state, &checkpoint);
         }
         if directory_bytes(directory)? > state.config.max_storage_mb * 1024 * 1024 {
-            return Ok(WorkflowOutcome::Waiting(
+            return crate::native_wait::defer(
+                directory,
+                &state,
+                crate::native_wait::WaitProbe::StorageAvailable,
                 "项目执行数据超过配置的 MB 上限；请先清理临时产物，证据仍保留".into(),
-            ));
+            );
         }
         if state.pending.is_none()
             && (state.calls >= state.config.max_agent_calls
                 || state.elapsed_seconds >= state.config.max_runtime_seconds as f64)
         {
-            return Ok(WorkflowOutcome::Waiting(
+            return crate::native_wait::defer(
+                directory,
+                &state,
+                crate::native_wait::WaitProbe::BudgetAvailable,
                 "累计预算已到上限，请追加预算后恢复".into(),
-            ));
+            );
         }
         let report = if let Some(pending) = state.pending.clone() {
             pending
@@ -762,7 +783,12 @@ pub fn run(
                     {
                         state.last_error = format!("{error}；Paseo 会话清理失败：{cleanup}");
                         persist(directory, &mut state)?;
-                        return Ok(WorkflowOutcome::Waiting(state.last_error.clone()));
+                        return crate::native_wait::defer(
+                            directory,
+                            &state,
+                            crate::native_wait::WaitProbe::SessionCleanup,
+                            state.last_error.clone(),
+                        );
                     }
                     if control.load(Ordering::Acquire) == 2 {
                         return Ok(WorkflowOutcome::Stopped);
@@ -777,14 +803,24 @@ pub fn run(
                         persist(directory, &mut state)?;
                         continue;
                     }
-                    return Err(error);
+                    let probe = if checkpoint.phase == RunPhase::Recover {
+                        crate::native_wait::WaitProbe::RetryAfter { seconds: 15 }
+                    } else {
+                        crate::native_wait::WaitProbe::ConfigurationChanged
+                    };
+                    return crate::native_wait::defer(directory, &state, probe, error);
                 }
             }
         };
         if let Err(error) = turn::quiesce_paseo_sessions(directory, &mut state, control) {
             state.last_error = format!("角色报告已保存，Paseo 会话清理后继续接收：{error}");
             persist(directory, &mut state)?;
-            return Ok(WorkflowOutcome::Waiting(state.last_error.clone()));
+            return crate::native_wait::defer(
+                directory,
+                &state,
+                crate::native_wait::WaitProbe::SessionCleanup,
+                state.last_error.clone(),
+            );
         }
         if control_signal(directory, control) == 2 {
             return Ok(WorkflowOutcome::Stopped);
@@ -813,6 +849,15 @@ pub fn run(
                 },
             )
             .map_err(|error| format!("report-format: {error}"))?;
+            if report["action"] == "wait" {
+                if let Some(probe) =
+                    crate::native_wait::WaitProbe::from_report(&report["wait_probe"])?
+                {
+                    probe
+                        .validate_context(&state)
+                        .map_err(|e| format!("report-format: {e}"))?;
+                }
+            }
             match checkpoint.phase {
                 RunPhase::Plan | RunPhase::Coverage => {
                     repositories::validate_plan(&state, &report)
@@ -964,18 +1009,28 @@ pub fn run(
                     {
                         let tree =
                             candidate_tree(&state.workspace, &directory.join("recovery-index"))?;
-                        let key = crate::execution_evidence::digest(
-                            json!([
-                                tree,
-                                state
-                                    .execution_receipts
-                                    .iter()
-                                    .map(|r| &r.artifacts)
-                                    .collect::<Vec<_>>()
-                            ])
-                            .to_string()
-                            .as_bytes(),
-                        );
+                        let mut retry_scope = json!([
+                            tree,
+                            state
+                                .execution_receipts
+                                .iter()
+                                .map(|r| &r.artifacts)
+                                .collect::<Vec<_>>()
+                        ]);
+                        // Preserve existing retry keys until an actual wait
+                        // observation introduces a new recovery premise.
+                        if let Some(observation) = checkpoint
+                            .receipts
+                            .get("/recovery/observation")
+                            .filter(|observation| observation["binding"] == json!(state.binding))
+                        {
+                            retry_scope
+                                .as_array_mut()
+                                .unwrap()
+                                .push(observation["fingerprint"].clone());
+                        }
+                        let key =
+                            crate::execution_evidence::digest(retry_scope.to_string().as_bytes());
                         let admission = crate::recovery::admit_retry(
                             directory,
                             &key,
@@ -1040,7 +1095,12 @@ pub fn run(
                 continue;
             }
             persist(directory, &mut state)?;
-            return Err(error);
+            return crate::native_wait::defer(
+                directory,
+                &state,
+                crate::native_wait::WaitProbe::ConfigurationChanged,
+                error,
+            );
         }
         if publication_deferred {
             continue;
@@ -1051,7 +1111,6 @@ pub fn run(
         state.invalid_report = None;
         state.last_error.clear();
         if report["action"] == "wait" {
-            state.failed_stage = Some(checkpoint.phase);
             state.last_error = report["wait_condition"].as_str().unwrap_or("").into();
         }
         persist(directory, &mut state)?;
@@ -1327,7 +1386,7 @@ fn build_cache(state: &WorkflowState) -> Result<Option<PathBuf>, String> {
     fs::create_dir_all(&root).map_err(err)?;
     Ok(Some(root))
 }
-fn directory_bytes(directory: &Path) -> Result<u64, String> {
+pub(crate) fn directory_bytes(directory: &Path) -> Result<u64, String> {
     let mut size = 0u64;
     for entry in fs::read_dir(directory).map_err(err)? {
         let entry = entry.map_err(err)?;

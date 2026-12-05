@@ -119,6 +119,12 @@ pub fn route_recovery(
         _ => unreachable!("validated recovery action"),
     };
     let requests = serde_json::from_value(value["requests"].clone()).expect("validated requests");
+    if action == "wait" {
+        state.receipts.insert(
+            "/recovery/wait-source".into(),
+            serde_json::json!({"phase":"recover","report":value}),
+        );
+    }
     state.phase = phase;
     state
         .receipts

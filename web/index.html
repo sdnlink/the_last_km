@@ -51,6 +51,7 @@
       </div>
       <div id="module-fields"></div>
       <button type="button" id="add-module">添加模块</button>
+      <details><summary>定时巡检（可选）</summary><div id="supervision-create"></div></details>
       <p id="create-error" role="alert" hidden></p>
       <div class="form-actions"><button type="button" id="cancel-create">取消</button><button type="submit">创建</button></div>
     </form>
@@ -59,7 +60,7 @@
     <form id="settings-form">
       <h2 id="settings-title">执行器</h2>
       <table aria-label="执行器状态"><tbody id="provider-list"></tbody></table>
-      <label>执行器<select name="provider"><option>codex</option><option>claude</option><option>grok</option><option>gemini</option><option>cursor</option><option>antigravity</option><option>copilot</option><option>kimi</option><option>hermes</option><option>codebuddy</option><option>glm</option><option>deepseek</option></select></label>
+      <label>执行器<select name="provider"><option>codex</option><option>claude</option><option>grok</option><option>gemini</option><option>cursor</option><option>antigravity</option><option>copilot</option><option>kimi</option><option>hermes</option><option>codebuddy</option><option>glm</option><option>deepseek</option><option>paseo</option></select></label>
       <label>可执行文件绝对路径<input name="executable"></label>
       <label>模型<input name="model"></label>
       <label>认证<select name="auth-mode"><option value="existing">使用已有登录</option><option value="api_key">API Key</option></select></label>

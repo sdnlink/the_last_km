@@ -134,9 +134,20 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
             let session = Session::open(&directory, &[], vec![])?;
             session.task_operation(task()?, action, json!({}))?
         }
-        "doctor" | "experience" | "acceptance-scan" | "acceptance-preflight" => {
+        "doctor" | "experience" | "acceptance-scan" | "acceptance-preflight" | "supervision" => {
             let session = Session::open(&directory, &[], vec![])?;
-            session.service_operation(action, payload()?)?
+            session.service_operation(action, {
+                let mut value = payload()?;
+                if action == "supervision" {
+                    if let Some(task) = values.get("--task") {
+                        value
+                            .as_object_mut()
+                            .ok_or("巡检操作须为对象")?
+                            .insert("task_id".into(), json!(task));
+                    }
+                }
+                value
+            })?
         }
         "evolve" => {
             let cycles = values

@@ -118,6 +118,7 @@ dependencies = [
  "base64 0.23.1",
  "icu_casemap",
  "icu_normalizer",
+ "jiff 0.2.46",
  "quick-xml",
  "serde",
  "serde_json",

@@ -320,3 +320,21 @@ R04 将 `agent.modules`、`agent.requirements` 贯通创建、HTTP/IPC/CLI、配
 最终 Linux 便携程序在 glibc 2.28 主机通过真实 Tauri 窗口、只读审查及 main/master 双仓交付。`AUTO_MONITOR_NATIVE_SCAN_UI=1 tools/verify-desktop-agent.sh` 还实际打开新建任务，在原生 WebKit 页面填写路径、扫描、选择 Node 检查并预检；已查看截图，确认显示所发现入口、自动加入的命令及「运行前提已具备，尚未执行检查」。扫描项目中的副作用测试没有执行，也没有创建额外任务。原生验收采用固定 1040×720 窗口和真实鼠标操作，浏览器回归继续使用语义选择器。
 
 最终程序仍为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`a416d79641f719a80d4de57e7e2c1b6349c433947bdcc93654469bba5f87a33d`。同一程序的原生状态、Git 记录、窗口截图和摘要在 `/tmp/auto-monitor-r05-desktop-final-20261205/`；浏览器截图在 `/tmp/auto-monitor-r05-ui-evidence/`，CLI 回执在 `/tmp/auto-monitor-r05-cli-20261205/`。原始结果见 `/tmp/auto-monitor-r05-workspace-tests.log`、`/tmp/auto-monitor-r05-final-lifecycle.log`、`/tmp/auto-monitor-r05-browser-final.log`、`/tmp/auto-monitor-r05-browser-scan-final.log` 和 `/tmp/auto-monitor-r05-desktop-final.log`。远端模型调用为 0，不替代真实模型及 Windows/macOS 桌面验收；剩余迁移从 R06 继续，Python 兼容入口保留。
+
+
+## R06：全局与单任务巡检日程
+
+概览、任务详情及新建任务接通 Paseo 定时巡检，HTTP/IPC/CLI 共用 Cron、IANA 时区、执行器/模型、保存、暂停、恢复和刷新。日程更新保留原 ID 与暂停状态；配置意图和错误持久化，创建任务时可选日程失败仍保留任务并在其面板重试。并发保存及响应丢失不重复创建，服务不可用时明确标记，不以旧状态冒充运行。面板展开时才读取服务，后台线程处理 Tauri 网络操作。字段、操作与边界见 [原生巡检说明](native-supervision.md)。
+
+最终程序新增无 GUI 的 `watch --data-dir ... --iterations 1 [--task ...]` 入口，直接只读任务快照，可在控制台写会话持锁时运行。Linux 便携入口向内层传递原始发行程序路径，日程不引用解压缓存、私有加载器或构建目录。内置 paseo-watch 技能区分原生和旧 Python 入口，明确只读巡检不写记录、不触发发布。
+
+本轮验证：
+
+- `cargo test --workspace --exclude auto-monitor-desktop --locked --offline`：211 项通过、21 个受控子进程入口或显式运行项忽略；最终状态接收调整后，巡检 5 项再次通过。Clippy `-D warnings`、macOS ARM64 core 交叉编译、格式及技能校验通过。
+- 真实 Chrome 的六组业务流程 12 项及布局/刷新 5 项，共 17 项通过；覆盖 1100px、390px 的巡检保存、同 ID 更新、暂停、恢复、刷新持久化、新建失败保留和服务故障恢复，以及原有任务、交付、检查、历史续接与等待恢复。截图已实际核对，无页面横向溢出。
+- `AUTO_MONITOR_NATIVE_SUPERVISION=1 tools/verify-desktop-agent.sh` 在 glibc 2.28 主机操作最终 Tauri 发行程序，完成真实 IPC、独立审查、main/master 双仓交付及全局日程保存。已查看实际窗口截图；日程提示引用同一 `.run`，无 DISPLAY 的只读巡检成功，持锁任务文件摘要不变。验收窗口定位允许任务切换后的标题，避免漏掉已经打开的窗口。
+- 独立 Paseo daemon 实测日程 `4f26e36b` 的创建、暂停、同 ID 更新、恢复、时区及下次触发时间。最终保存后仍为 paused，`runs=[]`、`lastRunAt=null`；保留回执后删除该测试日程并停止独立服务，未操作用户默认 daemon。
+
+最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`bfdb3d410331fcd183e21e0bea87b81792145941753cf21f01ae8215b1fe25fc`。同一程序的窗口截图、版本摘要和任务回执位于 `/tmp/auto-monitor-r06-desktop-final-20261205/`；浏览器截图位于 `/tmp/auto-monitor-r06-ui-evidence/`。真实服务回执位于 `/tmp/auto-monitor-r06-real-acceptance-20261205/`，最终状态为 `final-inspect.json`，清理回执为 `deleted.json`、`empty-list.json`、`stopped.txt`。原始验证日志为 `/tmp/auto-monitor-r06-workspace-tests.log`、`/tmp/auto-monitor-r06-tests-final.log`、`/tmp/auto-monitor-r06-clippy.log`、`/tmp/auto-monitor-r06-macos.log`、`/tmp/auto-monitor-r06-browser-regression.log` 和 `/tmp/auto-monitor-r06-native-acceptance-final.log`。
+
+本轮远端模型调用为 0，未验证实际定时模型运行。Paseo 模型用量独立于开发任务预算；Codex auto/Claude plan 及只读提示不等于 OS 隔离，G11 仍保留。Windows/macOS 真实桌面、R07–R15 继续列为缺口，Python 兼容入口保留。

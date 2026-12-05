@@ -40,6 +40,8 @@ pub struct CreateTask {
     pub agent: Option<crate::agent_workflow::AgentTask>,
     #[serde(default)]
     pub attachments: Vec<String>,
+    #[serde(default)]
+    pub supervision: Option<crate::native_supervision::Preferences>,
 }
 
 #[derive(Deserialize)]
@@ -408,6 +410,27 @@ impl Session {
         let mut options = DiscoveryOptions::from_environment();
         options.settings_path = Some(settings.clone());
         match action {
+            "supervision" => {
+                let task = payload
+                    .get("task_id")
+                    .map(|value| value.as_str().ok_or("任务编号无效"))
+                    .transpose()?;
+                if let Some(id) = task {
+                    validate_id(id)?;
+                    if !self
+                        .0
+                        .state
+                        .lock()
+                        .unwrap()
+                        .records
+                        .iter()
+                        .any(|record| record.task.id == id)
+                    {
+                        return Err("任务不存在或已归档".into());
+                    }
+                }
+                crate::native_supervision::operate(directory, task, &payload)
+            }
             "acceptance-scan" => {
                 let request = serde_json::from_value(payload).map_err(message)?;
                 Ok(json!(crate::project_checks::scan(&request)?))
@@ -579,6 +602,14 @@ impl Session {
         payload: Value,
     ) -> Result<Value, String> {
         validate_id(task_id)?;
+        if action == "supervision" {
+            let mut payload = payload;
+            payload
+                .as_object_mut()
+                .ok_or("巡检操作须为对象")?
+                .insert("task_id".into(), json!(task_id));
+            return self.service_operation("supervision", payload);
+        }
         let mut state = self.0.state.lock().unwrap();
         let index = state
             .records
@@ -1126,6 +1157,9 @@ impl Session {
         if input.attachments.len() > 20 {
             return Err("最多添加 20 个附件".into());
         }
+        if let Some(preferences) = &input.supervision {
+            preferences.validate()?;
+        }
         if !input.attachments.is_empty() {
             let agent = input.agent.as_mut().ok_or("附件需求须选择 AI 开发任务")?;
             for id in &input.attachments {
@@ -1234,8 +1268,19 @@ impl Session {
             });
         }
         self.persist(&record)?;
-        let view = serde_json::to_value(&record.task).map_err(message)?;
+        let mut view = serde_json::to_value(&record.task).map_err(message)?;
         state.records.push(record);
+        drop(state);
+        if let Some(preferences) = input.supervision {
+            let result=self.service_operation("supervision",json!({"task_id":id,"action":"save","cron":preferences.cron,"timezone":preferences.timezone,"provider":preferences.provider}));
+            match result {
+                Ok(result) => view["supervision"] = result,
+                Err(error) => {
+                    view["supervision_error"] =
+                        json!(format!("任务已创建，巡检日程未配置成功：{error}"))
+                }
+            }
+        }
         Ok(view)
     }
 

@@ -10,6 +10,7 @@
       "../../web/agent-ui.js",
       "../../web/acceptance-ui.js",
       "../../web/project-checks-ui.js",
+      "../../web/supervision-ui.js",
       "../../web/settings-ui.js",
       "../../web/overview-ui.js",
       "../../web/log-ui.js",

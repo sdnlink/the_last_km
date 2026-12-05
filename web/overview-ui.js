@@ -1,3 +1,4 @@
+import {supervisionPanel} from "./supervision-ui.js";
 export function initializeOverview(transport, chooseTask, report) {
   const button = document.querySelector("#overview");
   button.addEventListener("click", async () => {
@@ -27,7 +28,7 @@ export function initializeOverview(transport, chooseTask, report) {
         for(const text of [total==null?"—":String(total),task.workflow?`${task.workflow.calls} 次 · ${Math.round(task.workflow.elapsed_seconds)} 秒`:"—"]){const cell=document.createElement("td");cell.textContent=text;row.append(cell);}body.append(row);
       }
       if(!data.tasks.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=4;cell.className="empty-state";cell.textContent="暂无任务";row.append(cell);body.append(row);}
-      table.append(thead,body);shell.append(table);page.append(heading,metrics,shell);
+      table.append(thead,body);shell.append(table);page.append(heading,metrics,supervisionPanel(transport),shell);
       const resources=document.createElement("button");resources.type="button";resources.textContent="资源使用";
       const resourceValue=document.createElement("p");resourceValue.setAttribute("role","status");
       resources.addEventListener("click",async()=>{try{const data=await transport.serviceOperation("resources"); const mb=(n)=>n==null?"未采集":`${(n/1048576).toFixed(1)} MB`; resourceValue.textContent=`进程内存 ${mb(data.process_rss_bytes)} · 执行数据 ${mb(data.data_bytes)} · 系统可用内存 ${mb(data.system_memory?.MemAvailable)}`;}catch(error){report(error);}});

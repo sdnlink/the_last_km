@@ -17,8 +17,11 @@ fn list_tasks(session: State<'_, Session>) -> Vec<Value> {
 }
 
 #[tauri::command]
-fn create_task(session: State<'_, Session>, input: CreateTask) -> Result<Value, String> {
-    session.create_task(input)
+async fn create_task(session: State<'_, Session>, input: CreateTask) -> Result<Value, String> {
+    let session = session.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || session.create_task(input))
+        .await
+        .map_err(|error| format!("任务创建线程异常退出：{error}"))?
 }
 
 #[tauri::command]
@@ -43,13 +46,16 @@ fn task_action(
 }
 
 #[tauri::command]
-fn task_operation(
+async fn task_operation(
     session: State<'_, Session>,
     task_id: String,
     action: String,
     payload: Value,
 ) -> Result<Value, String> {
-    session.task_operation(&task_id, &action, payload)
+    let session = session.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || session.task_operation(&task_id, &action, payload))
+        .await
+        .map_err(|error| format!("任务操作线程异常退出：{error}"))?
 }
 
 #[tauri::command]
@@ -90,6 +96,16 @@ fn start_module(
 
 fn run() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "watch") {
+        args.next();
+        let snapshot =
+            auto_monitor_core::native_supervision::watch_once(&args.collect::<Vec<_>>())?;
+        println!(
+            "{}",
+            serde_json::to_string(&snapshot).map_err(|e| e.to_string())?
+        );
+        return Ok(());
+    }
     if args
         .peek()
         .is_some_and(|arg| arg == "--help" || arg == "-h")

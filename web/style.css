@@ -180,3 +180,9 @@ form input[name="program"],form input[name="cwd"],form textarea { font: 12px/1.6
 .discovered-checks code { font: 11px/1.7 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; color: var(--text); }
 .discovered-checks small { color: var(--muted); font-size: 11px; }
 .check-preflight { padding-left: 20px; margin: 0; overflow-wrap: anywhere; }
+.supervision-panel>p,.supervision-panel>time { display: block; margin: 14px 18px; color: var(--muted); font-size: 12px; }
+.supervision-panel>[role="alert"] { color: var(--danger); }
+.supervision-panel>form { margin: 14px 18px; }
+#supervision-create { display: grid; gap: 15px; padding: 16px 18px; }
+#supervision-create>div { display: grid; gap: 12px; }
+.supervision-panel .form-actions { position: static; }

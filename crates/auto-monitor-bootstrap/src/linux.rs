@@ -190,6 +190,7 @@ fn run() -> io::Result<()> {
         extract(file, offset, length, &staging, &directory)?;
     }
     let error = Command::new(directory.join("auto-monitor-desktop"))
+        .env("AUTO_MONITOR_LAUNCHER", &executable)
         .args(env::args_os().skip(1))
         .exec();
     Err(error)

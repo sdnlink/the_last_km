@@ -10,6 +10,16 @@ const USAGE: &str = "Usage: auto-monitor-web [--bind <loopback-ip:port>] [--task
 
 async fn run() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1).peekable();
+    if args.peek().is_some_and(|arg| arg == "watch") {
+        args.next();
+        let snapshot =
+            auto_monitor_core::native_supervision::watch_once(&args.collect::<Vec<_>>())?;
+        println!(
+            "{}",
+            serde_json::to_string(&snapshot).map_err(|e| e.to_string())?
+        );
+        return Ok(());
+    }
     if args
         .peek()
         .is_some_and(|arg| arg == "--help" || arg == "-h")

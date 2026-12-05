@@ -72,6 +72,7 @@ int main(int argc, char **argv) {
     setting("GIO_MODULE_DIR", root, "runtime/lib/gio/modules");
     setting("GDK_PIXBUF_MODULE_FILE", root, "runtime/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache");
     setenv("AUTO_MONITOR_GUI_RUNTIME", "1", 1);
+    if (!getenv("AUTO_MONITOR_LAUNCHER")) setenv("AUTO_MONITOR_LAUNCHER", self, 1);
 #endif
     if (access(loader, X_OK) || access(program, X_OK)) {
         fputs("Auto Monitor: private desktop runtime is missing; rebuild the native distribution\n", stderr);

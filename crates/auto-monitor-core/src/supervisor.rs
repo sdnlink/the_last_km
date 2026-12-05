@@ -9,8 +9,8 @@ use serde_json::Value;
 
 use crate::control::{read_control, ControlAction, CONTROL_FILE};
 use crate::planning::{
-    order_plan, remember_draft, restore_draft, validate_plan_with_test_ownership, PlanContext,
-    PlanError, PlanIssue,
+    order_plan, remember_draft, restore_draft, validate_plan_with_repository_test_ownership,
+    PlanContext, PlanError, PlanIssue,
 };
 use crate::protocol::{
     parse_report, ExpectedBindings, ProtocolError, ProtocolReport, ProtocolStage,
@@ -453,7 +453,7 @@ fn prepare_proposal(
     let report = parse_planning(&value.to_string(), ProtocolStage::Plan, &state.binding)?;
     remember_draft(directory, &report).map_err(RouteError::Draft)?;
     ordered.map_err(RouteError::Plan)?;
-    validate_plan_with_test_ownership(
+    validate_plan_with_repository_test_ownership(
         &report,
         &PlanContext {
             accepted: &accepted
@@ -467,6 +467,19 @@ fn prepare_proposal(
         &owners
             .iter()
             .map(|(&id, paths)| (id, paths.as_slice()))
+            .collect(),
+        &state
+            .tasks
+            .iter()
+            .map(|task| {
+                (
+                    task.id.as_str(),
+                    task.contract
+                        .get("repository")
+                        .and_then(Value::as_str)
+                        .unwrap_or("main"),
+                )
+            })
             .collect(),
     )
     .map_err(RouteError::Plan)?;

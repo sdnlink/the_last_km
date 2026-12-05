@@ -3,7 +3,7 @@
 use auto_monitor_core::{
     agent_workflow,
     console_session::{CreateTask, Session},
-    run_checkpoint::{open_run, RunPhase},
+    run_checkpoint::{open_run, save_run, RunPhase},
 };
 use serde_json::{json, Value};
 use std::{
@@ -73,6 +73,10 @@ fn role_child() {
     let report_path = Path::new(args.last().unwrap());
     let root = Path::new(context["workspace"].as_str().unwrap());
     let mut report = context["report_template"].clone();
+    let multiple_repositories = context["requirement"]
+        .as_str()
+        .unwrap()
+        .contains("multi-repository");
     let needs_revision = context["requirement"]
         .as_str()
         .unwrap()
@@ -101,7 +105,34 @@ fn role_child() {
     }
     match context["stage"].as_str().unwrap() {
         "plan" => {
-            report["plan"] = json!([contract("BUILD", false), contract("VERIFY", true)]);
+            if multiple_repositories {
+                let mut api = contract("API", false);
+                api["repository"] = json!("api");
+                let mut client = contract("BUILD", false);
+                client["depends_on"] = json!(["API"]);
+                client.as_object_mut().unwrap().remove("file");
+                client.as_object_mut().unwrap().remove("symbol");
+                client.as_object_mut().unwrap().remove("edit_files");
+                client["kind"] = json!("integration");
+                client["integration_scope"] = json!("client_delivery");
+                client["atomic_reason"] = json!("客户端交付内容与接口关联记录需同步更新");
+                client["targets"] = json!([{"file":"app.txt","symbol":"delivery"},{"file":"client.txt","symbol":"api_reference"}]);
+                let mut plan = vec![api, client, contract("VERIFY", true)];
+                plan.retain(|task| {
+                    !context["accepted"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&task["id"])
+                });
+                if plan.is_empty() {
+                    let mut recheck = contract("RECHECK", true);
+                    recheck["depends_on"] = json!(["VERIFY"]);
+                    plan.push(recheck);
+                }
+                report["plan"] = json!(plan);
+            } else {
+                report["plan"] = json!([contract("BUILD", false), contract("VERIFY", true)]);
+            }
         }
         "coverage" => {
             report["action"] = json!("accept");
@@ -122,8 +153,50 @@ fn role_child() {
             {
                 std::process::exit(7);
             }
-            if context["task"]["id"] == "BUILD" && context["task"]["kind"] != "verification" {
+            if (context["task"]["id"] == "BUILD" || context["task"]["id"] == "API")
+                && context["task"]["kind"] != "verification"
+            {
                 fs::write(root.join("app.txt"), expected).unwrap();
+            }
+            if multiple_repositories {
+                let api = Path::new(
+                    context["repositories"]["api"]["workspace"]
+                        .as_str()
+                        .unwrap(),
+                );
+                let client = Path::new(
+                    context["repositories"]["main"]["workspace"]
+                        .as_str()
+                        .unwrap(),
+                );
+                let other = if context["repository_id"] == "api" {
+                    assert_eq!(root, api);
+                    client
+                } else {
+                    assert_eq!(root, client);
+                    api
+                };
+                assert!(
+                    fs::write(other.join("must-not-write"), "invalid").is_err(),
+                    "Worker cannot write the other repository"
+                );
+                if context["task"]["id"] == "BUILD" {
+                    assert_eq!(
+                        fs::read_to_string(api.join("app.txt")).unwrap(),
+                        "delivered"
+                    );
+                    fs::write(root.join("client.txt"), "uses delivered API").unwrap();
+                }
+                if context["task"]["kind"] == "verification" {
+                    assert_eq!(
+                        fs::read_to_string(api.join("app.txt")).unwrap(),
+                        "delivered"
+                    );
+                    assert_eq!(
+                        fs::read_to_string(client.join("client.txt")).unwrap(),
+                        "uses delivered API"
+                    );
+                }
             }
             if context["stage"] == "merge_execute" {
                 assert!(fs::write(root.join("must-stay-readonly"), "invalid").is_err());
@@ -144,6 +217,22 @@ fn role_child() {
             {
                 let binary = report_path.parent().unwrap().join("native-artifact");
                 fs::copy("/usr/bin/true", &binary).unwrap();
+                report["execution_results"][0]["artifacts"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!(binary));
+            }
+            if context["requirement"]
+                .as_str()
+                .unwrap()
+                .contains("workspace-artifact")
+            {
+                let binary = root.join("out/native-artifact");
+                if context["task"]["kind"] != "verification" {
+                    fs::create_dir_all(binary.parent().unwrap()).unwrap();
+                    fs::copy("/usr/bin/true", &binary).unwrap();
+                }
+                assert!(binary.is_file());
                 report["execution_results"][0]["artifacts"]
                     .as_array_mut()
                     .unwrap()
@@ -189,6 +278,11 @@ fn role_child() {
         report["version"] = json!(0);
     }
     fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
+    println!(
+        "native-role-report-ready:{}:{}",
+        context["stage"].as_str().unwrap(),
+        context["task"]["id"].as_str().unwrap_or("")
+    );
 }
 
 #[test]
@@ -238,6 +332,368 @@ fn diverged_source_is_merged_and_independently_reverified_before_publication() {
     )
     .unwrap();
     assert_eq!(context["stage"], "merge_execute");
+}
+
+#[test]
+fn multiple_repositories_preserve_dependencies_budget_and_source_branches_on_resume() {
+    let (fixture, project, mut input) = setup();
+    let api = fixture.0.join("api");
+    fs::create_dir(&api).unwrap();
+    git(&api, &["init", "-b", "master"]);
+    git(&api, &["config", "user.name", "测试"]);
+    git(&api, &["config", "user.email", "test@localhost"]);
+    fs::write(api.join("README.md"), "original\n").unwrap();
+    git(&api, &["add", "."]);
+    git(&api, &["commit", "-m", "初始化接口仓库"]);
+    input["agent"]["repositories"] = json!({"api":api});
+    input["agent"]["requirement"] =
+        json!("multi-repository：先实现接口，再交付客户端集成，最终验证完整业务");
+    input["agent"]["max_agent_calls"] = json!(4);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap().to_owned();
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(&id);
+    let paused = agent_workflow::read(&run).unwrap();
+    assert_eq!(paused.calls, 4);
+    assert!(api.join("app.txt").exists());
+    assert!(!project.join("app.txt").exists());
+    assert_eq!(
+        paused
+            .deliveries
+            .iter()
+            .filter(|row| row["kind"] == "accepted")
+            .count(),
+        1
+    );
+    // Recover a crash after the accepted API report advanced routing but before
+    // its old input-tree receipt and outer pending report were cleared.
+    let mut checkpoint = open_run(&paused.checkpoint_directory, &paused.binding).unwrap();
+    checkpoint.receipts.insert(
+        "/worker/input-tree".into(),
+        json!(git(&api, &["rev-parse", "HEAD^{tree}"])),
+    );
+    save_run(&paused.checkpoint_directory, &checkpoint).unwrap();
+    let mut interrupted = paused.clone();
+    interrupted.pending = Some(
+        serde_json::from_slice(&fs::read(run.join("turns/000004/report.json")).unwrap()).unwrap(),
+    );
+    interrupted.pending_phase = Some(RunPhase::Review);
+    fs::write(
+        run.join("workflow.json"),
+        serde_json::to_vec(&interrupted).unwrap(),
+    )
+    .unwrap();
+    drop(session);
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    session
+        .task_operation(&id, "budget", json!({"max_agent_calls":20}))
+        .unwrap();
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 8);
+    assert_eq!(
+        state
+            .deliveries
+            .iter()
+            .filter(|row| row["kind"] == "accepted" && row["task_id"] == "API")
+            .count(),
+        1
+    );
+    assert_eq!(
+        fs::read_to_string(api.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("client.txt")).unwrap(),
+        "uses delivered API"
+    );
+    assert_eq!(git(&api, &["symbolic-ref", "--short", "HEAD"]), "master");
+    assert_eq!(git(&project, &["symbolic-ref", "--short", "HEAD"]), "main");
+    assert!(state
+        .repository_workspaces
+        .values()
+        .all(|repo| !repo.workspace.exists()));
+    let manifest = session
+        .task_operation(&id, "delivery-manifest", json!({}))
+        .unwrap();
+    assert_eq!(manifest["repositories"].as_array().unwrap().len(), 2);
+    assert_eq!(manifest["available"], true);
+    assert_eq!(manifest["current"], true);
+    assert!(manifest["repositories"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|repo| repo["repository"] == "api" && repo["source_branch"] == "master"));
+    assert_eq!(
+        state
+            .execution_receipts
+            .iter()
+            .filter(|receipt| receipt.repository_id == "api")
+            .count(),
+        1
+    );
+    session
+        .task_operation(
+            &id,
+            "directions",
+            json!({"text":"multi-repository：补充核对已交付业务"}),
+        )
+        .unwrap();
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+}
+
+#[test]
+fn failed_additional_repository_setup_removes_only_its_new_pristine_primary_worktree() {
+    let (fixture, project, mut input) = setup();
+    let api = fixture.0.join("api");
+    fs::create_dir(&api).unwrap();
+    git(&api, &["init", "-b", "master"]);
+    git(&api, &["config", "user.name", "测试"]);
+    git(&api, &["config", "user.email", "test@localhost"]);
+    fs::write(api.join("README.md"), "existing API\n").unwrap();
+    git(&api, &["add", "."]);
+    git(&api, &["commit", "-m", "保留现有接口项目"]);
+    let data = fixture.0.join("data");
+    let run = data.join("native-runs/task-1");
+    let identity = auto_monitor_core::execution_evidence::digest(run.to_string_lossy().as_bytes());
+    let collision = format!("auto-monitor/{}-task-1-api", &identity[..16]);
+    git(&api, &["branch", &collision]);
+    let primary = git(&project, &["worktree", "list", "--porcelain"]);
+    let secondary = git(&api, &["for-each-ref", "--format=%(refname)"]);
+    input["agent"]["repositories"] = json!({"api":api});
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    assert!(session
+        .create_task(serde_json::from_value(input).unwrap())
+        .is_err());
+    assert_eq!(git(&project, &["worktree", "list", "--porcelain"]), primary);
+    assert_eq!(
+        git(&api, &["for-each-ref", "--format=%(refname)"]),
+        secondary
+    );
+    assert_eq!(
+        fs::read_to_string(api.join("README.md")).unwrap(),
+        "existing API\n"
+    );
+    assert!(session.list_tasks().is_empty());
+}
+
+#[test]
+fn evolution_counts_changes_in_additional_repositories_before_stopping() {
+    let (fixture, project, mut input) = setup();
+    fs::write(project.join("app.txt"), "delivered").unwrap();
+    fs::write(project.join("client.txt"), "uses delivered API").unwrap();
+    git(&project, &["add", "."]);
+    git(&project, &["commit", "-m", "保留已有客户端实现"]);
+    let api = fixture.0.join("api");
+    fs::create_dir(&api).unwrap();
+    git(&api, &["init", "-b", "master"]);
+    git(&api, &["config", "user.name", "测试"]);
+    git(&api, &["config", "user.email", "test@localhost"]);
+    fs::write(api.join("README.md"), "original\n").unwrap();
+    git(&api, &["add", "."]);
+    git(&api, &["commit", "-m", "准备接口仓库"]);
+    input["agent"]["repositories"] = json!({"api":api});
+    input["agent"]["requirement"] = json!("multi-repository：补齐已有客户端所需的接口实现");
+    let before = git(&project, &["rev-parse", "HEAD"]);
+    let completed =
+        auto_monitor_core::native_evolution::run(&fixture.0.join("data"), input, 3).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["history"].as_array().unwrap().len(), 2);
+    assert_eq!(completed["calls"], 16);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+    assert_eq!(
+        fs::read_to_string(api.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+
+#[test]
+fn final_delivery_manifest_rejects_a_peer_repository_changed_after_review() {
+    let (fixture, _project, mut input) = setup();
+    let api = fixture.0.join("api");
+    fs::create_dir(&api).unwrap();
+    git(&api, &["init", "-b", "master"]);
+    git(&api, &["config", "user.name", "测试"]);
+    git(&api, &["config", "user.email", "test@localhost"]);
+    fs::write(api.join("README.md"), "original\n").unwrap();
+    git(&api, &["add", "."]);
+    git(&api, &["commit", "-m", "准备接口仓库"]);
+    input["agent"]["repositories"] = json!({"api":api});
+    input["agent"]["requirement"] = json!("multi-repository：核对统一交付的所有仓库版本");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let run = data.join("native-runs").join(task["id"].as_str().unwrap());
+    let control = std::sync::atomic::AtomicU8::new(0);
+    let mut output = String::new();
+    let outcome = agent_workflow::run(&run, &control, |stream, bytes| {
+        if stream == "stdout" {
+            output.push_str(&String::from_utf8_lossy(bytes));
+            if output.contains("native-role-report-ready:review:VERIFY") {
+                control.store(1, Ordering::Release);
+            }
+        }
+    })
+    .unwrap();
+    assert!(matches!(outcome, agent_workflow::WorkflowOutcome::Paused));
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 8);
+    let peer = state.repository_workspaces["api"].workspace.join("app.txt");
+    fs::write(&peer, "changed after review").unwrap();
+    control.store(0, Ordering::Release);
+    let error = agent_workflow::run(&run, &control, |_, _| {})
+        .err()
+        .expect("a changed peer must not produce a complete manifest");
+    assert!(error.contains("仓库 api"), "{error}");
+    assert!(!run.join("delivery-manifest.json").exists());
+    assert_eq!(fs::read_to_string(&peer).unwrap(), "changed after review");
+    fs::write(peer, "delivered").unwrap();
+    assert!(matches!(
+        agent_workflow::run(&run, &control, |_, _| {}).unwrap(),
+        agent_workflow::WorkflowOutcome::Complete
+    ));
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 8);
+    assert!(run.join("delivery-manifest.json").is_file());
+}
+
+#[test]
+fn pre_repository_checkpoints_resume_without_resetting_calls_or_recreating_tasks() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["max_agent_calls"] = json!(3);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap().to_owned();
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    drop(session);
+    let run = data.join("native-runs").join(&id);
+    let path = run.join("workflow.json");
+    let mut old: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    old.as_object_mut().unwrap().remove("active_repository");
+    old.as_object_mut().unwrap().remove("repository_workspaces");
+    old["config"]
+        .as_object_mut()
+        .unwrap()
+        .remove("repositories");
+    for receipt in old["execution_receipts"].as_array_mut().unwrap() {
+        receipt.as_object_mut().unwrap().remove("repository_id");
+    }
+    for row in old["deliveries"].as_array_mut().unwrap() {
+        row.as_object_mut().unwrap().remove("repository");
+    }
+    fs::write(&path, old.to_string()).unwrap();
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    session
+        .task_operation(&id, "budget", json!({"max_agent_calls":6}))
+        .unwrap();
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 6);
+    assert_eq!(state.repository_workspaces.len(), 1);
+    assert_eq!(state.active_repository, "main");
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+
+#[test]
+fn cleanup_archives_declared_workspace_binaries_and_activation_uses_the_verified_copy() {
+    let (fixture, project, mut input) = setup();
+    fs::write(project.join(".gitignore"), "out/\n").unwrap();
+    git(&project, &["add", "."]);
+    git(&project, &["commit", "-m", "登记临时构建输出目录"]);
+    input["agent"]["requirement"] =
+        json!("workspace-artifact：保留已验收原生程序并清理临时工作副本");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    let run = data.join("native-runs").join(id);
+    let state = agent_workflow::read(&run).unwrap();
+    let original = state.workspace.join("out/native-artifact");
+    assert!(!state.workspace.exists());
+    let manifest = session
+        .task_operation(id, "delivery-manifest", json!({}))
+        .unwrap();
+    let rows = manifest["artifact_archive"].as_array().unwrap();
+    let entry = rows
+        .iter()
+        .find(|entry| entry["original"] == original.to_string_lossy().as_ref())
+        .unwrap();
+    let archived = PathBuf::from(entry["path"].as_str().unwrap());
+    assert!(archived.is_file());
+    assert_eq!(rows.len(), 1, "unchanged binary should be archived once");
+    let destination = fixture.0.join("installed-program");
+    fs::write(&destination, "previous program").unwrap();
+    let activated = session
+        .task_operation(
+            id,
+            "activate",
+            json!({"source":original,"destination":destination}),
+        )
+        .unwrap();
+    assert_eq!(
+        activated["artifact_source"],
+        archived.to_string_lossy().as_ref()
+    );
+    session.task_operation(id, "rollback", json!({})).unwrap();
+    assert_eq!(
+        fs::read_to_string(&destination).unwrap(),
+        "previous program"
+    );
+    session
+        .task_operation(
+            id,
+            "activate",
+            json!({"source":archived,"destination":destination}),
+        )
+        .unwrap();
+    session.task_operation(id, "rollback", json!({})).unwrap();
+    fs::write(&archived, "tampered archived binary").unwrap();
+    assert!(session
+        .task_operation(
+            id,
+            "activate",
+            json!({"source":original,"destination":destination})
+        )
+        .is_err());
+    assert_eq!(fs::read_to_string(destination).unwrap(), "previous program");
 }
 
 #[test]

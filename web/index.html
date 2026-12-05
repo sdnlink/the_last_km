@@ -40,6 +40,7 @@
         <label>需求<textarea name="requirement" rows="6" required disabled></textarea></label>
         <label>图片或文档<input name="requirement-files" type="file" multiple accept=".txt,.md,.json,.csv,.log,.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.webp" disabled></label>
         <label>项目绝对路径<input name="project-cwd" required disabled></label>
+        <details><summary>附加仓库</summary><label>仓库绑定<textarea name="repositories" rows="3" placeholder="api=/absolute/api-project" disabled></textarea></label></details>
         <div id="role-fields"></div>
         <label>累计运行时间上限（分钟）<input name="max-minutes" type="number" min="1" value="600" required disabled></label>
         <label>累计模型调用上限<input name="max-calls" type="number" min="1" value="1000" required disabled></label>

@@ -72,17 +72,29 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
                     .ok_or("演进任务缺少编号")?
                     .to_owned()
             };
-            let before = Command::new("git")
-                .arg("-C")
-                .arg(&agent.cwd)
-                .args(["rev-parse", "HEAD"])
-                .output()
-                .map_err(|e| e.to_string())?;
-            if !before.status.success() {
-                return Err("无法读取演进项目版本".into());
+            let mut heads = serde_json::Map::new();
+            for (name, root) in std::iter::once(("main", &agent.cwd)).chain(
+                agent
+                    .repositories
+                    .iter()
+                    .map(|(name, root)| (name.as_str(), root)),
+            ) {
+                let before = Command::new("git")
+                    .arg("-C")
+                    .arg(root)
+                    .args(["rev-parse", "HEAD"])
+                    .output()
+                    .map_err(|e| e.to_string())?;
+                if !before.status.success() {
+                    return Err(format!("无法读取演进仓库 {name} 的版本"));
+                }
+                heads.insert(
+                    name.into(),
+                    json!(String::from_utf8_lossy(&before.stdout).trim()),
+                );
             }
             state["current"] =
-                json!({"task_id":id,"source_head":String::from_utf8_lossy(&before.stdout).trim()});
+                json!({"task_id":id,"source_head":heads["main"],"source_heads":heads});
             save_json(&journal, &state).map_err(|e| e.to_string())?;
             id
         };
@@ -124,14 +136,22 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             save_json(&journal, &state).map_err(|e| e.to_string())?;
             return Ok(state);
         }
-        let commit = workflow
+        let mut latest = std::collections::BTreeMap::new();
+        for row in workflow
             .deliveries
             .iter()
-            .rev()
-            .find(|row| row["kind"] == "accepted")
-            .map(|row| row["commit"].clone())
-            .unwrap_or(Value::Null);
-        state["no_change"] = json!(commit == state["current"]["source_head"]);
+            .filter(|row| row["kind"] == "accepted")
+        {
+            latest.insert(row["repository"].as_str().unwrap_or("main"), &row["commit"]);
+        }
+        state["no_change"] = json!(latest.iter().all(|(name, commit)| {
+            let before = if state["current"]["source_heads"].is_object() {
+                &state["current"]["source_heads"][*name]
+            } else {
+                &state["current"]["source_head"]
+            };
+            *commit == before
+        }));
         state["history"].as_array_mut().unwrap().push(json!({"cycle":cycle,"task_id":id,"deliveries":workflow.deliveries,"calls":workflow.calls,"elapsed_seconds":workflow.elapsed_seconds}));
         state["current"] = Value::Null;
         save_json(&journal, &state).map_err(|e| e.to_string())?;

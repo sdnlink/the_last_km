@@ -12,6 +12,8 @@ use std::{
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Receipt {
+    #[serde(default = "main_repository")]
+    pub repository_id: String,
     pub check_id: String,
     pub command: String,
     pub source_tree: String,
@@ -21,6 +23,24 @@ pub struct Receipt {
     pub recorded_at: u64,
     pub expires_at: u64,
     pub original: Value,
+}
+fn main_repository() -> String {
+    "main".into()
+}
+impl Receipt {
+    pub(crate) fn has_all_artifact_references(&self) -> bool {
+        self.original["artifacts"].as_array().is_some_and(|paths| {
+            paths.iter().all(|value| {
+                value.as_str().is_some_and(|path| {
+                    Path::new(path).is_absolute() && self.artifacts.contains_key(path)
+                })
+            })
+        }) && ["stdout", "stderr"].iter().all(|key| {
+            self.original[*key].as_str().is_some_and(|path| {
+                !Path::new(path).is_absolute() || self.artifacts.contains_key(path)
+            })
+        })
+    }
 }
 fn now() -> u64 {
     SystemTime::now()
@@ -93,6 +113,7 @@ pub fn capture(result: &Value, tree: &str, observed: String) -> Result<Receipt, 
         }
     }
     Ok(Receipt {
+        repository_id: main_repository(),
         check_id,
         command,
         source_tree: tree.into(),
@@ -109,7 +130,7 @@ pub fn select(receipts: &[Receipt], observations: &BTreeMap<String, String>) -> 
     let mut selected = Vec::new();
     let mut hashes = BTreeMap::new();
     for receipt in receipts.iter().rev() {
-        if !seen.insert(&receipt.check_id) {
+        if !seen.insert((&receipt.repository_id, &receipt.check_id)) {
             continue;
         }
         if receipt.expires_at <= now()

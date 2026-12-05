@@ -17,10 +17,10 @@ fn prompt(context: &Value, report: &Path) -> String {
     format!("你是 Auto Monitor 的原生开发流水线角色。仅执行本轮 stage 所属工作，最终回复只返回一个 JSON 报告，原生 CLI 会将它保存至 {}。显式 adapter 按其协议写入 report 路径。\n\
     Worker 修改授权文件并运行所有检查、准备环境和采集真实证据；Reviewer/独立覆盖会话只读，判断业务验收；Referee 诊断异常并决定有限恢复。Watcher 只检查协议、绑定和派单格式，不替代角色验收。\n\
     按完整可独立使用业务闭环派单，复用已有 UI 和有效证据。源码、测试、持久化及失败恢复归同一派单。保留已接收工作及编号。\n\
-    规划仅使用 main 模块，criterion_ids 须覆盖 main:1，最终 requirement 范围的验证派单还须覆盖 req:1:1。完整合同包含 id,module_id,file,symbol,objective,inputs,outputs,boundaries,verification,depends_on,delivery_scope,criterion_ids,check_ids,test_files,edit_files,dispatch_requirements,publication_check_ids,review_test；实现派单 dispatch_requirements={{\"workspace\":\"project_worktree\",\"tests\":[]}}，验证派单 kind=verification、dispatch_requirements=null。按需要实现完整闭环并以最终验证结束；已有实现满足需求时可仅安排只读验证，禁止为凑派单改代码或拆成单按钮。\n\
+    规划仅使用 main 模块，criterion_ids 须覆盖 main:1，最终 requirement 范围的验证派单还须覆盖 req:1:1。每项派单可用 repository 指定已登记仓库，省略时为 main；file、edit_files、test_files 都相对于该仓库。按依赖顺序交付各仓库，在最终只读验证中使用 repositories 中的工作副本路径核对跨仓业务。不得修改其他仓库；发现需改动时交 Reviewer 重排依赖。完整合同包含 id,module_id,file,symbol,objective,inputs,outputs,boundaries,verification,depends_on,delivery_scope,criterion_ids,check_ids,test_files,edit_files,dispatch_requirements,publication_check_ids,review_test；实现派单 dispatch_requirements={{\"workspace\":\"project_worktree\",\"tests\":[]}}，验证派单 kind=verification、dispatch_requirements=null。按需要实现完整闭环并以最终验证结束；已有实现满足需求时可仅安排只读验证，禁止为凑派单改代码或拆成单按钮。\n\
     文档任务以报告、文档和原文引用为交付；明确区分原文证据、推断和实际观察，不把范围外的产品修复作为文档验收前提。部署任务按已授权范围执行预检、构建、发布及运行验证，保存实际版本、目标状态和产物摘要；本地构建不能证明远程部署成功，恢复先核对现场避免重复发布。\n\
     merge_execute/merge_review 表示原分支更新后的合并候选，只读取证；需要修改请 Reviewer 返回 dispatch，重新规划后由可写 Worker 修复。\n\
-    execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回。实际源码变更不改变输入绑定。禁止伪造通过；只读阶段需修复则返回 dispatch 交规划。\n\
+    execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过；只读阶段需修复则返回 dispatch 交规划。\n\
     严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
     本轮输入：{}",report.display(),context)
 }
@@ -97,7 +97,12 @@ pub(super) fn invoke(
     let mut observations = BTreeMap::new();
     if !state.execution_receipts.is_empty() {
         let tree = candidate_tree(&state.workspace, &directory.join("observation-index"))?;
-        for receipt in state.execution_receipts.iter().rev() {
+        for receipt in state
+            .execution_receipts
+            .iter()
+            .rev()
+            .filter(|receipt| receipt.repository_id == state.active_repository)
+        {
             if !observations.contains_key(&receipt.check_id) {
                 observations.insert(
                     receipt.check_id.clone(),
@@ -134,9 +139,9 @@ pub(super) fn invoke(
             _ => "recover",
         }
     };
-    let context = json!({"stage":stage_name,"task_type":state.config.task_type,"agent":{"provider":role.provider,"model":role.model,"reasoning_effort":role.reasoning_effort},"requirement":state.config.requirement,"workspace":state.workspace,"attachments":attachments,"merge_verification":state.merge_verification,
-        "checks":state.config.checks,"reusable_execution_results":reusable,"build_environment":state.config.build_environment,
-        "execution_root":call,"binding":state.binding,"task":task,"accepted":checkpoint.accepted,
+    let context = json!({"stage":stage_name,"repository_id":state.active_repository,"repositories":state.repository_workspaces,"task_type":state.config.task_type,"agent":{"provider":role.provider,"model":role.model,"reasoning_effort":role.reasoning_effort},"requirement":state.config.requirement,"workspace":state.workspace,"attachments":attachments,"merge_verification":state.merge_verification,
+        "checks":state.config.checks,"reusable_execution_results":reusable,"artifact_archive_index":directory.join("artifact-archive.json").is_file().then(||directory.join("artifact-archive.json")),"build_environment":state.config.build_environment,
+        "execution_root":call,"binding":state.binding,"input_tree":checkpoint.receipts.get("/worker/input-tree"),"submitted_tree":state.deliveries.iter().rev().find(|row|row["kind"]=="candidate"&&row["task_id"]==task_id&&row["repository"].as_str().unwrap_or("main")==state.active_repository).map(|row|&row["tree"]),"task":task,"accepted":checkpoint.accepted,
         "proposal":planning.proposal,"feedback":planning.feedback,"receipts":relevant_receipts,"accepted_deliveries":state.deliveries.iter().filter(|row|row["kind"]=="accepted").collect::<Vec<_>>(),
         "repair_only":state.report_repairs>0,"invalid_report":state.invalid_report,"report_error":state.last_error,
         "report_template":template(stage,state,checkpoint)});
@@ -158,11 +163,12 @@ pub(super) fn invoke(
     ]
     .contains(&role.provider.as_str());
     let session_key = format!(
-        "{}:{}:{}:{}",
+        "{}:{}:{}:{}:{}",
         role.provider,
         role.model,
         role.reasoning_effort,
-        checkpoint.next_pending().map_or("", |t| t.id.as_str())
+        checkpoint.next_pending().map_or("", |t| t.id.as_str()),
+        state.active_repository
     );
     let prior_session = if !read_only {
         state.sessions.get(&session_key).cloned()
@@ -176,7 +182,7 @@ pub(super) fn invoke(
         .transpose()?;
     // Reuse this toolchain's cache; evict only idle, registered caches under pressure.
     crate::native_cache::prune(
-        &state.config.cwd,
+        state.source_root(),
         state.config.max_storage_mb * 1024 * 1024,
         false,
     )?;

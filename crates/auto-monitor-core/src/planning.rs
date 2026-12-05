@@ -29,6 +29,7 @@ const REQUIRED_FIELDS: &[&str] = &[
     "test_files",
 ];
 const OPTIONAL_FIELDS: &[&str] = &[
+    "repository",
     "edit_files",
     "review_test",
     "publication_check_ids",
@@ -271,7 +272,7 @@ pub fn validate_plan<'a>(
     report: &'a ProtocolReport,
     context: &PlanContext<'_>,
 ) -> Result<&'a [Value], PlanError> {
-    validate_plan_inner(report, context, None)
+    validate_plan_inner(report, context, None, None)
 }
 
 /// Validate a complete plan including test paths owned by accepted assignments.
@@ -284,13 +285,29 @@ pub fn validate_plan_with_test_ownership<'a>(
     context: &PlanContext<'_>,
     accepted_test_files: &BTreeMap<&str, &[&str]>,
 ) -> Result<&'a [Value], PlanError> {
-    validate_plan_inner(report, context, Some(accepted_test_files))
+    validate_plan_inner(report, context, Some(accepted_test_files), None)
+}
+
+/// Repository IDs scope test ownership; omitted IDs retain single-repository behavior.
+pub fn validate_plan_with_repository_test_ownership<'a>(
+    report: &'a ProtocolReport,
+    context: &PlanContext<'_>,
+    accepted_test_files: &BTreeMap<&str, &[&str]>,
+    owner_repositories: &BTreeMap<&str, &str>,
+) -> Result<&'a [Value], PlanError> {
+    validate_plan_inner(
+        report,
+        context,
+        Some(accepted_test_files),
+        Some(owner_repositories),
+    )
 }
 
 fn validate_plan_inner<'a>(
     report: &'a ProtocolReport,
     context: &PlanContext<'_>,
     accepted_test_files: Option<&BTreeMap<&str, &[&str]>>,
+    owner_repositories: Option<&BTreeMap<&str, &str>>,
 ) -> Result<&'a [Value], PlanError> {
     let plan = &report.value()["plan"];
     let tasks = plan
@@ -352,7 +369,12 @@ fn validate_plan_inner<'a>(
         issues.push(issue);
     }
     if let Some(accepted_test_files) = accepted_test_files {
-        check_test_ownership(&contracts, accepted_test_files, &mut issues);
+        check_test_ownership(
+            &contracts,
+            accepted_test_files,
+            owner_repositories,
+            &mut issues,
+        );
     }
     for task in &contracts {
         for dependency in &task.dependencies {
@@ -421,17 +443,24 @@ fn validate_plan_inner<'a>(
 fn check_test_ownership(
     contracts: &[Assignment<'_>],
     accepted_test_files: &BTreeMap<&str, &[&str]>,
+    owner_repositories: Option<&BTreeMap<&str, &str>>,
     issues: &mut Vec<PlanIssue>,
 ) {
     let mut test_owners = BTreeMap::new();
     for (&owner, &paths) in accepted_test_files {
         for &path in paths {
-            test_owners.insert(path, owner);
+            let repository = owner_repositories
+                .and_then(|repos| repos.get(owner))
+                .copied()
+                .unwrap_or("main");
+            test_owners.insert((repository, path), owner);
         }
     }
     for task in contracts {
         for &path in &task.test_files {
-            let owner = *test_owners.entry(path).or_insert(task.id);
+            let owner = *test_owners
+                .entry((task.repository, path))
+                .or_insert(task.id);
             if owner != task.id {
                 issues.push(task.issue(
                     "test_files",
@@ -460,6 +489,7 @@ struct Assignment<'a> {
     dependencies: Vec<&'a str>,
     criteria: Vec<&'a str>,
     test_files: Vec<&'a str>,
+    repository: &'a str,
 }
 
 impl<'a> Assignment<'a> {
@@ -497,6 +527,17 @@ impl<'a> Assignment<'a> {
         let id = id
             .filter(|id| identifier(id))
             .ok_or_else(|| issue("id", "invalid assignment ID"))?;
+        if let Some(repository) = task.get("repository") {
+            if !repository.as_str().is_some_and(|name| {
+                !name.is_empty()
+                    && name.len() <= 64
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+            }) {
+                return Err(issue("repository", "invalid repository name"));
+            }
+        }
         let module = task["module_id"]
             .as_str()
             .filter(|id| identifier(id))
@@ -663,6 +704,10 @@ impl<'a> Assignment<'a> {
             dependencies,
             criteria,
             test_files: tests,
+            repository: task
+                .get("repository")
+                .and_then(Value::as_str)
+                .unwrap_or("main"),
         })
     }
 }
@@ -848,6 +893,7 @@ fn omit_assignment_field(key: &str, value: &Value) -> bool {
     match key {
         "publication_check_ids" => value.as_array().is_some_and(Vec::is_empty),
         "publication_source_task" | "dispatch_requirements" | "review_test" => value.is_null(),
+        "repository" => value.as_str() == Some("main"),
         _ => false,
     }
 }

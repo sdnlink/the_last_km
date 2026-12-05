@@ -46,6 +46,9 @@ fn importing_old_checkpoints_preserves_history_without_native_acceptance() {
     let detail = session.task_operation(id, "detail", json!({})).unwrap();
     assert_eq!(detail["state"], original);
     assert_eq!(detail["native_acceptance"], false);
+    assert!(session
+        .task_operation(id, "delivery-manifest", json!({}))
+        .is_err());
     let copied = detail["evidence"]
         .as_array()
         .unwrap()

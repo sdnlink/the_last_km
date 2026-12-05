@@ -54,6 +54,8 @@ pub struct AgentTask {
     #[serde(default = "code_task")]
     pub task_type: String,
     pub cwd: PathBuf,
+    #[serde(default)]
+    pub repositories: BTreeMap<String, PathBuf>,
     pub worker: RoleConfig,
     pub reviewer: RoleConfig,
     #[serde(default)]
@@ -99,6 +101,7 @@ impl AgentTask {
         if !self.cwd.is_absolute() || !self.cwd.is_dir() || !self.cwd.join(".git").exists() {
             return Err("AI 开发任务须指定已有 Git 仓库的绝对路径".into());
         }
+        repositories::validate(self)?;
         if self.max_agent_calls == 0
             || self.max_runtime_seconds == 0
             || self.turn_timeout_seconds == 0
@@ -208,6 +211,10 @@ pub struct WorkflowState {
     pub checkpoint_directory: PathBuf,
     pub source_branch: String,
     pub task_branch: String,
+    #[serde(default = "repositories::main_repository")]
+    pub active_repository: String,
+    #[serde(default)]
+    pub repository_workspaces: BTreeMap<String, repositories::RepositoryWorkspace>,
     pub creation_fingerprint: String,
     pub calls: u64,
     pub elapsed_seconds: f64,
@@ -286,7 +293,7 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
     let state = read(directory)?;
     let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
     Ok(
-        json!({"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"requirement_queue":state.requirement_queue}),
+        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"requirement_queue":state.requirement_queue}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -382,6 +389,7 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
     let workspace = directory.join("checkout");
     let identity = crate::execution_evidence::digest(directory.to_string_lossy().as_bytes());
     let task_branch = format!("auto-monitor/{}-{id}", &identity[..16]);
+    let mut setup = repositories::SetupGuard::default();
     git(
         &config.cwd,
         &[
@@ -392,6 +400,12 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
             workspace.to_str().ok_or("工作区路径无效")?,
         ],
     )?;
+    setup.remember(repositories::RepositoryWorkspace {
+        source_root: config.cwd.clone(),
+        source_branch: source_branch.clone(),
+        task_branch: task_branch.clone(),
+        workspace: workspace.clone(),
+    })?;
     let binding = RunBinding {
         run_id: id.into(),
         candidate_id: git(&workspace, &["rev-parse", "HEAD"])?,
@@ -432,6 +446,8 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
         checkpoint_directory: directory.into(),
         source_branch,
         task_branch,
+        active_repository: "main".into(),
+        repository_workspaces: BTreeMap::new(),
         creation_fingerprint: fingerprint,
         calls: 0,
         elapsed_seconds: 0.,
@@ -452,7 +468,10 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
         merge_verification: None,
         integration_parent: None,
     };
-    persist(directory, &mut state)
+    repositories::initialize(directory, &mut state, &mut setup)?;
+    persist(directory, &mut state)?;
+    setup.complete();
+    Ok(())
 }
 
 #[path = "agent_turn.rs"]
@@ -505,16 +524,19 @@ pub fn run(
         }
         let journal = state.checkpoint_directory.clone();
         let mut checkpoint = open_run(&journal, &state.binding).map_err(err)?;
+        repositories::prepare(directory, &mut state, &checkpoint)?;
         if checkpoint.phase == RunPhase::Execute
             && state.pending.is_none()
             && !checkpoint.receipts.contains_key("/worker/input-tree")
         {
             let tree = candidate_tree(&state.workspace, &directory.join("input-index"))?;
-            if state.binding.candidate_id != tree {
-                state.binding.candidate_id = tree.clone();
-                state.checkpoint_directory = directory
-                    .join("candidates")
-                    .join(format!("{}-{tree}", state.calls));
+            let candidate_id = repositories::candidate_id(&state, &tree);
+            if state.binding.candidate_id != candidate_id {
+                state.binding.candidate_id = candidate_id;
+                state.checkpoint_directory = directory.join("candidates").join(format!(
+                    "{}-{}-{tree}",
+                    state.calls, state.active_repository
+                ));
                 checkpoint.binding = state.binding.clone();
                 checkpoint
                     .receipts
@@ -532,9 +554,15 @@ pub fn run(
         {
             state.pending = None;
             state.pending_phase = None;
+            if checkpoint.phase == RunPhase::Execute {
+                checkpoint.receipts.remove("/worker/input-tree");
+                save_run(&journal, &checkpoint).map_err(err)?;
+            }
             persist(directory, &mut state)?;
+            continue;
         }
         if checkpoint.phase == RunPhase::Done {
+            repositories::complete(directory, &state, &checkpoint)?;
             if state.requirement_queue.is_empty() {
                 if let Err(error) = cleanup_completed(directory) {
                     emit(
@@ -556,7 +584,7 @@ pub fn run(
             }
             if !state.workspace.exists() {
                 git(
-                    &state.config.cwd,
+                    state.source_root(),
                     &[
                         "worktree",
                         "add",
@@ -665,6 +693,8 @@ pub fn run(
             .map_err(|error| format!("report-format: {error}"))?;
             match checkpoint.phase {
                 RunPhase::Plan | RunPhase::Coverage => {
+                    repositories::validate_plan(&state, &report)
+                        .map_err(|error| format!("report-format: {error}"))?;
                     let modules = BTreeMap::from([("main", &["main:1"][..])]);
                     let criteria = CoverageCriteria {
                         modules: &modules,
@@ -714,24 +744,42 @@ pub fn run(
                                 return Err(format!("Worker 修改了受保护路径：{file}"));
                             }
                         }
-                        for result in report["execution_results"].as_array().into_iter().flatten() {
-                            let id = result["check_id"]
-                                .as_str()
-                                .ok_or("report-format: 检查编号无效")?;
-                            let observed = execution_observation(
-                                &state,
-                                id,
-                                result["command"].as_str().unwrap_or(""),
-                                &tree,
-                            )?;
-                            state.execution_receipts.push(
-                                crate::execution_evidence::capture(result, &tree, observed)
-                                    .map_err(|error| format!("report-format: {error}"))?,
+                        let captured = state.deliveries.iter().rev().find(|row| {
+                            row["kind"] == "candidate"
+                                && row["call"] == state.calls
+                                && row["task_id"] == task.id
+                                && row["repository"].as_str().unwrap_or("main")
+                                    == state.active_repository
+                        });
+                        if captured.is_some_and(|row| row["tree"] != tree) {
+                            return Err(
+                                "已捕获的 Worker 候选在恢复前发生变化，已保留报告与原始证据".into(),
                             );
                         }
-                        state
+                        if captured.is_none() {
+                            for result in
+                                report["execution_results"].as_array().into_iter().flatten()
+                            {
+                                let id = result["check_id"]
+                                    .as_str()
+                                    .ok_or("report-format: 检查编号无效")?;
+                                let observed = execution_observation(
+                                    &state,
+                                    id,
+                                    result["command"].as_str().unwrap_or(""),
+                                    &tree,
+                                )?;
+                                let mut receipt =
+                                    crate::execution_evidence::capture(result, &tree, observed)
+                                        .map_err(|error| format!("report-format: {error}"))?;
+                                receipt.repository_id = state.active_repository.clone();
+                                state.execution_receipts.push(receipt);
+                            }
+                            state
                             .deliveries
-                            .push(json!({"kind":"candidate","tree":tree,"at":now()}));
+                            .push(json!({"kind":"candidate","repository":state.active_repository,"call":state.calls,"task_id":task.id,"tree":tree,"at":now()}));
+                            persist(directory, &mut state)?;
+                        }
                     }
                     let role = if checkpoint.phase == RunPhase::Execute {
                         ReportRole::Worker
@@ -1042,7 +1090,7 @@ fn execution_observation(
             }
         }
     }
-    Ok(crate::execution_evidence::digest(json!({"source":source,"configuration":configuration,"checks":state.config.checks,"environment":environment,"configured_environment":state.config.build_environment,"executables":executables,"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"native_cache":build_cache(state)?}).to_string().as_bytes()))
+    Ok(crate::execution_evidence::digest(json!({"repository":state.active_repository,"source_root":state.source_root(),"source":source,"configuration":configuration,"checks":state.config.checks,"environment":environment,"configured_environment":state.config.build_environment,"executables":executables,"os":std::env::consts::OS,"arch":std::env::consts::ARCH,"native_cache":build_cache(state)?}).to_string().as_bytes()))
 }
 
 fn build_cache(state: &WorkflowState) -> Result<Option<PathBuf>, String> {
@@ -1120,8 +1168,7 @@ fn build_cache(state: &WorkflowState) -> Result<Option<PathBuf>, String> {
         .map(|b| format!("{b:02x}"))
         .collect();
     let root = state
-        .config
-        .cwd
+        .source_root()
         .join("target/auto-monitor-shared")
         .join(&hash[..24]);
     if root.is_symlink() || root.ancestors().any(Path::is_symlink) {
@@ -1129,11 +1176,14 @@ fn build_cache(state: &WorkflowState) -> Result<Option<PathBuf>, String> {
     }
     // Keep generated build data out of the original workspace's publication gate,
     // including projects that do not yet ignore target/. Never edit tracked rules.
-    let common = PathBuf::from(git(&state.config.cwd, &["rev-parse", "--git-common-dir"])?);
+    let common = PathBuf::from(git(
+        state.source_root(),
+        &["rev-parse", "--git-common-dir"],
+    )?);
     let common = if common.is_absolute() {
         common
     } else {
-        state.config.cwd.join(common)
+        state.source_root().join(common)
     };
     fs::create_dir_all(common.join("info")).map_err(err)?;
     let exclude = common.join("info/exclude");
@@ -1200,6 +1250,9 @@ fn validate_scope(
                 allowed.extend(files.iter().filter_map(Value::as_str));
             }
         }
+        if let Some(targets) = task.contract.get("targets").and_then(Value::as_array) {
+            allowed.extend(targets.iter().filter_map(|target| target["file"].as_str()));
+        }
     }
     for path in &allowed {
         if Path::new(path).is_absolute()
@@ -1222,8 +1275,11 @@ fn validate_scope(
 
 #[path = "agent_management.rs"]
 mod management;
+#[path = "agent_repositories.rs"]
+mod repositories;
 pub use management::{cleanup_completed, manage};
 use management::{persist_successor, recover_input_update, update_input};
+pub use repositories::RepositoryWorkspace;
 
 #[path = "agent_delivery.rs"]
 mod delivery;

@@ -95,3 +95,52 @@ fn allows_shared_regression_checks_with_a_distinct_test_and_preserves_contracts(
         json!(["check-a", "check-b", "check-c"])
     );
 }
+
+fn parse_value(value: Value) -> ProtocolReport {
+    parse_report(
+        &value.to_string(),
+        ProtocolStage::Plan,
+        ExpectedBindings {
+            task_id: "",
+            candidate_id: "candidate",
+            input_revision: "revision",
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn identical_relative_test_names_in_distinct_repositories_do_not_share_ownership() {
+    let mut value = report(&["tests/b.rs"]).value().clone();
+    value["plan"][1]["repository"] = json!("api");
+    let parsed = parse_value(value);
+    assert!(validate(&parsed).is_ok());
+}
+
+#[test]
+fn accepted_test_ownership_remains_local_to_its_registered_repository() {
+    let mut value = report(&["tests/c.rs"]).value().clone();
+    value["plan"][0]["test_files"] = json!(["tests/a.rs"]);
+    let parsed = parse_value(value.clone());
+    let validate_scoped = |parsed: &ProtocolReport| {
+        auto_monitor_core::planning::validate_plan_with_repository_test_ownership(
+            parsed,
+            &PlanContext {
+                accepted: &BTreeMap::from([("A", &["core:1"][..])]),
+                modules: &BTreeMap::from([("core", &["core:1", "core:2"][..])]),
+                requirement_criteria: &["req:1:1"],
+                expected_first: None,
+            },
+            &BTreeMap::from([("A", &["tests/a.rs"][..])]),
+            &BTreeMap::from([("A", "api")]),
+        )
+        .map(|_| ())
+    };
+    assert!(validate_scoped(&parsed).is_ok());
+    value["plan"][0]["repository"] = json!("api");
+    let parsed = parse_value(value);
+    assert!(validate_scoped(&parsed)
+        .unwrap_err()
+        .to_string()
+        .contains("already belongs to A"));
+}

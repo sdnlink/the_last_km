@@ -4,7 +4,7 @@ set -euo pipefail
 task_project=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 task_binary=${AUTO_MONITOR_VERIFY_BINARY:-$task_project/dist/native/linux-x86_64/AutoMonitor-x86_64.run}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
-mkdir -p "$task_evidence/project" "$task_evidence/state"
+mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
 trap 'rm -rf -- "$task_runtime_cache"' EXIT
 sha256sum "$task_binary" > "$task_evidence/binary.sha256"
@@ -24,11 +24,17 @@ git -C "$task_evidence/project" config user.email test@localhost
 printf 'original\n' > "$task_evidence/project/README.md"
 git -C "$task_evidence/project" add README.md
 git -C "$task_evidence/project" commit -m '初始化桌面验收项目'
+git -C "$task_evidence/api" init -b master
+git -C "$task_evidence/api" config user.name '原生桌面测试'
+git -C "$task_evidence/api" config user.email test@localhost
+printf 'original\n' > "$task_evidence/api/README.md"
+git -C "$task_evidence/api" add README.md
+git -C "$task_evidence/api" commit -m '初始化接口验收仓库'
 python3 - "$task_evidence" "$task_fixture" <<'PY'
 import json,pathlib,sys
 root=pathlib.Path(sys.argv[1])
 role={'program':sys.argv[2],'provider':'adapter','args':['--ignored','--exact','role_child','--nocapture','--quiet','--','{context}','{report}']}
-task={'name':'Native agent delivery','agent':{'requirement':'交付 app.txt 内容 delivered 并独立审核后合入原分支','cwd':str(root/'project'),'worker':role,'reviewer':role,'referee':role,'auto_merge':True}}
+task={'name':'Native agent delivery','agent':{'requirement':'multi-repository：交付接口与客户端完整业务并独立审核后合回各原分支','cwd':str(root/'project'),'repositories':{'api':str(root/'api')},'worker':role,'reviewer':role,'referee':role,'auto_merge':True}}
 (root/'input.json').write_text(json.dumps(task,ensure_ascii=False))
 PY
 "$task_project/target/debug/auto-monitor-cli" tasks create --data-dir "$task_evidence/state" --file "$task_evidence/input.json" > "$task_evidence/created.json"
@@ -50,10 +56,14 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     done
     grep -q '\''"status":"Succeeded"'\'' "$task_root/state/native-tasks/task-1.json"
     test "$(cat "$task_root/project/app.txt")" = delivered
+    test "$(cat "$task_root/api/app.txt")" = delivered
+    test "$(cat "$task_root/project/client.txt")" = "uses delivered API"
+    git -C "$task_root/api" log --oneline > "$task_root/api-git.log"
+    grep -q "交付原生任务" "$task_root/api-git.log"
     git -C "$task_root/project" log --oneline > "$task_root/git.log"
     grep -q "交付原生任务" "$task_root/git.log"
     sleep 2
     ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x720 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/agent-delivery.png"
-    printf "tauri_ipc=passed\nrole_loop=passed\nreview_isolation=passed\ngit_delivery=passed\nremote_model_calls=0\n" > "$task_root/result.txt"
+    printf "tauri_ipc=passed\nrole_loop=passed\nreview_isolation=passed\ngit_delivery=passed\nmulti_repository_delivery=passed\nremote_model_calls=0\n" > "$task_root/result.txt"
 '
 printf '原生 AI 桌面闭环验收通过：%s\n' "$task_evidence"

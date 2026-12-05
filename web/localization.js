@@ -1,12 +1,44 @@
 // Reuse the compatibility console's catalog; logs, reports and user input stay original.
 import messages from "./translations.js";
-const extra={"新建任务":"New task","加入后续队列":"Queue requirements","需求":"Requirements","任务类型":"Task type","执行器":"Agents","需求与执行配置":"Requirements and execution","交付类型":"Delivery type","代码":"Code","文档":"Documentation","服务":"Service","部署":"Deployment","其他":"Other","AI 开发任务":"AI development task","命令任务":"Command task","新建开发任务":"New development task","新建命令任务":"New command task","累计运行时间上限（分钟）":"Total runtime limit (minutes)","累计模型调用上限":"Total model call limit","项目存储上限（MB）":"Project storage limit (MB)","项目绝对路径":"Absolute project path","执行器绝对路径":"Absolute agent executable","模型":"Model","推理强度":"Reasoning effort","默认":"Default","每项验收后合回原分支":"Merge into the source branch after each acceptance","派单与审查记录":"Assignments and reviews","角色配置":"Role configuration","保存角色":"Save roles","启动预览":"Start preview","停止预览":"Stop preview","打开预览":"Open preview","项目内静态页面目录":"Static page directory in project","资源使用":"Resource usage","导入旧任务":"Import legacy task","旧版任务记录":"Legacy task records","旧任务运行目录":"Legacy run directory","配置原生续接任务":"Configure native continuation","清理空闲编译缓存":"Clean idle build caches","更新运行上限":"Update limits","调整检查":"Update checks","激活已验收程序":"Activate accepted executable","回滚已激活程序":"Roll back executable","已验收程序绝对路径":"Accepted executable path","安装目标绝对路径":"Installation destination","当前交付后执行的需求":"Requirements after the current delivery","补充或调整的需求":"Additional or revised requirements","图片或文档":"Images or documents","执行器类型":"Agent type","检查配置（编号与命令的 JSON 对象）":"Checks (JSON object of IDs and commands)","验收命令（每行一条，可选）":"Acceptance commands (optional, one per line)","累计用量":"Total usage","已验收交付":"Accepted deliveries"};
+const extra={"附加仓库":"Additional repositories","仓库绑定":"Repository bindings","预览仓库":"Preview repository","交付版本":"Delivery versions","新建任务":"New task","加入后续队列":"Queue requirements","需求":"Requirements","任务类型":"Task type","执行器":"Agents","需求与执行配置":"Requirements and execution","交付类型":"Delivery type","代码":"Code","文档":"Documentation","服务":"Service","部署":"Deployment","其他":"Other","AI 开发任务":"AI development task","命令任务":"Command task","新建开发任务":"New development task","新建命令任务":"New command task","累计运行时间上限（分钟）":"Total runtime limit (minutes)","累计模型调用上限":"Total model call limit","项目存储上限（MB）":"Project storage limit (MB)","项目绝对路径":"Absolute project path","执行器绝对路径":"Absolute agent executable","模型":"Model","推理强度":"Reasoning effort","默认":"Default","每项验收后合回原分支":"Merge into the source branch after each acceptance","派单与审查记录":"Assignments and reviews","角色配置":"Role configuration","保存角色":"Save roles","启动预览":"Start preview","停止预览":"Stop preview","打开预览":"Open preview","项目内静态页面目录":"Static page directory in project","资源使用":"Resource usage","导入旧任务":"Import legacy task","旧版任务记录":"Legacy task records","旧任务运行目录":"Legacy run directory","配置原生续接任务":"Configure native continuation","清理空闲编译缓存":"Clean idle build caches","更新运行上限":"Update limits","调整检查":"Update checks","激活已验收程序":"Activate accepted executable","回滚已激活程序":"Roll back executable","已验收程序绝对路径":"Accepted executable path","安装目标绝对路径":"Installation destination","当前交付后执行的需求":"Requirements after the current delivery","补充或调整的需求":"Additional or revised requirements","图片或文档":"Images or documents","执行器类型":"Agent type","检查配置（编号与命令的 JSON 对象）":"Checks (JSON object of IDs and commands)","验收命令（每行一条，可选）":"Acceptance commands (optional, one per line)","累计用量":"Total usage","已验收交付":"Accepted deliveries"};
 const catalog={...messages,...extra};
+Object.assign(catalog,{
+  "{0} 个任务":"Tasks: {0}","{0} 个运行中":"Running: {0}","{0} 项已验收交付":"Accepted deliveries: {0}",
+  "{0} 个任务 · {1} 个运行中 · {2} 项已验收交付":"Tasks: {0} · Running: {1} · Accepted deliveries: {2}",
+  "{0} 次调用 · {1} 秒":"Calls: {0} · {1} s","{0} 次 · {1} 秒":"{0} calls · {1} s",
+  "{0} 次调用":"Calls: {0}","{0} 秒":"{0} s","第 {0} 次":"Attempt {0}","执行记录":"Execution history",
+  "进程内存 {0}":"Process memory {0}","执行数据 {0}":"Execution data {0}","系统可用内存 {0}":"Available system memory {0}","未采集":"Unavailable",
+  "Reviewer 规划":"Reviewer planning","独立覆盖审核":"Independent coverage review","Worker 执行":"Worker execution","Reviewer 审查":"Reviewer review","Referee 仲裁":"Referee arbitration","等待恢复条件":"Waiting for recovery conditions","派单已接收":"Assignments accepted",
+  "Worker 执行 {0}":"Worker execution {0}","Reviewer 审查 {0}":"Reviewer review {0}","Referee 仲裁 {0}":"Referee arbitration {0}",
+  "已完成独立验收":"Independent acceptance completed","审查已接收，尚有检查缺口":"Review accepted; checks remain","已可用":"Ready","待补验":"Needs verification","已合入原分支":"Merged into source branch","已提交":"Committed",
+  "附加仓库须填写唯一的名称=绝对路径，main 为主仓库":"Additional repositories require unique name=absolute-path entries; main is the primary repository",
+  "派单指定了未登记仓库：{0}":"Assignment references an unregistered repository: {0}",
+});
+const escape=(value)=>value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+const patterns=Object.entries(catalog).filter(([key])=>/\{\d+\}/.test(key)).map(([source,target])=>{
+  let expression="",end=0;const seen=new Set();
+  for(const slot of source.matchAll(/\{(\d+)\}/g)){
+    expression+=escape(source.slice(end,slot.index));expression+=seen.has(slot[1])?`\\k<v${slot[1]}>`:`(?<v${slot[1]}>[\\s\\S]*?)`;seen.add(slot[1]);end=slot.index+slot[0].length;
+  }
+  expression+=escape(source.slice(end));return {expression:new RegExp(`^${expression}$`,"u"),target,prefix:source.slice(0,source.indexOf("{")),specificity:source.replace(/\{\d+\}/g,"").length};
+}).sort((a,b)=>b.specificity-a.specificity);
+const translatedCache=new Map();
+function translateMessage(text){
+  if(!text.trim()||text.length>4096)return text;
+  const key=text.trim();if(translatedCache.has(key))return text.replace(key,()=>translatedCache.get(key));
+  let value=catalog[key];
+  if(value==null&&key.includes(" · "))value=key.split(" · ").map(translateMessage).join(" · ");
+  if(value==null&&/\p{Script=Han}/u.test(key)){for(const pattern of patterns){if(pattern.prefix&&!key.startsWith(pattern.prefix))continue;const match=pattern.expression.exec(key);if(match){value=pattern.target.replace(/\{(\d+)\}/g,(_,index)=>{const captured=match.groups[`v${index}`];return catalog[captured]??captured;});break;}}}
+  if(value==null&&key.startsWith("Error: "))value=`Error: ${translateMessage(key.slice(7))}`;
+  value??=key;
+  if(translatedCache.size>=2048)translatedCache.delete(translatedCache.keys().next().value);
+  translatedCache.set(key,value);return text.replace(key,()=>value);
+}
 const excluded=".log-output,.workflow-detail,.task-heading,.task-button,.module-title,[data-user-content],textarea,script,style";
 export function initializeLocalization(){
   const select=document.querySelector("#language-select");const originals=new WeakMap();const attributes=new WeakMap();
   let language="zh-CN";try{language=localStorage.getItem("auto-monitor.locale")==="en"?"en":"zh-CN";}catch{}
-  const translate=(text)=>language==="en"?(catalog[text.trim()]?text.replace(text.trim(),catalog[text.trim()]):text):text;
+  const translate=(text)=>language==="en"?translateMessage(text):text;
   function update(){
     document.documentElement.lang=language;select.value=language;
     const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);

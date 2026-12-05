@@ -52,7 +52,10 @@ pub(super) fn publish(
         .deliveries
         .iter()
         .rev()
-        .find(|v| v["kind"] == "candidate")
+        .find(|v| {
+            v["kind"] == "candidate"
+                && v["repository"].as_str().unwrap_or("main") == state.active_repository
+        })
         .and_then(|v| v["tree"].as_str())
         .ok_or("缺少已审查候选")?;
     if captured != tree {
@@ -106,11 +109,14 @@ pub(super) fn publish(
             .execution_receipts
             .iter()
             .rev()
-            .find(|receipt| receipt.check_id == id)
+            .find(|receipt| {
+                receipt.check_id == id && receipt.repository_id == state.active_repository
+            })
             .is_some_and(|receipt| {
                 receipt.source_tree == tree
                     && receipt.original == **result
                     && !receipt.artifacts.is_empty()
+                    && receipt.has_all_artifact_references()
                     && receipt.artifacts.iter().all(|(path, hash)| {
                         crate::execution_evidence::file_hash(Path::new(path))
                             .ok()
@@ -160,13 +166,13 @@ pub(super) fn publish(
     }
     let mut merged = false;
     if state.config.auto_merge {
-        if git(&state.config.cwd, &["symbolic-ref", "--short", "HEAD"])? != state.source_branch {
+        if git(state.source_root(), &["symbolic-ref", "--short", "HEAD"])? != state.source_branch {
             return Err("原工作区分支已变化，保留提交等待合并".into());
         }
-        if !git(&state.config.cwd, &["status", "--porcelain"])?.is_empty() {
+        if !git(state.source_root(), &["status", "--porcelain"])?.is_empty() {
             return Err("原工作区有未提交修改，保留提交等待合并".into());
         }
-        let source = git(&state.config.cwd, &["rev-parse", "HEAD"])?;
+        let source = git(state.source_root(), &["rev-parse", "HEAD"])?;
         let ancestor = Command::new("git")
             .arg("-C")
             .arg(&state.workspace)
@@ -179,10 +185,10 @@ pub(super) fn publish(
             }
             return prepare_merge(directory, state, &source, &commit);
         }
-        git(&state.config.cwd, &["merge", "--ff-only", &commit])?;
+        git(state.source_root(), &["merge", "--ff-only", &commit])?;
         merged = true;
     }
-    state.deliveries.push(json!({"kind":"accepted","task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"evidence":report["evidence"],"checks":results,"available":complete && intact}));
+    state.deliveries.push(json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"evidence":report["evidence"],"checks":results,"available":complete && intact}));
     state.merge_verification = None;
     state.integration_parent = None;
     persist(directory, state)?;
@@ -226,7 +232,7 @@ fn prepare_merge(
         )?;
         state.merge_verification = Some(facts.clone());
         checkpoint.phase = RunPhase::Execute;
-        state.binding.candidate_id = tree.clone();
+        state.binding.candidate_id = repositories::candidate_id(state, &tree);
         checkpoint.binding = state.binding.clone();
         checkpoint
             .receipts
@@ -386,7 +392,7 @@ pub(super) fn recover_conflict(directory: &Path) -> Result<(), String> {
     let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
     state.integration_parent = Some(source.clone());
     state.merge_verification = None;
-    state.binding.candidate_id = tree.clone();
+    state.binding.candidate_id = repositories::candidate_id(&state, &tree);
     checkpoint.binding = state.binding.clone();
     checkpoint.phase = RunPhase::Plan;
     checkpoint.receipts.insert("/publication/failure".into(),json!({"git":transaction["facts"],"conflicts":transaction["conflicts"],"stdout":transaction["stdout"],"stderr":transaction["stderr"],"resumed_merge":transaction["resumed_merge"]}));

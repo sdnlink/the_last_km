@@ -34,6 +34,7 @@ pub mod console_session;
 pub mod providers;
 
 pub mod agent_workflow;
+mod artifact_archive;
 pub mod attachments;
 pub mod execution_evidence;
 pub mod legacy_import;

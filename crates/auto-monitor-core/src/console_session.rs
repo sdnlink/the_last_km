@@ -498,10 +498,12 @@ impl Session {
                 let record = &state.records[index];
                 let project = if record.agent.is_some() {
                     let workflow = crate::agent_workflow::read(&run)?;
-                    if workflow.workspace.is_dir() {
-                        workflow.workspace
+                    let repo =
+                        workflow.repository(payload["repository"].as_str().unwrap_or("main"))?;
+                    if repo.workspace.is_dir() {
+                        repo.workspace
                     } else {
-                        workflow.config.cwd
+                        repo.source_root
                     }
                 } else {
                     record
@@ -526,7 +528,12 @@ impl Session {
                 .map(|preview| json!({"running":true,"url":preview.url}))
                 .unwrap_or(json!({"running":false})));
         }
-        if ["detail", "progress", "history"].contains(&action) {
+        if ["detail", "progress", "history", "delivery-manifest"].contains(&action) {
+            if action == "delivery-manifest"
+                && (state.records[index].legacy || state.records[index].agent.is_none())
+            {
+                return Err("此任务没有原生交付清单".into());
+            }
             if state.records[index].legacy {
                 return crate::legacy_import::read(directory, task_id);
             }

@@ -3,23 +3,42 @@ use super::*;
 
 /// Task-local management is serialized by Session while roles are idle.
 pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, String> {
-    if !["detail", "progress", "history"].contains(&action) {
+    if !["detail", "progress", "history", "delivery-manifest"].contains(&action) {
         recover_input_update(directory)?;
         delivery::recover_merge(directory)?;
         delivery::recover_conflict(directory)?;
     }
     let mut state = read(directory)?;
     match action {
+        "delivery-manifest" => {
+            let path = directory.join("delivery-manifest.json");
+            if !path.is_file() {
+                return Ok(json!({"available":false,"reason":"当前任务尚未生成交付清单"}));
+            }
+            let mut manifest: Value =
+                serde_json::from_slice(&fs::read(path).map_err(err)?).map_err(err)?;
+            manifest["current"] =
+                json!(manifest["binding"]["input_revision"] == state.binding.input_revision);
+            return Ok(manifest);
+        }
         "detail" | "progress" | "history" => {
             let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
             return Ok(json!({"workflow":state,"checkpoint":checkpoint}));
         }
         "cache-cleanup" => {
-            return crate::native_cache::prune(
-                &state.config.cwd,
-                0,
-                payload["preview"].as_bool().unwrap_or(true),
-            )
+            let mut rows = Vec::new();
+            for name in
+                std::iter::once("main").chain(state.config.repositories.keys().map(String::as_str))
+            {
+                let repo = state.repository(name)?;
+                let result = crate::native_cache::prune(
+                    &repo.source_root,
+                    0,
+                    payload["preview"].as_bool().unwrap_or(true),
+                )?;
+                rows.push(json!({"repository":name,"result":result}));
+            }
+            return Ok(json!({"repositories":rows}));
         }
         "budget" => {
             if let Some(value) = payload.get("max_storage_mb") {
@@ -75,7 +94,7 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             }
             if !state.workspace.exists() {
                 git(
-                    &state.config.cwd,
+                    state.source_root(),
                     &[
                         "worktree",
                         "add",
@@ -270,32 +289,6 @@ pub fn cleanup_completed(directory: &Path) -> Result<Value, String> {
     if checkpoint.phase != RunPhase::Done {
         return Err("任务尚未完成，保留工作副本".into());
     }
-    if !state.workspace.exists() {
-        return Ok(json!({"removed":false,"already_removed":true}));
-    }
-    let head = git(&state.workspace, &["rev-parse", "HEAD"])?;
-    if git(
-        &state.config.cwd,
-        &["merge-base", &state.source_branch, &head],
-    )? != head
-    {
-        return Err("交付尚未合入原分支，保留工作副本".into());
-    }
-    if !git(&state.workspace, &["status", "--porcelain"])?.is_empty() {
-        return Err("工作副本存在未提交文件，清理已保留现场".into());
-    }
-    git(
-        &state.config.cwd,
-        &[
-            "worktree",
-            "remove",
-            state.workspace.to_str().ok_or("工作副本路径无效")?,
-        ],
-    )?;
-    save_json(
-        &directory.join("workspace-cleanup.json"),
-        &json!({"removed_at":now(),"head":head,"evidence_retained":true}),
-    )
-    .map_err(err)?;
-    Ok(json!({"removed":true,"evidence_retained":true}))
+    repositories::complete(directory, &state, &checkpoint)?;
+    repositories::cleanup(directory, &state)
 }

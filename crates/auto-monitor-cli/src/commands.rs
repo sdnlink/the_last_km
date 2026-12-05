@@ -184,8 +184,10 @@ fn tasks_command(args: &[OsString]) -> Result<i32, String> {
         "create" => &["--data-dir", "--file"],
         "run" => &["--data-dir", "--task"],
         "logs" => &["--data-dir", "--task", "--module"],
-        "pause" | "stop" | "continue" | "detail" | "progress" | "history" | "cleanup"
-        | "archive" | "delete" | "resume-wait" | "rollback" => &["--data-dir", "--task"],
+        "pause" | "stop" | "continue" | "detail" | "progress" | "history" | "delivery-manifest"
+        | "cleanup" | "archive" | "delete" | "resume-wait" | "rollback" => {
+            &["--data-dir", "--task"]
+        }
         "directions" | "queue" | "budget" | "roles" | "retry-report" | "checks"
         | "queue-remove" | "queue-move" | "cache-cleanup" | "activate" | "log-history"
         | "read-log" | "export-log" => &["--data-dir", "--task", "--file"],
@@ -274,8 +276,10 @@ fn tasks_command(args: &[OsString]) -> Result<i32, String> {
             return Ok(if success { 0 } else { 1 });
         }
         "logs" => session.module_logs(value("--task")?, value("--module")?)?,
-        "detail" | "progress" | "history" | "cleanup" | "archive" | "delete" | "resume-wait"
-        | "rollback" => session.task_operation(value("--task")?, action, serde_json::json!({}))?,
+        "detail" | "progress" | "history" | "delivery-manifest" | "cleanup" | "archive"
+        | "delete" | "resume-wait" | "rollback" => {
+            session.task_operation(value("--task")?, action, serde_json::json!({}))?
+        }
         "directions" | "queue" | "budget" | "roles" | "retry-report" | "checks"
         | "queue-remove" | "queue-move" | "cache-cleanup" | "activate" | "log-history"
         | "read-log" | "export-log" => {

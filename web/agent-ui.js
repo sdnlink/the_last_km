@@ -1,4 +1,13 @@
 // Shared task inputs and operations for HTTP and Tauri.
+export function parseRepositories(text){
+  const result={},names=new Set(["main"]);
+  for(const line of text.split("\n").map((line)=>line.trim()).filter(Boolean)){
+    const separator=line.indexOf("=");const name=line.slice(0,separator).trim(),path=line.slice(separator+1).trim();
+    if(separator<1||!name||!path||names.has(name.toLowerCase())||!/^[a-zA-Z0-9_-]{1,64}$/.test(name)||Object.hasOwn(result,name))throw new Error("附加仓库须填写唯一的名称=绝对路径，main 为主仓库");
+    names.add(name.toLowerCase());
+    Object.defineProperty(result,name,{value:path,enumerable:true});
+  }return result;
+}
 export function roleFields(root, disabled=false) {
   for (const [role,title] of [["worker","Worker"],["reviewer","Reviewer"],["referee","Referee"]]) {
     const group=document.createElement("fieldset");const legend=document.createElement("legend");legend.textContent=title;group.append(legend);
@@ -52,7 +61,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
       if (mode.value !== "agent") return null;
       const value = (name) => form.elements.namedItem(name).value;
       const role = (name) => ({ program: value(`${name}-program`), provider: value(`${name}-provider`), model: value(`${name}-model`), reasoning_effort: value(`${name}-effort`) });
-      return { requirement: value("requirement"), task_type: value("delivery-type"), cwd: value("project-cwd"), worker: role("worker"), reviewer: role("reviewer"),
+      return { requirement: value("requirement"), task_type: value("delivery-type"), cwd: value("project-cwd"), repositories:parseRepositories(value("repositories")), worker: role("worker"), reviewer: role("reviewer"),
         referee: value("referee-program") ? role("referee") : null,
         max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
         max_storage_mb: Number(value("max-storage-mb")), checks:Object.fromEntries(value("checks").split("\n").map((line)=>line.trim()).filter(Boolean).map((command,index)=>[`check:${index+1}`,command])),
@@ -95,6 +104,7 @@ export function agentPanel(task, transport, refresh, report) {
       finally { button.disabled = false; }
     });
     operations.append(form);
+    return form;
   }
   operation("追加需求", [["text", "补充或调整的需求", "textarea"], ["files", "图片或文档", "file"]], "directions", (data) => ({ text: data.get("text") }));
   operation("加入后续队列", [["text", "当前交付后执行的需求", "textarea"], ["files", "图片或文档", "file"]], "queue", (data) => ({ text: data.get("text") }));
@@ -121,12 +131,14 @@ export function agentPanel(task, transport, refresh, report) {
   operation("清理空闲编译缓存", [], "cache-cleanup", ()=>({preview:false}));
   const previewLink=document.createElement("a");previewLink.textContent="打开预览";previewLink.target="_blank";previewLink.rel="noopener noreferrer";previewLink.hidden=true;
   previewLink.addEventListener("click",(event)=>{if(globalThis.__TAURI__){event.preventDefault();void transport.taskOperation(task.id,"preview-open").catch(report);}});
-  operation("启动预览", [["directory","项目内静态页面目录","text","."]],"preview-start",(data)=>({directory:data.get("directory")}));
+  const previewForm=operation("启动预览", [["directory","项目内静态页面目录","text","."]],"preview-start",(data)=>({directory:data.get("directory"),repository:data.get("repository")||"main"}));
+  const previewRepositoryLabel=document.createElement("label");previewRepositoryLabel.textContent="预览仓库";
+  const previewRepository=document.createElement("select");previewRepository.name="repository";previewRepository.setAttribute("aria-label","预览仓库");previewRepositoryLabel.append(previewRepository);previewForm.prepend(previewRepositoryLabel);
   operation("停止预览",[],"preview-stop",()=>({}));operations.append(previewLink);
   const queue=document.createElement("ol"); operations.append(queue);
   const detail = document.createElement("details");
   const detailTitle = document.createElement("summary"); detailTitle.textContent = "派单与审查记录";
-  const body = document.createElement("pre"); body.className = "workflow-detail";
+  const body = document.createElement("pre"); body.className = "workflow-detail"; body.dataset.reportKind="assignments";
   detail.append(detailTitle, body);
   detail.addEventListener("toggle", async () => {
     if (!detail.open) return;
@@ -135,18 +147,27 @@ export function agentPanel(task, transport, refresh, report) {
       body.textContent = JSON.stringify({phase: value.checkpoint.phase, assignments: value.checkpoint.tasks, accepted: value.checkpoint.accepted, receipts: value.checkpoint.receipts}, null, 2);
     } catch (error) { report(error); }
   });
-  panel.append(progress, deliveries, operations, detail);
+  const manifest=document.createElement("details"),manifestTitle=document.createElement("summary"),manifestBody=document.createElement("pre");manifestTitle.textContent="交付版本";manifestBody.className="workflow-detail";manifestBody.dataset.reportKind="delivery-manifest";manifest.append(manifestTitle,manifestBody);
+  manifest.addEventListener("toggle",async()=>{if(!manifest.open)return;try{const value=await transport.taskOperation(task.id,"delivery-manifest");manifestBody.textContent=JSON.stringify(value,null,2);}catch(error){report(error);}});
+  panel.append(progress, deliveries, manifest, operations, detail);
   panel.update = (next) => {
     const workflow = next.workflow;
     if (!workflow) return;
     const accepted = workflow.deliveries.filter((row) => row.kind === "accepted");
+    const repositoryNames=Object.keys(workflow.repositories||{});if(!repositoryNames.length)repositoryNames.push("main");
+    const multipleRepositories=repositoryNames.length>1;
+    previewRepositoryLabel.hidden=!multipleRepositories;
+    if([...previewRepository.options].map((option)=>option.value).join("\n")!==repositoryNames.join("\n")){
+      const prior=previewRepository.value;previewRepository.replaceChildren(...repositoryNames.map((name)=>{const option=document.createElement("option");option.value=name;option.textContent=name;return option;}));previewRepository.value=repositoryNames.includes(prior)?prior:(repositoryNames.includes("main")?"main":repositoryNames[0]);
+    }
     const stage = { plan: "Reviewer 规划", coverage: "独立覆盖审核", execute: "Worker 执行", review: "Reviewer 审查", recover: "Referee 仲裁", waiting: "等待恢复条件", done: "派单已接收" }[workflow.phase] || workflow.phase;
     const elapsed=workflow.elapsed_seconds+(workflow.active_since?Math.max(0,Date.now()/1000-workflow.active_since):0);
     const completed = accepted.length && accepted.every((row) => row.available) ? "已完成独立验收" : "审查已接收，尚有检查缺口";
-    progress.textContent = `${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}`;
+    progress.textContent = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}`;
     const items = workflow.deliveries.filter((row) => row.kind === "accepted").map((row) => {
       const item = document.createElement("li");
-      item.textContent = `${row.task_id} · ${row.available ? "已可用" : "待补验"} · ${row.commit.slice(0, 12)} · ${row.merged ? "已合入原分支" : "已提交"} · ${new Date(row.accepted_at * 1000).toLocaleString(document.documentElement.lang)}`;
+      item.dataset.repository=row.repository||"main";
+      item.textContent = `${multipleRepositories?`${row.repository||"main"} · `:""}${row.task_id} · ${row.available ? "已可用" : "待补验"} · ${row.commit.slice(0, 12)} · ${row.merged ? "已合入原分支" : "已提交"} · ${new Date(row.accepted_at * 1000).toLocaleString(document.documentElement.lang)}`;
       return item;
     });
     deliveries.replaceChildren(...items);

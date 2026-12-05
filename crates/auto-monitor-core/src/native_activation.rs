@@ -13,10 +13,28 @@ use std::{
 
 pub fn activate(run: &Path, payload: &Value) -> Result<Value, String> {
     let state = crate::agent_workflow::read(run)?;
-    let source = PathBuf::from(payload["source"].as_str().ok_or("缺少已验收程序路径")?);
+    let requested_source = PathBuf::from(payload["source"].as_str().ok_or("缺少已验收程序路径")?);
     let destination = PathBuf::from(payload["destination"].as_str().ok_or("缺少激活目标路径")?);
-    validate_path(&source)?;
+    validate_path(&requested_source)?;
     validate_path(&destination)?;
+    let archives = crate::artifact_archive::read(run)?;
+    let source = if requested_source.is_file() {
+        requested_source.clone()
+    } else {
+        state
+            .execution_receipts
+            .iter()
+            .rev()
+            .find_map(|receipt| {
+                receipt
+                    .artifacts
+                    .get(requested_source.to_string_lossy().as_ref())
+                    .and_then(|hash| {
+                        crate::artifact_archive::resolve(run, &archives, &requested_source, hash)
+                    })
+            })
+            .ok_or("已验收程序不存在，也没有对应的封存副本")?
+    };
     let hash = file_hash(&source)?;
     let activation_path = run.join("activation.json");
     if activation_path.is_file() {
@@ -42,11 +60,26 @@ pub fn activate(run: &Path, payload: &Value) -> Result<Value, String> {
         .deliveries
         .iter()
         .filter(|row| row["kind"] == "accepted" && row["available"] == true)
-        .filter_map(|row| row["tree"].as_str())
-        .any(|tree| {
+        .filter_map(|row| {
+            row["tree"]
+                .as_str()
+                .map(|tree| (tree, row["repository"].as_str().unwrap_or("main")))
+        })
+        .any(|(tree, repository)| {
             state.execution_receipts.iter().any(|receipt| {
-                receipt.source_tree == tree
-                    && receipt.artifacts.get(source.to_string_lossy().as_ref()) == Some(&hash)
+                receipt.repository_id == repository
+                    && receipt.source_tree == tree
+                    && (receipt.artifacts.get(source.to_string_lossy().as_ref()) == Some(&hash)
+                        || archives.iter().any(|entry| {
+                            entry.repository == repository
+                                && entry.path == source
+                                && entry.sha256 == hash
+                                && crate::artifact_archive::valid_entry(run, entry)
+                                && receipt
+                                    .artifacts
+                                    .get(entry.original.to_string_lossy().as_ref())
+                                    == Some(&hash)
+                        }))
             })
         });
     if !accepted {
@@ -97,7 +130,7 @@ pub fn activate(run: &Path, payload: &Value) -> Result<Value, String> {
     } else {
         None
     };
-    let record = json!({"status":"prepared","source":source,"destination":destination,"sha256":hash,"previous":previous});
+    let record = json!({"status":"prepared","source":requested_source,"artifact_source":source,"destination":destination,"sha256":hash,"previous":previous});
     save_json(&run.join("activation.json"), &record).map_err(|e| e.to_string())?;
     replace(&source, &destination)?;
     let mut record = record;

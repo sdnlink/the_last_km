@@ -298,9 +298,30 @@ impl Manager {
     ) -> Result<(), String> {
         self.update(directory, id, |job| job.message = "正在安装".into())?;
         let redactors = redactors(directory);
-        let mut raw = Vec::new();
-        let mut save_error = None;
-        let stop = || self.stopping.load(Ordering::Acquire);
+        let raw = std::cell::RefCell::new(Vec::new());
+        let save_error = std::cell::RefCell::new(None);
+        let flushed_bytes = std::cell::Cell::new(0);
+        let flushed_at = std::cell::Cell::new(std::time::Instant::now());
+        let stop = || {
+            if self.stopping.load(Ordering::Acquire) {
+                return true;
+            }
+            // Keep the output callback free of disk I/O and redaction work:
+            // the executor bounds pipe draining after observing process exit.
+            let bytes = raw.borrow();
+            if bytes.len() != flushed_bytes.get()
+                && flushed_at.get().elapsed() >= Duration::from_millis(250)
+            {
+                let text = redact_tail(&bytes, &redactors);
+                if let Err(error) = self.update(directory, id, |job| job.output = text) {
+                    *save_error.borrow_mut() = Some(error);
+                    return true;
+                }
+                flushed_bytes.set(bytes.len());
+                flushed_at.set(std::time::Instant::now());
+            }
+            false
+        };
         let result = run_with_limits(
             request,
             ExecutionTimeouts {
@@ -310,17 +331,13 @@ impl Manager {
             .with_stop_request(&stop)
             .with_output_limit(2 * 1024 * 1024),
             |event| {
-                raw.extend_from_slice(&event.bytes);
-                let text = redact_tail(&raw, &redactors);
-                if let Err(error) = self.update(directory, id, |job| job.output = text) {
-                    save_error = Some(error);
-                }
+                raw.borrow_mut().extend_from_slice(&event.bytes);
             },
         )
         .map_err(|_| "无法启动安装程序，请检查 npm、Bash 或 PowerShell 是否可用".to_owned());
-        let text = redact_tail(&raw, &redactors);
+        let text = redact_tail(&raw.into_inner(), &redactors);
         self.update(directory, id, |job| job.output = text)?;
-        if let Some(error) = save_error {
+        if let Some(error) = save_error.into_inner() {
             return Err(format!("保存安装进度失败：{error}"));
         }
         let result = result?;
@@ -561,6 +578,7 @@ mod tests {
         println!("secret");
         println!("{}", "中文".repeat(8000));
         println!("synthetic-install-secret");
+        println!("installation-terminal-marker");
         if mode == "fail" {
             std::process::exit(7);
         }
@@ -650,6 +668,10 @@ mod tests {
         let result = manager.list(&root.0, &json!({})).unwrap();
         let output = result["jobs"][0]["output"].as_str().unwrap();
         assert!(output.len() <= OUTPUT_LIMIT);
+        assert!(
+            output.contains("installation-terminal-marker"),
+            "安装进程的最后一行输出必须完整保留"
+        );
         assert!(output.contains("[REDACTED]"));
         assert!(output.contains("中文"));
         assert!(!fs::read_to_string(root.0.join(FILE))

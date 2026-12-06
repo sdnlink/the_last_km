@@ -100,6 +100,35 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
             }
             return Ok(0);
         }
+        "resources" => auto_monitor_core::native_resources::snapshot(&directory)?,
+        "retention-settings" | "retention-preview" | "retention-apply" => {
+            let mut input = payload()?;
+            if let Some(task) = values.get("--task") {
+                input
+                    .as_object_mut()
+                    .ok_or("保留策略请求须为对象")?
+                    .insert("task_id".into(), json!(task));
+            }
+            if action == "retention-preview" {
+                auto_monitor_core::native_retention::preview(&directory, &input)?
+            } else if action == "retention-settings"
+                && input.get("policy").is_none()
+                && input.get("inherit").is_none()
+            {
+                if let Some(id) = values.get("--task") {
+                    auto_monitor_core::native_retention::inspect_settings(&directory, id)?
+                } else {
+                    auto_monitor_core::native_retention::settings(&directory, &input)?
+                }
+            } else {
+                let session = Session::open(&directory, &[], vec![])?;
+                if let Some(id) = values.get("--task") {
+                    session.task_operation(id, action, input)?
+                } else {
+                    session.service_operation(action, input)?
+                }
+            }
+        }
         "status" | "runs" => snapshot()?,
         "pause" | "stop" | "continue" => {
             Session::request_control(&directory, task()?, action)?;

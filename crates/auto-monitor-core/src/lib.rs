@@ -58,3 +58,5 @@ pub mod project_checks;
 pub mod native_doctor;
 
 mod legacy_audit;
+
+pub use console_session::retention as native_retention;

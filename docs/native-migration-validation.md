@@ -98,3 +98,11 @@ macOS 交叉编译不执行 Seatbelt。现有 macOS CI 矩阵包含新的文件�
 ```
 
 产物位于 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，打包日志为 `/tmp/auto-monitor-macos-isolation-desktop-release.log`，对应的窗口回执、截图和摘要位于 `/tmp/auto-monitor-macos-isolation-final-window/`。
+
+## 日志保留、资源统计及跨平台 CI 接入
+
+2026-12-06，R15 补齐全局与任务保留策略、归档日志预览清理、证据引用保护、事务中断恢复、聚合 MB 上限和裁剪分页。原生工作区回归 276 项通过，26 个子进程入口按设计忽略；新增清理和资源定向回归通过。真实 Chrome 在 1100px 和 390px 完成策略创建、过期预览拒绝、尾部裁剪、保留日志下载、归档读取和资源进程树操作。完整共享页面回归 35 项通过，0 项失败；原始记录 `/tmp/auto-monitor-r15-browser-all.log`。
+
+Linux glibc 2.28 上已运行专用 Tauri WebView 两次启动验收：创建、执行、暂停、关闭、重开、恢复及实际系统资源；证据 `/tmp/auto-monitor-r15-native-ci-v2/`。正式无测试入口的便携程序完成双仓角色循环、只读审查、Git 交付、不可变审计结论、历史详情及持锁 CLI 查看；证据 `/tmp/auto-monitor-r15-production-desktop/`，`result.txt` 全部通过，远程模型调用为 0。
+
+最终 Linux 便携产物 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256 `97c6fc248674f359b8d519a68f6b0445b7b043463886c9ea27a754f76d8086ea`。Clippy 与 Windows GNU/macOS ARM64 核心交叉编译通过；交叉编译未执行平台程序。GitHub Actions 新增真实三平台桌面闭环，以及 Windows NSIS/macOS app/dmg 的安装、重复安装和可选签名入口。真实 Windows/macOS 结果及签名仍待 GitHub 运行回执，不记为已通过。

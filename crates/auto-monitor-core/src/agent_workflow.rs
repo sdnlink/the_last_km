@@ -1372,6 +1372,9 @@ pub fn run(
                 format!("临时产物清理保留现场：{error}\n").as_bytes(),
             );
         }
+        if let Err(error) = crate::native_retention::after_turn(directory, &state) {
+            emit("stderr", format!("日志清理保留现场：{error}\n").as_bytes());
+        }
         emit(
             "stdout",
             format!(

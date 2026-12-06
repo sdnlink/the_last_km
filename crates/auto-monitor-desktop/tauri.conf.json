@@ -22,7 +22,8 @@
       "../../web/localization.js",
       "../../console/static/translations.js",
       "../../web/layout.js",
-      "../../web/transport.js"
+      "../../web/transport.js",
+      "../../web/retention-ui.js"
     ]
   },
   "app": {

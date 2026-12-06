@@ -1,0 +1,121 @@
+name: Build desktop installers
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign with configured Apple and Windows repository secrets
+        type: boolean
+        default: false
+  push:
+    tags: ['desktop-v*']
+permissions:
+  contents: read
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bundles: nsis
+          - os: macos-latest
+            bundles: app,dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare package configuration
+        shell: bash
+        run: node tools/desktop-package-config.mjs
+      - name: Import Windows signing certificate
+        if: runner.os == 'Windows' && inputs.sign
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (!$env:WINDOWS_CERTIFICATE -or !$env:WINDOWS_CERTIFICATE_PASSWORD) { throw 'Missing Windows signing certificate secrets' }
+          $path = Join-Path $env:RUNNER_TEMP 'auto-monitor-signing.pfx'
+          try {
+            [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $cert = Import-PfxCertificate -FilePath $path -CertStoreLocation Cert:\CurrentUser\My -Password (ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force)
+            $config = Get-Content artifacts/package-config.json -Raw | ConvertFrom-Json -AsHashtable
+            $config.bundle.windows = @{ certificateThumbprint=$cert.Thumbprint; digestAlgorithm='sha256'; timestampUrl='http://timestamp.digicert.com' }
+            $config | ConvertTo-Json -Depth 10 | Set-Content artifacts/package-config.json -Encoding utf8
+            "AUTO_MONITOR_SIGNING_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+          } finally { Remove-Item $path -Force -ErrorAction SilentlyContinue }
+      - name: Verify Apple signing prerequisites
+        if: runner.os == 'macOS' && inputs.sign
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for key in APPLE_CERTIFICATE APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            test -n "${!key}" || { echo "Missing Apple signing secret: $key" >&2; exit 1; }
+          done
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          APPLE_CERTIFICATE: ${{ inputs.sign && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ inputs.sign && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ inputs.sign && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ inputs.sign && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ inputs.sign && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ inputs.sign && secrets.APPLE_TEAM_ID || '' }}
+        with:
+          projectPath: crates/auto-monitor-desktop
+          args: --bundles ${{ matrix.bundles }} --config ../../artifacts/package-config.json
+      - name: Install and reinstall on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          if (!$installer) { throw 'NSIS installer missing' }
+          $destination = Join-Path $env:RUNNER_TEMP 'AutoMonitorInstalled'
+          foreach ($pass in 1,2) {
+            $process = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$destination") -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Installer exited $($process.ExitCode)" }
+            & "$destination/auto-monitor-desktop.exe" doctor --data-dir "$env:RUNNER_TEMP/auto-monitor-installed-data" | Out-File "artifacts/install-$pass.json" -Encoding utf8
+            if ($LASTEXITCODE -ne 0) { throw 'Installed executable failed' }
+          }
+          Get-FileHash $installer.FullName -Algorithm SHA256 | ConvertTo-Json | Out-File artifacts/installer-hash.json -Encoding utf8
+      - name: Mount, install and reinstall on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          package=$(find target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)
+          test -n "$package"
+          mount="$RUNNER_TEMP/auto-monitor-dmg"
+          mkdir -p "$mount" "$RUNNER_TEMP/AutoMonitorInstalled"
+          hdiutil attach "$package" -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          app=$(find "$mount" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$app"
+          for pass in 1 2; do
+            ditto "$app" "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app"
+            "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app/Contents/MacOS/auto-monitor-desktop" doctor --data-dir "$RUNNER_TEMP/auto-monitor-installed-data" > "artifacts/install-$pass.json"
+          done
+          shasum -a 256 "$package" > artifacts/installer.sha256
+      - name: Remove imported Windows certificate
+        if: always() && runner.os == 'Windows' && env.AUTO_MONITOR_SIGNING_THUMBPRINT != ''
+        shell: pwsh
+        run: Remove-Item "Cert:\CurrentUser\My\$env:AUTO_MONITOR_SIGNING_THUMBPRINT" -Force
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-package-${{ matrix.os }}
+          path: |
+            target/release/bundle/nsis/*-setup.exe
+            target/release/bundle/dmg/*.dmg
+            artifacts/package-config.json
+            artifacts/install-*.json
+            artifacts/installer*
+          if-no-files-found: error

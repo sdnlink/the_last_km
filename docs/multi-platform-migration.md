@@ -472,3 +472,7 @@ Vite 使用项目现有 Node/Vite 依赖，执行真实模块转换并更新已�
 - 最终 `.run` 在 glibc 2.28 上完成真实 Tauri 窗口操作：打开业务交付、点击 API 仓库提交，通过实际选中文本核对完整提交号、已校验结论及 Worker/Reviewer 内容。控制台持锁时 CLI 的业务进度和 Git 详情也通过，查看前后工作流 SHA-256 不变；双仓真实交付合回 main/master、只读 watch 同时通过。原文 `/tmp/auto-monitor-r14-desktop-accepted.log`，状态、Git 记录、窗口截图、选中文本和程序摘要位于 `/tmp/auto-monitor-r14-desktop-accepted-20261206/`。
 
 最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`0850a3f8bb9f573f30e54aede9477983db137e0269919312513bdc65d73878de`，与真实窗口回执一致。本轮远端模型调用为 0，未安装新依赖。R15 的按轮次/时间保留、归档过期及资源展示继续迁移；Windows/macOS 发行与真实桌面、Paseo daemon 等效限制和既有平台隔离缺口仍保留，Python 兼容入口继续保留。
+
+## 日志保留、资源观察和三平台 CI
+
+R15 接通全局/任务日志策略、归档日志预览与事务清理、聚合上限、裁剪分页和下载标识，以及 CPU/磁盘/子进程树。操作见 [日志保留](native-retention.md)。Windows/macOS 真实桌面操作、安装包及可选签名流程已配置到 [GitHub Actions](native-github-actions.md)，真实结果仍须等待 GitHub 推送认证恢复后执行。Python 兼容入口继续保留。

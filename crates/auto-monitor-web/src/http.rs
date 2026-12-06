@@ -81,6 +81,15 @@ pub fn router(
             }),
         )
         .route(
+            "/retention-ui.js",
+            get(|| async {
+                asset(
+                    "text/javascript",
+                    include_str!("../../../web/retention-ui.js"),
+                )
+            }),
+        )
+        .route(
             "/resource-ui.js",
             get(|| async {
                 asset(
@@ -216,6 +225,10 @@ async fn download_log(
         Ok(path) => path,
         Err(error) => return (StatusCode::NOT_FOUND, error).into_response(),
     };
+    let discarded = match auto_monitor_core::native_retention::dropped(&path) {
+        Ok(n) => n,
+        Err(error) => return (StatusCode::CONFLICT, error).into_response(),
+    };
     match tokio::fs::File::open(path).await {
         Ok(file) => {
             let mut response =
@@ -228,6 +241,10 @@ async fn download_log(
             response
                 .headers_mut()
                 .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+            response.headers_mut().insert(
+                "x-auto-monitor-discarded-bytes",
+                discarded.to_string().parse().unwrap(),
+            );
             response.headers_mut().insert(
                 header::CONTENT_DISPOSITION,
                 format!("attachment; filename=\"{attempt}-{stream}.log\"")

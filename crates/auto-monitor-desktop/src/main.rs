@@ -1,3 +1,5 @@
+#[cfg(feature = "desktop-acceptance")]
+mod acceptance;
 mod session;
 
 use std::{ffi::OsStr, fs::File, path::PathBuf, process::ExitCode};
@@ -162,8 +164,20 @@ fn run() -> Result<(), String> {
     };
     let shutdown_session = session.clone();
     let resume_session = session.clone();
-    let app = tauri::Builder::default()
-        .manage(session)
+    let builder =
+        tauri::Builder::default()
+            .manage(session)
+            .invoke_handler(tauri::generate_handler![
+                list_tasks,
+                start_module,
+                create_task,
+                task_action,
+                module_logs,
+                task_operation,
+                service_operation
+            ]);
+    #[cfg(feature = "desktop-acceptance")]
+    let builder = builder
         .invoke_handler(tauri::generate_handler![
             list_tasks,
             start_module,
@@ -171,8 +185,11 @@ fn run() -> Result<(), String> {
             task_action,
             module_logs,
             task_operation,
-            service_operation
+            service_operation,
+            acceptance::acceptance_report
         ])
+        .on_page_load(acceptance::loaded).setup(|app|{use tauri::Manager;app.add_capability(r#"{"identifier":"ci-acceptance","local":true,"webviews":["main"],"permissions":["allow-acceptance-report"]}"#)?;Ok(())});
+    let app = builder
         .build(tauri::generate_context!())
         .map_err(|error| error.to_string())?;
     if resume_interrupted {

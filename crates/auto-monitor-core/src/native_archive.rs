@@ -4,7 +4,7 @@ use super::*;
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct ArchiveMetadata {
     action: String,
-    at: u64,
+    pub(super) at: u64,
     #[serde(default)]
     restored_at: Option<u64>,
 }
@@ -171,26 +171,7 @@ impl Session {
                 let attempt = payload["attempt"].as_u64().ok_or("缺少日志尝试编号")?;
                 let stream = payload["stream"].as_str().ok_or("缺少日志流名称")?;
                 let path = log_location(directory, &record, module, attempt, stream)?;
-                let mut file = File::open(path).map_err(message)?;
-                let total = file.metadata().map_err(message)?.len();
-                let offset = payload["offset"].as_u64().unwrap_or(0);
-                if offset > total {
-                    return Err("读取位置超出日志长度".into());
-                }
-                file.seek(SeekFrom::Start(offset)).map_err(message)?;
-                let mut bytes = Vec::new();
-                (&mut file)
-                    .take(
-                        payload["limit"]
-                            .as_u64()
-                            .unwrap_or(65536)
-                            .clamp(1, 1024 * 1024),
-                    )
-                    .read_to_end(&mut bytes)
-                    .map_err(message)?;
-                Ok(
-                    json!({"bytes":bytes,"offset":offset,"next_offset":offset+bytes.len() as u64,"total_bytes":total,"eof":offset+bytes.len() as u64>=total}),
-                )
+                retention::read_log(&path, payload)
             }
             _ => Err("未知归档操作".into()),
         }

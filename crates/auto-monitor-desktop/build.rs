@@ -1,16 +1,31 @@
 use std::{env, fs, path::PathBuf};
 
 fn main() {
-    let mut attributes =
-        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
-            "list_tasks",
-            "start_module",
-            "create_task",
-            "task_action",
-            "module_logs",
-            "task_operation",
-            "service_operation",
-        ]));
+    let commands: &'static [&'static str] =
+        if env::var_os("CARGO_FEATURE_DESKTOP_ACCEPTANCE").is_some() {
+            &[
+                "list_tasks",
+                "start_module",
+                "create_task",
+                "task_action",
+                "module_logs",
+                "task_operation",
+                "service_operation",
+                "acceptance_report",
+            ]
+        } else {
+            &[
+                "list_tasks",
+                "start_module",
+                "create_task",
+                "task_action",
+                "module_logs",
+                "task_operation",
+                "service_operation",
+            ]
+        };
+    let mut attributes = tauri_build::Attributes::new()
+        .app_manifest(tauri_build::AppManifest::new().commands(commands));
     println!("cargo:rerun-if-changed=icons/icon.png");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         // A Windows ICO can embed the same 32×32 RGBA PNG used by the window.

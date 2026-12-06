@@ -1,3 +1,4 @@
+import {retentionCreation,retentionPanel} from "./retention-ui.js";
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
 import { createTransport, createRefreshQueue } from "./transport.js";
 import { initializeLayout, initializeTheme } from "./layout.js";
@@ -119,7 +120,7 @@ function addTask(task, transport) {
   const agent = task.kind === "agent" ? agentPanel(task, transport, refreshTasks, report) : null;
   if (agent) page.append(agent);
   if (task.kind === "legacy") page.append(legacyPanel(task,transport,report));
-  const supervision=supervisionPanel(transport,task.id);page.append(supervision);
+  const supervision=supervisionPanel(transport,task.id);page.append(supervision,retentionPanel(transport,task.id));
   const modules = new Map();
   for (const module of task.modules) {
     const panel = template.content.firstElementChild.cloneNode(true);
@@ -207,7 +208,7 @@ async function restoreLogs(taskId, moduleId) {
     view.streams[name].decoder = new TextDecoder();
     if (text) view.panel.dataset.hasOutput = "true";
   }
-  if (logs.truncated) view.panel.title = "显示最近 256 KiB，完整日志保存在任务数据目录";
+  if (logs.truncated) view.panel.title = "显示最近 256 KiB，可在历史日志中查看保留内容";
 }
 
 function updateTask(task) {
@@ -273,8 +274,9 @@ function initializeCreation() {
   roleFields(form.querySelector("#role-fields"), true);
   const agentCreation = setupAgentCreation(form, fields, document.querySelector("#add-module"), transport);
   const supervision=supervisionCreation(form);
+  const retention=retentionCreation(form);
   document.querySelector("#create-task").addEventListener("click", () => {
-    delete form.dataset.legacyTaskId; form.reset(); supervision.reset(); fields.replaceChildren(); addModule(); void agentCreation.reset(); errorNode.hidden = true; dialog.showModal();
+    delete form.dataset.legacyTaskId; form.reset(); supervision.reset(); retention.reset(); fields.replaceChildren(); addModule(); void agentCreation.reset(); errorNode.hidden = true; dialog.showModal();
   });
   document.querySelector("#add-module").addEventListener("click", addModule);
   document.querySelector("#cancel-create").addEventListener("click", () => dialog.close());
@@ -292,7 +294,7 @@ function initializeCreation() {
         return { name: value("module-name"), program: value("program"), cwd: value("cwd"), args };
       });
       const attachments = agent ? await uploadFiles([...form.elements.namedItem("requirement-files").files], transport) : [];
-      const input={ name: form.elements.namedItem("name").value, modules, supervision:supervision.input(), ...(agent ? { agent, attachments } : {}) };
+      const input={ name: form.elements.namedItem("name").value, modules, supervision:supervision.input(),retention:retention.input(), ...(agent ? { agent, attachments } : {}) };
       const task = form.dataset.legacyTaskId ? await transport.serviceOperation("legacy-continue",{task_id:form.dataset.legacyTaskId,input}) : await transport.createTask(input);
       await refreshTasks();
       taskButtons.find((button) => button.dataset.taskId === task.id)?.click();

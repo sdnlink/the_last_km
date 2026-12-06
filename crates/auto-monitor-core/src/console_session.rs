@@ -42,6 +42,8 @@ pub struct CreateTask {
     pub attachments: Vec<String>,
     #[serde(default)]
     pub supervision: Option<crate::native_supervision::Preferences>,
+    #[serde(default)]
+    pub retention: Option<retention::Policy>,
 }
 
 #[derive(Deserialize)]
@@ -91,6 +93,8 @@ struct Record {
     legacy: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     archive: Option<archive::ArchiveMetadata>,
+    #[serde(default)]
+    retention: Option<retention::Policy>,
 }
 
 struct SessionState {
@@ -112,6 +116,8 @@ struct Inner {
 pub struct Session(Arc<Inner>);
 #[path = "native_archive.rs"]
 mod archive;
+#[path = "native_retention.rs"]
+pub mod retention;
 
 pub struct ControlListener {
     stop: Arc<AtomicBool>,
@@ -137,7 +143,19 @@ impl Session {
         let thread = thread::spawn(move || {
             let mut previous_error = String::new();
             let mut recovery_cursor = 0;
+            let mut retention_at = std::time::Instant::now() - std::time::Duration::from_secs(60);
             while !stopping.load(Ordering::Acquire) && !session.is_shutting_down() {
+                if retention_at.elapsed() >= std::time::Duration::from_secs(60) {
+                    if let Some(directory) = &session.0.directory {
+                        let _guard = session.0.state.lock().unwrap();
+                        if let Err(error) =
+                            retention::automatic(directory, &json!({"scope":"archives"}))
+                        {
+                            eprintln!("归档日志清理保留现场：{error}");
+                        }
+                    }
+                    retention_at = std::time::Instant::now();
+                }
                 let errors: Vec<_> = [
                     session.poll_inputs(),
                     session.poll_continue(emit.clone()),
@@ -636,6 +654,7 @@ impl Session {
                         agent: None,
                         legacy: true,
                         archive: None,
+                        retention: None,
                     };
                     self.persist(&record)?;
                     state.records.push(record);
@@ -738,6 +757,9 @@ impl Session {
                     None => Err("执行器不存在".into()),
                 }
             }
+            "retention-settings" => retention::settings(directory, &payload),
+            "retention-preview" => retention::preview(directory, &payload),
+            "retention-apply" => retention::execute(directory, &payload),
             "resources" => crate::native_resources::snapshot(directory),
             "overview" => Ok(
                 json!({"tasks":self.list_tasks(),"active":self.0.state.lock().unwrap().running.len()}),
@@ -795,6 +817,20 @@ impl Session {
             .as_ref()
             .ok_or("此操作需要持久化数据目录")?;
         let run = directory.join("native-runs").join(task_id);
+        if action == "retention-settings" {
+            return retention::task_settings(self, &mut state.records[index], &payload);
+        }
+        if action == "retention-preview" {
+            return retention::preview(directory, &json!({"task_id":task_id}));
+        }
+        if action == "retention-apply" {
+            let mut request = payload;
+            request
+                .as_object_mut()
+                .ok_or("清理请求须为对象")?
+                .insert("task_id".into(), json!(task_id));
+            return retention::execute(directory, &request);
+        }
         if action == "doctor" {
             return crate::native_doctor::inspect(
                 directory,
@@ -973,8 +1009,14 @@ impl Session {
                     if !entry.file_type().map_err(message)?.is_file() {
                         continue;
                     }
+                    if !name.split_once('.').is_some_and(|(n, stream)| {
+                        n.parse::<u64>().is_ok_and(|n| n > 0)
+                            && ["stdout", "stderr"].contains(&stream)
+                    }) {
+                        continue;
+                    }
                     attempts.push(
-                        json!({"file":name,"bytes":entry.metadata().map_err(message)?.len()}),
+                        json!({"file":name,"bytes":entry.metadata().map_err(message)?.len(),"discarded_bytes":retention::dropped(&entry.path())?}),
                     );
                 }
             }
@@ -997,31 +1039,14 @@ impl Session {
                     .create_new(true)
                     .open(&destination)
                     .map_err(message)?;
-                std::io::copy(&mut File::open(path).map_err(message)?, &mut target)
+                std::io::copy(&mut File::open(&path).map_err(message)?, &mut target)
                     .map_err(message)?;
                 target.sync_all().map_err(message)?;
-                return Ok(json!({"destination":destination}));
+                return Ok(
+                    json!({"destination":destination,"discarded_bytes":retention::dropped(&path)?}),
+                );
             }
-            let mut file = File::open(path).map_err(message)?;
-            let offset = payload["offset"].as_u64().unwrap_or(0);
-            let limit = payload["limit"]
-                .as_u64()
-                .unwrap_or(65536)
-                .clamp(1, 1024 * 1024);
-            if offset > file.metadata().map_err(message)?.len() {
-                return Err("读取位置超出日志长度".into());
-            }
-            file.seek(SeekFrom::Start(offset)).map_err(message)?;
-            let mut bytes = Vec::new();
-            (&mut file)
-                .take(limit)
-                .read_to_end(&mut bytes)
-                .map_err(message)?;
-            let next = offset + bytes.len() as u64;
-            let total = file.metadata().map_err(message)?.len();
-            return Ok(
-                json!({"bytes":bytes,"offset":offset,"next_offset":next,"total_bytes":total,"eof":next>=total}),
-            );
+            return retention::read_log(&path, &payload);
         }
         let live_input = ["directions", "queue"].contains(&action);
         if state.running.contains_key(task_id) && !live_input {
@@ -1216,6 +1241,10 @@ impl Session {
                 Ok(dir)
             })
             .transpose()?;
+        if let Some(directory) = &directory {
+            retention::recover(directory)?;
+            crate::native_resources::register(directory)?;
+        }
         let mut records = Vec::new();
         if let Some(dir) = &directory {
             let tasks = dir.join("native-tasks");
@@ -1271,6 +1300,7 @@ impl Session {
                 agent: None,
                 legacy: false,
                 archive: None,
+                retention: None,
             });
         }
         let mut ids = HashSet::new();
@@ -1420,6 +1450,9 @@ impl Session {
         mut input: CreateTask,
         mut legacy: Option<Value>,
     ) -> Result<Value, String> {
+        if let Some(policy) = &input.retention {
+            policy.validate()?;
+        }
         if self.0.directory.is_none() {
             return Err("创建任务需要 --data-dir".into());
         }
@@ -1495,6 +1528,7 @@ impl Session {
             agent: input.agent.clone(),
             legacy: false,
             archive: None,
+            retention: input.retention.clone(),
         };
         for (i, module) in input.modules.into_iter().enumerate() {
             if module.name.trim().is_empty() {
@@ -1834,6 +1868,11 @@ impl Session {
                 eprintln!("任务 {} 状态保存失败：{error}", worker_id);
             }
             state.running.remove(&worker_id);
+            if let Some(directory) = &session.0.directory {
+                if let Err(error) = retention::automatic(directory, &json!({"task_id":worker_id})) {
+                    eprintln!("日志清理保留现场：{error}");
+                }
+            }
             drop(state);
             for event in failures {
                 emit(event);
@@ -1882,12 +1921,17 @@ impl Session {
                 *record = next;
                 attempt
             };
-            let mut logs = if let Some(dir) = &self.0.directory {
-                let dir = dir.join("native-logs").join(task_id).join(module_id);
+            let mut logs = if let Some(directory) = &self.0.directory {
+                let cap = {
+                    let state = self.0.state.lock().unwrap();
+                    let record = state.records.iter().find(|r| r.task.id == task_id).unwrap();
+                    retention::effective(directory, record)?.max_aggregate_log_mb
+                };
+                let dir = directory.join("native-logs").join(task_id).join(module_id);
                 fs::create_dir_all(&dir).map_err(message)?;
                 Some((
-                    File::create(dir.join(format!("{attempt}.stdout"))).map_err(message)?,
-                    File::create(dir.join(format!("{attempt}.stderr"))).map_err(message)?,
+                    retention::LogFile::create(dir.join(format!("{attempt}.stdout")), cap)?,
+                    retention::LogFile::create(dir.join(format!("{attempt}.stderr")), cap)?,
                 ))
             } else {
                 None
@@ -1939,6 +1983,11 @@ impl Session {
                         bytes: bytes.to_vec(),
                     }));
                 });
+                if let Some((out, err)) = &mut logs {
+                    if let Err(error) = out.sync_all().and_then(|_| err.sync_all()) {
+                        log_error = Some(error.to_string());
+                    }
+                }
                 let (success, detail, status) = match outcome {
                     Ok(crate::agent_workflow::WorkflowOutcome::Complete) => {
                         (true, "全部派单已独立验收".into(), ModuleStatus::Succeeded)
@@ -2007,7 +2056,7 @@ impl Session {
                     }));
                 },
             );
-            if let Some((out, err)) = &logs {
+            if let Some((out, err)) = &mut logs {
                 if let Err(error) = out.sync_all().and_then(|_| err.sync_all()) {
                     log_error = Some(error.to_string());
                 }
@@ -2165,6 +2214,14 @@ fn log_location(
         .join(&record.task.id)
         .join(module_id)
         .join(format!("{attempt}.{stream}"));
+    if !path.exists() {
+        if let Some(receipt) = retention::receipt(directory, &path)? {
+            return Err(format!(
+                "日志已按保留策略清理（时间：{}），检查点和交付证据保留",
+                receipt["at"]
+            ));
+        }
+    }
     if path.ancestors().any(Path::is_symlink) || !path.is_file() {
         return Err("日志文件不存在或通过符号链接访问".into());
     }

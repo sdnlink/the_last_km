@@ -1,4 +1,6 @@
 name: Verify native migration
+permissions:
+  contents: read
 on: [push, pull_request, workflow_dispatch]
 jobs:
   native:
@@ -10,6 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -37,11 +40,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb dbus-x11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - run: cargo check --locked -p auto-monitor-desktop
       - run: cargo test --locked -p auto-monitor-desktop --test task_log_session
+      - run: cargo build --locked -p auto-monitor-desktop --features desktop-acceptance
+      - name: Run real Linux WebView acceptance
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a node tools/verify-desktop-ci.mjs
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+      - name: Run real Windows or macOS WebView acceptance
+        if: runner.os != 'Linux'
+        run: node tools/verify-desktop-ci.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-evidence-${{ matrix.os }}
+          path: artifacts/native-desktop
+          if-no-files-found: error
+      # The artifact uses a separate build without the test-only IPC command.
       - run: cargo build --locked --release -p auto-monitor-desktop
       - uses: actions/upload-artifact@v4
         with:
@@ -54,6 +77,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -64,7 +88,8 @@ jobs:
       - run: web/node_modules/.bin/playwright install --with-deps chromium
       - name: Verify shared task pages
         run: |
-          for task_spec in web/tests/task-lifecycle.spec.mjs web/tests/agent-lifecycle.spec.mjs web/tests/legacy-continuation.spec.mjs web/tests/wait-recovery.spec.mjs web/tests/project-checks.spec.mjs web/tests/supervision.spec.mjs web/tests/metering.spec.mjs web/tests/resources.spec.mjs web/tests/live-inputs.spec.mjs web/tests/task-management.spec.mjs web/tests/settings.spec.mjs web/tests/execution-settings.spec.mjs web/tests/business-history.spec.mjs web/tests/layout-preset.spec.mjs; do
+          set -euo pipefail
+          for task_spec in web/tests/task-lifecycle.spec.mjs web/tests/agent-lifecycle.spec.mjs web/tests/legacy-continuation.spec.mjs web/tests/wait-recovery.spec.mjs web/tests/project-checks.spec.mjs web/tests/supervision.spec.mjs web/tests/metering.spec.mjs web/tests/resources.spec.mjs web/tests/live-inputs.spec.mjs web/tests/task-management.spec.mjs web/tests/settings.spec.mjs web/tests/execution-settings.spec.mjs web/tests/business-history.spec.mjs web/tests/retention.spec.mjs web/tests/layout-preset.spec.mjs; do
             node --test --test-concurrency=1 "$task_spec"
           done
         env:

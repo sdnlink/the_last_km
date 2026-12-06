@@ -32,3 +32,21 @@ export function resourcePanel(task,transport){
   panel.update=workflow=>{const changed=resourceFields.some(([key])=>limits[key]!==workflow[key]);limits=workflow;const value=workflow.resource_usage;if(value&&(!latest||value.observed_at>latest.observed_at||value.fingerprint!==latest.fingerprint||changed))render(value);};
   return panel;
 }
+
+export function runtimeResourcesPanel(transport,report){
+ const panel=document.createElement('section'),refresh=document.createElement('button'),body=document.createElement('div');refresh.type='button';refresh.textContent='资源使用';panel.append(refresh,body);let busy=false;
+ const mb=value=>value==null?'未采集':`${(value/1048576).toFixed(1)} MB`;
+ const percent=value=>value==null?'等待采样':`${value.toFixed(1)}%`;
+ const paragraph=parts=>{const row=document.createElement('p');for(const [index,text] of parts.entries()){if(index)row.append(' · ');const item=document.createElement('span');item.textContent=text;row.append(item);}return row;};
+ refresh.addEventListener('click',async()=>{if(busy)return;busy=true;refresh.disabled=true;try{
+  const data=await transport.serviceOperation('resources');body.replaceChildren();
+  const time=document.createElement('time');time.dateTime=new Date(data.observed_at*1000).toISOString();time.textContent=new Date(data.observed_at*1000).toLocaleString(document.documentElement.lang);
+  const memory=paragraph([`进程内存 ${mb(data.process_rss_bytes)}`,`执行数据 ${mb(data.data_bytes)}${data.data_storage?.complete?'':'（统计不完整）'}`,`系统可用内存 ${mb(data.system_memory?.MemAvailable)}`]);memory.setAttribute('role','status');
+  const cpu=paragraph([`系统 CPU ${percent(data.system_cpu_percent)}`,`进程树 CPU ${percent(data.tree_cpu_percent)}`,`进程树内存 ${mb(data.tree_rss_bytes)}`,`磁盘可用 ${mb(data.disk?.available_bytes)}`]);
+  body.append(time,memory,cpu);
+  const shell=document.createElement('div'),table=document.createElement('table'),head=document.createElement('thead'),header=document.createElement('tr'),rows=document.createElement('tbody');shell.className='table-shell';table.setAttribute('aria-label','运行进程树');
+  for(const text of ['PID','父进程','程序','CPU','内存']){const cell=document.createElement('th');cell.scope='col';cell.textContent=text;header.append(cell);}head.append(header);
+  for(const process of data.processes||[]){const row=document.createElement('tr');for(const text of [process.pid,process.parent_pid,process.name,percent(process.cpu_percent),mb(process.rss_bytes)]){const cell=document.createElement('td');cell.textContent=text;row.append(cell);}rows.append(row);}table.append(head,rows);shell.append(table);body.append(shell);
+  for(const text of [...(data.errors||[]),...(data.data_storage?.errors||[])]){const error=document.createElement('p');error.textContent=text;body.append(error);}
+ }catch(error){report(error);}finally{busy=false;refresh.disabled=false;}});return panel;
+}

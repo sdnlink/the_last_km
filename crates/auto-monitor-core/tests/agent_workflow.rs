@@ -4445,3 +4445,52 @@ fn a_saved_audit_transaction_finishes_without_repeating_roles_or_changing_busine
     assert_eq!(fs::read(run.join("workflow.json")).unwrap(), original);
     assert_eq!(git(&project, &["rev-parse", "HEAD"]), head);
 }
+
+#[test]
+fn automatic_turn_retention_preserves_delivery_evidence_and_resume_state() {
+    let (root, project, mut input) = setup();
+    input["retention"] = json!({"keep_turns":1,"auto_prune":true,"min_age_days":0});
+    let directory = root.0.join("console");
+    let session = Session::open(&directory, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.tasks()[0].status,
+        auto_monitor_core::RunStatus::Succeeded
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    let run = directory.join("native-runs").join(id);
+    let workflow = agent_workflow::read(&run).unwrap();
+    assert_eq!(workflow.calls, 6);
+    let old = run.join("turns/000001/stdout.log");
+    assert!(!old.exists(), "unreferenced old role log must be pruned");
+    assert!(run.join("workflow.json").is_file());
+    for delivery in &workflow.deliveries {
+        for reference in delivery["evidence"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            if Path::new(reference).is_absolute() {
+                assert!(
+                    Path::new(reference).exists(),
+                    "delivery evidence must remain: {reference}"
+                );
+            }
+        }
+    }
+    drop(session);
+    let reopened = Session::open(&directory, &[], vec![]).unwrap();
+    assert_eq!(
+        reopened.tasks()[0].status,
+        auto_monitor_core::RunStatus::Succeeded
+    );
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 6);
+}

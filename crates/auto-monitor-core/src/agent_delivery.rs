@@ -6,7 +6,7 @@ pub(super) fn candidate_tree(workspace: &Path, index: &Path) -> Result<String, S
     command
         .arg("-C")
         .arg(workspace)
-        .env("GIT_INDEX_FILE", index)
+        .env("GIT_INDEX_FILE", crate::paths::external_path(index))
         .args(["read-tree", "HEAD"]);
     if !command.status().map_err(err)?.success() {
         return Err("无法创建候选暂存区".into());
@@ -15,7 +15,7 @@ pub(super) fn candidate_tree(workspace: &Path, index: &Path) -> Result<String, S
         let output = Command::new("git")
             .arg("-C")
             .arg(workspace)
-            .env("GIT_INDEX_FILE", index)
+            .env("GIT_INDEX_FILE", crate::paths::external_path(index))
             .args(args)
             .output()
             .map_err(err)?;

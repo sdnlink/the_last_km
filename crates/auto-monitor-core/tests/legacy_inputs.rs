@@ -20,6 +20,7 @@ fn importing_old_checkpoints_preserves_history_without_native_acceptance() {
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     fs::create_dir(&root).unwrap();
+    let root = root.canonicalize().unwrap();
     let fixture = Fixture(root.clone());
     let old = root.join("old");
     fs::create_dir(&old).unwrap();
@@ -194,6 +195,8 @@ fn continuation_fixture() -> (
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
+    fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
     let old = root.join("old");
     let project = root.join("project");
     fs::create_dir_all(&old).unwrap();

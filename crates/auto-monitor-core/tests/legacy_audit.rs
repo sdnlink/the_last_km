@@ -69,6 +69,8 @@ fn setup() -> (Fixture, PathBuf, PathBuf, Session, String, String) {
         Some(&content.to_string()),
     );
     let private = origin.join("index");
+    #[cfg(windows)]
+    let private = PathBuf::from(private.to_string_lossy().trim_start_matches(r"\\?\"));
     let git_index = |args: &[&str]| {
         let output = Command::new("git")
             .arg("-C")

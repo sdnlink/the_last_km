@@ -5,11 +5,18 @@ export function initializeSettings(transport, report) {
   const field=name=>form.elements.namedItem(name),value=name=>field(name).value;
   const normal=[['executable','executable',''],['model','model',''],['endpoint','endpoint',''],['auth-mode','auth_mode','existing'],['provider-type','provider_type','kimi']];
   dialog.append(mcpPanel(transport),diagnosticPanel(transport));
-  const drafts=new Map();let catalog=null,current=null,loading=false,serial=0,epoch=0;
+  const drafts=new Map();let catalog=null,current=null,loading=false,serial=0,epoch=0,installation=null,installTimer=null,installSerial=0;
+  const installationPanel=document.querySelector('#provider-installation');
+  const activeInstall=()=>installation&&['queued','running'].includes(installation.status);
+  function showInstall(job){installation=job;installationPanel.hidden=!job;if(job){installationPanel.querySelector('[role="status"]').textContent=job.message+' · '+new Date(1000*(job.finished_at??job.started_at)).toLocaleString();installationPanel.querySelector('pre').textContent=job.output||'';installationPanel.querySelector('pre').hidden=!job.output;}controls();}
+  async function pollInstall(id,opened,ticket){clearTimeout(installTimer);if(opened!==epoch||ticket!==serial||!dialog.open)return;const reading=++installSerial;
+    try{const result=await transport.serviceOperation('agents-installations',{provider:id});if(opened!==epoch||ticket!==serial||reading!==installSerial||!dialog.open)return;const wasActive=activeInstall();showInstall(result.jobs.at(-1)||null);if(wasActive&&installation?.status==='succeeded'){await refreshCatalog();if(opened!==epoch||ticket!==serial||reading!==installSerial||!dialog.open)return;if(current?.id===id)fill(current);}if(activeInstall())installTimer=setTimeout(()=>void pollInstall(id,opened,ticket),1000);}
+    catch(reason){if(opened!==epoch||ticket!==serial||reading!==installSerial||!dialog.open)return;installationPanel.hidden=false;installationPanel.querySelector('[role="status"]').textContent='读取安装进度失败：'+(reason.message||String(reason));installTimer=setTimeout(()=>void pollInstall(id,opened,ticket),5000);}
+  }
   function message(text,failed=false){error.hidden=!failed;error.textContent=failed?text:'';output.textContent=failed?'':text;}
   function capture(){if(!current)return;for(const [name] of normal)current.values[name]=value(name);current.key=value('api-key');current.clear=field('clear-api-key').checked;}
   function controls(){const ready=Boolean(current)&&!loading;for(const element of form.querySelectorAll('input,select,button'))element.disabled=loading||(!ready&&!['provider','close-settings','reload-provider'].includes(element.name||element.id));field('provider').disabled=loading;document.querySelector('#reload-provider').disabled=loading;for(const button of list.querySelectorAll('button'))button.disabled=loading;
-    if(!ready)return;const capabilities=current.capabilities,auth=value('auth-mode');field('endpoint').disabled=!capabilities.endpoint;field('provider-type').disabled=!capabilities.provider_types.length;field('api-key').disabled=auth!=='api_key'||field('clear-api-key').checked;field('clear-api-key').disabled=!current.api_key_set;document.querySelector('#install-provider').disabled=!capabilities.install;
+    if(!ready)return;const capabilities=current.capabilities,auth=value('auth-mode');field('endpoint').disabled=!capabilities.endpoint;field('provider-type').disabled=!capabilities.provider_types.length;field('api-key').disabled=auth!=='api_key'||field('clear-api-key').checked;field('clear-api-key').disabled=!current.api_key_set;document.querySelector('#install-provider').disabled=!capabilities.install||Boolean(activeInstall());
   }
   function fill(draft){current=draft;for(const [name] of normal)field(name).value=draft.values[name];field('api-key').value=draft.key;field('clear-api-key').checked=draft.clear;
     field('executable').placeholder=catalog?.providers?.[draft.id]?.executable||'';
@@ -19,7 +26,7 @@ export function initializeSettings(transport, report) {
     field('api-key').placeholder=draft.api_key_set?'已保存，留空保留':'';field('clear-api-key').closest('label').hidden=!draft.api_key_set;
     for(const button of list.querySelectorAll('button[data-provider]'))button.setAttribute('aria-pressed',String(button.dataset.provider===draft.id));controls();
   }
-  async function choose(id,reload=false){capture();field('provider').value=id;message('');const ticket=++serial,opened=epoch;current=null;field('api-key').value='';field('clear-api-key').checked=false;controls();
+  async function choose(id,reload=false){capture();field('provider').value=id;message('');const ticket=++serial,opened=epoch;current=null;field('api-key').value='';field('clear-api-key').checked=false;clearTimeout(installTimer);showInstall(null);controls();void pollInstall(id,opened,ticket);
     if(!reload&&drafts.has(id)){fill(drafts.get(id));return;}
     try{const result=await transport.serviceOperation('agents-profile',{provider:id});if(ticket!==serial||opened!==epoch||!dialog.open)return;
       const values=Object.fromEntries(normal.map(([name,key,fallback])=>[name,result.profile[key]??fallback]));
@@ -32,7 +39,7 @@ export function initializeSettings(transport, report) {
   open.addEventListener('click',async()=>{if(dialog.open)return;epoch++;dialog.showModal();message('');loading=true;controls();const opened=epoch;try{await refreshCatalog();if(opened!==epoch||!dialog.open)return;loading=false;await choose(value('provider'));}catch(reason){if(opened===epoch){loading=false;message(reason.message||String(reason),true);controls();}}});
   field('provider').addEventListener('change',()=>{if(!loading)void choose(value('provider'));});
   document.querySelector('#reload-provider').addEventListener('click',()=>{if(!loading)void choose(value('provider'),true);});
-  document.querySelector('#close-settings').addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{epoch++;serial++;for(const input of dialog.querySelectorAll('.mcp-settings input[type="password"]'))input.value='';drafts.clear();current=null;loading=false;field('api-key').value='';field('clear-api-key').checked=false;});
+  document.querySelector('#close-settings').addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{epoch++;serial++;clearTimeout(installTimer);for(const input of dialog.querySelectorAll('.mcp-settings input[type="password"]'))input.value='';drafts.clear();current=null;loading=false;field('api-key').value='';field('clear-api-key').checked=false;});
   form.addEventListener('input',()=>{capture();controls();});form.addEventListener('change',()=>{capture();controls();});
   async function action(name){if(loading||!current)return;capture();const draft=current,id=draft.id,opened=epoch;let payload={provider:id};if(name==='agents-save'){
       const profile={id,revision:draft.revision};for(const [fieldName,key,fallback] of normal){if(key==='provider_type'&&!draft.capabilities.provider_types.length)continue;if(key==='endpoint'&&!draft.capabilities.endpoint)continue;const prior=draft.profile[key]??fallback;if(draft.values[fieldName]!==prior)profile[key]=draft.values[fieldName];}
@@ -40,7 +47,8 @@ export function initializeSettings(transport, report) {
     }
     loading=true;controls();message('');let saved=false;
     try{const result=await transport.serviceOperation(name,payload);if(opened!==epoch||!dialog.open)return;
-      if(name==='agents-save'){saved=true;draft.key='';draft.clear=false;field('api-key').value='';field('clear-api-key').checked=false;drafts.delete(id);loading=false;await choose(id,true);if(current?.id===id)message('配置已保存');else if(value('provider')===id)message(error.hidden?'配置已保存，请重新读取':'配置已保存，重新读取失败：'+error.textContent,true);}
+      if(name==='agents-install'){showInstall(result);void pollInstall(id,opened,serial);}
+      else if(name==='agents-save'){saved=true;draft.key='';draft.clear=false;field('api-key').value='';field('clear-api-key').checked=false;drafts.delete(id);loading=false;await choose(id,true);if(current?.id===id)message('配置已保存');else if(value('provider')===id)message(error.hidden?'配置已保存，请重新读取':'配置已保存，重新读取失败：'+error.textContent,true);}
       else{message(result.stdout||result.stderr||(result.success===false?'执行失败':'检测完成'),result.success===false);await refreshCatalog();if(opened!==epoch||!dialog.open)return;fill(draft);}
     }catch(reason){if(opened===epoch)message((saved?'配置已保存，刷新失败：':'')+(reason.message||String(reason)),true);}
     finally{if(opened===epoch){loading=false;controls();}}

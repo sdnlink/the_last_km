@@ -107,9 +107,16 @@ struct Inner {
     state: Mutex<SessionState>,
     directory: Option<PathBuf>,
     // Held by every worker through Inner; prevents simultaneous native writers.
-    _lock: Option<File>,
+    _lock: Option<Arc<File>>,
     closing: AtomicBool,
     previews: Mutex<BTreeMap<String, crate::managed_preview::ManagedPreview>>,
+    installations: Arc<crate::agent_installation::Manager>,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        self.installations.stop();
+    }
 }
 
 #[derive(Clone)]
@@ -703,56 +710,12 @@ impl Session {
                 payload["provider"].as_str().ok_or("缺少执行器类型")?,
             )
             .map_err(message),
-            "agents-install" => {
-                let (package, binary) =
-                    match payload["provider"].as_str().ok_or("缺少执行器类型")? {
-                        "codex" => ("@openai/codex", "codex"),
-                        "claude" | "glm" | "deepseek" => ("@anthropic-ai/claude-code", "claude"),
-                        "gemini" => ("@google/gemini-cli", "gemini"),
-                        "copilot" => ("@github/copilot", "copilot"),
-                        "kimi" => ("@moonshot-ai/kimi-code", "kimi"),
-                        "codebuddy" => ("@tencent-ai/codebuddy-code", "codebuddy"),
-                        _ => {
-                            return Err(
-                                "此执行器使用官方安装入口；请填写已有可执行文件路径后检测".into()
-                            )
-                        }
-                    };
-                let prefix = directory.join("agent-tools/npm");
-                fs::create_dir_all(&prefix).map_err(message)?;
-                let request = ExecutionRequest {
-                    program: "npm".into(),
-                    args: [
-                        "install",
-                        "--global",
-                        "--engine-strict",
-                        "--prefix",
-                        prefix.to_str().ok_or("安装路径无效")?,
-                        package,
-                    ]
-                    .into_iter()
-                    .map(Into::into)
-                    .collect(),
-                    cwd: directory.clone(),
-                    environment: vec![],
-                };
-                let stop = || self.is_shutting_down();
-                let result = run_with_limits(
-                    &request,
-                    ExecutionTimeouts {
-                        turn_timeout: std::time::Duration::from_secs(600),
-                        idle_timeout: std::time::Duration::from_secs(90),
-                    }
-                    .with_stop_request(&stop)
-                    .with_output_limit(2 * 1024 * 1024),
-                    |_| {},
-                )
-                .map_err(message)?;
-                let path = directory.join("agent-install.json");
-                let receipt = json!({"success":result.status.success() && result.interruption.is_none(),"package":package,"stdout":String::from_utf8_lossy(&result.stdout),"stderr":String::from_utf8_lossy(&result.stderr),"interruption":result.interruption,"executable":prefix.join(if cfg!(windows){binary.to_owned()+".cmd"}else{format!("bin/{binary}")})});
-                save_json(&path, &receipt).map_err(message)?;
-                Ok(receipt)
-            }
+            "agents-install" => self.0.installations.start(
+                directory,
+                payload["provider"].as_str().ok_or("缺少执行器类型")?,
+                self.0._lock.clone(),
+            ),
+            "agents-installations" => self.0.installations.list(directory, &payload),
             "agents-probe" => {
                 let name = payload["provider"].as_str().ok_or("缺少执行器名称")?;
                 let discovered = discover_providers(&options).map_err(message)?;
@@ -1179,6 +1142,7 @@ impl Session {
 
     pub fn shutdown(&self) -> Result<(), String> {
         self.0.closing.store(true, Ordering::Release);
+        self.0.installations.stop();
         self.0.previews.lock().unwrap().clear();
         {
             let state = self.0.state.lock().unwrap();
@@ -1190,7 +1154,8 @@ impl Session {
             }
         }
         let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !self.0.state.lock().unwrap().running.is_empty() {
+        while !self.0.state.lock().unwrap().running.is_empty() || self.0.installations.active() > 0
+        {
             if std::time::Instant::now() >= until {
                 return Err("任务进程尚未完成退出，已保留停止请求与检查点".into());
             }
@@ -1374,9 +1339,10 @@ impl Session {
                 running: BTreeMap::new(),
             }),
             directory,
-            _lock: lock,
+            _lock: lock.map(Arc::new),
             closing: AtomicBool::new(false),
             previews: Mutex::new(BTreeMap::new()),
+            installations: Arc::new(crate::agent_installation::Manager::default()),
         }));
         {
             let state = session.0.state.lock().unwrap();

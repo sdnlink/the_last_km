@@ -68,6 +68,31 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
         Ok(tasks)
     };
     let result = match action {
+        "agents-installations" => {
+            auto_monitor_core::agent_installation::inspect(&directory, &payload()?)?
+        }
+        "agents-install" => {
+            let session = Session::open(&directory, &[], vec![])?;
+            let initial = session.service_operation("agents-install", payload()?)?;
+            let id = initial["id"].as_str().ok_or("安装编号缺失")?;
+            let mut previous = String::new();
+            loop {
+                let result = session.service_operation("agents-installations", json!({}))?;
+                let job = result["jobs"]
+                    .as_array()
+                    .and_then(|rows| rows.iter().find(|row| row["id"] == id))
+                    .ok_or("安装记录缺失")?;
+                let text = job.to_string();
+                if text != previous {
+                    println!("{text}");
+                    previous = text;
+                }
+                if !matches!(job["status"].as_str(), Some("queued" | "running")) {
+                    return Ok(if job["status"] == "succeeded" { 0 } else { 1 });
+                }
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        }
         "mcp" => {
             let input = payload()?;
             let action = input["action"].as_str().unwrap_or("mcp-settings");

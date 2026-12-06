@@ -36,6 +36,18 @@ Paseo、Cursor、Antigravity 只提供已有登录；服务地址只在后端支
 
 新建 AI 任务时，Worker、Reviewer、Referee 按所选执行器自动填入可执行路径。没有默认 Codex、也尚未填写模型或选择执行器时，选择已发现且启用的可用类型。用户填写的模型与自定义路径保持原值；异步识别返回后也不会覆盖期间的新输入。切换类型只更新自动填入的路径。可点“自动识别执行器”重新扫描，未发现时说明缺项，MCP 角色隐藏 CLI 路径并使用已保存的服务。
 
+## 后台安装
+
+点击「安装」会创建后台任务，立即返回编号；设置窗口显示状态、开始或结束时间及最近 16 KiB 输出。安装期间可切换执行器、关闭设置或刷新页面，再次打开后继续读取同一任务。相同执行器的活动安装复用原编号；Claude、GLM、DeepSeek 共用同一个 Claude Code 安装任务。最多同时安装两个执行器，保留最近 30 条记录，不自动重复安装已发现的 CLI。
+
+npm 执行器继续安装到数据目录 `agent-tools/npm`。Grok、Hermes、Antigravity 补齐官方脚本入口：[Grok](https://x.ai/cli/install.sh)、[Hermes](https://hermes-agent.nousresearch.com/docs/getting-started/installation)、[Antigravity](https://antigravity.google/docs/getting-started/?tab=cli)。Unix 使用 Bash；Windows 的 Hermes、Antigravity 使用 PowerShell，Grok 需要 Git Bash。Hermes 使用非交互参数，不自动配置模型账户。官方脚本的实际安装位置和外部依赖由上游维护，程序结束后重新发现 CLI；未发现时保留输出并提示检测路径。补充识别 Hermes 与 Windows Antigravity 的默认目录。
+
+单次安装总时限 10 分钟、无输出时限 90 秒、输出采集上限 2 MiB。进度落盘前遮蔽已配置 API Key 及继承环境中的密钥、令牌、密码值；临时下载脚本在结束后删除，安装好的程序保留。退出程序时请求停止受管安装进程；异常退出遗留的活动记录标为中断，保留现场，不自动重放官方脚本。重试由用户显式发起，不覆盖模型和登录设置。
+
+HTTP `/api/service/agents-install` 与 Tauri `service_operation` 接收 `{"provider":"codex"}`，返回安装任务；`agents-installations` 查询任务，可按 provider 筛选。CLI `agents-install --data-dir <目录> --file <请求.json>` 持续输出状态变化，成功返回 0，安装失败返回 1；`agents-installations --data-dir <目录>` 只读查询，控制台持锁时也可使用。
+
+本地及 CI 回归使用受控 npm 子进程和本地脚本，不在开发机自动下载安装第三方执行器，也不调用收费模型。它们覆盖实际输出、脱敏、并发限制、失败重试、页面刷新和进程重开；不能代表每个官方安装器、网络或模型账户都已实测可用。
+
 `agents-discover` HTTP/IPC 服务只读取执行器设置、私有安装目录、PATH 和常见本机安装位置，不运行版本命令或模型。桌面启动未加载 shell 配置时，也检查 npm、Volta、pnpm、NVM 等常见目录；目录枚举有界，不执行 shell 初始化文件。NVM 多版本按版本号选择。显式设置的执行器路径仍优先，路径失效不会偷偷换成另一份同类程序。
 
 启动直接角色时，在未指定 PATH 的情况下加入程序及其真实目标所在目录、已知本机工具目录，避免找到 CLI 后却因 GUI 的 PATH 缺少 Node 解释器而失败。显式构建 PATH 和 MCP 环境 PATH 保持优先。

@@ -409,14 +409,22 @@ fn home_install_paths(home: &Path) -> Vec<PathBuf> {
         ".nvm/current/bin",
         ".claude/local",
         ".grok/bin",
+        ".hermes/bin",
         ".hermes/hermes-agent/.hermes/bin",
         ".hermes/hermes-agent/venv/bin",
         "AppData/Roaming/npm",
         "AppData/Local/pnpm",
+        "AppData/Local/agy/bin",
+        "AppData/Local/hermes/bin",
     ]
     .iter()
     .map(|name| home.join(name))
     .collect::<Vec<_>>();
+    #[cfg(windows)]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let local = PathBuf::from(local);
+        paths.extend([local.join("agy/bin"), local.join("hermes/bin")]);
+    }
     // Desktop launches do not source a shell profile. Read only bounded Node
     // installation directories; do not execute nvm, shell files or version probes.
     let versions = home.join(".nvm/versions/node");
@@ -1145,7 +1153,7 @@ pub fn editable_profile(path: impl AsRef<Path>, provider: &str) -> io::Result<Va
             "auth_modes":if matches!(provider,"cursor"|"antigravity"|"paseo"){vec!["existing"]}else{vec!["existing","api_key"]},
             "endpoint":matches!(provider,"codex"|"claude"|"hermes"|"kimi"|"glm"|"deepseek"),
             "provider_types":if provider=="kimi"{vec!["kimi","openai","anthropic"]}else{vec![]},
-            "install":matches!(provider,"codex"|"claude"|"glm"|"deepseek"|"gemini"|"copilot"|"kimi"|"codebuddy")
+            "install":crate::agent_installation::supported(provider)
         }}),
     )
 }

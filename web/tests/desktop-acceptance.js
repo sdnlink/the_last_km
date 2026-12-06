@@ -34,6 +34,12 @@ if (!window.__nativeAcceptanceStarted) {
    if(config.phase===3){
     document.querySelector('#agent-settings').click();
     await wait(()=>document.querySelector('#settings-dialog').open,'executor settings opened');
+    await wait(()=>!document.querySelector('#reload-provider').disabled,'executor profile loaded');
+    await invoke('service_operation',{action:'agents-save',payload:{agents:[{id:'codex',executable:config.node}]}});
+    document.querySelector('#reload-provider').click();
+    await wait(()=>document.querySelector('#settings-form [name="executable"]').value===config.node&&!document.querySelector('#install-provider').disabled,'existing local executor loaded');
+    document.querySelector('#install-provider').click();
+    await wait(()=>document.querySelector('#provider-installation [role="status"]').textContent.includes('安装已就绪'),'background installation accepted through IPC');
     [...document.querySelectorAll('#settings-dialog summary')].find(node=>node.textContent==='MCP 模型工具').closest('details').open=true;
     const imports=document.querySelector('form[aria-label="MCP 配置导入"]');imports.closest('details').open=true;
     await wait(()=>!imports.querySelector('textarea').disabled,'MCP import ready');
@@ -63,6 +69,9 @@ if (!window.__nativeAcceptanceStarted) {
      return task?.status==='Succeeded';
     },'MCP planning, worker verification, reviewer acceptance and Git delivery');
    }else{
+    const installations=await invoke('service_operation',{action:'agents-installations',payload:{provider:'codex'}});
+    if(installations.jobs.length!==1||installations.jobs[0].status!=='succeeded'||!installations.jobs[0].finished_at)throw Error('Installation receipt missing after restart');
+    observed.push('installation receipt restored without repeating installer');
     await wait(()=>document.querySelector('.task-button[data-task-id="task-2"]'),'AI task restored after restart');document.querySelector('.task-button[data-task-id="task-2"]').click();
     await wait(()=>document.querySelector('[data-agent-task-id="task-2"]')&&document.querySelector('.task-status')?.dataset.state==='Succeeded','accepted AI status restored');
    }

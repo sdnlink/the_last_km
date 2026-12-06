@@ -219,7 +219,7 @@ form input[name="program"],form input[name="cwd"],form textarea { font: 12px/1.6
 .archive-log-form { padding:18px;border:1px solid var(--line);border-radius:12px;margin-bottom:14px; }
 
 #provider-error { color:var(--danger);overflow-wrap:anywhere; }
-#provider-result { white-space:pre-wrap;overflow-wrap:anywhere;max-height:25vh;overflow:auto;font:12px/1.7 var(--mono); }
+#provider-result,#provider-installation pre { white-space:pre-wrap;overflow-wrap:anywhere;max-height:25vh;overflow:auto;font:12px/1.7 var(--mono); }
 #provider-list button { padding:5px 10px; }
 #provider-list button[aria-pressed="true"] { border-color:var(--accent);color:var(--accent); }
 

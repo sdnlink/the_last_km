@@ -329,6 +329,38 @@ fn saved_absolute_executable_is_available_to_discovery() {
 }
 
 #[test]
+fn desktop_discovers_official_hermes_and_windows_antigravity_install_locations() {
+    let fixture = Fixture::new();
+    for (provider, folder, binary) in [
+        ("hermes", ".hermes/bin", "hermes"),
+        ("antigravity", "AppData/Local/agy/bin", "agy"),
+    ] {
+        let folder = fixture.0.join(folder);
+        fs::create_dir_all(&folder).unwrap();
+        let program = folder.join(if cfg!(windows) {
+            format!("{binary}.exe")
+        } else {
+            binary.into()
+        });
+        fs::write(&program, b"not executed by discovery").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let available = discover_providers(&DiscoveryOptions {
+            home_directory: Some(fixture.0.clone()),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(
+            available[provider],
+            ProviderAvailability::Available(program)
+        );
+    }
+}
+
+#[test]
 fn selected_editing_profile_roundtrips_allowed_fields_without_exposing_keys_or_unknown_data() {
     use auto_monitor_core::providers::editable_profile;
     let fixture = Fixture::new();

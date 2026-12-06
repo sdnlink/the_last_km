@@ -6,6 +6,66 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 const BIN: &str = env!("CARGO_BIN_EXE_auto-monitor-cli");
+
+#[test]
+fn installation_cli_observes_a_locked_console_and_reuses_an_existing_executable() {
+    use auto_monitor_core::console_session::Session;
+    let dir = Directory::new();
+    let data = dir.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    fs::write(
+        data.join("agent-settings.json"),
+        json!({"agents":{"codex":{"executable":BIN}}}).to_string(),
+    )
+    .unwrap();
+    let started = session
+        .service_operation("agents-install", json!({"provider":"codex"}))
+        .unwrap();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let result = session
+            .service_operation("agents-installations", json!({}))
+            .unwrap();
+        if result["jobs"][0]["status"] == "succeeded" {
+            break;
+        }
+        assert!(std::time::Instant::now() < end);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let observed = Command::new(BIN)
+        .args(["agents-installations", "--data-dir"])
+        .arg(&data)
+        .output()
+        .unwrap();
+    assert!(
+        observed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&observed.stderr)
+    );
+    let result: Value = serde_json::from_slice(&observed.stdout).unwrap();
+    assert_eq!(result["jobs"][0]["id"], started["id"]);
+    assert_eq!(result["jobs"][0]["status"], "succeeded");
+    drop(session);
+    let input = dir.0.join("install.json");
+    fs::write(&input, json!({"provider":"codex"}).to_string()).unwrap();
+    let installed = Command::new(BIN)
+        .args(["agents-install", "--data-dir"])
+        .arg(&data)
+        .arg("--file")
+        .arg(input)
+        .output()
+        .unwrap();
+    assert!(
+        installed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&installed.stderr)
+    );
+    let text = String::from_utf8(installed.stdout).unwrap();
+    let result: Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+    assert_eq!(result["status"], "succeeded");
+    assert_eq!(result["executable"], BIN);
+    assert!(!data.join("agent-tools").exists());
+}
 #[test]
 fn continue_without_an_open_console_actually_runs_the_pending_task() {
     let dir = Directory::new();

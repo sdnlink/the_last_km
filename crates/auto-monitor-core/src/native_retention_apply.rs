@@ -299,6 +299,7 @@ mod tests {
             std::env::temp_dir().join(format!("retention-journal-{}", std::process::id()));
         let _ = fs::remove_dir_all(&directory);
         fs::create_dir_all(directory.join("native-logs/task-1/module-1")).unwrap();
+        let directory = directory.canonicalize().unwrap();
         let relative = PathBuf::from("native-logs/task-1/module-1/1.stdout");
         let path = directory.join(&relative);
         fs::write(&path, "original retained evidence").unwrap();

@@ -1,3 +1,5 @@
+import shutil
+import sys
 import json
 import os
 from pathlib import Path
@@ -116,7 +118,9 @@ class ReasoningEffortTests(unittest.TestCase):
             review_isolation=meta['review_isolation'],worker_isolation=meta['worker_isolation'])
         monitor=Supervisor(config,log=lambda _:None)
         monitor.request_stop()
-        self.assertEqual(monitor.run().status,'stopped')
+        original_which=shutil.which
+        with patch('auto_monitor.preflight.shutil.which',side_effect=lambda name: sys.executable if str(name).endswith('codex') else original_which(name)):
+            self.assertEqual(monitor.run().status,'stopped')
         write_json(run/'launch.json',{'argv':store._new_args(meta)})
         captured=[]
         with patch.object(store,'_check_start'),patch.object(store,'_launch',side_effect=lambda meta,resume=False:captured.append(meta)):

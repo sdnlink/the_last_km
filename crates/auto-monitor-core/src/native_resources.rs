@@ -271,7 +271,7 @@ fn command(
             cwd: directory.into(),
             environment: vec![(
                 "AUTO_MONITOR_RESOURCE_PATH".into(),
-                directory.as_os_str().into(),
+                crate::paths::external_path(directory).as_os_str().into(),
             )],
         },
         crate::execution::ExecutionOptions::from(crate::execution::ExecutionTimeouts {
@@ -283,13 +283,16 @@ fn command(
     )
     .map_err(|e| e.to_string())?;
     if !result.status.success() || result.interruption.is_some() {
-        return Err("系统资源命令失败或达到时间/输出上限".into());
+        return Err(format!(
+            "系统资源命令失败或达到时间/输出上限：{}",
+            String::from_utf8_lossy(&result.stderr)
+        ));
     }
     String::from_utf8(result.stdout).map_err(|e| e.to_string())
 }
 #[cfg(target_os = "windows")]
 fn platform(directory: &Path) -> Result<Value, String> {
-    let script = r#"$ErrorActionPreference='Stop';$rows=@(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID } | ForEach-Object { @{pid=[long]$_.ProcessId;parent_pid=[long]$_.ParentProcessId;identity=([string]$_.ProcessId+':'+[string]$_.CreationDate.Ticks);name=$_.Name;rss_bytes=[long]$_.WorkingSetSize;cpu_seconds=([double]$_.KernelModeTime+[double]$_.UserModeTime)/10000000} });$os=Get-CimInstance Win32_OperatingSystem;$disk=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($env:AUTO_MONITOR_RESOURCE_PATH));@{processes=$rows;system_memory=@{MemTotal=[long]$os.TotalVisibleMemorySize*1024;MemAvailable=[long]$os.FreePhysicalMemory*1024};disk=@{total_bytes=$disk.TotalSize;available_bytes=$disk.AvailableFreeSpace};system_cpu_percent=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;errors=@()}|ConvertTo-Json -Depth 5 -Compress"#;
+    let script = r#"$ErrorActionPreference='Stop';[Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false);$rows=@(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID } | ForEach-Object { @{pid=[long]$_.ProcessId;parent_pid=[long]$_.ParentProcessId;identity=([string]$_.ProcessId+':'+[string]$_.CreationDate.Ticks);name=$_.Name;rss_bytes=[long]$_.WorkingSetSize;cpu_seconds=([double]$_.KernelModeTime+[double]$_.UserModeTime)/10000000} });$os=Get-CimInstance Win32_OperatingSystem;$disk=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($env:AUTO_MONITOR_RESOURCE_PATH));@{processes=$rows;system_memory=@{MemTotal=[long]$os.TotalVisibleMemorySize*1024;MemAvailable=[long]$os.FreePhysicalMemory*1024};disk=@{total_bytes=$disk.TotalSize;available_bytes=$disk.AvailableFreeSpace};system_cpu_percent=(Get-CimInstance Win32_Processor|Measure-Object LoadPercentage -Average).Average;errors=@()}|ConvertTo-Json -Depth 5 -Compress"#;
     match command(
         "powershell.exe",
         vec![

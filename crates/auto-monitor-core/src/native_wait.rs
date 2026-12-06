@@ -626,6 +626,8 @@ mod tests {
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
+        fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
         let run = root.join("data/native-runs/task-1");
         fs::create_dir_all(&run).unwrap();
         let role = json!({"program":std::env::current_exe().unwrap()});

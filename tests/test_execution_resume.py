@@ -1,3 +1,5 @@
+import shutil
+from unittest.mock import patch
 import contextlib
 import io
 import json
@@ -59,14 +61,15 @@ class ExecutionResumeTests(unittest.TestCase):
             # A stop request lets us exercise the real CLI without launching an agent.
             run.mkdir()
             (run / "control.json").write_text(json.dumps({"action": "stop"}))
-            with contextlib.redirect_stdout(io.StringIO()):
+            original_which=shutil.which
+            with contextlib.redirect_stdout(io.StringIO()), patch('auto_monitor.preflight.shutil.which',side_effect=lambda name: sys.executable if str(name).endswith('codex') else original_which(name)):
                 self.assertEqual(main(base + ["--idle-timeout", "0", "--check-timeout", "1h", "--max-output-bytes", "1024"]), 1)
                 self.assertEqual(main(base + ["--resume"]), 1)
             settings = json.loads((run / "state.json").read_text())["execution_settings"]
             self.assertEqual(settings["idle_timeout_s"], 0)
             self.assertEqual(settings["check_timeout_s"], 3600)
             self.assertEqual(settings["max_output_bytes"], 1024)
-            with contextlib.redirect_stdout(io.StringIO()):
+            with contextlib.redirect_stdout(io.StringIO()), patch('auto_monitor.preflight.shutil.which',side_effect=lambda name: sys.executable if str(name).endswith('codex') else original_which(name)):
                 self.assertEqual(main(base + ["--resume", "--idle-timeout", "15m", "--max-output-bytes", "8388608"]), 1)
             settings = json.loads((run / "state.json").read_text())["execution_settings"]
             self.assertEqual(settings["idle_timeout_s"], 900)

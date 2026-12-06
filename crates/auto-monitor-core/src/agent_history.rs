@@ -135,7 +135,7 @@ pub(crate) fn run_git(
             args: ["-c", "commit.gpgSign=false", "-c", "core.fsmonitor=false"]
                 .into_iter()
                 .chain(args.iter().copied())
-                .map(Into::into)
+                .map(|value| crate::paths::external_argument(value).into())
                 .collect(),
             environment: vec![
                 ("GIT_OPTIONAL_LOCKS".into(), "0".into()),

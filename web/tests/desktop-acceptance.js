@@ -27,7 +27,7 @@ if (!window.__nativeAcceptanceStarted) {
    const checkbox=retention.querySelector('form>label input');checkbox.checked=false;checkbox.dispatchEvent(new Event('change'));const cap=retention.querySelector('[name="task-retention-max_aggregate_log_mb"]');cap.value='1';cap.dispatchEvent(new Event('input',{bubbles:true}));retention.querySelector('form').requestSubmit();
    await wait(()=>retention.querySelector('[role="status"]').textContent.includes('已保存'),'task retention saved');button('预览日志清理').click();
    await wait(()=>retention.querySelector('li code'),'cleanup inventory rendered');
-   document.querySelector('#overview').click();await wait(()=>button('资源使用'),'overview opened');button('资源使用').click();await wait(()=>document.querySelector('table[aria-label="运行进程树"] td'),'real system process tree');
+   document.querySelector('#overview').click();await wait(()=>button('资源使用'),'overview opened');button('资源使用').click();const initialResources=await invoke('service_operation',{action:'resources',payload:{}});observed.push('resource snapshot: '+JSON.stringify(initialResources));if(initialResources.errors?.length)throw Error('Resource observation: '+initialResources.errors.join('; '));await wait(()=>document.querySelector('table[aria-label="运行进程树"] td'),'real system process tree');
    const resources=await invoke('service_operation',{action:'resources',payload:{}});if(!resources.disk?.available_bytes||!resources.system_memory?.MemTotal)throw Error('Missing platform resources');
    document.querySelector('#archives').click();await wait(()=>document.querySelector('.archive-page'),'archive page opened');
   }

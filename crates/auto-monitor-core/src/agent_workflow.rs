@@ -347,8 +347,11 @@ fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
     crate::execution::restore_desktop_environment(&mut command);
     let output = command
         .arg("-C")
-        .arg(cwd)
-        .args(args)
+        .arg(crate::paths::external_path(cwd))
+        .args(
+            args.iter()
+                .map(|value| crate::paths::external_argument(value)),
+        )
         .output()
         .map_err(err)?;
     if !output.status.success() {

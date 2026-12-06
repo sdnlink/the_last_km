@@ -112,3 +112,10 @@ Linux glibc 2.28 上已运行专用 Tauri WebView 两次启动验收：创建、
 R16 新增可配置的重启退避与停止宽限，退避期间及时接收停止请求。Unix 先请求终止并允许受管进程保存检查点，超时回收进程组；Windows 使用独立控制台组和 Job，对异常 NTSTATUS 进行累计重启。检查点增加 PID 启动标识，保留旧记录兼容和累计重启数。
 
 本轮完整原生回归 279 项通过，26 个子进程入口按设计忽略；Guardian 5 项实际进程回归通过（正常业务退出不重启、异常累计重启、退避期间停止、宽限内保存检查点、超时停止）。Windows/macOS 核心交叉编译和 Clippy 通过；Windows 控制事件与 Job 效果仍待 Actions 现场结果。安装包工作流同时响应 main 上的相关变更，推送后可直接收集结果。
+
+
+## 首次 GitHub Actions 现场结果与修复
+
+用户已推送 `3fa9e37`，原生工作流 [47613703121](https://github.com/sdnlink/the_last_km/actions/runs/47613703121)、安装包 [47613703165](https://github.com/sdnlink/the_last_km/actions/runs/47613703165) 已实际执行。macOS 桌面业务两阶段通过；Windows NSIS 安装和同版本重复安装通过。Windows 桌面创建、暂停、重开、恢复执行及保留策略通过，资源进程树阶段失败，未记为完整桌面通过。
+
+原始失败日志保留在 `/tmp/monitor-native-ci-failed.log`、`/tmp/monitor-package-ci-failed.log`、`/tmp/monitor-release-ci-failed.log`。根据日志修复：浏览器 runner 固定 Ubuntu 24.04，避免旧 Playwright 安装器不支持新的 Ubuntu 26.04；macOS 临时目录测试先归一化，保留链接保护规则；Git 与 Windows 资源系统调用使用标准 drive/UNC 路径而非 verbatim 前缀；PowerShell 固定输出 UTF-8；未签名打包省去空证书环境变量；兼容版恢复测试仅模拟 Codex 工具发现，不再依赖本机安装 Codex，不启动模型。最终平台通过情况以修复提交的新 Actions 为准。

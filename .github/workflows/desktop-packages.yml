@@ -68,7 +68,8 @@ jobs:
           for key in APPLE_CERTIFICATE APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             test -n "${!key}" || { echo "Missing Apple signing secret: $key" >&2; exit 1; }
           done
-      - uses: tauri-apps/tauri-action@v0
+      - if: inputs.sign
+        uses: tauri-apps/tauri-action@v0
         env:
           APPLE_CERTIFICATE: ${{ inputs.sign && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ${{ inputs.sign && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
@@ -76,6 +77,11 @@ jobs:
           APPLE_ID: ${{ inputs.sign && secrets.APPLE_ID || '' }}
           APPLE_PASSWORD: ${{ inputs.sign && secrets.APPLE_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ inputs.sign && secrets.APPLE_TEAM_ID || '' }}
+        with:
+          projectPath: crates/auto-monitor-desktop
+          args: --bundles ${{ matrix.bundles }} --config ../../artifacts/package-config.json
+      - if: ${{ !inputs.sign }}
+        uses: tauri-apps/tauri-action@v0
         with:
           projectPath: crates/auto-monitor-desktop
           args: --bundles ${{ matrix.bundles }} --config ../../artifacts/package-config.json

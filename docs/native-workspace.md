@@ -19,3 +19,5 @@ Linux 发现系统 Chrome/Chromium，macOS 发现 Applications 中的 Chrome/Edg
 `web/tests/workspace.spec.mjs` 在 1100px、390px 通过真实 HTTP 与 Chrome，核对画面点击和文本输入后出现 `Hello Auto Monitor`、刷新与标签切换、工作区重载复用、停止后临时目录清理及无横向溢出。四次真实桌面验收脚本复用相同的预览交互，并在 Windows/macOS/Linux 的 Tauri WebView 执行。受控角色只承担模型替身，实际源码、Git 和浏览器操作仍真实执行。
 
 归档清理见 [任务管理](native-task-management.md#归档任务清理)。商店版 Codex 发现修正见 [执行器设置](native-provider-settings.md#windows-商店版-codex)。
+
+提交 `15d6e6e` 的 [三平台原生与真实 WebView](https://github.com/sdnlink/the_last_km/actions/runs/47660874706) 已通过，包含从项目预览启动真实无头 Chrome/Edge、点击输入后读取预期页面文本、停止清理及重启后的交付追溯。[Windows/macOS 安装升级](https://github.com/sdnlink/the_last_km/actions/runs/47660874493) 同样通过。

@@ -4506,6 +4506,14 @@ fn automatic_turn_retention_preserves_delivery_evidence_and_resume_state() {
     assert_eq!(workflow.calls, 6);
     let old = run.join("turns/000001/stdout.log");
     assert!(!old.exists(), "unreferenced old role log must be pruned");
+    assert!(
+        !run.join("turns/000001/filesystem.json").exists(),
+        "old unreferenced filesystem receipts use the same retention policy"
+    );
+    assert!(
+        run.join("turns/000003/filesystem.json").is_file(),
+        "accepted Worker filesystem evidence must remain"
+    );
     assert!(run.join("workflow.json").is_file());
     for delivery in &workflow.deliveries {
         for reference in delivery["evidence"]

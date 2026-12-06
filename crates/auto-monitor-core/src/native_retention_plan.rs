@@ -8,6 +8,7 @@ const STANDARD: &[&str] = &[
     "context.json",
     "report.json",
     "execution.json",
+    "filesystem.json",
     "paseo-transcript.log",
     "paseo-inspect.json",
 ];
@@ -267,7 +268,13 @@ fn task_rows(
                 let info = fs::symlink_metadata(&path).map_err(message)?;
                 let preserved = current
                     || (has_evidence
-                        && ["context.json", "report.json", "execution.json"].contains(name));
+                        && [
+                            "context.json",
+                            "report.json",
+                            "execution.json",
+                            "filesystem.json",
+                        ]
+                        .contains(name));
                 let eligible = enabled
                     && !preserved
                     && policy.keep_turns > 0

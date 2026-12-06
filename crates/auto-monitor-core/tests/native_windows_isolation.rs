@@ -85,7 +85,6 @@ fn windows_protected_child() {
         "worktree/protected tests/case.txt",
         "worktree/.git",
         "metadata/private/HEAD",
-        "execution/hard-link.txt",
     ] {
         assert_eq!(
             fs::read_to_string(root.join(path)).unwrap(),
@@ -102,6 +101,15 @@ fn windows_protected_child() {
             "{path}"
         );
     }
+    // An unprotected hard-link name may be unlinked independently on Windows.
+    // Its file content must still obey the sharing guard on the protected name.
+    let alias = root.join("execution/hard-link.txt");
+    assert!(fs::write(&alias, "forbidden alias write").is_err());
+    let _ = fs::remove_file(alias);
+    assert_eq!(
+        fs::read_to_string(root.join("worktree/locked.txt")).unwrap(),
+        "original"
+    );
     fs::write(root.join("execution/replacement.txt"), "replacement").unwrap();
     assert!(fs::rename(
         root.join("execution/replacement.txt"),

@@ -1,3 +1,4 @@
+import {openWorkspacePanel} from "./form-options.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {spawn,execFileSync} from "node:child_process";
@@ -50,7 +51,7 @@ console.log(JSON.stringify(result));
  await create.getByText('定时巡检（可选）',{exact:true}).click();await create.getByLabel('启用任务巡检',{exact:true}).check();
  await create.getByLabel('巡检频率（Cron）',{exact:true}).fill('0 7 1 1 *');await create.getByLabel('时区',{exact:true}).fill('Asia/Shanghai');await create.getByLabel('执行器 / 模型',{exact:true}).fill('codex/gpt-6.1-sol');
  await create.getByRole('button',{name:'创建',exact:true}).click();await page.locator('[data-supervision-scope="task-1"] [role="alert"]').getByText(/任务已创建/).waitFor();await page.getByRole('heading',{name:'巡检配置保留',exact:true}).waitFor();assert.equal((await rows()).length,1);
- const task=page.locator('[data-supervision-scope="task-1"]');if(!(await task.evaluate(node=>node.open)))await task.locator('summary').click();await task.getByText('尚未启用',{exact:true}).waitFor();assert.equal(await task.getByLabel('巡检频率（Cron）',{exact:true}).inputValue(),'0 7 1 1 *');
+ const task=page.locator('[data-supervision-scope="task-1"]');await openWorkspacePanel(page,task);await task.getByText('尚未启用',{exact:true}).waitFor();assert.equal(await task.getByLabel('巡检频率（Cron）',{exact:true}).inputValue(),'0 7 1 1 *');
  await rm(path.join(state,'fail-create'));await task.getByRole('button',{name:'保存日程',exact:true}).click();await task.getByText('巡检已启用',{exact:true}).waitFor();assert.equal((await rows()).length,2);assert.match((await rows())[1].prompt,/--task task-1/);assert.equal((await rows())[1].prompt.includes('巡检配置保留'),false);
  await task.getByRole('button',{name:'暂停巡检',exact:true}).click();await task.getByText('巡检已暂停',{exact:true}).waitFor();
  const before=await readFile(path.join(state,'native-tasks/task-1.json'),'utf8');const snapshot=JSON.parse(execFileSync(binary,['watch','--data-dir',state,'--task','task-1','--iterations','1'],{encoding:'utf8'}));assert.equal(snapshot[0].id,'task-1');assert.equal(await readFile(path.join(state,'native-tasks/task-1.json'),'utf8'),before);

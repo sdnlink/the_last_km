@@ -1,3 +1,5 @@
+import {workspaceTabs} from "./workspace-ui.js";
+import {browserPanel} from "./browser-ui.js";
 import {retentionCreation,retentionPanel} from "./retention-ui.js";
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
 import { createTransport, createRefreshQueue } from "./transport.js";
@@ -118,7 +120,7 @@ function addTask(task, transport) {
   toolbar.append(actions);
   page.append(toolbar);
   const agent = task.kind === "agent" ? agentPanel(task, transport, refreshTasks, report) : null;
-  if (agent) page.append(agent);
+  if (agent) {page.dataset.agentTaskId=task.id;agent.removeAttribute("data-agent-task-id");page.append(agent);}
   if (task.kind === "legacy") page.append(legacyPanel(task,transport,report));
   const supervision=supervisionPanel(transport,task.id);page.append(supervision,retentionPanel(transport,task.id));
   const modules = new Map();
@@ -151,7 +153,9 @@ function addTask(task, transport) {
   }
   if (!task.modules.length) page.append(emptyState("暂无模块"));
   const management=taskManagement(task,transport,refreshTasks,async()=>{await refreshTasks();document.querySelector("#archives").click();});page.append(management);
-  views.set(task.id, { page, modules, taskStatus, controls, agent, supervision, management });
+  if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
+  const workspace=workspaceTabs(page,task);
+  views.set(task.id, { page, modules, taskStatus, controls, agent, supervision, management, workspace });
 
   const button = document.createElement("button");
   button.type = "button";
@@ -246,7 +250,7 @@ const refreshTasks = createRefreshQueue(async () => {
     const button=taskButtons[index];
     if (!tasks.some((task)=>task.id===button.dataset.taskId)) {
       const selected=button.getAttribute("aria-pressed")==="true";
-      views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
+      for(const browser of views.get(button.dataset.taskId)?.page.querySelectorAll('.browser-panel')||[])browser.dispose?.();views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
       if (selected) { if(taskButtons.length) taskButtons[0].click();else detail.replaceChildren(welcomeState()); }
     }
   }
@@ -302,7 +306,7 @@ function initializeCreation() {
       await refreshTasks();
       taskButtons.find((button) => button.dataset.taskId === task.id)?.click();
       dialog.close();
-      if(task.supervision_error)views.get(task.id)?.supervision.showCreationFailure(task.supervision_error);
+      if(task.supervision_error){views.get(task.id)?.workspace.choose("settings");views.get(task.id)?.supervision.showCreationFailure(task.supervision_error);}
     } catch (error) { errorNode.textContent = String(error); errorNode.hidden = false; }
     finally { submit.disabled = false; }
   });

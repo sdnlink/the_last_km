@@ -132,7 +132,7 @@ impl Server {
         {
             output = output.replace(secret, "[REDACTED]");
         }
-        output
+        crate::diagnostic_redaction::redact(&output)
     }
     pub fn redact_value(&self, value: &mut Value) {
         match value {
@@ -281,4 +281,21 @@ fn valid_id(id: &str) -> Result<(), String> {
         return Err("MCP 服务编号须为 1–64 位字母、数字、下划线或连字符".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    #[test]
+    fn diagnostic_copies_mask_unregistered_credentials_without_changing_numeric_fields() {
+        let server: super::Server = serde_json::from_value(
+            serde_json::json!({"transport":"http","endpoint":"https://not-contacted.invalid"}),
+        )
+        .unwrap();
+        let input = serde_json::json!({"message":"Bearer synthetic-mcp-bearer https://user:synthetic-mcp-proxy@proxy.example/path","count":7});
+        let output: serde_json::Value =
+            serde_json::from_str(&server.redact(&input.to_string())).unwrap();
+        assert!(!output.to_string().contains("synthetic-mcp"));
+        assert_eq!(output["count"], 7);
+        assert!(input.to_string().contains("synthetic-mcp"));
+    }
 }

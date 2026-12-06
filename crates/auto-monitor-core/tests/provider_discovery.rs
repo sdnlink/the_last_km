@@ -390,3 +390,81 @@ fn gui_discovery_finds_npm_nvm_and_aliases_without_running_shell_initialization(
     assert_ne!(found["gemini"], ProviderAvailability::Available(older));
     fs::remove_dir_all(root).unwrap();
 }
+
+#[cfg(windows)]
+#[test]
+fn store_desktop_selection_discovers_and_probes_only_its_bundled_cli() {
+    let root = env::temp_dir().join(format!(
+        "store-provider-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir_all(&root).unwrap();
+    struct Cleanup(PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(root.clone());
+    let source = root.join("fixture.rs");
+    let fixture = root.join("fixture.exe");
+    fs::write(&source,r#"fn main(){let path=std::env::current_exe().unwrap();std::fs::write(path.with_extension("called"),"invoked").unwrap();assert_eq!(std::env::args().skip(1).collect::<Vec<_>>(),["--version"]);println!("codex-store-fixture 1.0");}"#).unwrap();
+    let built = Command::new("rustc")
+        .arg(source)
+        .arg("-o")
+        .arg(&fixture)
+        .output()
+        .unwrap();
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let app = root.join("商店 程序/OpenAI.Codex_26.1201.1.0_x64__2p2nqsd0c76g0/app");
+    let gui = install(&fixture, &app, "Codex");
+    let cli = install(&fixture, &app.join("resources"), "codex");
+    let settings = root.join("settings.json");
+    fs::write(
+        &settings,
+        json!({"agents":{"codex":{"executable":gui}}}).to_string(),
+    )
+    .unwrap();
+    let found = discover_providers(&DiscoveryOptions {
+        settings_path: Some(settings),
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(found["codex"], ProviderAvailability::Available(cli.clone()));
+    assert!(!gui.with_extension("called").exists());
+    assert!(!cli.with_extension("called").exists());
+    let result = probe_version(&found["codex"], &root).unwrap().unwrap();
+    assert_eq!(result.completion, ProbeCompletion::Exited);
+    assert!(result.status.success());
+    assert!(String::from_utf8_lossy(&result.stdout).contains("codex-store-fixture 1.0"));
+    assert!(cli.with_extension("called").exists());
+    assert!(!gui.with_extension("called").exists());
+    let home = root.join("home");
+    let cached = install(
+        &fixture,
+        &home.join("AppData/Local/OpenAI/Codex/bin/complete-runtime"),
+        "codex",
+    );
+    let found = discover_providers(&DiscoveryOptions {
+        home_directory: Some(home),
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(
+        found["codex"],
+        ProviderAvailability::Available(cached.clone())
+    );
+    assert!(!cached.with_extension("called").exists());
+    let result = probe_version(&found["codex"], &root).unwrap().unwrap();
+    assert_eq!(result.completion, ProbeCompletion::Exited);
+    assert!(result.status.success());
+    assert!(cached.with_extension("called").exists());
+}

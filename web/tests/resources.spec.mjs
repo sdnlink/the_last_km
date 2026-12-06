@@ -1,3 +1,4 @@
+import {openWorkspaceSection} from "./form-options.mjs";
 import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Real Chrome/HTTP/Git; metadata scans and role processes are local, with no model calls.
 import test from 'node:test';
@@ -43,14 +44,14 @@ console.log(JSON.stringify(usage));console.log(JSON.stringify(usage));
  for(const role of ['worker','reviewer'])await create.locator(`[name="${role}-program"]`).fill(adapter);
  await create.getByText('进程与共享存储上限',{exact:true}).click();await create.getByLabel('单文件上限（MB，0 为不限）',{exact:true}).fill('64');await create.getByLabel('Git 历史上限（MB，0 为不限）',{exact:true}).fill('1');await create.getByLabel('共享编译缓存上限（MB，0 为不限）',{exact:true}).fill('8');
  await create.getByLabel('验收命令（每行一条，可选）',{exact:true}).fill('Node content assertion');await create.getByLabel('每项验收后合回原分支',{exact:true}).check();await create.getByRole('button',{name:'创建',exact:true}).click();await create.waitFor({state:'hidden'});
- await page.getByRole('button',{name:'运行任务',exact:true}).click();await page.locator('.agent-progress>p[role="status"]').filter({hasText:/Git 历史已达到 1 MB/}).waitFor();assert.equal((await workflow()).calls,0);
- await page.getByText('资源配额',{exact:true}).click();const resources=page.locator('details').filter({has:page.locator('summary').getByText('资源配额',{exact:true})});await resources.getByRole('button',{name:'刷新资源统计',exact:true}).click();await resources.locator('time').waitFor();
+ await page.getByRole('tab',{name:'执行',exact:true}).click();await page.getByRole('button',{name:'运行任务',exact:true}).click();await page.locator('.agent-progress>p[role="status"]').filter({hasText:/Git 历史已达到 1 MB/}).waitFor();assert.equal((await workflow()).calls,0);
+ await openWorkspaceSection(page,'资源配额');const resources=page.locator('details').filter({has:page.locator('summary').getByText('资源配额',{exact:true})});await resources.getByRole('button',{name:'刷新资源统计',exact:true}).click();await resources.locator('time').waitFor();
  const history=resources.locator('section').filter({has:page.getByRole('heading',{name:'Git 历史',exact:true})});await history.getByText(/MB.*1 MB/).waitFor();assert.equal((await workflow()).calls,0);
  await history.getByText('共享目录',{exact:true}).click();await history.getByText(path.join(project,'.git'),{exact:true}).waitFor();
- await page.reload();await page.getByText('需求与执行配置',{exact:true}).click();const budget=page.locator('form').filter({has:page.getByRole('button',{name:'更新运行上限',exact:true})});assert.equal(await budget.getByLabel('Git 历史上限（MB，0 为不限）',{exact:true}).inputValue(),'1');assert.equal(await budget.getByLabel('单文件上限（MB，0 为不限）',{exact:true}).inputValue(),'64');
+ await page.reload();await openWorkspaceSection(page,'需求与执行配置');const budget=page.locator('form').filter({has:page.getByRole('button',{name:'更新运行上限',exact:true})});assert.equal(await budget.getByLabel('Git 历史上限（MB，0 为不限）',{exact:true}).inputValue(),'1');assert.equal(await budget.getByLabel('单文件上限（MB，0 为不限）',{exact:true}).inputValue(),'64');
  await budget.getByLabel('Git 历史上限（MB，0 为不限）',{exact:true}).fill('8');await budget.getByRole('button',{name:'更新运行上限',exact:true}).click();await page.getByText('已完成独立验收',{exact:false}).waitFor();
  const result=await workflow();assert.equal(result.calls,6);assert.equal(result.config.file_size_mb,64);assert.equal(result.config.max_history_mb,8);assert.equal(await readFile(path.join(project,'app.txt'),'utf8'),'delivered');assert.equal((await readFile(path.join(project,'.git/quota-test.bin'))).length,2*1024*1024);
- await page.getByText('需求与执行配置',{exact:true}).click();await page.getByText('资源配额',{exact:true}).click();await resources.getByRole('button',{name:'刷新资源统计',exact:true}).click();await history.getByText(/MB.*8 MB/).waitFor();
+ await openWorkspaceSection(page,'需求与执行配置');await openWorkspaceSection(page,'资源配额');await resources.getByRole('button',{name:'刷新资源统计',exact:true}).click();await history.getByText(/MB.*8 MB/).waitFor();
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await resources.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`resource-delivery-${width}.png`)});}
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(pageErrors,[]);
  // A direct CLI limit cannot be silently claimed for an external daemon.

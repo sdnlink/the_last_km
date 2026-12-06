@@ -31,6 +31,21 @@ const ADAPTERS: &[(&str, &[&str])] = &[
     ("deepseek", &["claude"]),
 ];
 
+#[cfg(any(windows, test))]
+#[path = "providers_windows_codex.rs"]
+mod windows_codex;
+
+pub(crate) fn role_program(provider: &str, program: &Path) -> Result<PathBuf, String> {
+    #[cfg(windows)]
+    if provider == "codex" {
+        return windows_codex::resolve_explicit(program).ok_or_else(|| {
+            "未找到可用的 Codex CLI；请重新识别商店版执行器，或安装独立 Codex CLI 后重试".into()
+        });
+    }
+    let _ = provider;
+    Ok(program.to_path_buf())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReviewRole {
     Reviewer,
@@ -358,7 +373,15 @@ pub fn discover_providers(
                     _ => path.to_path_buf(),
                 };
                 let path = cwd.join(path);
-                is_executable(&path).then_some(path)
+                #[cfg(windows)]
+                let path = if id == "codex" {
+                    windows_codex::resolve_explicit(&path)
+                } else {
+                    Some(path)
+                };
+                #[cfg(not(windows))]
+                let path = Some(path);
+                path.filter(|path| is_executable(path))
             } else {
                 private
                     .and_then(|dir| {
@@ -386,6 +409,7 @@ pub fn discover_providers(
                             .iter()
                             .find_map(|name| paths.iter().find_map(|dir| find_binary(dir, name)))
                     })
+                    .or_else(|| store_codex_fallback(id, options))
             };
             (
                 id,
@@ -396,6 +420,15 @@ pub fn discover_providers(
             )
         })
         .collect())
+}
+
+fn store_codex_fallback(id: &str, options: &DiscoveryOptions) -> Option<PathBuf> {
+    #[cfg(windows)]
+    if id == "codex" {
+        return windows_codex::discover(options);
+    }
+    let _ = (id, options);
+    None
 }
 
 fn home_install_paths(home: &Path) -> Vec<PathBuf> {
@@ -1682,7 +1715,13 @@ fn find_binary(dir: &Path, name: &str) -> Option<PathBuf> {
     suffixes
         .iter()
         .map(|suffix| dir.join(format!("{name}{suffix}")))
-        .find(|path| is_executable(path))
+        .find_map(|path| {
+            #[cfg(windows)]
+            if name == "codex" {
+                return windows_codex::normalize(&path);
+            }
+            is_executable(&path).then_some(path)
+        })
 }
 
 fn is_executable(path: &Path) -> bool {

@@ -1,3 +1,4 @@
+import {openWorkspaceSection} from "./form-options.mjs";
 // Real Vite, browser module execution and HTTP backend; no model calls.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {spawn,execFileSync} from 'node:child_process';import {createInterface} from 'node:readline';
@@ -20,7 +21,7 @@ for(const width of [1100,390])test(`Vite preview backend, refresh and recovery a
  const role={program:process.execPath,provider:'adapter',args:['{context}','{report}']};
  const response=await fetch(url+'/api/tasks',{method:'POST',headers:{'content-type':'application/json',origin:new URL(url).origin},body:JSON.stringify({name:'Vite 交互预览',agent:{requirement:'预览项目，保留源文件',cwd:project,worker:role,reviewer:role}})});assert.equal(response.status,201,await response.text());
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}});const errorsOnPage=[];page.on('pageerror',e=>errorsOnPage.push(String(e)));
- const panel=page.locator('.preview-panel');const start=()=>panel.getByRole('button',{name:'启动预览',exact:true}).click();const openPanel=async()=>{await page.getByText('项目预览',{exact:true}).click();await panel.getByRole('button',{name:'刷新预览',exact:true}).waitFor();};
+ const panel=page.locator('.preview-panel');const start=()=>panel.getByRole('button',{name:'启动预览',exact:true}).click();const openPanel=async()=>{await openWorkspaceSection(page,'项目预览');await panel.getByRole('button',{name:'刷新预览',exact:true}).waitFor();};
  await page.goto(url);await openPanel();await panel.getByText('尚未启动',{exact:true}).waitFor();await start();await panel.getByText('需要测试后端地址',{exact:true}).waitFor();
  await panel.getByLabel('测试后端地址（可选）',{exact:true}).fill('http://user:secret@localhost');await start();await panel.getByRole('alert').filter({hasText:/不含账号/}).waitFor();
  await panel.getByLabel('测试后端地址（可选）',{exact:true}).fill(backendUrl);await start();await panel.getByText('预览已就绪',{exact:true}).waitFor();

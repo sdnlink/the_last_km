@@ -23,7 +23,8 @@ if (!window.__nativeAcceptanceStarted) {
    await wait(()=>document.querySelector('.task-status')?.dataset.state==='Paused','checkpoint restored after restart');button('恢复任务').click();
    await wait(()=>document.querySelector('.task-status')?.dataset.state==='Succeeded','resumed second module');
    await wait(()=>document.querySelector('[data-module-id="module-2"] .stdout')?.textContent.includes('桌面交付完成'),'resumed output in WebView');
-   const retention=document.querySelector('.retention-panel');retention.open=true;await wait(()=>!retention.querySelector('[type="submit"]').disabled,'task retention loaded');
+   [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='设置').click();
+   const retention=document.querySelector('.task-page .retention-panel');retention.open=true;await wait(()=>!retention.querySelector('[type="submit"]').disabled,'task retention loaded');
    const checkbox=retention.querySelector('form>label input');checkbox.checked=false;checkbox.dispatchEvent(new Event('change'));const cap=retention.querySelector('[name="task-retention-max_aggregate_log_mb"]');cap.value='1';cap.dispatchEvent(new Event('input',{bubbles:true}));retention.querySelector('form').requestSubmit();
    await wait(()=>retention.querySelector('[role="status"]').textContent.includes('已保存'),'task retention saved');button('预览日志清理').click();
    await wait(()=>retention.querySelector('li code'),'cleanup inventory rendered');
@@ -78,6 +79,22 @@ if (!window.__nativeAcceptanceStarted) {
    const doctor=await invoke('task_operation',{taskId:'task-2',action:'doctor',payload:{}});
    if(doctor.roles.length!==3||doctor.roles.some(row=>row.status!=='configured')||doctor.model_calls!==0||doctor.processes_started!==0)throw Error('Offline MCP diagnosis is incorrect: '+JSON.stringify(doctor));
    observed.push('MCP roles diagnosed without additional model calls');
+   [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='交付').click();
+   if(config.phase===3){
+    [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='浏览器').click();
+    const browser=document.querySelector('.browser-panel'),preview=browser.querySelector('.preview-panel');preview.open=true;
+    fill(preview.querySelector('form'),'mode','static');fill(preview.querySelector('form'),'directory','.');button('启动预览').click();
+    await wait(()=>preview.querySelector('[role="status"]').textContent==='预览已就绪','task preview ready in browser tab');button('打开浏览器').click();
+    await wait(()=>browser.querySelector('img').naturalWidth===1280&&browser.querySelector('img').getBoundingClientRect().width>0&&!browser.querySelector('.browser-input button').disabled,'real headless preview rendered');
+    const click=(x,y)=>{const image=browser.querySelector('img'),box=image.getBoundingClientRect();image.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:box.left+x*box.width/1280,clientY:box.top+y*box.height/800}));};
+    click(100,40);await wait(()=>browser.querySelector('.browser-viewport').getAttribute('aria-busy')==='false','preview input focused');
+    const input=browser.querySelector('[name="browser-text"]');input.value='Auto Monitor';browser.querySelector('.browser-input').requestSubmit();await wait(()=>!input.disabled,'preview text inserted');
+    click(100,110);await wait(()=>browser.querySelector('.browser-viewport').getAttribute('aria-busy')==='false','preview button clicked');
+    await wait(async()=>{const result=await invoke('task_operation',{taskId:'task-2',action:'browser-status',payload:{}});if(!result.text.includes('Hello Auto Monitor'))window.lastBrowserText=result.text;return result.text.includes('Hello Auto Monitor');},'actual preview interaction accepted');
+    button('停止浏览器').click();await wait(()=>browser.querySelector('[role="status"]').textContent==='浏览器未启动','headless browser stopped and profile cleaned');
+    await invoke('task_operation',{taskId:'task-2',action:'preview-stop',payload:{}});
+    [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='交付').click();
+   }
    const history=document.querySelector('.history-panel');history.open=true;
    await wait(()=>history.querySelector('article[data-assignment-id="BUILD"] button'),'accepted delivery history rendered');
    history.querySelector('article[data-assignment-id="BUILD"] button').click();
@@ -88,5 +105,5 @@ if (!window.__nativeAcceptanceStarted) {
    button('关闭提交详情').click();
   }
   if(errors.length)throw Error(errors.join('; '));await invoke('acceptance_report',{result:{passed:true,observed,errors,viewport:{width:innerWidth,height:innerHeight}}});
- })().catch(error=>invoke('acceptance_report',{result:{passed:false,observed,error:String(error),stack:error.stack,errors}}));
+ })().catch(error=>invoke('acceptance_report',{result:{passed:false,observed,error:String(error),stack:error.stack,errors,lastBrowserText:window.lastBrowserText}}));
 }

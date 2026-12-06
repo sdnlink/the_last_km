@@ -26,7 +26,9 @@
       "../../web/layout.js",
       "../../web/transport.js",
       "../../web/retention-ui.js",
-      "../../console/static/favicon.svg"
+      "../../console/static/favicon.svg",
+      "../../web/workspace-ui.js",
+      "../../web/browser-ui.js"
     ]
   },
   "app": {
@@ -44,7 +46,7 @@
       "capabilities": [
         "main"
       ],
-      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:"
     }
   },
   "bundle": {

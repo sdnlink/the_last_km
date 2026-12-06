@@ -1,3 +1,4 @@
+import {openWorkspaceSection} from "./form-options.mjs";
 import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Actual Chrome/HTTP/CLI readiness flow; controlled roles, no remote model calls.
 import test from "node:test";
@@ -54,7 +55,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
   await waitSaved(workflowFile,(state)=>state.calls===1);
   const action=width===1100?'暂停自动恢复':'停止自动恢复';
   await page.getByRole('button',{name:action,exact:true}).waitFor();
-  assert.match(await page.locator('[data-agent-task-id="task-1"] > [role="status"]').textContent(),/下次探测/);
+  assert.match(await page.locator('[data-agent-task-id="task-1"] .agent-progress > [role="status"]').textContent(),/下次探测/);
   await page.getByRole('button',{name:action,exact:true}).click();
   await page.getByRole('button',{name:'恢复任务',exact:true}).waitFor();
   assert.equal(JSON.parse(await readFile(workflowFile,'utf8')).calls,1);
@@ -62,7 +63,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
   await page.getByRole('button',{name:'恢复任务',exact:true}).click();
   await page.getByRole('button',{name:action,exact:true}).waitFor();
   let state=JSON.parse(await readFile(workflowFile,'utf8'));assert.equal(state.calls,2);
-  await page.getByText('需求与执行配置',{exact:true}).click();await page.getByText('角色配置',{exact:true}).click();
+  await openWorkspaceSection(page,'需求与执行配置');await page.getByText('角色配置',{exact:true}).click();
   const roles=page.locator('form').filter({has:page.getByRole('button',{name:'保存角色',exact:true})});
   await roles.locator('[name="reviewer-model"]').fill('after-wait');await roles.getByRole('button',{name:'保存角色',exact:true}).click();
   await page.getByText('已完成独立验收',{exact:false}).waitFor({timeout:30000});

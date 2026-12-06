@@ -59,6 +59,7 @@ impl Session {
         // continue request revive a restored task.
         Self::request_control(directory, &record.task.id, "pause")?;
         self.0.previews.lock().unwrap().remove(&record.task.id);
+        self.0.browsers.lock().unwrap().remove(&record.task.id);
         let mut archived = record.clone();
         archived.archive = Some(ArchiveMetadata {
             action: action.into(),

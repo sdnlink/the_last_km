@@ -14,7 +14,9 @@ pub mod run_checkpoint;
 
 pub mod protocol;
 
+mod diagnostic_redaction;
 pub mod execution;
+mod native_browser;
 pub mod process_resources;
 
 pub mod events;

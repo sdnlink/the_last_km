@@ -10,6 +10,8 @@ path = "src/lib.rs"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+regex = "1"
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 icu_casemap = "2.4"
 icu_normalizer = "2.4"
 base64 = "0.23.1"
@@ -28,4 +30,4 @@ rusqlite = { version = "0.38", features = ["bundled", "limits"] }
 libc = "0.2.191"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Console", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Console", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Storage_Packaging_Appx"] }

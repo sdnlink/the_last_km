@@ -2,7 +2,7 @@ import {installRoleDiscovery} from "./role-discovery.js";
 // Shared task inputs and operations for HTTP and Tauri.
 import {historyPanel} from "./history-ui.js";
 import {executionFields,configureExecutionFields,executionInput,executionCreation,diagnosticPanel} from "./execution-ui.js";
-import {previewPanel} from "./preview-ui.js";
+import {browserPanel} from "./browser-ui.js";
 import { acceptanceEditor, acceptanceView } from "./acceptance-ui.js";
 import {resourceFields,configureResourceFields,resourceInput,resourceCreation,resourcePanel} from "./resource-ui.js";
 import { projectChecks } from "./project-checks-ui.js";
@@ -278,7 +278,7 @@ export function agentPanel(task, transport, refresh, report) {
   });
   const manifest=document.createElement("details"),manifestTitle=document.createElement("summary"),manifestBody=document.createElement("pre");manifestTitle.textContent="交付版本";manifestBody.className="workflow-detail";manifestBody.dataset.reportKind="delivery-manifest";manifest.append(manifestTitle,manifestBody);
   manifest.addEventListener("toggle",async()=>{if(!manifest.open)return;try{const value=await transport.taskOperation(task.id,"delivery-manifest");manifestBody.textContent=JSON.stringify(value,null,2);}catch(error){report(error);}});
-  const resources=resourcePanel(task,transport),preview=previewPanel(task,transport);
+  const resources=resourcePanel(task,transport),preview=browserPanel(task,transport);
   panel.append(pipeline,progress,metrics,usage,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,manifest,operations,detail);
   panel.update = (next) => {
     const workflow = next.workflow;

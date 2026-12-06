@@ -60,7 +60,7 @@ impl ScopedEnvironment {
     pub fn redact(&self, text: &str) -> String {
         const MASK: &str = "[REDACTED]";
         let Some((_, value)) = &self.credential else {
-            return text.to_owned();
+            return crate::diagnostic_redaction::redact(text);
         };
         // Find every representation in the original text so a match can cross
         // a JSON token boundary even when that token contains another match.
@@ -117,7 +117,7 @@ impl ScopedEnvironment {
             copied = end;
         }
         output.push_str(&text[copied..]);
-        output
+        crate::diagnostic_redaction::redact(&output)
     }
 }
 

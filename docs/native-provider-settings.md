@@ -42,7 +42,7 @@ Paseo、Cursor、Antigravity 只提供已有登录；服务地址只在后端支
 
 npm 执行器继续安装到数据目录 `agent-tools/npm`。Grok、Hermes、Antigravity 补齐官方脚本入口：[Grok](https://x.ai/cli/install.sh)、[Hermes](https://hermes-agent.nousresearch.com/docs/getting-started/installation)、[Antigravity](https://antigravity.google/docs/getting-started/?tab=cli)。Unix 使用 Bash；Windows 的 Hermes、Antigravity 使用 PowerShell，Grok 需要 Git Bash。Hermes 使用非交互参数，不自动配置模型账户。官方脚本的实际安装位置和外部依赖由上游维护，程序结束后重新发现 CLI；未发现时保留输出并提示检测路径。补充识别 Hermes 与 Windows Antigravity 的默认目录。
 
-单次安装总时限 10 分钟、无输出时限 90 秒、输出采集上限 2 MiB。进度落盘前遮蔽已配置 API Key 及继承环境中的密钥、令牌、密码值；临时下载脚本在结束后删除，安装好的程序保留。退出程序时请求停止受管安装进程；异常退出遗留的活动记录标为中断，保留现场，不自动重放官方脚本。重试由用户显式发起，不覆盖模型和登录设置。
+单次安装总时限 10 分钟、无输出时限 90 秒、输出采集上限 2 MiB。进度落盘前遮蔽已配置 API Key 及继承环境中的密钥、令牌、密码值，并通过共用诊断规则过滤未登记的 Bearer、密码键值及 HTTP/SOCKS 地址凭据；旧安装记录读取时同样过滤。临时下载脚本在结束后删除，安装好的程序保留。退出程序时请求停止受管安装进程；异常退出遗留的活动记录标为中断，保留现场，不自动重放官方脚本。重试由用户显式发起，不覆盖模型和登录设置。
 
 HTTP `/api/service/agents-install` 与 Tauri `service_operation` 接收 `{"provider":"codex"}`，返回安装任务；`agents-installations` 查询任务，可按 provider 筛选。CLI `agents-install --data-dir <目录> --file <请求.json>` 持续输出状态变化，成功返回 0，安装失败返回 1；`agents-installations --data-dir <目录>` 只读查询，控制台持锁时也可使用。
 
@@ -60,3 +60,13 @@ MCP 离线诊断按服务配置和传输类型检查，显示“已配置”，�
 新建任务默认展示 Worker/Reviewer 的执行器与模型，自动识别路径；不再常驻三个角色的技术表单。裁判、路径覆盖、Paseo 后端、推理强度和 MCP 参数模板收进“高级角色配置”；累计预算、进程资源、超时及输出上限收进“运行设置”，沿用已保存或项目默认值。用户无需展开即可创建普通开发任务或已配置的 MCP 任务。缺少执行器时在创建错误中说明准备方式；高级参数存在无效值时自动展开所属配置定位字段。
 
 高级配置可保留原有手动覆盖能力。用户明确清空可选 Referee 后不会在创建前的再次识别中被重新启用。重复打开表单会恢复折叠状态和默认配置，不沿用上一份任务的临时输入。测试通过正常展开操作验证预算、执行限制、历史续接等能力，不使用 DOM 强制解锁字段替代用户操作。
+
+安装记录的重复编号、非规范编号、计数回退或未知状态会在启动前报错，保留原始文件，不创建安装目录或重放任务。该错误仅涉及安装管理，普通开发任务及其检查点不因此修改。
+
+## Windows 商店版 Codex
+
+自动识别补充 `%LOCALAPPDATA%\OpenAI\Codex\bin\<运行库编号>\codex.exe`，排除未完成的 `.staging-*` 副本；未发现独立 CLI 时，通过 Windows 当前用户包查询 API 读取 `OpenAI.Codex_2p2nqsd0c76g0` 的实际安装位置，再寻找 `app\resources\codex.exe` 或 `app\resources\bin\codex.exe`。不依赖商店别名是否加入 PATH，不遍历受保护的整个 WindowsApps，不运行 PowerShell 查询，也不修改商店包 ACL。安装位置不写死盘符或版本号。
+
+用户明确选择商店桌面 `Codex.exe` / `ChatGPT.exe` 时解析到相邻的 CLI，不启动桌面 GUI。WindowsApps 应用执行别名不作为 CLI；仍按原有顺序优先使用用户指定路径、项目私有安装和 PATH 中的独立 CLI。既有任务引用商店旧版本或已删除的运行库路径时，启动前重新识别当前 CLI，保留模型、工作副本与登录设置，执行回执记录实际程序路径。若商店包内 CLI 本身被系统拒绝执行，识别不等于可运行，需要检查版本检测原始错误；不会修改 WindowsApps 权限或复制整套商店安装。
+
+排查依据：[Windows 包查询 API](https://learn.microsoft.com/en-us/windows/win32/appxpkg/functions)、[OpenAI 上游商店版路径问题](https://github.com/openai/codex/issues/28392)。包内路径来自实际问题记录，未将其当作所有商店版本都保证不变的公开接口；[官方 Windows 说明](https://learn.chatgpt.com/docs/windows/windows-app)确认原生 Windows 的配置与登录使用 `%USERPROFILE%\.codex`。本修正仅改程序发现和启动路径，不修改账户数据。

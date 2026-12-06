@@ -90,6 +90,24 @@ pub fn router(
             }),
         )
         .route(
+            "/workspace-ui.js",
+            get(|| async {
+                asset(
+                    "text/javascript",
+                    include_str!("../../../web/workspace-ui.js"),
+                )
+            }),
+        )
+        .route(
+            "/browser-ui.js",
+            get(|| async {
+                asset(
+                    "text/javascript",
+                    include_str!("../../../web/browser-ui.js"),
+                )
+            }),
+        )
+        .route(
             "/preview-ui.js",
             get(|| async {
                 asset(

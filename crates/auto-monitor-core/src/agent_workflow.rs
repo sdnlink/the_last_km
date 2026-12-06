@@ -232,7 +232,10 @@ impl AgentTask {
             .into_iter()
             .chain(self.referee.iter())
         {
-            if role.provider != "mcp" && (!role.program.is_absolute() || !role.program.is_file()) {
+            if role.provider != "mcp"
+                && (!role.program.is_absolute()
+                    || !crate::providers::role_program(&role.provider, &role.program)?.is_file())
+            {
                 return Err("角色执行器须为现有可执行文件的绝对路径".into());
             }
             if ![

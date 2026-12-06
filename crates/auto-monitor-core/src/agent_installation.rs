@@ -7,6 +7,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
+    collections::HashSet,
     fs::{self, File},
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -107,6 +108,23 @@ fn load(directory: &Path) -> Result<Store, String> {
     if store.jobs.len() > 30 {
         return Err("安装记录数量超过上限".into());
     }
+    let mut ids = HashSet::new();
+    for job in &store.jobs {
+        let number = job
+            .id
+            .strip_prefix("install-")
+            .and_then(|id| id.parse::<u64>().ok())
+            .filter(|id| *id > 0 && *id <= store.next_id);
+        if number.is_none_or(|id| job.id != format!("install-{id}") || !ids.insert(id)) {
+            return Err("安装记录编号重复或计数不一致；已保留原文件，请修复安装记录后重试".into());
+        }
+        if !matches!(
+            job.status.as_str(),
+            "queued" | "running" | "succeeded" | "failed" | "interrupted"
+        ) {
+            return Err("安装记录状态不正确，已保留原文件".into());
+        }
+    }
     Ok(store)
 }
 fn view(store: &Store, payload: &Value) -> Value {
@@ -114,7 +132,25 @@ fn view(store: &Store, payload: &Value) -> Value {
 }
 /// Read-only inspection also works while a GUI owns the data-directory lock.
 pub fn inspect(directory: &Path, payload: &Value) -> Result<Value, String> {
-    Ok(view(&load(directory)?, payload))
+    let mut store = load(directory)?;
+    scrub(&mut store, directory);
+    Ok(view(&store, payload))
+}
+
+fn scrub(store: &mut Store, directory: &Path) -> bool {
+    if store.jobs.is_empty() {
+        return false;
+    }
+    let secrets = redactors(directory);
+    let mut changed = false;
+    for job in &mut store.jobs {
+        let output = redact_tail(job.output.as_bytes(), &secrets);
+        let message = redact_text(&job.message, &secrets);
+        changed |= output != job.output || message != job.message;
+        job.output = output;
+        job.message = message;
+    }
+    changed
 }
 
 impl Manager {
@@ -126,7 +162,7 @@ impl Manager {
         let mut state = self.state.lock().map_err(|_| "安装记录锁不可用")?;
         if state.is_none() {
             let mut store = load(directory)?;
-            let mut changed = false;
+            let mut changed = scrub(&mut store, directory);
             for job in &mut store.jobs {
                 if job.active() {
                     job.status = "interrupted".into();
@@ -174,6 +210,7 @@ impl Manager {
             if store.jobs.iter().filter(|job| job.active()).count() >= 2 {
                 return Err("已有两个安装任务，请等待完成后重试".into());
             }
+            let next_id = store.next_id.checked_add(1).ok_or("安装编号已耗尽")?;
             let previous = store.clone();
             if store.jobs.len() >= 30 {
                 let index = store
@@ -183,7 +220,7 @@ impl Manager {
                     .ok_or("安装记录已满")?;
                 store.jobs.remove(index);
             }
-            store.next_id = store.next_id.checked_add(1).ok_or("安装编号已耗尽")?;
+            store.next_id = next_id;
             let job = Job {
                 id: format!("install-{}", store.next_id),
                 provider: provider.into(),
@@ -494,15 +531,19 @@ fn redactors(directory: &Path) -> Vec<ScopedEnvironment> {
         .collect()
 }
 fn redact_tail(raw: &[u8], redactors: &[ScopedEnvironment]) -> String {
-    let mut text = String::from_utf8_lossy(raw).into_owned();
-    for redactor in redactors {
-        text = redactor.redact(&text);
-    }
+    let text = redact_text(&String::from_utf8_lossy(raw), redactors);
     let mut start = text.len().saturating_sub(OUTPUT_LIMIT);
     while !text.is_char_boundary(start) {
         start += 1;
     }
     text[start..].into()
+}
+fn redact_text(text: &str, redactors: &[ScopedEnvironment]) -> String {
+    let mut text = text.to_owned();
+    for redactor in redactors {
+        text = redactor.redact(&text);
+    }
+    crate::diagnostic_redaction::redact(&text)
 }
 
 #[cfg(test)]
@@ -578,6 +619,9 @@ mod tests {
         println!("secret");
         println!("{}", "中文".repeat(8000));
         println!("synthetic-install-secret");
+        println!("Authorization: Bearer synthetic-child-token");
+        println!("https://synthetic-user:synthetic-child-proxy@proxy.example/path");
+        println!("password=synthetic-child-password");
         println!("installation-terminal-marker");
         if mode == "fail" {
             std::process::exit(7);
@@ -654,6 +698,86 @@ mod tests {
         assert!(!root.0.join("agent-tools").exists());
     }
     #[test]
+    fn damaged_installation_ids_are_rejected_without_overwriting_receipts_or_starting_work() {
+        let root = Fixture::new();
+        for store in [
+            Store {
+                next_id: 0,
+                jobs: vec![job(1, "codex", "succeeded")],
+            },
+            Store {
+                next_id: 1,
+                jobs: vec![job(1, "codex", "failed"), job(1, "codex", "succeeded")],
+            },
+            Store {
+                next_id: 1,
+                jobs: vec![Job {
+                    id: "../unexpected".into(),
+                    ..job(1, "codex", "failed")
+                }],
+            },
+        ] {
+            save_json(&root.0.join(FILE), &store).unwrap();
+            let before = fs::read(root.0.join(FILE)).unwrap();
+            assert!(load(&root.0).is_err());
+            let manager = Arc::new(Manager::default());
+            assert!(manager.start(&root.0, "codex", None).is_err());
+            assert_eq!(manager.active(), 0);
+            assert_eq!(fs::read(root.0.join(FILE)).unwrap(), before);
+            assert!(!root.0.join("agent-tools").exists());
+        }
+    }
+    #[test]
+    fn unregistered_diagnostic_credentials_are_masked_before_display_and_storage() {
+        let text="Authorization: Bearer synthetic-unknown-bearer\npassword=synthetic-unknown-password\nhttps://synthetic-user:synthetic-proxy-password@proxy.example:8443/path\n";
+        let result = redact_tail(text.as_bytes(), &[]);
+        for secret in [
+            "synthetic-unknown-bearer",
+            "synthetic-unknown-password",
+            "synthetic-user",
+            "synthetic-proxy-password",
+        ] {
+            assert!(!result.contains(secret), "诊断输出必须遮蔽未登记的凭据");
+        }
+        assert!(result.contains("proxy.example:8443/path"));
+        assert!(result.contains("[REDACTED]"));
+        let json=redact_tail(br#"{"password":"synthetic-json-password","url":"socks5://synthetic-user:synthetic-proxy-password@proxy.example:1080","ok":true}"#,&[]);
+        let json: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(json["password"], "[REDACTED]");
+        assert_eq!(json["ok"], true);
+        assert_eq!(json["url"], "socks5://[REDACTED]@proxy.example:1080");
+        let public = "https://mirror.example/public@path ordinary diagnostic";
+        assert_eq!(redact_tail(public.as_bytes(), &[]), public);
+    }
+    #[test]
+    fn old_receipts_are_scrubbed_on_read_and_owner_updates_without_replaying_installations() {
+        let root = Fixture::new();
+        let mut record = job(1, "grok", "succeeded");
+        record.output = "https://user:synthetic-old-proxy@proxy.example/path".into();
+        record.message = "Bearer synthetic-old-bearer".into();
+        save_json(
+            &root.0.join(FILE),
+            &Store {
+                next_id: 1,
+                jobs: vec![record],
+            },
+        )
+        .unwrap();
+        let before = fs::read(root.0.join(FILE)).unwrap();
+        let inspected = inspect(&root.0, &json!({})).unwrap();
+        assert!(!inspected.to_string().contains("synthetic-old"));
+        assert_eq!(fs::read(root.0.join(FILE)).unwrap(), before);
+        let manager = Manager::default();
+        let managed = manager.list(&root.0, &json!({})).unwrap();
+        assert_eq!(managed, inspected);
+        assert!(!fs::read_to_string(root.0.join(FILE))
+            .unwrap()
+            .contains("synthetic-old"));
+        assert_eq!(load(&root.0).unwrap().next_id, 1);
+        assert_eq!(manager.active(), 0);
+        assert!(!root.0.join("agent-tools").exists());
+    }
+    #[test]
     fn actual_output_is_redacted_bounded_and_failures_are_not_success() {
         let root = Fixture::new();
         fs::write(
@@ -677,6 +801,16 @@ mod tests {
         assert!(!fs::read_to_string(root.0.join(FILE))
             .unwrap()
             .contains("synthetic-install-secret"));
+        for secret in [
+            "synthetic-child-token",
+            "synthetic-child-proxy",
+            "synthetic-child-password",
+        ] {
+            assert!(!output.contains(secret));
+            assert!(!fs::read_to_string(root.0.join(FILE))
+                .unwrap()
+                .contains(secret));
+        }
         assert!(manager
             .execute(&root.0, "install-1", &request(&root.0, "fail"))
             .unwrap_err()

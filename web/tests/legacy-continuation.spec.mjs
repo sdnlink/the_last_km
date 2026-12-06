@@ -1,3 +1,4 @@
+import {openWorkspaceSection} from "./form-options.mjs";
 import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Real import/continuation forms, HTTP persistence and Chrome. No model calls.
 import test from "node:test";
@@ -63,7 +64,7 @@ for (const width of [1100, 390]) test(`legacy requirements and queue continue at
   assert.match(saved.config.requirement, /原始需求[\s\S]*保留历史追加要求[\s\S]*旧任务正在执行的要求[\s\S]*本次最新修改要求/);
   assert.equal(saved.config.attachments.length, 2);
   assert.deepEqual(await Promise.all(saved.config.attachments.map((file) => readFile(file, "utf8"))).then((rows) => rows.sort()), ["旧附件正文", "本次附件正文"].sort());
-  await page.getByText("需求与执行配置", { exact: true }).click();
+  await openWorkspaceSection(page,"需求与执行配置");
   const queue = page.locator(`[data-agent-task-id="${id}"] details > ol`);
   assert.deepEqual(await queue.locator("li > span").allTextContents(), ["后续需求 A", "后续需求 B"]);
   assert.equal(await queue.locator("time").first().getAttribute("datetime"), "2026-12-03T01:00:00.000Z");
@@ -75,7 +76,7 @@ for (const width of [1100, 390]) test(`legacy requirements and queue continue at
   await page.reload();
   await page.locator(`[data-task-id="${id}"]`).first().click();
   const operations = page.locator(`[data-agent-task-id="${id}"]`).getByText("需求与执行配置", { exact: true });
-  await operations.click();
+  await openWorkspaceSection(page,"需求与执行配置");
   await queue.locator("li").waitFor();
   assert.deepEqual(await queue.locator("li > span").allTextContents(), ["后续需求 A"]);
   assert.equal(await queue.locator("time").getAttribute("datetime"), "2026-12-03T01:00:00.000Z");

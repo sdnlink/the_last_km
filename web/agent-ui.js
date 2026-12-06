@@ -22,9 +22,9 @@ export function parseRepositories(text){
 let modelListSequence=0;
 export function roleFields(root, disabled=false) {
   for (const [role,title] of [["worker","Worker"],["reviewer","Reviewer"],["referee","Referee"]]) {
-    const group=document.createElement("fieldset");const legend=document.createElement("legend");legend.textContent=title;group.append(legend);
+    const group=document.createElement("fieldset");group.dataset.role=role;const legend=document.createElement("legend");legend.textContent=title;group.append(legend);
     for(const [name,title] of [["program","执行器绝对路径"],["model","模型"]]){
-      const label=document.createElement("label");label.textContent=title;const input=document.createElement("input");input.name=`${role}-${name}`;input.disabled=disabled;input.required=name==="program"&&role!=="referee";
+      const label=document.createElement("label");label.textContent=title;const input=document.createElement("input");input.name=`${role}-${name}`;input.disabled=disabled;input.required=false;
       if(name==="model"){
         const list=document.createElement("datalist");list.id=`model-options-${++modelListSequence}`;list.dataset.role=role;input.setAttribute("list",list.id);group.append(list);
       }
@@ -61,11 +61,21 @@ export function roleFields(root, disabled=false) {
     group.querySelector(`[name="${role}-provider"]`).addEventListener("change",()=>syncMcpRole(root,role));
     root.append(group);
   }
+  const options=document.createElement('details');options.className='role-options';options.open=root.id!=='role-fields';
+  const summary=document.createElement('summary');summary.textContent='高级角色配置';const grid=document.createElement('div');grid.className='role-advanced-grid';options.append(summary,grid);
+  for(const role of ['worker','reviewer','referee']){
+    const group=root.querySelector(`fieldset[data-role="${role}"]`);
+    if(role==='referee'){grid.append(group);continue;}
+    const technical=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent=role==='worker'?'Worker':'Reviewer';technical.append(legend);
+    for(const name of ['program','backend','effort','mcp-arguments'])technical.append(group.querySelector(`[name="${role}-${name}"]`).closest('label'));
+    const provider=group.querySelector(`[name="${role}-provider"]`).closest('label');group.prepend(provider);grid.append(technical);
+  }
+  root.append(options);
 }
 function syncMcpRole(root,role){
   const mcp=root.querySelector(`[name="${role}-provider"]`).value==="mcp";
-  const program=root.querySelector(`[name="${role}-program"]`);program.required=role!=="referee"&&!mcp;program.closest('label').hidden=mcp;
-  for(const label of root.querySelectorAll(`[data-mcp-role="${role}"]`)){label.hidden=!mcp;label.querySelector('input,textarea').required=mcp&&role!=="referee";}
+  const program=root.querySelector(`[name="${role}-program"]`);program.required=false;program.closest('label').hidden=mcp;
+  for(const label of root.querySelectorAll(`[data-mcp-role="${role}"]`)){label.hidden=!mcp;label.querySelector('input,textarea').required=mcp&&role!=="referee"&&!label.querySelector('[name$="-arguments"]');}
   const discovery=root.querySelector('.role-discovery-actions');if(discovery)discovery.hidden=['worker','reviewer','referee'].every(name=>root.querySelector(`[name="${name}-provider"]`)?.value==='mcp');
 }
 async function mcpServers(root,transport){
@@ -75,6 +85,7 @@ async function mcpServers(root,transport){
 function readRole(root,role,prior={}){
   const value=name=>root.querySelector(`[name="${role}-${name}"]`).value;
   const provider=value('provider');if(role==='referee'&&!(provider==='mcp'?value('mcp-server'):value('program')))return null;
+  if(provider!=='mcp'&&!value('program').trim())throw new Error(`未识别到 ${role} 的 ${provider} 执行器，请在执行器设置中安装，或在高级角色配置中填写路径`);
   const output={...prior,program:provider==='mcp'?'':value('program'),provider,backend:value('backend'),model:value('model'),reasoning_effort:value('effort')};
   if(provider==='mcp'){const args=JSON.parse(value('mcp-arguments'));if(!args||Array.isArray(args)||typeof args!=='object')throw new Error('模型工具参数模板须为 JSON 对象');output.mcp={server:value('mcp-server').trim(),tool:value('mcp-tool').trim(),arguments:args};}
   else delete output.mcp;return output;
@@ -145,7 +156,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     async reset() {
       acceptance.reset();
       discovery.reset();
-      roleRoot.resetRoleDiscovery();update();
+      roleRoot.resetRoleDiscovery();roleRoot.querySelector('.role-options').open=false;form.querySelector('#create-runtime-options').open=false;update();
       const detection=roleRoot.discoverRolePrograms({defaults:true});
       const config = await transport.serviceOperation?.("config").catch(() => null);
       await detection;
@@ -153,8 +164,9 @@ export function setupAgentCreation(form, fields, addModule, transport) {
       for(const select of roleRoot.querySelectorAll('select[name$="-provider"]'))select.dataset.previousProvider=select.value;
       if(config?.agent_catalog)applyModelCatalog(form.querySelector("#role-fields"),config.agent_catalog);
     },
-    input() {
+    async input() {
       if (mode.value !== "agent") return null;
+      await roleRoot.discoverRolePrograms();
       const plan = discovery.selection();
       const value = (name) => form.elements.namedItem(name).value;
       const role = (name) => readRole(form,name);

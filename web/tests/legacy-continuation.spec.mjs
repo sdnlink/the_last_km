@@ -1,3 +1,4 @@
+import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Real import/continuation forms, HTTP persistence and Chrome. No model calls.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -49,6 +50,7 @@ for (const width of [1100, 390]) test(`legacy requirements and queue continue at
   await page.getByLabel("任务名称", { exact: true }).fill("旧任务原生续接");
   await page.getByLabel("需求", { exact: true }).fill("本次最新修改要求");
   await page.getByLabel("项目绝对路径", { exact: true }).fill(project);
+  await openAdvancedTaskOptions(page);
   for (const role of ["worker", "reviewer", "referee"]) await page.locator(`[name="${role}-program"]`).fill(process.execPath);
   await page.getByLabel("图片或文档", { exact: true }).setInputFiles({ name: "new.txt", mimeType: "text/plain", buffer: Buffer.from("本次附件正文") });
   const response = page.waitForResponse((response) => response.url().endsWith("/api/service/legacy-continue"));

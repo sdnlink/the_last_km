@@ -47,7 +47,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb dbus-x11
+        run: |
+          sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb dbus-x11 bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: cargo check --locked -p auto-monitor-desktop
       - run: cargo test --locked -p auto-monitor-desktop --test task_log_session
       - run: cargo build --locked -p auto-monitor-desktop --features desktop-acceptance

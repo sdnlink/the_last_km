@@ -1,3 +1,4 @@
+import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Controlled role executables, real HTTP server/Chrome/Git. No remote model calls.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -87,7 +88,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   await waitWorkflow(path.join(root,"state/agent-settings.json"),(value)=>value.agents?.codex?.model==="saved-default-model");
   await settings.getByRole("button",{name:"关闭",exact:true}).click();
   await page.getByRole("button",{name:"新建任务",exact:true}).click();
-  await page.locator('[name="task-kind"]').selectOption("agent");
+  await page.locator('[name="task-kind"]').selectOption("agent");await openAdvancedTaskOptions(page);
   const workerProvider=page.locator('[name="worker-provider"]');
   await workerProvider.selectOption("paseo");
   await page.locator('[name="worker-backend"]').waitFor({state:"visible"});

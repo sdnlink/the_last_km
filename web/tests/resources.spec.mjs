@@ -1,3 +1,4 @@
+import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Real Chrome/HTTP/Git; metadata scans and role processes are local, with no model calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,7 +38,7 @@ console.log(JSON.stringify(usage));console.log(JSON.stringify(usage));
  const url=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error(errors)),15000);createInterface({input:server.stdout}).on('line',line=>{if(line.startsWith('Listening on ')){clearTimeout(timer);resolve(line.slice(13));}});server.on('error',reject);});
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}});const pageErrors=[];page.on('pageerror',e=>pageErrors.push(String(e)));
  const workflow=()=>readFile(path.join(state,'native-runs/task-1/workflow.json'),'utf8').then(JSON.parse);
- await page.goto(url);await page.getByRole('button',{name:'新建任务',exact:true}).click();const create=page.locator('#create-dialog');await create.locator('[name="task-kind"]').selectOption('agent');
+ await page.goto(url);await page.getByRole('button',{name:'新建任务',exact:true}).click();const create=page.locator('#create-dialog');await create.locator('[name="task-kind"]').selectOption('agent');await openAdvancedTaskOptions(page);
  await create.getByLabel('任务名称',{exact:true}).fill('共享资源配额');await create.getByLabel('需求',{exact:true}).fill('交付 app.txt 并保留共享存储');await create.getByLabel('项目绝对路径',{exact:true}).fill(project);
  for(const role of ['worker','reviewer'])await create.locator(`[name="${role}-program"]`).fill(adapter);
  await create.getByText('进程与共享存储上限',{exact:true}).click();await create.getByLabel('单文件上限（MB，0 为不限）',{exact:true}).fill('64');await create.getByLabel('Git 历史上限（MB，0 为不限）',{exact:true}).fill('1');await create.getByLabel('共享编译缓存上限（MB，0 为不限）',{exact:true}).fill('8');
@@ -53,7 +54,7 @@ console.log(JSON.stringify(usage));console.log(JSON.stringify(usage));
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await resources.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`resource-delivery-${width}.png`)});}
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(pageErrors,[]);
  // A direct CLI limit cannot be silently claimed for an external daemon.
- await page.getByRole('button',{name:'新建任务',exact:true}).click();await create.locator('[name="task-kind"]').selectOption('agent');await create.getByLabel('任务名称',{exact:true}).fill('限制边界');await create.getByLabel('需求',{exact:true}).fill('验证配置');await create.getByLabel('项目绝对路径',{exact:true}).fill(project);await create.locator('[name="worker-provider"]').selectOption('paseo');
+ await page.getByRole('button',{name:'新建任务',exact:true}).click();await create.locator('[name="task-kind"]').selectOption('agent');await openAdvancedTaskOptions(page);await create.getByLabel('任务名称',{exact:true}).fill('限制边界');await create.getByLabel('需求',{exact:true}).fill('验证配置');await create.getByLabel('项目绝对路径',{exact:true}).fill(project);await create.locator('[name="worker-provider"]').selectOption('paseo');
  for(const role of ['worker','reviewer'])await create.locator(`[name="${role}-program"]`).fill(adapter);await create.getByText('进程与共享存储上限',{exact:true}).click();await create.getByLabel('单进程内存上限（MB，0 为不限）',{exact:true}).fill('256');await create.getByRole('button',{name:'创建',exact:true}).click();await create.locator('[role="alert"]').filter({hasText:/独立 daemon/}).waitFor();
  const list=await fetch(url+'/api/tasks').then(r=>r.json());assert.equal(list.length,1);
 });

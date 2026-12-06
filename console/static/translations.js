@@ -1,4 +1,7 @@
 export default {
+  "高级角色配置": "Advanced role settings",
+  "运行设置": "Run settings",
+  "自动识别执行器": "Detect executors",
   "已可用": "Available",
   "部分完成": "Partially complete",
   "尚未实现": "Not implemented",

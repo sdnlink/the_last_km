@@ -2,7 +2,7 @@
 export function installRoleDiscovery(root,transport){
  if(root.discoverRolePrograms)return;
  const actions=document.createElement('div');actions.className='role-discovery-actions';
- const button=document.createElement('button');button.type='button';button.textContent='自动识别执行器';actions.append(button);root.prepend(actions);
+ const button=document.createElement('button');button.type='button';button.textContent='自动识别执行器';actions.append(button);const advanced=root.querySelector('.role-options');if(advanced)advanced.insertBefore(actions,advanced.querySelector('.role-advanced-grid'));else root.prepend(actions);
  const roles=['worker','reviewer','referee'];let serial=0,pending=0;
  const field=(role,name)=>root.querySelector(`[name="${role}-${name}"]`);
  function message(role,text){const status=field(role,'program').parentElement.querySelector('[data-role-discovery]');status.textContent=text;status.hidden=!text||field(role,'provider').value==='mcp';}
@@ -32,7 +32,7 @@ export function installRoleDiscovery(root,transport){
     }
     if(select.value==='mcp'){input.setCustomValidity('');message(role,'');continue;}
     const executable=config.providers?.[select.value]?.executable;
-    if(executable&&(!input.value||input.value===input.dataset.autoValue&&!input.dataset.userEdited)){input.value=executable;input.dataset.autoValue=executable;delete input.dataset.userEdited;}
+    if(executable&&!(role==='referee'&&input.dataset.userEdited&&!input.value)&&(!input.value||input.value===input.dataset.autoValue&&!input.dataset.userEdited)){input.value=executable;input.dataset.autoValue=executable;delete input.dataset.userEdited;}
     input.setCustomValidity('');
     if(input.value)message(role,'');
     else{

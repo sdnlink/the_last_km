@@ -9,7 +9,7 @@ const root=path.resolve(process.env.AUTO_MONITOR_DESKTOP_ACCEPTANCE||'artifacts/
 const work=path.join(root,'work'),data=path.join(root,'data'),project=path.join(root,'project');await mkdir(work,{recursive:true});await mkdir(project,{recursive:true});
 const git=(...args)=>execFileSync('git',['-C',project,...args],{encoding:'utf8',windowsHide:true}).trim();
 git('init','-b','main');git('config','user.name','原生桌面验收');git('config','user.email','native-test@localhost');
-await writeFile(path.join(project,'README.md'),'initial\n');git('add','.');git('commit','-m','初始化跨平台桌面验收');
+await writeFile(path.join(project,'README.md'),'initial\n');await writeFile(path.join(project,'.gitattributes'),'app.txt text eol=lf\n');git('add','.');git('commit','-m','初始化跨平台桌面验收');
 const initial=git('rev-parse','HEAD');
 const modelScript=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../web/tests/native-model.cjs');
 let deliveredCalls=null,deliveredCommit=null;

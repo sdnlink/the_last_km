@@ -1,3 +1,4 @@
+import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Actual Chrome/HTTP/CLI readiness flow; controlled roles, no remote model calls.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -43,7 +44,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
   const url=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error(errors)),12000);createInterface({input:server.stdout}).on('line',(line)=>{if(line.startsWith('Listening on ')){clearTimeout(timer);resolve(line.slice(13));}});server.on('error',reject);});
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width,height:844}});await page.goto(url);
-  await page.getByRole('button',{name:'新建任务',exact:true}).click();await page.locator('[name="task-kind"]').selectOption('agent');
+  await page.getByRole('button',{name:'新建任务',exact:true}).click();await page.locator('[name="task-kind"]').selectOption('agent');await openAdvancedTaskOptions(page);
   await page.getByLabel('任务名称',{exact:true}).fill('等待恢复闭环');await page.getByLabel('需求',{exact:true}).fill('恢复后交付 app.txt');
   await page.getByLabel('项目绝对路径',{exact:true}).fill(project);
   for(const role of ['worker','reviewer','referee']){await page.locator('[name="'+role+'-program"]').fill(program);await page.locator('[name="'+role+'-model"]').fill('before-wait');}

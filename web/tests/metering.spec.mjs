@@ -1,3 +1,4 @@
+import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Real Chrome/HTTP/Git with a native CLI-shaped controlled role. No billed model calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,7 +38,7 @@ console.log(JSON.stringify(usage));console.log(JSON.stringify(usage));
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}});const pageErrors=[];page.on('pageerror',e=>pageErrors.push(String(e)));
  const workflow=()=>readFile(path.join(state,'native-runs/task-1/workflow.json'),'utf8').then(JSON.parse);
  const wait=async predicate=>{for(let i=0;i<600;i++){try{const v=await workflow();if(predicate(v))return v;}catch{}await new Promise(r=>setTimeout(r,50));}throw new Error('预算检查点未达到预期');};
- await page.goto(url);await page.getByRole('button',{name:'新建任务',exact:true}).click();const create=page.locator('#create-dialog');await create.locator('[name="task-kind"]').selectOption('agent');
+ await page.goto(url);await page.getByRole('button',{name:'新建任务',exact:true}).click();const create=page.locator('#create-dialog');await create.locator('[name="task-kind"]').selectOption('agent');await openAdvancedTaskOptions(page);
  await create.getByLabel('任务名称',{exact:true}).fill('模型预算交付');await create.getByLabel('需求',{exact:true}).fill('交付 app.txt 并独立实测');await create.getByLabel('项目绝对路径',{exact:true}).fill(project);
  for(const role of ['worker','reviewer'])await create.locator(`[name="${role}-program"]`).fill(adapter);
  await create.getByLabel('累计 Token 上限（0 为不限）',{exact:true}).fill('24');await create.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).fill('1');await create.getByLabel('验收命令（每行一条，可选）',{exact:true}).fill('Node content assertion');await create.getByLabel('每项验收后合回原分支',{exact:true}).check();await create.getByRole('button',{name:'创建',exact:true}).click();await create.waitFor({state:'hidden'});

@@ -280,13 +280,16 @@ function initializeCreation() {
   });
   document.querySelector("#add-module").addEventListener("click", addModule);
   document.querySelector("#cancel-create").addEventListener("click", () => dialog.close());
+  form.addEventListener('invalid',event=>{
+    for(let section=event.target.closest('details');section;section=section.parentElement.closest('details'))section.open=true;
+  },true);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     errorNode.hidden = true;
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
     try {
-      const agent = agentCreation.input();
+      const agent = await agentCreation.input();
       const modules = agent ? [] : [...fields.children].map((field) => {
         const value = (name) => field.querySelector(`[name="${name}"]`).value;
         const args = JSON.parse(value("args"));

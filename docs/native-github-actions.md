@@ -30,3 +30,6 @@ Windows NTSTATUS 异常退出进入有界重启；普通业务失败保留现场
 MCP 服务使用 `web/tests/native-model.cjs`，由本机 Node 运行受控角色，实际修改独立测试 Git 仓库并生成原始断言日志，不调用收费模型。Linux/macOS 同时核对 Reviewer 写源码被系统拒绝；Windows 只记录业务交付，不宣称已提供等效文件隔离。原生 driver 保存 `ai-delivery.json` 及四阶段日志和回执。受控服务不嵌入正式发行包。
 
 `web/tests/native-desktop-flow.spec.mjs` 在 Chrome 与真实 HTTP 后端复用同一验收脚本，便于本机定位共享页面问题；它不代替 Actions 的原生 WebView 证据。启动等待创建表单初始化，避免把静态按钮出现当作页面已准备完成。MCP 逻辑模块恢复不套用普通命令的 CLI 路径规则，普通命令的路径校验保持生效。
+
+
+Linux 桌面 job 和核心 job 均准备 Bubblewrap，并开放 runner 的非特权用户命名空间，否则 MCP 角色隔离会在模型启动前报告 uid map 权限错误。受控交付仓库声明 `app.txt text eol=lf`，用仓库规则固定需要逐字断言的文件；保留原字节与 HEAD 的内容核对，不把 Windows 换行差异误判成未交付。第一次扩展验收的 macOS 已通过，上述 Linux/Windows 环境差异按真实 stderr 和交付字节修正后重跑。

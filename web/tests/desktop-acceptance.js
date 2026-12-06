@@ -46,6 +46,7 @@ if (!window.__nativeAcceptanceStarted) {
     document.querySelector('#create-task').click();const form=document.querySelector('#create-form');
     fill(form,'task-kind','agent');
     await wait(()=>[...form.querySelectorAll('datalist[data-mcp-servers] option')].some(option=>option.value==='native-model'),'saved MCP role choices loaded');
+    form.querySelector('.role-options').open=true;form.querySelector('#create-runtime-options').open=true;
     fill(form,'name','跨平台 AI 开发闭环');fill(form,'requirement','交付 app.txt，独立核对实际内容后合回原分支');fill(form,'project-cwd',config.project);
     fill(form,'max-calls','20');fill(form,'max-minutes','2');fill(form,'checks','Node app.txt content assertion');
     for(const role of ['worker','reviewer','referee']){

@@ -14,9 +14,13 @@ on:
       - 'web/**'
       - 'Cargo.*'
       - 'tools/desktop-package-config.mjs'
+      - 'tools/verify-native-upgrade.mjs'
+      - 'tools/verify-app-version.mjs'
+      - 'tools/upgrade-baseline.json'
       - '.github/workflows/desktop-packages.yml'
 permissions:
   contents: read
+  actions: read
 jobs:
   packages:
     strategy:
@@ -36,6 +40,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: node tools/verify-app-version.mjs
       - name: Prepare package configuration
         shell: bash
         run: node tools/desktop-package-config.mjs
@@ -87,26 +92,75 @@ jobs:
           args: --bundles ${{ matrix.bundles }} --config ../../artifacts/package-config.json
       - if: runner.os == 'Windows'
         run: node tools/verify-windows-desktop.mjs
-      - name: Install and reinstall on Windows
+      - name: Verify pinned installer upgrade baseline
+        id: upgrade-baseline
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const lock=JSON.parse(require('fs').readFileSync('tools/upgrade-baseline.json','utf8'));
+            for(const run_id of [lock.native_run,lock.package_run]){
+              const {data:run}=await github.rest.actions.getWorkflowRun({...context.repo,run_id});
+              if(run.conclusion!=='success'||run.head_sha!==lock.commit||run.head_branch!=='main')throw Error('Installer upgrade baseline is not the pinned successful main build');
+            }
+            core.setOutput('native',String(lock.native_run));
+            core.setOutput('packages',String(lock.package_run));
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-${{ matrix.os }}
+          path: artifacts/upgrade-baseline
+          run-id: ${{ steps.upgrade-baseline.outputs.native }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-package-${{ matrix.os }}
+          path: artifacts/upgrade-package-baseline
+          run-id: ${{ steps.upgrade-baseline.outputs.packages }}
+          github-token: ${{ github.token }}
+      - run: cargo build --locked --release -p auto-monitor-cli
+      - name: Prepare saved business data with previous release
+        run: node tools/verify-native-upgrade.mjs --phase prepare
+      - name: Upgrade and reinstall on Windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $installer = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
           if (!$installer) { throw 'NSIS installer missing' }
           $destination = Join-Path $env:RUNNER_TEMP 'AutoMonitorInstalled'
+          $baseline = Get-ChildItem artifacts/upgrade-package-baseline -Recurse -Filter '*-setup.exe' | Select-Object -First 1
+          if (!$baseline) { throw 'Previous NSIS installer missing' }
+          $previous = Start-Process -FilePath $baseline.FullName -ArgumentList @('/S', "/D=$destination") -Wait -PassThru
+          if ($previous.ExitCode -ne 0) { throw 'Previous release installation failed' }
+          $data = Join-Path $env:GITHUB_WORKSPACE 'artifacts/native-upgrade/data'
+          $prior = & "$destination/auto-monitor-desktop.exe" doctor --data-dir "$data" | ConvertFrom-Json
+          if ($prior.version -ne '0.1.0') { throw 'Previous installed version mismatch' }
           foreach ($pass in 1,2) {
             $process = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$destination") -Wait -PassThru
             if ($process.ExitCode -ne 0) { throw "Installer exited $($process.ExitCode)" }
-            & "$destination/auto-monitor-desktop.exe" doctor --data-dir "$env:RUNNER_TEMP/auto-monitor-installed-data" | Out-File "artifacts/install-$pass.json" -Encoding utf8
+            & "$destination/auto-monitor-desktop.exe" doctor --data-dir "$data" | Out-File "artifacts/install-$pass.json" -Encoding utf8
             if ($LASTEXITCODE -ne 0) { throw 'Installed executable failed' }
+            $receipt = Get-Content "artifacts/install-$pass.json" -Raw | ConvertFrom-Json
+            if ($receipt.version -ne '0.1.1') { throw 'Upgraded installed version mismatch' }
           }
           ./tools/verify-windows-window.ps1 -Binary "$destination/auto-monitor-desktop.exe"
           Get-FileHash $installer.FullName -Algorithm SHA256 | ConvertTo-Json | Out-File artifacts/installer-hash.json -Encoding utf8
-      - name: Mount, install and reinstall on macOS
+      - name: Mount, upgrade and reinstall on macOS
         if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
+          baseline=$(find artifacts/upgrade-package-baseline -name '*.dmg' -print -quit)
+          test -n "$baseline"
+          previous_mount="$RUNNER_TEMP/auto-monitor-previous-dmg"
+          mkdir -p "$previous_mount" "$RUNNER_TEMP/AutoMonitorInstalled"
+          hdiutil attach "$baseline" -nobrowse -mountpoint "$previous_mount"
+          trap 'hdiutil detach "$previous_mount"' EXIT
+          previous_app=$(find "$previous_mount" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$previous_app"
+          ditto "$previous_app" "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app"
+          "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app/Contents/MacOS/auto-monitor-desktop" doctor --data-dir "$GITHUB_WORKSPACE/artifacts/native-upgrade/data" > artifacts/install-previous.json
+          node -e "const value=require('./artifacts/install-previous.json');if(value.version!=='0.1.0')throw Error('Previous installed version mismatch')"
+          hdiutil detach "$previous_mount"
+          trap - EXIT
           package=$(find target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)
           test -n "$package"
           mount="$RUNNER_TEMP/auto-monitor-dmg"
@@ -117,9 +171,12 @@ jobs:
           test -n "$app"
           for pass in 1 2; do
             ditto "$app" "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app"
-            "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app/Contents/MacOS/auto-monitor-desktop" doctor --data-dir "$RUNNER_TEMP/auto-monitor-installed-data" > "artifacts/install-$pass.json"
+            "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app/Contents/MacOS/auto-monitor-desktop" doctor --data-dir "$GITHUB_WORKSPACE/artifacts/native-upgrade/data" > "artifacts/install-$pass.json"
+            node -e "const value=require('./artifacts/install-$pass.json');if(value.version!=='0.1.1')throw Error('Upgraded installed version mismatch')"
           done
           shasum -a 256 "$package" > artifacts/installer.sha256
+      - name: Resume saved candidate after installation upgrade
+        run: node tools/verify-native-upgrade.mjs --phase resume
       - name: Remove imported Windows certificate
         if: always() && runner.os == 'Windows' && env.AUTO_MONITOR_SIGNING_THUMBPRINT != ''
         shell: pwsh
@@ -134,6 +191,8 @@ jobs:
             artifacts/package-config.json
             artifacts/install-*.json
             artifacts/installer*
+            artifacts/native-upgrade/before.json
+            artifacts/native-upgrade/upgrade.json
             artifacts/native-desktop/windows-*.json
             target/release/auto-monitor-desktop.exe
           if-no-files-found: error

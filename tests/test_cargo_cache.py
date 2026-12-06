@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import tempfile
-import time
 import unittest
 
 spec = importlib.util.spec_from_file_location('cargo_cache', Path(__file__).resolve().parents[1] / 'tools/cargo-cache.py')

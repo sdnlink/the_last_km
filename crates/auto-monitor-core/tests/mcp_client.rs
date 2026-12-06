@@ -282,6 +282,9 @@ fn streamable_http_auth_session_sse_and_read_only_contract_reach_the_real_peer()
             assert!(headers
                 .to_ascii_lowercase()
                 .contains("authorization: bearer synthetic-http-token"));
+            assert!(headers
+                .to_ascii_lowercase()
+                .contains("x-model-key: synthetic-custom-header"));
             if headers.starts_with("DELETE ") {
                 let _ = stream.write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
                 break;
@@ -327,7 +330,7 @@ fn streamable_http_auth_session_sse_and_read_only_contract_reach_the_real_peer()
         }
     });
     let server: mcp::Server = serde_json::from_value(
-        json!({"transport":"http","endpoint":endpoint,"token":"synthetic-http-token"}),
+        json!({"transport":"http","endpoint":endpoint,"token":"synthetic-http-token","headers":{"X-Model-Key":"synthetic-custom-header"}}),
     )
     .unwrap();
     let result = mcp::invoke(

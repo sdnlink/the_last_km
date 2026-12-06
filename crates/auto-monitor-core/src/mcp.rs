@@ -8,6 +8,8 @@ use std::{
     path::Path,
     time::{Duration, Instant},
 };
+#[path = "mcp_discovery.rs"]
+pub mod discovery;
 #[path = "mcp_settings.rs"]
 mod settings;
 pub use settings::{load, settings, Server};
@@ -365,7 +367,7 @@ fn http(
             let operation = async {
                 while let Some(message) = outbound.pop_front() {
                     let mut post = client
-                        .post(&server.endpoint)
+                        .post(&server.endpoint).headers(server.header_map()?)
                         .header("Accept", "application/json, text/event-stream")
                         .json(&message);
                     if let Some(token) = &server.token {
@@ -443,7 +445,7 @@ fn http(
                                         });
                                         for next in conversation.feed(value)? {
                                             if next.get("method").is_none() {
-                                                let mut reply=client.post(&server.endpoint).header("Accept","application/json, text/event-stream").header("MCP-Protocol-Version",&conversation.version).json(&next);
+                                                let mut reply=client.post(&server.endpoint).headers(server.header_map()?).header("Accept","application/json, text/event-stream").header("MCP-Protocol-Version",&conversation.version).json(&next);
                                                 if let Some(id)=&session {reply=reply.header("MCP-Session-Id",id);}
                                                 if let Some(token)=&server.token {reply=reply.bearer_auth(token);}
                                                 let response=reply.send().await.map_err(|e|format!("MCP 服务请求回应失败：{}",e.without_url()))?;
@@ -492,7 +494,7 @@ fn http(
             };
             if !(limits.stop)() {
                 if let Some(id)=session {
-                    let mut delete=client.delete(&server.endpoint).header("MCP-Session-Id",id).header("MCP-Protocol-Version",&conversation.version);
+                    let mut delete=client.delete(&server.endpoint).headers(server.header_map()?).header("MCP-Session-Id",id).header("MCP-Protocol-Version",&conversation.version);
                     if let Some(token)=&server.token {delete=delete.bearer_auth(token);}
                     let _=tokio::time::timeout(Duration::from_millis(100),delete.send()).await;
                 }
@@ -520,6 +522,7 @@ pub fn report(result: &Value) -> Result<Value, String> {
 }
 pub fn service(directory: &Path, action: &str, payload: &Value) -> Result<Value, String> {
     match action {
+        "mcp-discover" | "mcp-import" => discovery::operate(directory, action, payload),
         "mcp-settings" => settings(directory, None, false),
         "mcp-save" => settings(directory, Some(payload), false),
         "mcp-delete" => settings(directory, Some(payload), true),

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Run Cargo, then discard obsolete local generations without discarding reusable dependencies."""
-import importlib.util
 from pathlib import Path
 import subprocess
 import sys

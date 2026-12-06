@@ -10,7 +10,7 @@ Auto Monitor 作为 MCP 客户端连接已有服务，通过 `initialize`、`not
 
 保存后点“发现工具”，查看工具输入定义，再填写 JSON 参数点“调用工具”。发现工具不会调用模型；主动调用工具可能产生模型费用或服务端操作。调用失败保留服务错误，不自动重新调用计费工具。改变启动配置后需要保存再发现。服务超时为 1–1800 秒。
 
-服务配置在数据目录 `mcp-settings.json`，采用与执行器凭据相同的私有文件写入方式。页面只收到令牌是否存在、环境变量名称和配置版本，不返回这些凭据的值。留空保留凭据；可显式清除令牌。并发旧页面保存会被拒绝，避免覆盖更新。任务和提示只保存服务编号与工具绑定，不包含服务凭据。服务程序的参数本身会显示在页面，请勿把凭据写在参数或地址中。
+服务配置在数据目录 `mcp-settings.json`，采用与执行器凭据相同的私有文件写入方式。页面只收到令牌是否存在、环境变量名称和配置版本，不返回这些凭据的值。留空保留凭据；可显式清除令牌。并发旧页面保存会被拒绝，避免覆盖更新。任务和提示只保存服务编号与工具绑定，不包含服务凭据。已保存的启动参数只显示数量，留空保留；仍建议把凭据放在独立环境变量或请求头中。
 
 HTTP、Tauri IPC 和 CLI 共用 `mcp-settings/mcp-save/mcp-delete/mcp-tools/mcp-call` 服务操作。CLI 使用：
 
@@ -59,3 +59,13 @@ HTTP 服务进程在本机进程边界之外。远程 agent 须能访问传入�
 ## 验证边界
 
 `mcp_client.rs` 使用真实 stdio 子进程和本机 HTTP/SSE 服务检查握手、工具分页、参数、认证、会话、停止/超时、协议/工具错误和私有设置。`agent_workflow.rs` 的 MCP 角色回归执行真实源码修改、检查、独立审查及合并，`web/tests/mcp.spec.mjs` 检查宽窄屏设置、发现、调用和角色配置。测试使用受控模型工具，没有调用用户收费模型；真实服务地址、凭据与工具名仍由用户在设置中配置。
+
+## 自动识别与 CC Switch 配置
+
+打开 MCP 设置时，程序只读识别 CC Switch 的 `~/.cc-switch/cc-switch.db`、旧版配置，以及 Claude、Codex、Gemini、Cursor、OpenCode 的用户级 MCP 配置。也可以在“从 CC Switch / 客户端导入”中指定文件，或粘贴 JSON/TOML。格式依据 [CC Switch 的 MCP 配置说明](https://github.com/farion1231/cc-switch/blob/main/docs/user-manual/en/3-extensions/3.1-mcp.md) 和 [MCP 数据库读取定义](https://github.com/farion1231/cc-switch/blob/main/src-tauri/src/database/dao/mcp.rs)。不需要安装或启动 CC Switch。
+
+识别结果显示来源、服务编号、同名状态和缺项；选择后导入本程序。不会改写原客户端配置，不自动启动识别到的程序，也不调用模型。导入绑定该条目的来源摘要；来源更新后要求重新识别。同名服务保留原配置，可修改导入编号。粘贴的多条定义可以依次导入，已导入项从候选列表移除。
+
+支持 `mcpServers`、Codex 的 `[mcp_servers.name]`、OpenCode local/remote 及 CC Switch `server_config`。stdio 程序按绝对路径或当前 PATH 查找，参数按数组传递；支持 `${VAR}`、`${env:VAR}` 和 OpenCode 的 `{env:VAR}`。HTTP 支持自定义请求头、`http_headers`、`env_http_headers`、`bearer_token_env_var`。缺少程序、环境变量或旧双地址 SSE 会列出原因，不把它们标为可用。
+
+环境变量、令牌、请求头及启动参数在导入预览和已保存摘要中不回显。参数显示已保存数量，环境变量和请求头显示名称；编辑时留空保留，填写 `[]` 或 `{}` 可显式清除对应内容。手工填写的新值保存后清空输入框。粘贴原文识别后从可见输入框移除，导入期间只在页面内存中持有，不生成上传缓存。工具发现和实际模型调用仍通过“发现工具”和“调用工具”完成。

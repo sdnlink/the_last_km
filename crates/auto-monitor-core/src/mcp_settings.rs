@@ -24,6 +24,8 @@ pub struct Server {
     pub token: Option<String>,
     #[serde(default)]
     pub environment: BTreeMap<String, String>,
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
     #[serde(default = "timeout")]
     pub timeout_seconds: u64,
 }
@@ -47,6 +49,30 @@ impl Server {
             .is_some_and(|v| v.len() > 8192 || v.chars().any(char::is_control))
         {
             return Err("MCP 令牌无效".into());
+        }
+        if self.headers.len() > 50 {
+            return Err("MCP 请求头不能超过 50 个".into());
+        }
+        for (name, value) in &self.headers {
+            if [
+                "host",
+                "content-length",
+                "connection",
+                "accept",
+                "content-type",
+                "mcp-session-id",
+                "mcp-protocol-version",
+            ]
+            .contains(&name.to_ascii_lowercase().as_str())
+                || reqwest::header::HeaderName::from_bytes(name.as_bytes()).is_err()
+                || reqwest::header::HeaderValue::from_str(value).is_err()
+                || value.len() > 8192
+            {
+                return Err("MCP 自定义请求头无效或占用了协议字段".into());
+            }
+            if name.eq_ignore_ascii_case("authorization") && self.token.is_some() {
+                return Err("MCP Authorization 与 Bearer Token 只能配置一项".into());
+            }
         }
         match self.transport.as_str() {
             "stdio"
@@ -77,6 +103,17 @@ impl Server {
             }
         }
     }
+    pub fn header_map(&self) -> Result<reqwest::header::HeaderMap, String> {
+        let mut headers = reqwest::header::HeaderMap::new();
+        for (name, value) in &self.headers {
+            headers.insert(
+                reqwest::header::HeaderName::from_bytes(name.as_bytes())
+                    .map_err(|_| "MCP 请求头名称无效")?,
+                reqwest::header::HeaderValue::from_str(value).map_err(|_| "MCP 请求头值无效")?,
+            );
+        }
+        Ok(headers)
+    }
     pub fn redact(&self, text: &str) -> String {
         if let Ok(mut json) = serde_json::from_str::<Value>(text) {
             self.redact_value(&mut json);
@@ -90,6 +127,7 @@ impl Server {
             .token
             .iter()
             .chain(self.environment.values())
+            .chain(self.headers.values())
             .filter(|v| !v.is_empty())
         {
             output = output.replace(secret, "[REDACTED]");
@@ -138,7 +176,7 @@ fn read(directory: &Path) -> Result<Value, String> {
 fn revision(value: &Value) -> String {
     crate::execution_evidence::digest(value.to_string().as_bytes())
 }
-fn public(id: &str, value: &Value) -> Value {
+pub(super) fn public(id: &str, value: &Value) -> Value {
     let mut profile = value.clone();
     let token_set = profile
         .as_object_mut()
@@ -149,20 +187,21 @@ fn public(id: &str, value: &Value) -> Value {
         .as_object_mut()
         .and_then(|v| v.remove("environment"))
         .unwrap_or(json!({}));
+    let headers = profile
+        .as_object_mut()
+        .and_then(|v| v.remove("headers"))
+        .unwrap_or(json!({}));
+    let args_count = profile
+        .as_object_mut()
+        .and_then(|v| v.remove("args"))
+        .and_then(|v| v.as_array().map(Vec::len))
+        .unwrap_or(0);
     if let Some(fields) = profile.as_object_mut() {
         fields.retain(|key, _| {
-            [
-                "transport",
-                "program",
-                "args",
-                "cwd",
-                "endpoint",
-                "timeout_seconds",
-            ]
-            .contains(&key.as_str())
+            ["transport", "program", "cwd", "endpoint", "timeout_seconds"].contains(&key.as_str())
         });
     }
-    json!({"id":id,"profile":profile,"revision":revision(value),"token_set":token_set,"environment_keys":env.as_object().map(|v|v.keys().cloned().collect::<Vec<_>>()).unwrap_or_default()})
+    json!({"id":id,"profile":profile,"revision":revision(value),"token_set":token_set,"args_count":args_count,"header_names":headers.as_object().map(|v|v.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),"environment_keys":env.as_object().map(|v|v.keys().cloned().collect::<Vec<_>>()).unwrap_or_default()})
 }
 pub fn load(directory: &Path, id: &str) -> Result<Server, String> {
     valid_id(id)?;
@@ -208,8 +247,10 @@ pub fn settings(directory: &Path, update: Option<&Value>, delete: bool) -> Resul
             } else if !object.contains_key("token") && previous.get("token").is_some() {
                 object.insert("token".into(), previous["token"].clone());
             }
-            if !object.contains_key("environment") && previous.get("environment").is_some() {
-                object.insert("environment".into(), previous["environment"].clone());
+            for private in ["environment", "headers", "args"] {
+                if !object.contains_key(private) && previous.get(private).is_some() {
+                    object.insert(private.into(), previous[private].clone());
+                }
             }
             let server: Server = serde_json::from_value(profile)
                 .map_err(|_| "MCP 服务配置字段或类型无效".to_owned())?;

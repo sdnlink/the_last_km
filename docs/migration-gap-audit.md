@@ -86,4 +86,6 @@
 
 本轮补齐 MCP 模型工具客户端，复用现有 HTTP/IPC/CLI 和角色流水线，支持 stdio、Streamable HTTP、工具发现/调用及角色参数模板；操作与约束见 [MCP 模型工具](native-mcp.md)。真实收费模型服务尚未配置，不将受控模型测试标为用户服务验收。
 
-跨平台核对修正了 Windows 审计 bundle 刷盘权限、删除旧目录后的回执身份匹配、路径比较及并发临时目录，macOS 明确拒绝不支持的内存硬上限并保留单文件限制。GitHub Actions `47619428888` 的 Linux/macOS 核心和三平台桌面通过，Windows 剩余两类测试问题已按日志修正，仍需新一轮结果确认。Windows 文件隔离、Paseo daemon 等效隔离、真实模型与签名/公证/跨版本升级仍未全部验收，继续保留 Python 兼容入口。
+跨平台核对修正了 Windows 审计 bundle 刷盘权限、删除旧目录后的回执身份匹配、路径比较及并发临时目录，macOS 明确拒绝不支持的内存硬上限并保留单文件限制。GitHub Actions `47619428888` 的 Linux/macOS 核心和三平台桌面通过，Windows 剩余两类测试问题已修正。GitHub Actions `47622297772` 的 Linux/macOS/Windows 核心、三平台真实桌面和浏览器均已通过；Tauri 新模块打包清单也已补齐，并增加构建前资源校验。Windows 文件隔离、Paseo daemon 等效隔离、真实模型与签名/公证/跨版本升级仍未全部验收，继续保留 Python 兼容入口。
+
+MCP 后续补充 CC Switch 数据库、客户端 JSON/TOML 自动识别、粘贴配置、私有字段导入和冲突检查；详见 [MCP 配置说明](native-mcp.md)。本机开发构建关闭冗余增量会话，通过 Cargo 锁和有效依赖图清理旧代产物；保留可复用依赖，见 [缓存策略](native-resource-limits.md)。

@@ -48,9 +48,6 @@ jobs:
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb dbus-x11
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
       - run: cargo check --locked -p auto-monitor-desktop
       - run: cargo test --locked -p auto-monitor-desktop --test task_log_session
       - run: cargo build --locked -p auto-monitor-desktop --features desktop-acceptance

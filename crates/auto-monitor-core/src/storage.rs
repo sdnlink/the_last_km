@@ -131,11 +131,24 @@ fn replace_snapshot(source: &Path, destination: &Path) -> io::Result<()> {
             .encode_wide()
             .chain(Some(0))
             .collect();
-        // MOVEFILE_REPLACE_EXISTING; never delete the old snapshot first.
-        if unsafe { MoveFileExW(source.as_ptr(), destination.as_ptr(), 1) } == 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(())
+        // A scanner or reader may briefly deny delete sharing on Windows.
+        // Retry only replacement, never the business operation or model call.
+        // Keep the synced source and original destination intact throughout.
+        let started = std::time::Instant::now();
+        let mut delay = 5u64;
+        loop {
+            // MOVEFILE_REPLACE_EXISTING; never delete the old snapshot first.
+            if unsafe { MoveFileExW(source.as_ptr(), destination.as_ptr(), 1) } != 0 {
+                return Ok(());
+            }
+            let error = io::Error::last_os_error();
+            if !matches!(error.raw_os_error(), Some(5 | 32 | 33))
+                || started.elapsed() >= std::time::Duration::from_millis(750)
+            {
+                return Err(error);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(delay));
+            delay = (delay * 2).min(40);
         }
     }
 }

@@ -33,3 +33,5 @@ MCP 服务使用 `web/tests/native-model.cjs`，由本机 Node 运行受控角�
 
 
 Linux 桌面 job 和核心 job 均准备 Bubblewrap，并开放 runner 的非特权用户命名空间，否则 MCP 角色隔离会在模型启动前报告 uid map 权限错误。受控交付仓库声明 `app.txt text eol=lf`，用仓库规则固定需要逐字断言的文件；保留原字节与 HEAD 的内容核对，不把 Windows 换行差异误判成未交付。第一次扩展验收的 macOS 已通过，上述 Linux/Windows 环境差异按真实 stderr 和交付字节修正后重跑。
+
+Windows 保存 JSON 检查点时，对拒绝删除共享或锁冲突导致的原子替换失败进行最多约 750 毫秒的有界重试，沿用已经刷盘的临时文件；不删除旧文件，不重做 Worker 或模型调用。永久权限问题和持续占用仍返回原始错误，旧检查点保持可读。Windows 专用回归实际持有不允许删除共享的读取句柄，分别验证短暂占用释放后保存成功、长期占用时有界失败及旧内容不变。

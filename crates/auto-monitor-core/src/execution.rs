@@ -450,6 +450,7 @@ pub struct ExecutionOptions<'a> {
     max_output_bytes: usize,
     environment: Option<&'a ScopedEnvironment>,
     input: Option<&'a [u8]>,
+    input_stream: Option<mpsc::Receiver<Vec<u8>>>,
     resources: crate::process_resources::ProcessLimits,
 }
 
@@ -464,6 +465,7 @@ impl ExecutionTimeouts {
             max_output_bytes: 0,
             environment: None,
             input: None,
+            input_stream: None,
             resources: Default::default(),
         }
     }
@@ -478,6 +480,7 @@ impl<T: Into<ExecutionTimeouts>> From<T> for ExecutionOptions<'_> {
             max_output_bytes: 0,
             environment: None,
             input: None,
+            input_stream: None,
             resources: Default::default(),
         }
     }
@@ -491,6 +494,11 @@ impl<'a> ExecutionOptions<'a> {
 
     pub fn with_input(mut self, input: Option<&'a [u8]>) -> Self {
         self.input = input;
+        self
+    }
+    /// Interactive protocols may enqueue writes without blocking the timer/stop loop.
+    pub fn with_input_stream(mut self, input: mpsc::Receiver<Vec<u8>>) -> Self {
+        self.input_stream = Some(input);
         self
     }
     pub fn with_environment(mut self, scope: &'a ScopedEnvironment) -> Self {
@@ -540,6 +548,7 @@ pub fn run_with_limits<'a>(
         max_output_bytes,
         environment,
         input,
+        input_stream,
         resources,
     } = options.into();
     if capture_output
@@ -549,6 +558,7 @@ pub fn run_with_limits<'a>(
         && max_output_bytes == 0
         && environment.is_none()
         && input.is_none()
+        && input_stream.is_none()
         && resources.memory_bytes == 0
         && resources.file_bytes == 0
     {
@@ -567,7 +577,7 @@ pub fn run_with_limits<'a>(
     let mut prepared = command(request, environment.unwrap_or(&default_environment));
     crate::process_resources::prepare(&mut prepared, resources).map_err(ExecutionError::Spawn)?;
     let mut child = prepared
-        .stdin(if input.is_some() {
+        .stdin(if input.is_some() || input_stream.is_some() {
             Stdio::piped()
         } else {
             Stdio::null()
@@ -582,11 +592,22 @@ pub fn run_with_limits<'a>(
             return Err(ExecutionError::Spawn(error));
         }
     };
-    if let Some(input) = input {
+    if input.is_some() || input_stream.is_some() {
         let mut stdin = child.stdin.take().expect("piped input");
-        let input = input.to_vec();
+        let input = input.map(<[u8]>::to_vec);
         if let Err(error) = std::thread::Builder::new().spawn(move || {
-            let _ = stdin.write_all(&input);
+            if let Some(input) = input {
+                if stdin.write_all(&input).is_err() {
+                    return;
+                }
+            }
+            if let Some(stream) = input_stream {
+                for bytes in stream {
+                    if stdin.write_all(&bytes).and_then(|_| stdin.flush()).is_err() {
+                        break;
+                    }
+                }
+            }
         }) {
             let _ = stop_child(&mut child, &guard);
             return Err(ExecutionError::Wait(error));

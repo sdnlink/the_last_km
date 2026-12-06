@@ -1410,7 +1410,7 @@ fn is_iri_path_character(character: char) -> bool {
             && code & 0xffff <= 0xfffd
 }
 
-fn write_private_settings(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_private_settings(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let (temporary, mut file) = loop {
         let sequence = SETTINGS_SEQUENCE.fetch_add(1, Ordering::Relaxed);
         let temporary = path.with_file_name(format!(

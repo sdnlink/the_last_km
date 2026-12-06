@@ -68,6 +68,12 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
         Ok(tasks)
     };
     let result = match action {
+        "mcp" => {
+            let input = payload()?;
+            let action = input["action"].as_str().unwrap_or("mcp-settings");
+            fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
+            auto_monitor_core::mcp::service(&directory, action, &input)?
+        }
         "watch" => {
             let interval = values
                 .get("--interval-ms")

@@ -32,7 +32,7 @@ export function roleFields(root, disabled=false) {
     const backendLabel=document.createElement("label");backendLabel.textContent="Paseo 后端";backendLabel.hidden=true;
     const backend=document.createElement("input");backend.name=`${role}-backend`;backend.defaultValue="claude";backend.disabled=disabled;
     const backendList=document.createElement("datalist");backendList.id=`backend-options-${++modelListSequence}`;backendList.dataset.backendRole=role;backend.setAttribute("list",backendList.id);backendLabel.append(backend,backendList);group.append(backendLabel);
-    for(const [name,title,values] of [["provider","执行器类型",["codex","claude","grok","gemini","cursor","antigravity","codebuddy","glm","deepseek","paseo",...(role==="worker"?["copilot","kimi","hermes"]:[])]],["effort","推理强度",["","low","medium","high","xhigh","max"]]]){
+    for(const [name,title,values] of [["provider","执行器类型",["codex","claude","grok","gemini","cursor","antigravity","codebuddy","glm","deepseek","paseo","mcp",...(role==="worker"?["copilot","kimi","hermes"]:[])]],["effort","推理强度",["","low","medium","high","xhigh","max"]]]){
       const label=document.createElement("label");label.textContent=title;const select=document.createElement("select");select.name=`${role}-${name}`;select.disabled=disabled;
       for(const value of values){const option=document.createElement("option");option.value=value;option.textContent=value||"默认";select.append(option);}label.append(select);group.append(label);
       if(name==="provider")select.addEventListener("change",()=>{
@@ -44,8 +44,33 @@ export function roleFields(root, disabled=false) {
         select.dataset.previousProvider=select.value;
         backendLabel.hidden=select.value!=="paseo";
       });
-    }root.append(group);
+    }
+    for(const [name,title,type] of [["server","MCP 服务编号","input"],["tool","模型工具名","input"],["arguments","模型工具参数模板（JSON）","textarea"]]){
+      const label=document.createElement("label");label.textContent=title;label.dataset.mcpRole=role;label.hidden=true;
+      const input=document.createElement(type);input.name=`${role}-mcp-${name}`;input.disabled=disabled;
+      if(name==="arguments")input.defaultValue=JSON.stringify({prompt:"{prompt}"});
+      if(name==="server"){const list=document.createElement("datalist");list.id=`mcp-servers-${++modelListSequence}`;list.dataset.mcpServers=role;input.setAttribute("list",list.id);group.append(list);}
+      label.append(input);group.append(label);
+    }
+    group.querySelector(`[name="${role}-provider"]`).addEventListener("change",()=>syncMcpRole(root,role));
+    root.append(group);
   }
+}
+function syncMcpRole(root,role){
+  const mcp=root.querySelector(`[name="${role}-provider"]`).value==="mcp";
+  const program=root.querySelector(`[name="${role}-program"]`);program.required=role!=="referee"&&!mcp;program.closest('label').hidden=mcp;
+  for(const label of root.querySelectorAll(`[data-mcp-role="${role}"]`)){label.hidden=!mcp;label.querySelector('input,textarea').required=mcp&&role!=="referee";}
+}
+async function mcpServers(root,transport){
+  const saved=await transport.serviceOperation("mcp-settings",{}).catch(()=>({servers:[]}));
+  for(const list of root.querySelectorAll('datalist[data-mcp-servers]'))list.replaceChildren(...saved.servers.map(row=>{const option=document.createElement('option');option.value=row.id;return option;}));
+}
+function readRole(root,role,prior={}){
+  const value=name=>root.querySelector(`[name="${role}-${name}"]`).value;
+  const provider=value('provider');if(role==='referee'&&!(provider==='mcp'?value('mcp-server'):value('program')))return null;
+  const output={...prior,program:provider==='mcp'?'':value('program'),provider,backend:value('backend'),model:value('model'),reasoning_effort:value('effort')};
+  if(provider==='mcp'){const args=JSON.parse(value('mcp-arguments'));if(!args||Array.isArray(args)||typeof args!=='object')throw new Error('模型工具参数模板须为 JSON 对象');output.mcp={server:value('mcp-server').trim(),tool:value('mcp-tool').trim(),arguments:args};}
+  else delete output.mcp;return output;
 }
 export function applyModelCatalog(root, catalog) {
   root.agentModelCatalog=catalog;
@@ -103,6 +128,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     fields.hidden = enabled;
     for (const input of fields.querySelectorAll("input,textarea,button")) input.disabled = enabled;
     addModule.hidden = enabled;
+    for(const role of ["worker","reviewer","referee"])syncMcpRole(form,role);
     discovery.update();
     form.querySelector("#create-title").textContent = enabled ? "新建开发任务" : "新建命令任务";
   }
@@ -115,6 +141,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
       const config = await transport.serviceOperation?.("config").catch(() => null);
       const roleRoot=form.querySelector("#role-fields");
       roleRoot.agentProviderExecutables=config?.providers||{};
+      await mcpServers(roleRoot,transport);
       for(const select of roleRoot.querySelectorAll('select[name$="-provider"]'))select.dataset.previousProvider=select.value;
       if(config?.agent_catalog)applyModelCatalog(form.querySelector("#role-fields"),config.agent_catalog);
       if (config?.providers?.codex?.executable) {
@@ -128,9 +155,9 @@ export function setupAgentCreation(form, fields, addModule, transport) {
       if (mode.value !== "agent") return null;
       const plan = discovery.selection();
       const value = (name) => form.elements.namedItem(name).value;
-      const role = (name) => ({ program: value(`${name}-program`), provider: value(`${name}-provider`), backend:value(`${name}-backend`), model: value(`${name}-model`), reasoning_effort: value(`${name}-effort`) });
+      const role = (name) => readRole(form,name);
       return { requirement: value("requirement"), task_type: value("delivery-type"), cwd: value("project-cwd"), repositories:parseRepositories(value("repositories")), worker: role("worker"), reviewer: role("reviewer"),
-        referee: value("referee-program") ? role("referee") : null,
+        referee: role("referee"),
         max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
         max_tokens:Number(value("max-tokens")),max_cost_usd:Number(value("max-cost-usd")),...resourceInput(form),...executionInput(form),
         max_storage_mb: Number(value("max-storage-mb")), checks:Object.fromEntries(value("checks").split("\n").map((line)=>line.trim()).filter(Boolean).map((command,index)=>[`check:${index+1}`,command])),
@@ -207,16 +234,16 @@ export function agentPanel(task, transport, refresh, report) {
   roleDetails.addEventListener("toggle",async()=>{
     if(!roleDetails.open)return;
     roles.setAttribute("aria-busy","true");
-    for(const input of roles.querySelectorAll("input,select,button"))input.disabled=true;
-    try{const [detail,config]=await Promise.all([transport.taskOperation(task.id,"detail"),transport.serviceOperation("config")]);priorRoles=detail.workflow.config;roles.agentProviderExecutables=config?.providers||{};
+    for(const input of roles.querySelectorAll("input,textarea,select,button"))input.disabled=true;
+    try{const [detail,config]=await Promise.all([transport.taskOperation(task.id,"detail"),transport.serviceOperation("config")]);priorRoles=detail.workflow.config;roles.agentProviderExecutables=config?.providers||{};await mcpServers(roles,transport);
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
-      for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["backend","backend"],["effort","reasoning_effort"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":field==="backend"?"claude":"");roles.elements.namedItem(`${role}-provider`).dataset.previousProvider=roles.elements.namedItem(`${role}-provider`).value;}
+      for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["backend","backend"],["effort","reasoning_effort"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":field==="backend"?"claude":"");roles.elements.namedItem(`${role}-provider`).dataset.previousProvider=roles.elements.namedItem(`${role}-provider`).value;for(const key of ['server','tool','arguments'])roles.elements.namedItem(`${role}-mcp-${key}`).value=key==='arguments'?JSON.stringify(value.mcp?.arguments||{prompt:'{prompt}'}):value.mcp?.[key]||'';syncMcpRole(roles,role);}
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
-    }catch(error){report(error);}finally{roles.removeAttribute("aria-busy");for(const input of roles.querySelectorAll("input,select,button"))input.disabled=false;}
+    }catch(error){report(error);}finally{roles.removeAttribute("aria-busy");for(const input of roles.querySelectorAll("input,textarea,select,button"))input.disabled=false;}
   });
   roles.addEventListener("submit",async(event)=>{
     event.preventDefault();saveRoles.disabled=true;
-    try{const value={};for(const role of ["worker","reviewer","referee"]){const field=(name)=>roles.elements.namedItem(`${role}-${name}`).value;value[role]=role==="referee"&&!field("program")?null:{...priorRoles[role],program:field("program"),provider:field("provider"),backend:field("backend"),model:field("model"),reasoning_effort:field("effort")};}await transport.taskOperation(task.id,"roles",value);await refresh();}
+    try{const value={};for(const role of ["worker","reviewer","referee"])value[role]=readRole(roles,role,priorRoles[role]);await transport.taskOperation(task.id,"roles",value);await refresh();}
     catch(error){report(error);}finally{saveRoles.disabled=false;}
   });
   operation("激活已验收程序", [["source", "已验收程序绝对路径", "text"], ["destination", "安装目标绝对路径", "text"]], "activate", (data)=>({source:data.get("source"),destination:data.get("destination")}));

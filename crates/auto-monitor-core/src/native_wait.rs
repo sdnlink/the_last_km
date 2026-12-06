@@ -192,14 +192,41 @@ fn config_digest(directory: &Path, state: &WorkflowState) -> Result<String, Stri
     } else {
         None
     };
-    let executables: Vec<_> = [&state.config.worker,&state.config.reviewer].into_iter().chain(state.config.referee.iter()).map(|role|{
-        let metadata=fs::metadata(&role.program).ok();
-        json!({"program":role.program,"bytes":metadata.as_ref().map(fs::Metadata::len),"modified":metadata.and_then(|m|m.modified().ok()).and_then(|t|t.duration_since(UNIX_EPOCH).ok()).map(|d|d.as_nanos().to_string())})
+    let settings_directory = directory
+        .parent()
+        .and_then(Path::parent)
+        .ok_or("无效运行目录")?;
+    let mcp_settings = settings_directory.join("mcp-settings.json");
+    let mcp_digest = if mcp_settings.exists() {
+        if mcp_settings.is_symlink()
+            || fs::metadata(&mcp_settings)
+                .map_err(|e| e.to_string())?
+                .len()
+                > 1024 * 1024
+        {
+            return Err("MCP 设置无效或超过 1 MiB".into());
+        }
+        Some(file_hash(&mcp_settings)?)
+    } else {
+        None
+    };
+    let executables:Vec<_>=[&state.config.worker,&state.config.reviewer].into_iter().chain(state.config.referee.iter()).map(|role|{
+        let program=if role.provider=="mcp" {
+            role.mcp.as_ref().and_then(|binding|crate::mcp::load(settings_directory,&binding.server).ok()).map(|server|server.program).unwrap_or_default()
+        } else {role.program.clone()};
+        let metadata=fs::metadata(&program).ok();
+        json!({"program":program,"bytes":metadata.as_ref().map(fs::Metadata::len),"modified":metadata.and_then(|m|m.modified().ok()).and_then(|t|t.duration_since(UNIX_EPOCH).ok()).map(|d|d.as_nanos().to_string())})
     }).collect();
     Ok(digest(
-        json!([state.config, settings, executables, state.pending])
-            .to_string()
-            .as_bytes(),
+        json!([
+            state.config,
+            settings,
+            executables,
+            state.pending,
+            mcp_digest
+        ])
+        .to_string()
+        .as_bytes(),
     ))
 }
 fn fresh(

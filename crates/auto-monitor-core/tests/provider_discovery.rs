@@ -227,7 +227,12 @@ fn main() {
             b"--version\n"
         );
         let actual_cwd = fs::read(self.root.join("actual-cwd")).unwrap();
-        assert_eq!(actual_cwd, self.root.as_os_str().as_encoded_bytes());
+        assert_eq!(
+            PathBuf::from(String::from_utf8(actual_cwd).unwrap())
+                .canonicalize()
+                .unwrap(),
+            self.root
+        );
         assert!(!self.root.join("model-call").exists());
         assert!(!self.root.join("completed-naturally").exists());
         if env::var_os("P01_PROBE_EVIDENCE").is_some() {

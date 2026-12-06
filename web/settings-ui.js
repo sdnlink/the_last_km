@@ -1,9 +1,10 @@
+import {mcpPanel} from "./mcp-ui.js";
 import {diagnosticPanel} from "./execution-ui.js";
 export function initializeSettings(transport, report) {
   const open=document.querySelector('#agent-settings'),dialog=document.querySelector('#settings-dialog'),form=document.querySelector('#settings-form'),list=document.querySelector('#provider-list'),output=document.querySelector('#provider-result'),error=document.querySelector('#provider-error');
   const field=name=>form.elements.namedItem(name),value=name=>field(name).value;
   const normal=[['executable','executable',''],['model','model',''],['endpoint','endpoint',''],['auth-mode','auth_mode','existing'],['provider-type','provider_type','kimi']];
-  dialog.append(diagnosticPanel(transport));
+  dialog.append(mcpPanel(transport),diagnosticPanel(transport));
   const drafts=new Map();let catalog=null,current=null,loading=false,serial=0,epoch=0;
   function message(text,failed=false){error.hidden=!failed;error.textContent=failed?text:'';output.textContent=failed?'':text;}
   function capture(){if(!current)return;for(const [name] of normal)current.values[name]=value(name);current.key=value('api-key');current.clear=field('clear-api-key').checked;}
@@ -31,7 +32,7 @@ export function initializeSettings(transport, report) {
   open.addEventListener('click',async()=>{if(dialog.open)return;epoch++;dialog.showModal();message('');loading=true;controls();const opened=epoch;try{await refreshCatalog();if(opened!==epoch||!dialog.open)return;loading=false;await choose(value('provider'));}catch(reason){if(opened===epoch){loading=false;message(reason.message||String(reason),true);controls();}}});
   field('provider').addEventListener('change',()=>{if(!loading)void choose(value('provider'));});
   document.querySelector('#reload-provider').addEventListener('click',()=>{if(!loading)void choose(value('provider'),true);});
-  document.querySelector('#close-settings').addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{epoch++;serial++;drafts.clear();current=null;loading=false;field('api-key').value='';field('clear-api-key').checked=false;});
+  document.querySelector('#close-settings').addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{epoch++;serial++;for(const input of dialog.querySelectorAll('.mcp-settings input[type="password"]'))input.value='';drafts.clear();current=null;loading=false;field('api-key').value='';field('clear-api-key').checked=false;});
   form.addEventListener('input',()=>{capture();controls();});form.addEventListener('change',()=>{capture();controls();});
   async function action(name){if(loading||!current)return;capture();const draft=current,id=draft.id,opened=epoch;let payload={provider:id};if(name==='agents-save'){
       const profile={id,revision:draft.revision};for(const [fieldName,key,fallback] of normal){if(key==='provider_type'&&!draft.capabilities.provider_types.length)continue;if(key==='endpoint'&&!draft.capabilities.endpoint)continue;const prior=draft.profile[key]??fallback;if(draft.values[fieldName]!==prior)profile[key]=draft.values[fieldName];}

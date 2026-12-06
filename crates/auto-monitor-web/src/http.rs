@@ -117,6 +117,10 @@ pub fn router(
             }),
         )
         .route(
+            "/mcp-ui.js",
+            get(|| async { asset("text/javascript", include_str!("../../../web/mcp-ui.js")) }),
+        )
+        .route(
             "/settings-ui.js",
             get(|| async {
                 asset(

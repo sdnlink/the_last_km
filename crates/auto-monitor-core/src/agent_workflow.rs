@@ -22,6 +22,7 @@ use std::{
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoleConfig {
+    #[serde(default)]
     pub program: PathBuf,
     #[serde(default = "codex")]
     pub provider: String,
@@ -34,6 +35,8 @@ pub struct RoleConfig {
     /// Explicit adapter arguments. {context} and {report} are absolute JSON paths.
     #[serde(default)]
     pub args: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp: Option<crate::mcp::Role>,
 }
 fn codex() -> String {
     "codex".into()
@@ -207,7 +210,7 @@ impl AgentTask {
             .into_iter()
             .chain(self.referee.iter())
         {
-            if !role.program.is_absolute() || !role.program.is_file() {
+            if role.provider != "mcp" && (!role.program.is_absolute() || !role.program.is_file()) {
                 return Err("角色执行器须为现有可执行文件的绝对路径".into());
             }
             if ![
@@ -225,6 +228,7 @@ impl AgentTask {
                 "deepseek",
                 "paseo",
                 "adapter",
+                "mcp",
             ]
             .contains(&role.provider.as_str())
             {
@@ -237,6 +241,14 @@ impl AgentTask {
             }
             if role.provider != "adapter" && !role.args.is_empty() {
                 return Err("原生角色不接受覆盖只读权限的附加参数".into());
+            }
+            if role.provider == "mcp" {
+                role.mcp
+                    .as_ref()
+                    .ok_or("MCP 角色尚未选择服务和模型工具")?
+                    .validate()?;
+            } else if role.mcp.is_some() {
+                return Err("仅 MCP 执行器可保存 MCP 角色配置".into());
             }
             if role.provider == "adapter"
                 && (!role.args.iter().any(|v| v.contains("{context}"))

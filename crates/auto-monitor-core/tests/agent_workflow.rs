@@ -4494,3 +4494,60 @@ fn automatic_turn_retention_preserves_delivery_evidence_and_resume_state() {
     );
     assert_eq!(agent_workflow::read(&run).unwrap().calls, 6);
 }
+
+#[test]
+fn mcp_roles_complete_planning_implementation_review_and_git_delivery() {
+    let (fixture, project, mut input) = setup();
+    let program = fixture.0.join("mcp-model");
+    let output = Command::new(std::env::var_os("RUSTC").unwrap_or("rustc".into()))
+        .args([
+            "--edition=2021",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/mcp_server.rs"),
+            "-o",
+        ])
+        .arg(&program)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let config = session
+        .service_operation("mcp-settings", json!({}))
+        .unwrap();
+    session.service_operation("mcp-save",json!({"id":"models","revision":config["new_revision"],"profile":{
+        "transport":"stdio","program":program,"args":["role"],"cwd":project.canonicalize().unwrap(),
+        "environment":{"MCP_ROLE_TEST":std::env::current_exe().unwrap()},"timeout_seconds":30
+    }})).unwrap();
+    for role in ["worker", "reviewer", "referee"] {
+        input["agent"][role] = json!({"provider":"mcp","model":"controlled-model","mcp":{"server":"models","tool":"model","arguments":{"prompt":"{prompt}","context":"{context}","read_only":"{read_only}"}}});
+    }
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    for entry in fs::read_dir(data.join("native-runs").join(id).join("turns")).unwrap() {
+        let entry = entry.unwrap();
+        if let Ok(text) = fs::read_to_string(entry.path().join("stderr.log")) {
+            eprintln!("{}: {}", entry.path().display(), text);
+        }
+    }
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    let state = agent_workflow::read(&data.join("native-runs").join(id)).unwrap();
+    assert!(state.calls >= 6);
+    assert!(state.deliveries.iter().any(|v| v["kind"] == "accepted"));
+    assert_eq!(git(&project, &["show", "HEAD:app.txt"]), "delivered");
+}

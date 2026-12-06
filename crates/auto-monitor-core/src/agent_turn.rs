@@ -367,7 +367,15 @@ pub(super) fn invoke(
         .and_then(Path::parent)
         .ok_or("运行目录无效")?
         .join("agent-settings.json");
-    let settings = crate::providers::load_settings(settings_path).map_err(err)?;
+    let settings = crate::providers::load_settings(&settings_path).map_err(err)?;
+    let mcp_server = if role.provider == "mcp" {
+        Some(crate::mcp::load(
+            settings_path.parent().ok_or("设置目录无效")?,
+            &role.mcp.as_ref().ok_or("MCP 角色配置缺失")?.server,
+        )?)
+    } else {
+        None
+    };
     if role.model.is_empty() {
         if let Some(model) = settings
             .agents
@@ -816,7 +824,31 @@ pub(super) fn invoke(
             .environment
             .push(("CARGO_TARGET_DIR".into(), cache.as_os_str().into()));
     }
-    crate::native_isolation::isolate_role(&mut request, &call, cache.as_deref(), read_only)?;
+    if let Some(server) = &mcp_server {
+        request.program = server.program.clone();
+        request.environment.extend([
+            (
+                "AUTO_MONITOR_CONTEXT_FILE".into(),
+                call.join("context.json").into_os_string(),
+            ),
+            (
+                "AUTO_MONITOR_REPORT_FILE".into(),
+                report.clone().into_os_string(),
+            ),
+        ]);
+        request.args = server.args.iter().map(Into::into).collect();
+        request
+            .environment
+            .extend(server.environment.iter().map(|(k, v)| (k.into(), v.into())));
+        // Role stdio servers start inside the actual candidate worktree.
+        // The saved cwd is used only for manual settings probes.
+    }
+    if mcp_server
+        .as_ref()
+        .is_none_or(|server| server.transport == "stdio")
+    {
+        crate::native_isolation::isolate_role(&mut request, &call, cache.as_deref(), read_only)?;
+    }
     let mut out = fs::File::create(call.join("stdout.log")).map_err(err)?;
     let mut stderr = fs::File::create(call.join("stderr.log")).map_err(err)?;
     let retries = std::cell::RefCell::new(execution_policy::RetryWatch::default());
@@ -855,7 +887,7 @@ pub(super) fn invoke(
     use std::io::Write;
     let mut write_error = None;
     let mut pending_output: BTreeMap<&str, Vec<u8>> = BTreeMap::new();
-    let scope = if matches!(role.provider.as_str(), "adapter" | "paseo") {
+    let scope = if matches!(role.provider.as_str(), "adapter" | "paseo" | "mcp") {
         crate::execution::ScopedEnvironment::default()
     } else {
         let empty = crate::providers::ProviderProfile::default();
@@ -866,49 +898,114 @@ pub(super) fn invoke(
         )
         .map_err(err)?
     };
-    let result = run_with_limits(
-        &request,
-        ExecutionTimeouts {
-            turn_timeout: Duration::from_secs_f64(state.config.turn_seconds(remaining)),
-            idle_timeout: Duration::from_secs(state.config.idle_timeout_seconds),
+    let mut on_output = |event: crate::execution::OutputEvent| {
+        retries
+            .borrow_mut()
+            .feed(event.stream == OutputStream::Stdout, &event.bytes);
+        let (name, file) = if event.stream == OutputStream::Stdout {
+            ("stdout", &mut out)
+        } else {
+            ("stderr", &mut stderr)
+        };
+        if let Err(error) = file.write_all(&event.bytes) {
+            write_error = Some(error.to_string());
         }
-        .with_stop_request(&stop)
-        .without_capture()
-        .with_process_limits(state.config.process_limits())
-        .with_output_limit(state.config.max_output_bytes)
-        .with_environment(&scope)
-        .with_input(uses_stdin.then_some(instruction.as_bytes())),
-        |event| {
-            retries
-                .borrow_mut()
-                .feed(event.stream == OutputStream::Stdout, &event.bytes);
-            let (name, file) = if event.stream == OutputStream::Stdout {
-                ("stdout", &mut out)
-            } else {
-                ("stderr", &mut stderr)
-            };
-            if let Err(error) = file.write_all(&event.bytes) {
-                write_error = Some(error.to_string());
+        let buffer = pending_output.entry(name).or_default();
+        buffer.extend_from_slice(&event.bytes);
+        if let Some(end) = buffer.iter().rposition(|byte| *byte == b'\n') {
+            let tail = buffer.split_off(end + 1);
+            let complete = std::mem::replace(buffer, tail);
+            emit(
+                name,
+                mcp_server
+                    .as_ref()
+                    .map_or_else(
+                        || scope.redact(&String::from_utf8_lossy(&complete)),
+                        |server| server.redact(&String::from_utf8_lossy(&complete)),
+                    )
+                    .as_bytes(),
+            );
+        }
+    };
+    let mut mcp_failure = None;
+    let result = if let Some(server) = &mcp_server {
+        let binding = role.mcp.as_ref().ok_or("MCP 角色配置缺失")?;
+        let arguments = binding.bind(
+            &instruction,
+            &context,
+            &state.workspace,
+            &role.model,
+            &role.reasoning_effort,
+            read_only,
+        );
+        let output = crate::mcp::invoke(
+            server,
+            Some(&request),
+            Some((binding.tool.clone(), arguments)),
+            read_only,
+            crate::mcp::Limits {
+                timeout: Duration::from_secs_f64(state.config.turn_seconds(remaining))
+                    .min(Duration::from_secs(server.timeout_seconds)),
+                idle_timeout: Duration::from_secs(state.config.idle_timeout_seconds),
+                output_bytes: state.config.max_output_bytes,
+                resources: state.config.process_limits(),
+                stop: &stop,
+            },
+            &mut on_output,
+        );
+        let output = output.and_then(|value| crate::mcp::report(&value));
+        if let Ok(value) = &output {
+            save_json(&report, value).map_err(err)?;
+        }
+        let success = output.is_ok();
+        mcp_failure = output.err().map(|error| server.redact(&error));
+        #[cfg(unix)]
+        let status = {
+            use std::os::unix::process::ExitStatusExt;
+            std::process::ExitStatus::from_raw(if success { 0 } else { 1 << 8 })
+        };
+        #[cfg(windows)]
+        let status = {
+            use std::os::windows::process::ExitStatusExt;
+            std::process::ExitStatus::from_raw(if success { 0 } else { 1 })
+        };
+        crate::execution::LimitedExecutionResult {
+            status,
+            stdout: vec![],
+            stderr: vec![],
+            timed_out: false,
+            interruption: None,
+        }
+    } else {
+        run_with_limits(
+            &request,
+            ExecutionTimeouts {
+                turn_timeout: Duration::from_secs_f64(state.config.turn_seconds(remaining)),
+                idle_timeout: Duration::from_secs(state.config.idle_timeout_seconds),
             }
-            let buffer = pending_output.entry(name).or_default();
-            buffer.extend_from_slice(&event.bytes);
-            if let Some(end) = buffer.iter().rposition(|byte| *byte == b'\n') {
-                let tail = buffer.split_off(end + 1);
-                let complete = std::mem::replace(buffer, tail);
-                emit(
-                    name,
-                    scope.redact(&String::from_utf8_lossy(&complete)).as_bytes(),
-                );
-            }
-        },
-    )
-    .map_err(err)?;
+            .with_stop_request(&stop)
+            .without_capture()
+            .with_process_limits(state.config.process_limits())
+            .with_output_limit(state.config.max_output_bytes)
+            .with_environment(&scope)
+            .with_input(uses_stdin.then_some(instruction.as_bytes())),
+            &mut on_output,
+        )
+        .map_err(err)?
+    };
+
     retries.borrow_mut().finish();
     for (name, bytes) in pending_output {
         if !bytes.is_empty() {
             emit(
                 name,
-                scope.redact(&String::from_utf8_lossy(&bytes)).as_bytes(),
+                mcp_server
+                    .as_ref()
+                    .map_or_else(
+                        || scope.redact(&String::from_utf8_lossy(&bytes)),
+                        |server| server.redact(&String::from_utf8_lossy(&bytes)),
+                    )
+                    .as_bytes(),
             );
         }
     }
@@ -960,7 +1057,15 @@ pub(super) fn invoke(
     };
     #[cfg(not(unix))]
     let file_limit_reached = false;
-    save_json(&call.join("execution.json"),&json!({"exit_code":result.status.code(),"interruption":result.interruption,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now(),"execution_policy":state.config.execution_policy(),"network_retry_exhausted":retries.borrow().exhausted(state.config.network_retry_seconds),"transport_retryable":(!result.status.success()||retries.borrow().exhausted(state.config.network_retry_seconds))&&retries.borrow().retryable()&&quota_error.borrow().is_none()&&!file_limit_reached&&result.interruption.is_none_or(|reason|reason=="stop requested")})).map_err(err)?;
+    save_json(&call.join("execution.json"),&json!({"exit_code":if mcp_server.is_some(){None}else{result.status.code()},"mcp":mcp_server.as_ref().map(|server|json!({"transport":server.transport,"server":role.mcp.as_ref().map(|v|&v.server),"tool":role.mcp.as_ref().map(|v|&v.tool),"success":mcp_failure.is_none(),"error":mcp_failure})), "interruption":result.interruption,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now(),"execution_policy":state.config.execution_policy(),"network_retry_exhausted":retries.borrow().exhausted(state.config.network_retry_seconds),"transport_retryable":(!result.status.success()||retries.borrow().exhausted(state.config.network_retry_seconds))&&retries.borrow().retryable()&&quota_error.borrow().is_none()&&!file_limit_reached&&result.interruption.is_none_or(|reason|reason=="stop requested")})).map_err(err)?;
+    if let Some(error) = mcp_failure {
+        save_json(
+            &call.join("mcp-error.json"),
+            &json!({"error":error,"recorded_at":now()}),
+        )
+        .map_err(err)?;
+        return Err(error);
+    }
     if file_limit_reached {
         return Err(format!(
             "角色写入达到单文件 {} MB 上限，请调整该上限后继续；已保留原始日志",

@@ -594,6 +594,9 @@ impl Session {
             return self.archive_operation(action, &payload);
         }
         match action {
+            "mcp-settings" | "mcp-save" | "mcp-delete" | "mcp-tools" | "mcp-call" => {
+                crate::mcp::service(directory, action, &payload)
+            }
             "supervision" => {
                 let task = payload
                     .get("task_id")

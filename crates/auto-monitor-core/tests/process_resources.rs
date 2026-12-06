@@ -20,9 +20,11 @@ fn request(mode: &str, root: &std::path::Path) -> ExecutionRequest {
         environment: vec![("RESOURCE_TEST_MODE".into(), mode.into())],
     }
 }
+static SEQUENCE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 fn temporary() -> PathBuf {
     let p = std::env::temp_dir().join(format!(
-        "native-resource-{}-{}",
+        "native-resource-{}-{}-{}",
+        SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

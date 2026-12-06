@@ -16,7 +16,7 @@
 | G08 异常恢复 | 沿候选恢复、优先接收已捕获报告、有限格式修复、Referee 调用、重复恢复路径阻断、具体等待条件 | `recovery.rs`、`review_guard.rs` 已进入实际循环；预算追加不会重做已捕获 Worker |
 | G09 预算 | 默认 10 小时/1000 次，调用前累计扣减、重启不清零、页面和 CLI 调整上限 | 暂停/预算恢复/历史用量继承回归 |
 | G10 进程 | 单轮与空闲超时、输出上限、Unix 进程组终止、POSIX 单进程地址空间/单文件上限、Windows Job 进程树及单进程提交内存限制 | `execution.rs`、`process_resources.rs`；Linux 实测硬上限、后代继承及父进程不变，macOS/Windows 核心交叉编译通过，真实系统执行仍待验收；Windows 单文件硬上限尚不支持，非零配置明确拒绝；不是跨平台文件或整树内存沙箱 |
-| G11 隔离和日志 | Linux Bubblewrap 限制源码与 Git 写入；只读取证仍可写执行目录/缓存；角色凭据环境与页面输出脱敏 | Linux 直接角色进程实测 Reviewer 写源码失败；Paseo daemon 在 CLI 进程之外执行，其权限依赖后端模式，等效 OS 隔离仍需补齐；macOS 已接入 Seatbelt 文件边界并通过交叉编译，真实 macOS 执行待验证。Windows 的等效 OS 隔离仍待实现和实测 |
+| G11 隔离和日志 | Linux Bubblewrap 限制源码与 Git 写入；只读取证仍可写执行目录/缓存；角色凭据环境与页面输出脱敏 | Linux 直接角色进程实测 Reviewer 写源码失败；Paseo daemon 在 CLI 进程之外执行，其权限依赖后端模式，等效 OS 隔离仍需补齐；macOS 已接入 Seatbelt 文件边界，并在 GitHub Actions 实测源码/执行目录/缓存的写入边界。Windows 的等效 OS 隔离仍待实现和实测 |
 | G12 历史迁移 | 只读导入旧检查点、需求、日志和被引用的内部证据，记录哈希/缺失；显式新建原生续接任务继承累计用量 | `legacy_import.rs`、`legacy_requirements.rs`；关联跨仓回执，继承历史追加要求、当前队列要求及未完成队列，保留周期和时间；附件迁入任务目录，校验摘要；角色读取 /legacy/evidence 与 /legacy/requirements；旧验收保持历史属性 |
 | G13 业务追溯 | 当前角色/派单、调用和时间、模块业务进度、检查/证据、Git 差异、不可变结论与合并状态 | 共享任务页面和概览；按保存接收结果投影，Git 内结论校验引用、候选和摘要；原生及导入旧任务支持受控审计引用维护；Linux 资源来自真实系统，其他平台未采集指标返回 null |
 | G14 历史日志 | 尝试列表、分页读取、完整下载、桌面导出到指定文件、角色原始日志 | HTTP 流式下载，预览有界；历史文件不因刷新丢失 |
@@ -69,7 +69,7 @@
 以下事项继续保留在 G02、G10、G11 和 G20 中。
 
 - Windows 文件隔离尚无执行实现，`native_isolation.rs` 在该平台当前返回成功而不施加文件边界。
-- macOS Seatbelt 代码及 ARM64 交叉编译完成，实际沙箱文件操作和真实桌面业务仍需 macOS 现场结果。
+- macOS Seatbelt 文件边界与真实桌面操作已在 GitHub Actions 的 macOS 实机通过；这不代表真实模型或远程 daemon 已验收。
 - Paseo daemon 执行进程位于 CLI 隔离边界之外，实际模型角色会话及等效 OS 隔离仍待补齐。
 - Windows/macOS 的真实桌面及 NSIS/app/dmg 安装验收已接入 GitHub Actions。签名、公证、真实 CI 结果与跨版本升级仍未验收；用户已完成推送，Windows NSIS 与 macOS DMG 安装和同版本重复安装、Linux/macOS/Windows 三平台真实桌面已通过，完整核心回归仍按日志修复。正式构建不启用专用测试入口，见 [GitHub Actions 验收](native-github-actions.md)。
 
@@ -80,3 +80,10 @@
 | 编号 | 状态 | 待补行为 |
 | --- | --- | --- |
 | R16 | 已补齐 | Guardian 支持 `--restart-delay-ms`、`--stop-timeout-ms`，退避可被停止请求打断；Unix 先 SIGTERM、Windows 尝试 CTRL_BREAK，超时后回收受管进程树。保存累计重启、配置和 PID 启动标识，拒绝重复启动；Windows 区分 NTSTATUS 异常退出与业务退出。Linux 实测正常退出不重启、异常累计重启、退避停止、保存检查点及强制停止；Windows/macOS 交叉编译通过，现场结果待 Actions。 |
+
+
+## MCP 客户端及跨平台补核
+
+本轮补齐 MCP 模型工具客户端，复用现有 HTTP/IPC/CLI 和角色流水线，支持 stdio、Streamable HTTP、工具发现/调用及角色参数模板；操作与约束见 [MCP 模型工具](native-mcp.md)。真实收费模型服务尚未配置，不将受控模型测试标为用户服务验收。
+
+跨平台核对修正了 Windows 审计 bundle 刷盘权限、删除旧目录后的回执身份匹配、路径比较及并发临时目录，macOS 明确拒绝不支持的内存硬上限并保留单文件限制。GitHub Actions `47619428888` 的 Linux/macOS 核心和三平台桌面通过，Windows 剩余两类测试问题已按日志修正，仍需新一轮结果确认。Windows 文件隔离、Paseo daemon 等效隔离、真实模型与签名/公证/跨版本升级仍未全部验收，继续保留 Python 兼容入口。

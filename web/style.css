@@ -111,8 +111,6 @@ details { border: 1px solid var(--line); border-radius: 10px; background: var(--
 summary { cursor: pointer; padding: 14px 18px; color: var(--text); font-size: 12px; font-weight: 550; }
 details[open]>summary { border-bottom: 1px solid var(--line); background: var(--surface-2); }
 details>form,details>pre,details>ol,details>details { margin: 14px 18px; }
-.agent-progress form { padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-.agent-progress ol { padding-left: 22px; overflow-wrap: anywhere; }.agent-progress li { margin: 0; }.agent-progress time { margin-inline: .5em; color: var(--muted); }
 .panel { padding: 20px; margin: 16px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); }
 .log-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .module-title { font-size: 13px; font-weight: 650; }

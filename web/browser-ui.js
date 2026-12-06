@@ -18,5 +18,5 @@ export function browserPanel(task,transport){
  viewport.addEventListener('keydown',event=>{if(!ready||event.ctrlKey||event.metaKey||event.altKey)return;if(event.key.length===1){event.preventDefault();void request('browser-action',{kind:'text',text:event.key});}else if(['Enter','Tab','Backspace','Escape','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();void request('browser-action',{kind:'key',key:event.key});}});
  inputForm.addEventListener('submit',event=>{event.preventDefault();if(!ready||!input.value)return;const text=input.value;void request('browser-action',{kind:'text',text}).then(()=>{if(error.hidden&&input.value===text)input.value='';});});
  const observer=new MutationObserver(()=>{if(shown()){if(!connected){connected=true;void request('browser-status');}else schedule();}else clearTimeout(timer);});observer.observe(document.querySelector('#task-detail'),{childList:true,attributes:true,subtree:true,attributeFilter:['hidden']});
- root.dispose=()=>{clearTimeout(timer);observer.disconnect();};root.update=workflow=>config.update(workflow);root.addEventListener('browser-preview-stopped',()=>{ready=false;apply({status:'idle'});});controls();return root;
+ root.dispose=()=>{clearTimeout(timer);observer.disconnect();};root.update=workflow=>config.update(workflow);controls();return root;
 }

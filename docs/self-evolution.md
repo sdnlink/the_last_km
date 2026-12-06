@@ -1,5 +1,7 @@
 # 系统自身代码的自动进化
 
+本页描述 Python 兼容入口。原生 `auto-monitor-cli evolve` 的独立回归、只读计划与尚未等效的行为见 [原生演进说明](native-evolution.md)。
+
 自进化控制器保留已有独立回归和推广流程。其历史子任务沿原模式恢复；新子任务可用 `evolve --pipeline-mode=protocol` 选择职责分离协议，显式的 Python `RunConfig.pipeline_mode` 也会传入新子任务。省略参数的旧 API 保留兼容语义。协议子任务由 Worker 执行工作、Reviewer 接收，控制器仍须在独立干净副本完成原有推广检查。
 
 

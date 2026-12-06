@@ -342,7 +342,11 @@ pub(super) fn complete(
         )?;
         let present_in_source = git(&repo.source_root, &["merge-base", &commit, &source_head])
             .is_ok_and(|base| base == commit);
-        if state.config.auto_merge && !accepted.is_empty() && !present_in_source {
+        if state.config.auto_merge
+            && !state.deferred_merge
+            && !accepted.is_empty()
+            && !present_in_source
+        {
             return Err(format!(
                 "仓库 {name} 的原分支不再包含已接收版本，保留现场等待核对"
             ));

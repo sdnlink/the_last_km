@@ -189,7 +189,7 @@ pub(super) fn publish(
         git(&state.workspace, &["reset", "--mixed", "HEAD"])?;
     }
     let mut merged = false;
-    if state.config.auto_merge {
+    if state.config.auto_merge && !state.deferred_merge {
         if git(state.source_root(), &["symbolic-ref", "--short", "HEAD"])? != state.source_branch {
             return Err("原工作区分支已变化，保留提交等待合并".into());
         }

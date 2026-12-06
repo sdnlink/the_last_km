@@ -4922,3 +4922,303 @@ fn http_reviewer_stop_cancels_remote_request_and_resume_keeps_worker_candidate_a
         1
     );
 }
+
+fn independently_verified_evolution(input: &mut Value, root: &Path, mode: &str) {
+    input["verification"] = json!({"checks":[{"id":"full-regression","program":std::env::current_exe().unwrap(),
+        "args":["--ignored","--exact","evolution_check_child","--nocapture","--quiet","--",root,mode],"timeout_seconds":10}]});
+}
+
+#[test]
+#[ignore = "native independent verification subprocess"]
+fn evolution_check_child() {
+    let args: Vec<_> = std::env::args().collect();
+    let root = Path::new(&args[args.len() - 2]);
+    let mode = args.last().unwrap().as_str();
+    let workspace = std::env::current_dir().unwrap();
+    assert!(
+        !workspace.join("implementation-only.secret").exists(),
+        "independent checks must not borrow ignored implementation files"
+    );
+    let cargo = PathBuf::from(std::env::var_os("CARGO_TARGET_DIR").unwrap());
+    assert!(!cargo.starts_with(&workspace));
+    let candidate = workspace.join("app.txt").is_file();
+    if candidate {
+        assert!(cargo.join("reusable-dependency").is_file());
+    }
+    fs::write(cargo.join("reusable-dependency"), "compiled dependency").unwrap();
+    use std::io::Write;
+    let mut log = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(root.join("independent-checks.jsonl"))
+        .unwrap();
+    writeln!(
+        log,
+        "{}",
+        json!({"candidate":candidate,"cwd":workspace,"head":git(&workspace,&["rev-parse","HEAD"])})
+    )
+    .unwrap();
+    if mode == "baseline-fail"
+        || (candidate && mode == "candidate-gate" && !root.join("environment-ready").exists())
+    {
+        panic!("independent regression failed");
+    }
+    if mode == "storage" {
+        fs::write(cargo.join("large-dependency"), vec![0u8; 2 * 1024 * 1024]).unwrap();
+    }
+    if candidate && mode == "mutate" {
+        fs::write("README.md", "changed during check").unwrap();
+    }
+    if candidate && mode == "source-changed" && !root.join("environment-ready").exists() {
+        fs::write(
+            root.join("project/README.md"),
+            "user edit during independent regression",
+        )
+        .unwrap();
+        fs::write(root.join("environment-ready"), "ready").unwrap();
+    }
+    if candidate && mode == "pause" && !root.join("environment-ready").exists() {
+        Session::request_control(&root.join("data"), "task-1", "pause").unwrap();
+        fs::write(root.join("environment-ready"), "ready").unwrap();
+    }
+}
+
+#[test]
+fn evolution_plan_is_read_only_and_validates_the_explicit_gate() {
+    let (fixture, project, mut input) = setup();
+    independently_verified_evolution(&mut input, &fixture.0, "pass");
+    let data = fixture.0.join("data");
+    let before = git(&project, &["worktree", "list", "--porcelain"]);
+    let result = auto_monitor_core::native_evolution::plan(&data, input.clone(), 2).unwrap();
+    assert_eq!(result["status"], "planned");
+    assert_eq!(result["action"], "start");
+    assert_eq!(result["independent_verification"], true);
+    assert!(!data.exists());
+    assert_eq!(git(&project, &["worktree", "list", "--porcelain"]), before);
+    assert!(git(&project, &["status", "--porcelain"]).is_empty());
+    input["verification"]["checks"] = json!([]);
+    assert!(auto_monitor_core::native_evolution::plan(&data, input, 2).is_err());
+    assert!(!data.exists());
+}
+
+#[test]
+fn evolution_baseline_failure_starts_no_models_and_keeps_the_source() {
+    let (fixture, project, mut input) = setup();
+    independently_verified_evolution(&mut input, &fixture.0, "baseline-fail");
+    let before = git(&project, &["rev-parse", "HEAD"]);
+    let result =
+        auto_monitor_core::native_evolution::run(&fixture.0.join("data"), input, 1).unwrap();
+    assert_eq!(result["status"], "waiting");
+    assert_eq!(result["calls"], 0);
+    assert_eq!(result["current"]["baseline"]["passed"], false);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+    assert!(!git(&project, &["worktree", "list", "--porcelain"]).contains("auto-monitor-shared"));
+}
+
+#[test]
+fn evolution_candidate_gate_retries_only_verification_and_merges_once() {
+    let (fixture, project, mut input) = setup();
+    independently_verified_evolution(&mut input, &fixture.0, "candidate-gate");
+    let data = fixture.0.join("data");
+    let before = git(&project, &["rev-parse", "HEAD"]);
+    let paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    assert_eq!(paused["calls"], 6);
+    assert_eq!(paused["current"]["baseline"]["passed"], true);
+    assert_eq!(paused["current"]["candidate"]["passed"], false);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+    let task = agent_workflow::read(&data.join("native-runs/task-1")).unwrap();
+    fs::write(
+        task.workspace.join("implementation-only.secret"),
+        "must not be copied",
+    )
+    .unwrap();
+    // Ignored or undeclared implementation state must not affect the clean verification clone.
+    let mut exclude = fs::OpenOptions::new()
+        .append(true)
+        .open(project.join(".git/info/exclude"))
+        .unwrap();
+    use std::io::Write;
+    writeln!(exclude, "implementation-only.secret").unwrap();
+    fs::write(fixture.0.join("environment-ready"), "ready").unwrap();
+    let completed = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 6);
+    assert_eq!(
+        completed["history"][0]["verification"]["promotion"]["status"],
+        "merged"
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    let head = git(&project, &["rev-parse", "HEAD"]);
+    let reopened = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
+    assert_eq!(reopened["calls"], 6);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), head);
+    let rows = fs::read_to_string(fixture.0.join("independent-checks.jsonl")).unwrap();
+    assert_eq!(
+        rows.lines().count(),
+        3,
+        "baseline reused, only failed candidate rerun"
+    );
+    assert!(!git(&project, &["worktree", "list", "--porcelain"]).contains("auto-monitor-shared"));
+}
+
+#[test]
+fn evolution_does_not_promote_a_check_that_mutates_tracked_source() {
+    let (fixture, project, mut input) = setup();
+    independently_verified_evolution(&mut input, &fixture.0, "mutate");
+    let before = git(&project, &["rev-parse", "HEAD"]);
+    let paused =
+        auto_monitor_core::native_evolution::run(&fixture.0.join("data"), input, 1).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    assert_eq!(paused["current"]["candidate"]["results"][0]["exit_code"], 0);
+    assert_eq!(
+        paused["current"]["candidate"]["results"][0]["source_intact"],
+        false
+    );
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+}
+
+#[test]
+fn evolution_preserves_concurrent_user_edits_and_reuses_valid_receipts() {
+    let (fixture, project, mut input) = setup();
+    independently_verified_evolution(&mut input, &fixture.0, "source-changed");
+    let data = fixture.0.join("data");
+    let paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    assert_eq!(paused["calls"], 6);
+    assert_eq!(
+        fs::read_to_string(project.join("README.md")).unwrap(),
+        "user edit during independent regression"
+    );
+    fs::write(project.join("README.md"), "original\n").unwrap();
+    let completed = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 6);
+    assert_eq!(
+        fs::read_to_string(fixture.0.join("independent-checks.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn evolution_pause_before_promotion_resumes_the_same_candidate() {
+    let (fixture, project, mut input) = setup();
+    independently_verified_evolution(&mut input, &fixture.0, "pause");
+    let data = fixture.0.join("data");
+    let before = git(&project, &["rev-parse", "HEAD"]);
+    let paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+    let completed = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 6);
+}
+
+#[test]
+fn evolution_rechecks_corrupt_receipts_after_a_merge_checkpoint_interruption() {
+    let (fixture, project, mut input) = setup();
+    independently_verified_evolution(&mut input, &fixture.0, "source-changed");
+    let data = fixture.0.join("data");
+    let mut paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    fs::write(project.join("README.md"), "original\n").unwrap();
+    let workflow = agent_workflow::read(&data.join("native-runs/task-1")).unwrap();
+    let candidate = workflow
+        .deliveries
+        .iter()
+        .rev()
+        .find(|row| row["kind"] == "accepted")
+        .unwrap()["commit"]
+        .as_str()
+        .unwrap();
+    let log = paused["current"]["candidate"]["results"][0]["stdout"]
+        .as_str()
+        .unwrap();
+    fs::write(log, "corrupted receipt").unwrap();
+    paused["current"]["promotion"] =
+        json!({"base":paused["current"]["source_head"],"candidate":candidate,"status":"prepared"});
+    let journal = data
+        .join("native-evolutions")
+        .join(format!("{}.json", paused["fingerprint"].as_str().unwrap()));
+    fs::write(&journal, serde_json::to_vec_pretty(&paused).unwrap()).unwrap();
+    git(&project, &["merge", "--ff-only", candidate]);
+    let head = git(&project, &["rev-parse", "HEAD"]);
+    let completed = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 6);
+    assert_eq!(
+        git(&project, &["rev-parse", "HEAD"]),
+        head,
+        "already completed merge must not create another commit"
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.0.join("independent-checks.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        3,
+        "valid baseline reused; corrupt candidate log must trigger a real check"
+    );
+}
+
+#[test]
+fn evolution_verification_obeys_storage_budget_before_any_model_call() {
+    let (fixture, project, mut input) = setup();
+    independently_verified_evolution(&mut input, &fixture.0, "storage");
+    input["agent"]["max_storage_mb"] = json!(1);
+    let before = git(&project, &["rev-parse", "HEAD"]);
+    let data = fixture.0.join("data");
+    let paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    assert_eq!(paused["calls"], 0);
+    assert!(paused["reason"].as_str().unwrap().contains("1 MB"));
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+    input["agent"]["max_storage_mb"] = json!(4);
+    let completed = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 6);
+}
+
+#[test]
+fn evolution_deferred_merge_preserves_the_original_publication_evidence_gate() {
+    let (fixture, project, mut input) = setup();
+    independently_verified_evolution(&mut input, &fixture.0, "pass");
+    input["agent"]["requirement"] = json!("publication-proof-once：独立回归不能替代派单原始证据");
+    input["agent"]["max_agent_calls"] = json!(4);
+    let data = fixture.0.join("data");
+    let before = git(&project, &["rev-parse", "HEAD"]);
+    let paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    assert_eq!(paused["calls"], 4);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+    let workflow = agent_workflow::read(&data.join("native-runs/task-1")).unwrap();
+    assert!(workflow.config.auto_merge);
+    assert!(workflow
+        .deliveries
+        .iter()
+        .all(|row| row["kind"] != "accepted"));
+    let checkpoint = open_run(&workflow.checkpoint_directory, &workflow.binding).unwrap();
+    assert_eq!(
+        checkpoint.receipts["/publication/check-gate"]["artifacts_intact"],
+        false
+    );
+    input["agent"]["max_agent_calls"] = json!(30);
+    let completed = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
+    assert_eq!(completed["status"], "completed");
+    let workflow = agent_workflow::read(&data.join("native-runs/task-1")).unwrap();
+    assert!(workflow
+        .deliveries
+        .iter()
+        .filter(|row| row["kind"] == "accepted")
+        .all(|row| row["available"] == true && row["merged"] == true));
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}

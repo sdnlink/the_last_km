@@ -505,3 +505,76 @@ fn history_cli_reads_native_progress_and_previews_refs_without_executing_roles()
         auto_monitor_core::agent_workflow::read(&dir.0.join("data/native-runs/task-1")).unwrap();
     assert_eq!(saved.calls, 0);
 }
+
+#[test]
+fn evolution_cli_previews_without_state_and_stops_before_models_on_failed_baseline() {
+    let dir = Directory::new();
+    let project = dir.0.join("project");
+    fs::create_dir(&project).unwrap();
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(&project)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    git(&["init", "-b", "main"]);
+    git(&["config", "user.name", "演进命令验收"]);
+    git(&["config", "user.email", "test@localhost"]);
+    fs::write(project.join("README.md"), "original").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-m", "准备演进原分支"]);
+    let role =
+        json!({"provider":"adapter","program":BIN,"args":["--version","{context}","{report}"]});
+    let input = dir.0.join("input.json");
+    fs::write(&input,json!({"name":"演进预览","agent":{"requirement":"在独立回归之前不要执行角色","cwd":project,"auto_merge":true,"worker":role,"reviewer":role},
+        "verification":{"checks":[{"id":"regression","program":BIN,"args":["unknown-check"],"timeout_seconds":10}]}}).to_string()).unwrap();
+    let command = || {
+        let mut command = Command::new(BIN);
+        command
+            .args(["evolve", "--data-dir"])
+            .arg(dir.0.join("data"))
+            .arg("--file")
+            .arg(&input);
+        command
+    };
+    let preview = command().arg("--plan-only").output().unwrap();
+    assert!(
+        preview.status.success(),
+        "{}",
+        String::from_utf8_lossy(&preview.stderr)
+    );
+    let plan: Value = serde_json::from_slice(&preview.stdout).unwrap();
+    assert_eq!(plan["status"], "planned");
+    assert_eq!(plan["action"], "start");
+    assert_eq!(plan["source_clean"], true);
+    assert!(!dir.0.join("data").exists());
+    assert!(!project.join("target").exists());
+    let before = git(&["rev-parse", "HEAD"]);
+    let failed = command().output().unwrap();
+    assert_eq!(
+        failed.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&failed.stderr)
+    );
+    let state: Value = serde_json::from_slice(&failed.stdout).unwrap();
+    assert_eq!(state["status"], "waiting");
+    assert_eq!(state["calls"], 0);
+    assert_eq!(state["current"]["baseline"]["passed"], false);
+    assert_eq!(git(&["rev-parse", "HEAD"]), before);
+    let preview = command().arg("--plan-only").output().unwrap();
+    assert!(preview.status.success());
+    let plan: Value = serde_json::from_slice(&preview.stdout).unwrap();
+    assert_eq!(plan["action"], "resume");
+    assert_eq!(plan["current"]["task_id"], "task-1");
+    assert_eq!(plan["calls"], 0);
+    assert!(!git(&["worktree", "list", "--porcelain"]).contains("auto-monitor-shared"));
+}

@@ -44,7 +44,7 @@ console.log(JSON.stringify(usage));console.log(JSON.stringify(usage));
  for(const role of ['worker','reviewer'])await create.locator(`[name="${role}-program"]`).fill(adapter);
  await create.getByLabel('累计 Token 上限（0 为不限）',{exact:true}).fill('24');await create.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).fill('1');await create.getByLabel('验收命令（每行一条，可选）',{exact:true}).fill('Node content assertion');await create.getByLabel('每项验收后合回原分支',{exact:true}).check();await create.getByRole('button',{name:'创建',exact:true}).click();await create.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'运行任务',exact:true}).click();await wait(v=>v.calls===2&&v.active_since===null&&v.provider_usage.tokens===24);await page.getByRole('button',{name:'暂停自动恢复',exact:true}).waitFor();
- const operations=page.locator('details').filter({has:page.locator('summary').getByText('需求与执行配置',{exact:true})});await openWorkspaceSection(page,'需求与执行配置');
+ await openWorkspaceSection(page,'需求与执行配置');
  const budget=page.locator('form').filter({has:page.getByRole('button',{name:'更新运行上限',exact:true})});
  assert.equal(await budget.getByLabel('累计 Token 上限（0 为不限）',{exact:true}).inputValue(),'24');
  await budget.getByLabel('累计 Token 上限（0 为不限）',{exact:true}).fill('1000');await budget.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).fill('0.06');await budget.getByRole('button',{name:'更新运行上限',exact:true}).click();

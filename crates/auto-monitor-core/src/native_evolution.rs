@@ -1,4 +1,5 @@
 //! Explicit multi-cycle evolution, using the same independent review pipeline.
+use crate::evolution_verification::{git, Verification};
 use crate::{
     agent_workflow,
     console_session::{CreateTask, Session},
@@ -8,10 +9,20 @@ use crate::{
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 
-pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String> {
+fn prepare(
+    mut input: Value,
+    cycles: u64,
+) -> Result<(Value, CreateTask, Option<Verification>), String> {
     if !(1..=100).contains(&cycles) {
         return Err("演进轮数须为 1–100".into());
     }
+    let verification = input
+        .as_object_mut()
+        .ok_or("演进配置须为对象")?
+        .remove("verification")
+        .map(serde_json::from_value::<Verification>)
+        .transpose()
+        .map_err(|e| e.to_string())?;
     let config: CreateTask = serde_json::from_value(input.clone()).map_err(|e| e.to_string())?;
     let agent = config
         .agent
@@ -21,6 +32,13 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
     if cycles > 1 && !agent.auto_merge {
         return Err("多周期演进需启用 auto_merge，使下一轮沿已验收交付继续".into());
     }
+    if let Some(verification) = &verification {
+        verification.validate(agent)?;
+    }
+    Ok((input, config, verification))
+}
+
+fn identity(input: &Value, verification: &Option<Verification>) -> String {
     let mut identity = input.clone();
     if let Some(agent) = identity["agent"].as_object_mut() {
         for key in [
@@ -38,7 +56,51 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             agent.remove(key);
         }
     }
-    let key = crate::execution_evidence::digest(identity.to_string().as_bytes());
+    if let Some(verification) = verification {
+        identity["verification"] = json!(verification);
+    }
+    crate::execution_evidence::digest(identity.to_string().as_bytes())
+}
+
+/// Read-only planning never opens a Session, creates state, worktrees or model processes.
+pub fn plan(directory: &Path, input: Value, cycles: u64) -> Result<Value, String> {
+    let (input, config, verification) = prepare(input, cycles)?;
+    let key = identity(&input, &verification);
+    let journal = directory
+        .join("native-evolutions")
+        .join(format!("{key}.json"));
+    let state: Value = if journal.is_file() {
+        serde_json::from_slice(&fs::read(&journal).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?
+    } else {
+        Value::Null
+    };
+    if !state.is_null() && state["fingerprint"] != key {
+        return Err("演进检查点与输入不匹配".into());
+    }
+    let agent = config.agent.as_ref().unwrap();
+    let source = git(&agent.cwd, &["rev-parse", "HEAD"])?;
+    let branch = git(&agent.cwd, &["symbolic-ref", "--short", "HEAD"])?;
+    let clean = git(&agent.cwd, &["status", "--porcelain"])?.is_empty();
+    let completed = state["no_change"] == true
+        || state["history"]
+            .as_array()
+            .is_some_and(|rows| rows.len() >= cycles as usize);
+    Ok(
+        json!({"status":"planned","fingerprint":key,"journal":journal,"source_head":source,"source_branch":branch,
+        "source_clean":clean,"authorized_cycles":cycles,"completed_cycles":state["history"].as_array().map_or(0,Vec::len),
+        "current":state["current"],"calls":state["calls"].as_u64().unwrap_or(0),
+        "elapsed_seconds":state["elapsed_seconds"].as_f64().unwrap_or(0.0),
+        "verification_seconds":state["verification_seconds"].as_f64().unwrap_or(0.0),
+        "independent_verification":verification.is_some(),"saved_status":state["status"],
+        "action":if completed{"complete"}else if state["current"].is_object(){"resume"}else{"start"}}),
+    )
+}
+
+pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String> {
+    let (input, config, verification) = prepare(input, cycles)?;
+    let agent = config.agent.as_ref().unwrap();
+    let key = identity(&input, &verification);
     let journal = directory
         .join("native-evolutions")
         .join(format!("{key}.json"));
@@ -53,6 +115,20 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
     if state["fingerprint"] != key {
         return Err("演进检查点与输入不匹配".into());
     }
+    // Re-running this explicit command authorizes continuation of the saved evolution.
+    // A completed inner task has no start_task call to consume its last control request.
+    if verification.is_some() && state["status"] == "waiting" {
+        if let Some(id) = state["current"]["task_id"].as_str() {
+            let control = directory.join("native-control").join(format!("{id}.json"));
+            if matches!(
+                crate::control::read_control(&control).map_err(|e| e.to_string())?,
+                Some(crate::control::ControlAction::Pause | crate::control::ControlAction::Stop)
+            ) {
+                fs::remove_file(control).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    state.as_object_mut().unwrap().remove("reason");
     if state["provider_usage"].is_null() {
         let mut meter = crate::provider_usage::UsageMeter::default();
         // Old cycles shared call numbers; reconcile each task's own range in order.
@@ -89,6 +165,7 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
         if state["current"].is_null()
             && (state["calls"].as_u64().unwrap_or(0) >= agent.max_agent_calls
                 || state["elapsed_seconds"].as_f64().unwrap_or(0.0)
+                    + state["verification_seconds"].as_f64().unwrap_or(0.0)
                     >= agent.max_runtime_seconds as f64
                 || serde_json::from_value::<crate::provider_usage::UsageMeter>(
                     state["provider_usage"].clone(),
@@ -107,6 +184,9 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
         let id = if let Some(id) = state["current"]["task_id"].as_str() {
             id.to_owned()
         } else {
+            if verification.is_some() && !git(&agent.cwd, &["status", "--porcelain"])?.is_empty() {
+                return Err("原工作区有未提交修改，独立演进尚未启动".into());
+            }
             let id = if let Some(existing) = session.tasks().iter().find(|task| task.name == name) {
                 existing.id.clone()
             } else {
@@ -145,7 +225,22 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             id
         };
         let run = directory.join("native-runs").join(&id);
+        if let Some(verification) = &verification {
+            let base = state["current"]["source_head"]
+                .as_str()
+                .ok_or("演进基线缺失")?
+                .to_owned();
+            if !verification.check(agent, &journal, &mut state, "baseline", &base)? {
+                state["status"] = json!("waiting");
+                save_json(&journal, &state).map_err(|e| e.to_string())?;
+                return Ok(state);
+            }
+        }
         let mut workflow = agent_workflow::read(&run)?;
+        if verification.is_some() && !workflow.deferred_merge {
+            workflow.deferred_merge = true;
+            save_json(&run.join("workflow.json"), &workflow).map_err(|e| e.to_string())?;
+        }
         if workflow.calls == 0 && !run.join("turns").exists() {
             workflow.calls = state["calls"].as_u64().unwrap_or(0);
             workflow.elapsed_seconds = state["elapsed_seconds"].as_f64().unwrap_or(0.0);
@@ -161,7 +256,16 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             save_run(&workflow.checkpoint_directory, &checkpoint).map_err(|e| e.to_string())?;
             save_json(&run.join("workflow.json"), &workflow).map_err(|e| e.to_string())?;
         }
-        session.task_operation(&id,"budget",json!({"max_agent_calls":agent.max_agent_calls,"max_runtime_seconds":agent.max_runtime_seconds,"max_storage_mb":agent.max_storage_mb,"max_tokens":agent.max_tokens,"max_cost_usd":agent.max_cost_usd,"memory_mb":agent.memory_mb,"file_size_mb":agent.file_size_mb,"max_history_mb":agent.max_history_mb,"max_agent_state_mb":agent.max_agent_state_mb,"max_shared_cache_mb":agent.max_shared_cache_mb}))?;
+        let remaining_runtime = agent
+            .max_runtime_seconds
+            .saturating_sub(state["verification_seconds"].as_f64().unwrap_or(0.0).ceil() as u64);
+        if remaining_runtime == 0 {
+            state["status"] = json!("waiting");
+            state["reason"] = json!("累计时间上限已耗尽，追加预算后沿原候选继续");
+            save_json(&journal, &state).map_err(|e| e.to_string())?;
+            return Ok(state);
+        }
+        session.task_operation(&id,"budget",json!({"max_agent_calls":agent.max_agent_calls,"max_runtime_seconds":remaining_runtime,"max_storage_mb":agent.max_storage_mb,"max_tokens":agent.max_tokens,"max_cost_usd":agent.max_cost_usd,"memory_mb":agent.memory_mb,"file_size_mb":agent.file_size_mb,"max_history_mb":agent.max_history_mb,"max_agent_state_mb":agent.max_agent_state_mb,"max_shared_cache_mb":agent.max_shared_cache_mb}))?;
         if !session
             .tasks()
             .iter()
@@ -172,7 +276,7 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
                 .join()
                 .map_err(|_| "演进线程异常退出")?;
         }
-        let workflow = agent_workflow::read(&run)?;
+        let mut workflow = agent_workflow::read(&run)?;
         let checkpoint = open_run(&workflow.checkpoint_directory, &workflow.binding)
             .map_err(|e| e.to_string())?;
         state["calls"] = json!(workflow.calls);
@@ -182,6 +286,70 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             state["status"] = json!("waiting");
             save_json(&journal, &state).map_err(|e| e.to_string())?;
             return Ok(state);
+        }
+        if let Some(verification) = &verification {
+            let candidate = workflow
+                .deliveries
+                .iter()
+                .rev()
+                .find(|row| row["kind"] == "accepted")
+                .and_then(|row| row["commit"].as_str())
+                .ok_or("演进缺少已接收候选")?
+                .to_owned();
+            if !verification.check(agent, &journal, &mut state, "candidate", &candidate)? {
+                state["status"] = json!("waiting");
+                save_json(&journal, &state).map_err(|e| e.to_string())?;
+                return Ok(state);
+            }
+            if !matches!(
+                crate::control::read_control(
+                    directory.join("native-control").join(format!("{id}.json"))
+                ),
+                Ok(None | Some(crate::control::ControlAction::Continue))
+            ) {
+                state["status"] = json!("waiting");
+                state["reason"] =
+                    json!("独立验证后收到暂停或停止请求，尚未合并；恢复后沿原候选继续");
+                save_json(&journal, &state).map_err(|e| e.to_string())?;
+                return Ok(state);
+            }
+            let base = state["current"]["source_head"]
+                .as_str()
+                .ok_or("演进基线缺失")?
+                .to_owned();
+            let head = git(&agent.cwd, &["rev-parse", "HEAD"])?;
+            if git(&agent.cwd, &["symbolic-ref", "--short", "HEAD"])? != workflow.source_branch
+                || !git(&agent.cwd, &["status", "--porcelain"])?.is_empty()
+                || (head != base
+                    && !(head == candidate
+                        && state["current"]["promotion"]["candidate"] == candidate))
+            {
+                state["status"] = json!("waiting");
+                state["reason"] =
+                    json!("原分支、版本或工作区在演进期间发生变化，候选已保留，尚未合并");
+                save_json(&journal, &state).map_err(|e| e.to_string())?;
+                return Ok(state);
+            }
+            state["current"]["promotion"] =
+                json!({"base":base,"candidate":candidate,"status":"prepared"});
+            save_json(&journal, &state).map_err(|e| e.to_string())?;
+            git(&agent.cwd, &["merge", "--ff-only", &candidate])?;
+            state["current"]["promotion"]["status"] = json!("merged");
+            save_json(&journal, &state).map_err(|e| e.to_string())?;
+            workflow.deferred_merge = false;
+            for row in workflow
+                .deliveries
+                .iter_mut()
+                .filter(|row| row["kind"] == "accepted")
+            {
+                row["merged"] = json!(true);
+            }
+            save_json(&run.join("workflow.json"), &workflow).map_err(|e| e.to_string())?;
+            // The accepted task already archived its artifacts. Only merged worktrees are removed.
+            state["current"]["cleanup"] = match agent_workflow::cleanup_completed(&run) {
+                Ok(value) => value,
+                Err(error) => json!({"removed":false,"reason":error}),
+            };
         }
         let mut latest = std::collections::BTreeMap::new();
         for row in workflow
@@ -199,11 +367,13 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             };
             *commit == before
         }));
-        state["history"].as_array_mut().unwrap().push(json!({"cycle":cycle,"task_id":id,"deliveries":workflow.deliveries,"calls":workflow.calls,"elapsed_seconds":workflow.elapsed_seconds,"provider_usage":workflow.provider_usage}));
+        let completed = state["current"].clone();
+        state["history"].as_array_mut().unwrap().push(json!({"cycle":cycle,"task_id":id,"deliveries":workflow.deliveries,"calls":workflow.calls,"elapsed_seconds":workflow.elapsed_seconds,"provider_usage":workflow.provider_usage,"verification":completed}));
         state["current"] = Value::Null;
         save_json(&journal, &state).map_err(|e| e.to_string())?;
     }
     state["status"] = json!("completed");
+    state.as_object_mut().unwrap().remove("reason");
     save_json(&journal, &state).map_err(|e| e.to_string())?;
     Ok(state)
 }

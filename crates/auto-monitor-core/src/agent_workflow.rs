@@ -306,6 +306,9 @@ impl AgentTask {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct WorkflowState {
     pub config: AgentTask,
+    /// An outer evolution verifier holds merging without weakening publication checks.
+    #[serde(default)]
+    pub(crate) deferred_merge: bool,
     pub binding: RunBinding,
     pub workspace: PathBuf,
     pub checkpoint_directory: PathBuf,
@@ -754,6 +757,7 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
     config.attachments = attached;
     let mut state = WorkflowState {
         config,
+        deferred_merge: false,
         binding,
         workspace,
         checkpoint_directory: directory.into(),

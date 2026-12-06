@@ -42,6 +42,7 @@ mod agent_skills;
 pub mod agent_workflow;
 mod artifact_archive;
 pub mod attachments;
+mod evolution_verification;
 pub mod execution_evidence;
 pub mod legacy_import;
 pub mod managed_preview;

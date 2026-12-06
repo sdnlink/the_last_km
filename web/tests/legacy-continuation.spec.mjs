@@ -75,7 +75,6 @@ for (const width of [1100, 390]) test(`legacy requirements and queue continue at
   await queue.locator("li").first().getByRole("button", { name: "移除", exact: true }).click(); assert.equal((await removed).status(), 200);
   await page.reload();
   await page.locator(`[data-task-id="${id}"]`).first().click();
-  const operations = page.locator(`[data-agent-task-id="${id}"]`).getByText("需求与执行配置", { exact: true });
   await openWorkspaceSection(page,"需求与执行配置");
   await queue.locator("li").waitFor();
   assert.deepEqual(await queue.locator("li > span").allTextContents(), ["后续需求 A"]);

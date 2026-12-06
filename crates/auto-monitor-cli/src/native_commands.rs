@@ -5,9 +5,18 @@ use std::{collections::BTreeMap, ffi::OsString, fs, path::PathBuf};
 pub fn run(args: &[OsString]) -> Result<i32, String> {
     let action = args[0].to_str().ok_or("命令编码无效")?;
     let mut values = BTreeMap::new();
+    let mut plan_only = false;
     let mut index = 1;
     while index < args.len() {
         let flag = args[index].to_str().ok_or("参数编码无效")?;
+        if flag == "--plan-only" {
+            if action != "evolve" || plan_only {
+                return Err("--plan-only 仅能在 evolve 中使用一次".into());
+            }
+            plan_only = true;
+            index += 1;
+            continue;
+        }
         if ![
             "--data-dir",
             "--task",
@@ -226,8 +235,12 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
                 .unwrap_or(&"1")
                 .parse::<u64>()
                 .map_err(|_| "演进轮数无效")?;
-            let result = auto_monitor_core::native_evolution::run(&directory, payload()?, cycles)?;
-            let complete = result["status"] == "completed";
+            let result = if plan_only {
+                auto_monitor_core::native_evolution::plan(&directory, payload()?, cycles)?
+            } else {
+                auto_monitor_core::native_evolution::run(&directory, payload()?, cycles)?
+            };
+            let complete = plan_only || result["status"] == "completed";
             println!(
                 "{}",
                 serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?

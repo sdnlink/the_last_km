@@ -5026,6 +5026,12 @@ fn evolution_candidate_gate_retries_only_verification_and_merges_once() {
     assert_eq!(paused["calls"], 6);
     assert_eq!(paused["current"]["baseline"]["passed"], true);
     assert_eq!(paused["current"]["candidate"]["passed"], false);
+    let failed_log = PathBuf::from(
+        paused["current"]["candidate"]["results"][0]["stderr"]
+            .as_str()
+            .unwrap(),
+    );
+    let failed_bytes = fs::read(&failed_log).unwrap();
     assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
     let task = agent_workflow::read(&data.join("native-runs/task-1")).unwrap();
     fs::write(
@@ -5044,6 +5050,22 @@ fn evolution_candidate_gate_retries_only_verification_and_merges_once() {
     let completed = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
     assert_eq!(completed["status"], "completed");
     assert_eq!(completed["calls"], 6);
+    assert_eq!(
+        fs::read(&failed_log).unwrap(),
+        failed_bytes,
+        "retry must retain the original failure log"
+    );
+    assert_ne!(
+        completed["history"][0]["verification"]["candidate"]["results"][0]["stderr"]
+            .as_str()
+            .unwrap(),
+        failed_log.to_str().unwrap()
+    );
+    let failed_receipt: Value = serde_json::from_slice(
+        &fs::read(failed_log.parent().unwrap().join("receipt.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(failed_receipt["passed"], false);
     assert_eq!(
         completed["history"][0]["verification"]["promotion"]["status"],
         "merged"

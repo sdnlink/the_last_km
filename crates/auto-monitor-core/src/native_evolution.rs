@@ -1,7 +1,7 @@
 //! Explicit multi-cycle evolution, using the same independent review pipeline.
-use crate::evolution_verification::{git, Verification};
+use crate::evolution_verification::Verification;
 use crate::{
-    agent_workflow,
+    agent_workflow::{self, git},
     console_session::{CreateTask, Session},
     run_checkpoint::{open_run, save_run, RunPhase},
     storage::save_json,
@@ -205,19 +205,7 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
                     .iter()
                     .map(|(name, root)| (name.as_str(), root)),
             ) {
-                let before = crate::execution::background_command("git")
-                    .arg("-C")
-                    .arg(root)
-                    .args(["rev-parse", "HEAD"])
-                    .output()
-                    .map_err(|e| e.to_string())?;
-                if !before.status.success() {
-                    return Err(format!("无法读取演进仓库 {name} 的版本"));
-                }
-                heads.insert(
-                    name.into(),
-                    json!(String::from_utf8_lossy(&before.stdout).trim()),
-                );
+                heads.insert(name.into(), json!(git(root, &["rev-parse", "HEAD"])?));
             }
             state["current"] =
                 json!({"task_id":id,"source_head":heads["main"],"source_heads":heads});

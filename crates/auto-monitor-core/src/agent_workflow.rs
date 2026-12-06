@@ -381,7 +381,7 @@ fn control_signal(directory: &Path, control: &AtomicU8) -> u8 {
 fn err(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
-fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
     Ok(git_output(cwd, args)?.trim().into())
 }
 fn git_output(cwd: &Path, args: &[&str]) -> Result<String, String> {

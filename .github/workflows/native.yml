@@ -25,6 +25,16 @@ jobs:
       - run: cargo test --locked -p auto-monitor-bootstrap
       - run: node --test web/tests/layout-preset.spec.mjs web/tests/task-refresh.spec.mjs
       - run: cargo build --locked --release -p auto-monitor-cli -p auto-monitor-web
+      - name: Verify independent evolution and saved failure receipts
+        run: node tools/verify-native-evolution.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evolution-${{ matrix.os }}
+          path: |
+            artifacts/native-evolution/receipt.json
+            artifacts/native-evolution/data/native-evolutions
+          if-no-files-found: warn
       - name: Verify Windows protected delivery and read-only violations
         if: runner.os == 'Windows'
         run: node tools/verify-windows-protection.mjs

@@ -1,6 +1,6 @@
 //! Frozen, explicitly authorized checks run outside the implementation worktree.
 use crate::{
-    agent_workflow::AgentTask,
+    agent_workflow::{git, AgentTask},
     execution::{run_with_limits, ExecutionRequest, ExecutionTimeouts},
     execution_evidence::{digest, file_hash},
     storage::save_json,
@@ -133,11 +133,21 @@ impl Verification {
             return Ok(true);
         }
         let cycle = state["history"].as_array().ok_or("演进历史无效")?.len() + 1;
-        let evidence = journal
-            .with_extension("")
-            .join(cycle.to_string())
-            .join(phase);
-        fs::create_dir_all(&evidence).map_err(error)?;
+        let evidence_root = journal.with_extension("");
+        let phase_root = evidence_root.join(cycle.to_string()).join(phase);
+        fs::create_dir_all(&phase_root).map_err(error)?;
+        let mut attempt = state["current"][phase]["attempt"].as_u64().unwrap_or(0);
+        let evidence = loop {
+            attempt = attempt.checked_add(1).ok_or("演进验证尝试编号溢出")?;
+            let directory = phase_root.join(attempt.to_string());
+            match fs::create_dir(&directory) {
+                Ok(()) => break directory,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(err) => return Err(error(err)),
+            }
+        };
+        state["current"][phase] = json!({"commit":commit,"signature":signature,"attempt":attempt,"passed":false,"results":[]});
+        save_json(journal, state).map_err(error)?;
         let cache_key = digest(format!("evolution-verification:{}", journal.display()).as_bytes());
         let cache = crate::native_cache::directory(&agent.cwd, &cache_key[..24])?;
         let _lease = crate::native_cache::exclusive_lease(&cache)?;
@@ -200,7 +210,7 @@ impl Verification {
                     .is_none_or(|at| at.elapsed() >= Duration::from_secs(10))
                 {
                     *last_scan.borrow_mut() = Some(Instant::now());
-                    *quota_error.borrow_mut() = storage_limit(agent, &cache, &evidence);
+                    *quota_error.borrow_mut() = storage_limit(agent, &cache, &evidence_root);
                 }
                 if quota_error.borrow().is_some() {
                     return true;
@@ -285,7 +295,7 @@ impl Verification {
             let resource_error = quota_error
                 .borrow()
                 .clone()
-                .or_else(|| storage_limit(agent, &cache, &evidence));
+                .or_else(|| storage_limit(agent, &cache, &evidence_root));
             let success = exit_code == Some(0)
                 && interruption.is_none()
                 && intact
@@ -297,8 +307,8 @@ impl Verification {
                 "resource_error":resource_error,
                 "source_intact":intact,"stdout":stdout,"stderr":stderr,
                 "stdout_sha256":file_hash(&stdout)?,"stderr_sha256":file_hash(&stderr)?,"passed":success}));
-            state["current"][phase] =
-                json!({"commit":commit,"signature":signature,"passed":false,"results":rows});
+            state["current"][phase] = json!({"commit":commit,"signature":signature,"attempt":attempt,"passed":false,"results":rows});
+            save_json(&evidence.join("receipt.json"), &state["current"][phase]).map_err(error)?;
             save_json(journal, state).map_err(error)?;
             if !success {
                 passed = false;
@@ -307,8 +317,8 @@ impl Verification {
         }
         passed &= self.signature(agent)? == signature;
         scratch.remove()?;
-        state["current"][phase] =
-            json!({"commit":commit,"signature":signature,"passed":passed,"results":rows});
+        state["current"][phase] = json!({"commit":commit,"signature":signature,"attempt":attempt,"passed":passed,"results":rows});
+        save_json(&evidence.join("receipt.json"), &state["current"][phase]).map_err(error)?;
         if !passed && state["reason"].is_null() {
             state["reason"] = json!(format!(
                 "{phase} 独立回归未通过；原分支保持不变，修复环境后以原配置续接"
@@ -379,18 +389,4 @@ fn path(path: &Path) -> Result<&str, String> {
 }
 fn error(error: impl std::fmt::Display) -> String {
     error.to_string()
-}
-pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, String> {
-    let mut command = crate::execution::background_command("git");
-    crate::execution::restore_desktop_environment(&mut command);
-    let output = command
-        .arg("-C")
-        .arg(root)
-        .args(args)
-        .output()
-        .map_err(error)?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).into_owned());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().into())
 }

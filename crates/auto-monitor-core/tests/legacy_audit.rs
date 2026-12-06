@@ -48,7 +48,8 @@ fn setup() -> (Fixture, PathBuf, PathBuf, Session, String, String) {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    let fixture = Fixture(root);
+    fs::create_dir_all(&root).unwrap();
+    let fixture = Fixture(root.canonicalize().unwrap());
     let project = fixture.0.join("project");
     fs::create_dir_all(&project).unwrap();
     git(&project, &["init", "-b", "main"], None);

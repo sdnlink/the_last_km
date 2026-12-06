@@ -233,6 +233,9 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   saved=await waitWorkflow(workflowFile,(value)=>value.config.worker.model==="configured-after-delivery");
   assert.equal(saved.config.worker.model,"configured-after-delivery");
   await roles.locator('[name="worker-provider"]').selectOption("paseo");
+  // Backend selection may clear an executable discovered for another provider.
+  // This case saves configuration using its controlled executable; no daemon runs.
+  await roles.locator('[name="worker-program"]').fill(adapter);
   await roles.locator('[name="worker-backend"]').fill("codex");
   await roles.locator('[name="worker-effort"]').selectOption("high");
   await roles.getByRole("button",{name:"保存角色",exact:true}).click();

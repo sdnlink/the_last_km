@@ -31,7 +31,7 @@ fn child_fixture() {
     if std::env::var_os("T9_FIXTURE").is_none() {
         return;
     }
-    let root = std::env::current_dir().unwrap();
+    let root = std::env::current_dir().unwrap().canonicalize().unwrap();
     assert_eq!(
         root,
         std::path::PathBuf::from(std::env::var_os("T9_CWD").unwrap())
@@ -113,7 +113,15 @@ fn real_cli_streams_before_exit() {
         let mut out = Vec::new();
         let mut err = Vec::new();
         while !out.ends_with(b"\xffOUT") || err != b"ERR\xfe\xe6\x97\xa5\xe5\xbf\x97" {
-            let (s, b) = rx.recv_timeout(Duration::from_secs(12)).unwrap();
+            let (s, b) = rx
+                .recv_timeout(Duration::from_secs(12))
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "执行流提前结束：{error}; stdout={}; stderr={}",
+                        String::from_utf8_lossy(&out),
+                        String::from_utf8_lossy(&err)
+                    )
+                });
             if s == 0 {
                 out.extend(b)
             } else {

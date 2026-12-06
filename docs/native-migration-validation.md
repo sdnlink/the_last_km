@@ -119,3 +119,8 @@ R16 新增可配置的重启退避与停止宽限，退避期间及时接收停�
 用户已推送 `3fa9e37`，原生工作流 [47613703121](https://github.com/sdnlink/the_last_km/actions/runs/47613703121)、安装包 [47613703165](https://github.com/sdnlink/the_last_km/actions/runs/47613703165) 已实际执行。macOS 桌面业务两阶段通过；Windows NSIS 安装和同版本重复安装通过。Windows 桌面创建、暂停、重开、恢复执行及保留策略通过，资源进程树阶段失败，未记为完整桌面通过。
 
 原始失败日志保留在 `/tmp/monitor-native-ci-failed.log`、`/tmp/monitor-package-ci-failed.log`、`/tmp/monitor-release-ci-failed.log`。根据日志修复：浏览器 runner 固定 Ubuntu 24.04，避免旧 Playwright 安装器不支持新的 Ubuntu 26.04；macOS 临时目录测试先归一化，保留链接保护规则；Git 与 Windows 资源系统调用使用标准 drive/UNC 路径而非 verbatim 前缀；PowerShell 固定输出 UTF-8；未签名打包省去空证书环境变量；兼容版恢复测试仅模拟 Codex 工具发现，不再依赖本机安装 Codex，不启动模型。最终平台通过情况以修复提交的新 Actions 为准。
+
+
+第二轮 `8a937bb` 的 [原生运行](https://github.com/sdnlink/the_last_km/actions/runs/47615316162) 已完成：Linux/macOS/Windows 三平台真实桌面全部通过，Windows 资源进程树、磁盘/内存采集及重开恢复通过。三平台桌面 release 构建成功；[Windows NSIS 和 macOS DMG 安装工作流](https://github.com/sdnlink/the_last_km/actions/runs/47615316117) 全部通过；[Python 3.11/3.12/3.13 兼容回归](https://github.com/sdnlink/the_last_km/actions/runs/47615316130) 全部通过。未签名安装与同版本重复安装不能当作签名或跨版本升级验收。
+
+原生测试进一步暴露 macOS 历史审计临时路径、Windows 执行流测试的规范路径比较、无 Paseo CLI 时页面测试没有重填被清空的执行器路径，均修正测试准备并保留原业务断言；完整平台核心回归待下一提交核对。本机串行原生回归 279 项通过；离线 Python 完整 988 项通过（1 项跳过）。

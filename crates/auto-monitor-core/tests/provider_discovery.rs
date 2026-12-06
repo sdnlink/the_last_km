@@ -352,3 +352,41 @@ fn live_model_catalog_keeps_native_and_paseo_backends_with_the_same_id() {
         .any(|row| row["id"] == "local-model"));
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn gui_discovery_finds_npm_nvm_and_aliases_without_running_shell_initialization() {
+    let root = env::temp_dir().join(format!("gui-provider-discovery-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    let binary = env::current_exe().unwrap();
+    let home = root.join("home");
+    let npm = install(&binary, &home.join(".npm-global/bin"), "codex");
+    let alias = install(&binary, &home.join(".local/bin"), "antigravity");
+    let older = install(
+        &binary,
+        &home.join(".nvm/versions/node/v9.9.0/bin"),
+        "gemini",
+    );
+    let newer = install(
+        &binary,
+        &home.join(".nvm/versions/node/v22.13.0/bin"),
+        "gemini",
+    );
+    let options = DiscoveryOptions {
+        settings_path: None,
+        path_entries: vec![],
+        home_directory: Some(home),
+    };
+    let found = discover_providers(&options).unwrap();
+    assert_eq!(found["codex"], ProviderAvailability::Available(npm.clone()));
+    assert_eq!(
+        found["antigravity"],
+        ProviderAvailability::Available(alias.clone())
+    );
+    assert_eq!(
+        found["gemini"],
+        ProviderAvailability::Available(newer.clone())
+    );
+    assert_ne!(found["gemini"], ProviderAvailability::Available(older));
+    fs::remove_dir_all(root).unwrap();
+}

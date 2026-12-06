@@ -676,7 +676,7 @@ impl Session {
             }
             "attachments-upload" => crate::attachments::upload(directory, &payload),
             "doctor" => crate::native_doctor::inspect(directory, &payload),
-            "config" | "agents" => {
+            "config" | "agents" | "agents-discover" => {
                 let discovered = discover_providers(&options).map_err(message)?;
                 let mut agents = serde_json::Map::new();
                 for (name, available) in &discovered {
@@ -687,6 +687,11 @@ impl Session {
                         ProviderAvailability::Missing => json!({"available":false}),
                     };
                     agents.insert((*name).into(), view);
+                }
+                if action == "agents-discover" {
+                    return Ok(
+                        json!({"providers":agents,"settings":public_settings(&settings).map_err(message)?,"processes_started":0,"model_calls":0}),
+                    );
                 }
                 Ok(
                     json!({"data_dir":directory,"providers":agents,"settings":public_settings(&settings).map_err(message)?,"agent_catalog":crate::providers::model_catalog(&options,&discovered,&std::env::current_dir().unwrap_or_else(|_|directory.to_path_buf())),"version":env!("CARGO_PKG_VERSION")}),
@@ -2253,7 +2258,10 @@ fn validate_command(record: &Record, config: &ModuleConfig) -> Result<(), String
             config.task_id, config.module_id
         ));
     }
-    if !config.program.is_absolute() || !config.cwd.is_absolute() {
+    // The agent module is a logical entry into the saved role workflow. MCP
+    // roles have no CLI program; this placeholder is never spawned directly.
+    let agent_module = record.agent.is_some() && config.module_id == "agent";
+    if (!agent_module && !config.program.is_absolute()) || !config.cwd.is_absolute() {
         return Err("module program and working directory must be absolute".into());
     }
     Ok(())

@@ -22,3 +22,11 @@ Windows 临时导入证书，使用 SHA-256 和时间戳签名，完成后删除
 `auto-monitor-cli guard --state-dir /absolute/guard --max-restarts 3 --restart-delay-ms 500 --stop-timeout-ms 30000 -- /absolute/auto-monitor-web --data-dir /absolute/native-data`。退避上限 60 秒，停止宽限上限 10 分钟，均可设为 0。状态记录保存本次配置与累计重启次数。写入 `guardian-control.json` 的 `{"action":"stop"}` 后，先请求子进程退出，宽限内允许它保存检查点；超时回收进程树，用户停止不触发重启。Unix 使用 SIGTERM，Windows 使用独立进程组 CTRL_BREAK；未连接控制台的程序可能无法接收控制事件，仍受宽限后 Job 回收约束。
 
 Windows NTSTATUS 异常退出进入有界重启；普通业务失败保留现场退出。启动检查比较 PID 与启动标识，避免 PID 被复用或原进程仍运行时重复拉起。旧无启动标识的检查点采用保守的存活检查。
+
+## AI 开发闭环的原生桌面验收
+
+桌面验收扩展为四次真实启动。前两次保留原命令执行、暂停和恢复；第三次在设置页面粘贴并导入 MCP 定义，通过新建任务表单选择三个角色，执行规划、覆盖复核、Worker 修改和真实文件断言、Reviewer 独立审查及合并原分支，再在页面打开 Git 交付、不可变审查结论和时间。第四次重开同一数据目录，核对接收状态、原分支提交和模型调用累计数均不重复。
+
+MCP 服务使用 `web/tests/native-model.cjs`，由本机 Node 运行受控角色，实际修改独立测试 Git 仓库并生成原始断言日志，不调用收费模型。Linux/macOS 同时核对 Reviewer 写源码被系统拒绝；Windows 只记录业务交付，不宣称已提供等效文件隔离。原生 driver 保存 `ai-delivery.json` 及四阶段日志和回执。受控服务不嵌入正式发行包。
+
+`web/tests/native-desktop-flow.spec.mjs` 在 Chrome 与真实 HTTP 后端复用同一验收脚本，便于本机定位共享页面问题；它不代替 Actions 的原生 WebView 证据。启动等待创建表单初始化，避免把静态按钮出现当作页面已准备完成。MCP 逻辑模块恢复不套用普通命令的 CLI 路径规则，普通命令的路径校验保持生效。

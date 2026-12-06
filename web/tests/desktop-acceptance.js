@@ -3,12 +3,12 @@ if (!window.__nativeAcceptanceStarted) {
  window.__nativeAcceptanceStarted=true;
  const observed=[],errors=[];window.addEventListener('error',event=>errors.push(event.message));
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
- const wait=async(predicate,label)=>{const end=Date.now()+30000;while(Date.now()<end){if(await predicate()){observed.push(label);return;}await delay(80);}throw Error('Timeout: '+label);};
+ const wait=async(predicate,label)=>{const end=Date.now()+(config.phase>=3?90000:30000);while(Date.now()<end){if(await predicate()){observed.push(label);return;}await delay(80);}throw Error('Timeout: '+label);};
  const invoke=(command,args={})=>window.__TAURI__.core.invoke(command,args);
  const button=text=>[...document.querySelectorAll('button')].find(node=>node.textContent.trim()===text&&!node.hidden&&node.getClientRects().length);
- const fill=(form,name,value)=>{const field=form.elements.namedItem(name);if(!field)throw Error('Missing field '+name);field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));};
+ const fill=(form,name,value)=>{const field=form.elements.namedItem(name);if(!field)throw Error('Missing field '+name);field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));if(field.tagName==='SELECT')field.dispatchEvent(new Event('change',{bubbles:true}));};
  (async()=>{
-  await wait(()=>document.querySelector('#create-task')&&!document.querySelector('.loading'),'shared page initialized');
+  await wait(()=>document.querySelector('#create-form [name="worker-provider"]')&&!document.querySelector('.loading'),'shared page initialized');
   const lang=document.querySelector('#language-select');lang.value='zh-CN';lang.dispatchEvent(new Event('change'));
   if(config.phase===1){
    document.querySelector('#create-task').click();const form=document.querySelector('#create-form');
@@ -19,7 +19,7 @@ if (!window.__nativeAcceptanceStarted) {
    form.requestSubmit();await wait(()=>!document.querySelector('#create-dialog').open&&button('运行任务'),'task created through UI');button('运行任务').click();
    await wait(()=>document.querySelector('[data-module-id="module-1"] .stdout')?.textContent.includes('桌面中文日志'),'real child stdout in WebView');button('在模块结束后暂停').click();
    await wait(()=>document.querySelector('.task-status')?.dataset.state==='Paused','pause at module boundary');
-  }else{
+  }else if(config.phase===2){
    await wait(()=>document.querySelector('.task-status')?.dataset.state==='Paused','checkpoint restored after restart');button('恢复任务').click();
    await wait(()=>document.querySelector('.task-status')?.dataset.state==='Succeeded','resumed second module');
    await wait(()=>document.querySelector('[data-module-id="module-2"] .stdout')?.textContent.includes('桌面交付完成'),'resumed output in WebView');
@@ -30,6 +30,52 @@ if (!window.__nativeAcceptanceStarted) {
    document.querySelector('#overview').click();await wait(()=>button('资源使用'),'overview opened');button('资源使用').click();const initialResources=await invoke('service_operation',{action:'resources',payload:{}});observed.push('resource snapshot: '+JSON.stringify(initialResources));if(initialResources.errors?.length)throw Error('Resource observation: '+initialResources.errors.join('; '));await wait(()=>document.querySelector('table[aria-label="运行进程树"] td'),'real system process tree');
    const resources=await invoke('service_operation',{action:'resources',payload:{}});if(!resources.disk?.available_bytes||!resources.system_memory?.MemTotal)throw Error('Missing platform resources');
    document.querySelector('#archives').click();await wait(()=>document.querySelector('.archive-page'),'archive page opened');
+  }else{
+   if(config.phase===3){
+    document.querySelector('#agent-settings').click();
+    await wait(()=>document.querySelector('#settings-dialog').open,'executor settings opened');
+    [...document.querySelectorAll('#settings-dialog summary')].find(node=>node.textContent==='MCP 模型工具').closest('details').open=true;
+    const imports=document.querySelector('form[aria-label="MCP 配置导入"]');imports.closest('details').open=true;
+    await wait(()=>!imports.querySelector('textarea').disabled,'MCP import ready');
+    imports.querySelector('textarea').value=JSON.stringify({mcpServers:{'native-model':{command:config.node,args:[config.modelScript],cwd:config.project}}});
+    button('识别粘贴配置').click();
+    await wait(()=>imports.querySelector('[role="status"]').textContent.includes('识别到 1 个 MCP 服务'),'MCP definition recognized');
+    button('导入 MCP').click();
+    await wait(()=>imports.querySelector('[role="status"]').textContent==='MCP 已导入','MCP service imported through IPC');
+    document.querySelector('#close-settings').click();
+    document.querySelector('#create-task').click();const form=document.querySelector('#create-form');
+    fill(form,'task-kind','agent');
+    await wait(()=>[...form.querySelectorAll('datalist[data-mcp-servers] option')].some(option=>option.value==='native-model'),'saved MCP role choices loaded');
+    fill(form,'name','跨平台 AI 开发闭环');fill(form,'requirement','交付 app.txt，独立核对实际内容后合回原分支');fill(form,'project-cwd',config.project);
+    fill(form,'max-calls','20');fill(form,'max-minutes','2');fill(form,'checks','Node app.txt content assertion');
+    for(const role of ['worker','reviewer','referee']){
+     fill(form,role+'-provider','mcp');fill(form,role+'-model','native-acceptance-model');fill(form,role+'-mcp-server','native-model');fill(form,role+'-mcp-tool','develop');
+     fill(form,role+'-mcp-arguments',JSON.stringify({prompt:'{prompt}',context:'{context}',model:'{model}',read_only:'{read_only}'}));
+    }
+    form.elements.namedItem('auto-merge').checked=true;
+    form.requestSubmit();
+    await wait(()=>!document.querySelector('#create-dialog').open&&document.querySelector('[data-agent-task-id="task-2"]'),'AI task created through UI');
+    button('运行任务').click();
+    await wait(async()=>{
+     const tasks=await invoke('list_tasks');const task=tasks.find(row=>row.id==='task-2');
+     if(task&&['Failed','Stopped','AwaitingInput'].includes(task.status))throw Error('AI delivery failed: '+JSON.stringify(task));
+     return task?.status==='Succeeded';
+    },'MCP planning, worker verification, reviewer acceptance and Git delivery');
+   }else{
+    await wait(()=>document.querySelector('.task-button[data-task-id="task-2"]'),'AI task restored after restart');document.querySelector('.task-button[data-task-id="task-2"]').click();
+    await wait(()=>document.querySelector('[data-agent-task-id="task-2"]')&&document.querySelector('.task-status')?.dataset.state==='Succeeded','accepted AI status restored');
+   }
+   const doctor=await invoke('task_operation',{taskId:'task-2',action:'doctor',payload:{}});
+   if(doctor.roles.length!==3||doctor.roles.some(row=>row.status!=='configured')||doctor.model_calls!==0||doctor.processes_started!==0)throw Error('Offline MCP diagnosis is incorrect: '+JSON.stringify(doctor));
+   observed.push('MCP roles diagnosed without additional model calls');
+   const history=document.querySelector('.history-panel');history.open=true;
+   await wait(()=>history.querySelector('article[data-assignment-id="BUILD"] button'),'accepted delivery history rendered');
+   history.querySelector('article[data-assignment-id="BUILD"] button').click();
+   await wait(()=>document.querySelector('.git-detail-dialog[open]')?.textContent.includes('独立核对文件与真实断言日志，接收当前候选'),'immutable reviewer conclusion rendered');
+   const dialog=document.querySelector('.git-detail-dialog[open]');
+   if(!dialog.textContent.includes('已校验')||!dialog.textContent.includes('delivered by native MCP')||!dialog.querySelector('time[datetime]'))throw Error('Git delivery details or timestamps missing');
+   observed.push('original branch commit, verified audit and timestamp visible');
+   button('关闭提交详情').click();
   }
   if(errors.length)throw Error(errors.join('; '));await invoke('acceptance_report',{result:{passed:true,observed,errors,viewport:{width:innerWidth,height:innerHeight}}});
  })().catch(error=>invoke('acceptance_report',{result:{passed:false,observed,error:String(error),stack:error.stack,errors}}));

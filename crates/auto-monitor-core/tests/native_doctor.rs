@@ -83,3 +83,101 @@ fn diagnostic_command_rejects_invalid_options_before_observing_or_creating_data(
         );
     }
 }
+
+#[test]
+fn mcp_role_diagnosis_reads_service_configuration_without_starting_tools_or_connecting() {
+    use auto_monitor_core::{console_session::Session, mcp};
+    use std::process::Command;
+    let root = std::env::temp_dir().join(format!("native-mcp-doctor-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    let fixture = Fixture(root.canonicalize().unwrap());
+    let project = fixture.0.join("project");
+    let data = fixture.0.join("data");
+    fs::create_dir(&project).unwrap();
+    for args in [
+        vec!["init", "-b", "main"],
+        vec!["config", "user.name", "离线诊断测试"],
+        vec!["config", "user.email", "test@localhost"],
+    ] {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(&project)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    fs::write(project.join("README.md"), "initial").unwrap();
+    for args in [vec!["add", "."], vec!["commit", "-m", "初始化离线诊断测试"]] {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(&project)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+    }
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let revision = mcp::settings(&data, None, false).unwrap()["new_revision"].clone();
+    for (id, profile) in [
+        (
+            "local",
+            json!({"transport":"stdio","program":std::env::current_exe().unwrap(),"cwd":project,"args":["must-never-start"],"environment":{"MODEL_KEY":"synthetic-mcp-env-secret"}}),
+        ),
+        (
+            "remote",
+            json!({"transport":"http","endpoint":"https://not-contacted.invalid/mcp","headers":{"X-API-Key":"synthetic-mcp-header-secret"}}),
+        ),
+    ] {
+        mcp::settings(
+            &data,
+            Some(&json!({"id":id,"revision":revision,"profile":profile})),
+            false,
+        )
+        .unwrap();
+    }
+    let local = json!({"provider":"mcp","mcp":{"server":"local","tool":"model"}});
+    let remote = json!({"provider":"mcp","mcp":{"server":"remote","tool":"model"}});
+    let created=session.create_task(serde_json::from_value(json!({"name":"MCP 离线诊断","agent":{"requirement":"检查配置而不调用模型","cwd":project,"worker":local,"reviewer":remote,"referee":local}})).unwrap()).unwrap();
+    let id = created["id"].as_str().unwrap();
+    let state_file = data.join("native-runs").join(id).join("workflow.json");
+    let state = fs::read(&state_file).unwrap();
+    let configured = native_doctor::inspect(&data, &json!({"task_id":id})).unwrap();
+    assert_eq!(configured["roles"].as_array().unwrap().len(), 3);
+    assert!(configured["roles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|row| row["status"] == "configured" && row["available"] == true));
+    assert!(configured["roles"][1]["execution_scope"]
+        .as_str()
+        .unwrap()
+        .contains("HTTP MCP"));
+    assert_eq!(configured["model_calls"], 0);
+    assert_eq!(configured["processes_started"], 0);
+    for secret in [
+        "synthetic-mcp-env-secret",
+        "synthetic-mcp-header-secret",
+        "not-contacted.invalid",
+        "must-never-start",
+    ] {
+        assert!(!configured.to_string().contains(secret));
+    }
+    let mut document: serde_json::Value =
+        serde_json::from_slice(&fs::read(data.join("mcp-settings.json")).unwrap()).unwrap();
+    document["servers"]["remote"]["headers"] = json!("synthetic-invalid-secret");
+    fs::write(data.join("mcp-settings.json"), document.to_string()).unwrap();
+    let invalid = native_doctor::inspect(&data, &json!({"task_id":id})).unwrap();
+    assert_eq!(invalid["roles"][1]["status"], "missing");
+    assert_eq!(invalid["roles"][0]["status"], "configured");
+    assert!(!invalid.to_string().contains("synthetic-invalid-secret"));
+    assert_eq!(fs::read(state_file).unwrap(), state);
+    drop(session);
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    assert_eq!(reopened.list_tasks()[0]["kind"], "agent");
+    assert_eq!(reopened.list_tasks()[0]["workflow"]["calls"], 0);
+}

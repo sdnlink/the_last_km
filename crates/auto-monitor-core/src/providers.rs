@@ -169,13 +169,28 @@ pub struct DiscoveryOptions {
 
 impl DiscoveryOptions {
     pub fn from_environment() -> Self {
+        let mut path_entries: Vec<PathBuf> = env::var_os("PATH")
+            .map(|value| env::split_paths(&value).collect())
+            .unwrap_or_default();
+        #[cfg(unix)]
+        for path in ["/usr/local/bin", "/opt/homebrew/bin"] {
+            let path = PathBuf::from(path);
+            if !path_entries.contains(&path) {
+                path_entries.push(path);
+            }
+        }
+        #[cfg(windows)]
+        if let Some(root) = env::var_os("ProgramFiles") {
+            let path = PathBuf::from(root).join("nodejs");
+            if !path_entries.contains(&path) {
+                path_entries.push(path);
+            }
+        }
         Self {
             settings_path: env::var_os("AUTO_MONITER_AGENT_SETTINGS")
                 .filter(|value| !value.is_empty())
                 .map(PathBuf::from),
-            path_entries: env::var_os("PATH")
-                .map(|value| env::split_paths(&value).collect())
-                .unwrap_or_default(),
+            path_entries,
             home_directory: env::home_dir(),
         }
     }
@@ -366,14 +381,10 @@ pub fn discover_providers(
                     })
                     .or_else(|| {
                         let home = options.home_directory.as_ref()?;
-                        [
-                            ".local/bin",
-                            ".grok/bin",
-                            ".hermes/hermes-agent/.hermes/bin",
-                            ".hermes/hermes-agent/venv/bin",
-                        ]
-                        .iter()
-                        .find_map(|dir| find_binary(&cwd.join(home).join(dir), names[0]))
+                        let paths = home_install_paths(&cwd.join(home));
+                        names
+                            .iter()
+                            .find_map(|name| paths.iter().find_map(|dir| find_binary(dir, name)))
                     })
             };
             (
@@ -385,6 +396,79 @@ pub fn discover_providers(
             )
         })
         .collect())
+}
+
+fn home_install_paths(home: &Path) -> Vec<PathBuf> {
+    let mut paths = [
+        ".local/bin",
+        ".npm-global/bin",
+        ".npm/bin",
+        ".local/share/pnpm",
+        ".volta/bin",
+        ".fnm/aliases/default/bin",
+        ".nvm/current/bin",
+        ".claude/local",
+        ".grok/bin",
+        ".hermes/hermes-agent/.hermes/bin",
+        ".hermes/hermes-agent/venv/bin",
+        "AppData/Roaming/npm",
+        "AppData/Local/pnpm",
+    ]
+    .iter()
+    .map(|name| home.join(name))
+    .collect::<Vec<_>>();
+    // Desktop launches do not source a shell profile. Read only bounded Node
+    // installation directories; do not execute nvm, shell files or version probes.
+    let versions = home.join(".nvm/versions/node");
+    let mut nodes = std::fs::read_dir(versions)
+        .ok()
+        .into_iter()
+        .flatten()
+        .take(64)
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let version = name.strip_prefix('v')?;
+            let numbers = version
+                .split('.')
+                .map(str::parse::<u32>)
+                .collect::<Result<Vec<_>, _>>()
+                .ok()?;
+            (numbers.len() == 3).then_some((numbers, entry.path().join("bin")))
+        })
+        .collect::<Vec<_>>();
+    nodes.sort_by(|a, b| b.0.cmp(&a.0));
+    paths.extend(nodes.into_iter().map(|row| row.1));
+    paths
+}
+/// Supply interpreters and sibling tools to a GUI-launched role while leaving
+/// explicitly configured PATH values to the caller.
+pub(crate) fn runtime_path(program: &Path) -> Option<std::ffi::OsString> {
+    let options = DiscoveryOptions::from_environment();
+    let mut paths = Vec::new();
+    for path in [
+        program.parent().map(Path::to_path_buf),
+        program
+            .canonicalize()
+            .ok()
+            .and_then(|path| path.parent().map(Path::to_path_buf)),
+    ]
+    .into_iter()
+    .flatten()
+    .chain(options.path_entries)
+    .chain(
+        options
+            .home_directory
+            .as_ref()
+            .into_iter()
+            .flat_map(|home| home_install_paths(home)),
+    ) {
+        if !path.as_os_str().is_empty() && !paths.contains(&path) {
+            paths.push(path);
+        }
+    }
+    env::join_paths(paths).ok()
 }
 
 /// Return model identifiers from bounded local caches and provider settings.

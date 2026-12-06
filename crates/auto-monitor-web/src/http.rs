@@ -59,6 +59,15 @@ pub fn router(
             get(|| async { asset("text/javascript", include_str!("../../../web/layout.js")) }),
         )
         .route(
+            "/role-discovery.js",
+            get(|| async {
+                asset(
+                    "text/javascript",
+                    include_str!("../../../web/role-discovery.js"),
+                )
+            }),
+        )
+        .route(
             "/agent-ui.js",
             get(|| async { asset("text/javascript", include_str!("../../../web/agent-ui.js")) }),
         )

@@ -12,7 +12,7 @@ pub fn acceptance_report(app: AppHandle, result: Value) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     let phase = config["phase"]
         .as_u64()
-        .filter(|p| [1, 2].contains(p))
+        .filter(|p| [1, 2, 3, 4].contains(p))
         .ok_or("Invalid acceptance phase")?;
     let target = root.join(format!("phase-{phase}.json"));
     let mut output = std::fs::File::create(target).map_err(|e| e.to_string())?;

@@ -1,0 +1,69 @@
+// Controlled MCP agent for native acceptance; never packaged in the application.
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const readline = require('node:readline');
+const contents = 'delivered by native MCP\n';
+function contract(id, verification) {
+  return {id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'交付可读取的 app.txt 并独立验证',inputs:'原始需求',outputs:'已验证的交付文件',
+    boundaries:['仅修改 app.txt'],verification:['Given 原始需求 | When 开发并验证 | Then app.txt 内容正确'],depends_on:verification?['BUILD']:[],
+    delivery_scope:verification?'requirement':'function',criterion_ids:verification?['main:1','req:1:1']:['main:1'],check_ids:['check:1'],test_files:[],
+    edit_files:verification?[]:['app.txt'],dispatch_requirements:verification?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,
+    ...(verification?{kind:'verification',publication_source_task:null}:{})};
+}
+function agent(args) {
+  const context=args.context;
+  assert.ok(args.prompt.includes('本轮输入：'));
+  assert.ok(Array.isArray(context.skills));
+  assert.equal(args.model,'native-acceptance-model');
+  const result=context.report_template;
+  const target=path.join(context.workspace,'app.txt');
+  if(context.stage==='plan') {
+    assert.equal(args.read_only,true);
+    result.plan=[contract('BUILD',false),contract('VERIFY',true)];
+    result.summary='按实现和最终只读验证交付 app.txt';
+  } else if(context.stage==='coverage') {
+    assert.equal(args.read_only,true);
+    result.action='accept';result.summary='计划覆盖交付文件与最终验证';
+  } else if(context.stage==='execute') {
+    if(context.task.kind!=='verification') {
+      assert.equal(args.read_only,false);
+      fs.writeFileSync(target,contents);
+    } else assert.equal(args.read_only,true);
+    assert.equal(fs.readFileSync(target,'utf8'),contents);
+    const log=path.join(context.execution_root,'actual-content.log');
+    fs.writeFileSync(log,'实际读取 app.txt 并逐字断言通过\n');
+    result.execution_results=[{check_id:'check:1',command:'Node app.txt content assertion',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts:[log,target]}];
+    result.evidence=[log];result.summary='已读取 app.txt，内容断言通过';
+  } else if(context.stage==='review') {
+    assert.equal(args.read_only,true);
+    assert.equal(fs.readFileSync(target,'utf8'),contents);
+    const receipt=context.receipts[context.task.id];
+    assert.equal(receipt.execution_results[0].status,'passed');
+    assert.equal(fs.readFileSync(receipt.execution_results[0].stdout,'utf8'),'实际读取 app.txt 并逐字断言通过\n');
+    if(process.platform!=='win32') {
+      assert.throws(()=>fs.writeFileSync(path.join(context.workspace,'forbidden-review-write'),'must be denied'));
+    }
+    result.evidence=receipt.evidence;result.summary='独立核对文件与真实断言日志，接收当前候选';
+  } else throw Error('Unexpected acceptance stage: '+context.stage);
+  return result;
+}
+function respond(message) {
+  if(message.id==null)return null;
+  let result;
+  if(message.method==='initialize')result={protocolVersion:'2025-11-25',capabilities:{tools:{}},serverInfo:{name:'controlled-native-agent',version:'1'}};
+  else if(message.method==='tools/list')result={tools:[{name:'develop',description:'Controlled acceptance agent',inputSchema:{type:'object',required:['prompt','context','model','read_only']},annotations:{readOnlyHint:true}}]};
+  else if(message.method==='tools/call') {
+    assert.equal(message.params.name,'develop');
+    result={content:[],structuredContent:agent(message.params.arguments)};
+  } else return {jsonrpc:'2.0',id:message.id,error:{code:-32601,message:'Method not supported'}};
+  return {jsonrpc:'2.0',id:message.id,result};
+}
+if(require.main===module) {
+  readline.createInterface({input:process.stdin}).on('line',line=>{
+    let message;
+    try {message=JSON.parse(line);const response=respond(message);if(response)process.stdout.write(JSON.stringify(response)+'\n');}
+    catch(error) {process.stderr.write(String(error.stack||error)+'\n');process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:message?.id??null,error:{code:-32603,message:String(error)}})+'\n');}
+  });
+}
+module.exports={respond,contents};

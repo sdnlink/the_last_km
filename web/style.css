@@ -250,3 +250,6 @@ form input[name="program"],form input[name="cwd"],form textarea { font: 12px/1.6
 .history-panel>label,.audit-history>label { display:inline-flex;align-items:center;gap:10px; }
 .history-panel select { min-height:38px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius-field);background:var(--surface);color:var(--text);max-width:100%; }
 .history-panel article[aria-current="step"] { border-color:var(--line-action); }
+
+.role-discovery-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+[data-role-discovery] { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }

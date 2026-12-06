@@ -38,6 +38,27 @@ fn locate(name: &str, paths: &[PathBuf]) -> Option<PathBuf> {
     }
     None
 }
+fn observe_role(directory: &Path, name: &str, role: &agent_workflow::RoleConfig) -> Value {
+    if role.provider == "mcp" {
+        let binding = role.mcp.as_ref();
+        let server = binding.and_then(|binding| crate::mcp::load(directory, &binding.server).ok());
+        let available = server
+            .as_ref()
+            .is_some_and(|server| server.transport == "http" || executable(&server.program));
+        let scope = match server.as_ref().map(|server| server.transport.as_str()) {
+            Some("stdio") => "stdio MCP 服务；仅检查本机程序与配置，未启动服务或调用工具",
+            Some("http") => "HTTP MCP 服务；仅检查地址与认证配置，未连接服务或调用工具",
+            _ => "MCP 服务配置缺失或无效；请在执行器设置中检查所选服务",
+        };
+        return json!({"role":name,"provider":"mcp","available":available,"status":if available{"configured"}else{"missing"},
+            "server":binding.map(|value|&value.server),"tool":binding.map(|value|&value.tool),
+            "program":server.as_ref().filter(|server|server.transport=="stdio").map(|server|&server.program),
+            "execution_scope":scope});
+    }
+    let available = executable(&role.program);
+    json!({"role":name,"provider":role.provider,"available":available,"status":if available{"found"}else{"missing"},"program":role.program,
+        "execution_scope":if role.provider=="paseo"{"daemon：总时限由监督进程计时，空闲、网络和输出限制仅作用于前台 CLI；daemon 内部未验证"}else{"直接角色进程"}})
+}
 pub fn inspect(directory: &Path, payload: &Value) -> Result<Value, String> {
     let mut command = crate::execution::background_command("unused");
     crate::execution::restore_desktop_environment(&mut command);
@@ -108,8 +129,7 @@ pub fn inspect(directory: &Path, payload: &Value) -> Result<Value, String> {
             ("Referee", state.config.referee.as_ref()),
         ] {
             if let Some(role) = role {
-                let available = executable(&role.program);
-                roles.push(json!({"role":name,"provider":role.provider,"available":available,"program":role.program,"execution_scope":if role.provider=="paseo"{"daemon：总时限由监督进程计时，空闲、网络和输出限制仅作用于前台 CLI；daemon 内部未验证"}else{"直接角色进程"}}));
+                roles.push(observe_role(directory, name, role));
             }
         }
     }

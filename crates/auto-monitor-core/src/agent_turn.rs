@@ -843,6 +843,17 @@ pub(super) fn invoke(
         // Role stdio servers start inside the actual candidate worktree.
         // The saved cwd is used only for manual settings probes.
     }
+    if !request.environment.iter().any(|(key, _)| {
+        key == "PATH"
+            || cfg!(windows)
+                && key
+                    .to_str()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("PATH"))
+    }) {
+        if let Some(path) = crate::providers::runtime_path(&request.program) {
+            request.environment.push(("PATH".into(), path));
+        }
+    }
     if mcp_server
         .as_ref()
         .is_none_or(|server| server.transport == "stdio")

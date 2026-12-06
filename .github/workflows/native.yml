@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           task_failed=0
-          for task_spec in web/tests/task-lifecycle.spec.mjs web/tests/agent-lifecycle.spec.mjs web/tests/legacy-continuation.spec.mjs web/tests/wait-recovery.spec.mjs web/tests/project-checks.spec.mjs web/tests/supervision.spec.mjs web/tests/metering.spec.mjs web/tests/resources.spec.mjs web/tests/live-inputs.spec.mjs web/tests/task-management.spec.mjs web/tests/settings.spec.mjs web/tests/mcp.spec.mjs web/tests/execution-settings.spec.mjs web/tests/business-history.spec.mjs web/tests/retention.spec.mjs web/tests/layout-preset.spec.mjs; do
+          for task_spec in web/tests/task-lifecycle.spec.mjs web/tests/agent-lifecycle.spec.mjs web/tests/legacy-continuation.spec.mjs web/tests/wait-recovery.spec.mjs web/tests/project-checks.spec.mjs web/tests/supervision.spec.mjs web/tests/metering.spec.mjs web/tests/resources.spec.mjs web/tests/live-inputs.spec.mjs web/tests/task-management.spec.mjs web/tests/settings.spec.mjs web/tests/mcp.spec.mjs web/tests/native-desktop-flow.spec.mjs web/tests/role-discovery.spec.mjs web/tests/execution-settings.spec.mjs web/tests/business-history.spec.mjs web/tests/retention.spec.mjs web/tests/layout-preset.spec.mjs; do
             if ! node --test --test-concurrency=1 "$task_spec"; then task_failed=1; fi
           done
           exit "$task_failed"

@@ -1,3 +1,4 @@
+import {installRoleDiscovery} from "./role-discovery.js";
 // Shared task inputs and operations for HTTP and Tauri.
 import {historyPanel} from "./history-ui.js";
 import {executionFields,configureExecutionFields,executionInput,executionCreation,diagnosticPanel} from "./execution-ui.js";
@@ -40,8 +41,13 @@ export function roleFields(root, disabled=false) {
         const executables=root.agentProviderExecutables||{};
         if(program&&(!program.value||program.value===executables[select.dataset.previousProvider]?.executable)){
           program.value=executables[select.value]?.executable||"";
+          if(program.value)program.dataset.autoValue=program.value;
+          delete program.dataset.userEdited;
         }
+        program?.setCustomValidity('');
+        if(!root.providerDiscoveryApplying)select.dataset.userSelected='true';
         select.dataset.previousProvider=select.value;
+        if(select.value!=='mcp'&&!program?.value)void root.discoverRolePrograms?.({role});
         backendLabel.hidden=select.value!=="paseo";
       });
     }
@@ -60,6 +66,7 @@ function syncMcpRole(root,role){
   const mcp=root.querySelector(`[name="${role}-provider"]`).value==="mcp";
   const program=root.querySelector(`[name="${role}-program"]`);program.required=role!=="referee"&&!mcp;program.closest('label').hidden=mcp;
   for(const label of root.querySelectorAll(`[data-mcp-role="${role}"]`)){label.hidden=!mcp;label.querySelector('input,textarea').required=mcp&&role!=="referee";}
+  const discovery=root.querySelector('.role-discovery-actions');if(discovery)discovery.hidden=['worker','reviewer','referee'].every(name=>root.querySelector(`[name="${name}-provider"]`)?.value==='mcp');
 }
 async function mcpServers(root,transport){
   const saved=await transport.serviceOperation("mcp-settings",{}).catch(()=>({servers:[]}));
@@ -117,6 +124,7 @@ export async function uploadFiles(files, transport) {
 export function setupAgentCreation(form, fields, addModule, transport) {
   resourceCreation(form.querySelector("#resource-fields"));
   executionCreation(form.querySelector("#execution-fields"));
+  const roleRoot=form.querySelector("#role-fields");installRoleDiscovery(roleRoot,transport);
   const discovery=projectChecks(form,transport);
   const acceptance=acceptanceEditor(form.querySelector("#acceptance-fields"),form.elements.namedItem("checks"));
   const mode = form.elements.namedItem("task-kind");
@@ -137,19 +145,13 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     async reset() {
       acceptance.reset();
       discovery.reset();
-      update();
+      roleRoot.resetRoleDiscovery();update();
+      const detection=roleRoot.discoverRolePrograms({defaults:true});
       const config = await transport.serviceOperation?.("config").catch(() => null);
-      const roleRoot=form.querySelector("#role-fields");
-      roleRoot.agentProviderExecutables=config?.providers||{};
+      await detection;
       await mcpServers(roleRoot,transport);
       for(const select of roleRoot.querySelectorAll('select[name$="-provider"]'))select.dataset.previousProvider=select.value;
       if(config?.agent_catalog)applyModelCatalog(form.querySelector("#role-fields"),config.agent_catalog);
-      if (config?.providers?.codex?.executable) {
-        for (const role of ["worker", "reviewer", "referee"]) {
-          const input = form.elements.namedItem(`${role}-program`);
-          if (!input.value) input.value = config.providers.codex.executable;
-        }
-      }
     },
     input() {
       if (mode.value !== "agent") return null;
@@ -229,16 +231,17 @@ export function agentPanel(task, transport, refresh, report) {
   const usageValues=[];for(const label of ["已报告 Token","已报告费用（美元）"]){const group=document.createElement("div"),title=document.createElement("dt"),value=document.createElement("dd");title.textContent=label;group.append(title,value);usage.append(group);usageValues.push(value);}
   operation("调整检查", [["checks", "检查配置（编号与命令的 JSON 对象）", "textarea", "{}"]], "checks", (data)=>({checks:JSON.parse(data.get("checks"))}));
   const roleDetails=document.createElement("details");const roleSummary=document.createElement("summary");roleSummary.textContent="角色配置";
-  const roles=document.createElement("form");roleFields(roles,true);const saveRoles=document.createElement("button");saveRoles.type="submit";saveRoles.textContent="保存角色";roles.append(saveRoles);roleDetails.append(roleSummary,roles);operations.append(roleDetails);
+  const roles=document.createElement("form");roleFields(roles,true);installRoleDiscovery(roles,transport);const saveRoles=document.createElement("button");saveRoles.type="submit";saveRoles.textContent="保存角色";roles.append(saveRoles);roleDetails.append(roleSummary,roles);operations.append(roleDetails);
   let priorRoles={};
   roleDetails.addEventListener("toggle",async()=>{
     if(!roleDetails.open)return;
     roles.setAttribute("aria-busy","true");
     for(const input of roles.querySelectorAll("input,textarea,select,button"))input.disabled=true;
-    try{const [detail,config]=await Promise.all([transport.taskOperation(task.id,"detail"),transport.serviceOperation("config")]);priorRoles=detail.workflow.config;roles.agentProviderExecutables=config?.providers||{};await mcpServers(roles,transport);
+    try{const [detail,config]=await Promise.all([transport.taskOperation(task.id,"detail"),transport.serviceOperation("config")]);roles.resetRoleDiscovery();priorRoles=detail.workflow.config;roles.agentProviderExecutables=config?.providers||{};await mcpServers(roles,transport);
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
       for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["backend","backend"],["effort","reasoning_effort"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":field==="backend"?"claude":"");roles.elements.namedItem(`${role}-provider`).dataset.previousProvider=roles.elements.namedItem(`${role}-provider`).value;for(const key of ['server','tool','arguments'])roles.elements.namedItem(`${role}-mcp-${key}`).value=key==='arguments'?JSON.stringify(value.mcp?.arguments||{prompt:'{prompt}'}):value.mcp?.[key]||'';syncMcpRole(roles,role);}
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
+      await roles.discoverRolePrograms();
     }catch(error){report(error);}finally{roles.removeAttribute("aria-busy");for(const input of roles.querySelectorAll("input,textarea,select,button"))input.disabled=false;}
   });
   roles.addEventListener("submit",async(event)=>{

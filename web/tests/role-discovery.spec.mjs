@@ -1,0 +1,30 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';import {createInterface} from 'node:readline';
+import {mkdtemp,mkdir,writeFile,readFile,rm,chmod} from 'node:fs/promises';import {tmpdir} from 'node:os';import path from 'node:path';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+for(const width of [1100,390])test(`role paths resolve automatically and preserve manual values at ${width}px`,{timeout:90000},async(t)=>{
+ const root=await mkdtemp(path.join(tmpdir(),'native-role-path-')),data=path.join(root,'data');await mkdir(data);
+ const codex=path.join(root,'codex.cjs'),claude=path.join(root,'claude.cjs'),gemini=path.join(root,'gemini.cjs');
+ const fixture=`#!${process.execPath}\nrequire('node:fs').writeFileSync(${JSON.stringify(path.join(root,'unexpected-execution'))},'must not start');console.log('[]');\n`;
+ for(const file of [codex,claude]){await writeFile(file,fixture);await chmod(file,0o755);}
+ const ids=['codex','claude','grok','gemini','cursor','antigravity','copilot','kimi','hermes','codebuddy','glm','deepseek','paseo'];
+ const config={agents:Object.fromEntries(ids.map(id=>[id,{executable:path.join(root,'missing-'+id)}]))};config.agents.codex.executable=codex;config.agents.claude.executable=claude;config.agents.gemini.executable=gemini;
+ const settings=path.join(data,'agent-settings.json');await writeFile(settings,JSON.stringify(config));
+ const server=spawn(process.env.AUTO_MONITOR_WEB_BIN||'target/debug/auto-monitor-web',['--bind','127.0.0.1:0','--data-dir',data],{stdio:['ignore','pipe','pipe']});let stderr='';server.stderr.on('data',v=>stderr+=v);t.after(async()=>{if(server.exitCode===null){const ended=new Promise(resolve=>server.once('exit',resolve));server.kill();await ended;}await rm(root,{recursive:true,force:true});});
+ const url=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(stderr)),15000);createInterface({input:server.stdout}).on('line',line=>{if(line.startsWith('Listening on ')){clearTimeout(timer);resolve(line.slice(13));}});server.on('error',reject);});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.on('pageerror',error=>errors.push(String(error)));
+ await page.goto(url);await page.getByRole('button',{name:'新建任务',exact:true}).click();const form=page.locator('#create-form');await form.locator('[name="task-kind"]').selectOption('agent');
+ const ready=async(expected)=>page.waitForFunction(expected=>['worker','reviewer','referee'].every(role=>document.querySelector(`[name="${role}-program"]`).value===expected),expected);
+ await ready(codex);for(const role of ['worker','reviewer','referee'])await form.locator(`[name="${role}-model"]`).fill('gpt-6.1-sol');
+ await form.locator('[name="worker-provider"]').selectOption('claude');assert.equal(await form.locator('[name="worker-program"]').inputValue(),claude);assert.equal(await form.locator('[name="worker-model"]').inputValue(),'gpt-6.1-sol');
+ const manual=path.join(root,'manual-tool');await form.locator('[name="worker-program"]').fill(manual);await form.getByRole('button',{name:'自动识别执行器',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('.role-discovery-actions button').disabled);assert.equal(await form.locator('[name="worker-program"]').inputValue(),manual);
+ let release,started;const held=new Promise(resolve=>release=resolve),reached=new Promise(resolve=>started=resolve);await page.route('**/api/service/agents-discover',async route=>{const response=await route.fetch();started();await held;await route.fulfill({response});});
+ await form.getByRole('button',{name:'自动识别执行器',exact:true}).click();await reached;const newer=path.join(root,'edited-while-detecting');await form.locator('[name="worker-program"]').fill(newer);release();await page.unrouteAll({behavior:'wait'});await page.waitForFunction(()=>!document.querySelector('.role-discovery-actions button').disabled);assert.equal(await form.locator('[name="worker-program"]').inputValue(),newer);
+
+ await form.locator('[name="worker-program"]').fill('');await form.locator('[name="worker-provider"]').selectOption('gemini');await page.waitForFunction(()=>document.querySelector('[name="worker-program"]').validationMessage.includes('未发现 gemini'));
+ await writeFile(gemini,fixture);await chmod(gemini,0o755);await form.getByRole('button',{name:'自动识别执行器',exact:true}).click();await page.waitForFunction(expected=>document.querySelector('[name="worker-program"]').value===expected,gemini);assert.equal(await form.locator('[name="worker-program"]').evaluate(node=>node.validationMessage),'');
+ await form.locator('[name="worker-provider"]').selectOption('mcp');assert.equal(await form.locator('[name="worker-program"]').isVisible(),false);assert.equal(await form.locator('[name="worker-program"]').evaluate(node=>node.required),false);
+ await form.getByRole('button',{name:'取消',exact:true}).click();config.agents.codex.executable=path.join(root,'no-codex');await writeFile(settings,JSON.stringify(config));await page.getByRole('button',{name:'新建任务',exact:true}).click();await form.locator('[name="task-kind"]').selectOption('agent');await ready(claude);for(const role of ['worker','reviewer','referee'])assert.equal(await form.locator(`[name="${role}-provider"]`).inputValue(),'claude');
+ const detected=await fetch(url+'/api/service/agents-discover',{method:'POST',headers:{'content-type':'application/json',origin:new URL(url).origin},body:'{}'}).then(r=>r.json());assert.equal(detected.processes_started,0);assert.equal(detected.model_calls,0);
+ await assert.rejects(readFile(path.join(root,'unexpected-execution')),{code:'ENOENT'});assert.deepEqual(errors,[]);assert.equal(await form.evaluate(node=>node.scrollWidth<=node.clientWidth),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

@@ -1,0 +1,52 @@
+// Resolve the selected CLI without running it; keep paths explicitly entered by the user.
+export function installRoleDiscovery(root,transport){
+ if(root.discoverRolePrograms)return;
+ const actions=document.createElement('div');actions.className='role-discovery-actions';
+ const button=document.createElement('button');button.type='button';button.textContent='自动识别执行器';actions.append(button);root.prepend(actions);
+ const roles=['worker','reviewer','referee'];let serial=0,pending=0;
+ const field=(role,name)=>root.querySelector(`[name="${role}-${name}"]`);
+ function message(role,text){const status=field(role,'program').parentElement.querySelector('[data-role-discovery]');status.textContent=text;status.hidden=!text||field(role,'provider').value==='mcp';}
+ for(const role of roles){
+  const input=field(role,'program'),status=document.createElement('span');input.setAttribute('aria-label','执行器绝对路径');status.dataset.roleDiscovery=role;status.setAttribute('role','status');status.hidden=true;input.parentElement.append(status);
+  input.addEventListener('input',()=>{input.dataset.userEdited='true';input.setCustomValidity('');message(role,'');});
+ }
+ root.resetRoleDiscovery=()=>{serial++;for(const role of roles){const input=field(role,'program');delete input.dataset.userEdited;delete input.dataset.autoValue;delete field(role,'provider').dataset.userSelected;input.setCustomValidity('');message(role,'');}};
+ root.discoverRolePrograms=async({defaults=false,role:requested=null}={})=>{
+  if(root.providerDiscoveryApplying)return;
+  const ticket=++serial;pending++;button.disabled=true;
+  const snapshots=Object.fromEntries(roles.map(role=>[role,{provider:field(role,'provider').value,program:field(role,'program').value}]));
+  for(const role of roles.filter(role=>!requested||role===requested))if(!field(role,'program').value&&field(role,'provider').value!=='mcp'){
+   message(role,'正在识别执行器…');if(field(role,'program').required)field(role,'program').setCustomValidity('正在识别执行器，请稍候');
+  }
+  try{
+   const config=await transport.serviceOperation('agents-discover',{});if(ticket!==serial)return config;
+   root.agentProviderExecutables=config.providers||{};
+   for(const role of roles.filter(role=>!requested||role===requested)){
+    const input=field(role,'program'),select=field(role,'provider'),before=snapshots[role];
+    if(select.value!==before.provider||input.value!==before.program){input.setCustomValidity('');message(role,'');continue;}
+    if(defaults&&!input.value&&!input.dataset.userEdited&&!select.dataset.userSelected&&!field(role,'model').value.trim()&&
+       (!config.providers?.[select.value]?.available||config.settings?.agents?.[select.value]?.enabled===false)){
+     const allowed=[...select.options].map(option=>option.value);
+     const available=['codex','claude','grok','gemini','cursor','antigravity','codebuddy','paseo','copilot','kimi','hermes'].find(id=>allowed.includes(id)&&config.providers?.[id]?.available&&config.settings?.agents?.[id]?.enabled!==false);
+     if(available){root.providerDiscoveryApplying=true;try{select.value=available;select.dispatchEvent(new Event('change',{bubbles:true}));}finally{root.providerDiscoveryApplying=false;}}
+    }
+    if(select.value==='mcp'){input.setCustomValidity('');message(role,'');continue;}
+    const executable=config.providers?.[select.value]?.executable;
+    if(executable&&(!input.value||input.value===input.dataset.autoValue&&!input.dataset.userEdited)){input.value=executable;input.dataset.autoValue=executable;delete input.dataset.userEdited;}
+    input.setCustomValidity('');
+    if(input.value)message(role,'');
+    else{
+     const text=`未发现 ${select.value}，请在执行器设置中安装，或填写程序路径`;
+     if(input.required)input.setCustomValidity(text);message(role,role==='referee'&&!requested?'':text);
+    }
+   }
+   return config;
+  }catch(reason){
+   if(ticket===serial)for(const role of roles.filter(role=>!requested||role===requested)){
+    const input=field(role,'program');if(input.value||field(role,'provider').value==='mcp')continue;
+    const text='执行器识别失败：'+(reason.message||String(reason));if(input.required)input.setCustomValidity(text);message(role,text);
+   }
+  }finally{pending--;button.disabled=pending>0;}
+ };
+ button.addEventListener('click',()=>void root.discoverRolePrograms());
+}

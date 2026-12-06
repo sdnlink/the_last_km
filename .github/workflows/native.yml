@@ -2,13 +2,22 @@ name: Verify native migration
 permissions:
   contents: read
   actions: read
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      native_only_os:
+        description: 仅复验指定原生平台；all 运行完整迁移验收
+        type: choice
+        default: all
+        options: [all, ubuntu-24.04, macos-latest, windows-latest]
 jobs:
   native:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.native_only_os == 'macos-latest' && '["macos-latest"]' || inputs.native_only_os == 'windows-latest' && '["windows-latest"]' || inputs.native_only_os == 'ubuntu-24.04' && '["ubuntu-24.04"]' || '["ubuntu-24.04","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -78,6 +87,7 @@ jobs:
             target/release/auto-monitor-web
             target/release/auto-monitor-web.exe
   desktop:
+    if: ${{ inputs.native_only_os == '' || inputs.native_only_os == 'all' }}
     strategy:
       fail-fast: false
       matrix:
@@ -128,6 +138,7 @@ jobs:
             target/release/auto-monitor-desktop
             target/release/auto-monitor-desktop.exe
   browser:
+    if: ${{ inputs.native_only_os == '' || inputs.native_only_os == 'all' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

@@ -354,6 +354,9 @@ fn err(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
+    Ok(git_output(cwd, args)?.trim().into())
+}
+fn git_output(cwd: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = crate::execution::background_command("git");
     crate::execution::restore_desktop_environment(&mut command);
     let output = command
@@ -368,7 +371,7 @@ fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).into());
     }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().into())
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 pub fn read(directory: &Path) -> Result<WorkflowState, String> {
     let mut state: WorkflowState =
@@ -1155,19 +1158,8 @@ pub fn run(
                             .get("/worker/input-tree")
                             .and_then(Value::as_str)
                             .unwrap_or(&state.binding.candidate_id);
-                        validate_scope(&state.workspace, baseline, &tree, task)?;
-                        let changed = git(
-                            &state.workspace,
-                            &[
-                                "diff-tree",
-                                "--no-commit-id",
-                                "--name-only",
-                                "-r",
-                                baseline,
-                                &tree,
-                            ],
-                        )?;
-                        for file in changed.lines() {
+                        let changed = validate_scope(&state.workspace, baseline, &tree, task)?;
+                        for file in &changed {
                             if state
                                 .config
                                 .protected_paths
@@ -1642,13 +1634,14 @@ fn validate_scope(
     before: &str,
     after: &str,
     task: &crate::run_checkpoint::RunTask,
-) -> Result<(), String> {
-    let changed = git(
+) -> Result<Vec<String>, String> {
+    let changed = git_output(
         workspace,
         &[
             "diff-tree",
             "--no-commit-id",
             "--name-only",
+            "-z",
             "-r",
             before,
             after,
@@ -1678,14 +1671,15 @@ fn validate_scope(
             return Err("派单文件范围包含越界路径".into());
         }
     }
-    for path in changed.lines() {
-        if !allowed.contains(&path) {
+    let changed: Vec<String> = changed.split_terminator('\0').map(str::to_owned).collect();
+    for path in &changed {
+        if !allowed.contains(&path.as_str()) {
             return Err(format!(
                 "Worker 修改了派单范围外的文件：{path}；须由 Reviewer 调整权限后修复"
             ));
         }
     }
-    Ok(())
+    Ok(changed)
 }
 
 #[path = "agent_inputs.rs"]

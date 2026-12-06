@@ -297,6 +297,16 @@ fn role_child() {
                 report["plan"] = json!(plan);
             } else {
                 report["plan"] = json!([contract("BUILD", false), contract("VERIFY", true)]);
+                if requirement.contains("unicode-files") && !requirement.contains("outside-scope") {
+                    report["plan"][0]["edit_files"] = json!([
+                        "app.txt",
+                        "交付 结果.txt",
+                        "quote\"name.txt",
+                        " 前导空格.txt"
+                    ]);
+                    report["plan"][0]["boundaries"] =
+                        json!(["仅修改 app.txt 和 edit_files 中列出的交付文件"]);
+                }
             }
         }
         "coverage" => {
@@ -369,6 +379,11 @@ fn role_child() {
                 && context["task"]["kind"] != "verification"
             {
                 fs::write(root.join("app.txt"), expected).unwrap();
+                if requirement.contains("unicode-files") {
+                    for name in ["交付 结果.txt", "quote\"name.txt", " 前导空格.txt"] {
+                        fs::write(root.join(name), "delivered").unwrap();
+                    }
+                }
             }
             if context["requirement"]
                 .as_str()
@@ -533,6 +548,11 @@ fn role_child() {
         }
         "review" | "merge_review" => {
             assert_eq!(fs::read_to_string(root.join("app.txt")).unwrap(), expected);
+            if requirement.contains("unicode-files") {
+                for name in ["交付 结果.txt", "quote\"name.txt", " 前导空格.txt"] {
+                    assert_eq!(fs::read_to_string(root.join(name)).unwrap(), "delivered");
+                }
+            }
             let task = context["task"]["id"].as_str().unwrap();
             let receipt = &context["receipts"][task];
             assert_eq!(receipt["execution_results"][0]["status"], "passed");
@@ -4598,4 +4618,60 @@ fn protected_files_remain_read_only_during_real_worker_delivery() {
         .deliveries
         .iter()
         .any(|value| value["kind"] == "accepted"));
+}
+
+#[test]
+fn unicode_and_quoted_filenames_complete_authorized_delivery() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("unicode-files: 交付中文、空格和引号文件名");
+    let data = fixture.0.join("unicode-data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    for turn in fs::read_dir(data.join("native-runs").join(id).join("turns")).unwrap() {
+        let path = turn.unwrap().path().join("stderr.log");
+        if let Ok(text) = fs::read_to_string(&path) {
+            eprintln!("{}: {text}", path.display());
+        }
+    }
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    for name in ["交付 结果.txt", "quote\"name.txt", " 前导空格.txt"] {
+        assert_eq!(fs::read_to_string(project.join(name)).unwrap(), "delivered");
+        assert_eq!(
+            git(&project, &["show", &format!("HEAD:{name}")]),
+            "delivered"
+        );
+    }
+    let state = agent_workflow::read(&data.join("native-runs").join(id)).unwrap();
+    assert_eq!(state.calls, 6);
+}
+
+#[test]
+fn unicode_filenames_outside_dispatch_are_rejected_before_publication() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("unicode-files-outside-scope: 只授权 app.txt");
+    let head = git(&project, &["rev-parse", "HEAD"]);
+    let data = fixture.0.join("unicode-rejected-data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(session.list_tasks()[0]["status"], "Failed");
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), head);
+    assert!(!project.join("交付 结果.txt").exists());
+    assert!(!project.join("app.txt").exists());
+    let state = agent_workflow::read(&data.join("native-runs").join(id)).unwrap();
+    assert_eq!(state.calls, 3);
+    assert!(state.workspace.join("交付 结果.txt").exists());
+    assert!(!state.deliveries.iter().any(|row| row["kind"] == "accepted"));
 }

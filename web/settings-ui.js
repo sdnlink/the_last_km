@@ -1,7 +1,9 @@
+import {diagnosticPanel} from "./execution-ui.js";
 export function initializeSettings(transport, report) {
   const open=document.querySelector('#agent-settings'),dialog=document.querySelector('#settings-dialog'),form=document.querySelector('#settings-form'),list=document.querySelector('#provider-list'),output=document.querySelector('#provider-result'),error=document.querySelector('#provider-error');
   const field=name=>form.elements.namedItem(name),value=name=>field(name).value;
   const normal=[['executable','executable',''],['model','model',''],['endpoint','endpoint',''],['auth-mode','auth_mode','existing'],['provider-type','provider_type','kimi']];
+  dialog.append(diagnosticPanel(transport));
   const drafts=new Map();let catalog=null,current=null,loading=false,serial=0,epoch=0;
   function message(text,failed=false){error.hidden=!failed;error.textContent=failed?text:'';output.textContent=failed?'':text;}
   function capture(){if(!current)return;for(const [name] of normal)current.values[name]=value(name);current.key=value('api-key');current.clear=field('clear-api-key').checked;}

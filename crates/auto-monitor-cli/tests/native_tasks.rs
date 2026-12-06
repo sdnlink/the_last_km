@@ -319,3 +319,43 @@ fn archive_commands_restore_a_removed_task_and_keep_its_logs() {
         .join("data/native-logs/task-1/module-1/1.stdout")
         .is_file());
 }
+
+#[test]
+fn offline_doctor_runs_while_console_holds_the_lock_and_does_not_create_a_missing_store() {
+    let dir = Directory::new();
+    let missing = dir.0.join("absent-data");
+    let run = |data: &std::path::Path| {
+        Command::new(BIN)
+            .args(["doctor", "--data-dir"])
+            .arg(data)
+            .output()
+            .unwrap()
+    };
+    let result = run(&missing);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(!missing.exists());
+    let data = dir.0.join("data");
+    let _session = auto_monitor_core::console_session::Session::open(&data, &[], vec![]).unwrap();
+    let settings = data.join("agent-settings.json");
+    fs::write(
+        &settings,
+        json!({"agents":{"codex":{"executable":BIN,"api_key":"synthetic-doctor-key"}}}).to_string(),
+    )
+    .unwrap();
+    let before = fs::read(&settings).unwrap();
+    let result = run(&data);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let result: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert_eq!(result["processes_started"], 0);
+    assert_eq!(result["model_calls"], 0);
+    assert!(!result.to_string().contains("synthetic-doctor-key"));
+    assert_eq!(fs::read(settings).unwrap(), before);
+}

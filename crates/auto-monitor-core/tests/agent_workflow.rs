@@ -131,6 +131,37 @@ fn role_child() {
         fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
         return;
     }
+    let requirement = context["requirement"].as_str().unwrap();
+    if context["stage"] == "execute"
+        && report_path.parent().unwrap().file_name().unwrap() == "000003"
+    {
+        if requirement.contains("policy-idle-once") {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        }
+        if requirement.contains("policy-output-once") {
+            use std::io::Write;
+            std::io::stdout()
+                .write_all(&vec![b'x'; 2 * 1024 * 1024])
+                .unwrap();
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    }
+    if context["stage"] == "review" && context["task"]["id"] == "BUILD" {
+        if requirement.contains("policy-auth-failure") {
+            eprintln!("Error: authentication failed HTTP 401");
+            std::process::exit(1);
+        }
+        if requirement.contains("policy-network-always")
+            || requirement.contains("policy-network-once")
+                && report_path.parent().unwrap().file_name().unwrap() == "000004"
+        {
+            for _ in 0..40 {
+                eprintln!("Reconnecting: upstream connection reset");
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            std::process::exit(1);
+        }
+    }
     match context["stage"].as_str().unwrap() {
         "plan" => {
             let requirement = context["requirement"].as_str().unwrap();
@@ -579,6 +610,7 @@ fn role_child() {
         && context["stage"] == "execute"
         && context["task"]["id"] == "BUILD"
     {
+        eprintln!("Reconnecting: upstream connection reset");
         report["version"] = json!(0);
     }
     if context["requirement"]
@@ -1438,6 +1470,20 @@ fn malformed_worker_report_is_repaired_readonly_without_repeating_implementation
         session.list_tasks()[0]
     );
     let state = agent_workflow::read(&data.join("native-runs").join(id)).unwrap();
+    let execution: Value = serde_json::from_slice(
+        &fs::read(
+            data.join("native-runs")
+                .join(id)
+                .join("turns/000003/execution.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(execution["exit_code"], 0);
+    assert_eq!(
+        execution["transport_retryable"], false,
+        "成功退出后的报告修正不得重做实施"
+    );
     assert_eq!(state.calls, 7);
     assert_eq!(
         fs::read_to_string(project.join("app.txt")).unwrap(),
@@ -3837,4 +3883,238 @@ fn an_invalid_planning_report_can_be_corrected_from_its_saved_waiting_stage() {
         session.list_tasks()[0]
     );
     assert_eq!(agent_workflow::read(&run).unwrap().calls, 8);
+}
+
+#[test]
+fn execution_settings_reach_roles_stop_idle_or_excess_output_and_resume_without_resetting_budget() {
+    for (marker, field, value, reason) in [
+        ("policy-idle-once", "idle_timeout_seconds", 1, "no output"),
+        (
+            "policy-output-once",
+            "max_output_bytes",
+            1024,
+            "output limit",
+        ),
+    ] {
+        let (fixture, _, mut input) = setup();
+        input["agent"]["requirement"] = json!(marker);
+        input["agent"]["referee"] = Value::Null;
+        input["agent"]["turn_timeout_seconds"] = json!(0);
+        input["agent"][field] = json!(value);
+        let data = fixture.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let task = session
+            .create_task(serde_json::from_value(input).unwrap())
+            .unwrap();
+        let id = task["id"].as_str().unwrap();
+        let run = data.join("native-runs").join(id);
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let before = agent_workflow::read(&run).unwrap();
+        assert_eq!(before.calls, 3);
+        let execution: Value =
+            serde_json::from_slice(&fs::read(run.join("turns/000003/execution.json")).unwrap())
+                .unwrap();
+        assert_eq!(execution["execution_policy"][field], value);
+        assert!(
+            execution["interruption"].as_str().unwrap().contains(reason),
+            "{execution}"
+        );
+        if marker.contains("output") {
+            assert!(
+                fs::metadata(run.join("turns/000003/stdout.log"))
+                    .unwrap()
+                    .len()
+                    + fs::metadata(run.join("turns/000003/stderr.log"))
+                        .unwrap()
+                        .len()
+                    <= 1024
+            );
+        }
+        session.task_operation(id,"execution-settings",json!({"turn_timeout_seconds":10,"idle_timeout_seconds":0,"max_output_bytes":8*1024*1024})).unwrap();
+        let after = agent_workflow::read(&run).unwrap();
+        assert_eq!(before.binding, after.binding);
+        assert_eq!(before.calls, after.calls);
+        assert_eq!(before.elapsed_seconds, after.elapsed_seconds);
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        assert_eq!(
+            session.tasks()[0].status,
+            auto_monitor_core::RunStatus::Succeeded,
+            "{}",
+            session.list_tasks()[0]
+        );
+        assert_eq!(agent_workflow::read(&run).unwrap().calls, 7);
+    }
+}
+#[test]
+fn bounded_transport_recovery_retries_the_reviewer_without_reexecuting_the_worker() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("policy-network-once");
+    input["agent"]["referee"] = Value::Null;
+    input["agent"]["network_retry_seconds"] = json!(1);
+    input["agent"]["retry_delay_seconds"] = json!(0);
+    input["agent"]["idle_timeout_seconds"] = json!(0);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let before = agent_workflow::read(&run).unwrap();
+    assert_eq!(before.calls, 4);
+    let wait: Value =
+        serde_json::from_slice(&fs::read(run.join("recovery-wait.json")).unwrap()).unwrap();
+    assert_eq!(wait["probe"]["kind"], "transport_retry");
+    assert_eq!(wait["probe"]["seconds"], 0);
+    let execution: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000004/execution.json")).unwrap())
+            .unwrap();
+    assert_eq!(execution["network_retry_exhausted"], true);
+    let listener = session.control_listener(|_| {});
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while session.tasks()[0].status != auto_monitor_core::RunStatus::Succeeded {
+        assert!(
+            std::time::Instant::now() < until,
+            "{}",
+            session.list_tasks()[0]
+        );
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+    drop(listener);
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(after.calls, 7);
+    assert_eq!(before.binding.input_revision, after.binding.input_revision);
+    assert_eq!(
+        after
+            .deliveries
+            .iter()
+            .filter(|r| r["kind"] == "candidate" && r["task_id"] == "BUILD")
+            .count(),
+        1
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+#[test]
+fn authentication_failures_are_not_automatically_retried_as_transient_network_errors() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("policy-auth-failure");
+    input["agent"]["referee"] = Value::Null;
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let wait: Value = serde_json::from_slice(
+        &fs::read(data.join("native-runs").join(id).join("recovery-wait.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(wait["probe"]["kind"], "configuration_changed");
+}
+#[test]
+fn invalid_execution_settings_do_not_create_worktrees_or_change_saved_configuration() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    for patch in [
+        json!({"max_output_bytes":0}),
+        json!({"max_output_bytes":67108865}),
+        json!({"idle_timeout_seconds":604801}),
+        json!({"retry_delay_seconds":61}),
+        json!({"network_retry_seconds":86401}),
+    ] {
+        let mut bad = input.clone();
+        for (k, v) in patch.as_object().unwrap() {
+            bad["agent"][k] = v.clone();
+        }
+        assert!(session
+            .create_task(serde_json::from_value(bad).unwrap())
+            .is_err());
+        assert_eq!(
+            git(&project, &["worktree", "list", "--porcelain"])
+                .matches("worktree ")
+                .count(),
+            1
+        );
+    }
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = fs::read(run.join("workflow.json")).unwrap();
+    assert!(session
+        .task_operation(
+            id,
+            "execution-settings",
+            json!({"idle_timeout_seconds":2,"max_output_bytes":0})
+        )
+        .is_err());
+    assert_eq!(fs::read(run.join("workflow.json")).unwrap(), before);
+}
+
+#[test]
+fn transport_retry_limit_survives_reopening_and_pause_blocks_automatic_recovery() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("policy-network-always");
+    input["agent"]["referee"] = Value::Null;
+    input["agent"]["network_retry_seconds"] = json!(1);
+    input["agent"]["retry_delay_seconds"] = json!(60);
+    input["agent"]["idle_timeout_seconds"] = json!(0);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap().to_owned();
+    let run = data.join("native-runs").join(&id);
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    let binding = agent_workflow::read(&run).unwrap().binding;
+    session.control_task(&id, "pause").unwrap();
+    probe_now(&run);
+    let listener = session.control_listener(|_| {});
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, 4);
+    drop(listener);
+    // Explicit resume retains the candidate; subsequent retries are bounded.
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    let listener = session.control_listener(|_| {});
+    for calls in 6..=8 {
+        probe_now(&run);
+        wait_for_native(&session, &id, |task| {
+            task["status"] == "Failed" && task["workflow"]["calls"] == calls
+        });
+    }
+    drop(listener);
+    drop(session);
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    let record: Value =
+        serde_json::from_slice(&fs::read(run.join("recovery-wait.json")).unwrap()).unwrap();
+    assert_eq!(record["attempts"], 3);
+    assert!(
+        record["next_probe_at"].as_u64().unwrap() >= record["last_probe_at"].as_u64().unwrap() + 60
+    );
+    probe_now(&run);
+    let _listener = reopened.control_listener(|_| {});
+    wait_for_native(&reopened, &id, |task| {
+        task["workflow"]["recovery_wait"]["last_error"]
+            .as_str()
+            .is_some_and(|s| s.contains("自动恢复 3 次"))
+    });
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(after.calls, 8);
+    assert_eq!(after.binding, binding);
+    assert_eq!(
+        after
+            .deliveries
+            .iter()
+            .filter(|r| r["kind"] == "candidate" && r["task_id"] == "BUILD")
+            .count(),
+        1
+    );
 }

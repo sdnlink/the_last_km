@@ -134,7 +134,8 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
             let session = Session::open(&directory, &[], vec![])?;
             session.task_operation(task()?, action, json!({}))?
         }
-        "doctor" | "experience" | "acceptance-scan" | "acceptance-preflight" | "supervision" => {
+        "doctor" => auto_monitor_core::native_doctor::command(&args[1..])?,
+        "experience" | "acceptance-scan" | "acceptance-preflight" | "supervision" => {
             let session = Session::open(&directory, &[], vec![])?;
             session.service_operation(action, {
                 let mut value = payload()?;

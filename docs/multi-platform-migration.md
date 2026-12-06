@@ -440,3 +440,20 @@ Vite 使用项目现有 Node/Vite 依赖，执行真实模块转换并更新已�
 - 最终 `.run` 在 glibc 2.28 上完成真实 Tauri 操作：读取已有设置，在窗口内修改模型并提交，关闭重开后核对新值；程序实际保存的其他字段、密钥和其他执行器与原配置完全一致。原有双仓提交合并和持锁只读巡检同时通过。状态、截图、Git 记录及程序摘要位于 `/tmp/auto-monitor-r12-desktop-final-20261206/`，原文 `/tmp/auto-monitor-r12-desktop-final.log`。
 
 最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`c24b572ec42d7222bddbdccca98643459956aa15e514300ce164aa1790a5e9a2`，与真实桌面回执一致。本轮远端模型调用为 0，没有执行真实依赖安装。Windows/macOS 真实桌面、安装发行与既有隔离缺口继续保留，R13–R15 尚待迁移，Python 兼容入口保留。
+
+## R13：离线诊断与角色执行参数
+
+2026-12-06，新建和已有 AI 任务接通单轮时限、空闲时限、网络重试计时、重试间隔及单轮输出上限。页面以 MB 显示输出上限，支持后台已有的较小字节值；HTTP、IPC 与 CLI 共用校验和持久化。修改参数不重规划、不清除候选或已捕获证据，不重置累计预算，每轮上下文及执行记录保存生效值。单轮时限为 0 时仍受任务总运行预算约束。
+
+传输观察器在直接角色进程中识别重连与上游错误，限制连续网络等待，并沿保存阶段有限恢复；认证和业务失败保持原有路径。角色重连后成功退出，不因日志中的旧重连提示触发传输重试。相同等待最多自动恢复三次，次数、退避与候选绑定可在重开后复用；暂停、停止和配额继续生效。Watcher 仍只负责协议和流转，Worker 执行检查，Reviewer 判断验收。
+
+任务详情与执行器设置提供按需离线诊断，CLI 与便携桌面程序共享 `doctor`，控制台持锁时也可使用。诊断不启动工具、模型、安装或项目脚本，不尝试写项目；显示工具路径及权限线索，明确未验证的登录、网络、版本、写入与平台隔离能力。Paseo daemon 的空闲、输出和网络限制仍只覆盖前台 CLI，不能将其当作后台会话的等效限制。配置、恢复和接口说明见 [执行参数与离线诊断](native-execution-settings.md)。
+
+验证记录：
+
+- 工作区回归 256 项通过，原文 `/tmp/auto-monitor-r13-workspace-final.log`。随后诊断共享命令入口和成功重连判定补齐后，任务工作流 69 项、CLI 管理 7 项及离线诊断 2 项定向回归通过，分别见 `/tmp/auto-monitor-r13-policy-final.log`、`/tmp/auto-monitor-r13-headless.log`、`/tmp/auto-monitor-r13-doctor-final.log`。覆盖真实空闲/输出终止、原候选续审、认证排除、重开后三次上限、暂停保护、配置拒绝不部分保存及诊断不执行已配置工具。
+- 最终 Clippy 与 Windows GNU、macOS ARM64 核心全目标编译通过，见 `/tmp/auto-monitor-r13-clippy-delivery.log`、`/tmp/auto-monitor-r13-windows-delivery.log` 和 `/tmp/auto-monitor-r13-macos-delivery.log`。
+- 真实 Chrome 31 个场景全部有通过回执。整批进程未正常返回总报告，之后保留已返回的 13 项结果，将其余 16 项逐文件补验，并单独核对 Vite 两项完整结束；原文分别为 `/tmp/auto-monitor-r13-browser-core.log`、`/tmp/auto-monitor-r13-browser-remaining.log` 和 `/tmp/auto-monitor-r13-browser-vite.log`。1100px/390px 实测参数创建、精确输出 MB、保存与刷新、运行中诊断、重连后只续审原候选、设置内全局诊断；原有创建、追加、用量、资源、扫描、归档、设置及预览同时有回执。截图位于 `/tmp/auto-monitor-r13-ui-evidence/`，已查看宽窄屏参数和诊断结果。CI 改为逐文件运行，单独报告每个入口的结束状态。
+- 最终 `.run` 在宿主 glibc 2.28 上完成真实 Tauri 操作：设置保存重开、点击环境诊断、通过剪贴板读取页面实际结果，并核对无 GUI doctor 的角色/项目范围及零模型调用。原有双仓交付分别合回 main/master，持锁只读 watch 也通过。状态、选中文本、截图、Git 记录和程序摘要保存在 `/tmp/auto-monitor-r13-desktop-delivery-20261206/`，原文 `/tmp/auto-monitor-r13-desktop-delivery.log`。执行参数表单的创建、保存与刷新由真实 Chrome 验收，共用 IPC/HTTP 的实际执行限制由核心子进程回归覆盖。
+
+最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`7bfb5df63c758087b9cf863d8fc99143e97a37895662d50ef4cc895fb0e13d0c`，与真实桌面回执一致。本轮远端模型调用为 0，没有执行依赖安装。Windows/macOS 真实桌面、安装发行与既有隔离缺口继续保留，R14–R15 尚待迁移，Python 兼容入口保留。

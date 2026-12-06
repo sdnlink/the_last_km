@@ -614,7 +614,8 @@ impl Session {
                 self.create_task_with_legacy(input, Some(old))
             }
             "attachments-upload" => crate::attachments::upload(directory, &payload),
-            "config" | "agents" | "doctor" => {
+            "doctor" => crate::native_doctor::inspect(directory, &payload),
+            "config" | "agents" => {
                 let discovered = discover_providers(&options).map_err(message)?;
                 let mut agents = serde_json::Map::new();
                 for (name, available) in &discovered {
@@ -754,6 +755,20 @@ impl Session {
             .as_ref()
             .ok_or("此操作需要持久化数据目录")?;
         let run = directory.join("native-runs").join(task_id);
+        if action == "doctor" {
+            return crate::native_doctor::inspect(
+                directory,
+                &if state.records[index].agent.is_some() {
+                    json!({"task_id":task_id})
+                } else {
+                    state.records[index]
+                        .commands
+                        .first()
+                        .map(|c| json!({"cwd":c.cwd}))
+                        .unwrap_or_else(|| json!({}))
+                },
+            );
+        }
         if [
             "preview-start",
             "preview-stop",

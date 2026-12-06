@@ -33,6 +33,9 @@ pub(crate) enum WaitProbe {
     RetryAfter {
         seconds: u64,
     },
+    TransportRetry {
+        seconds: u64,
+    },
     ConfigurationChanged,
     BudgetAvailable,
     StorageAvailable,
@@ -156,6 +159,7 @@ fn read(directory: &Path) -> Result<Option<WaitRecord>, String> {
         return Err("自动恢复记录的版本或恢复阶段无效".into());
     }
     match record.probe {
+        WaitProbe::TransportRetry { seconds: 0..=60 } if !record.role_wait => {}
         WaitProbe::BudgetAvailable
         | WaitProbe::StorageAvailable
         | WaitProbe::SharedStorageAvailable
@@ -208,7 +212,7 @@ fn fresh(
     condition: String,
 ) -> Result<WaitRecord, String> {
     let initial_delay = match probe {
-        WaitProbe::RetryAfter { seconds } => seconds,
+        WaitProbe::RetryAfter { seconds } | WaitProbe::TransportRetry { seconds } => seconds,
         _ => 15,
     };
     let key = digest(
@@ -247,10 +251,16 @@ fn remember(directory: &Path, mut record: WaitRecord) -> Result<(), String> {
         record.last_probe_at = previous.last_probe_at;
         record.last_observation = previous.last_observation;
         let minimum = match record.probe {
-            WaitProbe::RetryAfter { seconds } => seconds,
+            WaitProbe::RetryAfter { seconds } | WaitProbe::TransportRetry { seconds } => seconds,
             _ => 15,
         };
-        record.next_probe_at = clock().saturating_add(delay(record.attempts).max(minimum));
+        let interval = match record.probe {
+            WaitProbe::TransportRetry { seconds } => {
+                (seconds.max(1) << record.attempts.min(6)).min(60)
+            }
+            _ => delay(record.attempts).max(minimum),
+        };
+        record.next_probe_at = clock().saturating_add(interval);
     }
     write(directory, &record)
 }
@@ -373,7 +383,9 @@ fn check(
             config != record.config_digest,
             json!({"config_digest":config}),
         )),
-        WaitProbe::RetryAfter { .. } | WaitProbe::SessionCleanup => Ok((
+        WaitProbe::RetryAfter { .. }
+        | WaitProbe::TransportRetry { .. }
+        | WaitProbe::SessionCleanup => Ok((
             true,
             json!({"retry":record.attempts,"config_digest":config}),
         )),
@@ -485,6 +497,7 @@ pub(crate) fn observe(directory: &Path, now: u64) -> Result<Option<Observation>,
     record.last_probe_at = Some(now);
     record.probes = record.probes.saturating_add(1);
     let interval = match record.probe {
+        WaitProbe::TransportRetry { seconds } => (seconds.max(1) << record.attempts.min(6)).min(60),
         WaitProbe::RetryAfter { seconds } => seconds.max(delay(record.probes - 1)),
         _ => delay(record.probes - 1),
     };

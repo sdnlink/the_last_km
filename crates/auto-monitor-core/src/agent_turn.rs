@@ -153,15 +153,9 @@ fn finish_paseo_agent(
     let call = directory.join("turns").join(format!("{:06}", state.calls));
     let mut previous_status = String::new();
     let deadline = started
-        + Duration::from_secs(
-            state.config.turn_timeout_seconds.min(
-                state
-                    .config
-                    .max_runtime_seconds
-                    .saturating_sub(state.elapsed_seconds as u64)
-                    .max(1),
-            ),
-        );
+        + Duration::from_secs_f64(state.config.turn_seconds(
+            (state.config.max_runtime_seconds as f64 - state.elapsed_seconds).max(0.01),
+        ));
     loop {
         match control_signal(directory, control) {
             2 => {
@@ -469,6 +463,7 @@ pub(super) fn invoke(
     };
     let mut context = json!({"stage":stage_name,"repository_id":state.active_repository,"repositories":state.repository_workspaces,"task_type":state.config.task_type,"agent":{"provider":role.provider,"model":role.model,"reasoning_effort":role.reasoning_effort},"requirement":state.config.requirement,"workspace":state.workspace,"attachments":attachments,"merge_verification":state.merge_verification,
         "remaining_assignments":checkpoint.tasks.iter().filter(|task|!checkpoint.accepted.contains(&task.id)).collect::<Vec<_>>(),
+        "execution_policy":state.config.execution_policy(),
         "resource_limits":{"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb},"resource_usage":crate::native_quota::saved(directory),
         "checks":state.config.checks,"acceptance_catalog":acceptance::catalog(&state.config),"acceptance_status":acceptance::status(state,checkpoint),"reusable_execution_results":reusable,"artifact_archive_index":directory.join("artifact-archive.json").is_file().then(||directory.join("artifact-archive.json")),"build_environment":state.config.build_environment,
         "execution_root":call,"binding":state.binding,"input_tree":checkpoint.receipts.get("/worker/input-tree"),"submitted_tree":state.deliveries.iter().rev().find(|row|row["kind"]=="candidate"&&row["task_id"]==task_id&&row["repository"].as_str().unwrap_or("main")==state.active_repository).map(|row|&row["tree"]),"task":task,"accepted":checkpoint.accepted,
@@ -824,10 +819,17 @@ pub(super) fn invoke(
     crate::native_isolation::isolate_role(&mut request, &call, cache.as_deref(), read_only)?;
     let mut out = fs::File::create(call.join("stdout.log")).map_err(err)?;
     let mut stderr = fs::File::create(call.join("stderr.log")).map_err(err)?;
+    let retries = std::cell::RefCell::new(execution_policy::RetryWatch::default());
     let quota_error = std::cell::RefCell::new(None::<String>);
     let quota_check = std::cell::RefCell::new(Instant::now());
     let stop = || {
         if control_signal(directory, control) == 2 {
+            return true;
+        }
+        if retries
+            .borrow()
+            .exhausted(state.config.network_retry_seconds)
+        {
             return true;
         }
         if crate::native_quota::enabled(state)
@@ -867,18 +869,19 @@ pub(super) fn invoke(
     let result = run_with_limits(
         &request,
         ExecutionTimeouts {
-            turn_timeout: Duration::from_secs_f64(
-                remaining.min(state.config.turn_timeout_seconds as f64),
-            ),
-            idle_timeout: Duration::from_secs(900),
+            turn_timeout: Duration::from_secs_f64(state.config.turn_seconds(remaining)),
+            idle_timeout: Duration::from_secs(state.config.idle_timeout_seconds),
         }
         .with_stop_request(&stop)
         .without_capture()
         .with_process_limits(state.config.process_limits())
-        .with_output_limit(8 * 1024 * 1024)
+        .with_output_limit(state.config.max_output_bytes)
         .with_environment(&scope)
         .with_input(uses_stdin.then_some(instruction.as_bytes())),
         |event| {
+            retries
+                .borrow_mut()
+                .feed(event.stream == OutputStream::Stdout, &event.bytes);
             let (name, file) = if event.stream == OutputStream::Stdout {
                 ("stdout", &mut out)
             } else {
@@ -900,6 +903,7 @@ pub(super) fn invoke(
         },
     )
     .map_err(err)?;
+    retries.borrow_mut().finish();
     for (name, bytes) in pending_output {
         if !bytes.is_empty() {
             emit(
@@ -930,7 +934,14 @@ pub(super) fn invoke(
                 &agent_id,
                 turn_started,
                 emit,
-            )?;
+            );
+            let transcript = match transcript {
+                Ok(value) => value,
+                Err(error) => {
+                    save_json(&call.join("execution.json"),&json!({"exit_code":null,"interruption":"paseo session","error":error,"execution_policy":state.config.execution_policy(),"recorded_at":now()})).map_err(err)?;
+                    return Err(error);
+                }
+            };
             out.write_all(b"\n")
                 .and_then(|_| out.write_all(transcript.as_bytes()))
                 .map_err(err)?;
@@ -949,7 +960,7 @@ pub(super) fn invoke(
     };
     #[cfg(not(unix))]
     let file_limit_reached = false;
-    save_json(&call.join("execution.json"),&json!({"exit_code":result.status.code(),"interruption":result.interruption,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now()})).map_err(err)?;
+    save_json(&call.join("execution.json"),&json!({"exit_code":result.status.code(),"interruption":result.interruption,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now(),"execution_policy":state.config.execution_policy(),"network_retry_exhausted":retries.borrow().exhausted(state.config.network_retry_seconds),"transport_retryable":(!result.status.success()||retries.borrow().exhausted(state.config.network_retry_seconds))&&retries.borrow().retryable()&&quota_error.borrow().is_none()&&!file_limit_reached&&result.interruption.is_none_or(|reason|reason=="stop requested")})).map_err(err)?;
     if file_limit_reached {
         return Err(format!(
             "角色写入达到单文件 {} MB 上限，请调整该上限后继续；已保留原始日志",
@@ -961,6 +972,17 @@ pub(super) fn invoke(
     }
     if let Some(error) = write_error {
         return Err(format!("原始日志保存失败：{error}"));
+    }
+    if retries
+        .borrow()
+        .exhausted(state.config.network_retry_seconds)
+        && control_signal(directory, control) == 0
+    {
+        return Err(format!(
+            "模型网络重试超过 {} 秒，已保留当前候选和原始日志 {}",
+            state.config.network_retry_seconds,
+            call.display()
+        ));
     }
     if !result.status.success() || result.interruption.is_some() {
         return Err(format!(

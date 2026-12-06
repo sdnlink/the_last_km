@@ -48,6 +48,18 @@ fn calls() -> u64 {
 fn runtime() -> u64 {
     36000
 }
+fn idle_timeout() -> u64 {
+    900
+}
+fn retry_delay() -> u64 {
+    5
+}
+fn network_retry() -> u64 {
+    120
+}
+fn output_limit() -> usize {
+    8 * 1024 * 1024
+}
 fn timeout() -> u64 {
     1800
 }
@@ -75,6 +87,14 @@ pub struct AgentTask {
     pub max_cost_usd: f64,
     #[serde(default = "timeout")]
     pub turn_timeout_seconds: u64,
+    #[serde(default = "idle_timeout")]
+    pub idle_timeout_seconds: u64,
+    #[serde(default = "retry_delay")]
+    pub retry_delay_seconds: u64,
+    #[serde(default = "network_retry")]
+    pub network_retry_seconds: u64,
+    #[serde(default = "output_limit")]
+    pub max_output_bytes: usize,
     #[serde(default)]
     pub auto_merge: bool,
     #[serde(default)]
@@ -128,11 +148,9 @@ impl AgentTask {
         }
         repositories::validate(self)?;
         acceptance::validate(self)?;
-        if self.max_agent_calls == 0
-            || self.max_runtime_seconds == 0
-            || self.turn_timeout_seconds == 0
-        {
-            return Err("AI 调用、累计时间和单轮时间上限须大于零".into());
+        self.validate_execution_policy()?;
+        if self.max_agent_calls == 0 || self.max_runtime_seconds == 0 {
+            return Err("AI 调用和累计时间上限须大于零".into());
         }
         if self.max_tokens > 1_000_000_000_000
             || !self.max_cost_usd.is_finite()
@@ -438,7 +456,7 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
         })
         .collect();
     Ok(
-        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"recovery_wait":crate::native_wait::status(directory)?}),
+        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":crate::native_wait::status(directory)?}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -724,6 +742,8 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
     Ok(())
 }
 
+#[path = "agent_execution_policy.rs"]
+mod execution_policy;
 #[path = "agent_turn.rs"]
 mod turn;
 use turn::{invoke, template};
@@ -972,6 +992,19 @@ pub fn run(
                     )
                     .ok()
                     .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+                    if execution
+                        .as_ref()
+                        .is_some_and(|value| value["transport_retryable"] == true)
+                    {
+                        return crate::native_wait::defer(
+                            directory,
+                            &state,
+                            crate::native_wait::WaitProbe::TransportRetry {
+                                seconds: state.config.retry_delay_seconds,
+                            },
+                            error,
+                        );
+                    }
                     if execution
                         .as_ref()
                         .is_some_and(|value| value["resource_limit"] == "file_size")

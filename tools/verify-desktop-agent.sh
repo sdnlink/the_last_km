@@ -13,6 +13,7 @@ task_preview=${AUTO_MONITOR_NATIVE_PREVIEW:-0}
 task_live_inputs=${AUTO_MONITOR_NATIVE_LIVE_INPUTS:-0}
 task_management=${AUTO_MONITOR_NATIVE_TASK_MANAGEMENT:-0}
 task_settings=${AUTO_MONITOR_NATIVE_PROVIDER_SETTINGS:-0}
+task_execution=${AUTO_MONITOR_NATIVE_EXECUTION_SETTINGS:-0}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
 mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
@@ -153,6 +154,7 @@ assert saved['agents']==before['agents'], '修改模型时意外改变其他配�
 VERIFY_SETTINGS
 fi
 export AUTO_MONITOR_NATIVE_PROVIDER_SETTINGS="$task_settings"
+export AUTO_MONITOR_NATIVE_EXECUTION_SETTINGS="$task_execution"
 export AUTO_MONITOR_NATIVE_SUPERVISION="$task_supervision" AUTO_MONITOR_NATIVE_RESOURCES="$task_resources"
 export AUTO_MONITOR_NATIVE_PREVIEW="$task_preview"
 export AUTO_MONITOR_NATIVE_LIVE_INPUTS="$task_live_inputs"
@@ -200,6 +202,23 @@ else:
     assert not inbox['messages']
     assert any(row['kind']=='candidate' and row.get('call')==3 for row in workflow['deliveries'])
 INPUTS
+fi
+if [[ "$task_execution" == 1 ]]; then
+    cat > "$task_evidence/verify-doctor.py" <<'DOCTOR'
+import json,pathlib,sys,gi
+gi.require_version('Gtk','3.0')
+from gi.repository import Gtk,Gdk
+root=pathlib.Path(sys.argv[1]);Gtk.init(None)
+text=Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text() or ''
+(root/'native-doctor-selection.txt').write_text(text)
+assert 'Git' in text and 'Node.js' in text and '未实测' in text and '存在性不代表' in text and str(root/'state') in text, text
+assert 'synthetic-native-settings-key' not in text
+result=json.loads((root/'native-doctor.json').read_text())
+assert result['processes_started']==result['model_calls']==0
+assert len(result['roles'])==3 and result['project']==str(root/'project')
+with (root/'result.txt').open('a') as output:
+    output.write('native_offline_doctor=passed\nnative_doctor_window=passed\n')
+DOCTOR
 fi
 export XDG_CACHE_HOME="$task_runtime_cache" LIBGL_ALWAYS_SOFTWARE=1
 dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
@@ -296,6 +315,29 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
         /usr/bin/python3 "$task_root/verify-settings.py" "$task_root"
         xdotool key Escape
         printf "native_provider_settings=passed\nprovider_other_fields_preserved=passed\n" >> "$task_root/result.txt"
+    fi
+    if [ "$AUTO_MONITOR_NATIVE_EXECUTION_SETTINGS" = 1 ]; then
+        xdotool windowmove "$task_window" 0 0
+        xdotool windowsize "$task_window" 1040 900
+        DISPLAY= "$AUTO_MONITOR_AGENT_BINARY" doctor --data-dir "$task_root/state" --task task-1 > "$task_root/native-doctor.json"
+        xdotool mousemove --window "$task_window" 90 157 click 1
+        sleep 2
+        xdotool mousemove --window "$task_window" 700 700 click --repeat 18 --delay 70 5
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-doctor-before.png"
+        xdotool mousemove --window "$task_window" 210 790 click 1
+        sleep 1
+        xdotool mousemove --window "$task_window" 700 700 click --repeat 12 --delay 70 5
+        sleep 1
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-doctor-form.png"
+        xdotool mousemove --window "$task_window" 230 770 click 1
+        sleep 2
+        xdotool mousemove --window "$task_window" 700 700 click --repeat 20 --delay 70 5
+        sleep 1
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-doctor-result.png"
+        xdotool key ctrl+a ctrl+c
+        /usr/bin/python3 "$task_root/verify-doctor.py" "$task_root"
+        xdotool key Escape
     fi
     if [ "$AUTO_MONITOR_NATIVE_TASK_MANAGEMENT" = 1 ]; then
         xdotool windowmove "$task_window" 0 0

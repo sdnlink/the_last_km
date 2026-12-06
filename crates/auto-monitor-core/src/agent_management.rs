@@ -117,6 +117,47 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
                 }
             }
         }
+        "execution-settings" => {
+            let object = payload.as_object().ok_or("执行参数须为对象")?;
+            if object.keys().any(|key| {
+                ![
+                    "turn_timeout_seconds",
+                    "idle_timeout_seconds",
+                    "network_retry_seconds",
+                    "retry_delay_seconds",
+                    "max_output_bytes",
+                ]
+                .contains(&key.as_str())
+            }) {
+                return Err("执行参数包含未知字段".into());
+            }
+            for (key, field) in [
+                (
+                    "turn_timeout_seconds",
+                    &mut state.config.turn_timeout_seconds,
+                ),
+                (
+                    "idle_timeout_seconds",
+                    &mut state.config.idle_timeout_seconds,
+                ),
+                (
+                    "network_retry_seconds",
+                    &mut state.config.network_retry_seconds,
+                ),
+                ("retry_delay_seconds", &mut state.config.retry_delay_seconds),
+            ] {
+                if let Some(value) = payload.get(key) {
+                    *field = value.as_u64().ok_or("执行时限须为非负整数秒")?;
+                }
+            }
+            if let Some(value) = payload.get("max_output_bytes") {
+                state.config.max_output_bytes = value
+                    .as_u64()
+                    .and_then(|v| usize::try_from(v).ok())
+                    .ok_or("输出上限须为整数字节")?;
+            }
+            state.config.validate_execution_policy()?;
+        }
         "roles" => {
             let mut next = state.config.clone();
             if let Some(role) = payload.get("worker") {
@@ -207,7 +248,7 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
         save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
     }
     persist(directory, &mut state)?;
-    if ["budget", "roles", "retry-report"].contains(&action) {
+    if ["budget", "roles", "retry-report", "execution-settings"].contains(&action) {
         crate::native_wait::nudge(directory)?;
     }
     Ok(

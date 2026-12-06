@@ -227,3 +227,10 @@ form input[name="program"],form input[name="cwd"],form textarea { font: 12px/1.6
 .provider-status table { width:100%; }
 #settings-form .form-actions { flex-wrap:wrap; }
 #settings-form .form-actions>button { white-space:nowrap;flex-shrink:0; }
+
+#execution-fields { display:grid;gap:14px;padding:16px 18px; }
+.diagnostic-panel>button { margin:14px 18px; }
+.diagnostic-results { margin:14px 18px;overflow-wrap:anywhere; }
+.diagnostic-results dt { margin-top:12px;font-size:12px;font-weight:600; }
+.diagnostic-results dd { margin:4px 0;font-size:12px;color:var(--muted); }
+.diagnostic-panel [role="alert"] { color:var(--danger);margin:14px 18px; }

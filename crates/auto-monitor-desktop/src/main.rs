@@ -8,6 +8,7 @@ use session::Session;
 use tauri::{Emitter, State, WebviewWindow};
 
 const USAGE: &str = "Usage: auto-monitor-desktop [--task-file <path>]... [--module-config <path>] [--data-dir <path>]\n\
+    Headless: auto-monitor-desktop doctor [--data-dir <path>] [--task <id>] [--file <path>]\n\
     The optional trusted JSON configuration is an array of {task_id, module_id, program, args, cwd}.\n\
     Use absolute program and cwd paths and separate args as an array of strings.";
 
@@ -103,6 +104,15 @@ fn run() -> Result<(), String> {
         println!(
             "{}",
             serde_json::to_string(&snapshot).map_err(|e| e.to_string())?
+        );
+        return Ok(());
+    }
+    if args.peek().is_some_and(|arg| arg == "doctor") {
+        args.next();
+        let result = auto_monitor_core::native_doctor::command(&args.collect::<Vec<_>>())?;
+        println!(
+            "{}",
+            serde_json::to_string(&result).map_err(|e| e.to_string())?
         );
         return Ok(());
     }

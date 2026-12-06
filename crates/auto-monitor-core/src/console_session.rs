@@ -631,6 +631,11 @@ impl Session {
                 )
             }
             "agents-save" => Ok(json!(save_settings(&settings, &payload).map_err(message)?)),
+            "agents-profile" => crate::providers::editable_profile(
+                &settings,
+                payload["provider"].as_str().ok_or("缺少执行器类型")?,
+            )
+            .map_err(message),
             "agents-install" => {
                 let (package, binary) =
                     match payload["provider"].as_str().ok_or("缺少执行器类型")? {

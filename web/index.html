@@ -63,15 +63,18 @@
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <form id="settings-form">
       <h2 id="settings-title">执行器</h2>
-      <table aria-label="执行器状态"><tbody id="provider-list"></tbody></table>
-      <label>执行器<select name="provider"><option>codex</option><option>claude</option><option>grok</option><option>gemini</option><option>cursor</option><option>antigravity</option><option>copilot</option><option>kimi</option><option>hermes</option><option>codebuddy</option><option>glm</option><option>deepseek</option><option>paseo</option></select></label>
+      <details class="provider-status"><summary>执行器状态</summary><table aria-label="执行器状态"><tbody id="provider-list"></tbody></table></details>
+      <label>执行器<select name="provider" aria-label="执行器"><option>codex</option><option>claude</option><option>grok</option><option>gemini</option><option>cursor</option><option>antigravity</option><option>copilot</option><option>kimi</option><option>hermes</option><option>codebuddy</option><option>glm</option><option>deepseek</option><option>paseo</option></select></label>
+      <label>接口类型<select name="provider-type" aria-label="接口类型"><option value="kimi">Kimi</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></label>
       <label>可执行文件绝对路径<input name="executable"></label>
       <label>模型<input name="model"></label>
-      <label>认证<select name="auth-mode"><option value="existing">使用已有登录</option><option value="api_key">API Key</option></select></label>
+      <label>认证<select name="auth-mode" aria-label="认证"><option value="existing">使用已有登录</option><option value="api_key">API Key</option></select></label>
       <label>服务地址<input name="endpoint" type="url"></label>
       <label>API Key<input name="api-key" type="password" autocomplete="off"></label>
+      <label class="checkbox-row"><input name="clear-api-key" type="checkbox">清除已保存密钥</label>
+      <p id="provider-error" role="alert" hidden></p>
       <pre id="provider-result" role="status"></pre>
-      <div class="form-actions"><button type="button" id="install-provider">安装</button><button type="button" id="probe-provider">检测版本</button><button type="button" id="close-settings">关闭</button><button type="submit">保存</button></div>
+      <div class="form-actions"><button type="button" id="reload-provider">重新读取</button><button type="button" id="install-provider">安装</button><button type="button" id="probe-provider">检测版本</button><button type="button" id="close-settings">关闭</button><button type="submit">保存</button></div>
     </form>
   </dialog>
   <dialog id="legacy-dialog" aria-labelledby="legacy-title">

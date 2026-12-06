@@ -12,6 +12,7 @@ task_resources=${AUTO_MONITOR_NATIVE_RESOURCES:-0}
 task_preview=${AUTO_MONITOR_NATIVE_PREVIEW:-0}
 task_live_inputs=${AUTO_MONITOR_NATIVE_LIVE_INPUTS:-0}
 task_management=${AUTO_MONITOR_NATIVE_TASK_MANAGEMENT:-0}
+task_settings=${AUTO_MONITOR_NATIVE_PROVIDER_SETTINGS:-0}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
 mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
@@ -128,6 +129,30 @@ wrapper.chmod(0o755)
 (root/'state/agent-settings.json').write_text(json.dumps({'agents':{'paseo':{'executable':str(wrapper)}}}))
 SUPERVISION
 fi
+if [[ "$task_settings" == 1 ]]; then
+    python3 - "$task_evidence" <<'SETTINGS'
+import json,pathlib,sys
+root=pathlib.Path(sys.argv[1]);program=root/'settings-agent'
+program.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo "settings-agent 1.0"; else echo "[]"; fi\n');program.chmod(0o755)
+profiles={name:{'executable':str(program)} for name in ('codex','claude','grok','gemini','cursor','antigravity','copilot','kimi','hermes','codebuddy','glm','deepseek','paseo')}
+profiles['codex'].update(model='native-before-edit',endpoint='https://settings.example/v1',auth_mode='api_key',api_key='synthetic-native-settings-key',private_extension='keep-native-field')
+profiles['kimi'].update(model='native-kimi',endpoint='https://kimi.example/v1',auth_mode='api_key',provider_type='anthropic',api_key='synthetic-native-kimi-key')
+(root/'state/agent-settings.json').write_text(json.dumps({'agents':profiles}))
+(root/'settings-before.json').write_text(json.dumps({'agents':profiles}))
+SETTINGS
+    cat > "$task_evidence/verify-settings.py" <<'VERIFY_SETTINGS'
+import json,pathlib,sys,time
+root=pathlib.Path(sys.argv[1]);before=json.loads((root/'settings-before.json').read_text())
+for _ in range(150):
+    saved=json.loads((root/'state/agent-settings.json').read_text())
+    if saved['agents']['codex'].get('model')=='native-after-edit': break
+    time.sleep(.1)
+else: raise AssertionError('原生窗口未保存模型修改')
+before['agents']['codex']['model']='native-after-edit'
+assert saved['agents']==before['agents'], '修改模型时意外改变其他配置或密钥'
+VERIFY_SETTINGS
+fi
+export AUTO_MONITOR_NATIVE_PROVIDER_SETTINGS="$task_settings"
 export AUTO_MONITOR_NATIVE_SUPERVISION="$task_supervision" AUTO_MONITOR_NATIVE_RESOURCES="$task_resources"
 export AUTO_MONITOR_NATIVE_PREVIEW="$task_preview"
 export AUTO_MONITOR_NATIVE_LIVE_INPUTS="$task_live_inputs"
@@ -246,6 +271,32 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     DISPLAY= "$AUTO_MONITOR_AGENT_BINARY" watch --data-dir "$task_root/state" --task task-1 --iterations 1 > "$task_root/native-watch.json"
     test "$task_before_watch" = "$(sha256sum "$task_root/state/native-tasks/task-1.json")"
     printf "installed_readonly_watch=passed\n" >> "$task_root/result.txt"
+    if [ "$AUTO_MONITOR_NATIVE_PROVIDER_SETTINGS" = 1 ]; then
+        xdotool windowmove "$task_window" 0 0
+        xdotool windowsize "$task_window" 1040 900
+        xdotool mousemove --window "$task_window" 90 157 click 1
+        sleep 3
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-settings-form.png"
+        xdotool windowfocus "$task_window"
+        xdotool mousemove --window "$task_window" 420 410 click 1
+        xdotool key ctrl+a
+        xdotool type --clearmodifiers "native-after-edit"
+        sleep 1
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-settings-edited.png"
+        xdotool key Return
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-settings-save-result.png"
+        /usr/bin/python3 "$task_root/verify-settings.py" "$task_root"
+        sleep 2
+        xdotool key Escape
+        sleep 1
+        xdotool mousemove --window "$task_window" 90 157 click 1
+        sleep 3
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-settings-reopened.png"
+        /usr/bin/python3 "$task_root/verify-settings.py" "$task_root"
+        xdotool key Escape
+        printf "native_provider_settings=passed\nprovider_other_fields_preserved=passed\n" >> "$task_root/result.txt"
+    fi
     if [ "$AUTO_MONITOR_NATIVE_TASK_MANAGEMENT" = 1 ]; then
         xdotool windowmove "$task_window" 0 0
         xdotool windowsize "$task_window" 1040 900

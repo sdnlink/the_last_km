@@ -1002,6 +1002,70 @@ pub fn public_settings(path: impl AsRef<Path>) -> io::Result<PublicSettings> {
     Ok(summarize_settings(&load_settings(path)?))
 }
 
+fn profile_revision(profile: Option<&Value>) -> String {
+    crate::execution_evidence::digest(profile.unwrap_or(&Value::Null).to_string().as_bytes())
+}
+
+/// Explicit local editing endpoint. Keep the ordinary discovery summary redacted.
+/// Only known non-secret fields of the selected profile may leave private storage.
+pub fn editable_profile(path: impl AsRef<Path>, provider: &str) -> io::Result<Value> {
+    if !ADAPTERS.iter().any(|&(id, _)| id == provider) {
+        return Err(invalid_settings("unknown provider"));
+    }
+    let document = match read_settings_bytes(path.as_ref())? {
+        Some(bytes) => decode_settings(&bytes)?.0,
+        None => serde_json::json!({}),
+    };
+    let stored = document.get("agents").and_then(|a| a.get(provider));
+    let mut fields = serde_json::Map::new();
+    for key in [
+        "model",
+        "endpoint",
+        "executable",
+        "auth_mode",
+        "provider_type",
+    ] {
+        if let Some(value) = stored.and_then(|p| p.get(key)).filter(|v| !v.is_null()) {
+            let text = value
+                .as_str()
+                .ok_or_else(|| invalid_settings("invalid provider editing field"))?;
+            // A hand-edited settings file may predate URL validation. Do not expose
+            // credentials embedded in an invalid endpoint through the editor.
+            if key == "endpoint" && !text.is_empty() && !valid_endpoint(text) {
+                return Err(invalid_settings(
+                    "已保存的服务地址无效，请在本地配置中移除账号、查询参数或片段后重新读取",
+                ));
+            }
+            fields.insert(key.into(), text.into());
+        }
+    }
+    if let Some(enabled) = stored
+        .and_then(|p| p.get("enabled"))
+        .filter(|v| !v.is_null())
+    {
+        fields.insert(
+            "enabled".into(),
+            enabled
+                .as_bool()
+                .ok_or_else(|| invalid_settings("invalid provider enabled field"))?
+                .into(),
+        );
+    }
+    let key_set = stored
+        .and_then(|p| p.get("api_key"))
+        .and_then(Value::as_str)
+        .is_some_and(|k| !k.is_empty());
+    Ok(
+        serde_json::json!({"id":provider,"profile":fields,"api_key_set":key_set,"revision":profile_revision(stored),
+        "capabilities":{
+            "auth_modes":if matches!(provider,"cursor"|"antigravity"|"paseo"){vec!["existing"]}else{vec!["existing","api_key"]},
+            "endpoint":matches!(provider,"codex"|"claude"|"hermes"|"kimi"|"glm"|"deepseek"),
+            "provider_types":if provider=="kimi"{vec!["kimi","openai","anthropic"]}else{vec![]},
+            "install":matches!(provider,"codex"|"claude"|"glm"|"deepseek"|"gemini"|"copilot"|"kimi"|"codebuddy")
+        }}),
+    )
+}
+
 fn summarize_settings(settings: &ProviderSettings) -> PublicSettings {
     PublicSettings {
         initialized: settings.initialized,
@@ -1081,6 +1145,8 @@ struct SettingsUpdate {
 struct ProfileUpdate {
     id: String,
     #[serde(default, deserialize_with = "supplied")]
+    revision: Option<String>,
+    #[serde(default, deserialize_with = "supplied")]
     enabled: Option<bool>,
     #[serde(default)]
     clear_api_key: bool,
@@ -1156,6 +1222,15 @@ pub fn save_settings(path: impl AsRef<Path>, update: &Value) -> io::Result<Publi
         .as_object_mut()
         .ok_or_else(|| invalid_settings("invalid provider profiles"))?;
     for row in update.agents {
+        if row
+            .revision
+            .as_ref()
+            .is_some_and(|revision| *revision != profile_revision(agents.get(&row.id)))
+        {
+            return Err(invalid_settings(
+                "执行器配置已变化，请重新读取后再保存；当前编辑内容仍保留",
+            ));
+        }
         let profile = agents
             .entry(&row.id)
             .or_insert_with(|| serde_json::json!({}))

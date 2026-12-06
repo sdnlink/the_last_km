@@ -425,3 +425,18 @@ Vite 使用项目现有 Node/Vite 依赖，执行真实模块转换并更新已�
 - 最终 `.run` 在宿主 glibc 2.28 上通过真实 Tauri 窗口的归档与恢复操作。双仓 Git 交付、持锁只读 watch 与原有闭环同时通过；归档前后、恢复前后的工作流 SHA-256 一致，调用数和交付记录不变。状态、日志、Git 记录、截图和程序摘要保存在 `/tmp/auto-monitor-r11-desktop-verified-20261206/`，原文 `/tmp/auto-monitor-r11-desktop-verified.log`。报告编辑的页面操作由 Chrome 验收，报告事务与原候选续接由原生核心回归验证。
 
 最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`986a3d6c138a7b5bd864005878ec43c3476e3318040a81b8c157e4d42fe3bb69`，与真实桌面回执一致。本轮远端模型调用为 0；Windows/macOS 的真实桌面、安装发行与原有隔离缺口仍待现场验证。R12–R15 继续保留为业务迁移缺口，Python 兼容入口保留。
+
+## R12：执行器设置回填与接口类型
+
+2026-12-06，设置窗口补齐路径、模型、服务地址、认证方式和 Kimi 接口类型的回填，使用后端目录提供包括 Paseo 在内的执行器选项。状态表折叠显示，当前配置先呈现；名称选择按钮和下拉框有明确可访问名称，窄屏操作区按整按钮换行。
+
+新增显式单执行器编辑读取，普通 `settings` 摘要继续脱敏，密钥不回传；只提交变化字段，保留未知扩展、启用标记、其他执行器和空白密钥对应的原值。各执行器的窗口内草稿独立，检测版本不覆盖编辑内容，关闭窗口清理密钥草稿。保存时在文件锁内核对版本摘要，拒绝旧页面覆盖同一执行器的新配置；读取失败禁用保存，保存成功但后续读取失败时仍明确显示已保存。接口能力限制、密钥保留和显式清除说明见 [原生执行器设置](native-provider-settings.md)。
+
+验证记录：
+
+- 工作区 246 项 Rust 回归通过，原文 `/tmp/auto-monitor-r12-workspace-final.log`。设置与凭据定向结果见 `/tmp/auto-monitor-r12-settings-final.log`；验证选定字段读取、普通摘要与编辑结果不回传密钥、未知字段保留、旧版本拒绝、不同执行器独立更新，以及 Kimi 的 `kimi`、`openai`、`anthropic` 配置实际进入受控子进程。
+- Clippy 与 Windows GNU、macOS ARM64 核心全目标编译通过，见 `/tmp/auto-monitor-r12-clippy.log`、`/tmp/auto-monitor-r12-windows.log` 和 `/tmp/auto-monitor-r12-macos.log`。初次工作区运行在页面继续修改时发生嵌入 HTML 与源码读取版本不一致，稳定资源后完整重跑通过；未放宽原有页面一致性断言。
+- 真实 Chrome 29 项完整回归通过，原文 `/tmp/auto-monitor-r12-browser-final.log`。1100px 和 390px 下实测执行器切换、草稿隔离、字段保存、检测保留草稿、关闭重开、外部修改冲突、异步旧响应、读取失败恢复和显式清除密钥；原有任务创建使用保存模型并完成实际 Git 交付。随后补充的“保存成功但重新读取失败”两项宽窄屏回归再次通过，见 `/tmp/auto-monitor-r12-browser-settings-recovery.log`。截图保存在 `/tmp/auto-monitor-r12-ui-evidence/`。
+- 最终 `.run` 在 glibc 2.28 上完成真实 Tauri 操作：读取已有设置，在窗口内修改模型并提交，关闭重开后核对新值；程序实际保存的其他字段、密钥和其他执行器与原配置完全一致。原有双仓提交合并和持锁只读巡检同时通过。状态、截图、Git 记录及程序摘要位于 `/tmp/auto-monitor-r12-desktop-final-20261206/`，原文 `/tmp/auto-monitor-r12-desktop-final.log`。
+
+最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`c24b572ec42d7222bddbdccca98643459956aa15e514300ce164aa1790a5e9a2`，与真实桌面回执一致。本轮远端模型调用为 0，没有执行真实依赖安装。Windows/macOS 真实桌面、安装发行与既有隔离缺口继续保留，R13–R15 尚待迁移，Python 兼容入口保留。

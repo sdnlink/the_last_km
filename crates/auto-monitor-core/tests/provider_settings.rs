@@ -327,3 +327,153 @@ fn saved_absolute_executable_is_available_to_discovery() {
     .unwrap();
     assert_eq!(available["codex"], ProviderAvailability::Available(program));
 }
+
+#[test]
+fn selected_editing_profile_roundtrips_allowed_fields_without_exposing_keys_or_unknown_data() {
+    use auto_monitor_core::providers::editable_profile;
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    fs::write(&path,json!({"version":1,"custom":"keep-root","agents":{
+        "kimi":{"model":"saved-kimi","endpoint":"https://model.example/v1","auth_mode":"api_key","provider_type":"anthropic","executable":"/opt/agents/kimi","enabled":false,"api_key":KEY,"private_extension":"must-not-be-returned"},
+        "codex":{"model":"other-model","api_key":"other-synthetic-secret"}
+    }}).to_string()).unwrap();
+    let editing = editable_profile(&path, "kimi").unwrap();
+    assert_eq!(
+        editing["profile"],
+        json!({"model":"saved-kimi","endpoint":"https://model.example/v1","auth_mode":"api_key","provider_type":"anthropic","executable":"/opt/agents/kimi","enabled":false})
+    );
+    assert_eq!(editing["api_key_set"], true);
+    assert_eq!(
+        editing["capabilities"]["provider_types"],
+        json!(["kimi", "openai", "anthropic"])
+    );
+    let serialized = editing.to_string();
+    for secret in [
+        KEY,
+        "must-not-be-returned",
+        "other-model",
+        "other-synthetic-secret",
+    ] {
+        assert!(!serialized.contains(secret));
+    }
+    save_settings(
+        &path,
+        &json!({"agents":[{"id":"kimi","revision":editing["revision"],"model":"new-kimi"}]}),
+    )
+    .unwrap();
+    let disk: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(disk["agents"]["kimi"]["provider_type"], "anthropic");
+    assert_eq!(disk["agents"]["kimi"]["enabled"], false);
+    assert_eq!(disk["agents"]["kimi"]["api_key"], KEY);
+    assert_eq!(
+        disk["agents"]["kimi"]["private_extension"],
+        "must-not-be-returned"
+    );
+    assert_eq!(disk["custom"], "keep-root");
+    let public = serde_json::to_string(&public_settings(&path).unwrap()).unwrap();
+    for text in ["new-kimi", "model.example", "/opt/agents/kimi", KEY] {
+        assert!(!public.contains(text));
+    }
+}
+#[test]
+fn editing_revisions_reject_stale_selected_profiles_without_blocking_other_provider_updates() {
+    use auto_monitor_core::providers::editable_profile;
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    save_initial(&path);
+    let editing = editable_profile(&path, "codex").unwrap();
+    save_settings(
+        &path,
+        &json!({"agents":[{"id":"kimi","model":"separate-change"}]}),
+    )
+    .unwrap();
+    save_settings(
+        &path,
+        &json!({"agents":[{"id":"codex","revision":editing["revision"],"model":"fresh"}]}),
+    )
+    .unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let error=save_settings(&path,&json!({"agents":[{"id":"codex","revision":editing["revision"],"endpoint":"https://stale.example"},{"id":"kimi","model":"must-not-save"}]})).unwrap_err();
+    assert!(error.to_string().contains("配置已变化"));
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    let draft = editable_profile(&path, "codex").unwrap();
+    save_settings(
+        &path,
+        &json!({"agents":[{"id":"codex","api_key":"replacement-synthetic-key"}]}),
+    )
+    .unwrap();
+    assert!(save_settings(
+        &path,
+        &json!({"agents":[{"id":"codex","revision":draft["revision"],"clear_api_key":true}]})
+    )
+    .is_err());
+}
+#[test]
+fn editor_capabilities_include_paseo_and_reject_unsafe_legacy_endpoints_without_leaking_them() {
+    use auto_monitor_core::providers::editable_profile;
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    let missing = editable_profile(&path, "paseo").unwrap();
+    assert_eq!(missing["profile"], json!({}));
+    assert_eq!(missing["capabilities"]["auth_modes"], json!(["existing"]));
+    assert_eq!(missing["capabilities"]["install"], false);
+    assert!(!path.exists());
+    assert!(editable_profile(&path, "unknown").is_err());
+    fs::write(&path,json!({"agents":{"codex":{"endpoint":"https://private-user:private-password@example.test/?secret=value"}}}).to_string()).unwrap();
+    let error = editable_profile(&path, "codex").unwrap_err().to_string();
+    for secret in ["private-user", "private-password", "secret=value"] {
+        assert!(!error.contains(secret));
+    }
+}
+
+#[test]
+fn configured_kimi_interface_reaches_the_actual_child_after_editing() {
+    use auto_monitor_core::{
+        execution::{run_command_with_environment, ExecutionRequest},
+        providers::{editable_profile, role_environment},
+    };
+    let fixture = Fixture::new();
+    let path = fixture.path();
+    for interface in ["kimi", "openai", "anthropic"] {
+        let draft = editable_profile(&path, "kimi").unwrap();
+        save_settings(&path,&json!({"agents":[{"id":"kimi","revision":draft["revision"],"provider_type":interface,"auth_mode":"api_key","api_key":KEY,"model":"child-model","endpoint":"https://child.example/v1"}]})).unwrap();
+        let settings = load_settings(&path).unwrap();
+        let environment = role_environment("kimi", &settings.agents["kimi"], None).unwrap();
+        let request = ExecutionRequest {
+            program: std::env::current_exe().unwrap(),
+            args: [
+                "--ignored",
+                "--exact",
+                "kimi_edit_child",
+                "--nocapture",
+                "--",
+                interface,
+            ]
+            .map(Into::into)
+            .to_vec(),
+            cwd: fixture.0.clone(),
+            environment: vec![],
+        };
+        let result = run_command_with_environment(&request, &environment).unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        assert!(!String::from_utf8_lossy(&result.stdout).contains(KEY));
+    }
+}
+#[test]
+#[ignore = "controlled child process for saved Kimi interface configuration"]
+fn kimi_edit_child() {
+    assert_eq!(
+        std::env::var("KIMI_MODEL_PROVIDER_TYPE").unwrap(),
+        std::env::args().next_back().unwrap()
+    );
+    assert_eq!(std::env::var("KIMI_MODEL_NAME").unwrap(), "child-model");
+    assert_eq!(
+        std::env::var("KIMI_MODEL_BASE_URL").unwrap(),
+        "https://child.example/v1"
+    );
+    assert!(std::env::var("KIMI_MODEL_API_KEY").is_ok_and(|key| key == KEY));
+}

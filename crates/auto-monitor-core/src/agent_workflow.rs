@@ -136,6 +136,28 @@ fn code_task() -> String {
 }
 
 impl AgentTask {
+    /// Resolve only local configuration; never contact MCP or start a model.
+    pub(crate) fn validate_service_limits(&self, data: &Path) -> Result<(), String> {
+        if self.memory_mb == 0 && self.file_size_mb == 0 {
+            return Ok(());
+        }
+        for (name, role) in [
+            ("Worker", Some(&self.worker)),
+            ("Reviewer", Some(&self.reviewer)),
+            ("Referee", self.referee.as_ref()),
+        ] {
+            let Some(role) = role.filter(|role| role.provider == "mcp") else {
+                continue;
+            };
+            let binding = role.mcp.as_ref().ok_or("MCP 角色尚未选择服务和模型工具")?;
+            let server = crate::mcp::load(data, &binding.server)?;
+            if server.transport == "http" {
+                return Err(format!("{name} 使用 HTTP MCP 服务 {}，不能继承本机进程内存或单文件硬上限；请将进程上限设为 0，或改用 stdio 服务", binding.server));
+            }
+        }
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if !["code", "documentation", "service", "deployment", "other"]
             .contains(&self.task_type.as_str())
@@ -575,6 +597,12 @@ fn persist(directory: &Path, state: &mut WorkflowState) -> Result<(), String> {
 }
 pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), String> {
     config.validate()?;
+    config.validate_service_limits(
+        directory
+            .parent()
+            .and_then(Path::parent)
+            .ok_or("任务数据目录无效")?,
+    )?;
     let scanned = if let Some(selection) = &config.acceptance_plan {
         let (found, selected) = crate::project_checks::select(
             &crate::project_checks::ScanRequest {
@@ -956,6 +984,21 @@ pub fn run(
         let report = if let Some(pending) = state.pending.clone() {
             pending
         } else {
+            if let Err(error) = state.config.validate_service_limits(
+                directory
+                    .parent()
+                    .and_then(Path::parent)
+                    .ok_or("任务数据目录无效")?,
+            ) {
+                state.last_error = error.clone();
+                persist(directory, &mut state)?;
+                return crate::native_wait::defer(
+                    directory,
+                    &state,
+                    crate::native_wait::WaitProbe::ConfigurationChanged,
+                    error,
+                );
+            }
             if checkpoint.phase == RunPhase::Execute
                 && !checkpoint.receipts.contains_key("/worker/input-tree")
             {

@@ -63,22 +63,6 @@ def workspace_fingerprint(cwd: Path, *, ignore_dir: Path | None = None) -> str:
     return digest.hexdigest()
 
 
-def workspace_snapshot(cwd: Path, limit: int = 4000, *, ignore_dir: Path | None = None) -> str:
-    git = _git_status(cwd)
-    if git is None:
-        names = []
-        for path in sorted(_workspace_files(cwd, ignore_dir)):
-            names.append(str(path.relative_to(cwd)))
-            if len(names) >= 40:
-                break
-        text = "Not a git checkout. Files:\n" + "\n".join(names)
-    else:
-        text = git
-    if len(text) <= limit:
-        return text
-    return text[:limit] + "\n…(snapshot truncated)"
-
-
 def workspace_diff(cwd: Path, *, ignore_dir: Path | None = None, limit: int = _DIFF_LIMIT) -> str:
     git = _git_diff(cwd, ignore_dir=ignore_dir)
     if git is not None:
@@ -411,31 +395,6 @@ def _git_changed_paths(cwd: Path) -> set[str] | None:
             if original is not None and original.startswith(prefix):
                 names.add(original[len(prefix):])
     return names
-
-
-def _git_status(cwd: Path) -> str | None:
-    try:
-        status = subprocess.run(
-            ["git", "status", "--short", "--untracked-files=all"],
-            cwd=cwd,
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-        diff = subprocess.run(
-            ["git", "diff", "--stat", "HEAD"],
-            cwd=cwd,
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if status.returncode != 0:
-        return None
-    return "git status:\n" + status.stdout + "\ngit diff --stat HEAD:\n" + diff.stdout
 
 
 def _git_diff(cwd: Path, *, ignore_dir: Path | None = None) -> str | None:

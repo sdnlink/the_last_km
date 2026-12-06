@@ -76,10 +76,3 @@ def pending(run, state):
     incident = Directions(run).read(FILE)
     return bool(state.get('referee', {}).get('enabled') is True and incident.get('phase') == 'pending'
                 and incident.get('scope') == scope(state) and incident.get('inputs') == recovery_wait.inputs(run))
-
-
-def evolution_issue(incident):
-    if not incident.get('monitor_fault') or not re.fullmatch(r'[a-f0-9]{64}', incident.get('key', '')):
-        raise ValueError('自我改进须关联可追溯的监督器异常。')
-    return {'kind': incident['monitor_fault'], 'summary': incident['summary'], 'artifact': incident['artifact'],
-            'incident': incident['key']}

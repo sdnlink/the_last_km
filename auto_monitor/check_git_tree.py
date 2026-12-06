@@ -21,33 +21,6 @@ else:
 
 _OID = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z')
 
-IDENTITY_INSTRUCTIONS = (
-    '版本字段约定：tree / workspace_fingerprint 是 Watcher 工作区内容指纹，不是 Git 对象。'
-    '执行 Git 树检查时，git_tree 必须使用正式回执中 candidate_git_tree、publication_tree 或获准选项中的真实 Git 树。'
-    '不能把工作区指纹传给 git、--git-tree，不能仅凭哈希长度猜测对象类型。'
-    '指纹与 Git 树可指向同一候选；保留该映射，不把版本字段混用误报为源码丢失。')
-
-REQUEST_SCHEMA = {
-    'type': 'array', 'maxItems': 3,
-    'items': {'type': 'object', 'additionalProperties': False,
-              'properties': {key: {'type': 'string'} for key in ('check_id', 'git_tree', 'base')},
-              'required': ['check_id', 'git_tree', 'base']},
-}
-REQUEST_SCHEMA['items']['properties']['git_tree'].update(
-    pattern=r'^(?:[0-9a-f]{40}|[0-9a-f]{64})$',
-    description='Actual immutable Git tree from candidate_git_tree, publication_tree or approved git_trees; '
-                'never the Watcher tree/workspace_fingerprint.')
-
-
-def requests_valid(items):
-    return (isinstance(items, list) and len(items) <= 3
-            and all(isinstance(item, dict) and set(item) == {'check_id', 'git_tree', 'base'}
-                    and all(isinstance(value, str) for value in item.values())
-                    and 0 < len(item['check_id']) <= 120 and '\0' not in item['check_id']
-                    and _OID.fullmatch(item['git_tree'])
-                    and (item['base'] == '' or _OID.fullmatch(item['base'])) for item in items))
-
-
 def registered_runner(project, command):
     from auto_monitor.local_test_runner import parser
 
@@ -62,94 +35,6 @@ def registered_runner(project, command):
         return args if args.project == project else None
     except (ValueError, OSError, RuntimeError, SystemExit, argparse.ArgumentError):
         return None
-
-
-def describe_check(project, command):
-    """Describe recognized check inputs without executing the command."""
-    args = registered_runner(project, command)
-    if args:
-        return {'test_path': args.path, **({'git_trees': args.git_tree} if args.git_tree else {}),
-                **({'test_blob': args.test_blob} if args.test_blob else {}),
-                **({'observation_points': len(args.observations)} if args.observations else {})}
-    try:
-        argv = shlex.split(command)
-    except ValueError:
-        return {}
-    if argv and argv[0] == 'git':
-        argv = argv[1:]
-        if argv[:2] == ['-C', str(project)]:
-            argv = argv[2:]
-        if argv[:1] == ['--no-replace-objects']:
-            argv = argv[1:]
-        if argv[:3] == ['diff', '--no-ext-diff', '--no-textconv']:
-            argv = ['diff', *argv[3:]]
-        if argv[-1:] == ['--']:
-            argv = argv[:-1]
-        if len(argv) == 4 and argv[:2] == ['diff', '--check'] and all(_OID.fullmatch(x) for x in argv[2:]):
-            return {'base': argv[2], 'git_trees': [argv[3]]}
-    return {}
-
-
-def supplemental_command(project, check, request, commands, *, setup_revision=None, observations=None):
-    """Bind an existing check, preserving runner arguments and approved test contents."""
-    tree, base = request['git_tree'], request['base']
-    git = ['git', '-C', str(project)]
-    if check == 'git diff --check' and base:
-        diff = ['diff', '--check', base, tree]
-        equivalent = {shlex.join([*git, *diff]), shlex.join(['git', *diff])}
-        bound = shlex.join([*git, '--no-replace-objects', 'diff', '--no-ext-diff',
-                            '--no-textconv', '--check', base, tree, '--'])
-        return None if (equivalent | {bound}) & commands else bound
-    args = registered_runner(project, check)
-    if args is None or base:
-        raise ValueError('候选树补验仅支持已批准的本地测试和带业务基线的差异检查。')
-    names = list(dict.fromkeys([*args.expect_rust_test, *(setup_revision or {}).get('rust_tests', [])]))
-    if names and args.runner != 'unittest':
-        raise ValueError('嵌套 Rust 用例须由 unittest 采集。')
-    args.expect_rust_test = names
-    observations = observations or args.observations
-    args.observations = observations
-    settings = {key: value for key, value in vars(args).items() if key not in {'git_tree', 'test_blob', 'setup_revision'}}
-    blob = tree_entries(project, tree, args.path)[args.path][1]
-    for command in commands:
-        existing = registered_runner(project, command)
-        if (existing and tree in existing.git_tree and existing.test_blob in (None, blob)
-                and existing.setup_revision == setup_revision
-                and settings == {key: value for key, value in vars(existing).items()
-                                 if key not in {'git_tree', 'test_blob', 'setup_revision'}}):
-            return None
-    path = project / args.path
-    if path.resolve() != path:
-        raise ValueError('补验测试路径须指向当前仓库内的原测试文件。')
-    expected = args.test_blob or subprocess.check_output(
-        [*git, 'hash-object', '--no-filters', '--', args.path], stderr=subprocess.STDOUT,
-        timeout=15).decode().strip()
-    if blob != expected:
-        raise ValueError(f'候选 {tree} 的测试 {args.path} 与已批准检查的测试对象不一致。')
-    argv = [sys.executable, str(Path(__file__).with_name('local_test_runner.py').resolve()),
-            '--project', str(project), '--path', args.path, '--runner', args.runner]
-    for key in ('executable', 'manifest', 'target', 'scheme'):
-        if value := getattr(args, key):
-            argv.extend(['--' + key, value])
-    for name in args.expect_rust_test:
-        argv.extend(['--expect-rust-test', name])
-    if setup_revision is not None:
-        argv.extend(['--setup-revision', json.dumps(setup_revision, ensure_ascii=True, sort_keys=True)])
-    if observations:
-        argv.extend(['--observations', json.dumps(observations, ensure_ascii=True, sort_keys=True)])
-    return shlex.join([*argv, '--git-tree', tree, '--test-blob', blob])
-
-
-def bind_publication_check(project, check, tree, base):
-    """Bind the approved check while preserving explicitly registered historical runs."""
-    scope = describe_check(project, check)
-    if check == 'git diff --check' and base:
-        return supplemental_command(project, check, {'git_tree': tree, 'base': base}, set())
-    if tree in scope.get('git_trees', []):
-        return check
-    if not registered_runner(project, check):
-        raise ValueError('发布树执行支持已登记的本地测试和差异检查。')
-    return supplemental_command(project, check, {'git_tree': tree, 'base': ''}, set())
 
 
 def tree_entries(project, tree, test=None):

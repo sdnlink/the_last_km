@@ -105,46 +105,8 @@ def _preserve_directory(path):
         raise
 
 
-def write_response(path, text):
-    """Publish the new review without opening an invalid legacy response for writing."""
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', prefix=f'.{path.name}-',
-                                         dir=path.parent, delete=False) as handle:
-            temporary = Path(handle.name)
-            handle.write(text)
-        _preserve_directory(path)
-        temporary.replace(path)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-
-
 def checks_digest(checks):
     return hashlib.sha256(json.dumps(checks, ensure_ascii=False).encode()).hexdigest()
-
-
-def matches_ready_inputs(run, cwd, requirement, brief, tree, checks, directions):
-    """Require the saved analysis to identify this exact ready brief and its inputs."""
-    digest = checks_digest(checks)
-    if brief.get('reviewed_checks_sha256', digest) != digest:
-        return False
-    original = requirements_review.requirement_hash(requirement)
-
-    # The context is saved before the ready checkpoint and also records the
-    # reviewed tree for briefs written before source binding was enforced.
-    try:
-        saved = read(run/'requirement-review-context.json')
-    except (OSError, ValueError, RecursionError):
-        return False
-    return (isinstance(saved, dict) and saved.get('version') == 1
-            and saved.get('cwd') == str(cwd)
-            and saved.get('original_sha256') == brief.get('original_sha256') == original
-            and saved.get('cycle') == brief['cycle']
-            and saved.get('tree') == tree
-            and saved.get('checks') == digest
-            and saved.get('direction_ids') == [item['id'] for item in directions]
-            and saved.get('response') == safe({key: brief[key] for key in requirements_review.SCHEMA['required']}))
 
 
 def save(run, cwd, requirement, cycle, response, snapshot, checks, directions):

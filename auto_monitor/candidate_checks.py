@@ -55,54 +55,6 @@ def covers_configured_checks(context, checks):
     return all(replacements.get(command, command) in commands for command in checks)
 
 
-def observed_assertion_failure(receipt, run):
-    """Use actual failed-test output, never infer a product bug from exit 1 alone."""
-    return any(output for _, output in _failed_assertion_outputs(receipt, run))
-
-
-def assertion_signature(receipt, run, command):
-    for executed, output in _failed_assertion_outputs(receipt, run):
-        if executed == command and output:
-            stable = re.sub(r'(?m)^\s*duration_ms: .*\n|^Ran (\d+) tests? in [\d.]+s$', r'\1', output)
-            return hashlib.sha256(stable.encode()).hexdigest()
-    return None
-
-
-def failed_assertion_locations(receipt, run, root, paths):
-    """Find corroborating test locations in every failed check's saved output."""
-    locations = []
-    for command, output in _failed_assertion_outputs(receipt, run):
-        found = []
-        for path in paths:
-            names = '|'.join(re.escape(str(name)) for name in (root / path, path))
-            for match in re.finditer(r'(?<![\w./-])(?:' + names + r')(?::|", line )(\d{1,9})\b', output):
-                found.append((path, int(match[1])))
-        if not found:
-            return []
-        locations.append((command, sorted(set(found))))
-    return locations
-
-
-def _failed_assertion_outputs(receipt, run):
-    for item in receipt.get('checks', []):
-        if item.get('status') != 'check_failed':
-            continue
-        path = Path(run)/item['log']
-        output = ''
-        try:
-            # Callers validate receipt/log hashes first. Skip command text:
-            # mentioning an assertion in the requested command is not evidence.
-            with open_log(path) as (stream, _, _):
-                stream.readline()
-                stream.readline()
-                output = stream.read(MAX_CHECK_LOG_BYTES).decode('utf-8', errors='replace')
-        except (OSError, EOFError):
-            pass
-        asserted = re.search(r'AssertionError|FAILED \((?:failures|errors)=|'
-                             r'(?m:^not ok [0-9]+)|test result: FAILED|panicked at|XCTAssert.*failed', output)
-        yield item['command'], output if asserted else ''
-
-
 def log_hashes(run, results):
     hashes = {}
     for item in results:
@@ -189,42 +141,6 @@ def create(run, context, snapshot, passed):
                                    if item['status']=='passed'}}
     receipt['digest'] = digest(receipt)
     return receipt
-
-
-def review_summary(receipt, manifest=None):
-    """Present check results once, with log references for the full evidence."""
-    context = receipt['context']
-    summary = {key: receipt[key] for key in ('passed', 'complete', 'source_changed', 'digest')}
-    summary.update(round=context['round'], tree=context['tree'], expected_checks=len(context['commands']))
-    if context.get('task'):
-        summary['task_id'] = context['task']['id']
-    if context.get('publication_tree'):
-        summary['publication_tree'] = context['publication_tree']
-    if context.get('publication_source'):
-        summary['publication_source'] = context['publication_source']
-    if receipt.get('reused_from'):
-        summary['reused_from'] = receipt['reused_from']
-    if receipt.get('scope_gaps'):
-        summary['scope_gaps'] = receipt['scope_gaps']
-    summary['checks'] = [
-        {key: check[key] for key in ('status', 'exit_code', 'log', 'reused_from') if key in check}
-        for check in receipt['checks']
-    ]
-    bindings = {item['command']: {key: item[key] for key in ('check_id', 'git_tree', 'base')}
-                for item in context.get('supplemental_checks', []) if 'git_tree' in item}
-    executed = set()
-    for position, (check, result) in enumerate(zip(receipt['checks'], summary['checks'])):
-        command = check['command']
-        if position < len(context['commands']) and redact(context['commands'][position]) == command:
-            command = context['commands'][position]
-        executed.add(command)
-        if manifest is not None:
-            result.update(manifest.get(command, {}))
-        if command in bindings:
-            result.update(bindings[command])
-    if manifest is not None:
-        summary['not_run'] = [manifest[command] for command in context['commands'] if command not in executed]
-    return summary
 
 
 def valid(receipt, run, context):

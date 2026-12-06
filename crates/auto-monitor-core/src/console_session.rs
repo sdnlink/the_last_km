@@ -1496,6 +1496,7 @@ impl Session {
         }
         if let Some(agent) = &input.agent {
             agent.validate()?;
+            agent.validate_service_limits(self.0.directory.as_ref().unwrap())?;
         }
         let mut state = self.0.state.lock().unwrap();
         let mut serial = 1;

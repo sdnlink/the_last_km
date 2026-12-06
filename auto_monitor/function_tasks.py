@@ -8,11 +8,6 @@ from auto_monitor.acceptance_times import parse as acceptance_time, SOURCES
 IDENTIFIER_PATTERN = r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'
 IDENTIFIER_SCHEMA = {'type':'string','pattern':IDENTIFIER_PATTERN,
                      'description':'1-64 ASCII letters, digits, underscores, dots or hyphens; begin with a letter or digit. Example: F1.'}
-IDENTIFIER_CONTRACT = ('Task id, module_id and integration_scope must use 1-64 ASCII letters, digits, '
-                       'underscores, dots or hyphens, beginning with a letter or digit; for example F1 or auth-01. '
-                       'Use accepted task IDs in depends_on. Colons belong to criterion/check references such as '
-                       'req:1:1 or check:1; task:1 is not a valid task ID. ')
-
 FIELDS={'id','module_id','file','symbol','objective','inputs','outputs','boundaries','verification','depends_on','delivery_scope'}
 TASK_SCHEMA={'type':'object','additionalProperties':False,'properties':{
  **{k:{'type':'string'} for k in ['file','symbol','objective','inputs','outputs']},
@@ -56,15 +51,6 @@ def identity(task):
             task.get('dispatch_requirements'),
             task.get('publication_source_task'),
             sorted(task.get('edit_files', [])))
-
-
-def read_only_intent(task):
-    """Recognize explicit no-edit boundaries, not merely an empty edit manifest."""
-    boundaries = '\n'.join(task.get('boundaries', []))
-    return bool(re.search(r'只读(?:核验|验证|补验|检查)|(?:不得|禁止)修改源(?:代码|码)|'
-                          r'\b(?:read-only|verification-only)\s+(?:task|assignment|verification|check)|'
-                          r'\b(?:do not|must not)\s+(?:modify|edit|change)\s+(?:the\s+)?(?:source|code|workspace)\b',
-                          boundaries, re.IGNORECASE))
 
 
 def validate_target(file, symbol):

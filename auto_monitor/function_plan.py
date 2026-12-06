@@ -7,7 +7,6 @@ import unicodedata
 
 from auto_monitor import function_tasks
 from auto_monitor.function_gate import criteria, requirement_criteria, known_criteria
-from auto_monitor.skills import guidance
 
 GENERIC_ASSERTIONS = {
     'all tests pass', 'tests pass', 'run tests', 'verify functionality', 'verify the changes',
@@ -161,32 +160,6 @@ def waiting(plan, ledger):
     return [copy.deepcopy(task) for task in plan['tasks'] if task['id'] not in claimed]
 
 
-def carry_forward(value, head, plan, ledger):
-    """Restore a previously approved tail when a response only repeats saved rows."""
-    if not isinstance(value, list) or not value or value[0] != head:
-        return value
-    approved = {task['id']: task for task in plan['tasks']}
-    accepted = {row['task']['id']: row['task'] for row in ledger.accepted}
-    remaining = [task for task in plan['tasks'] if task['id'] not in accepted]
-    replayed = {}
-    for row in value:
-        if not isinstance(row, dict) or not isinstance(row.get('id'), str):
-            return value
-        ident = row['id']
-        if ident in accepted:
-            if row != accepted[ident] and row != approved.get(ident):
-                return value
-        elif row == approved.get(ident):
-            replayed[ident] = row
-        else:
-            return value
-    # A different successor or any changed contract still needs normal planning.
-    if (len(replayed) < len(value) and remaining and head == remaining[0]
-            and list(replayed.values()) == remaining[:len(replayed)]):
-        return remaining
-    return value
-
-
 def order_remaining(value, head, ledger, approved_plan=None):
     """Remove exact historical replays and order declared dependencies, without changing contracts."""
     if not isinstance(value, list) or not value or value[0] != head:
@@ -240,23 +213,3 @@ def order_remaining(value, head, ledger, approved_plan=None):
         ordered.append(remaining.pop(ident))
         ready.add(ident)
     return ordered
-
-
-def planning_contract():
-    return ('\nBefore implementation, return function_plan: the COMPLETE ordered list of remaining function assignments '
-            'through final requirement verification, including the exact unfinished assignment. Keep it first '
-            'unless Watcher lists an independent read-only assignment that can be proposed for coverage review. '
-            'Set next_task_id to the ID of function_plan[0]. Each entry needs precise fields, focused checks, criteria and '
-            'boundaries. Use unique IDs and only dependencies accepted already or appearing earlier in this plan. '
-            'Carry unchanged entries from the approved plan or the saved draft for the same inputs as objects '
-            'containing only their id. Supply full fields for new or changed entries. '
-            'Cover every original module and requirement criterion; conclude with delivery_scope=requirement. '
-            'A module delivery requires its prerequisite modules to have been accepted; accepted implementation '
-            'functions alone do not confirm a module. Include prerequisite module verification milestones first. '
-            'Later source edits can invalidate earlier module acceptance; schedule module verification after '
-            'the implementation it must cover. '
-            'Each assignment must cite its own module criterion and may also cite known criteria from other modules '
-            'when its behavior integrates them; these references grant no additional edit scope or check commands. '
-            'Preserve accepted work and the current assignment identity. Do not execute the backlog or bundle it into one worker turn. '
-            'Future entries are a plan, not acceptance; the watcher revalidates each entry before dispatch. '
-            'For needs_input return next_task_id=null and function_plan=[].\n\n' + guidance('task-decomposition'))

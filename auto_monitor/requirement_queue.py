@@ -124,14 +124,3 @@ class RequirementQueue:
         if len(json.dumps(value, ensure_ascii=False).encode()) > 192 * 1024:
             raise ValueError('排队需求已超过容量')
         write_json(self.run / 'requirement-queue.json', value, durable=True)
-
-
-def prompt_block(item):
-    if not item:
-        return ''
-    return ('\n\nCurrent queued requirement selected after the preceding requirement passed acceptance:\n'
-            + json.dumps(item, ensure_ascii=False)
-            + '\nImplement and review only this selected follow-up requirement using its authorized source. Preserve accepted work, '
-              'fixed checks, exclusions and safety constraints. Do not reopen completed requirements or infer '
-              'authorization to implement future queued requirements. Reviewer must refine this request and '
-              'approve its implementation plan before worker execution.\n')

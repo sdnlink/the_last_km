@@ -159,6 +159,8 @@ fn mcp_role_diagnosis_reads_service_configuration_without_starting_tools_or_conn
         .contains("HTTP MCP"));
     assert_eq!(configured["model_calls"], 0);
     assert_eq!(configured["processes_started"], 0);
+    assert_eq!(configured["roles"][0]["local_process_limits"], true);
+    assert_eq!(configured["roles"][1]["local_process_limits"], false);
     for secret in [
         "synthetic-mcp-env-secret",
         "synthetic-mcp-header-secret",

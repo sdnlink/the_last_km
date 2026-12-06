@@ -47,12 +47,15 @@ fn observe_role(directory: &Path, name: &str, role: &agent_workflow::RoleConfig)
             .is_some_and(|server| server.transport == "http" || executable(&server.program));
         let scope = match server.as_ref().map(|server| server.transport.as_str()) {
             Some("stdio") => "stdio MCP 服务；仅检查本机程序与配置，未启动服务或调用工具",
-            Some("http") => "HTTP MCP 服务；仅检查地址与认证配置，未连接服务或调用工具",
+            Some("http") => {
+                "HTTP MCP 服务不继承本机进程硬上限；仅检查地址与认证配置，未连接服务或调用工具"
+            }
             _ => "MCP 服务配置缺失或无效；请在执行器设置中检查所选服务",
         };
         return json!({"role":name,"provider":"mcp","available":available,"status":if available{"configured"}else{"missing"},
             "server":binding.map(|value|&value.server),"tool":binding.map(|value|&value.tool),
             "program":server.as_ref().filter(|server|server.transport=="stdio").map(|server|&server.program),
+            "local_process_limits":server.as_ref().map(|server|server.transport=="stdio"),
             "execution_scope":scope});
     }
     let available = executable(&role.program);

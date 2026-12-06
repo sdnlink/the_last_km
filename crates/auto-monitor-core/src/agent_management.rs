@@ -83,6 +83,12 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
                 }
             }
             state.config.validate_resource_limits()?;
+            state.config.validate_service_limits(
+                directory
+                    .parent()
+                    .and_then(Path::parent)
+                    .ok_or("任务数据目录无效")?,
+            )?;
 
             if let Some(value) = payload.get("max_tokens") {
                 state.config.max_tokens = value
@@ -182,6 +188,12 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
                 next.referee = serde_json::from_value(role.clone()).map_err(err)?;
             }
             next.validate()?;
+            next.validate_service_limits(
+                directory
+                    .parent()
+                    .and_then(Path::parent)
+                    .ok_or("任务数据目录无效")?,
+            )?;
             state.config = next;
         }
         "directions" | "queue" => {

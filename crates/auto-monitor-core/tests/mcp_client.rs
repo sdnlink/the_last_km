@@ -614,3 +614,121 @@ fn http_interrupted_tools_cancel_the_exact_request_and_release_the_session_witho
         assert!(!cleanup.to_string().contains("synthetic-cancel"));
     }
 }
+
+#[test]
+fn remote_process_limits_are_rejected_before_creation_edits_and_role_calls() {
+    use auto_monitor_core::agent_workflow;
+    use std::sync::atomic::AtomicU8;
+    let fixture = Fixture::new();
+    let project = fixture.0.join("project");
+    let data = fixture.0.join("data");
+    fs::create_dir(&project).unwrap();
+    for args in [
+        vec!["init", "-b", "main"],
+        vec!["config", "user.name", "MCP 配置测试"],
+        vec!["config", "user.email", "mcp@localhost"],
+    ] {
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&project)
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+    }
+    fs::write(project.join("README.md"), "original").unwrap();
+    for args in [vec!["add", "."], vec!["commit", "-m", "准备 MCP 配置测试"]] {
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&project)
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+    }
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let save = |id: &str, profile: Value| {
+        let settings = session
+            .service_operation("mcp-settings", json!({}))
+            .unwrap();
+        let revision = settings["servers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id)
+            .map(|row| row["revision"].clone())
+            .unwrap_or(settings["new_revision"].clone());
+        session
+            .service_operation(
+                "mcp-save",
+                json!({"id":id,"revision":revision,"profile":profile}),
+            )
+            .unwrap();
+    };
+    let remote_profile = json!({"transport":"http","endpoint":"https://not-contacted.invalid/mcp"});
+    save("remote", remote_profile.clone());
+    save(
+        "local",
+        json!({"transport":"stdio","program":std::env::current_exe().unwrap(),"cwd":project}),
+    );
+    let local = json!({"provider":"mcp","mcp":{"server":"local","tool":"model"}});
+    let remote = json!({"provider":"mcp","mcp":{"server":"remote","tool":"model"}});
+    let field = if cfg!(target_os = "macos") {
+        "file_size_mb"
+    } else {
+        "memory_mb"
+    };
+    let mut input = json!({"name":"配置变更不消耗模型调用","agent":{"cwd":project,"requirement":"验证 MCP 执行边界","worker":local,"reviewer":remote}});
+    input["agent"][field] = json!(16);
+    let error = session
+        .create_task(serde_json::from_value(input.clone()).unwrap())
+        .unwrap_err();
+    assert!(error.contains("Reviewer 使用 HTTP MCP"), "{error}");
+    assert!(!data.join("native-runs/task-1").exists());
+    assert!(session.list_tasks().is_empty());
+    input["agent"][field] = json!(0);
+    let created = session
+        .create_task(serde_json::from_value(input.clone()).unwrap())
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = fs::read(run.join("workflow.json")).unwrap();
+    let error = session
+        .task_operation(id, "budget", json!({(field):16}))
+        .unwrap_err();
+    assert!(error.contains("HTTP MCP"));
+    assert_eq!(fs::read(run.join("workflow.json")).unwrap(), before);
+    session
+        .task_operation(id, "roles", json!({"reviewer":local}))
+        .unwrap();
+    session
+        .task_operation(id, "budget", json!({(field):16}))
+        .unwrap();
+    let before = fs::read(run.join("workflow.json")).unwrap();
+    let error = session
+        .task_operation(id, "roles", json!({"reviewer":remote}))
+        .unwrap_err();
+    assert!(error.contains("HTTP MCP"));
+    assert_eq!(fs::read(run.join("workflow.json")).unwrap(), before);
+    // A saved service can change transport independently of the task settings.
+    save("local", remote_profile);
+    let outcome = agent_workflow::run(&run, &AtomicU8::new(0), |_, _| {}).unwrap();
+    assert!(matches!(
+        outcome,
+        agent_workflow::WorkflowOutcome::Waiting(_)
+    ));
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 0);
+    assert_eq!(state.elapsed_seconds, 0.0);
+    assert!(!run.join("turns").exists());
+    assert!(state.last_error.contains("Worker 使用 HTTP MCP"));
+    session
+        .task_operation(id, "budget", json!({(field):0}))
+        .unwrap();
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 0);
+    assert_eq!(
+        fs::read_to_string(state.workspace.join("README.md")).unwrap(),
+        "original"
+    );
+}

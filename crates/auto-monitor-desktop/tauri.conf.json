@@ -17,6 +17,7 @@
       "../../web/resource-ui.js",
       "../../web/preview-ui.js",
       "../../web/settings-ui.js",
+      "../../web/mcp-ui.js",
       "../../web/overview-ui.js",
       "../../web/log-ui.js",
       "../../web/localization.js",

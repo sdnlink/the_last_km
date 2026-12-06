@@ -16,7 +16,7 @@
 | G08 异常恢复 | 沿候选恢复、优先接收已捕获报告、有限格式修复、Referee 调用、重复恢复路径阻断、具体等待条件 | `recovery.rs`、`review_guard.rs` 已进入实际循环；预算追加不会重做已捕获 Worker |
 | G09 预算 | 默认 10 小时/1000 次，调用前累计扣减、重启不清零、页面和 CLI 调整上限 | 暂停/预算恢复/历史用量继承回归 |
 | G10 进程 | 单轮与空闲超时、输出上限、Unix 进程组终止、Linux 单进程地址空间/单文件上限、Windows Job 进程树及单进程提交内存限制 | `execution.rs`、`process_resources.rs`；三平台核心回归已在 Actions 通过，Linux 实测硬上限、后代继承及父进程不变；Windows 单文件硬上限及 macOS 内存硬上限尚不支持，非零配置明确拒绝；不是跨平台文件或整树内存沙箱 |
-| G11 隔离和日志 | Linux Bubblewrap 限制源码与 Git 写入；只读取证仍可写执行目录/缓存；角色凭据环境与页面输出脱敏 | Linux 直接角色进程实测 Reviewer 写源码失败；Paseo daemon 在 CLI 进程之外执行，其权限依赖后端模式，等效 OS 隔离仍需补齐；macOS 已接入 Seatbelt 文件边界，并在 GitHub Actions 实测源码/执行目录/缓存的写入边界。Windows 的等效 OS 隔离仍待实现和实测 |
+| G11 隔离和日志 | Linux Bubblewrap、macOS Seatbelt；Windows 已有文件共享句柄保护；只读候选一致性与原始日志 | 三平台实际角色与桌面回归通过。Windows 已有文件保护与新增文件拒收见 R21，完整写边界仍未交付；Paseo daemon 及远程 MCP 不宣称拥有直接进程的隔离能力。日志与页面输出脱敏、执行目录和共享缓存沿既有流程使用 |
 | G12 历史迁移 | 只读导入旧检查点、需求、日志和被引用的内部证据，记录哈希/缺失；显式新建原生续接任务继承累计用量 | `legacy_import.rs`、`legacy_requirements.rs`；关联跨仓回执，继承历史追加要求、当前队列要求及未完成队列，保留周期和时间；附件迁入任务目录，校验摘要；角色读取 /legacy/evidence 与 /legacy/requirements；旧验收保持历史属性 |
 | G13 业务追溯 | 当前角色/派单、调用和时间、模块业务进度、检查/证据、Git 差异、不可变结论与合并状态 | 共享任务页面和概览；按保存接收结果投影，Git 内结论校验引用、候选和摘要；原生及导入旧任务支持受控审计引用维护；Linux 资源来自真实系统，其他平台未采集指标返回 null |
 | G14 历史日志 | 尝试列表、分页读取、完整下载、桌面导出到指定文件、角色原始日志 | HTTP 流式下载，预览有界；历史文件不因刷新丢失 |
@@ -129,6 +129,8 @@ Windows 角色执行前由父进程持有只允许共享读取的原生文件句
 
 `context.json` 提供 `filesystem_receipt` 路径；`filesystem.json` 与 `execution.json.filesystem` 记录机制、实际保护条目数、只读要求、候选树和一致性结果。Windows 明确保存 `full_write_boundary: false`；HTTP MCP 和 Paseo daemon 同样不假报已有完整隔离。离线 doctor 仅说明能力，不建立句柄或调用模型。[Windows 共享模式](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)的作用范围与完整文件系统隔离分别记录。
 
-本机 Linux 隔离/诊断与 79 项真实角色流水线回归通过；Windows 专用模块类型检查通过。本机缺少 MinGW C 交叉编译器，完整 Windows 构建、共享冲突/硬链接/释放、真实 MCP 交付和只读新增文件拒收由 GitHub Actions Windows 实机验证；尚不把交叉类型检查当作实测完成。
+本机 Linux 隔离/诊断与原有 79 项真实角色流水线回归、新增外部候选修改拒收、自动回执清理、四次后端重启的真实 Chrome 交付及 Clippy 均通过；Windows 专用模块类型检查通过。本机缺少 MinGW C 交叉编译器，完整 Windows 构建与执行由 GitHub Actions 原生 runner 完成。
 
 首次 Windows 实机已通过短暂和持续写入共享冲突回归；发现测试错误地要求保护范围之外的硬链接名称不能独立删除，已按实际名称边界修正断言，并保留别名内容写入拒绝与原文件不变的验证。文件保护回执接入既有保留策略，未引用的旧轮回执可清理，已接收交付的版本绑定继续保留。
+
+最终提交 `ea05d9e` 的 [47635381049](https://github.com/sdnlink/the_last_km/actions/runs/47635381049) 三平台核心、真实桌面及浏览器全部通过；Windows 共享句柄、子进程、硬链接内容保护、短暂/持续共享冲突和句柄释放检查通过。已下载 `windows-file-protection/protection.json`：正常交付为 6 次调用、2 项接收、候选不变；只读新增文件反例为 4 次调用、0 项接收、候选变化被拒收，原分支不推进。两项均明确记录 `full_write_boundary: false`，没有将有限保护改称完整隔离。Windows/macOS 安装和跨版本续跑 [47635381029](https://github.com/sdnlink/the_last_km/actions/runs/47635381029) 全部通过。

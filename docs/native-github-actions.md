@@ -38,6 +38,8 @@ Windows 保存 JSON 检查点时，对拒绝删除共享或锁冲突导致的原
 
 Windows 核心 job 增加 `native_windows_isolation` 的真实子进程回归，并通过 `tools/verify-windows-protection.mjs` 用正式 CLI 与受控 stdio MCP 执行完整交付。第一项验证 Worker 无法修改 README、Reviewer 无法改写已有候选，但正常源码交付、缓存与 Git 合并可完成；第二项让 Reviewer 新建文件，确认候选变化导致报告拒收、原分支不推进，原始候选和日志保留。`windows-file-protection` 产物包含真实 JSON 回执与失败现场。保护句柄释放、持续/短暂写入冲突、硬链接及共享 Git 元数据可用性均单独核对；不将已有文件保护称为完整 Windows 文件系统沙箱。
 
+上述行为已在 `ea05d9e` 的 [47635381049](https://github.com/sdnlink/the_last_km/actions/runs/47635381049) Windows 实机通过，三平台核心、桌面、浏览器同轮全部通过；[47635381029](https://github.com/sdnlink/the_last_km/actions/runs/47635381029) 的 Windows NSIS 与 macOS app/DMG 安装、覆盖升级和候选续跑通过。Windows 原始 `protection.json` 记录正常交付 6 次调用/2 项接收，违规反例 4 次调用/0 项接收，分别对应候选不变与变化被拒收。
+
 ## 0.1.0 → 0.1.1 跨版本升级
 
 `tools/upgrade-baseline.json` 固定已经验收的 `de1fd5f`、原生 CI `47628443817` 和安装包 CI `47628443864`。Actions 在下载前校验来源为该提交、main 分支且成功完成，使用当前仓库 token 只读下载该次真实产物；不把当前程序改版本号冒充旧版。基线产物过期或不可读时报告失败，需选定另一次真实成功基线后更新文件，不能跳过验收。

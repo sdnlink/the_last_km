@@ -194,7 +194,14 @@ pub fn inspect(directory: &Path, payload: &Value) -> Result<Value, String> {
         },
         "仅观察 Seatbelt 工具，实际文件边界仍需现场验证".into(),
     );
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    add(
+        "isolation",
+        "角色文件保护",
+        "limited",
+        "Windows 角色执行期间保护已有源码、配置保护路径和私有 Git 元数据；新增文件、工作区外写入及共享 Git 元数据仍无等效隔离；本次离线诊断未建立保护句柄".into(),
+    );
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     add(
         "isolation",
         "角色文件隔离",

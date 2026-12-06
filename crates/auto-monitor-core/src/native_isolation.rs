@@ -1,8 +1,36 @@
 //! Filesystem boundaries for directly launched role processes.
 use crate::execution::ExecutionRequest;
-use std::path::Path;
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
-use std::{collections::BTreeSet, ffi::OsString, path::PathBuf};
+use std::ffi::OsString;
+use std::path::Path;
+#[cfg(any(target_os = "linux", target_os = "macos", windows, test))]
+use std::{collections::BTreeSet, path::PathBuf};
+
+#[cfg(windows)]
+#[path = "native_isolation_windows.rs"]
+mod windows;
+
+/// Retain this guard until the role and its report processing have finished.
+#[must_use = "角色执行期间必须持有文件保护句柄"]
+#[derive(Default)]
+pub struct IsolationGuard {
+    #[cfg(windows)]
+    handles: Vec<std::fs::File>,
+}
+impl IsolationGuard {
+    pub fn receipt(&self) -> serde_json::Value {
+        #[cfg(windows)]
+        {
+            serde_json::json!({"mechanism":"windows_shared_handles","full_write_boundary":false,
+                "protected_entries":self.handles.len(),"scope":"existing_files_and_directory_entries"})
+        }
+        #[cfg(not(windows))]
+        {
+            serde_json::json!({"mechanism":if cfg!(target_os="linux"){"bubblewrap"}else if cfg!(target_os="macos"){"seatbelt"}else{"unsupported"},
+                "full_write_boundary":cfg!(any(target_os="linux",target_os="macos")),"scope":"direct_child_process"})
+        }
+    }
+}
 
 pub(crate) fn path_is_protected(file: &str, protected: &str) -> bool {
     let mut target = Path::new(file)
@@ -11,19 +39,36 @@ pub(crate) fn path_is_protected(file: &str, protected: &str) -> bool {
     Path::new(protected)
         .components()
         .filter(|part| !matches!(part, std::path::Component::CurDir))
-        .all(|part| target.next() == Some(part))
+        .all(|part| {
+            target.next().is_some_and(|actual| {
+                #[cfg(windows)]
+                {
+                    windows::same_component(actual.as_os_str(), part.as_os_str())
+                }
+                #[cfg(not(windows))]
+                {
+                    actual == part
+                }
+            })
+        })
 }
 
 /// The role can write its execution directory and shared toolchain cache.
 /// Implementation turns also get their worktree, with its Git marker and
-/// existing configured protected paths mounted read-only.
+/// existing configured protected paths mounted read-only on Linux/macOS.
+/// Windows retains share guards for existing entries; it has no full write boundary.
 pub fn isolate_role(
     request: &mut ExecutionRequest,
     execution_root: &Path,
     cache: Option<&Path>,
     read_only: bool,
     protected_paths: &[String],
-) -> Result<(), String> {
+) -> Result<IsolationGuard, String> {
+    #[cfg(windows)]
+    {
+        let _ = (execution_root, cache);
+        windows::protect(&request.cwd, read_only, protected_paths)
+    }
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         let mut roots = BTreeSet::from([canonical(execution_root)?]);
@@ -47,12 +92,13 @@ pub fn isolate_role(
         #[cfg(target_os = "macos")]
         macos(request, &roots, &protected)?;
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let _ = (request, execution_root, cache, read_only, protected_paths);
-    Ok(())
+    #[cfg(not(windows))]
+    Ok(IsolationGuard::default())
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn protected_roots(workspace: &Path, paths: &[String]) -> Result<BTreeSet<PathBuf>, String> {
     let workspace = canonical(workspace)?;
     let marker = workspace.join(".git");
@@ -62,9 +108,12 @@ fn protected_roots(workspace: &Path, paths: &[String]) -> Result<BTreeSet<PathBu
         if path.is_empty()
             || path.contains('\0')
             || relative.is_absolute()
-            || relative
-                .components()
-                .any(|part| matches!(part, std::path::Component::ParentDir))
+            || relative.components().any(|part| {
+                matches!(
+                    part,
+                    std::path::Component::ParentDir | std::path::Component::Prefix(_)
+                )
+            })
         {
             return Err("保护范围须使用项目内的相对路径".into());
         }
@@ -75,6 +124,8 @@ fn protected_roots(workspace: &Path, paths: &[String]) -> Result<BTreeSet<PathBu
                 // symlink destination. Other symlinks to this target then see
                 // the same read-only mount.
                 protected.insert(canonical(&path)?);
+                #[cfg(windows)]
+                protected.insert(path);
             }
             // Absent paths remain covered by candidate diff validation. Do not
             // create placeholder files in the user's candidate or freeze its
@@ -88,7 +139,7 @@ fn protected_roots(workspace: &Path, paths: &[String]) -> Result<BTreeSet<PathBu
     Ok(protected)
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn canonical(path: &Path) -> Result<PathBuf, String> {
     path.canonicalize()
         .map_err(|error| format!("无法准备角色隔离路径 {}：{error}", path.display()))
@@ -214,6 +265,11 @@ mod tests {
         assert!(path_is_protected("tests", "tests"));
         assert!(!path_is_protected("tests-extra/case.rs", "tests"));
         assert!(!path_is_protected("src/tests.rs", "tests"));
+        #[cfg(windows)]
+        {
+            assert!(path_is_protected("Tests/case.rs", "tests"));
+            assert!(!path_is_protected("straße/file.rs", "strasse"));
+        }
     }
 
     #[test]

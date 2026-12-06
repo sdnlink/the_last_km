@@ -68,7 +68,7 @@
 
 以下事项继续保留在 G02、G10、G11 和 G20 中。
 
-- Windows 文件隔离尚无执行实现，`native_isolation.rs` 在该平台当前返回成功而不施加文件边界。
+- Windows 已有文件与目录入口写保护已接入，范围与限制见 R21；新增路径、工作区外写入及共享 Git 元数据仍没有等效系统边界。
 - macOS Seatbelt 文件边界与真实桌面操作已在 GitHub Actions 的 macOS 实机通过；这不代表真实模型或远程 daemon 已验收。
 - Paseo daemon 执行进程位于 CLI 隔离边界之外，实际模型角色会话及等效 OS 隔离仍待补齐。
 - Windows/macOS 的真实桌面及 NSIS/app/dmg 安装验收已接入 GitHub Actions。三平台核心、真实桌面和明确版本对的跨版本升级均已通过，见 R17/R18。签名、公证、任意历史版本兼容及安装回滚仍未验收。正式构建不启用专用测试入口，见 [GitHub Actions 验收](native-github-actions.md)。
@@ -120,3 +120,13 @@ Linux/macOS 直接角色执行现在把 `agent.protected_paths` 中已有文件�
 ## R20 中文及特殊文件名的派单范围
 
 候选差异改用 Git 的 NUL 分隔原始输出，保留前导空格，直接按真实文件名核对派单与保护范围，避免默认引号及八进制转义把中文或引号文件名误报为越界。两种校验复用同一份差异，不重复调用 Git。真实角色回归覆盖中文、空格和引号文件名的授权创建、Worker 检查、Reviewer 独立读取、Git 合并及最终验收，原分支保留文件原名和内容；未获授权的中文文件在提交前被拒绝，原分支保持不变。不放宽允许修改的文件范围或协议对换行等字符的限制。
+
+## R21 Windows 已有文件保护及只读候选一致性
+
+Windows 角色执行前由父进程持有只允许共享读取的原生文件句柄，保护配置中已有文件、目录内已有文件、`.git` 入口及当前 worktree 私有 Git 元数据；只读角色额外保护工作副本中的已有文件。保护覆盖子进程及已存在硬链接别名的写入、删除和替换；角色和报告处理结束后释放句柄，不改 ACL 或只读属性。共享 Git 元数据保持可用，避免阻断其他任务的正常接收提交。短暂共享冲突在同一次建立过程中最多等待约 750 毫秒，持续占用时释放已获得的句柄并保留错误。
+
+该机制保留为有限保护：不能阻止新建文件、工作区外写入或共享 Git 元数据修改，不递归进入工作副本中的重解析点，不作为对抗同用户恶意进程的完整安全边界。最多保护 65536 个条目，超限不启动角色。所有平台对只读阶段的候选树做前后核对；变化时保留候选和原始日志，拒绝接收本轮报告，再交既有恢复路径处理。临时候选索引复用本轮 `tmp`，成功轮结束按既有策略清理。
+
+`context.json` 提供 `filesystem_receipt` 路径；`filesystem.json` 与 `execution.json.filesystem` 记录机制、实际保护条目数、只读要求、候选树和一致性结果。Windows 明确保存 `full_write_boundary: false`；HTTP MCP 和 Paseo daemon 同样不假报已有完整隔离。离线 doctor 仅说明能力，不建立句柄或调用模型。[Windows 共享模式](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew)的作用范围与完整文件系统隔离分别记录。
+
+本机 Linux 隔离/诊断与 79 项真实角色流水线回归通过；Windows 专用模块类型检查通过。本机缺少 MinGW C 交叉编译器，完整 Windows 构建、共享冲突/硬链接/释放、真实 MCP 交付和只读新增文件拒收由 GitHub Actions Windows 实机验证；尚不把交叉类型检查当作实测完成。

@@ -142,7 +142,7 @@ fn role_isolation_preserves_execution_and_cache_writes_and_protects_source_and_g
                 ),
             ],
         };
-        isolate_role(
+        let _protection = isolate_role(
             &mut request,
             &root.join("execution"),
             Some(&root.join("cache")),

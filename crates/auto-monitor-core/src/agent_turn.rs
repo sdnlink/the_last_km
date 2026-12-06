@@ -334,7 +334,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     merge_execute/merge_review 表示原分支更新后的合并候选，只读取证；需要修改请 Reviewer 返回 dispatch，重新规划后由可写 Worker 修复。\n\
     wait 必须说明不可替代的外部条件和责任方。wait_probe 为可选对象，以 kind 区分：path_exists（repository=main，location=source 或 workspace，path=项目相对路径）、tcp_ready（address=数字 IP:端口）、retry_after（seconds=15，允许 15–3600 秒）或 configuration_changed。retry_after 仅用于暂时不可用；同一等待最多自动续跑 3 次。未提供探测条件时仅观察执行配置变化。探测只触发原角色续跑，不证明业务成功；不能用文字猜测恢复、执行任意探测命令或要求 Watcher 做正式检查。\n\
     execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过；只读阶段需修复则返回 dispatch 交规划。\n\
-    protected_paths 是各仓库内禁止修改的相对文件或目录，read_only 表示本轮源码整体只读；执行目录和缓存仍可用于报告与取证。Reviewer 不得将保护路径列入可修改范围，需要变更权限时明确反馈给用户。严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
+    protected_paths 是各仓库内禁止修改的相对文件或目录，read_only 表示本轮源码整体只读；执行目录和缓存仍可用于报告与取证。filesystem_receipt 记录本轮实际文件保护范围，能力受限不扩大派单权限或允许只读角色修改源码。Reviewer 不得将保护路径列入可修改范围，需要变更权限时明确反馈给用户。严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
     本轮输入：{}",report.display(),context)
 }
 
@@ -388,6 +388,14 @@ pub(super) fn invoke(
     let call = directory.join("turns").join(format!("{:06}", state.calls));
     fs::create_dir_all(&call).map_err(err)?;
     fs::create_dir_all(call.join("tmp")).map_err(err)?;
+    let read_only_tree = if read_only {
+        Some(candidate_tree(
+            &state.workspace,
+            &call.join("tmp/read-only-index"),
+        )?)
+    } else {
+        None
+    };
     let report = call.join("report.json");
     let planning = planning_context(checkpoint);
     let task_id = checkpoint
@@ -481,6 +489,7 @@ pub(super) fn invoke(
     context["acceptance_plan"] = json!(state.config.acceptance_plan);
     context["protected_paths"] = json!(state.config.protected_paths);
     context["read_only"] = json!(read_only);
+    context["filesystem_receipt"] = json!(call.join("filesystem.json"));
     if let Some(selection) = state
         .config
         .acceptance_plan
@@ -856,18 +865,30 @@ pub(super) fn invoke(
             request.environment.push(("PATH".into(), path));
         }
     }
-    if mcp_server
+    let isolation_guard = if mcp_server
         .as_ref()
         .is_none_or(|server| server.transport == "stdio")
     {
-        crate::native_isolation::isolate_role(
+        Some(crate::native_isolation::isolate_role(
             &mut request,
             &call,
             cache.as_deref(),
             read_only,
             &state.config.protected_paths,
-        )?;
+        )?)
+    } else {
+        None
+    };
+    let mut filesystem = isolation_guard.as_ref().map_or_else(
+        || json!({"mechanism":"remote_mcp","full_write_boundary":false,"scope":"remote_service_unverified"}),
+        |guard| guard.receipt(),
+    );
+    filesystem["source_read_only"] = json!(read_only);
+    if role.provider == "paseo" {
+        filesystem["full_write_boundary"] = json!(false);
+        filesystem["scope"] = json!("foreground_cli_only_daemon_unverified");
     }
+    save_json(&call.join("filesystem.json"), &filesystem).map_err(err)?;
     let mut out = fs::File::create(call.join("stdout.log")).map_err(err)?;
     let mut stderr = fs::File::create(call.join("stderr.log")).map_err(err)?;
     let retries = std::cell::RefCell::new(execution_policy::RetryWatch::default());
@@ -1066,6 +1087,16 @@ pub(super) fn invoke(
             fs::write(&report, crate::protocol::extract_native_output(&transcript)).map_err(err)?;
         }
     }
+    let candidate_changed = if let Some(before) = read_only_tree {
+        let after = candidate_tree(&state.workspace, &call.join("tmp/read-only-index"))?;
+        filesystem["candidate_before"] = json!(before);
+        filesystem["candidate_after"] = json!(after);
+        filesystem["candidate_unchanged"] = json!(before == after);
+        before != after
+    } else {
+        false
+    };
+    save_json(&call.join("filesystem.json"), &filesystem).map_err(err)?;
     #[cfg(unix)]
     let file_limit_reached = {
         use std::os::unix::process::ExitStatusExt;
@@ -1076,7 +1107,7 @@ pub(super) fn invoke(
     };
     #[cfg(not(unix))]
     let file_limit_reached = false;
-    save_json(&call.join("execution.json"),&json!({"exit_code":if mcp_server.is_some(){None}else{result.status.code()},"mcp":mcp_server.as_ref().map(|server|json!({"transport":server.transport,"server":role.mcp.as_ref().map(|v|&v.server),"tool":role.mcp.as_ref().map(|v|&v.tool),"success":mcp_failure.is_none(),"error":mcp_failure})), "interruption":result.interruption,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now(),"execution_policy":state.config.execution_policy(),"network_retry_exhausted":retries.borrow().exhausted(state.config.network_retry_seconds),"transport_retryable":(!result.status.success()||retries.borrow().exhausted(state.config.network_retry_seconds))&&retries.borrow().retryable()&&quota_error.borrow().is_none()&&!file_limit_reached&&result.interruption.is_none_or(|reason|reason=="stop requested")})).map_err(err)?;
+    save_json(&call.join("execution.json"),&json!({"exit_code":if mcp_server.is_some(){None}else{result.status.code()},"mcp":mcp_server.as_ref().map(|server|json!({"transport":server.transport,"server":role.mcp.as_ref().map(|v|&v.server),"tool":role.mcp.as_ref().map(|v|&v.tool),"success":mcp_failure.is_none(),"error":mcp_failure})), "filesystem":filesystem,"interruption":result.interruption,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now(),"execution_policy":state.config.execution_policy(),"network_retry_exhausted":retries.borrow().exhausted(state.config.network_retry_seconds),"transport_retryable":(!result.status.success()||retries.borrow().exhausted(state.config.network_retry_seconds))&&retries.borrow().retryable()&&quota_error.borrow().is_none()&&!file_limit_reached&&result.interruption.is_none_or(|reason|reason=="stop requested")})).map_err(err)?;
     if let Some(error) = mcp_failure {
         save_json(
             &call.join("mcp-error.json"),
@@ -1084,6 +1115,9 @@ pub(super) fn invoke(
         )
         .map_err(err)?;
         return Err(error);
+    }
+    if candidate_changed {
+        return Err(format!("只读角色修改了候选文件，已拒绝接收本轮报告；请由 Worker 按派单处理修改。原始日志和候选保留在 {}", call.display()));
     }
     if file_limit_reached {
         return Err(format!(

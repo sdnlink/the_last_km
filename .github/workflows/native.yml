@@ -25,6 +25,15 @@ jobs:
       - run: cargo test --locked -p auto-monitor-bootstrap
       - run: node --test web/tests/layout-preset.spec.mjs web/tests/task-refresh.spec.mjs
       - run: cargo build --locked --release -p auto-monitor-cli -p auto-monitor-web
+      - name: Verify Windows protected delivery and read-only violations
+        if: runner.os == 'Windows'
+        run: node tools/verify-windows-protection.mjs
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows' && always()
+        with:
+          name: windows-file-protection
+          path: artifacts/windows-file-protection
+          if-no-files-found: error
       - name: Verify pinned upgrade baseline
         id: upgrade-baseline
         uses: actions/github-script@v7

@@ -28,6 +28,9 @@ function agent(args) {
   } else if(context.stage==='execute') {
     if(context.task.kind!=='verification') {
       assert.equal(args.read_only,false);
+      if(context.requirement.includes('probe-protected-file')) {
+        assert.throws(()=>fs.writeFileSync(path.join(context.workspace,'README.md'),'unauthorized worker change'));
+      }
       fs.writeFileSync(target,contents);
     } else assert.equal(args.read_only,true);
     assert.equal(fs.readFileSync(target,'utf8'),contents);
@@ -38,6 +41,13 @@ function agent(args) {
   } else if(context.stage==='review') {
     assert.equal(args.read_only,true);
     assert.equal(fs.readFileSync(target,'utf8'),contents);
+    // The pinned 0.1.0 Windows baseline predates the native file guards.
+    if(process.platform!=='win32'||context.filesystem_receipt) {
+      assert.throws(()=>fs.writeFileSync(target,'unauthorized reviewer change'));
+    }
+    if(context.requirement.includes('probe-readonly-new-file')) {
+      fs.writeFileSync(path.join(context.workspace,'unexpected-reviewer-file.txt'),'must not be accepted');
+    }
     const receipt=context.receipts[context.task.id];
     assert.equal(receipt.execution_results[0].status,'passed');
     assert.equal(fs.readFileSync(receipt.execution_results[0].stdout,'utf8'),'实际读取 app.txt 并逐字断言通过\n');

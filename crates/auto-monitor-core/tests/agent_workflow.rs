@@ -4675,3 +4675,59 @@ fn unicode_filenames_outside_dispatch_are_rejected_before_publication() {
     assert!(state.workspace.join("交付 结果.txt").exists());
     assert!(!state.deliveries.iter().any(|row| row["kind"] == "accepted"));
 }
+
+#[test]
+fn readonly_report_is_rejected_if_an_external_executor_changes_the_candidate() {
+    let (fixture, project, mut input) = setup();
+    input["agent"].as_object_mut().unwrap().remove("referee");
+    let data = fixture.0.join("readonly-candidate-data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let run = data.join("native-runs").join(task["id"].as_str().unwrap());
+    let head = git(&project, &["rev-parse", "HEAD"]);
+    let mut output = String::new();
+    let mut injected = false;
+    let outcome = agent_workflow::run(
+        &run,
+        &std::sync::atomic::AtomicU8::new(0),
+        |stream, bytes| {
+            if stream == "stdout" {
+                output.push_str(&String::from_utf8_lossy(bytes));
+                if !injected && output.contains("native-role-report-ready:review:BUILD") {
+                    // The parent represents an executor outside the child's OS boundary.
+                    fs::write(
+                        run.join("checkout/external-new-file.txt"),
+                        "external change",
+                    )
+                    .unwrap();
+                    injected = true;
+                }
+            }
+        },
+    )
+    .unwrap();
+    assert!(injected);
+    assert!(matches!(
+        outcome,
+        agent_workflow::WorkflowOutcome::Waiting(_)
+    ));
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 4);
+    assert!(
+        state.last_error.contains("只读角色修改了候选文件"),
+        "{}",
+        state.last_error
+    );
+    assert!(!state.deliveries.iter().any(|row| row["kind"] == "accepted"));
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), head);
+    assert_eq!(
+        fs::read_to_string(run.join("checkout/external-new-file.txt")).unwrap(),
+        "external change"
+    );
+    let execution: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000004/execution.json")).unwrap())
+            .unwrap();
+    assert_eq!(execution["filesystem"]["candidate_unchanged"], false);
+}

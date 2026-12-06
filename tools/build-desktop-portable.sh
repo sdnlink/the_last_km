@@ -6,7 +6,7 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
     exit 2
 fi
 "$task_project/tools/build-desktop.sh" "$@"
-CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked --offline \
+CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 python3 "$task_project/tools/cargo.py" build --locked --offline \
     --manifest-path "$task_project/Cargo.toml" --target-dir "$task_project/target/bootstrap-native" \
     -p auto-monitor-bootstrap
 # This entry point must run before the private libc is loaded.

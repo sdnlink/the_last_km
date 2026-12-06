@@ -7,7 +7,7 @@ if [[ ${1:-} == --help ]]; then
     exit 0
 fi
 if (($#)); then printf '未知参数：%s\n' "$1" >&2; exit 2; fi
-cargo build --locked --offline --manifest-path "$task_project/Cargo.toml" -p auto-monitor-cli -p auto-monitor-web
+python3 "$task_project/tools/cargo.py" build --locked --offline --manifest-path "$task_project/Cargo.toml" -p auto-monitor-cli -p auto-monitor-web
 install -d "$task_prefix/bin" "$task_prefix/share/auto-monitor"
 for task_name in auto-monitor-cli auto-monitor-web; do
     install -m 755 "$task_project/target/debug/$task_name" "$task_prefix/bin/$task_name"

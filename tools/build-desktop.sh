@@ -53,7 +53,7 @@ CC
         PKG_CONFIG_PATH="$task_runtime/lib/pkgconfig:$task_runtime/share/pkgconfig" \
         CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="$task_linker" \
         CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=2 \
-        cargo build --locked --offline --manifest-path "$task_project/Cargo.toml" \
+        python3 "$task_project/tools/cargo.py" build --locked --offline --manifest-path "$task_project/Cargo.toml" \
         --target-dir "$task_target" --target "$task_triple" -p auto-monitor-desktop \
         "${task_profile_args[@]}" 2>&1 | tee "$task_output/build.log"
     # Rust code changes do not require copying the same GUI runtime again.
@@ -103,7 +103,7 @@ else
         exit 2
     fi
     CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 \
-        cargo build --locked --manifest-path "$task_project/Cargo.toml" \
+        python3 "$task_project/tools/cargo.py" build --locked --manifest-path "$task_project/Cargo.toml" \
         --target-dir "$task_target" -p auto-monitor-desktop "${task_profile_args[@]}" \
         2>&1 | tee "$task_output/build.log"
     cp "$task_target/$task_profile/auto-monitor-desktop" "$task_output/auto-monitor-desktop"

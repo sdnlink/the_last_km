@@ -20,8 +20,8 @@ mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
 trap 'rm -rf -- "$task_runtime_cache"' EXIT
 sha256sum "$task_binary" > "$task_evidence/binary.sha256"
-cargo build --locked --offline --manifest-path "$task_project/Cargo.toml" -p auto-monitor-cli
-cargo test --locked --offline --manifest-path "$task_project/Cargo.toml" -p auto-monitor-core --test agent_workflow --no-run --message-format=json > "$task_evidence/build.jsonl"
+python3 "$task_project/tools/cargo.py" build --locked --offline --manifest-path "$task_project/Cargo.toml" -p auto-monitor-cli
+python3 "$task_project/tools/cargo.py" test --locked --offline --manifest-path "$task_project/Cargo.toml" -p auto-monitor-core --test agent_workflow --no-run --message-format=json > "$task_evidence/build.jsonl"
 task_fixture=$(python3 - "$task_evidence/build.jsonl" <<'PY'
 import json,sys
 for line in open(sys.argv[1]):
@@ -117,7 +117,7 @@ export AUTO_MONITOR_AGENT_EVIDENCE="$task_evidence" AUTO_MONITOR_AGENT_BINARY="$
 export AUTO_MONITOR_NATIVE_WAIT_RECOVERY="$task_wait_recovery"
 export AUTO_MONITOR_NATIVE_SCAN_UI="$task_scan_ui"
 if [[ "$task_supervision" == 1 ]]; then
-    cargo test --locked --offline --manifest-path "$task_project/Cargo.toml" -p auto-monitor-core --test native_supervision --no-run --message-format=json > "$task_evidence/supervision-build.jsonl"
+    python3 "$task_project/tools/cargo.py" test --locked --offline --manifest-path "$task_project/Cargo.toml" -p auto-monitor-core --test native_supervision --no-run --message-format=json > "$task_evidence/supervision-build.jsonl"
     python3 - "$task_evidence" <<'SUPERVISION'
 import json,pathlib,shlex,os,sys
 root=pathlib.Path(sys.argv[1]);fixture=None

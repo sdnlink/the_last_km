@@ -11,3 +11,12 @@ default-members = ["crates/auto-monitor-core", "crates/auto-monitor-cli", "crate
 
 [workspace.package]
 rust-version = "1.92"
+
+# Reuse compiled dependencies; avoid multi-gigabyte per-change incremental sessions.
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.test]
+debug = 0
+incremental = false

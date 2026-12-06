@@ -48,3 +48,11 @@ Git 目录通过 `git rev-parse --git-common-dir` 读取，多个 worktree 共�
 
 macOS 不支持本程序使用的进程地址空间硬上限，非零 `memory_mb` 在启动前明确拒绝；请设为 0。单文件上限仍通过 `RLIMIT_FSIZE` 执行。Linux 的地址空间上限与 Windows Job 的提交内存上限保持原有行为，不将这些上限表述为整棵进程树的内存沙箱。
 
+
+## 本仓库的开发缓存
+
+默认 dev/test profile 关闭增量会话和调试信息，保留编译后的依赖库。更改该配置后有一次必要的重新编译，后续重复构建复用新产物。`target/debug/incremental` 不再默认积累每轮快照。
+
+项目构建、安装和桌面验收脚本通过 `python3 tools/cargo.py` 调用 Cargo；命令结束后清理旧代产物，Cargo 的 JSON stdout 不受影响。手动开发可使用 `python3 tools/cargo.py test --locked`、`check`、`build` 或 `clippy`。这是开发工具，不是发行程序的 Python 运行依赖。普通 Cargo 命令仍遵循精简 profile；要在结束后执行清理，使用上述包装入口。
+
+`python3 tools/cargo-cache.py` 预览，追加 `--apply` 执行。清理器取得 Cargo 的 `.cargo-lock`，沿当前工作区指纹的依赖图保留可复用的库、仅检查元数据和测试/程序产物，删除过期依赖文件及对应旧指纹，移除无用增量会话。没有完整依赖依据时保留 deps；活动 Cargo、符号链接和未知文件不清理。该策略保留当前需要的依赖，不对必要产物设置会造成反复冷编译的强制体积上限。

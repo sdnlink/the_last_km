@@ -893,6 +893,7 @@ pub(super) fn invoke(
     let mut stderr = fs::File::create(call.join("stderr.log")).map_err(err)?;
     let retries = std::cell::RefCell::new(execution_policy::RetryWatch::default());
     let quota_error = std::cell::RefCell::new(None::<String>);
+    let mcp_cleanup = std::cell::RefCell::new(None::<Value>);
     let quota_check = std::cell::RefCell::new(Instant::now());
     let stop = || {
         if control_signal(directory, control) == 2 {
@@ -939,6 +940,17 @@ pub(super) fn invoke(
         .map_err(err)?
     };
     let mut on_output = |event: crate::execution::OutputEvent| {
+        if event.stream == OutputStream::Stderr
+            && mcp_server
+                .as_ref()
+                .is_some_and(|server| server.transport == "http")
+        {
+            if let Ok(value) = serde_json::from_slice::<Value>(&event.bytes) {
+                if value["type"] == "mcp_cleanup" {
+                    *mcp_cleanup.borrow_mut() = Some(value);
+                }
+            }
+        }
         retries
             .borrow_mut()
             .feed(event.stream == OutputStream::Stdout, &event.bytes);
@@ -1107,7 +1119,7 @@ pub(super) fn invoke(
     };
     #[cfg(not(unix))]
     let file_limit_reached = false;
-    save_json(&call.join("execution.json"),&json!({"exit_code":if mcp_server.is_some(){None}else{result.status.code()},"mcp":mcp_server.as_ref().map(|server|json!({"transport":server.transport,"server":role.mcp.as_ref().map(|v|&v.server),"tool":role.mcp.as_ref().map(|v|&v.tool),"success":mcp_failure.is_none(),"error":mcp_failure})), "filesystem":filesystem,"interruption":result.interruption,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now(),"execution_policy":state.config.execution_policy(),"network_retry_exhausted":retries.borrow().exhausted(state.config.network_retry_seconds),"transport_retryable":(!result.status.success()||retries.borrow().exhausted(state.config.network_retry_seconds))&&retries.borrow().retryable()&&quota_error.borrow().is_none()&&!file_limit_reached&&result.interruption.is_none_or(|reason|reason=="stop requested")})).map_err(err)?;
+    save_json(&call.join("execution.json"),&json!({"exit_code":if mcp_server.is_some(){None}else{result.status.code()},"mcp":mcp_server.as_ref().map(|server|json!({"transport":server.transport,"server":role.mcp.as_ref().map(|v|&v.server),"tool":role.mcp.as_ref().map(|v|&v.tool),"success":mcp_failure.is_none(),"error":mcp_failure,"cleanup":mcp_cleanup.borrow().clone()})), "filesystem":filesystem,"interruption":result.interruption,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now(),"execution_policy":state.config.execution_policy(),"network_retry_exhausted":retries.borrow().exhausted(state.config.network_retry_seconds),"transport_retryable":(!result.status.success()||retries.borrow().exhausted(state.config.network_retry_seconds))&&retries.borrow().retryable()&&quota_error.borrow().is_none()&&!file_limit_reached&&result.interruption.is_none_or(|reason|reason=="stop requested")})).map_err(err)?;
     if let Some(error) = mcp_failure {
         save_json(
             &call.join("mcp-error.json"),

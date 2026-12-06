@@ -4739,3 +4739,185 @@ fn readonly_report_is_rejected_if_an_external_executor_changes_the_candidate() {
             .unwrap();
     assert_eq!(execution["filesystem"]["candidate_unchanged"], false);
 }
+
+#[test]
+fn http_reviewer_stop_cancels_remote_request_and_resume_keeps_worker_candidate_and_budget() {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        sync::{
+            atomic::{AtomicBool, AtomicU8},
+            Arc, Mutex,
+        },
+    };
+    let (fixture, project, mut input) = setup();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let endpoint = format!("http://{}/mcp", listener.local_addr().unwrap());
+    let control = Arc::new(AtomicU8::new(0));
+    let finished = Arc::new(AtomicBool::new(false));
+    let trace = Arc::new(Mutex::new(Vec::new()));
+    let (peer_control, peer_finished, peer_trace) =
+        (control.clone(), finished.clone(), trace.clone());
+    let peer = std::thread::spawn(move || {
+        let mut paused_once = false;
+        let mut held = Vec::new();
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while !peer_finished.load(Ordering::SeqCst) && std::time::Instant::now() < until {
+            let (mut stream, _) = match listener.accept() {
+                Ok(value) => value,
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                    continue;
+                }
+                Err(error) => panic!("{error}"),
+            };
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(3)))
+                .unwrap();
+            let mut headers = Vec::new();
+            while !headers.ends_with(b"\r\n\r\n") {
+                let mut byte = [0];
+                stream.read_exact(&mut byte).unwrap();
+                headers.push(byte[0]);
+            }
+            let headers = String::from_utf8(headers).unwrap();
+            let length: usize = headers
+                .lines()
+                .find_map(|line| {
+                    line.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .and_then(|v| v.trim().parse().ok())
+                })
+                .unwrap_or(0);
+            let mut bytes = vec![0; length];
+            stream.read_exact(&mut bytes).unwrap();
+            let message: Value = if bytes.is_empty() {
+                Value::Null
+            } else {
+                serde_json::from_slice(&bytes).unwrap()
+            };
+            let method = if headers.starts_with("DELETE ") {
+                "DELETE"
+            } else {
+                message["method"].as_str().unwrap()
+            };
+            peer_trace
+                .lock()
+                .unwrap()
+                .push(json!({"method":method,"message":message}));
+            if [
+                "notifications/initialized",
+                "notifications/cancelled",
+                "DELETE",
+            ]
+            .contains(&method)
+            {
+                stream
+                    .write_all(
+                        b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .unwrap();
+                continue;
+            }
+            let result = match method {
+                "initialize" => json!({"protocolVersion":"2025-11-25","capabilities":{"tools":{}}}),
+                "tools/list" => {
+                    json!({"tools":[{"name":"review","inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}}]})
+                }
+                "tools/call" => {
+                    let context = &message["params"]["arguments"]["context"];
+                    let mut report = context["report_template"].clone();
+                    match context["stage"].as_str().unwrap() {
+                        "plan" => {
+                            report["plan"] =
+                                json!([contract("BUILD", false), contract("VERIFY", true)])
+                        }
+                        "coverage" => report["action"] = json!("accept"),
+                        "review" => {
+                            let workspace = Path::new(context["workspace"].as_str().unwrap());
+                            assert_eq!(
+                                fs::read_to_string(workspace.join("app.txt")).unwrap(),
+                                "delivered"
+                            );
+                            if !paused_once {
+                                paused_once = true;
+                                stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 999999\r\nConnection: close\r\n\r\n").unwrap();
+                                held.push(stream);
+                                peer_control.store(2, Ordering::SeqCst);
+                                continue;
+                            }
+                            report["evidence"] = context["receipts"]
+                                [context["task"]["id"].as_str().unwrap()]["evidence"]
+                                .clone();
+                        }
+                        other => panic!("unexpected stage {other}"),
+                    }
+                    json!({"structuredContent":report,"content":[]})
+                }
+                other => panic!("unexpected method {other}"),
+            };
+            let body = json!({"jsonrpc":"2.0","id":message["id"],"result":result}).to_string();
+            write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nMCP-Session-Id: review-session\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
+        }
+    });
+    let data = fixture.0.join("http-pause-data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let settings = session
+        .service_operation("mcp-settings", json!({}))
+        .unwrap();
+    session.service_operation("mcp-save",json!({"id":"http-review","revision":settings["new_revision"],"profile":{"transport":"http","endpoint":endpoint}})).unwrap();
+    input["agent"]["reviewer"] = json!({"provider":"mcp","mcp":{"server":"http-review","tool":"review","arguments":{"context":"{context}"}}});
+    input["agent"].as_object_mut().unwrap().remove("referee");
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let run = data.join("native-runs").join(task["id"].as_str().unwrap());
+    let stopped = agent_workflow::run(&run, &control, |_, _| {}).unwrap();
+    assert!(matches!(stopped, agent_workflow::WorkflowOutcome::Stopped));
+    let before = agent_workflow::read(&run).unwrap();
+    assert_eq!(before.calls, 4);
+    let worker_report = fs::read(run.join("turns/000003/report.json")).unwrap();
+    let execution: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000004/execution.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        execution["mcp"]["cleanup"]["cancel"]["result"]["accepted"],
+        true
+    );
+    assert_eq!(
+        execution["mcp"]["cleanup"]["session_delete"]["result"]["accepted"],
+        true
+    );
+    assert_eq!(execution["mcp"]["cleanup"]["remote_stop_confirmed"], false);
+    assert_eq!(execution["filesystem"]["candidate_unchanged"], true);
+    control.store(0, Ordering::SeqCst);
+    let resumed = agent_workflow::run(&run, &control, |_, _| {}).unwrap();
+    finished.store(true, Ordering::SeqCst);
+    peer.join().unwrap();
+    assert!(matches!(resumed, agent_workflow::WorkflowOutcome::Complete));
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(after.calls, 7);
+    assert!(after.elapsed_seconds >= before.elapsed_seconds);
+    assert_eq!(
+        fs::read(run.join("turns/000003/report.json")).unwrap(),
+        worker_report
+    );
+    assert_eq!(git(&project, &["show", "HEAD:app.txt"]), "delivered");
+    let trace = trace.lock().unwrap();
+    assert_eq!(
+        trace
+            .iter()
+            .filter(|row| row["method"] == "notifications/cancelled")
+            .count(),
+        1
+    );
+    assert_eq!(
+        trace
+            .iter()
+            .filter(|row| row["method"] == "tools/call"
+                && row["message"]["params"]["arguments"]["context"]["stage"] == "plan")
+            .count(),
+        1
+    );
+}

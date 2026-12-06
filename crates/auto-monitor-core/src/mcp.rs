@@ -361,11 +361,15 @@ fn http(
                 .map_err(error)?;
             let deadline = Instant::now() + limits.timeout;
             let mut session: Option<String> = None;
+            let mut in_flight: Option<(Value, String)> = None;
             let mut outbound = std::collections::VecDeque::from([conversation.initialize()]);
             let mut total = 0usize;
             let result = {
             let operation = async {
                 while let Some(message) = outbound.pop_front() {
+                    if let (Some(id), Some(method)) = (message.get("id"), message["method"].as_str()) {
+                        in_flight = Some((id.clone(), method.into()));
+                    }
                     let mut post = client
                         .post(&server.endpoint).headers(server.header_map()?)
                         .header("Accept", "application/json, text/event-stream")
@@ -379,10 +383,13 @@ fn http(
                     if conversation.phase > 0 {
                         post = post.header("MCP-Protocol-Version", &conversation.version);
                     }
-                    let mut response = post
-                        .send()
-                        .await
-                        .map_err(|e| format!("MCP HTTP 连接失败：{}", e.without_url()))?;
+                    let response = if limits.idle_timeout.is_zero() {
+                        post.send().await
+                    } else {
+                        tokio::time::timeout(limits.idle_timeout, post.send())
+                            .await.map_err(|_| "MCP HTTP 等待回应头超时")?
+                    };
+                    let mut response = response.map_err(|e| format!("MCP HTTP 连接失败：{}", e.without_url()))?;
                     if !response.status().is_success() {
                         return Err(format!(
                             "MCP HTTP 返回 {}，请核对服务地址与认证",
@@ -438,6 +445,9 @@ fn http(
                                     if !data.is_empty() {
                                         let value = serde_json::from_str::<Value>(data.trim_end())
                                             .map_err(|_| "MCP SSE 消息不是 JSON")?;
+                                        if value.get("id") == in_flight.as_ref().map(|(id, _)| id) {
+                                            in_flight = None;
+                                        }
                                         data.clear();
                                         emit(OutputEvent {
                                             stream: OutputStream::Stdout,
@@ -466,6 +476,9 @@ fn http(
                     if !sse {
                         let value: Value = serde_json::from_slice(&pending)
                             .map_err(|_| "MCP HTTP 回应不是 JSON")?;
+                        if value.get("id") == in_flight.as_ref().map(|(id, _)| id) {
+                            in_flight = None;
+                        }
                         emit(OutputEvent {
                             stream: OutputStream::Stdout,
                             bytes: line(&value),
@@ -486,21 +499,51 @@ fn http(
                 tokio::select! {
                     result=&mut operation=>break result,
                     _=tokio::time::sleep(Duration::from_millis(25))=>{
-                        if (limits.stop)() {break Err("MCP 调用已停止，当前候选保留".into());}
+                        if (limits.stop)() {break Err("MCP 本地等待已停止，当前候选保留；远端停止状态请核对清理回执".into());}
                         if Instant::now()>=deadline {break Err("MCP 调用超过本轮时间上限".into());}
                     }
                 }
             }
             };
-            if !(limits.stop)() {
-                if let Some(id)=session {
-                    let mut delete=client.delete(&server.endpoint).headers(server.header_map()?).header("MCP-Session-Id",id).header("MCP-Protocol-Version",&conversation.version);
-                    if let Some(token)=&server.token {delete=delete.bearer_auth(token);}
-                    let _=tokio::time::timeout(Duration::from_millis(100),delete.send()).await;
+            // Dropping an HTTP stream is not an MCP cancellation. Never cancel
+            // initialize, never resend tools/call, and release sessions even
+            // when the stop flag remains set. Cleanup has its own short bound.
+            let mut cleanup = json!({"type":"mcp_cleanup","transport":"http",
+                "cancel":{"attempted":false},"session_delete":{"attempted":false},
+                "remote_stop_confirmed":false});
+            let headers = server.header_map()?;
+            let prepare = |builder: reqwest::RequestBuilder| {
+                let mut builder=builder.headers(headers.clone()).header("MCP-Protocol-Version", &conversation.version);
+                if let Some(id)=&session {builder=builder.header("MCP-Session-Id",id);}
+                if let Some(token)=&server.token {builder=builder.bearer_auth(token);}
+                builder
+            };
+            if result.is_err() {
+                if let Some((id, method))=in_flight.filter(|(_, method)| method!="initialize") {
+                    let request=prepare(client.post(&server.endpoint))
+                        .header("Accept","application/json, text/event-stream")
+                        .json(&json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":id,"reason":"Auto Monitor stopped waiting for this request"}}));
+                    let status=cleanup_request(request).await;
+                    cleanup["cancel"]=json!({"attempted":true,"request_id":id,"method":method,"result":status});
                 }
             }
+            if session.is_some() {
+                let status=cleanup_request(prepare(client.delete(&server.endpoint))).await;
+                cleanup["session_delete"]=json!({"attempted":true,"result":status});
+            }
+            emit(OutputEvent {stream:OutputStream::Stderr,bytes:line(&cleanup)});
             result
         })
+}
+
+async fn cleanup_request(request: reqwest::RequestBuilder) -> Value {
+    match tokio::time::timeout(Duration::from_millis(250), request.send()).await {
+        Ok(Ok(response)) => {
+            json!({"http_status":response.status().as_u16(),"accepted":response.status().is_success()})
+        }
+        Ok(Err(_)) => json!({"error":"transport_error","accepted":false}),
+        Err(_) => json!({"error":"timeout","accepted":false}),
+    }
 }
 pub fn report(result: &Value) -> Result<Value, String> {
     if result["isError"] == true {

@@ -7,7 +7,7 @@ use std::{
     path::PathBuf,
     process::Command,
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -411,5 +411,204 @@ fn remote_http_requires_tls_and_never_accepts_credentials_in_the_url() {
         let server: mcp::Server =
             serde_json::from_value(json!({"transport":"http","endpoint":endpoint})).unwrap();
         assert!(server.validate().is_err());
+    }
+}
+
+#[test]
+fn http_interrupted_tools_cancel_the_exact_request_and_release_the_session_without_replay() {
+    for case in [
+        "stop",
+        "deadline",
+        "idle",
+        "idle-headers",
+        "stateless",
+        "cleanup-denied",
+        "cleanup-hangs",
+        "success",
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let endpoint = format!("http://{}/mcp", listener.local_addr().unwrap());
+        let ready = Arc::new(AtomicBool::new(false));
+        let finished = Arc::new(AtomicBool::new(false));
+        let trace = Arc::new(Mutex::new(Vec::new()));
+        let (peer_ready, peer_finished, peer_trace) =
+            (ready.clone(), finished.clone(), trace.clone());
+        let peer = std::thread::spawn(move || {
+            let until = Instant::now() + Duration::from_secs(8);
+            let mut held = Vec::new();
+            while !peer_finished.load(Ordering::SeqCst) && Instant::now() < until {
+                let (mut stream, _) = match listener.accept() {
+                    Ok(pair) => pair,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(2));
+                        continue;
+                    }
+                    Err(error) => panic!("{error}"),
+                };
+                let (headers, message) = read_request(&mut stream);
+                assert!(headers
+                    .to_ascii_lowercase()
+                    .contains("authorization: bearer synthetic-cancel-secret"));
+                assert!(headers
+                    .to_ascii_lowercase()
+                    .contains("x-private-key: synthetic-cancel-header"));
+                let deleting = headers.starts_with("DELETE ");
+                let method = if deleting {
+                    "DELETE"
+                } else {
+                    message["method"].as_str().unwrap()
+                };
+                if method != "initialize" {
+                    assert!(headers.contains("2025-11-25"));
+                    assert_eq!(
+                        headers
+                            .to_ascii_lowercase()
+                            .contains("mcp-session-id: cancel-session"),
+                        case != "stateless"
+                    );
+                }
+                peer_trace
+                    .lock()
+                    .unwrap()
+                    .push(json!({"method":method,"message":message}));
+                if matches!(method, "notifications/cancelled" | "DELETE") {
+                    if case == "cleanup-hangs" {
+                        held.push(stream);
+                        continue;
+                    }
+                    let status = if case == "cleanup-denied" {
+                        "405 Method Not Allowed"
+                    } else if deleting {
+                        "204 No Content"
+                    } else {
+                        "202 Accepted"
+                    };
+                    write!(
+                        stream,
+                        "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    )
+                    .unwrap();
+                    continue;
+                }
+                if method == "notifications/initialized" {
+                    stream.write_all(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+                    continue;
+                }
+                let result = match method {
+                    "initialize" => {
+                        json!({"protocolVersion":"2025-11-25","capabilities":{"tools":{}}})
+                    }
+                    "tools/list" => {
+                        json!({"tools":[{"name":"model","inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}}]})
+                    }
+                    "tools/call" => {
+                        peer_ready.store(true, Ordering::SeqCst);
+                        if case != "success" {
+                            // Keep the tool running while separate connections receive cancellation.
+                            if case != "idle-headers" {
+                                stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: 999999\r\nConnection: close\r\n\r\n").unwrap();
+                            }
+                            held.push(stream);
+                            continue;
+                        }
+                        json!({"structuredContent":{"answer":"completed"},"content":[]})
+                    }
+                    _ => panic!("unexpected method {method}"),
+                };
+                let body = json!({"jsonrpc":"2.0","id":message["id"],"result":result}).to_string();
+                let session = if case == "stateless" {
+                    ""
+                } else {
+                    "MCP-Session-Id: cancel-session\r\n"
+                };
+                write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n{session}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
+            }
+        });
+        let server: mcp::Server = serde_json::from_value(json!({"transport":"http","endpoint":endpoint,
+            "token":"synthetic-cancel-secret","headers":{"X-Private-Key":"synthetic-cancel-header"}})).unwrap();
+        let stop = || {
+            !["success", "deadline", "idle", "idle-headers"].contains(&case)
+                && ready.load(Ordering::SeqCst)
+        };
+        let mut policy = limits(&stop);
+        policy.timeout = Duration::from_millis(if case == "deadline" { 1000 } else { 3000 });
+        policy.idle_timeout = Duration::from_millis(if ["idle", "idle-headers"].contains(&case) {
+            200
+        } else {
+            1500
+        });
+        let mut cleanup = Value::Null;
+        let started = Instant::now();
+        let outcome = mcp::invoke(
+            &server,
+            None,
+            Some(("model".into(), json!({"prompt":"must execute once"}))),
+            true,
+            policy,
+            |event| {
+                if let Ok(value) = serde_json::from_slice::<Value>(&event.bytes) {
+                    if value["type"] == "mcp_cleanup" {
+                        cleanup = value;
+                    }
+                }
+            },
+        );
+        finished.store(true, Ordering::SeqCst);
+        peer.join().unwrap();
+        assert!(
+            ready.load(Ordering::SeqCst),
+            "{case}: tools/call was never reached: {outcome:?}"
+        );
+        if case == "success" {
+            assert!(outcome.is_ok());
+        } else {
+            assert!(outcome.is_err());
+        }
+        if case == "idle-headers" {
+            assert!(outcome.as_ref().unwrap_err().contains("等待回应头超时"));
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(4),
+            "cleanup must remain bounded: {case}"
+        );
+        let trace = trace.lock().unwrap();
+        let calls: Vec<_> = trace
+            .iter()
+            .filter(|row| row["method"] == "tools/call")
+            .collect();
+        assert_eq!(calls.len(), 1, "no model replay: {case}");
+        let cancellations: Vec<_> = trace
+            .iter()
+            .filter(|row| row["method"] == "notifications/cancelled")
+            .collect();
+        assert_eq!(
+            cancellations.len(),
+            usize::from(case != "success"),
+            "{case}"
+        );
+        if let Some(cancel) = cancellations.first() {
+            assert_eq!(
+                cancel["message"]["params"]["requestId"],
+                calls[0]["message"]["id"]
+            );
+            assert!(cancel["message"].get("id").is_none());
+        }
+        assert_eq!(
+            trace.iter().filter(|row| row["method"] == "DELETE").count(),
+            usize::from(case != "stateless"),
+            "{case}"
+        );
+        assert_eq!(cleanup["remote_stop_confirmed"], false);
+        assert_eq!(cleanup["cancel"]["attempted"], case != "success");
+        if case == "cleanup-denied" {
+            assert_eq!(cleanup["cancel"]["result"]["http_status"], 405);
+            assert_eq!(cleanup["session_delete"]["result"]["accepted"], false);
+        }
+        if case == "cleanup-hangs" {
+            assert_eq!(cleanup["cancel"]["result"]["error"], "timeout");
+            assert_eq!(cleanup["session_delete"]["result"]["error"], "timeout");
+        }
+        assert!(!cleanup.to_string().contains("synthetic-cancel"));
     }
 }

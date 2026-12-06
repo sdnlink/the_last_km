@@ -7,7 +7,14 @@ on:
         type: boolean
         default: false
   push:
+    branches: [main]
     tags: ['desktop-v*']
+    paths:
+      - 'crates/**'
+      - 'web/**'
+      - 'Cargo.*'
+      - 'tools/desktop-package-config.mjs'
+      - '.github/workflows/desktop-packages.yml'
 permissions:
   contents: read
 jobs:

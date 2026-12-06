@@ -4,6 +4,7 @@ use crate::storage::save_json;
 struct OwnedChild {
     child: std::process::Child,
     running: bool,
+    guard: crate::process_resources::ProcessGuard,
 }
 impl std::ops::Deref for OwnedChild {
     type Target = std::process::Child;
@@ -19,6 +20,7 @@ impl std::ops::DerefMut for OwnedChild {
 impl Drop for OwnedChild {
     fn drop(&mut self) {
         if self.running {
+            let _ = self.guard.terminate(&self.child);
             #[cfg(unix)]
             {
                 unsafe extern "C" {
@@ -49,6 +51,83 @@ struct GuardState {
     status: String,
     child_pid: Option<u32>,
     last_exit: Option<i32>,
+    #[serde(default)]
+    child_identity: Option<String>,
+    #[serde(default)]
+    options: GuardOptions,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GuardOptions {
+    pub restart_delay_ms: u64,
+    pub stop_timeout_ms: u64,
+}
+impl Default for GuardOptions {
+    fn default() -> Self {
+        Self {
+            restart_delay_ms: 500,
+            stop_timeout_ms: 30000,
+        }
+    }
+}
+impl GuardOptions {
+    fn validate(self) -> Result<(), String> {
+        if self.restart_delay_ms > 60000 || self.stop_timeout_ms > 600000 {
+            return Err("守护退避须为 0–60000 毫秒，停止宽限须为 0–600000 毫秒".into());
+        }
+        Ok(())
+    }
+}
+fn abnormal(status: std::process::ExitStatus) -> bool {
+    #[cfg(windows)]
+    {
+        status.code().is_some_and(|c| (c as u32) >= 0xC0000000)
+    }
+    #[cfg(not(windows))]
+    {
+        status.code().is_none()
+    }
+}
+fn stop_child(
+    child: &mut OwnedChild,
+    timeout: Duration,
+) -> Result<std::process::ExitStatus, String> {
+    if !timeout.is_zero() {
+        #[cfg(unix)]
+        unsafe {
+            libc::kill(-(child.id() as i32), libc::SIGTERM);
+        }
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::System::Console::GenerateConsoleCtrlEvent(
+                windows_sys::Win32::System::Console::CTRL_BREAK_EVENT,
+                child.id(),
+            );
+        }
+        let until = std::time::Instant::now() + timeout;
+        while std::time::Instant::now() < until {
+            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                child.running = false;
+                let _ = child.guard.terminate(&child.child);
+                #[cfg(unix)]
+                unsafe {
+                    libc::kill(-(child.id() as i32), libc::SIGKILL);
+                }
+                return Ok(status);
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    let _ = child.guard.terminate(&child.child);
+    #[cfg(unix)]
+    unsafe {
+        libc::kill(-(child.id() as i32), libc::SIGKILL);
+    }
+    let _ = child.kill();
+    let status = child.wait().map_err(|e| e.to_string())?;
+    child.running = false;
+    Ok(status)
 }
 
 pub fn supervise(
@@ -57,10 +136,28 @@ pub fn supervise(
     args: &[String],
     max_restarts: u64,
 ) -> Result<i32, String> {
+    supervise_with_options(
+        directory,
+        program,
+        args,
+        max_restarts,
+        GuardOptions::default(),
+    )
+}
+pub fn supervise_with_options(
+    directory: &Path,
+    program: &Path,
+    args: &[String],
+    max_restarts: u64,
+    options: GuardOptions,
+) -> Result<i32, String> {
+    options.validate()?;
     if !program.is_absolute() || !program.is_file() || max_restarts > 100 {
         return Err("守护程序路径或重启次数无效".into());
     }
     fs::create_dir_all(directory).map_err(|e| e.to_string())?;
+    let canonical_directory = directory.canonicalize().map_err(|e| e.to_string())?;
+    let directory = canonical_directory.as_path();
     let lock = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -81,6 +178,8 @@ pub fn supervise(
             status: "starting".into(),
             child_pid: None,
             last_exit: None,
+            child_identity: None,
+            options,
         }
     };
     if state.command != fingerprint {
@@ -89,16 +188,17 @@ pub fn supervise(
     if state.status == "restart_limit" && state.restarts >= max_restarts {
         return Err("守护累计重启额度已耗尽；请明确增加上限后继续".into());
     }
-    #[cfg(target_os = "linux")]
     if state.status == "running" {
         if let Some(pid) = state.child_pid {
-            if let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) {
-                if stat.split(") ").nth(1).and_then(|s| s.chars().next()) != Some('Z') {
-                    return Err("原守护启动的进程仍存在，已阻止重复启动".into());
-                }
+            let identity = crate::native_resources::process_identity(directory, pid)?;
+            if identity.is_some()
+                && (state.child_identity.is_none() || identity == state.child_identity)
+            {
+                return Err("原守护启动的进程仍存在，已阻止重复启动".into());
             }
         }
     }
+    state.options = options;
     loop {
         if stopped(directory)? {
             state.status = "stopped".into();
@@ -108,32 +208,45 @@ pub fn supervise(
         let mut command = Command::new(program);
         crate::execution::restore_desktop_environment(&mut command);
         command.args(args).stdin(Stdio::null());
+        crate::process_resources::prepare(&mut command, Default::default())
+            .map_err(|e| e.to_string())?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            use windows_sys::Win32::System::Threading::{
+                CREATE_NEW_PROCESS_GROUP, CREATE_SUSPENDED,
+            };
+            command.creation_flags(CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP);
+        }
+
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
             command.process_group(0);
         }
+        let mut spawned = command.spawn().map_err(|e| e.to_string())?;
+        let guard =
+            match crate::process_resources::ProcessGuard::attach(&spawned, Default::default()) {
+                Ok(guard) => guard,
+                Err(error) => {
+                    let _ = spawned.kill();
+                    let _ = spawned.wait();
+                    return Err(error.to_string());
+                }
+            };
         let mut child = OwnedChild {
-            child: command.spawn().map_err(|e| e.to_string())?,
+            child: spawned,
             running: true,
+            guard,
         };
         state.child_pid = Some(child.id());
+        state.child_identity = crate::native_resources::process_identity(directory, child.id())?;
         state.status = "running".into();
         save_json(&path, &state).map_err(|e| e.to_string())?;
         let status = loop {
             if stopped(directory)? {
-                #[cfg(unix)]
-                {
-                    unsafe extern "C" {
-                        fn kill(pid: i32, signal: i32) -> i32;
-                    }
-                    unsafe {
-                        kill(-(child.id() as i32), 9);
-                    }
-                }
-                let _ = child.kill();
-                let status = child.wait().map_err(|e| e.to_string())?;
-                child.running = false;
+                let status =
+                    stop_child(&mut child, Duration::from_millis(options.stop_timeout_ms))?;
                 state.status = "stopped".into();
                 state.child_pid = None;
                 save_json(&path, &state).map_err(|e| e.to_string())?;
@@ -145,9 +258,14 @@ pub fn supervise(
             std::thread::sleep(Duration::from_millis(100));
         };
         state.child_pid = None;
+        #[cfg(unix)]
+        unsafe {
+            libc::kill(-(child.id() as i32), libc::SIGKILL);
+        }
         child.running = false;
         state.last_exit = status.code();
-        if let Some(code) = status.code() {
+        if !abnormal(status) {
+            let code = status.code().unwrap_or(1);
             state.status = if code == 0 {
                 "finished".into()
             } else {
@@ -164,9 +282,22 @@ pub fn supervise(
         state.restarts += 1;
         state.status = "backoff".into();
         save_json(&path, &state).map_err(|e| e.to_string())?;
-        let backoff =
-            Duration::from_millis((250u64.saturating_mul(1 << state.restarts.min(6))).min(10_000));
-        std::thread::sleep(backoff);
+        let backoff = Duration::from_millis(
+            options
+                .restart_delay_ms
+                .saturating_mul(1u64 << state.restarts.saturating_sub(1).min(16))
+                .min(60000),
+        );
+        let until = std::time::Instant::now() + backoff;
+        while std::time::Instant::now() < until {
+            if stopped(directory)? {
+                break;
+            }
+            std::thread::sleep(
+                Duration::from_millis(20)
+                    .min(until.saturating_duration_since(std::time::Instant::now())),
+            );
+        }
     }
 }
 fn stopped(directory: &Path) -> Result<bool, String> {
@@ -185,6 +316,7 @@ pub fn cli(args: &[std::ffi::OsString]) -> Result<i32, String> {
         .ok_or("guard 用法：--state-dir <目录> [--max-restarts <次数>] -- <原生程序> [参数]")?;
     let mut directory = None;
     let mut max = 3;
+    let mut options = GuardOptions::default();
     let mut index = 0;
     while index < separator {
         let value = args.get(index + 1).ok_or("缺少守护参数")?;
@@ -197,6 +329,20 @@ pub fn cli(args: &[std::ffi::OsString]) -> Result<i32, String> {
                     .parse()
                     .map_err(|_| "次数无效")?
             }
+            Some("--restart-delay-ms") => {
+                options.restart_delay_ms = value
+                    .to_str()
+                    .ok_or("退避无效")?
+                    .parse()
+                    .map_err(|_| "退避无效")?
+            }
+            Some("--stop-timeout-ms") => {
+                options.stop_timeout_ms = value
+                    .to_str()
+                    .ok_or("宽限无效")?
+                    .parse()
+                    .map_err(|_| "宽限无效")?
+            }
             _ => return Err("未知守护参数".into()),
         }
         index += 2;
@@ -207,5 +353,5 @@ pub fn cli(args: &[std::ffi::OsString]) -> Result<i32, String> {
         .iter()
         .map(|v| v.to_str().map(String::from).ok_or("原生参数编码无效"))
         .collect::<Result<Vec<_>, _>>()?;
-    supervise(&directory, Path::new(program), &arguments, max)
+    supervise_with_options(&directory, Path::new(program), &arguments, max, options)
 }

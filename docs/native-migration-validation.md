@@ -106,3 +106,9 @@ macOS 交叉编译不执行 Seatbelt。现有 macOS CI 矩阵包含新的文件�
 Linux glibc 2.28 上已运行专用 Tauri WebView 两次启动验收：创建、执行、暂停、关闭、重开、恢复及实际系统资源；证据 `/tmp/auto-monitor-r15-native-ci-v2/`。正式无测试入口的便携程序完成双仓角色循环、只读审查、Git 交付、不可变审计结论、历史详情及持锁 CLI 查看；证据 `/tmp/auto-monitor-r15-production-desktop/`，`result.txt` 全部通过，远程模型调用为 0。
 
 最终 Linux 便携产物 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256 `97c6fc248674f359b8d519a68f6b0445b7b043463886c9ea27a754f76d8086ea`。Clippy 与 Windows GNU/macOS ARM64 核心交叉编译通过；交叉编译未执行平台程序。GitHub Actions 新增真实三平台桌面闭环，以及 Windows NSIS/macOS app/dmg 的安装、重复安装和可选签名入口。真实 Windows/macOS 结果及签名仍待 GitHub 运行回执，不记为已通过。
+
+## Guardian 停止与重启配置补齐
+
+R16 新增可配置的重启退避与停止宽限，退避期间及时接收停止请求。Unix 先请求终止并允许受管进程保存检查点，超时回收进程组；Windows 使用独立控制台组和 Job，对异常 NTSTATUS 进行累计重启。检查点增加 PID 启动标识，保留旧记录兼容和累计重启数。
+
+本轮完整原生回归 279 项通过，26 个子进程入口按设计忽略；Guardian 5 项实际进程回归通过（正常业务退出不重启、异常累计重启、退避期间停止、宽限内保存检查点、超时停止）。Windows/macOS 核心交叉编译和 Clippy 通过；Windows 控制事件与 Job 效果仍待 Actions 现场结果。安装包工作流同时响应 main 上的相关变更，推送后可直接收集结果。

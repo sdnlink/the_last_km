@@ -42,6 +42,15 @@ fn guard_child() {
             }
         }
     }
+    #[cfg(windows)]
+    if args.iter().any(|v| v == "crash") {
+        std::process::exit(0xC0000005u32 as i32);
+    }
+    if args.iter().any(|v| v == "wait") {
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
     std::process::exit(7);
 }
 fn arguments(fixture: &Fixture, mode: &str) -> Vec<String> {
@@ -77,7 +86,7 @@ fn a_normal_error_exit_does_not_restart_or_erase_recovery_state() {
     assert_eq!(state["restarts"], 0);
 }
 #[test]
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 fn abnormal_restarts_are_bounded_and_cumulative() {
     let fixture = root();
     let args = arguments(&fixture, "crash");
@@ -90,4 +99,119 @@ fn abnormal_restarts_are_bounded_and_cumulative() {
     let state: serde_json::Value =
         serde_json::from_slice(&fs::read(fixture.0.join("guard/guardian.json")).unwrap()).unwrap();
     assert_eq!(state["restarts"], 1);
+}
+
+#[test]
+fn stop_during_backoff_never_starts_another_child() {
+    use auto_monitor_core::native_guardian::{supervise_with_options, GuardOptions};
+    let fixture = root();
+    let directory = fixture.0.join("guard");
+    let exe = std::env::current_exe().unwrap();
+    let args = arguments(&fixture, "crash");
+    let work = directory.clone();
+    let thread = std::thread::spawn(move || {
+        supervise_with_options(
+            &work,
+            &exe,
+            &args,
+            3,
+            GuardOptions {
+                restart_delay_ms: 60000,
+                stop_timeout_ms: 0,
+            },
+        )
+    });
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        if fs::read(directory.join("guardian.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+            .is_some_and(|v| v["status"] == "backoff")
+        {
+            break;
+        }
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    fs::write(
+        directory.join("guardian-control.json"),
+        r#"{"action":"stop"}"#,
+    )
+    .unwrap();
+    let start = std::time::Instant::now();
+    assert_eq!(thread.join().unwrap().unwrap(), 0);
+    assert!(start.elapsed() < std::time::Duration::from_secs(2));
+    assert_eq!(fs::read_to_string(fixture.0.join("calls")).unwrap(), "1");
+}
+#[cfg(unix)]
+#[test]
+fn graceful_stop_allows_a_child_to_save_its_checkpoint() {
+    use auto_monitor_core::native_guardian::{supervise_with_options, GuardOptions};
+    let fixture = root();
+    let directory = fixture.0.join("guard");
+    let work = directory.clone();
+    let marker = fixture.0.join("checkpoint");
+    let ready = fixture.0.join("ready");
+    let args=vec!["-c".into(),format!("trap 'echo saved > \"{}\"; exit 0' TERM; echo ready > \"{}\"; while :; do sleep 0.1; done",marker.display(),ready.display())];
+    let thread = std::thread::spawn(move || {
+        supervise_with_options(
+            &work,
+            std::path::Path::new("/bin/sh"),
+            &args,
+            3,
+            GuardOptions {
+                restart_delay_ms: 50,
+                stop_timeout_ms: 3000,
+            },
+        )
+    });
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !ready.exists() {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    fs::write(
+        directory.join("guardian-control.json"),
+        r#"{"action":"stop"}"#,
+    )
+    .unwrap();
+    assert_eq!(thread.join().unwrap().unwrap(), 0);
+    assert_eq!(fs::read_to_string(marker).unwrap().trim(), "saved");
+}
+#[test]
+fn force_stop_after_grace_period_is_bounded_and_does_not_restart() {
+    use auto_monitor_core::native_guardian::{supervise_with_options, GuardOptions};
+    let fixture = root();
+    let directory = fixture.0.join("guard");
+    let work = directory.clone();
+    let args = arguments(&fixture, "wait");
+    let exe = std::env::current_exe().unwrap();
+    let thread = std::thread::spawn(move || {
+        supervise_with_options(
+            &work,
+            &exe,
+            &args,
+            3,
+            GuardOptions {
+                restart_delay_ms: 50,
+                stop_timeout_ms: 100,
+            },
+        )
+    });
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !fixture.0.join("calls").exists() {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    fs::write(
+        directory.join("guardian-control.json"),
+        r#"{"action":"stop"}"#,
+    )
+    .unwrap();
+    thread.join().unwrap().unwrap();
+    let state: serde_json::Value =
+        serde_json::from_slice(&fs::read(directory.join("guardian.json")).unwrap()).unwrap();
+    assert_eq!(state["status"], "stopped");
+    assert_eq!(state["restarts"], 0);
+    assert_eq!(state["options"]["stop_timeout_ms"], 100);
 }

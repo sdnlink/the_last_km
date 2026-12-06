@@ -432,3 +432,17 @@ fn platform(directory: &Path) -> Result<Value, String> {
 fn platform(_: &Path) -> Result<Value, String> {
     Ok(json!({"processes":[],"errors":["此平台尚无系统资源采集器"]}))
 }
+
+pub(crate) fn process_identity(directory: &Path, pid: u32) -> Result<Option<String>, String> {
+    let value = platform(directory)?;
+    if value["errors"].as_array().is_some_and(|v| !v.is_empty()) {
+        return Err("无法完整核对原守护进程，保留现场".into());
+    }
+    Ok(value["processes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|p| p["pid"] == pid)
+        .and_then(|p| p["identity"].as_str())
+        .map(str::to_owned))
+}

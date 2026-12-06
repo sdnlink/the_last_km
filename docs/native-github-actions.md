@@ -4,7 +4,7 @@
 
 验收采用 `desktop-acceptance` Cargo feature，运行专用页面脚本和报告命令。正式 release 随后单独构建，不启用此 feature，不包含脚本注入、测试权限或报告命令。Linux 在 Xvfb 下真实执行 WebKit，没有 Docker；其他系统使用托管 runner 的原生桌面。共享 Chrome 用例补充需求、角色循环、Git 交付、预览及宽窄屏回归。Rust 缓存复用依赖，测试失败时仍上传证据。
 
-`.github/workflows/desktop-packages.yml` 可以手动运行，也响应 `desktop-v*` tag。默认生成用于安装验收的未签名 Windows NSIS 与 macOS app/dmg，随后在临时安装目录安装和重复安装，直接运行已安装程序的离线 doctor，上传安装包、摘要和实际输出。不发布 GitHub Release，不将同版本重复安装当作跨版本数据迁移或签名验收。
+`.github/workflows/desktop-packages.yml` 可以手动运行，也响应 main 上相关源码变更和 `desktop-v*` tag。默认生成用于安装验收的未签名 Windows NSIS 与 macOS app/dmg，随后在临时安装目录安装和重复安装，直接运行已安装程序的离线 doctor，上传安装包、摘要和实际输出。不发布 GitHub Release，不将同版本重复安装当作跨版本数据迁移或签名验收。
 
 手动开启 sign 时需要以下仓库 secrets：
 
@@ -16,3 +16,9 @@
 Windows 临时导入证书，使用 SHA-256 和时间戳签名，完成后删除导入证书；macOS 由 Tauri action 使用 Developer ID 签名和公证。未提供证书时不能宣称签名发行已完成。Actions 中安装流程与桌面业务流程分开保留各自证据，不把 doctor 输出当作图形界面验收。
 
 本机 Linux 在 glibc 2.28 上的便携发行继续使用 `tools/build-desktop-portable.sh` 的私有运行库，不依赖 GitHub Ubuntu 的 glibc 版本，不替换宿主机 glibc。Windows/macOS 真实结果以相应 GitHub Actions run 为准。
+
+## Guardian 运行参数
+
+`auto-monitor-cli guard --state-dir /absolute/guard --max-restarts 3 --restart-delay-ms 500 --stop-timeout-ms 30000 -- /absolute/auto-monitor-web --data-dir /absolute/native-data`。退避上限 60 秒，停止宽限上限 10 分钟，均可设为 0。状态记录保存本次配置与累计重启次数。写入 `guardian-control.json` 的 `{"action":"stop"}` 后，先请求子进程退出，宽限内允许它保存检查点；超时回收进程树，用户停止不触发重启。Unix 使用 SIGTERM，Windows 使用独立进程组 CTRL_BREAK；未连接控制台的程序可能无法接收控制事件，仍受宽限后 Job 回收约束。
+
+Windows NTSTATUS 异常退出进入有界重启；普通业务失败保留现场退出。启动检查比较 PID 与启动标识，避免 PID 被复用或原进程仍运行时重复拉起。旧无启动标识的检查点采用保守的存活检查。

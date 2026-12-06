@@ -73,10 +73,10 @@
 - Paseo daemon 执行进程位于 CLI 隔离边界之外，实际模型角色会话及等效 OS 隔离仍待补齐。
 - Windows/macOS 的真实桌面及 NSIS/app/dmg 安装验收已接入 GitHub Actions。签名、公证、真实 CI 结果与跨版本升级仍未验收；本机推送因 SSH 公钥认证失败暂未触发。正式构建不启用专用测试入口，见 [GitHub Actions 验收](native-github-actions.md)。
 
-再次对照旧 CLI，发现 Guardian 的停止宽限、退避参数和 Windows 异常退出分类尚未完整迁入，继续作为 R16 处理。已完成的检查扫描、多仓交付、证据封存和 Linux 桌面闭环继续复用现有实现与回执。
+再次对照旧 CLI 补齐了 Guardian 的停止宽限、退避参数和 Windows 异常退出分类，R16 已完成实现；Windows 实际进程树及控制事件效果仍由 Actions 验证。已完成的检查扫描、多仓交付、证据封存和 Linux 桌面闭环继续复用现有实现与回执。
 
 ## 新一轮入口核对
 
 | 编号 | 状态 | 待补行为 |
 | --- | --- | --- |
-| R16 | 待补 | Guardian 可配置重启退避与优雅停止宽限；Windows 异常退出识别和受管进程树回收。旧版 `--guard-delay` / `--guard-stop-timeout` 有对应能力，原生仍使用固定退避并直接强杀。 |
+| R16 | 已补齐 | Guardian 支持 `--restart-delay-ms`、`--stop-timeout-ms`，退避可被停止请求打断；Unix 先 SIGTERM、Windows 尝试 CTRL_BREAK，超时后回收受管进程树。保存累计重启、配置和 PID 启动标识，拒绝重复启动；Windows 区分 NTSTATUS 异常退出与业务退出。Linux 实测正常退出不重启、异常累计重启、退避停止、保存检查点及强制停止；Windows/macOS 交叉编译通过，现场结果待 Actions。 |

@@ -236,6 +236,8 @@ fn private_settings_roundtrip_conflict_and_removal_use_the_shared_service() {
     assert!(mcp::load(&f.0.join("data"), "models").is_err());
 }
 fn read_request(stream: &mut std::net::TcpStream) -> (String, Value) {
+    // Accepted sockets can inherit nonblocking listener mode on Windows/macOS.
+    stream.set_nonblocking(false).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();

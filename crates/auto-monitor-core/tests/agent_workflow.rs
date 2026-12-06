@@ -4772,6 +4772,7 @@ fn http_reviewer_stop_cancels_remote_request_and_resume_keeps_worker_candidate_a
                 }
                 Err(error) => panic!("{error}"),
             };
+            stream.set_nonblocking(false).unwrap();
             stream
                 .set_read_timeout(Some(std::time::Duration::from_secs(3)))
                 .unwrap();

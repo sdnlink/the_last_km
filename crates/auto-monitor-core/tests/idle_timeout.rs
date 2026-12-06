@@ -6,9 +6,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const FIXTURE_ENV: &str = "AUTO_MONITOR_IDLE_TIMEOUT_FIXTURE";
-const IDLE: Duration = Duration::from_millis(550);
-const INTERVAL: Duration = Duration::from_millis(320);
-const SILENCE: Duration = Duration::from_millis(1500);
+// Leave scheduler slack on loaded native CI hosts while keeping two writes on
+// the same stream farther apart than IDLE. These are child test timings only.
+const IDLE: Duration = Duration::from_millis(1650);
+const INTERVAL: Duration = Duration::from_millis(960);
+const SILENCE: Duration = Duration::from_millis(4500);
 
 const WRITES: [(OutputStream, &[u8]); 5] = [
     (OutputStream::Stdout, b"out-1\0"),
@@ -108,7 +110,7 @@ fn zero_idle_timeout_allows_natural_exit_in_silence() {
     let result = run_with_limits(
         &fixture(),
         ExecutionLimits {
-            turn_timeout: Duration::from_secs(8),
+            turn_timeout: Duration::from_secs(15),
         }
         .with_idle_timeout(Duration::ZERO),
         |_| {},
@@ -127,7 +129,7 @@ fn turn_timeout_still_applies_while_idle_timer_is_reset() {
     let result = run_with_limits(
         &fixture(),
         ExecutionLimits {
-            turn_timeout: Duration::from_millis(1050),
+            turn_timeout: Duration::from_millis(3150),
         }
         .with_idle_timeout(IDLE),
         |_| {},

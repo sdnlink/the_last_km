@@ -22,6 +22,14 @@ fn snapshot_run(
     let source = match source.canonicalize() {
         Ok(path) => path,
         Err(error) => {
+            // A retained import remains usable after its run directory is removed.
+            // Resolve the surviving parent so Windows verbatim paths and macOS
+            // temporary-directory aliases keep the identity used during import.
+            let resolved = source
+                .parent()
+                .and_then(|parent| parent.canonicalize().ok())
+                .and_then(|parent| source.file_name().map(|name| parent.join(name)));
+            let source = resolved.as_deref().unwrap_or(source);
             let identity = crate::execution_evidence::digest(source.to_string_lossy().as_bytes());
             let id = format!("legacy-{}", &identity[..20]);
             if let Ok(saved) = read(directory, &id) {

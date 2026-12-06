@@ -25,6 +25,7 @@ fn discovery_uses_local_precedence_and_only_explicit_probe_starts_a_process() {
             .as_nanos()
     ));
     fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
     let source = root.join("fixture.rs");
     let fixture = root.join(format!("fixture{}", env::consts::EXE_SUFFIX));
     fs::write(
@@ -145,6 +146,7 @@ impl ProbeFixture {
             .unwrap_or_else(env::temp_dir);
         let root = evidence_dir.join(format!("probe-{mode}-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
+        let root = root.canonicalize().unwrap();
         let source = root.join("fixture.rs");
         let program = root.join(format!("{mode}{}", env::consts::EXE_SUFFIX));
         fs::write(

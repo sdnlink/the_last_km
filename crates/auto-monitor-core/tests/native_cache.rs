@@ -4,6 +4,7 @@ use std::fs;
 fn cache_cleanup_respects_active_leases_preview_and_unregistered_directories() {
     let root = std::env::temp_dir().join(format!("native-cache-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
     let parent = root.join("target/auto-monitor-shared");
     let first = parent.join("aaaaaaaaaaaaaaaaaaaaaaaa");
     let second = parent.join("bbbbbbbbbbbbbbbbbbbbbbbb");

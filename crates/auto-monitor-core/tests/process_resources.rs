@@ -105,6 +105,7 @@ fn resource_child() {
     }
 }
 #[test]
+#[cfg(not(target_os = "macos"))]
 fn native_memory_limit_rejects_an_oversized_allocation() {
     let root = temporary();
     let result = run_with_limits(
@@ -144,7 +145,7 @@ fn file_limit_is_inherited_by_descendants_and_parent_limits_remain_unchanged() {
             idle_timeout: Duration::ZERO,
         })
         .with_process_limits(ProcessLimits {
-            memory_bytes: 256 * 1024 * 1024,
+            memory_bytes: 0,
             file_bytes: 1024 * 1024,
         }),
         |_| {},
@@ -155,7 +156,9 @@ fn file_limit_is_inherited_by_descendants_and_parent_limits_remain_unchanged() {
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
-    assert!(String::from_utf8_lossy(&result.stdout).contains("native_limits=268435456 1048576"));
+    assert!(String::from_utf8_lossy(&result.stdout)
+        .lines()
+        .any(|line| line.starts_with("native_limits=") && line.ends_with(" 1048576")));
     assert!(fs::metadata(root.join("bounded.bin")).unwrap().len() <= 1024 * 1024);
     let mut after = before;
     unsafe {
@@ -188,4 +191,25 @@ fn stopping_a_role_terminates_its_descendants() {
     assert!(!root.join("escaped-child").exists());
     let _ = ready;
     fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn unsupported_memory_limit_is_rejected_before_starting_a_child() {
+    assert_eq!(
+        ProcessLimits {
+            memory_bytes: 1,
+            file_bytes: 0
+        }
+        .validate()
+        .unwrap_err()
+        .kind(),
+        std::io::ErrorKind::Unsupported
+    );
+    ProcessLimits {
+        memory_bytes: 0,
+        file_bytes: 1024,
+    }
+    .validate()
+    .unwrap();
 }

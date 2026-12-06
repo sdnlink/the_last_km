@@ -101,6 +101,8 @@ fn linked_runs_preserve_repository_receipts_and_report_missing_links() {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
+    fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
     let _fixture = Fixture(root.clone());
     let main = root.join("main");
     let api = root.join("api");

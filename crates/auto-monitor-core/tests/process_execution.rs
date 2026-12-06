@@ -104,8 +104,11 @@ fn passes_literal_arguments_cwd_and_environment_without_shell() {
     assert_eq!(result.status.code(), Some(0));
     assert!(result.stderr.is_empty());
     assert!(result.stdout.starts_with(HARNESS_PREFIX));
-    let actual: serde_json::Value =
+    let mut actual: serde_json::Value =
         serde_json::from_slice(&result.stdout[HARNESS_PREFIX.len()..]).unwrap();
+    actual["cwd"] = serde_json::json!(PathBuf::from(actual["cwd"].as_str().unwrap())
+        .canonicalize()
+        .unwrap());
     let expected_args = vec![
         "--ignored",
         "--exact",

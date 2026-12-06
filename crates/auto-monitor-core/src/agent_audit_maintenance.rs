@@ -111,7 +111,10 @@ fn archive(
                 let _ = fs::remove_file(&temp);
                 return Err(error);
             }
-            fs::File::open(&temp)
+            fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&temp)
                 .map_err(err)?
                 .sync_all()
                 .map_err(err)?;

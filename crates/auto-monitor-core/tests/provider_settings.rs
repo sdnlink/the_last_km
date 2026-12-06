@@ -333,14 +333,15 @@ fn selected_editing_profile_roundtrips_allowed_fields_without_exposing_keys_or_u
     use auto_monitor_core::providers::editable_profile;
     let fixture = Fixture::new();
     let path = fixture.path();
+    let executable = std::env::current_exe().unwrap();
     fs::write(&path,json!({"version":1,"custom":"keep-root","agents":{
-        "kimi":{"model":"saved-kimi","endpoint":"https://model.example/v1","auth_mode":"api_key","provider_type":"anthropic","executable":"/opt/agents/kimi","enabled":false,"api_key":KEY,"private_extension":"must-not-be-returned"},
+        "kimi":{"model":"saved-kimi","endpoint":"https://model.example/v1","auth_mode":"api_key","provider_type":"anthropic","executable":executable,"enabled":false,"api_key":KEY,"private_extension":"must-not-be-returned"},
         "codex":{"model":"other-model","api_key":"other-synthetic-secret"}
     }}).to_string()).unwrap();
     let editing = editable_profile(&path, "kimi").unwrap();
     assert_eq!(
         editing["profile"],
-        json!({"model":"saved-kimi","endpoint":"https://model.example/v1","auth_mode":"api_key","provider_type":"anthropic","executable":"/opt/agents/kimi","enabled":false})
+        json!({"model":"saved-kimi","endpoint":"https://model.example/v1","auth_mode":"api_key","provider_type":"anthropic","executable":executable,"enabled":false})
     );
     assert_eq!(editing["api_key_set"], true);
     assert_eq!(

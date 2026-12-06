@@ -384,7 +384,10 @@ pub(crate) fn maintain(directory: &Path, id: &str, request: &Value) -> Result<Va
                             None,
                         )?;
                         history::verify_bundle(&ctx.root, &ctx.project, &temporary)?;
-                        fs::File::open(&temporary)
+                        fs::OpenOptions::new()
+                            .read(true)
+                            .write(true)
+                            .open(&temporary)
                             .map_err(|e| e.to_string())?
                             .sync_all()
                             .map_err(|e| e.to_string())?;

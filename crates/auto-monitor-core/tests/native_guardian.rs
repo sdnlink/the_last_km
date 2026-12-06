@@ -33,12 +33,10 @@ fn guard_child() {
     if args.iter().any(|v| v == "crash") {
         #[cfg(unix)]
         {
-            unsafe extern "C" {
-                fn kill(pid: i32, signal: i32) -> i32;
-                fn getpid() -> i32;
-            }
-            unsafe {
-                kill(getpid(), 9);
+            assert_eq!(unsafe { libc::kill(libc::getpid(), libc::SIGKILL) }, 0);
+            // Signal delivery may be asynchronous on macOS; never race it with exit(7).
+            loop {
+                std::thread::park();
             }
         }
     }

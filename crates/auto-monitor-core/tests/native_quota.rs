@@ -11,7 +11,7 @@ fn temporary() -> PathBuf {
             .as_nanos()
     ));
     fs::create_dir(&p).unwrap();
-    p
+    p.canonicalize().unwrap()
 }
 #[test]
 fn counts_unique_roots_without_following_links_or_modifying_files() {

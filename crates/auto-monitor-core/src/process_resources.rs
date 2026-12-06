@@ -11,6 +11,13 @@ pub struct ProcessLimits {
 }
 impl ProcessLimits {
     pub fn validate(self) -> io::Result<()> {
+        #[cfg(target_os = "macos")]
+        if self.memory_bytes > 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "macOS 尚不支持进程内存硬上限；请设为 0，单文件上限仍可使用",
+            ));
+        }
         #[cfg(windows)]
         if self.file_bytes > 0 {
             return Err(io::Error::new(

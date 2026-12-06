@@ -1,4 +1,5 @@
 // Shared task inputs and operations for HTTP and Tauri.
+import {historyPanel} from "./history-ui.js";
 import {executionFields,configureExecutionFields,executionInput,executionCreation,diagnosticPanel} from "./execution-ui.js";
 import {previewPanel} from "./preview-ui.js";
 import { acceptanceEditor, acceptanceView } from "./acceptance-ui.js";
@@ -145,7 +146,7 @@ export function agentPanel(task, transport, refresh, report) {
   panel.dataset.agentTaskId = task.id;
   const progress = document.createElement("p");
   progress.setAttribute("role", "status");
-  const deliveries = document.createElement("ol");deliveries.className="deliveries";
+  const deliveries = historyPanel(task,transport);
   const pipeline=document.createElement("ol");pipeline.className="pipeline";pipeline.setAttribute("aria-label","交付流程");
   const steps=["规划","覆盖审核","实现","独立审查","交付"];
   for(const [index,label] of steps.entries()){const item=document.createElement("li"),number=document.createElement("span"),name=document.createElement("span");number.className="step-number";number.textContent=String(index+1);name.textContent=label;item.append(number,name);pipeline.append(item);}
@@ -265,13 +266,7 @@ export function agentPanel(task, transport, refresh, report) {
     const probeLabel=probeTime&&!Number.isNaN(probeTime.valueOf())?` · 下次探测 ${probeTime.toLocaleTimeString(document.documentElement.lang)}`:"";
     const waitReason=waiting?(recovery.last_error||recovery.condition):"";
     progress.textContent = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}${probeLabel}${waitReason&&waitReason!==workflow.error?` · ${waitReason}`:""}`;
-    const items = workflow.deliveries.filter((row) => row.kind === "accepted").map((row) => {
-      const item = document.createElement("li");
-      item.dataset.repository=row.repository||"main";
-      item.textContent = `${multipleRepositories?`${row.repository||"main"} · `:""}${row.task_id} · ${row.available ? "已可用" : "待补验"} · ${row.commit.slice(0, 12)} · ${row.merged ? "已合入原分支" : "已提交"} · ${new Date(row.accepted_at * 1000).toLocaleString(document.documentElement.lang)}`;
-      return item;
-    });
-    deliveries.replaceChildren(...items);
+    deliveries.update(next);
     pending.replaceChildren(...(workflow.pending_inputs||[]).map(row=>{const item=document.createElement("li"),text=document.createElement("span"),time=document.createElement("time");item.dataset.inputId=String(row.id);text.dataset.userContent="";text.textContent=row.text;const date=new Date(row.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);item.append(row.action==="queue"?"待加入后续队列：":"待应用：",text,time);return item;}));pending.hidden=!pending.childElementCount;
     queue.replaceChildren(...(workflow.requirement_queue||[]).map((row,index,rows)=>{
       const item=document.createElement("li"); const text=document.createElement("span"); text.dataset.userContent="";text.textContent=row.text; item.append(text);

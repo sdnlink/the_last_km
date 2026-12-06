@@ -56,3 +56,5 @@ pub mod paths;
 pub mod project_checks;
 
 pub mod native_doctor;
+
+mod legacy_audit;

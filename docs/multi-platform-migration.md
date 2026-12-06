@@ -457,3 +457,18 @@ Vite 使用项目现有 Node/Vite 依赖，执行真实模块转换并更新已�
 - 最终 `.run` 在宿主 glibc 2.28 上完成真实 Tauri 操作：设置保存重开、点击环境诊断、通过剪贴板读取页面实际结果，并核对无 GUI doctor 的角色/项目范围及零模型调用。原有双仓交付分别合回 main/master，持锁只读 watch 也通过。状态、选中文本、截图、Git 记录和程序摘要保存在 `/tmp/auto-monitor-r13-desktop-delivery-20261206/`，原文 `/tmp/auto-monitor-r13-desktop-delivery.log`。执行参数表单的创建、保存与刷新由真实 Chrome 验收，共用 IPC/HTTP 的实际执行限制由核心子进程回归覆盖。
 
 最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`7bfb5df63c758087b9cf863d8fc99143e97a37895662d50ef4cc895fb0e13d0c`，与真实桌面回执一致。本轮远端模型调用为 0，没有执行依赖安装。Windows/macOS 真实桌面、安装发行与既有隔离缺口继续保留，R14–R15 尚待迁移，Python 兼容入口保留。
+
+## R14：业务进度、Git 详情与审计引用
+
+2026-12-06，任务详情的「业务交付」接通派单、模块、仓库、检查、证据和交付时间，按模块筛选，并沿用既有逐条需求验收。Git 详情实际读取交付提交、候选树、作者、时间、差异及原分支是否仍包含该提交。新增的小型 Git 审计树只保存 Worker/Reviewer 报告与版本、证据绑定，按摘要校验不可变结论；不重复存储源码、构建缓存，不把修改后的本地报告冒充原结论。新旧任务共用页面，保留原始报告语言，界面支持中英文。
+
+审计维护支持先预览后执行、隐藏引用迁移、完整验证的 bundle 归档及恢复，保护状态变化、外部引用修改、活动工作副本、待接收报告和恢复事务；不改业务分支、源码、用户索引或累计用量。引用/索引事务可沿原交付恢复，不重新派单或执行模型。导入的 Python 旧任务可兼容读取 Git 内历史结论并迁移、归档或恢复其审计引用，核对来源、结束报告、原状态和锁；只维护已完成任务，原目录和导入快照不改写，不冒充原生验收。CLI 支持在控制台持锁时读取进度、Git 详情及预览，修改继续受写锁约束。操作与限制见 [业务进度与审计历史](native-business-history.md)。
+
+验证记录：
+
+- 最终全工作区 267 项 Rust 回归通过，原文 `/tmp/auto-monitor-r14-workspace-verified.log`。覆盖真实交付与原有恢复、Git 内结论不受本地报告修改影响、非法交付拒绝、worktree 清理后读取、完整 bundle 校验、摘要损坏拒绝、Git GC 后恢复、旧审计分支的工作副本保护、迁移中断续接、持久化审计事务恢复、未完成任务保护，以及 CLI 持锁读取。旧 Python 真实引用的迁移/归档/恢复、原检查点和索引不变、活动锁和变更来源拒绝、当前分支真实包含关系由 `legacy_audit` 回归覆盖；历史关闭声明被拒绝时不会显示为已接收。
+- Clippy 与 Windows GNU、macOS ARM64 核心全目标编译通过，原文 `/tmp/auto-monitor-r14-clippy-verified.log`、`/tmp/auto-monitor-r14-windows-verified.log` 和 `/tmp/auto-monitor-r14-macos-verified.log`。其他平台真实 Git 操作与窗口仍需现场验证。
+- 真实 Chrome 按文件完成 33 个场景，原文 `/tmp/auto-monitor-r14-browser-final.log`，每个文件均返回正常结束；新增 1100px/390px 操作涵盖未完成与已可用区分、模块筛选、时间、实际 Git 差异和结论、未完成任务禁用归档、归档后恢复、旧预览拒绝与刷新。随后补齐新控件中英文，并再次通过新增两项宽窄屏场景，核对标题/按钮翻译及角色原文保留，见 `/tmp/auto-monitor-r14-browser-history-verified.log`。截图位于 `/tmp/auto-monitor-r14-ui-evidence/`，已实际查看宽屏列表与窄屏 Git 详情。
+- 最终 `.run` 在 glibc 2.28 上完成真实 Tauri 窗口操作：打开业务交付、点击 API 仓库提交，通过实际选中文本核对完整提交号、已校验结论及 Worker/Reviewer 内容。控制台持锁时 CLI 的业务进度和 Git 详情也通过，查看前后工作流 SHA-256 不变；双仓真实交付合回 main/master、只读 watch 同时通过。原文 `/tmp/auto-monitor-r14-desktop-accepted.log`，状态、Git 记录、窗口截图、选中文本和程序摘要位于 `/tmp/auto-monitor-r14-desktop-accepted-20261206/`。
+
+最终程序为 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`，SHA-256：`0850a3f8bb9f573f30e54aede9477983db137e0269919312513bdc65d73878de`，与真实窗口回执一致。本轮远端模型调用为 0，未安装新依赖。R15 的按轮次/时间保留、归档过期及资源展示继续迁移；Windows/macOS 发行与真实桌面、Paseo daemon 等效限制和既有平台隔离缺口仍保留，Python 兼容入口继续保留。

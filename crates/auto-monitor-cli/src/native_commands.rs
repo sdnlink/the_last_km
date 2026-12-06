@@ -131,8 +131,18 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
             json!({"requested":action,"task":task()?})
         }
         "history" | "cleanup" => {
-            let session = Session::open(&directory, &[], vec![])?;
-            session.task_operation(task()?, action, json!({}))?
+            let input = payload()?;
+            let operation = if action == "history" && input.get("operation").is_some() {
+                "audit-history"
+            } else {
+                action
+            };
+            if operation == "audit-history" && input["apply"] != true {
+                Session::inspect_history(&directory, task()?, operation, &input)?
+            } else {
+                let session = Session::open(&directory, &[], vec![])?;
+                session.task_operation(task()?, operation, input)?
+            }
         }
         "doctor" => auto_monitor_core::native_doctor::command(&args[1..])?,
         "experience" | "acceptance-scan" | "acceptance-preflight" | "supervision" => {

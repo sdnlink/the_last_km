@@ -234,3 +234,19 @@ form input[name="program"],form input[name="cwd"],form textarea { font: 12px/1.6
 .diagnostic-results dt { margin-top:12px;font-size:12px;font-weight:600; }
 .diagnostic-results dd { margin:4px 0;font-size:12px;color:var(--muted); }
 .diagnostic-panel [role="alert"] { color:var(--danger);margin:14px 18px; }
+
+.history-panel>button,.history-panel>label,.history-panel>div,.history-panel>.audit-history { margin:14px 18px; }
+.history-panel article { border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0;overflow-wrap:anywhere; }
+.history-panel article h3 { margin-top:0; }
+.history-panel article>button,.history-panel article>code,.history-panel article>time,.history-panel article>span { margin-right:10px; }
+.audit-history { padding:0 0 14px; }
+.audit-history>label,.audit-history>button,.audit-history>div,.audit-history>[role="status"] { margin:12px; }
+.audit-history li { margin:10px 0;overflow-wrap:anywhere; }
+.audit-history code { display:block;font-size:12px; }
+.git-detail-dialog { width:min(900px,calc(100vw - 32px)); }
+.git-detail-dialog dd { margin:4px 0 12px;overflow-wrap:anywhere; }
+.git-patch { max-width:100%;max-height:420px;overflow:auto;padding:12px;background:var(--surface-2);border:1px solid var(--line);font-size:12px; }
+
+.history-panel>label,.audit-history>label { display:inline-flex;align-items:center;gap:10px; }
+.history-panel select { min-height:38px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius-field);background:var(--surface);color:var(--text);max-width:100%; }
+.history-panel article[aria-current="step"] { border-color:var(--line-action); }

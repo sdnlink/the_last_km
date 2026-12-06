@@ -14,6 +14,7 @@ task_live_inputs=${AUTO_MONITOR_NATIVE_LIVE_INPUTS:-0}
 task_management=${AUTO_MONITOR_NATIVE_TASK_MANAGEMENT:-0}
 task_settings=${AUTO_MONITOR_NATIVE_PROVIDER_SETTINGS:-0}
 task_execution=${AUTO_MONITOR_NATIVE_EXECUTION_SETTINGS:-0}
+task_history=${AUTO_MONITOR_NATIVE_HISTORY_UI:-0}
 task_evidence=${AUTO_MONITOR_NATIVE_EVIDENCE_DIR:-$(mktemp -d /tmp/auto-monitor-native-agent-window-XXXXXX)}
 mkdir -p "$task_evidence/project" "$task_evidence/api" "$task_evidence/state"
 task_runtime_cache=$(mktemp -d "$task_evidence/runtime-cache-XXXXXX")
@@ -155,6 +156,7 @@ VERIFY_SETTINGS
 fi
 export AUTO_MONITOR_NATIVE_PROVIDER_SETTINGS="$task_settings"
 export AUTO_MONITOR_NATIVE_EXECUTION_SETTINGS="$task_execution"
+export AUTO_MONITOR_NATIVE_HISTORY_UI="$task_history"
 export AUTO_MONITOR_NATIVE_SUPERVISION="$task_supervision" AUTO_MONITOR_NATIVE_RESOURCES="$task_resources"
 export AUTO_MONITOR_NATIVE_PREVIEW="$task_preview"
 export AUTO_MONITOR_NATIVE_LIVE_INPUTS="$task_live_inputs"
@@ -219,6 +221,33 @@ assert len(result['roles'])==3 and result['project']==str(root/'project')
 with (root/'result.txt').open('a') as output:
     output.write('native_offline_doctor=passed\nnative_doctor_window=passed\n')
 DOCTOR
+fi
+if [[ "$task_history" == 1 ]]; then
+    cat > "$task_evidence/verify-history.py" <<'HISTORY'
+import json,pathlib,sys
+root=pathlib.Path(sys.argv[1]);progress=json.loads((root/'native-business-progress.json').read_text());rows=progress['assignments']
+assert len(rows)==3 and all(row['status']=='available' and row['accepted_at'] for row in rows)
+if sys.argv[2]=='prepare':
+    (root/'git-selection.json').write_text(json.dumps({'delivery_id':rows[0]['delivery_id']}))
+else:
+    import gi
+    gi.require_version('Gtk','3.0')
+    from gi.repository import Gtk,Gdk
+    Gtk.init(None)
+    import time
+    text=''
+    for _ in range(10):
+        text=Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text() or ''
+        if 'Git 交付详情' in text: break
+        time.sleep(.1)
+    (root/'native-git-selection.txt').write_text(text)
+    record=json.loads((root/'native-git-record.json').read_text())
+    assert record['audit']['status']=='verified' and record['audit']['content']['reviewer']['action']=='accept'
+    assert 'Git 交付详情' in text and 'Worker' in text and 'Reviewer' in text and '已校验' in text and record['commit'] in text, text
+    assert record['present_in_source'] and record['delivery_id']==rows[0]['delivery_id']
+    with (root/'result.txt').open('a') as output:
+        output.write('native_business_history=passed\nnative_git_details=passed\nnative_immutable_conclusions=passed\ninstalled_readonly_history=passed\n')
+HISTORY
 fi
 export XDG_CACHE_HOME="$task_runtime_cache" LIBGL_ALWAYS_SOFTWARE=1
 dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
@@ -290,6 +319,31 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     DISPLAY= "$AUTO_MONITOR_AGENT_BINARY" watch --data-dir "$task_root/state" --task task-1 --iterations 1 > "$task_root/native-watch.json"
     test "$task_before_watch" = "$(sha256sum "$task_root/state/native-tasks/task-1.json")"
     printf "installed_readonly_watch=passed\n" >> "$task_root/result.txt"
+    if [ "$AUTO_MONITOR_NATIVE_HISTORY_UI" = 1 ]; then
+        "$AUTO_MONITOR_AGENT_CLI" tasks business-progress --data-dir "$task_root/state" --task task-1 > "$task_root/native-business-progress.json"
+        sha256sum "$task_root/state/native-runs/task-1/workflow.json" > "$task_root/workflow-before-history.sha256"
+        xdotool windowmove "$task_window" 0 0
+        xdotool windowsize "$task_window" 1040 900
+        xdotool mousemove --window "$task_window" 350 720 click 1
+        sleep 2
+        xdotool mousemove --window "$task_window" 750 700 click --repeat 6 --delay 70 5
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-history-form.png"
+        /usr/bin/python3 "$task_root/verify-history.py" "$task_root" prepare
+        "$AUTO_MONITOR_AGENT_CLI" tasks git-record --data-dir "$task_root/state" --task task-1 --file "$task_root/git-selection.json" > "$task_root/native-git-record.json"
+        xdotool mousemove --window "$task_window" 490 375 click 1
+        sleep 2
+        ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-git-detail.png"
+        xdotool windowfocus "$task_window"
+        xdotool mousemove --window "$task_window" 300 170 click 1
+        xdotool key --clearmodifiers ctrl+a
+        sleep .2
+        xdotool key --clearmodifiers ctrl+c
+        sleep .3
+        /usr/bin/python3 "$task_root/verify-history.py" "$task_root" window
+        xdotool key Escape
+        sha256sum -c "$task_root/workflow-before-history.sha256"
+    fi
     if [ "$AUTO_MONITOR_NATIVE_PROVIDER_SETTINGS" = 1 ]; then
         xdotool windowmove "$task_window" 0 0
         xdotool windowsize "$task_window" 1040 900

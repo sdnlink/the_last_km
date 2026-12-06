@@ -212,7 +212,9 @@ pub(super) fn publish(
         git(state.source_root(), &["merge", "--ff-only", &commit])?;
         merged = true;
     }
-    state.deliveries.push(json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"input_revision":state.binding.input_revision,"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"delivery_scope":task.contract.get("delivery_scope"),"evidence":report["evidence"],"checks":results,"available":complete && intact}));
+    let mut delivery = json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"input_revision":state.binding.input_revision,"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"delivery_scope":task.contract.get("delivery_scope"),"evidence":report["evidence"],"checks":results,"available":complete && intact});
+    history::record(directory, state, &checkpoint, report, &mut delivery)?;
+    state.deliveries.push(delivery);
     state.merge_verification = None;
     state.integration_parent = None;
     persist(directory, state)?;

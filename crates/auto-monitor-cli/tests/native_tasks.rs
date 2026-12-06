@@ -359,3 +359,88 @@ fn offline_doctor_runs_while_console_holds_the_lock_and_does_not_create_a_missin
     assert!(!result.to_string().contains("synthetic-doctor-key"));
     assert_eq!(fs::read(settings).unwrap(), before);
 }
+
+#[test]
+fn history_cli_reads_native_progress_and_previews_refs_without_executing_roles() {
+    let dir = Directory::new();
+    let project = dir.0.join("project");
+    fs::create_dir(&project).unwrap();
+    for args in [
+        vec!["init", "-b", "main"],
+        vec!["config", "user.name", "CLI 历史验收"],
+        vec!["config", "user.email", "test@localhost"],
+    ] {
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&project)
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+    fs::write(project.join("README.md"), "original").unwrap();
+    for args in [
+        vec!["add", "."],
+        vec!["commit", "-m", "初始化历史命令验收项目"],
+    ] {
+        assert!(Command::new("git")
+            .arg("-C")
+            .arg(&project)
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+    let input = dir.0.join("input.json");
+    let role =
+        json!({"program":BIN,"provider":"adapter","args":["--version","{context}","{report}"]});
+    fs::write(&input,json!({"name":"命令行历史入口","agent":{"cwd":project,"requirement":"只创建，不执行模型","worker":role,"reviewer":role}}).to_string()).unwrap();
+    let created = dir
+        .command("create")
+        .arg("--file")
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        created.status.success(),
+        "{}",
+        String::from_utf8_lossy(&created.stderr)
+    );
+    let _console =
+        auto_monitor_core::console_session::Session::open(&dir.0.join("data"), &[], vec![])
+            .unwrap();
+    let progress = dir
+        .command("business-progress")
+        .args(["--task", "task-1"])
+        .output()
+        .unwrap();
+    assert!(progress.status.success());
+    let progress: Value = serde_json::from_slice(&progress.stdout).unwrap();
+    assert!(progress["assignments"].as_array().unwrap().is_empty());
+    let selection = dir.0.join("history.json");
+    fs::write(&selection, json!({"operation":"list"}).to_string()).unwrap();
+    for mut command in [dir.command("audit-history"), {
+        let mut c = Command::new(BIN);
+        c.args(["history", "--data-dir"]).arg(dir.0.join("data"));
+        c
+    }] {
+        let result = command
+            .args(["--task", "task-1", "--file"])
+            .arg(&selection)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let result: Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(result["applied"], false);
+        assert!(result["repositories"].as_array().unwrap().is_empty());
+    }
+    let saved =
+        auto_monitor_core::agent_workflow::read(&dir.0.join("data/native-runs/task-1")).unwrap();
+    assert_eq!(saved.calls, 0);
+}

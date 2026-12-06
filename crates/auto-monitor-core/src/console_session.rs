@@ -456,6 +456,46 @@ impl Session {
             stream,
         )
     }
+    /// Read a persisted history view while another console owns the write lock.
+    pub fn inspect_history(
+        directory: &std::path::Path,
+        id: &str,
+        action: &str,
+        payload: &Value,
+    ) -> Result<Value, String> {
+        validate_id(id)?;
+        if !["business-progress", "git-record", "audit-history"].contains(&action)
+            || payload
+                .get("apply")
+                .is_some_and(|v| *v != false && !v.is_null())
+        {
+            return Err("此入口仅支持只读业务进度、提交详情与审计预览".into());
+        }
+        let path = directory.join("native-tasks").join(format!("{id}.json"));
+        if path.ancestors().any(std::path::Path::is_symlink) {
+            return Err("任务记录路径包含符号链接".into());
+        }
+        let info = fs::metadata(&path).map_err(message)?;
+        if !info.is_file() || info.len() > 16 * 1024 * 1024 {
+            return Err("任务记录不是普通文件或超过 16 MiB".into());
+        }
+        let record: Record =
+            serde_json::from_reader(File::open(path).map_err(message)?).map_err(message)?;
+        if record.version != 1 || record.task.id != id {
+            return Err("任务记录的版本或编号不一致".into());
+        }
+        if record.legacy {
+            return match action {
+                "business-progress" => crate::legacy_audit::business(directory, id),
+                "git-record" => crate::legacy_audit::record(directory, id, payload),
+                _ => crate::legacy_audit::maintain(directory, id, payload),
+            };
+        }
+        if record.agent.is_none() {
+            return Err("此任务没有原生业务交付记录".into());
+        }
+        crate::agent_workflow::manage(&directory.join("native-runs").join(id), action, payload)
+    }
     pub fn inspect(directory: &Path) -> Result<Value, String> {
         let root = directory.join("native-tasks");
         let mut tasks = Vec::new();
@@ -866,6 +906,24 @@ impl Session {
             }
             return Ok(value);
         }
+        if state.records[index].legacy
+            && ["business-progress", "git-record", "audit-history"].contains(&action)
+        {
+            return match action {
+                "business-progress" => crate::legacy_audit::business(directory, task_id),
+                "git-record" => crate::legacy_audit::record(directory, task_id, &payload),
+                _ => crate::legacy_audit::maintain(directory, task_id, &payload),
+            };
+        }
+        if action == "audit-history" {
+            if state.records[index].agent.is_none() {
+                return Err("此任务没有原生 Git 审计记录".into());
+            }
+            if payload["apply"] == true && state.running.contains_key(task_id) {
+                return Err("请先暂停或停止任务，再修改审计引用".into());
+            }
+            return crate::agent_workflow::manage(&run, action, &payload);
+        }
         if [
             "detail",
             "progress",
@@ -873,6 +931,8 @@ impl Session {
             "delivery-manifest",
             "resource-usage",
             "report-draft",
+            "business-progress",
+            "git-record",
         ]
         .contains(&action)
         {

@@ -148,6 +148,15 @@ pub fn router(
             }),
         )
         .route(
+            "/history-ui.js",
+            get(|| async {
+                asset(
+                    "text/javascript",
+                    include_str!("../../../web/history-ui.js"),
+                )
+            }),
+        )
+        .route(
             "/execution-ui.js",
             get(|| async {
                 asset(

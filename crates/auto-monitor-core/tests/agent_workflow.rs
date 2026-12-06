@@ -4118,3 +4118,330 @@ fn transport_retry_limit_survives_reopening_and_pause_blocks_automatic_recovery(
         1
     );
 }
+
+#[test]
+fn business_progress_and_immutable_git_conclusions_survive_worktree_cleanup_and_report_edits() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    assert!(session
+        .task_operation(id, "business-progress", json!({}))
+        .unwrap()["assignments"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = fs::read(run.join("workflow.json")).unwrap();
+    let index_before = fs::read(project.join(".git/index")).unwrap();
+    let progress = session
+        .task_operation(id, "business-progress", json!({}))
+        .unwrap();
+    let rows = progress["assignments"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert!(rows
+        .iter()
+        .all(|r| r["status"] == "available" && r["accepted_at"].as_u64().is_some_and(|at| at > 0)));
+    let detail = session
+        .task_operation(
+            id,
+            "git-record",
+            json!({"delivery_id":rows[0]["delivery_id"]}),
+        )
+        .unwrap();
+    assert_eq!(detail["audit"]["status"], "verified");
+    assert!(detail["patch"].as_str().unwrap().contains("+delivered"));
+    assert_eq!(detail["audit"]["content"]["reviewer"]["action"], "accept");
+    assert_eq!(detail["audit"]["content"]["worker"]["action"], "submit");
+    assert_eq!(detail["present_in_source"], true);
+    let audit_commit = detail["audit"]["commit"].as_str().unwrap();
+    assert_eq!(
+        git(&project, &["ls-tree", "--name-only", audit_commit]),
+        "record.json"
+    );
+    fs::write(
+        run.join("turns/000004/report.json"),
+        "modified local report",
+    )
+    .unwrap();
+    let again = session
+        .task_operation(
+            id,
+            "git-record",
+            json!({"delivery_id":rows[0]["delivery_id"]}),
+        )
+        .unwrap();
+    assert_eq!(detail["audit"], again["audit"]);
+    assert!(session
+        .task_operation(
+            id,
+            "git-record",
+            json!({"delivery_id":git(&project,&["rev-parse","HEAD"])})
+        )
+        .is_err());
+    assert_eq!(fs::read(project.join(".git/index")).unwrap(), index_before);
+    assert_eq!(fs::read(run.join("workflow.json")).unwrap(), before);
+    let workspace = agent_workflow::read(&run).unwrap().workspace;
+    assert!(!workspace.exists(), "完成后应已清理已合并工作副本");
+}
+#[test]
+fn audit_archival_and_restore_verify_the_bundle_preserve_code_and_refuse_stale_or_tampered_inputs()
+{
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = fs::read(run.join("workflow.json")).unwrap();
+    let source = git(&project, &["rev-parse", "HEAD"]);
+    let index_before = fs::read(project.join(".git/index")).unwrap();
+    let preview = session
+        .task_operation(id, "audit-history", json!({"operation":"cleanup"}))
+        .unwrap();
+    assert_eq!(preview["repositories"][0]["selected"], true);
+    assert!(session
+        .task_operation(
+            id,
+            "audit-history",
+            json!({"operation":"cleanup","apply":true,"revision":"stale"})
+        )
+        .is_err());
+    let reference = preview["repositories"][0]["reference"].as_str().unwrap();
+    let head = git(&project, &["rev-parse", reference]);
+    let applied = session
+        .task_operation(
+            id,
+            "audit-history",
+            json!({"operation":"cleanup","apply":true,"revision":preview["revision"]}),
+        )
+        .unwrap();
+    assert!(applied["errors"].as_array().unwrap().is_empty());
+    assert!(!Command::new("git")
+        .arg("-C")
+        .arg(&project)
+        .args(["show-ref", "--verify", reference])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    let progress = session
+        .task_operation(id, "business-progress", json!({}))
+        .unwrap();
+    let delivery = &progress["assignments"][0]["delivery_id"];
+    assert_eq!(
+        session
+            .task_operation(id, "git-record", json!({"delivery_id":delivery}))
+            .unwrap()["audit"]["status"],
+        "archived"
+    );
+    let bundle = run
+        .join("git-audit-archives/main")
+        .join(format!("{head}.bundle"));
+    let bytes = fs::read(&bundle).unwrap();
+    assert!(bytes.len() < 256 * 1024, "审计归档不应重复包含源码");
+    fs::write(&bundle, b"broken pack").unwrap();
+    let preview = session
+        .task_operation(id, "audit-history", json!({"operation":"restore"}))
+        .unwrap();
+    let failed = session
+        .task_operation(
+            id,
+            "audit-history",
+            json!({"operation":"restore","apply":true,"revision":preview["revision"]}),
+        )
+        .unwrap();
+    assert_eq!(failed["errors"].as_array().unwrap().len(), 1);
+    fs::write(&bundle, bytes).unwrap();
+    git(&project, &["gc", "--prune=now"]);
+    let preview = session
+        .task_operation(id, "audit-history", json!({"operation":"restore"}))
+        .unwrap();
+    let restored = session
+        .task_operation(
+            id,
+            "audit-history",
+            json!({"operation":"restore","apply":true,"revision":preview["revision"]}),
+        )
+        .unwrap();
+    assert!(
+        restored["errors"].as_array().unwrap().is_empty(),
+        "{restored}"
+    );
+    assert_eq!(git(&project, &["rev-parse", reference]), head);
+    assert_eq!(
+        session
+            .task_operation(id, "git-record", json!({"delivery_id":delivery}))
+            .unwrap()["audit"]["status"],
+        "verified"
+    );
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), source);
+    assert_eq!(fs::read(project.join(".git/index")).unwrap(), index_before);
+    assert_eq!(fs::read(run.join("workflow.json")).unwrap(), before);
+}
+#[test]
+fn audit_ref_migration_preserves_checked_out_branches_and_repeats_an_interrupted_migration() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let path = run.join("git-audit.json");
+    let mut index: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let reference = index["repositories"]["main"]["reference"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let old = reference.replace("refs/auto-monitor-audit/", "refs/heads/auto-monitor-audit/");
+    let head = index["repositories"]["main"]["head"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    git(&project, &["update-ref", &old, &head]);
+    git(&project, &["update-ref", "-d", &reference, &head]);
+    index["repositories"]["main"]["reference"] = json!(old);
+    fs::write(&path, index.to_string()).unwrap();
+    let checkout = fixture.0.join("audit-checkout");
+    git(
+        &project,
+        &[
+            "worktree",
+            "add",
+            checkout.to_str().unwrap(),
+            old.strip_prefix("refs/heads/").unwrap(),
+        ],
+    );
+    let preview = session
+        .task_operation(id, "audit-history", json!({"operation":"migrate"}))
+        .unwrap();
+    assert_eq!(preview["repositories"][0]["selected"], false);
+    git(
+        &project,
+        &["worktree", "remove", checkout.to_str().unwrap()],
+    );
+    // Simulate a stopped migration after creating the new pin, before metadata/deleting the old pin.
+    git(&project, &["update-ref", &reference, &head]);
+    let preview = session
+        .task_operation(id, "audit-history", json!({"operation":"migrate"}))
+        .unwrap();
+    assert_eq!(preview["repositories"][0]["selected"], true);
+    let result = session
+        .task_operation(
+            id,
+            "audit-history",
+            json!({"operation":"migrate","apply":true,"revision":preview["revision"]}),
+        )
+        .unwrap();
+    assert!(result["errors"].as_array().unwrap().is_empty());
+    assert_eq!(git(&project, &["rev-parse", &reference]), head);
+    assert!(!Command::new("git")
+        .arg("-C")
+        .arg(&project)
+        .args(["show-ref", "--verify", &old])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert_eq!(
+        session
+            .task_operation(id, "audit-history", json!({"operation":"migrate"}))
+            .unwrap()["repositories"][0]["selected"],
+        false
+    );
+}
+#[test]
+fn unfinished_deliveries_keep_their_audit_ref_and_missing_checks_do_not_become_available() {
+    let (fixture, _project, mut input) = setup();
+    input["agent"]["max_agent_calls"] = json!(4);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let preview = session
+        .task_operation(id, "audit-history", json!({"operation":"cleanup"}))
+        .unwrap();
+    assert_eq!(preview["repositories"][0]["selected"], false);
+    assert!(preview["repositories"][0]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("尚未完成"));
+    let rows = session
+        .task_operation(id, "business-progress", json!({}))
+        .unwrap();
+    assert_eq!(rows["assignments"][1]["status"], "pending");
+}
+
+#[test]
+fn a_saved_audit_transaction_finishes_without_repeating_roles_or_changing_business_head() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let path = run.join("git-audit.json");
+    let after: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let mut before = after.clone();
+    before["repositories"]["main"]["records"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    before["repositories"]["main"]["head"] =
+        before["repositories"]["main"]["records"][0]["commit"].clone();
+    let reference = after["repositories"]["main"]["reference"].as_str().unwrap();
+    let original = fs::read(run.join("workflow.json")).unwrap();
+    let head = git(&project, &["rev-parse", "HEAD"]);
+    // Durable intent exists but the process stopped before compare-and-set of the audit ref.
+    git(
+        &project,
+        &[
+            "update-ref",
+            reference,
+            before["repositories"]["main"]["head"].as_str().unwrap(),
+            after["repositories"]["main"]["head"].as_str().unwrap(),
+        ],
+    );
+    fs::write(&path, before.to_string()).unwrap();
+    fs::write(
+        run.join("git-audit-transaction.json"),
+        json!({"before":before,"after":after,"repository":"main"}).to_string(),
+    )
+    .unwrap();
+    let preview = session
+        .task_operation(id, "audit-history", json!({"operation":"migrate"}))
+        .unwrap();
+    let error = session
+        .task_operation(
+            id,
+            "audit-history",
+            json!({"operation":"migrate","apply":true,"revision":preview["revision"]}),
+        )
+        .unwrap_err();
+    assert!(error.contains("重新预览"));
+    assert!(!run.join("git-audit-transaction.json").exists());
+    let restored: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(restored, after);
+    assert_eq!(
+        git(&project, &["rev-parse", reference]),
+        after["repositories"]["main"]["head"].as_str().unwrap()
+    );
+    assert_eq!(fs::read(run.join("workflow.json")).unwrap(), original);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), head);
+}

@@ -744,6 +744,8 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
 
 #[path = "agent_execution_policy.rs"]
 mod execution_policy;
+#[path = "agent_history.rs"]
+pub(crate) mod history;
 #[path = "agent_turn.rs"]
 mod turn;
 use turn::{invoke, template};

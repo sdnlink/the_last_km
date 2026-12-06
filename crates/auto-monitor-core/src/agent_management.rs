@@ -10,6 +10,9 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
         "delivery-manifest",
         "resource-usage",
         "report-draft",
+        "business-progress",
+        "git-record",
+        "audit-history",
     ]
     .contains(&action)
     {
@@ -20,6 +23,15 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
     }
     let mut state = read(directory)?;
     match action {
+        "business-progress" => {
+            let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+            return Ok(history::business(&state, &checkpoint));
+        }
+        "git-record" => return history::git_record(directory, &state, payload),
+        "audit-history" => {
+            let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+            return history::maintain(directory, &state, &checkpoint, payload);
+        }
         "delivery-manifest" => {
             let path = directory.join("delivery-manifest.json");
             if !path.is_file() {

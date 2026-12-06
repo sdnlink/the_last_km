@@ -9,6 +9,7 @@
       "../../web/app.js",
       "../../web/agent-ui.js",
       "../../web/execution-ui.js",
+      "../../web/history-ui.js",
       "../../web/task-management-ui.js",
       "../../web/acceptance-ui.js",
       "../../web/project-checks-ui.js",

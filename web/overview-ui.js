@@ -1,3 +1,4 @@
+import {historyPanel} from "./history-ui.js";
 import {supervisionPanel} from "./supervision-ui.js";
 export function initializeOverview(transport, chooseTask, report) {
   const button = document.querySelector("#overview");
@@ -54,7 +55,7 @@ export function legacyPanel(task, transport, report) {
     form.elements.namedItem("name").value = `${task.name} · 原生续接`;
     form.elements.namedItem("requirement").value = "核对历史候选与当前工作区，保留已交付行为，续接剩余要求。";
   });
-  panel.append(heading, body, continueTask);
+  panel.append(heading, body, continueTask,historyPanel(task,transport));
   void transport.taskOperation(task.id, "detail").then((value) => {
     body.textContent = JSON.stringify({ original_status: value.original_status, requirement: value.requirement, accepted: value.state.function_tasks?.accepted, usage: value.state.usage, evidence:value.evidence, linked_deliveries:value.linked_deliveries, origin: value.origin }, null, 2);
   }).catch(report);

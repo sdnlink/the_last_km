@@ -4,7 +4,7 @@ use auto_monitor_core::events::run_task_streaming;
 use auto_monitor_core::execution::{ExecutionRequest, OutputStream};
 use std::{ffi::OsString, io::Write};
 
-const HELP: &str = "auto-monitor-cli\nUsage: auto-monitor-cli [--help] [--version]\n       auto-monitor-cli tasks <list|create|run|logs|detail|progress|history|pause|stop|directions|queue|queue-move|queue-remove|budget|roles|checks|resource-usage|cleanup|cache-cleanup|archive|delete|archives|archive-detail|restore-task|report-draft|retry-report|execution-settings|activate|rollback> --data-dir <path> [--file <path>] [--task <id>] [--module <id>]\n       auto-monitor-cli providers [--settings <path>]\n       auto-monitor-cli <status|runs|watch|pause|stop|continue|history|cleanup|doctor|supervision|acceptance-scan|acceptance-preflight|experience|evolve|selftest> [--data-dir <path>] [--task <id>] [--file <path>]\n       auto-monitor-cli watch [--data-dir <path>] [--iterations <count>] [--interval-ms <100-60000>]\n       auto-monitor-cli evolve --file <task.json> [--data-dir <path>] [--cycles <1-100>]\n       auto-monitor-cli guard --state-dir <path> [--max-restarts <count>] -- <program> [args...]\n       auto-monitor-cli run --task <id> --module <id> --cwd <path> -- <program> [args...]";
+const HELP: &str = "auto-monitor-cli\nUsage: auto-monitor-cli [--help] [--version]\n       auto-monitor-cli tasks <list|create|run|logs|detail|progress|history|pause|stop|directions|queue|queue-move|queue-remove|budget|roles|checks|resource-usage|cleanup|cache-cleanup|archive|delete|archives|archive-detail|restore-task|report-draft|retry-report|execution-settings|business-progress|git-record|audit-history|activate|rollback> --data-dir <path> [--file <path>] [--task <id>] [--module <id>]\n       auto-monitor-cli providers [--settings <path>]\n       auto-monitor-cli <status|runs|watch|pause|stop|continue|history|cleanup|doctor|supervision|acceptance-scan|acceptance-preflight|experience|evolve|selftest> [--data-dir <path>] [--task <id>] [--file <path>]\n       auto-monitor-cli watch [--data-dir <path>] [--iterations <count>] [--interval-ms <100-60000>]\n       auto-monitor-cli evolve --file <task.json> [--data-dir <path>] [--cycles <1-100>]\n       auto-monitor-cli guard --state-dir <path> [--max-restarts <count>] -- <program> [args...]\n       auto-monitor-cli run --task <id> --module <id> --cwd <path> -- <program> [args...]";
 
 pub fn cli_run_command(args: Vec<OsString>) -> i32 {
     if args.is_empty() || args == ["--help"] || args == ["-h"] {
@@ -182,19 +182,22 @@ fn tasks_command(args: &[OsString]) -> Result<i32, String> {
         }
         i += 2;
     }
-    let allowed: &[&str] = match action {
-        "list" | "archives" => &["--data-dir"],
-        "create" => &["--data-dir", "--file"],
-        "run" => &["--data-dir", "--task"],
-        "logs" => &["--data-dir", "--task", "--module"],
-        "pause" | "stop" | "continue" | "detail" | "progress" | "history" | "delivery-manifest"
-        | "resource-usage" | "cleanup" | "archive" | "delete" | "resume-wait" | "rollback"
-        | "archive-detail" | "restore-task" | "report-draft" => &["--data-dir", "--task"],
-        "directions" | "queue" | "budget" | "roles" | "retry-report" | "checks"
-        | "execution-settings" | "queue-remove" | "queue-move" | "cache-cleanup" | "activate"
-        | "log-history" | "read-log" | "export-log" => &["--data-dir", "--task", "--file"],
-        _ => return Err("Unknown tasks action".into()),
-    };
+    let allowed: &[&str] =
+        match action {
+            "list" | "archives" => &["--data-dir"],
+            "create" => &["--data-dir", "--file"],
+            "run" => &["--data-dir", "--task"],
+            "logs" => &["--data-dir", "--task", "--module"],
+            "pause" | "stop" | "continue" | "detail" | "progress" | "history"
+            | "delivery-manifest" | "resource-usage" | "cleanup" | "archive" | "delete"
+            | "resume-wait" | "rollback" | "archive-detail" | "restore-task" | "report-draft"
+            | "business-progress" => &["--data-dir", "--task"],
+            "directions" | "queue" | "budget" | "roles" | "retry-report" | "checks"
+            | "execution-settings" | "git-record" | "audit-history" | "queue-remove"
+            | "queue-move" | "cache-cleanup" | "activate" | "log-history" | "read-log"
+            | "export-log" => &["--data-dir", "--task", "--file"],
+            _ => return Err("Unknown tasks action".into()),
+        };
     if options.keys().any(|flag| !allowed.contains(flag)) {
         return Err("Option is not valid for this tasks action".into());
     }
@@ -242,6 +245,23 @@ fn tasks_command(args: &[OsString]) -> Result<i32, String> {
             auto_monitor_core::native_quota::task_usage(&data_dir, value("--task")?)?
         );
         return Ok(0);
+    }
+    if ["business-progress", "git-record", "audit-history"].contains(&action) {
+        let payload: serde_json::Value = if action == "business-progress" {
+            serde_json::json!({})
+        } else {
+            serde_json::from_reader(
+                std::fs::File::open(value("--file")?).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?
+        };
+        if payload["apply"] != true {
+            println!(
+                "{}",
+                Session::inspect_history(&data_dir, value("--task")?, action, &payload)?
+            );
+            return Ok(0);
+        }
     }
     let session = match Session::open(&data_dir, &[], Vec::new()) {
         Ok(session) => session,
@@ -309,13 +329,13 @@ fn tasks_command(args: &[OsString]) -> Result<i32, String> {
             session.task_operation(value("--task")?, action, serde_json::json!({}))?
         }
         "logs" => session.module_logs(value("--task")?, value("--module")?)?,
-        "detail" | "progress" | "history" | "delivery-manifest" | "cleanup" | "archive"
-        | "delete" | "resume-wait" | "rollback" => {
+        "detail" | "progress" | "business-progress" | "history" | "delivery-manifest"
+        | "cleanup" | "archive" | "delete" | "resume-wait" | "rollback" => {
             session.task_operation(value("--task")?, action, serde_json::json!({}))?
         }
         "directions" | "queue" | "budget" | "roles" | "retry-report" | "checks"
-        | "execution-settings" | "queue-remove" | "queue-move" | "cache-cleanup" | "activate"
-        | "log-history" | "read-log" | "export-log" => {
+        | "execution-settings" | "git-record" | "audit-history" | "queue-remove" | "queue-move"
+        | "cache-cleanup" | "activate" | "log-history" | "read-log" | "export-log" => {
             let file = std::fs::File::open(value("--file")?).map_err(|e| e.to_string())?;
             let payload = serde_json::from_reader(file).map_err(|e| e.to_string())?;
             session.task_operation(value("--task")?, action, payload)?

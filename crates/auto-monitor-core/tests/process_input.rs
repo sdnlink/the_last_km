@@ -8,6 +8,13 @@ const EOF: &[u8] = b"\x00EOF\xff";
 #[test]
 #[ignore = "controlled subprocess selected explicitly by parent"]
 fn input_fixture() {
+    #[cfg(windows)]
+    unsafe {
+        assert!(
+            windows_sys::Win32::System::Console::GetConsoleWindow().is_null(),
+            "重定向输入的后台进程不能弹出控制台"
+        );
+    }
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_secs(15));
         std::process::exit(99);

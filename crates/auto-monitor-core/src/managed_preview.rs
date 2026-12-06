@@ -15,7 +15,7 @@ use std::{
     io::Read,
     net::TcpStream,
     path::{Component, Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc, Mutex,
@@ -446,7 +446,7 @@ fn launch(directory: &Path, base: &Path, root: &Path, fallback: &Path) -> Result
         let input = runtime.join("input.json");
         let result = runtime.join("result.json");
         save_json(&input,&json!({"dependencies":dependencies,"backend":preferences.backend,"cache":cache.join("vite-cache"),"result":result})).map_err(err)?;
-        let mut command = Command::new("node");
+        let mut command = crate::execution::background_command("node");
         restore_desktop_environment(&mut command);
         command
             .arg(runner)

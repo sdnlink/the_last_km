@@ -68,7 +68,10 @@ pub(crate) fn prepare(command: &mut Command, limits: ProcessLimits) -> io::Resul
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_SUSPENDED);
+        command.creation_flags(
+            windows_sys::Win32::System::Threading::CREATE_SUSPENDED
+                | windows_sys::Win32::System::Threading::CREATE_NO_WINDOW,
+        );
     }
     Ok(())
 }

@@ -40,7 +40,7 @@ use serde_json::{json, Value};
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     time::Duration,
 };
 
@@ -205,7 +205,7 @@ pub fn supervise_with_options(
             save_json(&path, &state).map_err(|e| e.to_string())?;
             return Ok(0);
         }
-        let mut command = Command::new(program);
+        let mut command = crate::execution::background_command(program);
         crate::execution::restore_desktop_environment(&mut command);
         command.args(args).stdin(Stdio::null());
         crate::process_resources::prepare(&mut command, Default::default())
@@ -214,9 +214,9 @@ pub fn supervise_with_options(
         {
             use std::os::windows::process::CommandExt;
             use windows_sys::Win32::System::Threading::{
-                CREATE_NEW_PROCESS_GROUP, CREATE_SUSPENDED,
+                CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED,
             };
-            command.creation_flags(CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP);
+            command.creation_flags(CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
         }
 
         #[cfg(unix)]

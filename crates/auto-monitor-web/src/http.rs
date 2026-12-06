@@ -30,6 +30,15 @@ pub fn router(
     let state = AppState { session, updates };
     Router::new()
         .route(
+            "/favicon.svg",
+            get(|| async {
+                asset(
+                    "image/svg+xml",
+                    include_str!("../../../console/static/favicon.svg"),
+                )
+            }),
+        )
+        .route(
             "/",
             get(|| async { asset("text/html", include_str!("../../../web/index.html")) }),
         )

@@ -2,7 +2,7 @@
 use super::*;
 
 pub(super) fn candidate_tree(workspace: &Path, index: &Path) -> Result<String, String> {
-    let mut command = Command::new("git");
+    let mut command = crate::execution::background_command("git");
     command
         .arg("-C")
         .arg(workspace)
@@ -12,7 +12,7 @@ pub(super) fn candidate_tree(workspace: &Path, index: &Path) -> Result<String, S
         return Err("无法创建候选暂存区".into());
     }
     for args in [&["add", "-A"][..], &["write-tree"][..]] {
-        let output = Command::new("git")
+        let output = crate::execution::background_command("git")
             .arg("-C")
             .arg(workspace)
             .env("GIT_INDEX_FILE", crate::paths::external_path(index))
@@ -197,7 +197,7 @@ pub(super) fn publish(
             return Err("原工作区有未提交修改，保留提交等待合并".into());
         }
         let source = git(state.source_root(), &["rev-parse", "HEAD"])?;
-        let ancestor = Command::new("git")
+        let ancestor = crate::execution::background_command("git")
             .arg("-C")
             .arg(&state.workspace)
             .args(["merge-base", "--is-ancestor", &source, &commit])
@@ -227,7 +227,7 @@ fn prepare_merge(
     source: &str,
     candidate: &str,
 ) -> Result<Publication, String> {
-    let output = Command::new("git")
+    let output = crate::execution::background_command("git")
         .arg("-C")
         .arg(&state.workspace)
         .args(["merge-tree", "--write-tree", candidate, source])
@@ -366,7 +366,7 @@ pub(super) fn recover_conflict(directory: &Path) -> Result<(), String> {
                 return Err("冲突恢复发现新的未提交修改，已保留现场".into());
             }
             Some(
-                Command::new("git")
+                crate::execution::background_command("git")
                     .arg("-C")
                     .arg(&state.workspace)
                     .args([

@@ -21,12 +21,12 @@ pub fn open(url: &str) -> Result<(), String> {
         return Err("预览地址不是已登记的回环地址".into());
     }
     #[cfg(target_os = "linux")]
-    let mut command = std::process::Command::new("xdg-open");
+    let mut command = crate::execution::background_command("xdg-open");
     #[cfg(target_os = "macos")]
-    let mut command = std::process::Command::new("open");
+    let mut command = crate::execution::background_command("open");
     #[cfg(windows)]
     let mut command = {
-        let mut command = std::process::Command::new("rundll32.exe");
+        let mut command = crate::execution::background_command("rundll32.exe");
         command.arg("url.dll,FileProtocolHandler");
         command
     };

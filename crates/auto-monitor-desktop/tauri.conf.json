@@ -23,7 +23,8 @@
       "../../console/static/translations.js",
       "../../web/layout.js",
       "../../web/transport.js",
-      "../../web/retention-ui.js"
+      "../../web/retention-ui.js",
+      "../../console/static/favicon.svg"
     ]
   },
   "app": {
@@ -47,7 +48,9 @@
   "bundle": {
     "active": false,
     "icon": [
-      "icons/icon.png"
+      "icons/icon.png",
+      "icons/icon.ico",
+      "icons/icon.icns"
     ]
   }
 }

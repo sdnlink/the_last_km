@@ -15,7 +15,6 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    process::Command,
     sync::atomic::{AtomicU8, Ordering},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -343,7 +342,7 @@ fn err(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
-    let mut command = Command::new("git");
+    let mut command = crate::execution::background_command("git");
     crate::execution::restore_desktop_environment(&mut command);
     let output = command
         .arg("-C")
@@ -1590,7 +1589,7 @@ fn build_cache(state: &WorkflowState) -> Result<Option<PathBuf>, String> {
             }
         }
     }
-    let output = Command::new("rustc")
+    let output = crate::execution::background_command("rustc")
         .arg("--version")
         .current_dir(&state.workspace)
         .envs(&state.config.build_environment)

@@ -1,3 +1,5 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
 #[cfg(feature = "desktop-acceptance")]
 mod acceptance;
 mod session;
@@ -215,6 +217,31 @@ fn run() -> Result<(), String> {
 fn main() -> ExitCode {
     if let Err(error) = run() {
         eprintln!("{error}\n{USAGE}");
+        #[cfg(windows)]
+        {
+            if std::env::args_os().len() == 1 {
+                // GUI-subsystem programs have no terminal on double-click; keep startup
+                // failures visible without creating a console or requiring a CLI.
+                #[link(name = "user32")]
+                extern "system" {
+                    fn MessageBoxW(
+                        window: *mut std::ffi::c_void,
+                        text: *const u16,
+                        title: *const u16,
+                        kind: u32,
+                    ) -> i32;
+                }
+                let text: Vec<u16> = format!("Auto Monitor 启动失败：\n{error}")
+                    .encode_utf16()
+                    .chain(Some(0))
+                    .collect();
+                let title: Vec<u16> = "Auto Monitor".encode_utf16().chain(Some(0)).collect();
+                unsafe {
+                    MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), 0x10);
+                }
+            }
+        }
+
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS

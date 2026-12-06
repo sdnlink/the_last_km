@@ -36,6 +36,13 @@ impl Drop for Directory {
 #[test]
 #[ignore = "child process used by native lifecycle tests"]
 fn native_command_fixture() {
+    #[cfg(windows)]
+    unsafe {
+        assert!(
+            windows_sys::Win32::System::Console::GetConsoleWindow().is_null(),
+            "后台任务不能创建控制台窗口"
+        );
+    }
     fs::write("started", b"started").unwrap();
     io::stdout()
         .write_all(b"native \xe4\xb8\xad\xe6\x96\x87\xff")

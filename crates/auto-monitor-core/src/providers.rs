@@ -11,7 +11,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::net::Ipv6Addr;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -790,7 +790,7 @@ pub fn probe_version(
         return Ok(None);
     };
     let started = Instant::now();
-    let mut command = Command::new(program);
+    let mut command = crate::execution::background_command(program);
     crate::execution::restore_desktop_environment(&mut command);
     command
         .arg("--version")

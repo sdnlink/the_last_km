@@ -50,6 +50,8 @@ jobs:
       - run: cargo check --locked -p auto-monitor-desktop
       - run: cargo test --locked -p auto-monitor-desktop --test task_log_session
       - run: cargo build --locked -p auto-monitor-desktop --features desktop-acceptance
+      - if: runner.os == 'Windows'
+        run: node tools/verify-windows-desktop.mjs target/debug/auto-monitor-desktop.exe
       - name: Run real Linux WebView acceptance
         if: runner.os == 'Linux'
         run: dbus-run-session -- xvfb-run -a node tools/verify-desktop-ci.mjs
@@ -66,6 +68,10 @@ jobs:
           if-no-files-found: error
       # The artifact uses a separate build without the test-only IPC command.
       - run: cargo build --locked --release -p auto-monitor-desktop
+      - if: runner.os == 'Windows'
+        run: node tools/verify-windows-desktop.mjs
+      - if: runner.os == 'Windows'
+        run: ./tools/verify-windows-window.ps1 -Binary "${{ github.workspace }}/target/release/auto-monitor-desktop.exe"
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}

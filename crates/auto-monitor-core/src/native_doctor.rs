@@ -39,7 +39,7 @@ fn locate(name: &str, paths: &[PathBuf]) -> Option<PathBuf> {
     None
 }
 pub fn inspect(directory: &Path, payload: &Value) -> Result<Value, String> {
-    let mut command = std::process::Command::new("unused");
+    let mut command = crate::execution::background_command("unused");
     crate::execution::restore_desktop_environment(&mut command);
     let path = command
         .get_envs()

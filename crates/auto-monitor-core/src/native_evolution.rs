@@ -6,7 +6,7 @@ use crate::{
     storage::save_json,
 };
 use serde_json::{json, Value};
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path};
 
 pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String> {
     if !(1..=100).contains(&cycles) {
@@ -125,7 +125,7 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
                     .iter()
                     .map(|(name, root)| (name.as_str(), root)),
             ) {
-                let before = Command::new("git")
+                let before = crate::execution::background_command("git")
                     .arg("-C")
                     .arg(root)
                     .args(["rev-parse", "HEAD"])

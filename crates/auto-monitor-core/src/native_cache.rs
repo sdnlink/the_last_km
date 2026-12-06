@@ -147,7 +147,7 @@ pub(crate) fn directory(project: &Path, key: &str) -> Result<PathBuf, String> {
     if root.ancestors().any(Path::is_symlink) {
         return Err("共享缓存不能通过符号链接写入".into());
     }
-    let mut command = std::process::Command::new("git");
+    let mut command = crate::execution::background_command("git");
     crate::execution::restore_desktop_environment(&mut command);
     let result = command
         .arg("-C")

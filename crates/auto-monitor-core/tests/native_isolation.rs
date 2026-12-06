@@ -31,7 +31,24 @@ fn isolated_filesystem_child() {
         git_marker
     };
     assert!(fs::write(&git_target, "bad reference").is_err());
-    let mut protected_files = vec![git_target, root.join("peer/source.txt")];
+    let locked_file = workspace.join("locked.txt");
+    let locked_directory = workspace.join("protected tests");
+    assert!(fs::write(&locked_file, "bad file change").is_err());
+    assert!(fs::remove_file(&locked_file).is_err());
+    assert!(fs::rename(&locked_file, workspace.join("moved-file")).is_err());
+    assert!(fs::write(locked_directory.join("case.txt"), "bad test change").is_err());
+    assert!(fs::write(locked_directory.join("new-case.txt"), "new test").is_err());
+    assert!(fs::rename(&locked_directory, workspace.join("moved-tests")).is_err());
+    assert!(fs::write(workspace.join("test-alias/case.txt"), "bad alias change").is_err());
+    let replacement = root.join("execution/replacement.txt");
+    fs::write(&replacement, "replacement").unwrap();
+    assert!(fs::rename(replacement, &locked_file).is_err());
+    let mut protected_files = vec![
+        git_target,
+        root.join("peer/source.txt"),
+        locked_file,
+        locked_directory.join("case.txt"),
+    ];
     if read_only {
         protected_files.push(workspace.join("source.txt"));
     }
@@ -82,6 +99,18 @@ fn role_isolation_preserves_execution_and_cache_writes_and_protects_source_and_g
         for file in ["worktree/source.txt", "peer/source.txt"] {
             fs::write(root.join(file), "original").unwrap();
         }
+        fs::write(root.join("worktree/locked.txt"), "protected file").unwrap();
+        fs::create_dir(root.join("worktree/protected tests")).unwrap();
+        fs::write(
+            root.join("worktree/protected tests/case.txt"),
+            "protected test",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(
+            root.join("worktree/protected tests"),
+            root.join("worktree/test-alias"),
+        )
+        .unwrap();
         let git_target = if git_directory {
             fs::create_dir(root.join("worktree/.git")).unwrap();
             root.join("worktree/.git/HEAD")
@@ -118,6 +147,11 @@ fn role_isolation_preserves_execution_and_cache_writes_and_protects_source_and_g
             &root.join("execution"),
             Some(&root.join("cache")),
             read_only,
+            &[
+                "locked.txt".into(),
+                "test-alias".into(),
+                "not-created.txt".into(),
+            ],
         )
         .unwrap();
         let result = run_with_limits(
@@ -136,6 +170,15 @@ fn role_isolation_preserves_execution_and_cache_writes_and_protects_source_and_g
             String::from_utf8_lossy(&result.stderr)
         );
         assert!(!result.timed_out);
+        assert_eq!(
+            fs::read_to_string(root.join("worktree/locked.txt")).unwrap(),
+            "protected file"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("worktree/protected tests/case.txt")).unwrap(),
+            "protected test"
+        );
+        assert!(!root.join("worktree/not-created.txt").exists());
         assert_eq!(
             fs::read_to_string(root.join("execution/report.json")).unwrap(),
             "actual role result"

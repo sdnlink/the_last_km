@@ -1172,7 +1172,7 @@ pub fn run(
                                 .config
                                 .protected_paths
                                 .iter()
-                                .any(|path| Path::new(file).starts_with(path))
+                                .any(|path| crate::native_isolation::path_is_protected(file, path))
                             {
                                 return Err(format!("Worker 修改了受保护路径：{file}"));
                             }

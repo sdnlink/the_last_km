@@ -15,7 +15,7 @@
 | G07 发布合并 | 每项接收后真实中文提交、合回原分支；原分支推进后补验；冲突交规划和可写 Worker | `agent_delivery.rs`；合并补验、真实冲突回归；干净合并和冲突交接均有预写事务恢复，不覆盖用户脏工作区 |
 | G08 异常恢复 | 沿候选恢复、优先接收已捕获报告、有限格式修复、Referee 调用、重复恢复路径阻断、具体等待条件 | `recovery.rs`、`review_guard.rs` 已进入实际循环；预算追加不会重做已捕获 Worker |
 | G09 预算 | 默认 10 小时/1000 次，调用前累计扣减、重启不清零、页面和 CLI 调整上限 | 暂停/预算恢复/历史用量继承回归 |
-| G10 进程 | 单轮与空闲超时、输出上限、Unix 进程组终止、POSIX 单进程地址空间/单文件上限、Windows Job 进程树及单进程提交内存限制 | `execution.rs`、`process_resources.rs`；Linux 实测硬上限、后代继承及父进程不变，macOS/Windows 核心交叉编译通过，真实系统执行仍待验收；Windows 单文件硬上限尚不支持，非零配置明确拒绝；不是跨平台文件或整树内存沙箱 |
+| G10 进程 | 单轮与空闲超时、输出上限、Unix 进程组终止、Linux 单进程地址空间/单文件上限、Windows Job 进程树及单进程提交内存限制 | `execution.rs`、`process_resources.rs`；三平台核心回归已在 Actions 通过，Linux 实测硬上限、后代继承及父进程不变；Windows 单文件硬上限及 macOS 内存硬上限尚不支持，非零配置明确拒绝；不是跨平台文件或整树内存沙箱 |
 | G11 隔离和日志 | Linux Bubblewrap 限制源码与 Git 写入；只读取证仍可写执行目录/缓存；角色凭据环境与页面输出脱敏 | Linux 直接角色进程实测 Reviewer 写源码失败；Paseo daemon 在 CLI 进程之外执行，其权限依赖后端模式，等效 OS 隔离仍需补齐；macOS 已接入 Seatbelt 文件边界，并在 GitHub Actions 实测源码/执行目录/缓存的写入边界。Windows 的等效 OS 隔离仍待实现和实测 |
 | G12 历史迁移 | 只读导入旧检查点、需求、日志和被引用的内部证据，记录哈希/缺失；显式新建原生续接任务继承累计用量 | `legacy_import.rs`、`legacy_requirements.rs`；关联跨仓回执，继承历史追加要求、当前队列要求及未完成队列，保留周期和时间；附件迁入任务目录，校验摘要；角色读取 /legacy/evidence 与 /legacy/requirements；旧验收保持历史属性 |
 | G13 业务追溯 | 当前角色/派单、调用和时间、模块业务进度、检查/证据、Git 差异、不可变结论与合并状态 | 共享任务页面和概览；按保存接收结果投影，Git 内结论校验引用、候选和摘要；原生及导入旧任务支持受控审计引用维护；Linux 资源来自真实系统，其他平台未采集指标返回 null |
@@ -25,7 +25,7 @@
 | G17 管理 | 暂停、继续、停止、追加需求、检查/角色/预算调整、队列管理、归档、跨进程控制 | HTTP/IPC/CLI 共用 Session；运行中修改需先到暂停边界；外部继续请求由已有入口接收，无入口时 CLI 实际续跑，恢复请求按一次性日志消费 |
 | G18 页面 | 共用创建/详情、附件、概览、资源、执行器设置、历史导入、日志历史和交付记录 | 真实 Chrome 宽屏/窄屏验收；独立来源的本地静态预览、中英文切换及语言持久化已接通；动态计数、阶段、耗时和交付状态已接通；原始报告、日志与用户输入保持原文 |
 | G19 演进 | `evolve --cycles` 对明确授权的项目多周期选题、独立审查、合并与断点续接，跨周期共享累计预算；修复经验持久化；原生程序显式激活/回滚 | 预算中断后续接、跨周期计量、无新源码变化停止、激活/幂等/变更保护/回滚均有实际回归；激活仍须显式操作 |
-| G20 桌面发行 | Linux 原生 Tauri、私有 GTK/WebKit、glibc 基线校验、可移动 ELF 单文件与本地安装脚本 | 宿主机原生构建及真实窗口验收，无 Docker；Windows/macOS 签名发行、升级和现场验收仍需补齐 |
+| G20 桌面发行 | Linux 原生 Tauri、私有 GTK/WebKit、glibc 基线校验、可移动 ELF 单文件与本地安装脚本；Windows NSIS、macOS app/DMG | 三平台真实桌面及 0.1.0 → 0.1.1 数据续跑通过；Windows/macOS 真实旧安装包升级与重复安装通过。宿主机原生构建，无 Docker；签名、公证、任意历史版本兼容及安装回滚仍需补齐 |
 
 ## 原生接口
 
@@ -71,7 +71,7 @@
 - Windows 文件隔离尚无执行实现，`native_isolation.rs` 在该平台当前返回成功而不施加文件边界。
 - macOS Seatbelt 文件边界与真实桌面操作已在 GitHub Actions 的 macOS 实机通过；这不代表真实模型或远程 daemon 已验收。
 - Paseo daemon 执行进程位于 CLI 隔离边界之外，实际模型角色会话及等效 OS 隔离仍待补齐。
-- Windows/macOS 的真实桌面及 NSIS/app/dmg 安装验收已接入 GitHub Actions。签名、公证、真实 CI 结果与跨版本升级仍未验收；用户已完成推送，Windows NSIS 与 macOS DMG 安装和同版本重复安装、Linux/macOS/Windows 三平台真实桌面已通过，完整核心回归仍按日志修复。正式构建不启用专用测试入口，见 [GitHub Actions 验收](native-github-actions.md)。
+- Windows/macOS 的真实桌面及 NSIS/app/dmg 安装验收已接入 GitHub Actions。三平台核心、真实桌面和明确版本对的跨版本升级均已通过，见 R17/R18。签名、公证、任意历史版本兼容及安装回滚仍未验收。正式构建不启用专用测试入口，见 [GitHub Actions 验收](native-github-actions.md)。
 
 再次对照旧 CLI 补齐了 Guardian 的停止宽限、退避参数和 Windows 异常退出分类，R16 已完成实现；Windows 实际进程树及控制事件效果仍由 Actions 验证。已完成的检查扫描、多仓交付、证据封存和 Linux 桌面闭环继续复用现有实现与回执。
 
@@ -107,4 +107,12 @@ GitHub Actions [47628443817](https://github.com/sdnlink/the_last_km/actions/runs
 
 新增固定旧版真实产物到 0.1.1 的升级闭环，统一原生包版本，三平台 CLI 核对旧任务、原日志、MCP 设置、累计预算、原候选和已合并交付。Windows/macOS 安装验收从同版本重复安装扩展为旧 NSIS/DMG 安装 → 新版覆盖升级 → 重复安装 → 沿保存候选继续。基线来源绑定成功的 main 提交，不构造历史接收数据。
 
-本机在固定旧提交编译的 0.1.0 与当前 0.1.1 之间实测通过：调用累计 4 → 6，20 份原始证据保持摘要，旧命令只执行一次，已接收 BUILD 的提交及接收时间保持不变，最终验证沿原候选完成。下载的 GitHub Ubuntu 旧二进制要求的 glibc 高于本机 2.28，本机没有替换系统 glibc；原产物与安装包场景交由对应 Actions 实机验证。三平台升级结果待本轮 CI，具体边界见 [升级验收](native-github-actions.md)。
+本机在固定旧提交编译的 0.1.0 与当前 0.1.1 之间实测通过：调用累计 4 → 6，20 份原始证据保持摘要，旧命令只执行一次，已接收 BUILD 的提交及接收时间保持不变，最终验证沿原候选完成。下载的 GitHub Ubuntu 旧二进制要求的 glibc 高于本机 2.28，本机没有替换系统 glibc。
+
+GitHub Actions [47630648836](https://github.com/sdnlink/the_last_km/actions/runs/47630648836) 的三平台核心、四阶段真实桌面、共享浏览器和真实二进制升级全部通过；已下载三份 `upgrade.json`，均记录 4 → 6 次调用、20 份不变原始证据、1 次旧命令执行和 2 项接收。安装升级 [47630648796](https://github.com/sdnlink/the_last_km/actions/runs/47630648796) 的 Windows NSIS 与 macOS DMG 同样通过；安装后 doctor 版本、无控制台 Windows GUI 窗口及旧候选续跑已核对。具体版本对及边界见 [升级验收](native-github-actions.md)。
+
+## R19 受保护路径的执行时边界
+
+Linux/macOS 直接角色执行现在把 `agent.protected_paths` 中已有文件和目录的实际目标纳入 Bubblewrap/Seatbelt，只读保护与 `.git` 一起在启动前生效；stdio MCP 角色复用同一链路。保护文件不能写入、删除或替换，保护目录不能新增文件，链接到受保护目标的普通路径同样不可写。授权源码、执行目录和共享缓存继续可写。源码差异核对继续保留，并修正 `./tests` 与 `.` 的范围匹配。
+
+未创建的保护路径不生成占位文件、不冻结整个父目录，仍由候选差异校验拦截；符号链接本身的替换及预先存在的其他硬链接别名不承诺统一 OS 保护，候选校验继续负责配置路径的变更。Windows 文件隔离、远程 MCP/Paseo daemon 的隔离继续保留为缺口。Linux 已实测文件写入、删除、替换、目录新增、符号链接目标及完整 Worker → Reviewer → Git 交付；macOS 本轮改动的实际结果以后续 CI 为准。

@@ -45,3 +45,5 @@ Windows 保存 JSON 检查点时，对拒绝删除共享或锁冲突导致的原
 核心矩阵的 Linux、macOS、Windows 均运行上述真实双程序流程。Windows/macOS 安装 job 另外下载真实旧 NSIS/DMG，在临时安装位置先安装 0.1.0，再覆盖升级到 0.1.1 并重复安装新版；从已安装程序运行 doctor 核对前后版本，同一份旧数据在升级后由新版实际续跑。安装数据与应用目录分离，安装过程不移除项目、用户凭据或历史检查点。正式安装包不启用测试 IPC feature。
 
 本轮只验证该明确版本对。它不代表任意历史版本都兼容，也不代表完成签名、公证或安装回滚。Rust 包统一继承 workspace 的 0.1.1，Tauri 安装元数据由 `tools/verify-app-version.mjs` 核对一致性。
+
+实际结果：提交 `d8dae5b` 的 [三平台升级与桌面验收](https://github.com/sdnlink/the_last_km/actions/runs/47630648836) 和 [Windows/macOS 安装升级](https://github.com/sdnlink/the_last_km/actions/runs/47630648796) 全部通过。三平台 `upgrade.json` 均为 `passed: true`、`calls_before: 4`、`calls_after: 6`、`evidence_files: 20`、`command_executions: 1`，且保留原接收时间和提交。Windows 安装产物校验为 GUI 子系统，并实际发现 Auto Monitor 窗口；不弹出独立控制台。安装版本断言从工作区版本与固定旧基线读取，后续更新版本不会残留硬编码判断。

@@ -4,13 +4,25 @@ use std::path::Path;
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
 use std::{collections::BTreeSet, ffi::OsString, path::PathBuf};
 
+pub(crate) fn path_is_protected(file: &str, protected: &str) -> bool {
+    let mut target = Path::new(file)
+        .components()
+        .filter(|part| !matches!(part, std::path::Component::CurDir));
+    Path::new(protected)
+        .components()
+        .filter(|part| !matches!(part, std::path::Component::CurDir))
+        .all(|part| target.next() == Some(part))
+}
+
 /// The role can write its execution directory and shared toolchain cache.
-/// Implementation turns also get their worktree, with its Git marker protected.
+/// Implementation turns also get their worktree, with its Git marker and
+/// existing configured protected paths mounted read-only.
 pub fn isolate_role(
     request: &mut ExecutionRequest,
     execution_root: &Path,
     cache: Option<&Path>,
     read_only: bool,
+    protected_paths: &[String],
 ) -> Result<(), String> {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
@@ -29,16 +41,51 @@ pub fn isolate_role(
                 }
             }
         }
-        let marker = request.cwd.join(".git");
-        let protected = BTreeSet::from([marker.clone(), canonical(&marker)?]);
+        let protected = protected_roots(&request.cwd, protected_paths)?;
         #[cfg(target_os = "linux")]
         linux(request, &roots, &protected)?;
         #[cfg(target_os = "macos")]
         macos(request, &roots, &protected)?;
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let _ = (request, execution_root, cache, read_only);
+    let _ = (request, execution_root, cache, read_only, protected_paths);
     Ok(())
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn protected_roots(workspace: &Path, paths: &[String]) -> Result<BTreeSet<PathBuf>, String> {
+    let workspace = canonical(workspace)?;
+    let marker = workspace.join(".git");
+    let mut protected = BTreeSet::from([marker.clone(), canonical(&marker)?]);
+    for path in paths {
+        let relative = Path::new(path);
+        if path.is_empty()
+            || path.contains('\0')
+            || relative.is_absolute()
+            || relative
+                .components()
+                .any(|part| matches!(part, std::path::Component::ParentDir))
+        {
+            return Err("保护范围须使用项目内的相对路径".into());
+        }
+        let path = workspace.join(relative);
+        match std::fs::symlink_metadata(&path) {
+            Ok(_) => {
+                // Mount the resolved target: Bubblewrap cannot bind over a
+                // symlink destination. Other symlinks to this target then see
+                // the same read-only mount.
+                protected.insert(canonical(&path)?);
+            }
+            // Absent paths remain covered by candidate diff validation. Do not
+            // create placeholder files in the user's candidate or freeze its
+            // entire parent directory just to make a mount target.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(format!("无法读取角色保护路径 {}：{error}", path.display()));
+            }
+        }
+    }
+    Ok(protected)
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -158,6 +205,16 @@ fn macos(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn protected_scope_matches_components_and_project_root() {
+        assert!(path_is_protected("tests/case.rs", "./tests/"));
+        assert!(path_is_protected("./tests/case.rs", "tests"));
+        assert!(path_is_protected("src/main.rs", "."));
+        assert!(path_is_protected("tests", "tests"));
+        assert!(!path_is_protected("tests-extra/case.rs", "tests"));
+        assert!(!path_is_protected("src/tests.rs", "tests"));
+    }
 
     #[test]
     fn seatbelt_paths_are_parameters_and_protected_roots_are_explicit() {

@@ -91,7 +91,8 @@ fn native_task_cli_creates_executes_reopens_and_reads_logs() {
         "{}",
         String::from_utf8_lossy(&run.stderr)
     );
-    assert!(String::from_utf8_lossy(&run.stdout).contains(&format!("auto-monitor-cli {}",env!("CARGO_PKG_VERSION"))));
+    assert!(String::from_utf8_lossy(&run.stdout)
+        .contains(&format!("auto-monitor-cli {}", env!("CARGO_PKG_VERSION"))));
     let listed = dir.command("list").output().unwrap();
     let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
     assert_eq!(listed[0]["status"], "Succeeded");

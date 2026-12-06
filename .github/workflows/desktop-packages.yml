@@ -132,14 +132,14 @@ jobs:
           if ($previous.ExitCode -ne 0) { throw 'Previous release installation failed' }
           $data = Join-Path $env:GITHUB_WORKSPACE 'artifacts/native-upgrade/data'
           $prior = & "$destination/auto-monitor-desktop.exe" doctor --data-dir "$data" | ConvertFrom-Json
-          if ($prior.version -ne '0.1.0') { throw 'Previous installed version mismatch' }
+          if ($prior.version -ne (Get-Content tools/upgrade-baseline.json -Raw | ConvertFrom-Json).version) { throw 'Previous installed version mismatch' }
           foreach ($pass in 1,2) {
             $process = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$destination") -Wait -PassThru
             if ($process.ExitCode -ne 0) { throw "Installer exited $($process.ExitCode)" }
             & "$destination/auto-monitor-desktop.exe" doctor --data-dir "$data" | Out-File "artifacts/install-$pass.json" -Encoding utf8
             if ($LASTEXITCODE -ne 0) { throw 'Installed executable failed' }
             $receipt = Get-Content "artifacts/install-$pass.json" -Raw | ConvertFrom-Json
-            if ($receipt.version -ne '0.1.1') { throw 'Upgraded installed version mismatch' }
+            if ($receipt.version -ne (Get-Content crates/auto-monitor-desktop/tauri.conf.json -Raw | ConvertFrom-Json).version) { throw 'Upgraded installed version mismatch' }
           }
           ./tools/verify-windows-window.ps1 -Binary "$destination/auto-monitor-desktop.exe"
           Get-FileHash $installer.FullName -Algorithm SHA256 | ConvertTo-Json | Out-File artifacts/installer-hash.json -Encoding utf8
@@ -158,7 +158,7 @@ jobs:
           test -n "$previous_app"
           ditto "$previous_app" "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app"
           "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app/Contents/MacOS/auto-monitor-desktop" doctor --data-dir "$GITHUB_WORKSPACE/artifacts/native-upgrade/data" > artifacts/install-previous.json
-          node -e "const value=require('./artifacts/install-previous.json');if(value.version!=='0.1.0')throw Error('Previous installed version mismatch')"
+          node -e "const value=require('./artifacts/install-previous.json');if(value.version!==require('./tools/upgrade-baseline.json').version)throw Error('Previous installed version mismatch')"
           hdiutil detach "$previous_mount"
           trap - EXIT
           package=$(find target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)
@@ -172,7 +172,7 @@ jobs:
           for pass in 1 2; do
             ditto "$app" "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app"
             "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app/Contents/MacOS/auto-monitor-desktop" doctor --data-dir "$GITHUB_WORKSPACE/artifacts/native-upgrade/data" > "artifacts/install-$pass.json"
-            node -e "const value=require('./artifacts/install-$pass.json');if(value.version!=='0.1.1')throw Error('Upgraded installed version mismatch')"
+            node -e "const value=require('./artifacts/install-$pass.json');if(value.version!==require('./crates/auto-monitor-desktop/tauri.conf.json').version)throw Error('Upgraded installed version mismatch')"
           done
           shasum -a 256 "$package" > artifacts/installer.sha256
       - name: Resume saved candidate after installation upgrade

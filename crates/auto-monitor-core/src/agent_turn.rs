@@ -334,7 +334,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     merge_execute/merge_review 表示原分支更新后的合并候选，只读取证；需要修改请 Reviewer 返回 dispatch，重新规划后由可写 Worker 修复。\n\
     wait 必须说明不可替代的外部条件和责任方。wait_probe 为可选对象，以 kind 区分：path_exists（repository=main，location=source 或 workspace，path=项目相对路径）、tcp_ready（address=数字 IP:端口）、retry_after（seconds=15，允许 15–3600 秒）或 configuration_changed。retry_after 仅用于暂时不可用；同一等待最多自动续跑 3 次。未提供探测条件时仅观察执行配置变化。探测只触发原角色续跑，不证明业务成功；不能用文字猜测恢复、执行任意探测命令或要求 Watcher 做正式检查。\n\
     execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过；只读阶段需修复则返回 dispatch 交规划。\n\
-    严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
+    protected_paths 是各仓库内禁止修改的相对文件或目录，read_only 表示本轮源码整体只读；执行目录和缓存仍可用于报告与取证。Reviewer 不得将保护路径列入可修改范围，需要变更权限时明确反馈给用户。严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
     本轮输入：{}",report.display(),context)
 }
 
@@ -479,6 +479,8 @@ pub(super) fn invoke(
         "repair_only":state.report_repairs>0,"invalid_report":state.invalid_report,"report_error":state.last_error,"failed_stage":state.failed_stage,
         "report_template":template(stage,state,checkpoint)});
     context["acceptance_plan"] = json!(state.config.acceptance_plan);
+    context["protected_paths"] = json!(state.config.protected_paths);
+    context["read_only"] = json!(read_only);
     if let Some(selection) = state
         .config
         .acceptance_plan
@@ -858,7 +860,13 @@ pub(super) fn invoke(
         .as_ref()
         .is_none_or(|server| server.transport == "stdio")
     {
-        crate::native_isolation::isolate_role(&mut request, &call, cache.as_deref(), read_only)?;
+        crate::native_isolation::isolate_role(
+            &mut request,
+            &call,
+            cache.as_deref(),
+            read_only,
+            &state.config.protected_paths,
+        )?;
     }
     let mut out = fs::File::create(call.join("stdout.log")).map_err(err)?;
     let mut stderr = fs::File::create(call.join("stderr.log")).map_err(err)?;

@@ -303,6 +303,22 @@ fn role_child() {
             report["action"] = json!("accept");
         }
         "execute" | "merge_execute" => {
+            if requirement.contains("protected-files") {
+                assert_eq!(
+                    context["protected_paths"],
+                    json!(["./README.md", "not-created.txt"])
+                );
+                assert_eq!(
+                    context["read_only"],
+                    json!(context["task"]["kind"] == "verification")
+                );
+                assert!(fs::write(root.join("README.md"), "unauthorized change").is_err());
+                assert!(fs::remove_file(root.join("README.md")).is_err());
+                assert_eq!(
+                    fs::read_to_string(root.join("README.md")).unwrap(),
+                    "original\n"
+                );
+            }
             if context["requirement"]
                 .as_str()
                 .unwrap()
@@ -4550,4 +4566,36 @@ fn mcp_roles_complete_planning_implementation_review_and_git_delivery() {
     assert!(state.calls >= 6);
     assert!(state.deliveries.iter().any(|v| v["kind"] == "accepted"));
     assert_eq!(git(&project, &["show", "HEAD:app.txt"]), "delivered");
+}
+
+#[test]
+fn protected_files_remain_read_only_during_real_worker_delivery() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("protected-files: 实现 app.txt，禁止修改 README.md");
+    input["agent"]["protected_paths"] = json!(["./README.md", "not-created.txt"]);
+    let data = fixture.0.join("protected-data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("README.md")).unwrap(),
+        "original\n"
+    );
+    assert_eq!(git(&project, &["show", "HEAD:app.txt"]), "delivered");
+    assert!(!project.join("not-created.txt").exists());
+    let state = agent_workflow::read(&data.join("native-runs").join(id)).unwrap();
+    assert_eq!(state.calls, 6);
+    assert!(state
+        .deliveries
+        .iter()
+        .any(|value| value["kind"] == "accepted"));
 }

@@ -83,15 +83,15 @@ if (!window.__nativeAcceptanceStarted) {
    if(config.phase===3){
     [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='浏览器').click();
     const browser=document.querySelector('.browser-panel'),preview=browser.querySelector('.preview-panel');preview.open=true;
-    fill(preview.querySelector('form'),'mode','static');fill(preview.querySelector('form'),'directory','.');button('启动预览').click();
-    await wait(()=>preview.querySelector('[role="status"]').textContent==='预览已就绪','task preview ready in browser tab');button('打开浏览器').click();
+    fill(preview.querySelector('form'),'mode','static');fill(preview.querySelector('form'),'directory','.');await wait(()=>button('启动预览')&&!button('启动预览').disabled,'preview start control ready');button('启动预览').click();
+    await wait(()=>preview.querySelector('[role="status"]').textContent==='预览已就绪','task preview ready in browser tab');await wait(()=>button('打开浏览器')&&!button('打开浏览器').disabled,'headless browser start control ready');button('打开浏览器').click();
     await wait(()=>browser.querySelector('img').naturalWidth===1280&&browser.querySelector('img').getBoundingClientRect().width>0&&!browser.querySelector('.browser-input button').disabled,'real headless preview rendered');
     const click=(x,y)=>{const image=browser.querySelector('img'),box=image.getBoundingClientRect();image.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:box.left+x*box.width/1280,clientY:box.top+y*box.height/800}));};
     click(100,40);await wait(()=>browser.querySelector('.browser-viewport').getAttribute('aria-busy')==='false','preview input focused');
     const input=browser.querySelector('[name="browser-text"]');input.value='Auto Monitor';browser.querySelector('.browser-input').requestSubmit();await wait(()=>!input.disabled,'preview text inserted');
     click(100,110);await wait(()=>browser.querySelector('.browser-viewport').getAttribute('aria-busy')==='false','preview button clicked');
     await wait(async()=>{const result=await invoke('task_operation',{taskId:'task-2',action:'browser-status',payload:{}});if(!result.text.includes('Hello Auto Monitor'))window.lastBrowserText=result.text;return result.text.includes('Hello Auto Monitor');},'actual preview interaction accepted');
-    button('停止浏览器').click();await wait(()=>browser.querySelector('[role="status"]').textContent==='浏览器未启动','headless browser stopped and profile cleaned');
+    await wait(()=>button('停止浏览器')&&!button('停止浏览器').disabled,'headless browser stop control ready');button('停止浏览器').click();await wait(()=>browser.querySelector('[role="status"]').textContent==='浏览器未启动','headless browser stopped and profile cleaned');
     await invoke('task_operation',{taskId:'task-2',action:'preview-stop',payload:{}});
     [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='交付').click();
    }
@@ -105,5 +105,5 @@ if (!window.__nativeAcceptanceStarted) {
    button('关闭提交详情').click();
   }
   if(errors.length)throw Error(errors.join('; '));await invoke('acceptance_report',{result:{passed:true,observed,errors,viewport:{width:innerWidth,height:innerHeight}}});
- })().catch(error=>invoke('acceptance_report',{result:{passed:false,observed,error:String(error),stack:error.stack,errors,lastBrowserText:window.lastBrowserText}}));
+ })().catch(error=>invoke('acceptance_report',{result:{passed:false,observed,error:String(error),stack:error.stack,errors,lastBrowserText:window.lastBrowserText,browserState:{status:document.querySelector('.browser-panel [role="status"]')?.textContent,error:document.querySelector('.browser-panel [role="alert"]')?.textContent,imageWidth:document.querySelector('.browser-panel img')?.naturalWidth,busy:document.querySelector('.browser-viewport')?.getAttribute('aria-busy'),buttons:[...document.querySelectorAll('.browser-toolbar button')].map(node=>({text:node.textContent,disabled:node.disabled}))}}}));
 }

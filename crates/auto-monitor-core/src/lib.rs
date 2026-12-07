@@ -43,6 +43,7 @@ pub mod agent_workflow;
 mod artifact_archive;
 pub mod attachments;
 mod evolution_evidence;
+mod evolution_promotion;
 mod evolution_verification;
 pub mod execution_evidence;
 pub mod legacy_import;

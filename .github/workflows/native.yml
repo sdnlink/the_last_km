@@ -38,6 +38,16 @@ jobs:
       - run: cargo build --locked --release -p auto-monitor-cli -p auto-monitor-web
       - name: Verify independent evolution and saved failure receipts
         run: node tools/verify-native-evolution.mjs
+      - name: Verify multi-repository evolution and partial merge recovery
+        run: node tools/verify-native-multi-evolution.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: multi-evolution-${{ matrix.os }}
+          path: |
+            artifacts/native-multi-evolution/receipt.json
+            artifacts/native-multi-evolution/data/native-evolutions
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:

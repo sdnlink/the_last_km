@@ -106,7 +106,11 @@ pub fn plan(directory: &Path, input: Value, cycles: u64) -> Result<Value, String
     let agent = config.agent.as_ref().unwrap();
     let source = git(&agent.cwd, &["rev-parse", "HEAD"])?;
     let branch = git(&agent.cwd, &["symbolic-ref", "--short", "HEAD"])?;
-    let clean = git(&agent.cwd, &["status", "--porcelain"])?.is_empty();
+    let mut workspaces = serde_json::Map::new();
+    for (name, root) in crate::evolution_verification::repositories(agent) {
+        workspaces.insert(name,json!({"clean":git(&root,&["status","--porcelain"])?.is_empty(),"branch":git(&root,&["symbolic-ref","--short","HEAD"])?}));
+    }
+    let clean = workspaces.values().all(|row| row["clean"] == true);
     let completed = state["no_change"] == true
         || state["history"]
             .as_array()
@@ -122,7 +126,7 @@ pub fn plan(directory: &Path, input: Value, cycles: u64) -> Result<Value, String
     };
     Ok(
         json!({"status":"planned","fingerprint":key,"journal":journal,"source_head":source,"source_branch":branch,
-        "source_clean":clean,"authorized_cycles":cycles,"completed_cycles":state["history"].as_array().map_or(0,Vec::len),
+        "source_clean":clean,"source_workspaces":workspaces,"authorized_cycles":cycles,"completed_cycles":state["history"].as_array().map_or(0,Vec::len),
         "current":state["current"],"calls":state["calls"].as_u64().unwrap_or(0),
         "elapsed_seconds":state["elapsed_seconds"].as_f64().unwrap_or(0.0),
         "verification_seconds":state["verification_seconds"].as_f64().unwrap_or(0.0),
@@ -224,8 +228,14 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
         let id = if let Some(id) = state["current"]["task_id"].as_str() {
             id.to_owned()
         } else {
-            if verification.is_some() && !git(&agent.cwd, &["status", "--porcelain"])?.is_empty() {
-                return Err("原工作区有未提交修改，独立演进尚未启动".into());
+            if verification.is_some() {
+                for (name, root) in crate::evolution_verification::repositories(agent) {
+                    if !git(&root, &["status", "--porcelain"])?.is_empty() {
+                        return Err(format!(
+                            "仓库 {name} 的原工作区有未提交修改，独立演进尚未启动"
+                        ));
+                    }
+                }
             }
             if state["current"].is_null() {
                 let heads = source_heads(agent)?;
@@ -257,11 +267,8 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
         };
         let run = directory.join("native-runs").join(&id);
         if let Some(verification) = &verification {
-            let base = state["current"]["source_head"]
-                .as_str()
-                .ok_or("演进基线缺失")?
-                .to_owned();
-            if !verification.check(agent, &journal, &mut state, "baseline", &base)? {
+            let bases = crate::evolution_promotion::baselines(&state)?;
+            if !verification.check(agent, &journal, &mut state, "baseline", &bases)? {
                 state["status"] = json!("waiting");
                 save_json(&journal, &state).map_err(|e| e.to_string())?;
                 return Ok(state);
@@ -325,68 +332,31 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             return Ok(state);
         }
         if let Some(verification) = &verification {
-            let candidate = workflow
-                .deliveries
-                .iter()
-                .rev()
-                .find(|row| row["kind"] == "accepted")
-                .and_then(|row| row["commit"].as_str())
-                .ok_or("演进缺少已接收候选")?
-                .to_owned();
-            if !verification.check(agent, &journal, &mut state, "candidate", &candidate)? {
+            let candidates = crate::evolution_promotion::candidates(&workflow, &state)?;
+            if !verification.check(agent, &journal, &mut state, "candidate", &candidates)? {
                 state["status"] = json!("waiting");
                 save_json(&journal, &state).map_err(|e| e.to_string())?;
                 return Ok(state);
             }
-            if !matches!(
-                crate::control::read_control(
-                    directory.join("native-control").join(format!("{id}.json"))
-                ),
-                Ok(None | Some(crate::control::ControlAction::Continue))
-            ) {
-                state["status"] = json!("waiting");
-                state["reason"] =
-                    json!("独立验证后收到暂停或停止请求，尚未合并；恢复后沿原候选继续");
-                save_json(&journal, &state).map_err(|e| e.to_string())?;
-                return Ok(state);
-            }
-            let base = state["current"]["source_head"]
-                .as_str()
-                .ok_or("演进基线缺失")?
-                .to_owned();
-            let head = git(&agent.cwd, &["rev-parse", "HEAD"])?;
-            if git(&agent.cwd, &["symbolic-ref", "--short", "HEAD"])? != workflow.source_branch
-                || !git(&agent.cwd, &["status", "--porcelain"])?.is_empty()
-                || (head != base
-                    && !(head == candidate
-                        && state["current"]["promotion"]["candidate"] == candidate))
+            if state["elapsed_seconds"].as_f64().unwrap_or(0.0)
+                + state["verification_seconds"].as_f64().unwrap_or(0.0)
+                >= agent.max_runtime_seconds as f64
             {
                 state["status"] = json!("waiting");
                 state["reason"] =
-                    json!("原分支、版本或工作区在演进期间发生变化，候选已保留，尚未合并");
+                    json!("累计时间上限已耗尽，候选和通过回执已保留；追加预算后继续合并");
                 save_json(&journal, &state).map_err(|e| e.to_string())?;
                 return Ok(state);
             }
-            state["current"]["promotion"] =
-                json!({"base":base,"candidate":candidate,"status":"prepared"});
-            save_json(&journal, &state).map_err(|e| e.to_string())?;
-            git(&agent.cwd, &["merge", "--ff-only", &candidate])?;
-            state["current"]["promotion"]["status"] = json!("merged");
-            save_json(&journal, &state).map_err(|e| e.to_string())?;
-            workflow.deferred_merge = false;
-            for row in workflow
-                .deliveries
-                .iter_mut()
-                .filter(|row| row["kind"] == "accepted")
-            {
-                row["merged"] = json!(true);
+            if !crate::evolution_promotion::promote(
+                &journal,
+                &run,
+                &mut state,
+                &mut workflow,
+                &candidates,
+            )? {
+                return Ok(state);
             }
-            save_json(&run.join("workflow.json"), &workflow).map_err(|e| e.to_string())?;
-            // The accepted task already archived its artifacts. Only merged worktrees are removed.
-            state["current"]["cleanup"] = match agent_workflow::cleanup_completed(&run) {
-                Ok(value) => value,
-                Err(error) => json!({"removed":false,"reason":error}),
-            };
         }
         let mut latest = std::collections::BTreeMap::new();
         for row in workflow
@@ -425,13 +395,8 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
 
 fn source_heads(agent: &crate::agent_workflow::AgentTask) -> Result<Value, String> {
     let mut heads = serde_json::Map::new();
-    for (name, root) in std::iter::once(("main", &agent.cwd)).chain(
-        agent
-            .repositories
-            .iter()
-            .map(|(name, root)| (name.as_str(), root)),
-    ) {
-        heads.insert(name.into(), json!(git(root, &["rev-parse", "HEAD"])?));
+    for (name, root) in crate::evolution_verification::repositories(agent) {
+        heads.insert(name, json!(git(&root, &["rev-parse", "HEAD"])?));
     }
     Ok(Value::Object(heads))
 }

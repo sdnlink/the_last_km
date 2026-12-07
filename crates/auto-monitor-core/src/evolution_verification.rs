@@ -8,7 +8,7 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -23,6 +23,11 @@ pub(super) struct Verification {
 #[serde(deny_unknown_fields)]
 struct Check {
     id: String,
+    #[serde(
+        default = "main_repository",
+        skip_serializing_if = "is_main_repository"
+    )]
+    repository: String,
     program: PathBuf,
     #[serde(default)]
     args: Vec<String>,
@@ -31,16 +36,23 @@ struct Check {
 
 impl Verification {
     pub(super) fn validate(&self, agent: &AgentTask) -> Result<(), String> {
-        if !agent.auto_merge || !agent.repositories.is_empty() {
-            return Err(
-                "独立演进验证目前只支持单仓库，须启用 auto_merge；候选在完整验证后才合并".into(),
-            );
+        if !agent.auto_merge {
+            return Err("独立演进验证须启用 auto_merge；所有候选在完整验证后才合并".into());
         }
         if self.checks.is_empty() || self.checks.len() > 32 {
             return Err("独立演进验证须配置 1–32 条完整回归命令".into());
         }
         let mut ids = BTreeSet::new();
+        let sources = repositories(agent);
+        let mut covered = BTreeSet::new();
         for check in &self.checks {
+            if !sources.contains_key(&check.repository) {
+                return Err(format!(
+                    "独立演进检查引用了未登记仓库：{}",
+                    check.repository
+                ));
+            }
+            covered.insert(check.repository.as_str());
             if check.id.is_empty()
                 || check.id.len() > 64
                 || !check
@@ -58,16 +70,22 @@ impl Verification {
                 );
             }
         }
+        if sources.keys().any(|name| !covered.contains(name.as_str())) {
+            return Err("每个登记仓库须至少配置一条独立演进检查，可通过 repository 指定".into());
+        }
         Ok(())
     }
 
     /// Bind reusable receipts to the exact commands, tool binaries and environment.
     fn signature(&self, agent: &AgentTask) -> Result<String, String> {
-        let tools = self
-            .checks
-            .iter()
-            .map(|c| file_hash(&c.program))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut executables = BTreeMap::new();
+        let mut tools = Vec::new();
+        for check in &self.checks {
+            if !executables.contains_key(&check.program) {
+                executables.insert(check.program.clone(), file_hash(&check.program)?);
+            }
+            tools.push(executables[&check.program].clone());
+        }
         let tool_environment = [
             "HOME",
             "CARGO_HOME",
@@ -91,7 +109,7 @@ impl Verification {
         })
         .collect::<std::collections::BTreeMap<_, _>>();
         Ok(digest(
-            json!({"checks":self,"tools":tools,"environment":agent.build_environment,
+            json!({"checks":self,"tools":tools,"environment":agent.build_environment,"repository_context":1,
             "limits":{"memory_mb":agent.memory_mb,"file_size_mb":agent.file_size_mb,"output_bytes":agent.max_output_bytes,"idle_timeout":agent.idle_timeout_seconds},
             "tool_environment":tool_environment,
             "path":std::env::var_os("PATH").map(|v|v.to_string_lossy().into_owned()),
@@ -107,17 +125,46 @@ impl Verification {
         journal: &Path,
         state: &mut Value,
         phase: &str,
-        commit: &str,
+        heads: &Value,
     ) -> Result<bool, String> {
+        let clock = CheckClock {
+            started: Instant::now(),
+            previous: state["verification_seconds"].as_f64().unwrap_or(0.0),
+        };
+        let result = self.check_inner(agent, journal, state, phase, heads, &clock);
+        state["verification_seconds"] = json!(clock.total());
+        save_json(journal, state).map_err(error)?;
+        result
+    }
+
+    fn check_inner(
+        &self,
+        agent: &AgentTask,
+        journal: &Path,
+        state: &mut Value,
+        phase: &str,
+        heads: &Value,
+        clock: &CheckClock,
+    ) -> Result<bool, String> {
+        let commits: BTreeMap<String, String> =
+            serde_json::from_value(heads.clone()).map_err(error)?;
+        let sources = repositories(agent);
+        if commits.keys().ne(sources.keys()) {
+            return Err("独立演进验证的仓库版本清单不完整".into());
+        }
+        let commit = commits.get("main").ok_or("缺少主仓库版本")?;
         let signature = self.signature(agent)?;
         let receipt = &state["current"][phase];
-        if receipt["commit"] == commit
+        if receipt["commit"] == *commit
+            && (receipt["source_heads"] == *heads
+                || commits.len() == 1 && receipt["source_heads"].is_null())
             && receipt["signature"] == signature
             && receipt["passed"] == true
             && receipt["results"].as_array().is_some_and(|rows| {
                 rows.len() == self.checks.len()
                     && rows.iter().zip(&self.checks).all(|(row, check)| {
                         row["id"] == check.id
+                            && row["repository"].as_str().unwrap_or("main") == check.repository
                             && row["passed"] == true
                             && row["source_intact"] == true
                             && row["exit_code"] == 0
@@ -146,59 +193,74 @@ impl Verification {
                 Err(err) => return Err(error(err)),
             }
         };
-        state["current"][phase] = json!({"commit":commit,"signature":signature,"attempt":attempt,"passed":false,"results":[]});
+        state["current"][phase] = json!({"commit":commit,"source_heads":heads,"signature":signature,"attempt":attempt,"passed":false,"results":[]});
         save_json(journal, state).map_err(error)?;
-        let cache_key = digest(format!("evolution-verification:{}", journal.display()).as_bytes());
-        let cache = crate::native_cache::directory(&agent.cwd, &cache_key[..24])?;
-        let _lease = crate::native_cache::exclusive_lease(&cache)?;
-        let cache_limit = if agent.max_shared_cache_mb > 0 {
-            agent.max_storage_mb.min(agent.max_shared_cache_mb)
-        } else {
-            agent.max_storage_mb
-        };
-        crate::native_cache::prune(&agent.cwd, cache_limit * 1024 * 1024, false)?;
-        let workspace = cache.join("checkout");
-        // This is our own registered disposable checkout, never a user's worktree.
-        if workspace.exists() {
-            let common = git(
-                &workspace,
-                &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-            )?;
-            if common
-                != git(
-                    &agent.cwd,
+        let mut scratches = BTreeMap::new();
+        let mut caches = BTreeMap::new();
+        let mut leases = Vec::new();
+        for (name, commit) in &commits {
+            let source = &sources[name];
+            let cache_key =
+                digest(format!("evolution-verification:{}", journal.display()).as_bytes());
+            let cache = crate::native_cache::directory(source, &cache_key[..24])?;
+            leases.push(crate::native_cache::exclusive_lease(&cache)?);
+            let cache_limit = if agent.max_shared_cache_mb > 0 {
+                agent.max_storage_mb.min(agent.max_shared_cache_mb)
+            } else {
+                agent.max_storage_mb
+            };
+            crate::native_cache::prune(source, cache_limit * 1024 * 1024, false)?;
+            let workspace = cache.join("checkout");
+            if workspace.exists() {
+                let common = git(
+                    &workspace,
                     &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-                )?
-            {
-                return Err("演进验证目录不属于原仓库，保留现场".into());
+                )?;
+                if common
+                    != git(
+                        source,
+                        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
+                    )?
+                {
+                    return Err(format!("仓库 {name} 的演进验证目录不属于原仓库，保留现场"));
+                }
+                git(
+                    source,
+                    &["worktree", "remove", "--force", path(&workspace)?],
+                )?;
             }
             git(
-                &agent.cwd,
-                &["worktree", "remove", "--force", path(&workspace)?],
+                source,
+                &[
+                    "worktree",
+                    "add",
+                    "--force",
+                    "--detach",
+                    path(&workspace)?,
+                    commit,
+                ],
             )?;
+            scratches.insert(
+                name.clone(),
+                Scratch {
+                    source,
+                    workspace,
+                    removed: false,
+                },
+            );
+            fs::create_dir_all(cache.join("cargo")).map_err(error)?;
+            caches.insert(name.clone(), cache);
         }
-        git(
-            &agent.cwd,
-            &[
-                "worktree",
-                "add",
-                "--force",
-                "--detach",
-                path(&workspace)?,
-                commit,
-            ],
-        )?;
-        let mut scratch = Scratch {
-            source: &agent.cwd,
-            workspace,
-            removed: false,
-        };
-        // Keep compiler dependencies across clean source checkouts; never borrow the Worker target.
-        let cargo = cache.join("cargo");
-        fs::create_dir_all(&cargo).map_err(error)?;
+        let workspace_paths: BTreeMap<_, _> = scratches
+            .iter()
+            .map(|(name, scratch)| (name.clone(), scratch.workspace.clone()))
+            .collect();
+        let repository_environment = serde_json::to_string(&workspace_paths).map_err(error)?;
+        let cache_paths: Vec<_> = caches.values().cloned().collect();
         let mut rows = Vec::new();
         let mut passed = true;
         for (index, check) in self.checks.iter().enumerate() {
+            state["verification_seconds"] = json!(clock.total());
             let remaining = agent.max_runtime_seconds as f64
                 - state["elapsed_seconds"].as_f64().unwrap_or(0.0)
                 - state["verification_seconds"].as_f64().unwrap_or(0.0);
@@ -210,7 +272,7 @@ impl Verification {
                     .is_none_or(|at| at.elapsed() >= Duration::from_secs(10))
                 {
                     *last_scan.borrow_mut() = Some(Instant::now());
-                    *quota_error.borrow_mut() = storage_limit(agent, &cache, &evidence_root);
+                    *quota_error.borrow_mut() = storage_limit(agent, &cache_paths, &evidence_root);
                 }
                 if quota_error.borrow().is_some() {
                     return true;
@@ -233,6 +295,8 @@ impl Verification {
                 }));
                 break;
             }
+            let scratch = &scratches[&check.repository];
+            let cargo = caches[&check.repository].join("cargo");
             let request = ExecutionRequest {
                 program: check.program.clone(),
                 args: check.args.iter().map(Into::into).collect(),
@@ -244,12 +308,19 @@ impl Verification {
                     .chain([
                         ("CARGO_TARGET_DIR".into(), cargo.as_os_str().to_owned()),
                         ("CARGO_INCREMENTAL".into(), "0".into()),
+                        (
+                            "AUTO_MONITOR_REPOSITORIES".into(),
+                            repository_environment.clone().into(),
+                        ),
+                        (
+                            "AUTO_MONITOR_REPOSITORY".into(),
+                            check.repository.clone().into(),
+                        ),
                     ])
                     .collect(),
             };
             let stdout = evidence.join(format!("{index}-{}.stdout", check.id));
             let stderr = evidence.join(format!("{index}-{}.stderr", check.id));
-            let started = Instant::now();
             let result = run_with_limits(
                 &request,
                 ExecutionTimeouts {
@@ -266,10 +337,7 @@ impl Verification {
                 }),
                 |_| {},
             );
-            state["verification_seconds"] = json!(
-                state["verification_seconds"].as_f64().unwrap_or(0.0)
-                    + started.elapsed().as_secs_f64()
-            );
+            state["verification_seconds"] = json!(clock.total());
             let (exit_code, interruption, output, diagnostic) = match result {
                 Ok(result) => (
                     result.status.code(),
@@ -286,16 +354,19 @@ impl Verification {
             };
             fs::write(&stdout, output).map_err(error)?;
             fs::write(&stderr, diagnostic).map_err(error)?;
-            let intact = git(&scratch.workspace, &["rev-parse", "HEAD"])? == commit
-                && git(
-                    &scratch.workspace,
-                    &["status", "--porcelain", "--untracked-files=no"],
-                )?
-                .is_empty();
+            let mut intact = true;
+            for (name, scratch) in &scratches {
+                intact &= git(&scratch.workspace, &["rev-parse", "HEAD"])? == commits[name]
+                    && git(
+                        &scratch.workspace,
+                        &["status", "--porcelain", "--untracked-files=no"],
+                    )?
+                    .is_empty();
+            }
             let resource_error = quota_error
                 .borrow()
                 .clone()
-                .or_else(|| storage_limit(agent, &cache, &evidence_root));
+                .or_else(|| storage_limit(agent, &cache_paths, &evidence_root));
             let success = exit_code == Some(0)
                 && interruption.is_none()
                 && intact
@@ -303,11 +374,11 @@ impl Verification {
             if let Some(reason) = &resource_error {
                 state["reason"] = json!(reason);
             }
-            rows.push(json!({"id":check.id,"exit_code":exit_code,"interruption":interruption,
+            rows.push(json!({"id":check.id,"repository":check.repository,"source_heads":heads,"exit_code":exit_code,"interruption":interruption,
                 "resource_error":resource_error,
                 "source_intact":intact,"stdout":stdout,"stderr":stderr,
                 "stdout_sha256":file_hash(&stdout)?,"stderr_sha256":file_hash(&stderr)?,"passed":success}));
-            state["current"][phase] = json!({"commit":commit,"signature":signature,"attempt":attempt,"passed":false,"results":rows});
+            state["current"][phase] = json!({"commit":commit,"source_heads":heads,"signature":signature,"attempt":attempt,"passed":false,"results":rows});
             save_json(&evidence.join("receipt.json"), &state["current"][phase]).map_err(error)?;
             save_json(journal, state).map_err(error)?;
             if !success {
@@ -315,9 +386,11 @@ impl Verification {
                 break;
             }
         }
-        passed &= self.signature(agent)? == signature;
-        scratch.remove()?;
-        state["current"][phase] = json!({"commit":commit,"signature":signature,"attempt":attempt,"passed":passed,"results":rows});
+        passed = passed && self.signature(agent)? == signature;
+        for scratch in scratches.values_mut() {
+            scratch.remove()?;
+        }
+        state["current"][phase] = json!({"commit":commit,"source_heads":heads,"signature":signature,"attempt":attempt,"passed":passed,"results":rows});
         save_json(&evidence.join("receipt.json"), &state["current"][phase]).map_err(error)?;
         if !passed && state["reason"].is_null() {
             state["reason"] = json!(format!(
@@ -329,15 +402,22 @@ impl Verification {
     }
 }
 
-fn storage_limit(agent: &AgentTask, cache: &Path, evidence: &Path) -> Option<String> {
-    let checks = [
+fn storage_limit(agent: &AgentTask, caches: &[PathBuf], evidence: &Path) -> Option<String> {
+    let checks: [(Vec<PathBuf>, u64, &str); 2] = [
         (
-            vec![cache.to_owned(), evidence.to_owned()],
+            caches
+                .iter()
+                .cloned()
+                .chain(std::iter::once(evidence.to_owned()))
+                .collect(),
             agent.max_storage_mb,
             "独立验证缓存与证据",
         ),
         (
-            vec![agent.cwd.join("target/auto-monitor-shared")],
+            repositories(agent)
+                .values()
+                .map(|root| root.join("target/auto-monitor-shared"))
+                .collect(),
             agent.max_shared_cache_mb,
             "项目共享缓存",
         ),
@@ -389,4 +469,31 @@ fn path(path: &Path) -> Result<&str, String> {
 }
 fn error(error: impl std::fmt::Display) -> String {
     error.to_string()
+}
+
+fn main_repository() -> String {
+    "main".into()
+}
+fn is_main_repository(value: &str) -> bool {
+    value == "main"
+}
+pub(super) fn repositories(agent: &AgentTask) -> BTreeMap<String, PathBuf> {
+    std::iter::once(("main".into(), agent.cwd.clone()))
+        .chain(
+            agent
+                .repositories
+                .iter()
+                .map(|(name, root)| (name.clone(), root.clone())),
+        )
+        .collect()
+}
+
+struct CheckClock {
+    started: Instant,
+    previous: f64,
+}
+impl CheckClock {
+    fn total(&self) -> f64 {
+        self.previous + self.started.elapsed().as_secs_f64()
+    }
 }

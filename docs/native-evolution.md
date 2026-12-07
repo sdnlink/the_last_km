@@ -13,7 +13,7 @@ auto-monitor-cli evolve --data-dir /private/native --file /private/evolution.jso
 
 ## 配置独立验证
 
-在原生 AI 任务 JSON 的顶层添加以下配置；`agent.auto_merge` 须为 `true`，当前支持单仓库。普通创建任务接口不接收 `verification`，该配置只用于演进控制器。
+在原生 AI 任务 JSON 的顶层添加以下配置；`agent.auto_merge` 须为 `true`，支持主仓库及已登记的附加仓库。普通创建任务接口不接收 `verification`，该配置只用于演进控制器。
 
 ```json
 {
@@ -46,7 +46,7 @@ auto-monitor-cli evolve --data-dir /private/native --file /private/evolution.jso
 
 环境故障修复后以原配置续接，不重新调用已完成角色。若候选实现本身不正确，应提交具体返修需求启动修复任务；不能修改保存的通过状态或日志绕过门禁。
 
-本模式尚不等同于旧版全部自进化行为：自动重启当前控制台及启用失败后的源码回滚没有接通；跨仓库独立演进验证也暂不支持。Python 兼容入口继续保留。
+本模式尚不等同于旧版全部自进化行为：自动重启当前控制台及启用失败后的源码回滚没有接通。Python 兼容入口继续保留。
 
 跨平台回归由 `tools/verify-native-evolution.mjs` 使用真实 CLI、受控 MCP 角色及 Git 执行。覆盖只读计划、失败不合并、原候选续接、原始失败日志保留、独立源码与共享编译缓存、清理和重复执行不重复提交；GitHub Actions 保存 `evolution-<系统>` 证据。受控 MCP 不代表收费模型服务已经验收。
 
@@ -73,3 +73,27 @@ auto-monitor-cli evolve --data-dir /private/native --file /private/evolution.jso
 扫描只看给定目录及一层任务目录，不递归遍历项目。每份文件最多 2 MiB、总读取最多 16 MiB，扫描最多 4096 个目录项和 2 秒，每个目录保留确定顺序的最多 128 项，每个问题最多引用 32 份证据。显式目录先规范化系统父目录别名（如 macOS 临时目录），直接指定的目录链接及采集目录中的证据链接仍拒绝，损坏或过大的文件跳过；达到范围限制返回 `complete: false`，不把不完整扫描当成全量审计。凭据在摘要输出前按现有诊断规则遮蔽，历史文件保持原样。没有选题时仍可按授权做主动审查，不让历史采集失败阻断普通开发流水线。
 
 旧版独立 `--recover` 和 `--new-session` 参数未承诺逐项兼容；当前原生恢复入口仍为原配置续接与任务控制。
+
+
+## 多仓库独立演进
+
+每条独立检查可指定 `repository`，省略时为 `main`。每个登记仓库至少配置一条检查；未知仓库或缺少某个仓库的检查会在创建状态和工作副本前拒绝。
+
+```json
+{
+  "verification": {
+    "checks": [
+      {"id":"client-regression","repository":"main","program":"/absolute/test-runner","args":["--client"],"timeout_seconds":600},
+      {"id":"api-regression","repository":"api","program":"/absolute/test-runner","args":["--api"],"timeout_seconds":600}
+    ]
+  }
+}
+```
+
+基线和候选分别准备所有仓库的干净 worktree，检查命令工作目录为其指定仓库。`AUTO_MONITOR_REPOSITORY` 是当前仓库编号，`AUTO_MONITOR_REPOSITORIES` 是编号到独立工作副本绝对路径的 JSON 映射，可供跨仓集成测试读取同一份版本组合。测试不能依赖原源码目录或 Worker 的忽略文件。每条检查结束核对全部独立副本的 HEAD 与已跟踪源码；意外改写另一仓库同样不通过。各仓库保留独立编译缓存，累计时间、总缓存与证据用量及共享缓存上限保持共用。验证准备、执行器摘要和回执校验时间也计入累计时间；同一执行器被多条检查引用时，一次签名计算只读取其文件一次。
+
+回执绑定整份仓库版本清单；即使主仓库提交不变，附加仓库变化也必须完成候选验证。任一仓库失败不开始合并，原分支保持不变，恢复沿原候选重验并保留前次日志。单仓库旧配置和检查点继续兼容；检查执行环境版本改变时只补必要重验，保留已完成角色与候选。
+
+全部通过后先核对所有原分支、版本及未提交变化，再逐仓 fast-forward。合并前保存每个仓库的基线和候选，合并后保存实际状态。Git 不支持不同仓库引用的瞬时原子更新：中途遇到锁、用户修改或停止请求时，已经合入的成果保留，其余仓库等待恢复；不强制回退或覆盖用户修改。恢复核对已合入版本后只继续剩余仓库，不重做模型工作、验证或已经完成的合并。所有仓库完成后才解除延期合并状态并清理工作副本，原始证据和失败日志保留。
+
+`tools/verify-native-multi-evolution.mjs` 在三平台使用真实 CLI、受控 MCP 角色和两个 Git 仓库核对：附加仓库检查失败不合并、部分合并后恢复、模型调用不增加、原失败日志保留及工作副本清理。回执为 `multi-evolution-<系统>`，受控模型不等于真实收费账户已验收。

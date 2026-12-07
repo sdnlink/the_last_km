@@ -7,6 +7,7 @@ use auto_monitor_core::{
 };
 use serde_json::{json, Value};
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -5323,4 +5324,333 @@ fn evolution_keeps_the_selected_fault_across_budget_resume_and_moves_to_new_evid
         18
     );
     assert_eq!(git(&project, &["rev-parse", "HEAD"]), original);
+}
+
+fn multi_verified_evolution(mode: &str) -> (Fixture, PathBuf, PathBuf, Value) {
+    let (fixture, project, mut input) = setup();
+    let api = fixture.0.join("api");
+    fs::create_dir(&api).unwrap();
+    git(&api, &["init", "-b", "master"]);
+    git(&api, &["config", "user.name", "多仓库演进"]);
+    git(&api, &["config", "user.email", "test@localhost"]);
+    fs::write(api.join("README.md"), "original\n").unwrap();
+    git(&api, &["add", "."]);
+    git(&api, &["commit", "-m", "准备接口原分支"]);
+    input["agent"]["repositories"] = json!({"api":api});
+    input["agent"]["requirement"] =
+        json!("multi-repository：交付接口和客户端，独立验证全部仓库后合回原分支");
+    input["verification"] = json!({"checks":(["main","api"].map(|repository|json!({"id":format!("{repository}-full"),"repository":repository,
+        "program":std::env::current_exe().unwrap(),"args":["--ignored","--exact","multi_evolution_check_child","--nocapture","--quiet","--",fixture.0,mode],"timeout_seconds":10})))});
+    (fixture, project, api, input)
+}
+
+#[test]
+#[ignore = "independent multi-repository check subprocess"]
+fn multi_evolution_check_child() {
+    let args: Vec<_> = std::env::args().collect();
+    let root = Path::new(&args[args.len() - 2]);
+    let mode = args.last().unwrap();
+    let paths: BTreeMap<String, PathBuf> =
+        serde_json::from_str(&std::env::var("AUTO_MONITOR_REPOSITORIES").unwrap()).unwrap();
+    let repository = std::env::var("AUTO_MONITOR_REPOSITORY").unwrap();
+    assert_eq!(paths.len(), 2);
+    assert_eq!(
+        std::env::current_dir().unwrap().canonicalize().unwrap(),
+        paths[&repository].canonicalize().unwrap()
+    );
+    assert_ne!(paths["main"], root.join("project"));
+    assert_ne!(paths["api"], root.join("api"));
+    let cache = PathBuf::from(std::env::var_os("CARGO_TARGET_DIR").unwrap());
+    let candidate = paths["api"].join("app.txt").exists();
+    if mode == "time-budget" && repository == "main" && !candidate {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+    }
+    if candidate {
+        assert_eq!(
+            fs::read_to_string(paths["api"].join("app.txt")).unwrap(),
+            "delivered"
+        );
+        assert_eq!(
+            fs::read_to_string(paths["main"].join("client.txt")).unwrap(),
+            "uses delivered API"
+        );
+        assert!(cache.join("dependency").exists());
+    }
+    fs::write(cache.join("dependency"), "reusable").unwrap();
+    use std::io::Write;
+    let mut log = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(root.join("multi-checks.jsonl"))
+        .unwrap();
+    writeln!(
+        log,
+        "{}",
+        json!({"repository":repository,"candidate":candidate,"paths":paths,"cache":cache})
+    )
+    .unwrap();
+    if candidate && repository == "api" && mode == "fail-api" && !root.join("ready").exists() {
+        panic!("API independent regression failed");
+    }
+    if candidate && repository == "main" && mode == "mutate-peer" {
+        fs::write(paths["api"].join("README.md"), "not allowed").unwrap();
+    }
+    if candidate && repository == "api" && mode == "user-edit" && !root.join("ready").exists() {
+        fs::write(root.join("project/README.md"), "user changes").unwrap();
+        fs::write(root.join("ready"), "ready").unwrap();
+    }
+    if candidate && repository == "api" && mode == "partial" && !root.join("ready").exists() {
+        fs::write(
+            root.join("project/.git/index.lock"),
+            "simulated interrupted index operation",
+        )
+        .unwrap();
+        fs::write(root.join("ready"), "ready").unwrap();
+    }
+}
+
+#[test]
+fn evolution_all_repositories_pass_before_any_source_is_merged() {
+    let (fixture, project, api, input) = multi_verified_evolution("fail-api");
+    let data = fixture.0.join("data");
+    let main_before = git(&project, &["rev-parse", "HEAD"]);
+    let api_before = git(&api, &["rev-parse", "HEAD"]);
+    let paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    assert_eq!(paused["calls"], 8);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), main_before);
+    assert_eq!(git(&api, &["rev-parse", "HEAD"]), api_before);
+    assert_eq!(
+        paused["current"]["candidate"]["source_heads"]
+            .as_object()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(
+        paused["current"]["candidate"]["results"][1]["repository"],
+        "api"
+    );
+    assert_eq!(
+        paused["current"]["candidate"]["results"][1]["passed"],
+        false
+    );
+    fs::write(fixture.0.join("ready"), "ready").unwrap();
+    let completed = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 8);
+    for (name, root) in [("main", &project), ("api", &api)] {
+        assert_eq!(
+            completed["history"][0]["verification"]["promotion"]["repositories"][name]["status"],
+            "merged"
+        );
+        assert!(!git(root, &["worktree", "list", "--porcelain"]).contains("auto-monitor-shared"));
+        assert_eq!(
+            fs::read_to_string(root.join("app.txt")).unwrap(),
+            "delivered"
+        );
+    }
+    assert_eq!(
+        completed["history"][0]["verification"]["cleanup"]["removed"],
+        true
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.0.join("multi-checks.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        6
+    );
+    assert_eq!(
+        auto_monitor_core::native_evolution::run(&data, input, 1).unwrap()["calls"],
+        8
+    );
+}
+
+#[test]
+fn evolution_rejects_an_integration_check_that_modifies_another_repository() {
+    let (fixture, project, api, input) = multi_verified_evolution("mutate-peer");
+    let before = [
+        git(&project, &["rev-parse", "HEAD"]),
+        git(&api, &["rev-parse", "HEAD"]),
+    ];
+    let result =
+        auto_monitor_core::native_evolution::run(&fixture.0.join("data"), input, 1).unwrap();
+    assert_eq!(result["status"], "waiting");
+    assert_eq!(result["current"]["candidate"]["results"][0]["exit_code"], 0);
+    assert_eq!(
+        result["current"]["candidate"]["results"][0]["source_intact"],
+        false
+    );
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before[0]);
+    assert_eq!(git(&api, &["rev-parse", "HEAD"]), before[1]);
+}
+
+#[test]
+fn evolution_resumes_a_partial_multi_repository_promotion_without_repeating_models_or_merges() {
+    let (fixture, project, api, input) = multi_verified_evolution("partial");
+    let data = fixture.0.join("data");
+    let main_before = git(&project, &["rev-parse", "HEAD"]);
+    let api_before = git(&api, &["rev-parse", "HEAD"]);
+    let mut paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    assert_eq!(paused["calls"], 8);
+    assert_eq!(
+        paused["current"]["promotion"]["repositories"]["api"]["status"],
+        "merged"
+    );
+    assert_eq!(
+        paused["current"]["promotion"]["repositories"]["main"]["status"],
+        "prepared"
+    );
+    let api_head = git(&api, &["rev-parse", "HEAD"]);
+    assert_ne!(api_head, api_before);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), main_before);
+    fs::remove_file(project.join(".git/index.lock")).unwrap();
+    // A crash can occur after Git's merge but before its result reaches the journal.
+    paused["current"]["promotion"]["repositories"]["api"]["status"] = json!("prepared");
+    let journal = data
+        .join("native-evolutions")
+        .join(format!("{}.json", paused["fingerprint"].as_str().unwrap()));
+    let mut corrupt = paused.clone();
+    corrupt["current"]["promotion"]["repositories"] = json!([]);
+    fs::write(&journal, serde_json::to_vec(&corrupt).unwrap()).unwrap();
+    assert!(
+        auto_monitor_core::native_evolution::run(&data, input.clone(), 1)
+            .unwrap_err()
+            .contains("检查点格式无效")
+    );
+    assert_eq!(git(&api, &["rev-parse", "HEAD"]), api_head);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), main_before);
+    fs::write(journal, serde_json::to_vec(&paused).unwrap()).unwrap();
+    let completed = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 8);
+    assert_eq!(git(&api, &["rev-parse", "HEAD"]), api_head);
+    assert_eq!(
+        fs::read_to_string(fixture.0.join("multi-checks.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        4,
+        "valid version-set receipts must be reused"
+    );
+    assert_eq!(
+        completed["history"][0]["verification"]["cleanup"]["removed"],
+        true
+    );
+}
+
+#[test]
+fn evolution_checks_all_source_workspaces_before_promoting_any_repository() {
+    let (fixture, project, api, input) = multi_verified_evolution("user-edit");
+    let data = fixture.0.join("data");
+    let api_before = git(&api, &["rev-parse", "HEAD"]);
+    let paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    assert_eq!(git(&api, &["rev-parse", "HEAD"]), api_before);
+    assert_eq!(
+        fs::read_to_string(project.join("README.md")).unwrap(),
+        "user changes"
+    );
+    fs::write(project.join("README.md"), "original\n").unwrap();
+    let completed = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 8);
+    assert_eq!(
+        fs::read_to_string(fixture.0.join("multi-checks.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        4
+    );
+}
+
+#[test]
+fn evolution_requires_an_explicit_check_for_every_registered_repository() {
+    let (fixture, project, _api, mut input) = multi_verified_evolution("pass");
+    let data = fixture.0.join("data");
+    input["verification"]["checks"]
+        .as_array_mut()
+        .unwrap()
+        .pop();
+    assert!(
+        auto_monitor_core::native_evolution::plan(&data, input.clone(), 1)
+            .unwrap_err()
+            .contains("每个登记仓库")
+    );
+    assert!(!data.exists());
+    assert_eq!(
+        git(&project, &["worktree", "list", "--porcelain"])
+            .lines()
+            .filter(|line| line.starts_with("worktree "))
+            .count(),
+        1
+    );
+    input["verification"]["checks"][0]["repository"] = json!("unknown");
+    assert!(auto_monitor_core::native_evolution::plan(&data, input, 1)
+        .unwrap_err()
+        .contains("未登记仓库"));
+}
+
+#[test]
+fn evolution_verifies_peer_changes_when_the_main_repository_commit_does_not_change() {
+    let (fixture, project, api, input) = multi_verified_evolution("pass");
+    fs::write(project.join("app.txt"), "delivered").unwrap();
+    fs::write(project.join("client.txt"), "uses delivered API").unwrap();
+    git(&project, &["add", "."]);
+    git(&project, &["commit", "-m", "保留已有客户端交付"]);
+    let main_before = git(&project, &["rev-parse", "HEAD"]);
+    let api_before = git(&api, &["rev-parse", "HEAD"]);
+    let completed =
+        auto_monitor_core::native_evolution::run(&fixture.0.join("data"), input, 1).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 8);
+    assert_eq!(completed["no_change"], false);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), main_before);
+    assert_ne!(git(&api, &["rev-parse", "HEAD"]), api_before);
+    assert_eq!(
+        completed["history"][0]["verification"]["candidate"]["source_heads"]["main"],
+        main_before
+    );
+    assert_ne!(
+        completed["history"][0]["verification"]["candidate"]["source_heads"]["api"],
+        api_before
+    );
+}
+
+#[test]
+fn evolution_plan_reports_a_dirty_additional_repository_and_starts_no_models() {
+    let (fixture, _project, api, input) = multi_verified_evolution("pass");
+    fs::write(api.join("README.md"), "uncommitted user changes").unwrap();
+    let data = fixture.0.join("data");
+    let plan = auto_monitor_core::native_evolution::plan(&data, input.clone(), 1).unwrap();
+    assert_eq!(plan["source_clean"], false);
+    assert_eq!(plan["source_workspaces"]["api"]["clean"], false);
+    assert!(!data.exists());
+    assert!(auto_monitor_core::native_evolution::run(&data, input, 1)
+        .unwrap_err()
+        .contains("仓库 api 的原工作区"));
+    assert!(!data.join("native-runs/task-1").exists());
+    assert_eq!(
+        fs::read_to_string(api.join("README.md")).unwrap(),
+        "uncommitted user changes"
+    );
+}
+
+#[test]
+fn evolution_independent_preparation_and_checks_share_the_cumulative_time_budget() {
+    let (fixture, _project, _api, mut input) = multi_verified_evolution("time-budget");
+    input["agent"]["max_runtime_seconds"] = json!(1);
+    let data = fixture.0.join("data");
+    let paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    assert_eq!(paused["calls"], 0);
+    assert!(paused["verification_seconds"].as_f64().unwrap() >= 1.0);
+    let spent = paused["verification_seconds"].as_f64().unwrap();
+    input["agent"]["max_runtime_seconds"] = json!(36000);
+    let completed = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 8);
+    assert!(completed["verification_seconds"].as_f64().unwrap() > spent);
 }

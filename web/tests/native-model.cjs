@@ -25,10 +25,12 @@ function agent(args) {
     for(const evidence of selection.issue.evidence)assert.equal(createHash('sha256').update(fs.readFileSync(evidence.path)).digest('hex'),evidence.sha256);
   }
   const result=context.report_template;
+  const multiple=context.requirement.includes('multi-evolution');
   const target=path.join(context.workspace,'app.txt');
   if(context.stage==='plan') {
     assert.equal(args.read_only,true);
     result.plan=[contract('BUILD',false),contract('VERIFY',true)];
+    if(multiple){const api=contract('API',false);api.repository='api';result.plan[0].depends_on=['API'];result.plan.unshift(api);}
     result.summary='按实现和最终只读验证交付 app.txt';
   } else if(context.stage==='coverage') {
     assert.equal(args.read_only,true);
@@ -36,6 +38,7 @@ function agent(args) {
   } else if(context.stage==='execute') {
     if(context.task.kind!=='verification') {
       assert.equal(args.read_only,false);
+      if(multiple&&context.task.id==='BUILD')assert.equal(fs.readFileSync(path.join(context.repositories.api.workspace,'app.txt'),'utf8'),contents);
       if(context.requirement.includes('probe-protected-file')) {
         assert.throws(()=>fs.writeFileSync(path.join(context.workspace,'README.md'),'unauthorized worker change'));
       }

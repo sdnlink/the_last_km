@@ -55,3 +55,5 @@ Windows 核心 job 增加 `native_windows_isolation` 的真实子进程回归，
 手动执行 `native.yml` 可使用 `native_only_os=macos-latest`、`windows-latest` 或 `ubuntu-24.04`，只运行指定系统的原生核心、演进闭环和真实版本升级。默认 `all` 以及 push/PR 仍运行完整原生、桌面和浏览器矩阵；该入口用于复验单一平台问题，不代替其余平台已有回执。示例：`gh workflow run native.yml -f native_only_os=macos-latest`。
 
 `native_only_os=native-all` 运行三平台原生核心、缓存租约、演进和升级检查，同时复用与改动无关的桌面、共享页面及安装包回执。`all` 仍执行完整矩阵，push/PR 的默认范围保持不变。
+
+多仓库独立演进在原生矩阵中运行 `tools/verify-native-multi-evolution.mjs`，`multi-evolution-<系统>` 产物保存原始验证尝试及结果回执，覆盖附加仓库检查失败、部分合并恢复、8 次角色调用不增加、原失败日志保留和两个工作副本清理。

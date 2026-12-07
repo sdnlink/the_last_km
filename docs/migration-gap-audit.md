@@ -244,3 +244,11 @@ R30 同时补核所有原仓库的启动前状态，只读计划返回逐仓状�
 R30 本机 core/CLI/Web 完整回归共 62 组，340 项通过、0 失败、29 项忽略；Clippy 全目标检查通过。随后新增的合并检查点格式核对经定向回归通过，损坏元数据不会丢失已合入成果。真实 CLI/MCP/Git 双仓库闭环通过：一仓检查失败时均不合并、API 合并后主仓库锁冲突时保留检查点，恢复后角色调用仍为 8 次，API 提交不变、原失败日志保留且两仓库工作副本清理。最终三平台结果以本次 Actions 为准，未据此宣称全量迁移完成。
 
 R30 首轮 macOS 原生回归暴露旧静态预览在写请求时出现 `Broken pipe`。接收连接现在显式切回阻塞模式后再应用原来的读写超时，避免平台继承非阻塞标志时提前关闭分段请求；端口绑定、Host、路径及资产上限保持原逻辑。新增测试显式设置已接收 socket 为非阻塞，并分两段发送请求头，另在原预览集成用例中覆盖分段请求。平台差异可参照 [accept(2)](https://man7.org/linux/man-pages/man2/accept.2.html) 的可移植性说明，最终行为以本次实测为准。
+
+### R30 最终验收回执
+
+最终代码 `571a42c` 的 [三平台原生、真实 Tauri 桌面及共享页面](https://github.com/sdnlink/the_last_km/actions/runs/47759749912) 全部通过，含显式非阻塞接收连接的分段请求回归、单仓库兼容、多仓库独立演进及真实旧版本候选续跑。[Windows NSIS/macOS DMG 安装与升级](https://github.com/sdnlink/the_last_km/actions/runs/47759750080) 和 [Python 3.11/3.12/3.13 兼容及发行检查](https://github.com/sdnlink/the_last_km/actions/runs/47759750059) 同样全部通过。首轮 macOS 预览失败保持原始记录，没有用重试替代修复。
+
+已下载三份 `multi-evolution-<系统>/receipt.json`：Linux、Windows、macOS 均为 8 次角色调用、6 次独立检查，`partial_merge_recovered=true`、`models_repeated=false`、`original_failure_retained=true`、`workspaces_removed=true`。基线两仓各检查一次，候选失败及修复后各检查两仓一次，合并恢复不重复模型或已完成检查。API 使用 master、主仓库使用 main，实际合回各自原分支。
+
+本轮关闭多仓库独立演进门禁与可恢复合并缺口，并修复静态预览分段连接的跨平台问题。仍待完成：自身升级后的控制台自动重启及启用失败源码回退、完整 Windows/远程执行隔离和资源硬上限差异、用户真实模型及商店 Codex 环境、签名公证和安装回滚。Python 兼容入口继续保留，未宣称全量迁移完成。

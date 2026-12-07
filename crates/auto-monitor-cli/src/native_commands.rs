@@ -6,6 +6,7 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
     let action = args[0].to_str().ok_or("命令编码无效")?;
     let mut values = BTreeMap::new();
     let mut plan_only = false;
+    let mut evidence_roots = Vec::new();
     let mut index = 1;
     while index < args.len() {
         let flag = args[index].to_str().ok_or("参数编码无效")?;
@@ -15,6 +16,18 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
             }
             plan_only = true;
             index += 1;
+            continue;
+        }
+        if flag == "--evidence-root" {
+            if action != "evolve" || evidence_roots.len() >= 16 {
+                return Err("--evidence-root 仅用于 evolve，最多提供 16 个目录".into());
+            }
+            evidence_roots.push(
+                args.get(index + 1)
+                    .and_then(|v| v.to_str())
+                    .ok_or("缺少历史故障目录")?,
+            );
+            index += 2;
             continue;
         }
         if ![
@@ -235,10 +248,20 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
                 .unwrap_or(&"1")
                 .parse::<u64>()
                 .map_err(|_| "演进轮数无效")?;
+            let mut input = payload()?;
+            if !evidence_roots.is_empty() {
+                let object = input.as_object_mut().ok_or("演进配置须为对象")?;
+                let roots = object
+                    .entry("evidence_roots")
+                    .or_insert(json!([]))
+                    .as_array_mut()
+                    .ok_or("历史故障目录须为列表")?;
+                roots.extend(evidence_roots.iter().map(|root| json!(root)));
+            }
             let result = if plan_only {
-                auto_monitor_core::native_evolution::plan(&directory, payload()?, cycles)?
+                auto_monitor_core::native_evolution::plan(&directory, input, cycles)?
             } else {
-                auto_monitor_core::native_evolution::run(&directory, payload()?, cycles)?
+                auto_monitor_core::native_evolution::run(&directory, input, cycles)?
             };
             let complete = plan_only || result["status"] == "completed";
             println!(

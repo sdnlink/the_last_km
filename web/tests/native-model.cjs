@@ -16,6 +16,14 @@ function agent(args) {
   assert.ok(args.prompt.includes('本轮输入：'));
   assert.ok(Array.isArray(context.skills));
   assert.equal(args.model,'native-acceptance-model');
+  if(context.requirement.includes('fault-led-evolution')) {
+    const selection=context.receipts['/evolution/selection'];
+    assert.equal(selection.issue.kind,'Cannot resume checkpoint');
+    assert.ok(selection.source_heads.main);
+    assert.equal(JSON.stringify(selection).includes('controlled-evidence-secret'),false);
+    const {createHash}=require('node:crypto');
+    for(const evidence of selection.issue.evidence)assert.equal(createHash('sha256').update(fs.readFileSync(evidence.path)).digest('hex'),evidence.sha256);
+  }
   const result=context.report_template;
   const target=path.join(context.workspace,'app.txt');
   if(context.stage==='plan') {

@@ -92,6 +92,30 @@ fn role_child() {
         println!("{usage}");
     }
     let root = Path::new(context["workspace"].as_str().unwrap());
+    if context["requirement"]
+        .as_str()
+        .unwrap()
+        .contains("fault-led-evolution")
+    {
+        let selection = &context["receipts"]["/evolution/selection"];
+        assert!(selection["source_heads"]["main"].is_string());
+        assert_eq!(selection["issue"]["id"].as_str().unwrap().len(), 64);
+        if selection["issue"]["kind"] != "proactive_review" {
+            assert!(!selection["issue"]["summary"]
+                .as_str()
+                .unwrap()
+                .contains("original-private-value"));
+            for row in selection["issue"]["evidence"].as_array().unwrap() {
+                assert_eq!(
+                    auto_monitor_core::execution_evidence::file_hash(Path::new(
+                        row["path"].as_str().unwrap()
+                    ))
+                    .unwrap(),
+                    row["sha256"].as_str().unwrap()
+                );
+            }
+        }
+    }
     let mut report = context["report_template"].clone();
     let skills = context["skills"]
         .as_array()
@@ -5243,4 +5267,60 @@ fn evolution_deferred_merge_preserves_the_original_publication_evidence_gate() {
         fs::read_to_string(project.join("app.txt")).unwrap(),
         "delivered"
     );
+}
+
+#[test]
+fn evolution_keeps_the_selected_fault_across_budget_resume_and_moves_to_new_evidence() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] =
+        json!("fault-led-evolution：优先核验已保存的恢复缺陷，仍须交付 app.txt");
+    let history = fixture.0.join("history");
+    let old = history.join("old-task");
+    fs::create_dir_all(&old).unwrap();
+    let fault = json!({"status":"failed","summary":"TypeError: checkpoint password=original-private-value"});
+    fs::write(old.join("state.json"), fault.to_string()).unwrap();
+    let before = fs::read(old.join("state.json")).unwrap();
+    input["evidence_roots"] = json!([history]);
+    input["agent"]["max_agent_calls"] = json!(3);
+    let data = fixture.0.join("data");
+    let plan = auto_monitor_core::native_evolution::plan(&data, input.clone(), 3).unwrap();
+    assert_eq!(plan["selection"]["issue"]["kind"], "TypeError:");
+    assert!(!data.exists());
+    assert!(!plan.to_string().contains("original-private-value"));
+    let paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 3).unwrap();
+    assert_eq!(paused["status"], "waiting");
+    assert_eq!(paused["calls"], 3);
+    let selected = paused["current"]["selection"].clone();
+    let new = history.join("new-task");
+    fs::create_dir(&new).unwrap();
+    fs::write(
+        new.join("guardian.json"),
+        json!({"status":"restart_limit","child_pid":null,"restarts":4}).to_string(),
+    )
+    .unwrap();
+    assert_eq!(
+        auto_monitor_core::native_evolution::plan(&data, input.clone(), 3).unwrap()["selection"],
+        selected,
+        "new incidents must not replace the saved assignment during resume"
+    );
+    input["agent"]["max_agent_calls"] = json!(30);
+    let completed = auto_monitor_core::native_evolution::run(&data, input.clone(), 3).unwrap();
+    assert_eq!(completed["status"], "completed");
+    assert_eq!(completed["calls"], 18);
+    assert_eq!(completed["history"][0]["selection"], selected);
+    assert_eq!(
+        completed["history"][1]["selection"]["issue"]["kind"],
+        "Guardian restart limit"
+    );
+    assert_eq!(
+        completed["history"][2]["selection"]["issue"]["kind"],
+        "proactive_review"
+    );
+    assert_eq!(fs::read(old.join("state.json")).unwrap(), before);
+    let original = git(&project, &["rev-parse", "HEAD"]);
+    assert_eq!(
+        auto_monitor_core::native_evolution::run(&data, input, 3).unwrap()["calls"],
+        18
+    );
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), original);
 }

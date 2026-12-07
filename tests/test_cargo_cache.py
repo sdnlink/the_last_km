@@ -3,6 +3,8 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 import unittest
 
 spec = importlib.util.spec_from_file_location('cargo_cache', Path(__file__).resolve().parents[1] / 'tools/cargo-cache.py')
@@ -68,3 +70,47 @@ class CargoCacheTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, '符号链接'):
             cache.clean(self.profile, {'app'}, apply=True)
         self.assertTrue((outside / 'keep').exists())
+    def test_running_tests_keep_old_executables_until_the_execution_lease_is_released(self):
+        old, old_fp = self.node('app', 'b'*16, 20, artifact='', stamp=1)
+        current, _ = self.node('app', 'c'*16, 30, artifact='', stamp=2)
+        with cache.execution_lease(self.profile.parent):
+            with cache.execution_lease(self.profile.parent):
+                with self.assertRaisesRegex(RuntimeError, '验证仍在运行'):
+                    cache.clean(self.profile, {'app'}, apply=True)
+            self.assertTrue(old.exists())
+            self.assertTrue(old_fp.exists())
+        self.assertGreater(cache.clean(self.profile, {'app'}, apply=True)['removed_bytes'], 0)
+        self.assertFalse(old.exists())
+        self.assertTrue(current.exists())
+    def test_a_separate_running_process_blocks_cleanup_of_nested_target_profiles(self):
+        output, _ = self.node('app', 'a'*16, 1)
+        target = self.profile.parent
+        triple = target / 'native-triple'
+        triple.mkdir()
+        self.profile.rename(triple / 'debug')
+        self.profile = triple / 'debug'
+        output = self.profile / 'deps' / output.name
+        code = """import importlib.util,sys
+from pathlib import Path
+spec=importlib.util.spec_from_file_location('cache',sys.argv[1])
+cache=importlib.util.module_from_spec(spec);spec.loader.exec_module(cache)
+with cache.execution_lease(Path(sys.argv[2])):
+ print('leased',flush=True)
+ sys.stdin.read()
+"""
+        child = subprocess.Popen([sys.executable, '-c', code, spec.origin, str(target)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(child.stdout.readline().strip(), 'leased')
+            with self.assertRaisesRegex(RuntimeError, '验证仍在运行'):
+                cache.clean(self.profile, {'app'}, apply=True)
+            self.assertTrue(output.exists())
+        finally:
+            child.stdin.close()
+            try:
+                child.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+            child.stdout.close()
+        self.assertEqual(child.returncode, 0)
+        self.assertEqual(cache.clean(self.profile, {'app'}, apply=True)['removed_bytes'], 0)

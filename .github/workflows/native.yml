@@ -27,6 +27,8 @@ jobs:
         with:
           node-version: '22'
       - run: node tools/verify-app-version.mjs
+      - name: Verify Cargo cache execution leases
+        run: python -m unittest tests.test_cargo_cache -v
       - name: Prepare native role isolation
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y bubblewrap && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

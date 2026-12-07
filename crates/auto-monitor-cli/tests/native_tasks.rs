@@ -557,6 +557,42 @@ fn evolution_cli_previews_without_state_and_stops_before_models_on_failed_baseli
     assert_eq!(plan["source_clean"], true);
     assert!(!dir.0.join("data").exists());
     assert!(!project.join("target").exists());
+    let history = dir.0.join("history");
+    fs::create_dir(&history).unwrap();
+    let run = history.join("old-task");
+    fs::create_dir(&run).unwrap();
+    let fault = run.join("state.json");
+    fs::write(
+        &fault,
+        json!({"status":"failed","summary":"Cannot resume checkpoint: retained issue"}).to_string(),
+    )
+    .unwrap();
+    let observed = command()
+        .arg("--evidence-root")
+        .arg(&history)
+        .arg("--evidence-root")
+        .arg(&history)
+        .arg("--plan-only")
+        .output()
+        .unwrap();
+    assert!(
+        observed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&observed.stderr)
+    );
+    let observed: Value = serde_json::from_slice(&observed.stdout).unwrap();
+    assert_eq!(
+        observed["selection"]["issue"]["kind"],
+        "Cannot resume checkpoint"
+    );
+    assert!(!dir.0.join("data").exists());
+    assert!(!command()
+        .args(["--evidence-root", "relative", "--plan-only"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert!(!dir.0.join("data").exists());
     let before = git(&["rev-parse", "HEAD"]);
     let failed = command().output().unwrap();
     assert_eq!(

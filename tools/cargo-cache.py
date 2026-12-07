@@ -11,6 +11,57 @@ import subprocess
 
 
 @contextlib.contextmanager
+def execution_lease(target, exclusive=False):
+    """Cargo releases its build lock before tests finish; keep their binaries leased."""
+    target.mkdir(parents=True, exist_ok=True)
+    path = target / '.auto-monitor-cargo-lease'
+    if path.is_symlink():
+        raise RuntimeError('Cargo 运行租约不能是符号链接')
+    with path.open('a+b') as handle:
+        windows = None
+        try:
+            if os.name == 'nt':
+                import ctypes
+                from ctypes import wintypes
+                import msvcrt
+                class Overlapped(ctypes.Structure):
+                    _fields_ = [('Internal', ctypes.c_size_t), ('InternalHigh', ctypes.c_size_t),
+                                ('Offset', wintypes.DWORD), ('OffsetHigh', wintypes.DWORD), ('hEvent', wintypes.HANDLE)]
+                kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+                kernel.LockFileEx.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(Overlapped)]
+                kernel.LockFileEx.restype = wintypes.BOOL
+                kernel.UnlockFileEx.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(Overlapped)]
+                kernel.UnlockFileEx.restype = wintypes.BOOL
+                raw = msvcrt.get_osfhandle(handle.fileno())
+                overlapped = Overlapped()
+                # Shared executions coexist; cleanup requests a nonblocking exclusive lease.
+                if not kernel.LockFileEx(raw, 3 if exclusive else 0, 0, 1, 0, ctypes.byref(overlapped)):
+                    raise ctypes.WinError(ctypes.get_last_error())
+                windows = (kernel, raw, overlapped)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), (fcntl.LOCK_EX | fcntl.LOCK_NB) if exclusive else fcntl.LOCK_SH)
+        except OSError:
+            raise RuntimeError('Cargo 验证仍在运行，已跳过清理：' + str(target))
+        try:
+            yield
+        finally:
+            if windows is not None:
+                kernel, raw, overlapped = windows
+                kernel.UnlockFileEx(raw, 0, 1, 0, ctypes.byref(overlapped))
+
+
+@contextlib.contextmanager
+def active_execution_leases(profile):
+    with contextlib.ExitStack() as stack:
+        # Target triples and nested desktop targets can share an outer target.
+        for target in profile.parents:
+            if (target / '.auto-monitor-cargo-lease').exists():
+                stack.enter_context(execution_lease(target, exclusive=True))
+        yield
+
+
+@contextlib.contextmanager
 def cargo_lock(profile):
     lock = profile / '.cargo-lock'
     if lock.is_symlink():
@@ -126,7 +177,7 @@ def clean(profile, workspace, apply=False, incremental=True):
         raise RuntimeError('Cargo 构建目录不能是符号链接')
     if not profile.is_dir():
         return {'profile': str(profile), 'removed_bytes': 0, 'reclaimable_bytes': 0, 'reason': '目录不存在'}
-    with cargo_lock(profile):
+    with active_execution_leases(profile), cargo_lock(profile):
         candidates, reason = plan(profile, workspace)
         temp = profile / 'incremental'
         if incremental and temp.is_dir() and not temp.is_symlink():

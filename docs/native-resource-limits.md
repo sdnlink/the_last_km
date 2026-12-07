@@ -58,3 +58,6 @@ macOS 不支持本程序使用的进程地址空间硬上限，非零 `memory_mb
 项目构建、安装和桌面验收脚本通过 `python3 tools/cargo.py` 调用 Cargo；命令结束后清理旧代产物，Cargo 的 JSON stdout 不受影响。手动开发可使用 `python3 tools/cargo.py test --locked`、`check`、`build` 或 `clippy`。这是开发工具，不是发行程序的 Python 运行依赖。普通 Cargo 命令仍遵循精简 profile；要在结束后执行清理，使用上述包装入口。
 
 `python3 tools/cargo-cache.py` 预览，追加 `--apply` 执行。清理器取得 Cargo 的 `.cargo-lock`，沿当前工作区指纹的依赖图保留可复用的库、仅检查元数据和测试/程序产物，删除过期依赖文件及对应旧指纹，移除无用增量会话。没有完整依赖依据时保留 deps；活动 Cargo、符号链接和未知文件不清理。该策略保留当前需要的依赖，不对必要产物设置会造成反复冷编译的强制体积上限。
+
+
+开发工具 `python tools/cargo.py` 在构建、测试、Clippy 和运行的整个进程生命周期持有 target 目录共享租约，清理器只有取得独占租约后才删除旧代产物。该租约补充 Cargo 自带构建锁，避免测试执行期间旧二进制被另一轮清理删除；测试结束后才回收旧产物，可复用依赖继续保留。支持默认 target、显式 `--target-dir`、环境 target 和嵌套目标目录。直接调用 Cargo 的执行阶段不受此包装器租约保护，受控本机验证应使用项目入口。Windows 使用 [LockFileEx](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-lockfileex) 的共享/独占锁，Unix 使用 flock。

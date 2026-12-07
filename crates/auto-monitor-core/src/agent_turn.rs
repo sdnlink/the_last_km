@@ -419,6 +419,7 @@ pub(super) fn invoke(
                 || key.as_str() == "/legacy/snapshot"
                 || key.as_str() == "/legacy/requirements"
                 || key.as_str() == "/evolution/history"
+                || key.as_str() == "/evolution/selection"
                 || key.starts_with("/input/")
                 || key.starts_with("/publication/")
         })

@@ -1,7 +1,5 @@
 import {runtimeResourcesPanel} from "./resource-ui.js";
-import {retentionPanel} from "./retention-ui.js";
 import {historyPanel} from "./history-ui.js";
-import {supervisionPanel} from "./supervision-ui.js";
 export function initializeOverview(transport, chooseTask, report) {
   const button = document.querySelector("#overview");
   button.addEventListener("click", async () => {
@@ -31,8 +29,8 @@ export function initializeOverview(transport, chooseTask, report) {
         for(const text of [total==null?"—":String(total),task.workflow?`${task.workflow.calls} 次 · ${Math.round(task.workflow.elapsed_seconds)} 秒`:"—"]){const cell=document.createElement("td");cell.textContent=text;row.append(cell);}body.append(row);
       }
       if(!data.tasks.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=4;cell.className="empty-state";cell.textContent="暂无任务";row.append(cell);body.append(row);}
-      table.append(thead,body);shell.append(table);page.append(heading,metrics,supervisionPanel(transport),shell);
-      page.append(runtimeResourcesPanel(transport,report),retentionPanel(transport));
+      table.append(thead,body);shell.append(table);page.append(heading,metrics,shell);
+      page.append(runtimeResourcesPanel(transport,report));
       document.querySelector("#task-detail").replaceChildren(page);
       for (const task of document.querySelectorAll(".task-button")) task.setAttribute("aria-pressed", "false");
       button.setAttribute("aria-pressed","true");document.querySelector("#archives").setAttribute("aria-pressed","false");

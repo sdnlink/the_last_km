@@ -1,10 +1,29 @@
+import {settingsIcon} from "./workspace-ui.js";
+import {retentionPanel} from "./retention-ui.js";
+import {supervisionPanel} from "./supervision-ui.js";
 import {mcpPanel} from "./mcp-ui.js";
 import {diagnosticPanel} from "./execution-ui.js";
 export function initializeSettings(transport, report) {
   const open=document.querySelector('#agent-settings'),dialog=document.querySelector('#settings-dialog'),form=document.querySelector('#settings-form'),list=document.querySelector('#provider-list'),output=document.querySelector('#provider-result'),error=document.querySelector('#provider-error');
   const field=name=>form.elements.namedItem(name),value=name=>field(name).value;
   const normal=[['executable','executable',''],['model','model',''],['endpoint','endpoint',''],['auth-mode','auth_mode','existing'],['provider-type','provider_type','kimi']];
-  dialog.append(mcpPanel(transport),diagnosticPanel(transport));
+  open.querySelector('svg')?.replaceWith(settingsIcon());
+  dialog.classList.add('settings-center');
+  const layout=document.createElement('div'),navigation=document.createElement('nav'),body=document.createElement('div');layout.className='settings-center-layout';navigation.className='settings-center-nav';navigation.setAttribute('aria-label','应用设置分类');body.className='settings-center-body';
+  const sections=[];
+  function section(key,title,node){
+    const pane=document.createElement('section'),button=document.createElement('button');pane.dataset.settingsPage=key;button.type='button';button.textContent=title;button.setAttribute('aria-pressed','false');
+    button.addEventListener('click',()=>{for(const entry of sections){entry.pane.hidden=entry.pane!==pane;entry.button.setAttribute('aria-pressed',String(entry.pane===pane));}if(node.tagName==='DETAILS')node.open=true;});pane.append(node);navigation.append(button);body.append(pane);sections.push({pane,button});return button;
+  }
+  section('agents','执行器与模型',form);
+  section('mcp','MCP',mcpPanel(transport));
+  section('diagnostics','环境诊断',diagnosticPanel(transport));
+  section('supervision','全局巡检',supervisionPanel(transport));
+  section('retention','日志与清理',retentionPanel(transport));
+  const appearance=document.createElement('div');appearance.className='appearance-settings';
+  for(const [title,id] of [['主题','theme-toggle'],['布局','layout-toggle'],['语言','language-select'],['历史任务','import-legacy']]){const row=document.createElement('div'),label=document.createElement('span');label.textContent=title;row.append(label,document.getElementById(id));appearance.append(row);}
+  section('appearance','界面与导入',appearance);
+  const close=document.createElement('button');close.type='button';close.textContent='关闭设置';close.className='settings-center-close';close.addEventListener('click',()=>dialog.close());navigation.prepend(close);layout.append(navigation,body);dialog.append(layout);sections[0].button.click();
   const drafts=new Map();let catalog=null,current=null,loading=false,serial=0,epoch=0,installation=null,installTimer=null,installSerial=0;
   const installationPanel=document.querySelector('#provider-installation');
   const activeInstall=()=>installation&&['queued','running'].includes(installation.status);
@@ -36,7 +55,7 @@ export function initializeSettings(transport, report) {
   async function refreshCatalog(){catalog=await transport.serviceOperation('config');const selected=value('provider');const ids=Object.keys(catalog.providers);field('provider').replaceChildren(...ids.map(id=>{const option=document.createElement('option');option.value=option.textContent=id;return option;}));field('provider').value=ids.includes(selected)?selected:ids.includes('codex')?'codex':ids[0];list.replaceChildren();
     for(const [id,provider] of Object.entries(catalog.providers)){const row=document.createElement('tr'),name=document.createElement('td'),button=document.createElement('button');button.type='button';button.dataset.provider=id;button.setAttribute('aria-label',`配置 ${id}`);button.textContent=id;button.addEventListener('click',()=>{if(!loading)void choose(id);});name.append(button);row.append(name);for(const text of [provider.available?'已发现':'未安装',catalog.settings.agents[id]?.api_key_set?'已保存凭据':'']){const cell=document.createElement('td');cell.textContent=text;row.append(cell);}list.append(row);}
   }
-  open.addEventListener('click',async()=>{if(dialog.open)return;epoch++;dialog.showModal();message('');loading=true;controls();const opened=epoch;try{await refreshCatalog();if(opened!==epoch||!dialog.open)return;loading=false;await choose(value('provider'));}catch(reason){if(opened===epoch){loading=false;message(reason.message||String(reason),true);controls();}}});
+  open.addEventListener('click',async()=>{if(dialog.open)return;sections[0].button.click();epoch++;dialog.showModal();message('');loading=true;controls();const opened=epoch;try{await refreshCatalog();if(opened!==epoch||!dialog.open)return;loading=false;await choose(value('provider'));}catch(reason){if(opened===epoch){loading=false;message(reason.message||String(reason),true);controls();}}});
   field('provider').addEventListener('change',()=>{if(!loading)void choose(value('provider'));});
   document.querySelector('#reload-provider').addEventListener('click',()=>{if(!loading)void choose(value('provider'),true);});
   document.querySelector('#close-settings').addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{epoch++;serial++;clearTimeout(installTimer);for(const input of dialog.querySelectorAll('.mcp-settings input[type="password"]'))input.value='';drafts.clear();current=null;loading=false;field('api-key').value='';field('clear-api-key').checked=false;});

@@ -1,3 +1,4 @@
+import {openAppSettingsPage} from "./form-options.mjs";
 import {openWorkspacePanel} from "./form-options.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -35,18 +36,18 @@ console.log(JSON.stringify(result));
  const url=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error(errors)),15000);createInterface({input:server.stdout}).on("line",line=>{if(line.startsWith("Listening on ")){clearTimeout(timer);resolve(line.slice(13));}});server.on("error",reject);});
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||"/usr/bin/google-chrome",headless:true,args:["--no-sandbox"]});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}});const pageErrors=[];page.on('pageerror',error=>pageErrors.push(String(error)));
  page.on('response',async response=>{if(response.url().endsWith('/supervision')&&!response.ok())t.diagnostic(`supervision HTTP ${response.status()}: ${await response.text()}`);});
- await page.goto(url);await page.getByRole('button',{name:'概览',exact:true}).click();
- let global=page.locator('[data-supervision-scope="global"]');await global.locator('summary').click();await global.getByText('尚未启用',{exact:true}).waitFor();
+ await page.goto(url);await openAppSettingsPage(page,'全局巡检');
+ let global=page.locator('[data-supervision-scope="global"]');await global.getByText('尚未启用',{exact:true}).waitFor();
  await global.getByLabel('巡检频率（Cron）',{exact:true}).fill('0 0 1 1 *');await global.getByLabel('时区',{exact:true}).fill('UTC');await global.getByLabel('执行器 / 模型',{exact:true}).fill('codex/gpt-6.1-sol');
  await global.getByRole('button',{name:'保存日程',exact:true}).click();await global.getByText('巡检已启用',{exact:true}).waitFor();
  const rows=()=>readFile(path.join(state,'schedules.json'),'utf8').then(JSON.parse);const first=(await rows())[0];assert.match(first.prompt,/watch --data-dir/);assert.match(first.prompt,/--iterations 1/);assert.equal(first.prompt.split('\n')[1].includes('--task '),false);
  await global.getByRole('button',{name:'暂停巡检',exact:true}).click();await global.getByText('巡检已暂停',{exact:true}).waitFor();
  await global.getByLabel('巡检频率（Cron）',{exact:true}).fill('0 3 1 1 *');await global.getByRole('button',{name:'保存日程',exact:true}).click();await global.getByText('巡检已暂停',{exact:true}).waitFor();assert.equal((await rows())[0].id,first.id);
- await page.reload();await page.getByRole('button',{name:'概览',exact:true}).click();global=page.locator('[data-supervision-scope="global"]');await global.locator('summary').click();await global.getByText('巡检已暂停',{exact:true}).waitFor();assert.equal(await global.getByLabel('巡检频率（Cron）',{exact:true}).inputValue(),'0 3 1 1 *');
+ await page.reload();await openAppSettingsPage(page,'全局巡检');global=page.locator('[data-supervision-scope="global"]');await global.getByText('巡检已暂停',{exact:true}).waitFor();assert.equal(await global.getByLabel('巡检频率（Cron）',{exact:true}).inputValue(),'0 3 1 1 *');
  await global.getByRole('button',{name:'恢复巡检',exact:true}).click();await global.getByText('巡检已启用',{exact:true}).waitFor();
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`supervision-global-${width}.png`)});}
  // Saving the task must succeed even when the optional remote schedule fails.
- await writeFile(path.join(state,'fail-create'),'');await page.getByRole('button',{name:'新建任务',exact:true}).click();const create=page.locator('#create-dialog');
+ await writeFile(path.join(state,'fail-create'),'');await page.getByRole('button',{name:'关闭设置',exact:true}).click();await page.getByRole('button',{name:'新建任务',exact:true}).click();const create=page.locator('#create-dialog');
  await create.getByLabel('任务名称',{exact:true}).fill('巡检配置保留');await create.getByLabel('模块名称',{exact:true}).fill('命令任务');await create.getByLabel('可执行文件绝对路径',{exact:true}).fill('/usr/bin/true');await create.getByLabel('工作目录绝对路径',{exact:true}).fill(root);
  await create.getByText('定时巡检（可选）',{exact:true}).click();await create.getByLabel('启用任务巡检',{exact:true}).check();
  await create.getByLabel('巡检频率（Cron）',{exact:true}).fill('0 7 1 1 *');await create.getByLabel('时区',{exact:true}).fill('Asia/Shanghai');await create.getByLabel('执行器 / 模型',{exact:true}).fill('codex/gpt-6.1-sol');

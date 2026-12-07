@@ -61,6 +61,13 @@ export function roleFields(root, disabled=false) {
     group.querySelector(`[name="${role}-provider"]`).addEventListener("change",()=>syncMcpRole(root,role));
     root.append(group);
   }
+  if(root.dataset.roleConfiguration==='true'){
+    for(const role of ['worker','reviewer','referee']){
+      const group=root.querySelector(`fieldset[data-role="${role}"]`),legend=group.querySelector('legend');
+      let after=legend;for(const field of ['model','provider','effort']){const label=group.querySelector(`[name="${role}-${field}"]`).closest('label');after.after(label);after=label;}
+    }
+    return;
+  }
   const options=document.createElement('details');options.className='role-options';options.open=root.id!=='role-fields';
   const summary=document.createElement('summary');summary.textContent='高级角色配置';const grid=document.createElement('div');grid.className='role-advanced-grid';options.append(summary,grid);
   for(const role of ['worker','reviewer','referee']){
@@ -188,20 +195,17 @@ export function agentPanel(task, transport, refresh, report) {
   const progress = document.createElement("p");
   progress.setAttribute("role", "status");
   const deliveries = historyPanel(task,transport);
-  const pipeline=document.createElement("ol");pipeline.className="pipeline";pipeline.setAttribute("aria-label","交付流程");
-  const steps=["规划","覆盖审核","实现","独立审查","交付"];
-  for(const [index,label] of steps.entries()){const item=document.createElement("li"),number=document.createElement("span"),name=document.createElement("span");number.className="step-number";number.textContent=String(index+1);name.textContent=label;item.append(number,name);pipeline.append(item);}
   const metrics=document.createElement("div");metrics.className="agent-metrics";
   const metricValues=[];
   for(const label of ["已验收交付","模型调用","运行时长","后续需求"]){const card=document.createElement("dl"),title=document.createElement("dt"),value=document.createElement("dd");card.className="metric";title.textContent=label;card.append(title,value);metricValues.push(value);metrics.append(card);}
   const operations = document.createElement("details");
   const summary = document.createElement("summary"); summary.textContent = "需求与执行配置";
-  operations.append(summary);
+  operations.dataset.settingsSection="requirements";operations.append(summary);
   const pending=document.createElement("ol");pending.className="pending-inputs";pending.setAttribute("aria-label","待处理追加需求");operations.append(pending);
 
   function operation(label, fields, action, payload) {
     const form = document.createElement("form");
-    const liveInput=["directions","queue"].includes(action);form.dataset.liveInput=String(liveInput);
+    const liveInput=["directions","queue"].includes(action);form.dataset.liveInput=String(liveInput);form.dataset.operation=action;
     let revision=0;form.addEventListener("input",()=>revision++);form.addEventListener("change",()=>revision++);
     for (const [name, title, type, initial] of fields) {
       const wrapper = document.createElement("label"); wrapper.textContent = title;
@@ -243,28 +247,48 @@ export function agentPanel(task, transport, refresh, report) {
   const usageValues=[];for(const label of ["已报告 Token","已报告费用（美元）"]){const group=document.createElement("div"),title=document.createElement("dt"),value=document.createElement("dd");title.textContent=label;group.append(title,value);usage.append(group);usageValues.push(value);}
   operation("调整检查", [["checks", "检查配置（编号与命令的 JSON 对象）", "textarea", "{}"]], "checks", (data)=>({checks:JSON.parse(data.get("checks"))}));
   const roleDetails=document.createElement("details");const roleSummary=document.createElement("summary");roleSummary.textContent="角色配置";
-  const roles=document.createElement("form");roleFields(roles,true);installRoleDiscovery(roles,transport);const saveRoles=document.createElement("button");saveRoles.type="submit";saveRoles.textContent="保存角色";roles.append(saveRoles);roleDetails.append(roleSummary,roles);operations.append(roleDetails);
+  const roles=document.createElement("form");roles.dataset.roleConfiguration="true";roleFields(roles,true);installRoleDiscovery(roles,transport);const saveRoles=document.createElement("button");saveRoles.type="submit";saveRoles.textContent="保存角色";const roleMessage=document.createElement("p"),roleError=document.createElement("p");roleMessage.setAttribute("role","status");roleError.setAttribute("role","alert");roleError.hidden=true;
+  roles.append(saveRoles,roleMessage,roleError);roleDetails.append(roleSummary,roles);roleDetails.dataset.settingsSection="roles";
+  let taskActive=false,rolesBusy=false;
   let priorRoles={};
   roleDetails.addEventListener("toggle",async()=>{
-    if(!roleDetails.open)return;
+    if(!roleDetails.open||roles.dataset.loaded==="true")return;
     roles.setAttribute("aria-busy","true");
     for(const input of roles.querySelectorAll("input,textarea,select,button"))input.disabled=true;
     try{const [detail,config]=await Promise.all([transport.taskOperation(task.id,"detail"),transport.serviceOperation("config")]);roles.resetRoleDiscovery();priorRoles=detail.workflow.config;roles.agentProviderExecutables=config?.providers||{};await mcpServers(roles,transport);
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
-      for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["backend","backend"],["effort","reasoning_effort"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":field==="backend"?"claude":"");roles.elements.namedItem(`${role}-provider`).dataset.previousProvider=roles.elements.namedItem(`${role}-provider`).value;for(const key of ['server','tool','arguments'])roles.elements.namedItem(`${role}-mcp-${key}`).value=key==='arguments'?JSON.stringify(value.mcp?.arguments||{prompt:'{prompt}'}):value.mcp?.[key]||'';syncMcpRole(roles,role);}
+      for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["backend","backend"],["effort","reasoning_effort"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":field==="backend"?"claude":"");roles.elements.namedItem(`${role}-provider`).dataset.previousProvider=roles.elements.namedItem(`${role}-provider`).value;for(const key of ['server','tool','arguments'])roles.elements.namedItem(`${role}-mcp-${key}`).value=key==='arguments'?JSON.stringify(value.mcp?.arguments||{prompt:'{prompt}'}):value.mcp?.[key]||'';syncMcpRole(roles,role);if(role==="referee"&&!priorRoles.referee)roles.elements.namedItem("referee-program").dataset.userEdited="true";}
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
-      await roles.discoverRolePrograms();
+      await roles.discoverRolePrograms();roles.dataset.loaded="true";
     }catch(error){report(error);}finally{roles.removeAttribute("aria-busy");for(const input of roles.querySelectorAll("input,textarea,select,button"))input.disabled=false;}
   });
   roles.addEventListener("submit",async(event)=>{
-    event.preventDefault();saveRoles.disabled=true;
-    try{const value={};for(const role of ["worker","reviewer","referee"])value[role]=readRole(roles,role,priorRoles[role]);await transport.taskOperation(task.id,"roles",value);await refresh();}
-    catch(error){report(error);}finally{saveRoles.disabled=false;}
+    event.preventDefault();if(rolesBusy)return;rolesBusy=true;for(const input of roles.querySelectorAll("input,select,textarea,button"))input.disabled=true;roleError.hidden=true;
+    try{
+      const value={};for(const role of ["worker","reviewer","referee"])value[role]=readRole(roles,role,priorRoles[role]);
+      if(taskActive){
+        roleMessage.textContent="等待当前角色结束并暂停，随后保存配置。当前输入已保留";
+        await transport.taskAction(task.id,"pause");
+        const deadline=Date.now()+120000;
+        while(true){
+          const current=(await transport.listTasks()).find(row=>row.id===task.id);
+          if(!current)throw new Error("任务已移除，角色配置未保存");
+          if(!["Running","Pausing","Stopping"].includes(current.status))break;
+          if(Date.now()>deadline)throw new Error("任务尚未暂停，输入已保留。暂停完成后再次保存角色。");
+          await new Promise(resolve=>setTimeout(resolve,500));
+        }
+      }
+      await transport.taskOperation(task.id,"roles",value);priorRoles={...priorRoles,...value};roleMessage.textContent="角色配置已保存，下次运行使用新配置";await refresh();
+    }catch(error){roleError.textContent=error.message||String(error);roleError.hidden=false;}
+    finally{rolesBusy=false;for(const input of roles.querySelectorAll("input,select,textarea,button"))input.disabled=false;saveRoles.textContent=taskActive?"暂停并保存角色":"保存角色";}
   });
   operation("激活已验收程序", [["source", "已验收程序绝对路径", "text"], ["destination", "安装目标绝对路径", "text"]], "activate", (data)=>({source:data.get("source"),destination:data.get("destination")}));
   operation("回滚已激活程序", [], "rollback", ()=>({}));
   operation("清理空闲编译缓存", [], "cache-cleanup", ()=>({preview:false}));
   const queue=document.createElement("ol"); operations.append(queue);
+  const configuration=document.createElement("details"),configurationTitle=document.createElement("summary");configurationTitle.textContent="运行与资源";configuration.dataset.settingsSection="runtime";configuration.append(configurationTitle);
+  const configurationPause=document.createElement("button");configurationPause.type="button";configurationPause.textContent="暂停后调整运行配置";configurationPause.addEventListener("click",async()=>{configurationPause.disabled=true;try{await transport.taskAction(task.id,"pause");await refresh();}catch(error){report(error);}finally{configurationPause.disabled=false;}});configuration.append(configurationPause);
+  for(const form of [...operations.querySelectorAll(':scope>form')])if(form.dataset.liveInput!=="true")configuration.append(form);
   const detail = document.createElement("details");
   const detailTitle = document.createElement("summary"); detailTitle.textContent = "派单与审查记录";
   const body = document.createElement("pre"); body.className = "workflow-detail"; body.dataset.reportKind="assignments";
@@ -279,8 +303,12 @@ export function agentPanel(task, transport, refresh, report) {
   const manifest=document.createElement("details"),manifestTitle=document.createElement("summary"),manifestBody=document.createElement("pre");manifestTitle.textContent="交付版本";manifestBody.className="workflow-detail";manifestBody.dataset.reportKind="delivery-manifest";manifest.append(manifestTitle,manifestBody);
   manifest.addEventListener("toggle",async()=>{if(!manifest.open)return;try{const value=await transport.taskOperation(task.id,"delivery-manifest");manifestBody.textContent=JSON.stringify(value,null,2);}catch(error){report(error);}});
   const resources=resourcePanel(task,transport),preview=browserPanel(task,transport);
-  panel.append(pipeline,progress,metrics,usage,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,manifest,operations,detail);
+  const metering=document.createElement("details"),meteringTitle=document.createElement("summary");meteringTitle.textContent="用量与预算";metering.dataset.settingsSection="usage";metering.append(meteringTitle,metrics,usage);
+  panel.append(progress,metering,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,manifest,operations,roleDetails,configuration,detail);
   panel.update = (next) => {
+    taskActive=["Running","Pausing","Stopping"].includes(next.status);
+    if(!rolesBusy)saveRoles.textContent=taskActive?"暂停并保存角色":"保存角色";
+    configurationPause.hidden=!taskActive;configurationPause.disabled=next.status==="Pausing"||next.status==="Stopping";
     const workflow = next.workflow;
     if (!workflow) return;
     acceptance.update(workflow.acceptance);resources.update(workflow);preview.update(workflow);
@@ -299,8 +327,6 @@ export function agentPanel(task, transport, refresh, report) {
     const multipleRepositories=repositoryNames.length>1;
     const stage = { plan: "Reviewer 规划", coverage: "独立覆盖审核", execute: "Worker 执行", review: "Reviewer 审查", recover: "Referee 仲裁", waiting: "等待恢复条件", done: "派单已接收" }[workflow.phase] || workflow.phase;
     const elapsed=workflow.elapsed_seconds+(workflow.active_since?Math.max(0,Date.now()/1000-workflow.active_since):0);
-    const index={plan:0,coverage:1,execute:2,review:3,done:4}[workflow.phase];
-    for(const [position,item] of [...pipeline.children].entries()){item.dataset.state=next.status==="Succeeded"&&accepted.length>0&&accepted.every((row)=>row.available)?"complete":position===index?"current":position<index?"complete":"pending";if(position===index)item.setAttribute("aria-current","step");else item.removeAttribute("aria-current");}
     for(const [position,value] of [accepted.length,workflow.calls,`${Math.round(elapsed)} s`,(workflow.requirement_queue||[]).length].entries())metricValues[position].textContent=String(value);
     const completed = accepted.length && accepted.every((row) => row.available) ? "已完成独立验收" : "审查已接收，尚有检查缺口";
     const waiting=automaticRecoveryPending(next), recovery=workflow.recovery_wait;
@@ -320,7 +346,7 @@ export function agentPanel(task, transport, refresh, report) {
         button.addEventListener("click",async()=>{try{await transport.taskOperation(task.id,action,payload);await refresh();}catch(error){report(error);}});item.append(button);
       }return item;
     }));
-    for (const button of operations.querySelectorAll("button")){const form=button.closest("form");button.disabled=form?.dataset.submitting==="true"||form?.getAttribute("aria-busy")==="true"||(["Running", "Pausing", "Stopping"].includes(next.status)&&form?.dataset.liveInput!=="true");}
+    for (const button of [...operations.querySelectorAll("button"),...configuration.querySelectorAll("form button")]){const form=button.closest("form");button.disabled=form?.dataset.submitting==="true"||form?.getAttribute("aria-busy")==="true"||(["Running", "Pausing", "Stopping"].includes(next.status)&&form?.dataset.liveInput!=="true");}
   };
   panel.update(task);
   return panel;

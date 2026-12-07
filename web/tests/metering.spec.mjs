@@ -45,21 +45,21 @@ console.log(JSON.stringify(usage));console.log(JSON.stringify(usage));
  for(const role of ['worker','reviewer'])await create.locator(`[name="${role}-program"]`).fill(adapter);
  await create.getByLabel('累计 Token 上限（0 为不限）',{exact:true}).fill('24');await create.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).fill('1');await selectContentCheck(page,project);await create.getByLabel('每项验收后合回原分支',{exact:true}).check();await create.getByRole('button',{name:'创建',exact:true}).click();await create.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'运行任务',exact:true}).click();await wait(v=>v.calls===2&&v.active_since===null&&v.provider_usage.tokens===24);await page.getByRole('button',{name:'暂停自动恢复',exact:true}).waitFor();
- await openWorkspaceSection(page,'需求与执行配置');
+ await openWorkspaceSection(page,'运行与资源');
  const budget=page.locator('form').filter({has:page.getByRole('button',{name:'更新运行上限',exact:true})});
  assert.equal(await budget.getByLabel('累计 Token 上限（0 为不限）',{exact:true}).inputValue(),'24');
  await budget.getByLabel('累计 Token 上限（0 为不限）',{exact:true}).fill('1000');await budget.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).fill('0.06');await budget.getByRole('button',{name:'更新运行上限',exact:true}).click();
  await wait(v=>v.calls===3&&v.active_since===null&&v.provider_usage.tokens===36);await page.getByRole('button',{name:'暂停自动恢复',exact:true}).waitFor();
  let snapshot=await workflow();const candidate=snapshot.binding.candidate_id;assert.equal(snapshot.provider_usage.cost_usd,0.06);assert.equal(snapshot.provider_usage.unknown_cost_turns,0);
- await page.reload();await openWorkspaceSection(page,'需求与执行配置');assert.equal(await budget.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).inputValue(),'0.06');
- await page.getByRole('tab',{name:'执行',exact:true}).click();const usage=page.locator('[aria-label="模型用量"]');await usage.getByText('36',{exact:true}).waitFor();await usage.getByText('0.06',{exact:true}).waitFor();await page.locator('.agent-progress>p[role="status"]').filter({hasText:/累计费用已到上限/}).waitFor();
+ await page.reload();await openWorkspaceSection(page,'运行与资源');assert.equal(await budget.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).inputValue(),'0.06');
+ await openWorkspaceSection(page,'用量与预算');const usage=page.locator('[aria-label="模型用量"]');await usage.getByText('36',{exact:true}).waitFor();await usage.getByText('0.06',{exact:true}).waitFor();await page.locator('.execution-summary').filter({hasText:/累计费用已到上限/}).waitFor();
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`metering-wait-${width}.png`),fullPage:true});}
  // Raising a cap below consumed usage is rejected without resetting either counter.
- await openWorkspaceSection(page,'需求与执行配置');
+ await openWorkspaceSection(page,'运行与资源');
  await budget.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).fill('0.05');await budget.getByRole('button',{name:'更新运行上限',exact:true}).click();await page.getByText(/费用上限须不小于已报告费用/).waitFor();snapshot=await workflow();assert.equal(snapshot.config.max_cost_usd,0.06);assert.equal(snapshot.binding.candidate_id,candidate);
  await writeFile(missing,'');await budget.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).fill('0');await budget.getByRole('button',{name:'更新运行上限',exact:true}).click();await wait(v=>v.calls===6&&v.active_since===null&&v.provider_usage.tokens===72);
  await page.getByRole('tab',{name:'执行',exact:true}).click();await page.getByText('已完成独立验收',{exact:false}).waitFor();snapshot=await workflow();assert.equal(snapshot.provider_usage.cost_usd,0.06);assert.equal(snapshot.provider_usage.unknown_cost_turns,3);assert.equal(snapshot.provider_usage.accounted_calls,6);assert.equal(await readFile(path.join(project,'app.txt'),'utf8'),'delivered');
- await page.getByRole('tab',{name:'执行',exact:true}).click();await usage.getByText('0.06（另有 3 次未报告）',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(pageErrors,[]);
- assert.equal(await budget.locator('[role="alert"]').isVisible(),false);await page.getByRole('tab',{name:'执行',exact:true}).click();await usage.scrollIntoViewIfNeeded();
+ await openWorkspaceSection(page,'用量与预算');await usage.getByText('0.06（另有 3 次未报告）',{exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(pageErrors,[]);
+ assert.equal(await budget.locator('[role="alert"]').isVisible(),false);await openWorkspaceSection(page,'用量与预算');await usage.scrollIntoViewIfNeeded();
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS)await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`metering-delivered-${width}.png`),fullPage:true});
 });

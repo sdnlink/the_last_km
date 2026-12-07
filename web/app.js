@@ -1,4 +1,4 @@
-import {workspaceTabs} from "./workspace-ui.js";
+import {workspaceTabs,executionDashboard} from "./workspace-ui.js";
 import {browserPanel} from "./browser-ui.js";
 import {retentionCreation,retentionPanel} from "./retention-ui.js";
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
@@ -38,6 +38,14 @@ function setStatus(node, state, detail = "") {
   node.textContent = state === "Succeeded" ? label : description;
 }
 
+function updateRunningTasks(tasks){
+  const root=document.querySelector('#running-tasks');const running=tasks.filter(task=>['Running','Pausing','Stopping'].includes(task.status));
+  root.hidden=!running.length;
+  const key=JSON.stringify(running.map(task=>[task.id,task.name,task.status]));if(root.dataset.snapshot===key)return;root.dataset.snapshot=key;
+  const title=document.createElement('span');title.textContent='正在运行';root.replaceChildren(title);
+  for(const task of running){const button=document.createElement('button');button.type='button';button.textContent=task.name;button.dataset.userContent='';button.setAttribute('aria-label',`查看运行任务：${task.name}`);button.addEventListener('click',()=>{taskButtons.find(item=>item.dataset.taskId===task.id)?.click();views.get(task.id)?.workspace.choose('activity');});root.append(button);}
+}
+
 function emptyState(text) {
   const state = document.createElement("p");
   state.className = "empty-state";
@@ -72,6 +80,7 @@ function applyUpdate(update) {
     const stream = view.streams[update.stream];
     if (update.bytes.length) view.panel.dataset.hasOutput = "true";
     stream.node.append(stream.decoder.decode(Uint8Array.from(update.bytes), { stream: true }));
+    views.get(update.task_id)?.dashboard.output(stream.node.textContent);
     if (view.follow.checked) stream.node.scrollTop = stream.node.scrollHeight;
   } else if (update.kind === "finished") {
     for (const stream of Object.values(view.streams)) {
@@ -125,7 +134,8 @@ function addTask(task, transport) {
   const supervision=supervisionPanel(transport,task.id),retention=retentionPanel(transport,task.id);page.append(supervision,retention);
   const cleanLogs=document.createElement("button");cleanLogs.type="button";cleanLogs.textContent="清理日志";
   cleanLogs.addEventListener("click",()=>{workspace.choose("settings");retention.open=true;retention.querySelector("button[data-action='retention-preview']").focus();retention.querySelector("button[data-action='retention-preview']").click();});
-  actions.append(cleanLogs);
+  // Maintenance belongs to settings; keep execution controls above the canvas.
+  retention.append(cleanLogs);
   const modules = new Map();
   for (const module of task.modules) {
     const panel = template.content.firstElementChild.cloneNode(true);
@@ -157,8 +167,9 @@ function addTask(task, transport) {
   if (!task.modules.length) page.append(emptyState("暂无模块"));
   const management=taskManagement(task,transport,refreshTasks,async()=>{await refreshTasks();document.querySelector("#archives").click();});page.append(management);
   if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
+  const dashboard=executionDashboard(task);page.insertBefore(dashboard.panel,page.querySelector('.panel'));
   const workspace=workspaceTabs(page,task);
-  views.set(task.id, { page, modules, taskStatus, controls, agent, supervision, management, workspace });
+  views.set(task.id, { page, modules, taskStatus, controls, agent, supervision, management, workspace, dashboard });
 
   const button = document.createElement("button");
   button.type = "button";
@@ -166,6 +177,7 @@ function addTask(task, transport) {
   button.dataset.taskId = task.id;
   button.setAttribute("aria-label", task.name);
   button.setAttribute("aria-pressed", "false");
+  const itemBody=document.createElement("span");itemBody.className="task-item-body";
   const name = document.createElement("span");
   name.className = "task-name";
   name.textContent = task.name;
@@ -177,7 +189,8 @@ function addTask(task, transport) {
   status.setAttribute("role", "img");
   status.setAttribute("aria-label", statuses[task.status] ?? task.status);
   status.title = statuses[task.status] ?? task.status;
-  button.append(name, status);
+  const stateText=document.createElement("span");stateText.className="task-state-text";stateText.textContent=statuses[task.status]??task.status;
+  itemBody.append(name,stateText);button.append(itemBody,status);
   button.addEventListener("click", () => {
     for (const item of taskButtons) item.setAttribute("aria-pressed", String(item === button));
     detail.replaceChildren(views.get(task.id).page);
@@ -210,7 +223,7 @@ async function restoreLogs(taskId, moduleId) {
     const text = new TextDecoder().decode(Uint8Array.from(logs[name]));
     const node = view.streams[name].node;
     const scrollTop = node.scrollTop;
-    if (node.textContent !== text) node.textContent = text;
+    if (node.textContent !== text) {node.textContent = text;views.get(taskId)?.dashboard.output(text);}
     node.scrollTop = view.follow.checked ? node.scrollHeight : scrollTop;
     view.streams[name].decoder = new TextDecoder();
     if (text) view.panel.dataset.hasOutput = "true";
@@ -221,7 +234,7 @@ async function restoreLogs(taskId, moduleId) {
 function updateTask(task) {
   const view = views.get(task.id);
   if (!view) return;
-  view.agent?.update(task);view.management?.update(task);
+  view.agent?.update(task);view.management?.update(task);view.dashboard?.update(task);
   const active = ["Running", "Pausing", "Stopping"].includes(task.status);
   const autoWaiting=automaticRecoveryPending(task);
   const runnable = task.modules.some((module) => module.runnable);
@@ -234,6 +247,7 @@ function updateTask(task) {
   view.controls.get("stop").textContent=autoWaiting?"停止自动恢复":"停止当前命令";
   const indicator = taskButtons.find((button) => button.dataset.taskId === task.id)?.querySelector(".status-indicator");
   if (indicator) {
+    const taskButton=indicator.closest('.task-button');taskButton.dataset.taskState=task.status;taskButton.querySelector('.task-state-text').textContent=statuses[task.status]??task.status;
     indicator.dataset.state = task.status;
     indicator.setAttribute("aria-label", statuses[task.status] ?? task.status);
     indicator.title = statuses[task.status] ?? task.status;
@@ -249,6 +263,7 @@ function updateTask(task) {
 
 const refreshTasks = createRefreshQueue(async () => {
   const tasks = await transport.listTasks();
+  updateRunningTasks(tasks);
   for (let index=taskButtons.length-1; index>=0; index--) {
     const button=taskButtons[index];
     if (!tasks.some((task)=>task.id===button.dataset.taskId)) {
@@ -341,7 +356,7 @@ async function initialize() {
   initializeArchives(transport,refreshTasks,(id)=>taskButtons.find(button=>button.dataset.taskId===id)?.click());
   initializeOverview(transport,(id)=>taskButtons.find((button)=>button.dataset.taskId===id)?.click(),report);
   const legacyDialog=document.querySelector("#legacy-dialog");
-  document.querySelector("#import-legacy").addEventListener("click",()=>legacyDialog.showModal());
+  document.querySelector("#import-legacy").addEventListener("click",()=>{document.querySelector("#settings-dialog").close();legacyDialog.showModal();});
   document.querySelector("#cancel-legacy").addEventListener("click",()=>legacyDialog.close());
   document.querySelector("#legacy-form").addEventListener("submit",async(event)=>{
     event.preventDefault();const form=event.currentTarget;const button=form.querySelector('[type="submit"]');button.disabled=true;
@@ -357,7 +372,8 @@ async function initialize() {
   window.addEventListener("pagehide", () => { void unsubscribe(); }, { once: true });
   const tasks = await transport.listTasks();
   for (const task of tasks) addTask(task, transport);
-  if (taskButtons.length) taskButtons[0].click();
+  updateRunningTasks(tasks);
+  if (taskButtons.length) (taskButtons.find(button=>tasks.find(task=>task.id===button.dataset.taskId)?.status==="Running")||taskButtons[0]).click();
   else detail.replaceChildren(welcomeState());
   initializeCreation();
   document.addEventListener("keydown", (event) => {

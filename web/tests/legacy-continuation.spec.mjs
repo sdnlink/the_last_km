@@ -1,3 +1,4 @@
+import {openAppSettingsPage} from "./form-options.mjs";
 import {openWorkspaceSection} from "./form-options.mjs";
 import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Real import/continuation forms, HTTP persistence and Chrome. No model calls.
@@ -42,7 +43,7 @@ for (const width of [1100, 390]) test(`legacy requirements and queue continue at
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width, height: 844 } });
   await page.goto(url);
-  await page.getByRole("button", { name: "导入旧任务", exact: true }).click();
+  await openAppSettingsPage(page,"界面与导入");await page.getByRole("button", { name: "导入旧任务", exact: true }).click();
   await page.getByLabel("旧任务运行目录", { exact: true }).fill(old);
   await page.getByRole("button", { name: "导入", exact: true }).click();
   await page.getByRole("button", { name: "配置原生续接任务", exact: true }).waitFor();

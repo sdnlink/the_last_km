@@ -30,5 +30,12 @@ export async function openWorkspacePanel(page,panel){
  if(!(await panel.evaluate(node=>node.open)))await panel.locator(':scope > summary').click();
 }
 export async function openWorkspaceSection(page,title){
- const panel=page.locator('details').filter({has:page.locator('summary').getByText(title,{exact:true})}).first();await openWorkspacePanel(page,panel);
+ const panel=page.locator('.task-page details').filter({has:page.locator('summary').getByText(title,{exact:true})}).last();await openWorkspacePanel(page,panel);
+}
+
+export async function openAppSettingsPage(page,name='执行器与模型'){
+ const dialog=page.locator('#settings-dialog');
+ if(!await dialog.evaluate(node=>node.open))await page.locator('#agent-settings').click();
+ await dialog.getByRole('navigation',{name:'应用设置分类',exact:true}).getByRole('button',{name,exact:true}).click();
+ return dialog;
 }

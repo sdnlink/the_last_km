@@ -41,6 +41,7 @@ if (!window.__nativeAcceptanceStarted) {
     await wait(()=>document.querySelector('#settings-form [name="executable"]').value===config.node&&!document.querySelector('#install-provider').disabled,'existing local executor loaded');
     document.querySelector('#install-provider').click();
     await wait(()=>document.querySelector('#provider-installation [role="status"]').textContent.includes('安装已就绪'),'background installation accepted through IPC');
+    button('MCP').click();
     [...document.querySelectorAll('#settings-dialog summary')].find(node=>node.textContent==='MCP 模型工具').closest('details').open=true;
     const imports=document.querySelector('form[aria-label="MCP 配置导入"]');imports.closest('details').open=true;
     await wait(()=>!imports.querySelector('textarea').disabled,'MCP import ready');
@@ -49,13 +50,13 @@ if (!window.__nativeAcceptanceStarted) {
     await wait(()=>imports.querySelector('[role="status"]').textContent.includes('识别到 1 个 MCP 服务'),'MCP definition recognized');
     button('导入 MCP').click();
     await wait(()=>imports.querySelector('[role="status"]').textContent==='MCP 已导入','MCP service imported through IPC');
-    document.querySelector('#close-settings').click();
+    button('关闭设置').click();
     document.querySelector('#create-task').click();const form=document.querySelector('#create-form');
     fill(form,'task-kind','agent');
     await wait(()=>[...form.querySelectorAll('datalist[data-mcp-servers] option')].some(option=>option.value==='native-model'),'saved MCP role choices loaded');
     form.querySelector('.role-options').open=true;form.querySelector('#create-runtime-options').open=true;
     fill(form,'name','跨平台 AI 开发闭环');fill(form,'requirement','交付 app.txt，独立核对实际内容后合回原分支');fill(form,'project-cwd',config.project);
-    fill(form,'max-calls','20');fill(form,'max-minutes','2');fill(form,'checks','Node app.txt content assertion');
+    fill(form,'max-calls','20');fill(form,'max-minutes','2');button('扫描已有检查').click();await wait(()=>document.querySelector('#project-checks [data-check-id="node-test"]'),'existing project check discovered');const check=document.querySelector('#project-checks [data-check-id="node-test"]');check.checked=true;check.dispatchEvent(new Event('change',{bubbles:true}));
     for(const role of ['worker','reviewer','referee']){
      fill(form,role+'-provider','mcp');fill(form,role+'-model','native-acceptance-model');fill(form,role+'-mcp-server','native-model');fill(form,role+'-mcp-tool','develop');
      fill(form,role+'-mcp-arguments',JSON.stringify({prompt:'{prompt}',context:'{context}',model:'{model}',read_only:'{read_only}'}));

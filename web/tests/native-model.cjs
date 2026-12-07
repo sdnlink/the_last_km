@@ -55,7 +55,7 @@ function agent(args) {
       if(context.task.kind!=='verification') {fs.mkdirSync(path.dirname(artifact),{recursive:true});fs.copyFileSync(process.env.AUTO_MONITOR_ACCEPTANCE_SERVICE,artifact);fs.chmodSync(artifact,0o755);}
       assert.deepEqual(fs.readFileSync(artifact),fs.readFileSync(process.env.AUTO_MONITOR_ACCEPTANCE_SERVICE));artifacts.push(artifact);
     }
-    result.execution_results=[{check_id:'check:1',command:'Node app.txt content assertion',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts}];
+    result.execution_results=[{check_id:'check:1',command:context.checks['check:1'],status:'passed',exit_code:0,stdout:log,stderr:'',artifacts}];
     result.evidence=[log];result.summary='已读取 app.txt，内容断言通过';
   } else if(context.stage==='review') {
     assert.equal(args.read_only,true);

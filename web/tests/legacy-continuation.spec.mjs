@@ -65,7 +65,7 @@ for (const width of [1100, 390]) test(`legacy requirements and queue continue at
   assert.match(saved.config.requirement, /原始需求[\s\S]*保留历史追加要求[\s\S]*旧任务正在执行的要求[\s\S]*本次最新修改要求/);
   assert.equal(saved.config.attachments.length, 2);
   assert.deepEqual(await Promise.all(saved.config.attachments.map((file) => readFile(file, "utf8"))).then((rows) => rows.sort()), ["旧附件正文", "本次附件正文"].sort());
-  await openWorkspaceSection(page,"需求与执行配置");
+  await openWorkspaceSection(page,"待处理与后续需求");
   const queue = page.locator(`[data-agent-task-id="${id}"] [data-settings-section="requirements"] > ol:not(.pending-inputs)`);
   assert.deepEqual(await queue.locator("li > span").allTextContents(), ["后续需求 A", "后续需求 B"]);
   assert.equal(await queue.locator("time").first().getAttribute("datetime"), "2026-12-03T01:00:00.000Z");
@@ -76,7 +76,7 @@ for (const width of [1100, 390]) test(`legacy requirements and queue continue at
   await queue.locator("li").first().getByRole("button", { name: "移除", exact: true }).click(); assert.equal((await removed).status(), 200);
   await page.reload();
   await page.locator(`[data-task-id="${id}"]`).first().click();
-  await openWorkspaceSection(page,"需求与执行配置");
+  await openWorkspaceSection(page,"待处理与后续需求");
   await queue.locator("li").waitFor();
   assert.deepEqual(await queue.locator("li > span").allTextContents(), ["后续需求 A"]);
   assert.equal(await queue.locator("time").getAttribute("datetime"), "2026-12-03T01:00:00.000Z");

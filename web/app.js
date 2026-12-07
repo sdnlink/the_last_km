@@ -373,7 +373,7 @@ async function initialize() {
   else detail.replaceChildren(welcomeState());
   initializeCreation();
   document.addEventListener("keydown", (event) => {
-    if(event.isComposing||event.keyCode===229)return;
+    if(event.defaultPrevented||event.isComposing||event.keyCode===229)return;
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !document.querySelector("dialog[open]")) {
       const run=detail.querySelector('.task-actions button[data-action="start"]:not([hidden]),.task-actions button[data-action="resume"]:not([hidden])');
       if(run&&!run.disabled){event.preventDefault();run.click();}

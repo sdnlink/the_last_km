@@ -199,9 +199,23 @@ export function agentPanel(task, transport, refresh, report) {
   const metricValues=[];
   for(const label of ["已验收交付","模型调用","运行时长","后续需求"]){const card=document.createElement("dl"),title=document.createElement("dt"),value=document.createElement("dd");card.className="metric";title.textContent=label;card.append(title,value);metricValues.push(value);metrics.append(card);}
   const operations = document.createElement("details");
-  const summary = document.createElement("summary"); summary.textContent = "需求与执行配置";
+  const summary = document.createElement("summary"); summary.textContent = "待处理与后续需求";
   operations.dataset.settingsSection="requirements";operations.append(summary);
   const pending=document.createElement("ol");pending.className="pending-inputs";pending.setAttribute("aria-label","待处理追加需求");operations.append(pending);
+  operations.open=true;
+  const requirements=document.createElement('section');requirements.className='requirement-overview';
+  const requirementHeader=document.createElement('header'),requirementTitle=document.createElement('h2'),requirementRefresh=document.createElement('button'),requirementText=document.createElement('div'),requirementError=document.createElement('p'),attachments=document.createElement('ul');
+  requirementTitle.textContent='当前完整需求';requirementRefresh.type='button';requirementRefresh.textContent='刷新需求';requirementText.className='requirement-text';requirementText.dataset.userContent='';requirementText.setAttribute('aria-label','当前完整需求');requirementError.setAttribute('role','alert');requirementError.hidden=true;attachments.setAttribute('aria-label','需求附件');attachments.dataset.userContent='';
+  requirementHeader.append(requirementTitle,requirementRefresh);requirements.append(requirementHeader,requirementError,requirementText,attachments);
+  let requirementKey='',loadedRequirementKey=null,requirementsBusy=false,requirementRevision=0;
+  requirements.load=async(force=false)=>{
+    if(requirementsBusy||(!force&&loadedRequirementKey===requirementKey))return;
+    requirementsBusy=true;const key=requirementKey;requirementRefresh.disabled=true;requirementError.hidden=true;
+    try{const detail=await transport.taskOperation(task.id,'detail');requirementText.textContent=detail.workflow.config.requirement;attachments.replaceChildren(...(detail.workflow.config.attachments||[]).map(path=>{const item=document.createElement('li');item.textContent=path;return item;}));attachments.hidden=!attachments.childElementCount;loadedRequirementKey=key;}
+    catch(error){requirementError.textContent=error.message||String(error);requirementError.hidden=false;}
+    finally{requirementsBusy=false;requirementRefresh.disabled=false;if(requirementKey!==key&&!requirements.closest('[role="tabpanel"]')?.hidden)void requirements.load();}
+  };
+  requirementRefresh.addEventListener('click',()=>requirements.load(true));
 
   function operation(label, fields, action, payload) {
     const form = document.createElement("form");
@@ -218,17 +232,29 @@ export function agentPanel(task, transport, refresh, report) {
     }
     if(action==="directions"){const label=document.createElement("label"),input=document.createElement("input");input.type="checkbox";input.name="pause";label.className="checkbox-row";label.append(input,document.createTextNode("保存后暂停"));form.append(label);}
     const button = document.createElement("button"); button.type = "submit"; button.textContent = label; form.append(button);
+    let mode=null;
+    if(action==='directions'){
+      form.className='workspace-composer-form';form.setAttribute('aria-label','更新任务需求');
+      const text=form.elements.namedItem('text');text.rows=2;text.placeholder='补充或调整需求…';text.closest('label').className='composer-text';
+      const footer=document.createElement('div');footer.className='composer-controls';const modeLabel=document.createElement('label');modeLabel.className='composer-mode';modeLabel.append(document.createTextNode('需求处理方式'));mode=document.createElement('select');mode.name='input-mode';mode.setAttribute('aria-label','需求处理方式');
+      for(const [value,title]of [['directions','临时调整需求'],['queue','追加到需求队列尾部']]){const option=document.createElement('option');option.value=value;option.textContent=title;mode.append(option);}modeLabel.append(mode);
+      const file=form.elements.namedItem('files'),fileLabel=file.closest('label'),pause=form.elements.namedItem('pause').closest('label');file.setAttribute('aria-label','图片或文档');fileLabel.className='composer-attachment';const fileNames=document.createElement('span');fileNames.className='composer-file-names';fileNames.dataset.userContent='';fileLabel.append(fileNames);file.addEventListener('change',()=>{fileNames.textContent=[...file.files].map(f=>f.name).join('、');fileNames.title=fileNames.textContent;});
+      const sync=()=>{form.dataset.operation=mode.value;button.textContent=mode.value==='queue'?'加入后续队列':'追加需求';pause.hidden=mode.value==='queue';};mode.addEventListener('change',sync);sync();
+      footer.append(modeLabel,fileLabel,pause,button);form.append(footer);form.addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();if(!button.disabled)form.requestSubmit(button);}});
+      form.addEventListener('reset',()=>{fileNames.textContent='';fileNames.title='';});
+    }
     const receipt=document.createElement("p");receipt.setAttribute("role","status");receipt.hidden=true;if(liveInput)form.append(receipt);
     const localError=document.createElement("p");
     if(localError){localError.setAttribute("role","alert");localError.hidden=true;form.append(localError);}
     form.addEventListener("submit", async (event) => {
-      event.preventDefault();const submittedRevision=revision;form.dataset.submitting="true";button.disabled = true;if(localError)localError.hidden=true;receipt.hidden=true;
+      event.preventDefault();if(form.dataset.submitting==='true')return;const submittedRevision=revision,submittedAction=mode?.value||action;form.dataset.submitting="true";button.disabled = true;if(localError)localError.hidden=true;receipt.hidden=true;
       try { const values = payload(new FormData(form));
-        if(action==="directions")values.pause=form.elements.namedItem("pause").checked;
+        if(submittedAction==="directions")values.pause=form.elements.namedItem("pause").checked;
         if (action === "directions" || action === "queue") values.attachments = await uploadFiles([...form.elements.namedItem("files").files], transport);
-        const result=await transport.taskOperation(task.id, action, values);
+        const result=await transport.taskOperation(task.id, submittedAction, values);
+        if(liveInput)requirementRevision++;
         if(action==="budget"||action==="execution-settings")form.dataset.dirty="";
-        if(liveInput){receipt.hidden=false;receipt.textContent=result.pause_error||result.application_error||(result.pause_requested?"需求已保存，正在暂停":result.status==="pending"?"已保存，等待当前角色报告接收":"需求已保存");if(result.input?.created_at){const time=document.createElement("time"),date=new Date(result.input.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);receipt.append(" · ",time);}if(revision===submittedRevision)form.reset();}
+        if(liveInput){receipt.hidden=false;receipt.textContent=result.pause_error||result.application_error||(result.pause_requested?"需求已保存，正在暂停":result.status==="pending"?(submittedAction==='queue'?"需求已保存，当前角色结束后加入队列尾部。":"需求已保存，当前角色结束后交给 Reviewer 拆解。"):submittedAction==='queue'?"已加入队列，执行前由 Reviewer 拆解。":"需求已保存，交由 Reviewer 重新拆解。");if(result.input?.created_at){const time=document.createElement("time"),date=new Date(result.input.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);receipt.append(" · ",time);}if(revision===submittedRevision){const selectedMode=mode?.value;form.reset();if(mode)mode.value=selectedMode;}}
         await refresh(); }
       catch (error) { if(localError){localError.textContent=error.message||String(error);localError.hidden=false;}else report(error); }
       finally { form.dataset.submitting="";button.disabled = false; }
@@ -236,8 +262,8 @@ export function agentPanel(task, transport, refresh, report) {
     operations.append(form);
     return form;
   }
-  operation("追加需求", [["text", "补充或调整的需求", "textarea"], ["files", "图片或文档", "file"]], "directions", (data) => ({ text: data.get("text") }));
-  operation("加入后续队列", [["text", "当前交付后执行的需求", "textarea"], ["files", "图片或文档", "file"]], "queue", (data) => ({ text: data.get("text") }));
+  const composer=operation("追加需求", [["text", "补充或调整的需求", "textarea"], ["files", "图片或文档", "file"]], "directions", (data) => ({ text: data.get("text") }));
+  const composerPanel=document.createElement('section');composerPanel.className='workspace-composer';composerPanel.setAttribute('aria-label','更新需求');composerPanel.append(composer);
   const executionForm=operation("保存执行参数",executionFields,"execution-settings",()=>executionInput(executionForm));configureExecutionFields(executionForm);executionForm.addEventListener('input',()=>executionForm.dataset.dirty='true');
   const budgetForm=operation("更新运行上限", [["calls", "累计模型调用上限", "number", "1000"], ["minutes", "累计运行时间上限（分钟）", "number", "600"], ["storage", "项目存储上限（MB）", "number", "20480"], ["tokens","累计 Token 上限（0 为不限）","number","0"], ["cost","累计费用上限（美元，0 为不限）","number","0"],...resourceFields], "budget", (data) => ({ max_agent_calls: Number(data.get("calls")), max_runtime_seconds: Number(data.get("minutes")) * 60, max_storage_mb:Number(data.get("storage")),max_tokens:Number(data.get("tokens")),max_cost_usd:Number(data.get("cost")),...Object.fromEntries(resourceFields.map(([key])=>[key,Number(data.get(key))])) }));
   configureResourceFields(budgetForm);
@@ -304,7 +330,7 @@ export function agentPanel(task, transport, refresh, report) {
   manifest.addEventListener("toggle",async()=>{if(!manifest.open)return;try{const value=await transport.taskOperation(task.id,"delivery-manifest");manifestBody.textContent=JSON.stringify(value,null,2);}catch(error){report(error);}});
   const resources=resourcePanel(task,transport),preview=browserPanel(task,transport);
   const metering=document.createElement("details"),meteringTitle=document.createElement("summary");meteringTitle.textContent="用量与预算";metering.dataset.settingsSection="usage";metering.append(meteringTitle,metrics,usage);
-  panel.append(progress,metering,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,manifest,operations,roleDetails,configuration,detail);
+  panel.append(progress,metering,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,manifest,requirements,operations,roleDetails,configuration,detail,composerPanel);
   panel.update = (next) => {
     taskActive=["Running","Pausing","Stopping"].includes(next.status);
     if(!rolesBusy)saveRoles.textContent=taskActive?"暂停并保存角色":"保存角色";
@@ -312,6 +338,7 @@ export function agentPanel(task, transport, refresh, report) {
     progress.dataset.taskState=next.status;
     const workflow = next.workflow;
     if (!workflow) return;
+    requirementKey=JSON.stringify([workflow.updated_at,workflow.pending_inputs,workflow.requirement_queue,requirementRevision]);if(requirements.isConnected&&!requirements.closest('[role="tabpanel"]')?.hidden)void requirements.load();
     acceptance.update(workflow.acceptance);resources.update(workflow);preview.update(workflow);
     const meter=workflow.provider_usage||{};
     for(const [index,key,missing] of [[0,"tokens","unknown_token_turns"],[1,"cost_usd","unknown_cost_turns"]]){

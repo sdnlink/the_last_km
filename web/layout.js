@@ -37,16 +37,18 @@ export function applyLayout(root, layout) {
 }
 
 export function applyLayoutPreset(root, layout, storage = globalThis.localStorage) {
-  const saved = saveLayout(layout, storage);
+  let saved=normalizeLayout(layout);try{saved=saveLayout(layout, storage);}catch{/* Layout remains usable when storage is unavailable. */}
   applyLayout(root, saved);
   return saved;
 }
 
 export function initializeLayout({ root, button, storage = globalThis.localStorage }) {
   let layout = applyLayoutPreset(root, loadLayout(storage), storage);
+  const divider=root.querySelector?.('#workspace-divider');
   const updateButton = () => {
     button.setAttribute("aria-label", layout.mode === "custom" ? "恢复自动布局" : "使用自定义布局");
     button.setAttribute("aria-pressed", String(layout.mode === "custom"));
+    divider?.setAttribute('aria-valuenow',String(Math.round(layout.sidebarPercent)));
   };
   updateButton();
   button.addEventListener("click", () => {
@@ -56,6 +58,15 @@ export function initializeLayout({ root, button, storage = globalThis.localStora
     layout = applyLayoutPreset(root, layout, storage);
     updateButton();
   });
+  if(divider){
+    let drag=null;
+    const change=percent=>{layout=applyLayout(root,switch_to_custom_layout(layout,percent));updateButton();};
+    const finish=cancel=>{if(!drag)return;if(cancel)layout=applyLayout(root,drag.layout);else layout=applyLayoutPreset(root,layout,storage);drag=null;delete root.dataset.resizing;updateButton();};
+    divider.addEventListener('pointerdown',event=>{if(event.button!==0)return;event.preventDefault();drag={layout:{...layout},pointer:event.pointerId};divider.setPointerCapture(event.pointerId);root.dataset.resizing='true';divider.focus();});
+    divider.addEventListener('pointermove',event=>{if(!drag||drag.pointer!==event.pointerId)return;const bounds=root.getBoundingClientRect();change((event.clientX-bounds.left)/bounds.width*100);});
+    divider.addEventListener('pointerup',()=>finish(false));divider.addEventListener('pointercancel',()=>finish(true));divider.addEventListener('lostpointercapture',()=>finish(false));
+    divider.addEventListener('keydown',event=>{if(event.isComposing)return;if(event.key==='Escape'&&drag){finish(true);return;}if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const actual=root.querySelector('aside').getBoundingClientRect().width/root.getBoundingClientRect().width*100;change(event.key==='Home'?18:event.key==='End'?45:actual+(event.key==='ArrowRight'?1:-1));layout=applyLayoutPreset(root,layout,storage);});
+  }
   return () => ({ ...layout });
 }
 

@@ -40,6 +40,18 @@ jobs:
         run: node tools/verify-native-evolution.mjs
       - name: Verify multi-repository evolution and partial merge recovery
         run: node tools/verify-native-multi-evolution.mjs
+      - name: Verify native service restart and failed activation rollback
+        run: node tools/verify-native-service-upgrade.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: service-upgrade-${{ matrix.os }}
+          path: |
+            artifacts/native-service-upgrade/receipt.json
+            artifacts/native-service-upgrade/*/guardian/*.json
+            artifacts/native-service-upgrade/*/guardian/upgrades/*
+            artifacts/native-service-upgrade/*/evolution-data/native-evolutions
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:

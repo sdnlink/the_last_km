@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-pub fn activate(run: &Path, payload: &Value) -> Result<Value, String> {
+pub(crate) fn preflight(run: &Path, payload: &Value) -> Result<Value, String> {
     let state = crate::agent_workflow::read(run)?;
     let requested_source = PathBuf::from(payload["source"].as_str().ok_or("缺少已验收程序路径")?);
     let destination = PathBuf::from(payload["destination"].as_str().ok_or("缺少激活目标路径")?);
@@ -36,26 +36,6 @@ pub fn activate(run: &Path, payload: &Value) -> Result<Value, String> {
             .ok_or("已验收程序不存在，也没有对应的封存副本")?
     };
     let hash = file_hash(&source)?;
-    let activation_path = run.join("activation.json");
-    if activation_path.is_file() {
-        let mut prior: Value =
-            serde_json::from_slice(&fs::read(&activation_path).map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
-        if prior["sha256"] == hash
-            && prior["destination"] == destination.to_string_lossy().as_ref()
-            && prior["status"] != "rolled_back"
-        {
-            if destination.is_file() && file_hash(&destination)? == hash {
-                prior["status"] = json!("installed");
-                save_json(&activation_path, &prior).map_err(|e| e.to_string())?;
-                return Ok(prior);
-            }
-            if prior["status"] == "installed" {
-                return Err("目标程序在激活后发生变化，已保留现场".into());
-            }
-        }
-    }
-
     let accepted = state
         .deliveries
         .iter()
@@ -118,43 +98,104 @@ pub fn activate(run: &Path, payload: &Value) -> Result<Value, String> {
     if !check.status.success() || check.interruption.is_some() {
         return Err("原生程序在当前系统启动失败，尚未激活；请核对 glibc 和运行库".into());
     }
-    let backup = run.join("activation-backup");
-    fs::create_dir_all(&backup).map_err(|e| e.to_string())?;
-    let previous = if destination.exists() {
-        let original = file_hash(&destination)?;
-        let path = backup.join(&original);
-        if !path.exists() {
-            fs::copy(&destination, &path).map_err(|e| e.to_string())?;
+    Ok(
+        json!({"source":requested_source,"artifact_source":source,"destination":destination,"sha256":hash}),
+    )
+}
+
+pub fn activate(run: &Path, payload: &Value) -> Result<Value, String> {
+    activate_expected(run, payload, None)
+}
+pub(crate) fn activate_expected(
+    run: &Path,
+    payload: &Value,
+    expected: Option<&str>,
+) -> Result<Value, String> {
+    let _lock = activation_lock(run)?;
+    let mut record = preflight(run, payload)?;
+    let source = PathBuf::from(record["artifact_source"].as_str().unwrap());
+    let destination = PathBuf::from(record["destination"].as_str().unwrap());
+    let hash = record["sha256"].as_str().unwrap().to_owned();
+    if expected.is_some_and(|expected| expected != hash) {
+        return Err("升级产物在派发后发生变化，尚未替换程序".into());
+    }
+    let activation_path = run.join("activation.json");
+    if activation_path.is_file() {
+        let mut prior = read_record(run)?;
+        if prior["status"] != "rolled_back" {
+            if prior["sha256"] != hash || prior["destination"] != record["destination"] {
+                return Err("另一次激活尚未回滚，已保留激活记录和备份".into());
+            }
+            if current_hash(&destination)? == Some(hash.clone()) {
+                prior["status"] = json!("installed");
+                save_json(&activation_path, &prior).map_err(|e| e.to_string())?;
+                return Ok(prior);
+            }
+            if prior["status"] != "prepared" || !matches_previous(&destination, &prior)? {
+                return Err("目标程序在激活期间发生变化，已保留现场".into());
+            }
+            // Keep the original backup after interruption; never back up the candidate as the old version.
+            record = prior;
         }
-        Some(json!({"path":path,"sha256":original}))
-    } else {
-        None
-    };
-    let record = json!({"status":"prepared","source":requested_source,"artifact_source":source,"destination":destination,"sha256":hash,"previous":previous});
-    save_json(&run.join("activation.json"), &record).map_err(|e| e.to_string())?;
+    }
+    if record["status"] != "prepared" {
+        let backup = run.join("activation-backup");
+        fs::create_dir_all(&backup).map_err(|e| e.to_string())?;
+        let previous = if destination.exists() {
+            let original = file_hash(&destination)?;
+            let path = backup.join(&original);
+            if !path.exists() {
+                fs::copy(&destination, &path).map_err(|e| e.to_string())?;
+                fs::OpenOptions::new()
+                    .write(true)
+                    .open(&path)
+                    .and_then(|file| file.sync_all())
+                    .map_err(|e| e.to_string())?;
+            }
+            if file_hash(&path)? != original {
+                return Err("原程序备份损坏，尚未替换目标".into());
+            }
+            Some(json!({"path":path,"sha256":original}))
+        } else {
+            None
+        };
+        record["previous"] = json!(previous);
+        record["status"] = json!("prepared");
+        save_json(&activation_path, &record).map_err(|e| e.to_string())?;
+    }
+    if !matches_previous(&destination, &record)? || file_hash(&source)? != hash {
+        return Err("激活前程序或目标发生变化，已保留原程序".into());
+    }
     replace(&source, &destination)?;
-    let mut record = record;
     record["status"] = json!("installed");
     save_json(&run.join("activation.json"), &record).map_err(|e| e.to_string())?;
     Ok(record)
 }
 pub fn rollback(run: &Path) -> Result<Value, String> {
+    let _lock = activation_lock(run)?;
     let path = run.join("activation.json");
-    let mut record: Value = serde_json::from_slice(&fs::read(&path).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
-    if record["status"] == "rolled_back" {
-        return Ok(record);
-    }
+    let mut record = read_record(run)?;
     let destination = PathBuf::from(record["destination"].as_str().ok_or("激活记录缺少目标")?);
     validate_path(&destination)?;
-    if file_hash(&destination)? != record["sha256"].as_str().ok_or("激活记录缺少哈希")? {
+    // Reconcile replacement-before-journal interruptions without replacing the old program twice.
+    if matches_previous(&destination, &record)? {
+        record["status"] = json!("rolled_back");
+        save_json(&path, &record).map_err(|e| e.to_string())?;
+        return Ok(record);
+    }
+    if record["status"] == "rolled_back"
+        || current_hash(&destination)?.as_deref() != record["sha256"].as_str()
+    {
         return Err("目标程序在激活后又有变化，回滚已保留现场".into());
     }
+    record["status"] = json!("rolling_back");
+    save_json(&path, &record).map_err(|e| e.to_string())?;
     if record["previous"].is_null() {
         fs::remove_file(&destination).map_err(|e| e.to_string())?;
     } else {
         let backup = PathBuf::from(record["previous"]["path"].as_str().ok_or("回滚备份缺失")?);
-        if !backup.starts_with(run.join("activation-backup"))
+        validate_path(&backup)?;
+        if backup.parent() != Some(run.join("activation-backup").as_path())
             || file_hash(&backup)?
                 != record["previous"]["sha256"]
                     .as_str()
@@ -167,6 +208,46 @@ pub fn rollback(run: &Path) -> Result<Value, String> {
     record["status"] = json!("rolled_back");
     save_json(&path, &record).map_err(|e| e.to_string())?;
     Ok(record)
+}
+struct ActivationLock(fs::File);
+impl Drop for ActivationLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+fn activation_lock(run: &Path) -> Result<ActivationLock, String> {
+    let file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(run.join("activation.lock"))
+        .map_err(|e| e.to_string())?;
+    file.try_lock()
+        .map_err(|_| "该任务正在激活或回滚程序".to_owned())?;
+    Ok(ActivationLock(file))
+}
+fn read_record(run: &Path) -> Result<Value, String> {
+    serde_json::from_slice(&fs::read(run.join("activation.json")).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
+}
+fn current_hash(path: &Path) -> Result<Option<String>, String> {
+    if path.try_exists().map_err(|e| e.to_string())? {
+        file_hash(path).map(Some)
+    } else {
+        Ok(None)
+    }
+}
+fn matches_previous(destination: &Path, record: &Value) -> Result<bool, String> {
+    if record["previous"].is_null() {
+        Ok(current_hash(destination)?.is_none())
+    } else {
+        Ok(current_hash(destination)?.as_deref()
+            == Some(
+                record["previous"]["sha256"]
+                    .as_str()
+                    .ok_or("回滚备份哈希缺失")?,
+            ))
+    }
 }
 fn validate_path(path: &Path) -> Result<(), String> {
     if !path.is_absolute()
@@ -217,4 +298,77 @@ fn replace(source: &Path, destination: &Path) -> Result<(), String> {
         let _ = fs::remove_file(&temporary);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static SEQUENCE: AtomicUsize = AtomicUsize::new(0);
+    struct Fixture(PathBuf);
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    fn fixture() -> (Fixture, PathBuf, Value) {
+        let root = std::env::temp_dir().join(format!(
+            "native-activation-{}-{}",
+            std::process::id(),
+            SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir_all(root.join("activation-backup")).unwrap();
+        let root = root.canonicalize().unwrap();
+        let destination = root.join("installed");
+        let backup = root.join("activation-backup/old");
+        fs::write(&destination, "candidate").unwrap();
+        fs::write(&backup, "original").unwrap();
+        let record = json!({"status":"installed","destination":destination,"sha256":file_hash(&destination).unwrap(),"previous":{"path":backup,"sha256":file_hash(&backup).unwrap()}});
+        save_json(&root.join("activation.json"), &record).unwrap();
+        (Fixture(root), destination, record)
+    }
+    #[test]
+    fn completed_operation_unlocks_even_with_an_inherited_file_description() {
+        let (root, _, _) = fixture();
+        let lock = activation_lock(&root.0).unwrap();
+        let inherited = lock.0.try_clone().unwrap();
+        assert!(activation_lock(&root.0).is_err());
+        drop(lock);
+        let next =
+            activation_lock(&root.0).expect("已完成操作须释放锁，不能等待其他 fork 的子进程 exec");
+        drop(next);
+        drop(inherited);
+    }
+    #[test]
+    fn interrupted_restore_is_reconciled_and_foreign_change_is_preserved() {
+        let (root, destination, mut record) = fixture();
+        record["status"] = json!("rolling_back");
+        save_json(&root.0.join("activation.json"), &record).unwrap();
+        fs::write(&destination, "original").unwrap();
+        assert_eq!(rollback(&root.0).unwrap()["status"], "rolled_back");
+        fs::write(&destination, "later user version").unwrap();
+        assert!(rollback(&root.0).unwrap_err().contains("保留现场"));
+        assert_eq!(
+            fs::read_to_string(destination).unwrap(),
+            "later user version"
+        );
+    }
+    #[test]
+    fn tampered_backup_never_replaces_the_candidate() {
+        let (root, destination, record) = fixture();
+        fs::write(record["previous"]["path"].as_str().unwrap(), "tampered").unwrap();
+        assert!(rollback(&root.0).unwrap_err().contains("备份已变化"));
+        assert_eq!(fs::read_to_string(destination).unwrap(), "candidate");
+    }
+    #[test]
+    fn interrupted_first_install_removal_can_be_completed_twice() {
+        let (root, destination, mut record) = fixture();
+        record["previous"] = Value::Null;
+        record["status"] = json!("rolling_back");
+        save_json(&root.0.join("activation.json"), &record).unwrap();
+        fs::remove_file(&destination).unwrap();
+        assert_eq!(rollback(&root.0).unwrap()["status"], "rolled_back");
+        assert_eq!(rollback(&root.0).unwrap()["status"], "rolled_back");
+        assert!(!destination.exists());
+    }
 }

@@ -1,6 +1,6 @@
 # 原生多周期演进与独立回归
 
-`auto-monitor-cli evolve` 使用既有 Worker → Reviewer 流水线。普通演进保持逐项交付；需要在完整独立回归后再合并时，在任务 JSON 顶层增加 `verification`。命令不会替换正在运行的控制台程序；原生程序的激活及回滚仍使用任务的 `activate`、`rollback` 显式操作。
+`auto-monitor-cli evolve` 使用既有 Worker → Reviewer 流水线。普通演进保持逐项交付；需要在完整独立回归后再合并时，在任务 JSON 顶层增加 `verification`。默认不替换正在运行的控制台程序；显式配置 `activation` 后，由旧 Guardian 在完整独立回归和合并后执行自动重启及失败恢复。原有任务 `activate`、`rollback` 操作继续保留。
 
 ```sh
 auto-monitor-cli evolve --data-dir /private/native --file /private/evolution.json --cycles 3 --plan-only
@@ -46,7 +46,7 @@ auto-monitor-cli evolve --data-dir /private/native --file /private/evolution.jso
 
 环境故障修复后以原配置续接，不重新调用已完成角色。若候选实现本身不正确，应提交具体返修需求启动修复任务；不能修改保存的通过状态或日志绕过门禁。
 
-本模式尚不等同于旧版全部自进化行为：自动重启当前控制台及启用失败后的源码回滚没有接通。Python 兼容入口继续保留。
+原生 Web 服务的重启及失败源码恢复可通过下文的 `activation` 显式配置；桌面窗口、安装器和签名边界继续保留。Python 兼容入口继续保留。
 
 跨平台回归由 `tools/verify-native-evolution.mjs` 使用真实 CLI、受控 MCP 角色及 Git 执行。覆盖只读计划、失败不合并、原候选续接、原始失败日志保留、独立源码与共享编译缓存、清理和重复执行不重复提交；GitHub Actions 保存 `evolution-<系统>` 证据。受控 MCP 不代表收费模型服务已经验收。
 
@@ -97,3 +97,44 @@ auto-monitor-cli evolve --data-dir /private/native --file /private/evolution.jso
 全部通过后先核对所有原分支、版本及未提交变化，再逐仓 fast-forward。合并前保存每个仓库的基线和候选，合并后保存实际状态。Git 不支持不同仓库引用的瞬时原子更新：中途遇到锁、用户修改或停止请求时，已经合入的成果保留，其余仓库等待恢复；不强制回退或覆盖用户修改。恢复核对已合入版本后只继续剩余仓库，不重做模型工作、验证或已经完成的合并。所有仓库完成后才解除延期合并状态并清理工作副本，原始证据和失败日志保留。
 
 `tools/verify-native-multi-evolution.mjs` 在三平台使用真实 CLI、受控 MCP 角色和两个 Git 仓库核对：附加仓库检查失败不合并、部分合并后恢复、模型调用不增加、原失败日志保留及工作副本清理。回执为 `multi-evolution-<系统>`，受控模型不等于真实收费账户已验收。
+
+## 已验收程序的自动重启与源码回退
+
+显式添加顶层 `activation` 后，独立回归和全仓库合并完成才请求服务替换。此配置仅适用于已有 Guardian 管理的原生 Web 控制台，必须同时设置 `verification`；普通演进和桌面窗口不隐式开启替换。
+
+先用独立的旧控制器启动服务，演进数据目录与控制台数据目录分开：
+
+```sh
+auto-monitor-cli guard --state-dir /private/web-guardian -- \
+  /private/bin/auto-monitor-web --bind 127.0.0.1:8080 \
+  --data-dir /private/console --resume-interrupted
+```
+
+演进任务配置增加：
+
+```json
+{
+  "activation": {
+    "guardian_dir": "/private/web-guardian",
+    "destination": "/private/bin/auto-monitor-web",
+    "repository": "main",
+    "artifact": "out/auto-monitor-web",
+    "health_address": "127.0.0.1:8080",
+    "timeout_seconds": 30
+  }
+}
+```
+
+`artifact` 是对应仓库工作副本内的相对路径。Worker 须实际构建并在检查结果声明原生产物，Reviewer 接收其精确源码树；控制器在合并前核对产物 SHA-256、接收关系和原生启动能力；不通过时保留原分支和候选。替换前再次核对请求摘要，未接收的文件不能激活。工作副本已经清理时读取原有封存副本，不重新调用模型或构建。`destination` 必须与 Guardian 实际启动的程序路径一致，健康地址必须为本机回环 IP 与非零端口，启动超时为 1–120 秒。Guardian 使用原参数重启，`--resume-interrupted` 继续原任务检查点，保留累计预算。
+
+升级请求保存在 `guardian_dir/upgrades/<请求摘要>.json`，活动指针为 `guardian-upgrade.json`。请求绑定任务、产物摘要、目标和健康地址；重复提交、外层演进调用意外退出及原配置续接都沿原请求读取，不重复重启。旧 Guardian 停止服务及子进程后替换文件，原生 Windows 可执行程序也在解除占用后替换；自动升级不消耗异常崩溃重启次数。替换期间 Guardian 仍为旧程序，不能把它本身作为正在替换的目标。
+
+健康检查要求新子进程存活至少 500 毫秒，并从原监听地址的 `/api/health` 返回匹配的 PID 和本次实例标识。端口可连接、另一个旧实例返回 200 或只执行 `--help` 均不等于服务启用。该检查证明 Session 已打开并提供 HTTP 服务，不代替完整业务回归。`ready` 后才登记演进完成。
+
+新程序退出、启动失败或健康超时后，Guardian 恢复原程序并重新核验；原始失败与退出状态保存在同一请求中；每次启动和恢复的 stdout/stderr 分别留存，复用现有有界日志机制各保留最多 1 MB 尾部及裁剪计数，失败输出在回退前刷盘，不覆盖上一尝试。旧程序仍不可用时标记 `recovery_failed` 并停止自动重试。原生文件替换和恢复均保存先行检查点；目标被外部修改、备份损坏或记录不匹配时保留现场，不覆盖。Guardian 自身中断且原子进程已经退出时，下次启动优先恢复旧程序；若原进程仍存在则保持既有防重复启动规则，不能据此宣称已接管一个仍活跃的进程。
+
+服务恢复旧版本后，演进控制器核对所有原分支、候选及工作区，再为有变化的仓库创建“基线源码树、候选为父”的新提交并 fast-forward，保留原 Git 历史。多仓库顺序回退同样保留每仓检查点，中断后继续剩余仓库，不重复创建已保存提交。用户并发修改、分支变化或其他提交会阻止自动源码回退并保存明确原因；不 reset、不强制丢弃修改。`rolled_back` 是失败升级已经恢复的结果，CLI 返回 1，再次执行只读取原结果，不自动重新尝试同一失败版本。修复版本应形成新的演进配置或新任务。
+
+升级等待计入累计 `verification_seconds`，约每秒保存进度；恢复使用原预算总上限，不重复扣减独立回归用时。调用方暂停、停止或时间用完后不再继续派单；已经提交的替换仍由独立 Guardian 持有恢复权，稍后沿原请求收取结果。Guardian 自身的停止指令始终优先；程序替换已经开始时先恢复旧文件再停止，不自行重启。显式任务 `activate` 也可传入 `guardian_dir`、`source`、`destination`、`health_address`、`timeout_seconds`，返回排队请求供调用方查询；不带 Guardian 参数时保留原有单文件激活接口。
+
+`tools/verify-native-service-upgrade.mjs` 使用真实 CLI、原生 Web、独立控制器和受控 MCP，检查成功重启、失败恢复、Git 历史、并发修改、调用中断、原控制台数据以及不重复角色调用/重启；Actions 保存 `service-upgrade-<系统>` 回执。此流程不包含 Tauri 窗口的自动重启、NSIS/DMG 安装器回滚、签名或公证。

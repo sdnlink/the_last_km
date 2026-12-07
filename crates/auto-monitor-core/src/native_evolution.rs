@@ -16,6 +16,7 @@ struct Prepared {
     input: Value,
     config: CreateTask,
     verification: Option<Verification>,
+    activation: Option<crate::evolution_activation::Activation>,
     evidence_roots: Vec<PathBuf>,
 }
 
@@ -31,6 +32,13 @@ fn prepare(mut input: Value, cycles: u64) -> Result<Prepared, String> {
         .map(serde_json::from_value::<Verification>)
         .transpose()
         .map_err(|e| e.to_string())?;
+    let activation = input
+        .as_object_mut()
+        .unwrap()
+        .remove("activation")
+        .map(serde_json::from_value::<crate::evolution_activation::Activation>)
+        .transpose()
+        .map_err(|e| e.to_string())?;
     let config: CreateTask = serde_json::from_value(input.clone()).map_err(|e| e.to_string())?;
     let agent = config
         .agent
@@ -43,10 +51,17 @@ fn prepare(mut input: Value, cycles: u64) -> Result<Prepared, String> {
     if let Some(verification) = &verification {
         verification.validate(agent)?;
     }
+    if let Some(activation) = &activation {
+        if verification.is_none() {
+            return Err("自动激活必须配置独立 verification，不能跳过完整回归".into());
+        }
+        activation.validate(agent)?;
+    }
     Ok(Prepared {
         input,
         config,
         verification,
+        activation,
         evidence_roots,
     })
 }
@@ -55,6 +70,7 @@ fn identity(
     input: &Value,
     verification: &Option<Verification>,
     evidence_roots: &[PathBuf],
+    activation: &Option<crate::evolution_activation::Activation>,
 ) -> String {
     let mut identity = input.clone();
     if let Some(agent) = identity["agent"].as_object_mut() {
@@ -76,6 +92,9 @@ fn identity(
     if let Some(verification) = verification {
         identity["verification"] = json!(verification);
     }
+    if let Some(activation) = activation {
+        identity["activation"] = json!(activation);
+    }
     if !evidence_roots.is_empty() {
         identity["evidence_roots"] = json!(evidence_roots);
     }
@@ -88,9 +107,10 @@ pub fn plan(directory: &Path, input: Value, cycles: u64) -> Result<Value, String
         input,
         config,
         verification,
+        activation,
         evidence_roots,
     } = prepare(input, cycles)?;
-    let key = identity(&input, &verification, &evidence_roots);
+    let key = identity(&input, &verification, &evidence_roots, &activation);
     let journal = directory
         .join("native-evolutions")
         .join(format!("{key}.json"));
@@ -130,7 +150,7 @@ pub fn plan(directory: &Path, input: Value, cycles: u64) -> Result<Value, String
         "current":state["current"],"calls":state["calls"].as_u64().unwrap_or(0),
         "elapsed_seconds":state["elapsed_seconds"].as_f64().unwrap_or(0.0),
         "verification_seconds":state["verification_seconds"].as_f64().unwrap_or(0.0),
-        "independent_verification":verification.is_some(),"saved_status":state["status"],
+        "independent_verification":verification.is_some(),"automatic_activation":activation.is_some(),"saved_status":state["status"],
         "selection":selection,"evidence_scan":scan,
         "action":if completed{"complete"}else if state["current"].is_object(){"resume"}else{"start"}}),
     )
@@ -141,10 +161,11 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
         input,
         config,
         verification,
+        activation,
         evidence_roots,
     } = prepare(input, cycles)?;
     let agent = config.agent.as_ref().unwrap();
-    let key = identity(&input, &verification, &evidence_roots);
+    let key = identity(&input, &verification, &evidence_roots, &activation);
     let journal = directory
         .join("native-evolutions")
         .join(format!("{key}.json"));
@@ -158,6 +179,9 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
     };
     if state["fingerprint"] != key {
         return Err("演进检查点与输入不匹配".into());
+    }
+    if state["status"] == "rolled_back" {
+        return Ok(state);
     }
     // Re-running this explicit command authorizes continuation of the saved evolution.
     // A completed inner task has no start_task call to consume its last control request.
@@ -266,7 +290,8 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             id
         };
         let run = directory.join("native-runs").join(&id);
-        if let Some(verification) = &verification {
+        let promoted = activation.is_some() && state["current"]["promotion"]["status"] == "merged";
+        if let Some(verification) = verification.as_ref().filter(|_| !promoted) {
             let bases = crate::evolution_promotion::baselines(&state)?;
             if !verification.check(agent, &journal, &mut state, "baseline", &bases)? {
                 state["status"] = json!("waiting");
@@ -275,7 +300,7 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             }
         }
         let mut workflow = agent_workflow::read(&run)?;
-        if verification.is_some() && !workflow.deferred_merge {
+        if verification.is_some() && !promoted && !workflow.deferred_merge {
             workflow.deferred_merge = true;
             save_json(&run.join("workflow.json"), &workflow).map_err(|e| e.to_string())?;
         }
@@ -331,12 +356,26 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             save_json(&journal, &state).map_err(|e| e.to_string())?;
             return Ok(state);
         }
-        if let Some(verification) = &verification {
+        if let Some(verification) = verification.as_ref().filter(|_| !promoted) {
             let candidates = crate::evolution_promotion::candidates(&workflow, &state)?;
             if !verification.check(agent, &journal, &mut state, "candidate", &candidates)? {
                 state["status"] = json!("waiting");
                 save_json(&journal, &state).map_err(|e| e.to_string())?;
                 return Ok(state);
+            }
+            if let Some(activation) = &activation {
+                let clock = std::time::Instant::now();
+                let result = activation.preflight(&run, &workflow);
+                state["verification_seconds"] = json!(
+                    state["verification_seconds"].as_f64().unwrap_or(0.0)
+                        + clock.elapsed().as_secs_f64()
+                );
+                if let Err(error) = result {
+                    state["status"] = json!("waiting");
+                    state["reason"] = json!(format!("原生产物在合并前未通过启动核验：{error}"));
+                    save_json(&journal, &state).map_err(|e| e.to_string())?;
+                    return Ok(state);
+                }
             }
             if state["elapsed_seconds"].as_f64().unwrap_or(0.0)
                 + state["verification_seconds"].as_f64().unwrap_or(0.0)
@@ -356,6 +395,30 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
                 &candidates,
             )? {
                 return Ok(state);
+            }
+        }
+        if let Some(activation) = &activation {
+            let changed = state["current"]["promotion"]["repositories"]
+                .as_object()
+                .is_some_and(|rows| rows.values().any(|row| row["base"] != row["candidate"]));
+            if changed {
+                match activation.finish(
+                    &journal,
+                    &run,
+                    &mut state,
+                    &workflow,
+                    verification.as_ref().unwrap(),
+                    agent,
+                ) {
+                    Ok(true) => {}
+                    Ok(false) => return Ok(state),
+                    Err(error) => {
+                        state["status"] = json!("waiting");
+                        state["reason"] = json!(error);
+                        save_json(&journal, &state).map_err(|e| e.to_string())?;
+                        return Ok(state);
+                    }
+                }
             }
         }
         let mut latest = std::collections::BTreeMap::new();

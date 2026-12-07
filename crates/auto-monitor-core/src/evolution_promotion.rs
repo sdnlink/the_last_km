@@ -18,7 +18,7 @@ pub(super) fn baselines(state: &Value) -> Result<Value, String> {
     Ok(heads)
 }
 
-pub(super) fn candidates(workflow: &WorkflowState, state: &Value) -> Result<Value, String> {
+pub(super) fn accepted_heads(workflow: &WorkflowState, state: &Value) -> Result<Value, String> {
     let mut heads = baselines(state)?;
     for row in workflow
         .deliveries
@@ -31,6 +31,11 @@ pub(super) fn candidates(workflow: &WorkflowState, state: &Value) -> Result<Valu
         }
         heads[name] = row["commit"].clone();
     }
+    Ok(heads)
+}
+
+pub(super) fn candidates(workflow: &WorkflowState, state: &Value) -> Result<Value, String> {
+    let heads = accepted_heads(workflow, state)?;
     for (name, root) in repositories(&workflow.config) {
         let repository = workflow.repository(&name)?;
         if git(&root, &["rev-parse", &repository.task_branch])?

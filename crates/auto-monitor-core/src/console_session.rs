@@ -1091,7 +1091,11 @@ impl Session {
             {
                 return Err("只能激活已完成独立接收的原生任务产物".into());
             }
-            return if action == "activate" {
+            return if action == "activate" && payload.get("guardian_dir").is_some() {
+                let request: crate::native_service_upgrade::ServiceUpgrade =
+                    serde_json::from_value(payload).map_err(message)?;
+                request.submit(&run)
+            } else if action == "activate" {
                 crate::native_activation::activate(&run, &payload)
             } else {
                 crate::native_activation::rollback(&run)

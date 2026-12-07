@@ -26,11 +26,13 @@ function agent(args) {
   }
   const result=context.report_template;
   const multiple=context.requirement.includes('multi-evolution');
+  const service=context.requirement.includes('service-evolution');
   const target=path.join(context.workspace,'app.txt');
   if(context.stage==='plan') {
     assert.equal(args.read_only,true);
     result.plan=[contract('BUILD',false),contract('VERIFY',true)];
     if(multiple){const api=contract('API',false);api.repository='api';result.plan[0].depends_on=['API'];result.plan.unshift(api);}
+    if(service)result.plan[0].edit_files.push('out/native-service'+(process.platform==='win32'?'.exe':''));
     result.summary='按实现和最终只读验证交付 app.txt';
   } else if(context.stage==='coverage') {
     assert.equal(args.read_only,true);
@@ -47,7 +49,13 @@ function agent(args) {
     assert.equal(fs.readFileSync(target,'utf8'),contents);
     const log=path.join(context.execution_root,'actual-content.log');
     fs.writeFileSync(log,'实际读取 app.txt 并逐字断言通过\n');
-    result.execution_results=[{check_id:'check:1',command:'Node app.txt content assertion',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts:[log,target]}];
+    const artifacts=[log,target];
+    if(service) {
+      const artifact=path.join(context.workspace,'out','native-service'+(process.platform==='win32'?'.exe':''));
+      if(context.task.kind!=='verification') {fs.mkdirSync(path.dirname(artifact),{recursive:true});fs.copyFileSync(process.env.AUTO_MONITOR_ACCEPTANCE_SERVICE,artifact);fs.chmodSync(artifact,0o755);}
+      assert.deepEqual(fs.readFileSync(artifact),fs.readFileSync(process.env.AUTO_MONITOR_ACCEPTANCE_SERVICE));artifacts.push(artifact);
+    }
+    result.execution_results=[{check_id:'check:1',command:'Node app.txt content assertion',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts}];
     result.evidence=[log];result.summary='已读取 app.txt，内容断言通过';
   } else if(context.stage==='review') {
     assert.equal(args.read_only,true);

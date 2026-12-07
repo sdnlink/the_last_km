@@ -1,10 +1,11 @@
 //! Bounded native process supervision. Normal/configuration exits are not restarted.
-use crate::storage::save_json;
+use crate::{native_service_upgrade as upgrade, storage::save_json};
 
 struct OwnedChild {
     child: std::process::Child,
     running: bool,
     guard: crate::process_resources::ProcessGuard,
+    readers: Vec<std::thread::JoinHandle<Result<(), String>>>,
 }
 impl std::ops::Deref for OwnedChild {
     type Target = std::process::Child;
@@ -33,7 +34,38 @@ impl Drop for OwnedChild {
             let _ = self.child.kill();
             let _ = self.child.wait();
         }
+        if !self.readers.is_empty() {
+            let _ = self.guard.terminate(&self.child);
+            #[cfg(unix)]
+            unsafe {
+                libc::kill(-(self.child.id() as i32), libc::SIGKILL);
+            }
+            let _ = finish_logs(self);
+        }
     }
+}
+fn finish_logs(child: &mut OwnedChild) -> Result<(), String> {
+    for thread in child.readers.drain(..) {
+        thread.join().map_err(|_| "服务诊断读取线程异常退出")??;
+    }
+    Ok(())
+}
+fn collect_output(
+    mut input: impl std::io::Read + Send + 'static,
+    mut log: crate::native_retention::LogFile,
+) -> std::thread::JoinHandle<Result<(), String>> {
+    std::thread::spawn(move || {
+        use std::io::Write;
+        let mut buffer = [0; 8192];
+        loop {
+            let count = input.read(&mut buffer).map_err(|e| e.to_string())?;
+            if count == 0 {
+                break;
+            }
+            log.write_all(&buffer[..count]).map_err(|e| e.to_string())?;
+        }
+        log.sync_all().map_err(|e| e.to_string())
+    })
 }
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -47,6 +79,10 @@ use std::{
 #[derive(Serialize, Deserialize)]
 struct GuardState {
     command: String,
+    #[serde(default)]
+    program: PathBuf,
+    #[serde(default)]
+    controller_program: PathBuf,
     restarts: u64,
     status: String,
     child_pid: Option<u32>,
@@ -114,6 +150,7 @@ fn stop_child(
                 unsafe {
                     libc::kill(-(child.id() as i32), libc::SIGKILL);
                 }
+                finish_logs(child)?;
                 return Ok(status);
             }
             std::thread::sleep(Duration::from_millis(20));
@@ -127,6 +164,7 @@ fn stop_child(
     let _ = child.kill();
     let status = child.wait().map_err(|e| e.to_string())?;
     child.running = false;
+    finish_logs(child)?;
     Ok(status)
 }
 
@@ -174,6 +212,8 @@ pub fn supervise_with_options(
     } else {
         GuardState {
             command: fingerprint.clone(),
+            program: program.into(),
+            controller_program: std::env::current_exe().map_err(|e| e.to_string())?,
             restarts: 0,
             status: "starting".into(),
             child_pid: None,
@@ -188,7 +228,7 @@ pub fn supervise_with_options(
     if state.status == "restart_limit" && state.restarts >= max_restarts {
         return Err("守护累计重启额度已耗尽；请明确增加上限后继续".into());
     }
-    if state.status == "running" {
+    if state.child_pid.is_some() {
         if let Some(pid) = state.child_pid {
             let identity = crate::native_resources::process_identity(directory, pid)?;
             if identity.is_some()
@@ -199,46 +239,61 @@ pub fn supervise_with_options(
         }
     }
     state.options = options;
+    state.program = program.into();
+    state.controller_program = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut pending = upgrade::active(directory)?.filter(|row| !upgrade::terminal(row));
+    if let Some(record) = pending.as_mut() {
+        if record["phase"] != "queued" {
+            record["recovery_reason"] = json!("Guardian 在升级期间中断，恢复旧程序后再接续");
+            upgrade::restore(directory, record)?;
+        }
+    }
+
     loop {
         if stopped(directory)? {
+            if let Some(record) = pending.as_mut() {
+                if record["phase"] != "queued" {
+                    upgrade::restore(directory, record)?;
+                }
+                upgrade::phase(directory, record, "stopped")?;
+            }
+            state.child_pid = None;
             state.status = "stopped".into();
             save_json(&path, &state).map_err(|e| e.to_string())?;
             return Ok(0);
         }
-        let mut command = crate::execution::background_command(program);
-        crate::execution::restore_desktop_environment(&mut command);
-        command.args(args).stdin(Stdio::null());
-        crate::process_resources::prepare(&mut command, Default::default())
-            .map_err(|e| e.to_string())?;
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            use windows_sys::Win32::System::Threading::{
-                CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED,
-            };
-            command.creation_flags(CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
-        }
-
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            command.process_group(0);
-        }
-        let mut spawned = command.spawn().map_err(|e| e.to_string())?;
-        let guard =
-            match crate::process_resources::ProcessGuard::attach(&spawned, Default::default()) {
-                Ok(guard) => guard,
-                Err(error) => {
-                    let _ = spawned.kill();
-                    let _ = spawned.wait();
-                    return Err(error.to_string());
+        if let Some(record) = pending.as_mut() {
+            if record["phase"] == "queued" {
+                if let Err(error) = upgrade::install(directory, record, program) {
+                    record["failure"] = json!(error);
+                    upgrade::restore(directory, record)?;
                 }
-            };
-        let mut child = OwnedChild {
-            child: spawned,
-            running: true,
-            guard,
+            }
+        }
+        let instance = upgrade::instance(directory);
+        let outputs = pending
+            .as_mut()
+            .map(|record| upgrade::diagnostics(directory, record, &instance))
+            .transpose()?;
+        let mut child = match spawn_child(program, args, &instance, outputs) {
+            Ok(child) => child,
+            Err(error) => {
+                if let Some(record) = pending.as_mut() {
+                    if record["phase"] == "rollback_probing" {
+                        record["recovery_error"] = json!(error);
+                    } else {
+                        record["failure"] = json!(error);
+                    }
+                    if record["phase"] == "probing" || record["phase"] == "installing" {
+                        upgrade::restore(directory, record)?;
+                        continue;
+                    }
+                    upgrade::phase(directory, record, "recovery_failed")?;
+                }
+                return Err(error);
+            }
         };
+        let started = std::time::Instant::now();
         state.child_pid = Some(child.id());
         state.child_identity = crate::native_resources::process_identity(directory, child.id())?;
         state.status = "running".into();
@@ -247,15 +302,81 @@ pub fn supervise_with_options(
             if stopped(directory)? {
                 let status =
                     stop_child(&mut child, Duration::from_millis(options.stop_timeout_ms))?;
+                if let Some(record) = pending.as_mut() {
+                    if !upgrade::terminal(record) {
+                        if record["phase"] != "queued" {
+                            upgrade::restore(directory, record)?;
+                        }
+                        upgrade::phase(directory, record, "stopped")?;
+                    }
+                }
                 state.status = "stopped".into();
                 state.child_pid = None;
                 save_json(&path, &state).map_err(|e| e.to_string())?;
                 return Ok(status.code().unwrap_or(0));
             }
+            if let Some(record) = pending.as_mut() {
+                let rollback = record["phase"] == "rollback_probing";
+                if started.elapsed() >= Duration::from_millis(500)
+                    && child.try_wait().map_err(|e| e.to_string())?.is_none()
+                    && upgrade::healthy(record, child.id(), &instance)
+                {
+                    if !rollback {
+                        upgrade::verify_installed(record, program)?;
+                    }
+                    record["health"] =
+                        json!({"pid":child.id(),"instance":instance,"observed_at":upgrade::now()});
+                    upgrade::phase(
+                        directory,
+                        record,
+                        if rollback { "rolled_back" } else { "ready" },
+                    )?;
+                    pending = None;
+                } else if started.elapsed() >= upgrade::timeout(record)
+                    || child.try_wait().map_err(|e| e.to_string())?.is_some()
+                {
+                    let observed = child.try_wait().map_err(|e| e.to_string())?;
+                    let key = if rollback {
+                        "recovery_exit"
+                    } else {
+                        "startup_exit"
+                    };
+                    record[key] = json!({"code":observed.and_then(|status|status.code()),"status":observed.map(|status|status.to_string()),"health_timeout":observed.is_none()});
+                    stop_child(&mut child, Duration::ZERO)?;
+                    state.child_pid = None;
+                    state.status = "upgrading".into();
+                    save_json(&path, &state).map_err(|e| e.to_string())?;
+                    if rollback {
+                        record["recovery_error"] = json!("旧程序恢复后的进程或 HTTP 健康核验失败");
+                        upgrade::phase(directory, record, "recovery_failed")?;
+                        return Err("旧程序恢复后仍未通过健康核验，已停止重试并保留证据".into());
+                    }
+                    record["failure"] = json!("新程序未通过对应子进程的 HTTP 健康核验");
+                    upgrade::restore(directory, record)?;
+                    break None;
+                }
+            } else if let Some(mut record) =
+                upgrade::active(directory)?.filter(|row| !upgrade::terminal(row))
+            {
+                upgrade::phase(directory, &mut record, "stopping")?;
+                stop_child(&mut child, Duration::from_millis(options.stop_timeout_ms))?;
+                state.child_pid = None;
+                state.status = "upgrading".into();
+                save_json(&path, &state).map_err(|e| e.to_string())?;
+                if let Err(error) = upgrade::install(directory, &mut record, program) {
+                    record["failure"] = json!(error);
+                    upgrade::restore(directory, &mut record)?;
+                }
+                pending = Some(record);
+                break None;
+            }
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                break status;
+                break Some(status);
             }
             std::thread::sleep(Duration::from_millis(100));
+        };
+        let Some(status) = status else {
+            continue;
         };
         state.child_pid = None;
         #[cfg(unix)]
@@ -300,7 +421,68 @@ pub fn supervise_with_options(
         }
     }
 }
-fn stopped(directory: &Path) -> Result<bool, String> {
+fn spawn_child(
+    program: &Path,
+    args: &[String],
+    instance: &str,
+    outputs: Option<(
+        crate::native_retention::LogFile,
+        crate::native_retention::LogFile,
+    )>,
+) -> Result<OwnedChild, String> {
+    let mut command = crate::execution::background_command(program);
+    crate::execution::restore_desktop_environment(&mut command);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .env("AUTO_MONITOR_SERVICE_INSTANCE", instance);
+    if outputs.is_some() {
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    }
+    crate::process_resources::prepare(&mut command, Default::default())
+        .map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        use windows_sys::Win32::System::Threading::{
+            CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED,
+        };
+        command.creation_flags(CREATE_SUSPENDED | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW);
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let mut spawned = command.spawn().map_err(|e| e.to_string())?;
+    let guard = match crate::process_resources::ProcessGuard::attach(&spawned, Default::default()) {
+        Ok(guard) => guard,
+        Err(error) => {
+            let _ = spawned.kill();
+            let _ = spawned.wait();
+            return Err(error.to_string());
+        }
+    };
+    let mut readers = vec![];
+    if let Some((stdout, stderr)) = outputs {
+        readers.push(collect_output(
+            spawned.stdout.take().ok_or("服务 stdout 缺失")?,
+            stdout,
+        ));
+        readers.push(collect_output(
+            spawned.stderr.take().ok_or("服务 stderr 缺失")?,
+            stderr,
+        ));
+    }
+    Ok(OwnedChild {
+        child: spawned,
+        running: true,
+        guard,
+        readers,
+    })
+}
+pub(crate) fn stopped(directory: &Path) -> Result<bool, String> {
     let path = directory.join("guardian-control.json");
     if !path.exists() {
         return Ok(false);

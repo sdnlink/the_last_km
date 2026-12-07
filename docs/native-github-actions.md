@@ -57,3 +57,5 @@ Windows 核心 job 增加 `native_windows_isolation` 的真实子进程回归，
 `native_only_os=native-all` 运行三平台原生核心、缓存租约、演进和升级检查，同时复用与改动无关的桌面、共享页面及安装包回执。`all` 仍执行完整矩阵，push/PR 的默认范围保持不变。
 
 多仓库独立演进在原生矩阵中运行 `tools/verify-native-multi-evolution.mjs`，`multi-evolution-<系统>` 产物保存原始验证尝试及结果回执，覆盖附加仓库检查失败、部分合并恢复、8 次角色调用不增加、原失败日志保留和两个工作副本清理。
+
+原生矩阵增加 `tools/verify-native-service-upgrade.mjs`：真实 Guardian 管理 Web 子进程，在独立数据目录验证已接收产物替换、HTTP 实例健康、启用失败恢复、保留历史的源码回退、并发用户修改保护和演进调用中断续接。`service-upgrade-<系统>` 保存场景回执、原始失败及各仓演进检查点。成功场景使用当前原生产物验证重新启动，失败场景用能运行 `--help` 的 CLI 产物模拟不兼容的服务启动参数；不冒充另一个发行版本，跨版本仍由固定真实基线的升级流程独立验证。

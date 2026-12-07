@@ -3720,14 +3720,21 @@ fn archiving_stops_preview_and_restore_preserves_pending_inputs_without_auto_run
         .task_operation(&id, "preview-start", json!({"mode":"static"}))
         .unwrap();
     session.task_operation(&id, "archive", json!({})).unwrap();
-    assert!(TcpStream::connect(
-        preview["url"]
-            .as_str()
-            .unwrap()
-            .trim_start_matches("http://")
-            .trim_end_matches('/')
-    )
-    .is_err());
+    let address = preview["url"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("http://")
+        .trim_end_matches('/');
+    // Other parallel role tests may have forked just before Preview dropped its listener.
+    // CLOEXEC closes that inherited descriptor on exec; require bounded closure, not an immediate race.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while TcpStream::connect(address).is_ok() {
+        assert!(
+            std::time::Instant::now() < until,
+            "归档后预览监听端口未关闭"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
     session
         .service_operation("restore-task", json!({"task_id":id}))
         .unwrap();
@@ -5653,4 +5660,26 @@ fn evolution_independent_preparation_and_checks_share_the_cumulative_time_budget
     assert_eq!(completed["status"], "completed");
     assert_eq!(completed["calls"], 8);
     assert!(completed["verification_seconds"].as_f64().unwrap() > spent);
+}
+
+#[test]
+fn automatic_activation_checks_accepted_native_artifacts_before_merging_source() {
+    let (fixture, project, mut input) = setup();
+    independently_verified_evolution(&mut input, &fixture.0, "pass");
+    input["activation"] = json!({"guardian_dir":fixture.0.join("guardian"),"destination":fixture.0.join("installed"),"artifact":"out/missing-native-artifact","health_address":"127.0.0.1:8080","timeout_seconds":2});
+    let before = git(&project, &["rev-parse", "HEAD"]);
+    let data = fixture.0.join("data");
+    let waiting = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(waiting["status"], "waiting");
+    assert_eq!(waiting["calls"], 6);
+    assert!(waiting["reason"]
+        .as_str()
+        .unwrap()
+        .contains("合并前未通过启动核验"));
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+    assert!(waiting["current"]["promotion"].is_null());
+    assert!(!fixture.0.join("guardian").exists());
+    let repeat = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
+    assert_eq!(repeat["calls"], 6);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
 }

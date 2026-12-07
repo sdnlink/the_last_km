@@ -214,6 +214,7 @@ pub fn router(
                 )
             }),
         )
+        .route("/api/health", get(|| async { Json(serde_json::json!({"status":"ready","pid":std::process::id(),"instance":std::env::var("AUTO_MONITOR_SERVICE_INSTANCE").unwrap_or_default()})) }))
         .route("/api/service/:action", post(service_operation))
         .route("/api/tasks", get(list_tasks).post(create_task))
         .route("/api/tasks/:task_id/:action", post(task_action))

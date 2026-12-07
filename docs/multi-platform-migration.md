@@ -35,6 +35,8 @@ tools/run-desktop.sh
 
 Linux 私有 GTK 运行库使用随程序提供的输入法模块索引。在 X11 会话中，如果用户选择 Fcitx/IBus 而私有运行库没有对应插件，则通过系统输入法的 XIM 前端输入；已有私有插件和 Wayland 配置保持原选择。Worker 子进程恢复用户原来的输入法环境，避免继承 GUI 私有索引。安装 Fcitx 拼音后，可运行 `tools/verify-desktop-ime.sh` 在隔离的 D-Bus 与虚拟显示中验证真实拼音候选、中文任务名称持久化和命令执行。
 
+Linux 直接启动的 AI 角色各自使用独立的 `/tmp`，支持 Codex 嵌套沙箱初始化挂载索引与锁文件。工作副本、执行目录、缓存、脚本和显示连接依赖的宿主临时路径会只读映射回原路径，再按派单授予指定目录写入权限；源码只读和 Git 保护继续生效。角色退出后清除私有临时文件，工具遵守 `TMPDIR` 时仍将需保留的产物写入本轮执行目录。修复前，Codex 可能在启动第一条命令时报告 `/tmp/codex-bwrap-synthetic-mount-targets-<uid>/lock: Read-only file system` 并进入环境等待；更新桌面程序后可从原任务恢复，不需要重建任务。
+
 ```sh
 tools/prepare-desktop-runtime.sh
 tools/build-desktop-portable.sh

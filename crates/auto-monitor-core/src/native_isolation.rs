@@ -169,6 +169,19 @@ fn linux(
     .into_iter()
     .map(Into::into)
     .collect();
+    // Agent sandboxes may initialize their own mount registry at a fixed /tmp
+    // path even when TMPDIR points to the turn directory. Give each role a
+    // private temporary filesystem instead of exposing the host's read-only
+    // /tmp. Preserve required host paths below /tmp as read-only mounts, then
+    // grant only the execution/cache/worktree writes selected above.
+    args.extend(["--tmpfs".into(), "/tmp".into()]);
+    for root in temporary_read_roots(request, writable, protected)? {
+        args.extend([
+            "--ro-bind".into(),
+            root.as_os_str().into(),
+            root.as_os_str().into(),
+        ]);
+    }
     for root in writable {
         args.extend([
             "--bind".into(),
@@ -193,6 +206,63 @@ fn linux(
     request.program = program.into();
     request.args = args;
     Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn temporary_read_roots(
+    request: &ExecutionRequest,
+    writable: &BTreeSet<PathBuf>,
+    protected: &BTreeSet<PathBuf>,
+) -> Result<BTreeSet<PathBuf>, String> {
+    let temporary = canonical(Path::new("/tmp"))?;
+    let mut roots = BTreeSet::new();
+    let mut preserve = |path: &Path| {
+        if let Ok(path) = path.canonicalize() {
+            if let Ok(relative) = path.strip_prefix(&temporary) {
+                if let Some(first) = relative.components().next() {
+                    roots.insert(temporary.join(first));
+                }
+            }
+        }
+    };
+    preserve(&request.cwd);
+    preserve(&request.program);
+    for argument in &request.args {
+        preserve(Path::new(argument));
+    }
+    let environment = |key: &str| {
+        request
+            .environment
+            .iter()
+            .rev()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.clone())
+            .or_else(|| std::env::var_os(key))
+    };
+    if let Some(paths) = environment("PATH") {
+        for path in std::env::split_paths(&paths) {
+            preserve(&path);
+        }
+    }
+    for path in writable.iter().chain(protected) {
+        preserve(path);
+    }
+    // Keep host display sockets usable for browser checks without granting
+    // writes to unrelated host temporary files.
+    preserve(Path::new("/tmp/.X11-unix"));
+    for key in ["XAUTHORITY", "TMPDIR", "TEMP", "TMP"] {
+        if let Some(value) = environment(key) {
+            preserve(Path::new(&value));
+        }
+    }
+    if let Some(address) = environment("DBUS_SESSION_BUS_ADDRESS") {
+        for entry in address.to_string_lossy().split(';') {
+            if let Some(path) = entry.strip_prefix("unix:path=") {
+                preserve(Path::new(path.split(',').next().unwrap_or(path)));
+            }
+        }
+    }
+    Ok(roots)
 }
 
 #[cfg(any(target_os = "macos", test))]

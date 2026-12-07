@@ -16,6 +16,27 @@ fn isolated_filesystem_child() {
     let root = PathBuf::from(std::env::var_os("AUTO_MONITOR_ISOLATION_ROOT").unwrap());
     let workspace = root.join("worktree");
     let read_only = std::env::var("AUTO_MONITOR_ISOLATION_READ_ONLY").unwrap() == "true";
+    #[cfg(target_os = "linux")]
+    {
+        let private = PathBuf::from("/tmp")
+            .join(format!("codex-bwrap-synthetic-mount-targets-{}", unsafe {
+                libc::geteuid()
+            }));
+        fs::create_dir(&private).unwrap();
+        let registry = private.join("lock");
+        fs::write(&registry, "private runtime state").unwrap();
+        assert_eq!(
+            fs::read_to_string(&registry).unwrap(),
+            "private runtime state"
+        );
+        let marker = private.join(format!("auto-monitor-probe-{}", std::process::id()));
+        fs::write(&marker, "isolated").unwrap();
+        fs::write(
+            root.join("execution/private-temporary-path"),
+            marker.to_str().unwrap(),
+        )
+        .unwrap();
+    }
     assert_eq!(
         fs::read_to_string(workspace.join("source.txt")).unwrap(),
         "original"
@@ -170,6 +191,15 @@ fn role_isolation_preserves_execution_and_cache_writes_and_protects_source_and_g
             String::from_utf8_lossy(&result.stderr)
         );
         assert!(!result.timed_out);
+        #[cfg(target_os = "linux")]
+        {
+            let private =
+                fs::read_to_string(root.join("execution/private-temporary-path")).unwrap();
+            assert!(
+                !PathBuf::from(private).exists(),
+                "角色临时文件不能写入宿主机 /tmp"
+            );
+        }
         assert_eq!(
             fs::read_to_string(root.join("worktree/locked.txt")).unwrap(),
             "protected file"
@@ -195,4 +225,45 @@ fn role_isolation_preserves_execution_and_cache_writes_and_protects_source_and_g
         assert!(!root.join("peer/child-write").exists());
         assert!(!root.join("worktree/moved-git").exists());
     }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn private_temporary_files_keep_external_script_arguments_readable() {
+    let root = std::env::temp_dir().join(format!("native-tmp-{}", std::process::id()));
+    let helper = std::env::temp_dir().join(format!("native-tmp-helper-{}", std::process::id()));
+    let _root = Directory(root.clone());
+    let _helper = Directory(helper.clone());
+    for directory in [
+        root.join("workspace/.git"),
+        root.join("execution"),
+        helper.clone(),
+    ] {
+        fs::create_dir_all(directory).unwrap();
+    }
+    let script = helper.join("check.sh");
+    fs::write(&script, "printf 'runtime ready' > \"$1\"\n").unwrap();
+    let output = root.join("execution/result.txt");
+    let mut request = ExecutionRequest {
+        program: "/bin/sh".into(),
+        args: vec![script.into_os_string(), output.clone().into_os_string()],
+        cwd: root.join("workspace"),
+        environment: vec![],
+    };
+    let _guard = isolate_role(&mut request, &root.join("execution"), None, true, &[]).unwrap();
+    let result = run_with_limits(
+        &request,
+        ExecutionTimeouts {
+            turn_timeout: Duration::from_secs(15),
+            idle_timeout: Duration::from_secs(15),
+        },
+        |_| {},
+    )
+    .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(fs::read_to_string(output).unwrap(), "runtime ready");
 }

@@ -1,6 +1,21 @@
 use std::env;
 
 fn main() {
+    // All desktop targets embed the shared frontend. Asset-only edits must
+    // invalidate incremental native builds as well as clean CI builds.
+    for entry in std::fs::read_dir("../../web").expect("read shared frontend") {
+        let path = entry.expect("read frontend entry").path();
+        if path.is_file()
+            && matches!(
+                path.extension().and_then(|s| s.to_str()),
+                Some("html" | "css" | "js")
+            )
+        {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+    }
+    println!("cargo:rerun-if-changed=../../console/static/translations.js");
+    println!("cargo:rerun-if-changed=../../console/static/favicon.svg");
     let commands: &'static [&'static str] =
         if env::var_os("CARGO_FEATURE_DESKTOP_ACCEPTANCE").is_some() {
             &[

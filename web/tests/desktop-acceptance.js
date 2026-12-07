@@ -10,6 +10,21 @@ if (!window.__nativeAcceptanceStarted) {
  (async()=>{
   await wait(()=>document.querySelector('#create-form [name="worker-provider"]')&&!document.querySelector('.loading'),'shared page initialized');
   const lang=document.querySelector('#language-select');lang.value='zh-CN';lang.dispatchEvent(new Event('change'));
+  // Run in the actual OS WebView so shared source alone cannot hide native-control drift.
+  const assert=(condition,message)=>{if(!condition)throw Error(message);};
+  const root=document.querySelector('.workspace'),divider=document.querySelector('#workspace-divider');
+  assert(divider?.getAttribute('role')==='separator','Missing shared sidebar divider');
+  const create=document.querySelector('#create-task'),select=document.querySelector('#create-form [name="task-kind"]'),checkbox=document.querySelector('#create-form [name="auto-merge"]');
+  for(const control of [create,select,checkbox])assert(getComputedStyle(control).appearance==='none','Platform-native control appearance remains');
+  assert(getComputedStyle(select).backgroundImage.includes('data:image/svg+xml'),'Shared select arrow missing');
+  const before=JSON.parse(localStorage.getItem('auto-monitor-layout-v1'));
+  divider.focus();divider.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}));
+  assert(root.dataset.layoutMode==='custom'&&Math.abs(document.querySelector('aside').getBoundingClientRect().width/root.getBoundingClientRect().width-.45)<.02,'Shared divider did not resize');
+  const layoutButton=document.querySelector('#layout-toggle');layoutButton.click();if(before?.mode==='custom'){layoutButton.click();}
+  const theme=document.querySelector('#theme-toggle'),initialTheme=document.documentElement.dataset.theme;
+  theme.click();assert(document.documentElement.dataset.theme!==initialTheme,'Theme switch failed');
+  await delay(200);const dark=getComputedStyle(create).backgroundColor;theme.click();await delay(200);assert(document.documentElement.dataset.theme===initialTheme&&getComputedStyle(create).backgroundColor!==dark,'Shared theme tokens not applied');
+  observed.push('shared native controls, theme tokens and adjustable sidebar');
   if(config.phase===1){
    document.querySelector('#create-task').click();const form=document.querySelector('#create-form');
    fill(form,'name','跨平台桌面闭环');fill(form,'module-name','第一步');fill(form,'program',config.node);fill(form,'cwd',config.work);
@@ -104,6 +119,15 @@ if (!window.__nativeAcceptanceStarted) {
    if(!dialog.textContent.includes('已校验')||!dialog.textContent.includes('delivered by native MCP')||!dialog.querySelector('time[datetime]'))throw Error('Git delivery details or timestamps missing');
    observed.push('original branch commit, verified audit and timestamp visible');
    button('关闭提交详情').click();
+  }
+  if(config.phase>=3){
+   [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='执行').click();
+   assert(document.querySelector('.execution-conclusions')&&document.querySelector('.execution-process')&&!document.querySelector('.execution-process').open,'Conclusion-first workspace missing');
+   assert(document.querySelector('.workspace-composer [name="input-mode"]')?.options.length===2,'Shared requirement composer missing');
+   [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='需求').click();
+   await wait(()=>document.querySelector('.requirement-text')?.textContent.includes('交付 app.txt'),'complete requirements visible in shared workspace');
+   assert(document.documentElement.scrollWidth<=innerWidth,'Workspace overflows native window');
+   observed.push('shared conclusions, requirement modes and complete requirements');
   }
   if(errors.length)throw Error(errors.join('; '));await invoke('acceptance_report',{result:{passed:true,observed,errors,viewport:{width:innerWidth,height:innerHeight}}});
  })().catch(error=>invoke('acceptance_report',{result:{passed:false,observed,error:String(error),stack:error.stack,errors,lastBrowserText:window.lastBrowserText,browserState:{status:document.querySelector('.browser-panel [role="status"]')?.textContent,error:document.querySelector('.browser-panel [role="alert"]')?.textContent,imageWidth:document.querySelector('.browser-panel img')?.naturalWidth,busy:document.querySelector('.browser-viewport')?.getAttribute('aria-busy'),buttons:[...document.querySelectorAll('.browser-toolbar button')].map(node=>({text:node.textContent,disabled:node.disabled}))}}}));

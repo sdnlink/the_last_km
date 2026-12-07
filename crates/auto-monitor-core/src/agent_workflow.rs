@@ -167,8 +167,8 @@ impl AgentTask {
         if self.requirement.trim().is_empty() || self.requirement.len() > 128 * 1024 {
             return Err("需求不能为空且不能超过 128 KiB".into());
         }
-        if !self.cwd.is_absolute() || !self.cwd.is_dir() || !self.cwd.join(".git").exists() {
-            return Err("AI 开发任务须指定已有 Git 仓库的绝对路径".into());
+        if !self.cwd.is_absolute() || !self.cwd.is_dir() {
+            return Err("请选择已有项目目录的绝对路径，普通目录和 Git 仓库均可".into());
         }
         repositories::validate(self)?;
         acceptance::validate(self)?;
@@ -306,6 +306,8 @@ impl AgentTask {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct WorkflowState {
     pub config: AgentTask,
+    #[serde(default)]
+    pub directory_project: Option<directory_project::DirectoryProject>,
     /// An outer evolution verifier holds merging without weakening publication checks.
     #[serde(default)]
     pub(crate) deferred_merge: bool,
@@ -501,7 +503,7 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
         })
         .collect();
     Ok(
-        json!({"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":crate::native_wait::status(directory)?}),
+        json!({"directory_project":state.directory_project.as_ref().map(|p|&p.path),"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":crate::native_wait::status(directory)?}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -601,7 +603,7 @@ fn persist(directory: &Path, state: &mut WorkflowState) -> Result<(), String> {
     state.updated_at = now();
     save_json(&directory.join("workflow.json"), state).map_err(err)
 }
-pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), String> {
+pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(), String> {
     config.validate()?;
     config.validate_service_limits(
         directory
@@ -639,6 +641,11 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
         }
         return Err("任务运行目录已存在".into());
     }
+    let directory_project = if !config.cwd.join(".git").exists() {
+        Some(directory_project::prepare(directory, &mut config)?)
+    } else {
+        None
+    };
     let source_branch = git(&config.cwd, &["symbolic-ref", "--short", "HEAD"])?;
     if git(&config.cwd, &["rev-parse", "--verify", "HEAD"]).is_err() {
         let files = fs::read_dir(&config.cwd)
@@ -757,6 +764,7 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
     config.attachments = attached;
     let mut state = WorkflowState {
         config,
+        directory_project,
         deferred_merge: false,
         binding,
         workspace,
@@ -794,6 +802,8 @@ pub fn initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), S
     Ok(())
 }
 
+#[path = "directory_project.rs"]
+pub(crate) mod directory_project;
 #[path = "agent_execution_policy.rs"]
 mod execution_policy;
 #[path = "agent_history.rs"]
@@ -916,6 +926,7 @@ pub fn run(
             continue;
         }
         if checkpoint.phase == RunPhase::Done {
+            directory_project::publish(directory, &mut state)?;
             repositories::complete(directory, &state, &checkpoint)?;
             if state.requirement_queue.is_empty() {
                 if let Err(error) = cleanup_completed(directory) {

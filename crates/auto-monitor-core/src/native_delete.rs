@@ -367,7 +367,8 @@ fn execute(directory: &Path, job: &Deletion) -> Result<(), String> {
         };
         let key = digest(format!("{}\n{name}", run.display()).as_bytes());
         if !repo.source.is_absolute()
-            || repo.source.starts_with(&run)
+            || (repo.source.starts_with(&run)
+                && !(name == "main" && repo.source == run.join("directory-source")))
             || repo.branch != branch
             || repo.refs
                 != [

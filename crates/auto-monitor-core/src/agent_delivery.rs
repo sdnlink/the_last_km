@@ -212,7 +212,17 @@ pub(super) fn publish(
         git(state.source_root(), &["merge", "--ff-only", &commit])?;
         merged = true;
     }
+    directory_project::publish(directory, state)?;
     let mut delivery = json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"input_revision":state.binding.input_revision,"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"delivery_scope":task.contract.get("delivery_scope"),"evidence":report["evidence"],"checks":results,"available":complete && intact});
+    if let Some(project) = state
+        .directory_project
+        .as_ref()
+        .filter(|_| state.active_repository == "main")
+    {
+        delivery["directory_project"] = json!(project.path);
+        delivery["merged"] = json!(false);
+        delivery["written_to_directory"] = json!(true);
+    }
     history::record(directory, state, &checkpoint, report, &mut delivery)?;
     state.deliveries.push(delivery);
     state.merge_verification = None;

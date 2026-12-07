@@ -297,6 +297,7 @@ function initializeCreation() {
     delete form.dataset.legacyTaskId; form.reset(); supervision.reset(); retention.reset(); fields.replaceChildren(); addModule(); void agentCreation.reset(); errorNode.hidden = true; dialog.showModal();
   });
   document.querySelector("#add-module").addEventListener("click", addModule);
+  document.querySelector('#open-project').addEventListener('click',()=>{document.querySelector('#create-task').click();const mode=form.elements.namedItem('task-kind');mode.value='agent';mode.dispatchEvent(new Event('change'));form.querySelector('[name="project-cwd"]').nextElementSibling.click();});
   document.querySelector("#cancel-create").addEventListener("click", () => dialog.close());
   form.addEventListener('invalid',event=>{
     for(let section=event.target.closest('details');section;section=section.parentElement.closest('details'))section.open=true;

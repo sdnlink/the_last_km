@@ -331,6 +331,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     按完整可独立使用业务闭环派单，复用已有 UI 和有效证据。源码、测试、持久化及失败恢复归同一派单。保留已接收工作及编号。remaining_assignments 是尚未接收的完整派单；收到追加需求后核对当前候选和 /input/ 记录，修订必要范围。未列入新计划的旧派单会保留；确实不再需要时在 retired_task_ids 明确列出待撤销编号，禁止撤销已接收工作。\n\
     acceptance_catalog 是已登记的模块、逐条需求与验收标准，必须沿用其 module id、criteria.id 和 requirement.criterion_id。未自定义时为 main、main:1、req:1:1。每个模块须有覆盖其全部标准的 module 或 requirement 范围交付；模块 depends_on 须通过派单 depends_on 关联前置模块的完整验收里程碑。最终 requirement 范围派单覆盖全部逐条需求标准、关联模块及其配置检查；复用已验收模块，不重复实施。requirements.evidence_paths 是当前验收仓库内的相对文件路径，最终 Worker 须实测并在 execution_results.artifacts 返回这些文件；未配置验收命令也必须返回实际检查结果和证据。每项派单可用 repository 指定已登记仓库，省略时为 main；file、edit_files、test_files 都相对于该仓库。按依赖顺序交付各仓库，在最终只读验证中使用 repositories 中的工作副本路径核对跨仓业务。不得修改其他仓库；发现需改动时交 Reviewer 重排依赖。完整合同包含 id,module_id,file,symbol,objective,inputs,outputs,boundaries,verification,depends_on,delivery_scope,criterion_ids,check_ids,test_files,edit_files,dispatch_requirements,publication_check_ids,review_test；实现派单 dispatch_requirements={{\"workspace\":\"project_worktree\",\"tests\":[]}}，验证派单 kind=verification、dispatch_requirements=null。按需要实现完整闭环并以最终验证结束；已有实现满足需求时可仅安排只读验证，禁止为凑派单改代码或拆成单按钮。\n\
     文档任务以报告、文档和原文引用为交付；明确区分原文证据、推断和实际观察，不把范围外的产品修复作为文档验收前提。部署任务按已授权范围执行预检、构建、发布及运行验证，保存实际版本、目标状态和产物摘要；本地构建不能证明远程部署成功，恢复先核对现场避免重复发布。\n\
+    project_mode=directory 表示普通目录任务，workspace 是系统维护的隔离快照，Git 仅是内部快照实现。只在 workspace 完成工作，不要求用户初始化 Git 或准备分支；系统在 Reviewer 接收后写回原目录。仍需实际检查与独立审查。\n\
     merge_execute/merge_review 表示原分支更新后的合并候选，只读取证；需要修改请 Reviewer 返回 dispatch，重新规划后由可写 Worker 修复。\n\
     wait 必须说明不可替代的外部条件和责任方。wait_probe 为可选对象，以 kind 区分：path_exists（repository=main，location=source 或 workspace，path=项目相对路径）、tcp_ready（address=数字 IP:端口）、retry_after（seconds=15，允许 15–3600 秒）或 configuration_changed。retry_after 仅用于暂时不可用；同一等待最多自动续跑 3 次。未提供探测条件时仅观察执行配置变化。探测只触发原角色续跑，不证明业务成功；不能用文字猜测恢复、执行任意探测命令或要求 Watcher 做正式检查。\n\
     execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过；只读阶段需修复则返回 dispatch 交规划。\n\
@@ -487,6 +488,13 @@ pub(super) fn invoke(
         "proposal":planning.proposal,"feedback":planning.feedback,"receipts":relevant_receipts,"accepted_deliveries":state.deliveries.iter().filter(|row|row["kind"]=="accepted").collect::<Vec<_>>(),
         "repair_only":state.report_repairs>0,"invalid_report":state.invalid_report,"report_error":state.last_error,"failed_stage":state.failed_stage,
         "report_template":template(stage,state,checkpoint)});
+    context["project_mode"] = json!(if state.directory_project.is_some()
+        && state.active_repository == "main"
+    {
+        "directory"
+    } else {
+        "git"
+    });
     context["acceptance_plan"] = json!(state.config.acceptance_plan);
     context["protected_paths"] = json!(state.config.protected_paths);
     context["read_only"] = json!(read_only);

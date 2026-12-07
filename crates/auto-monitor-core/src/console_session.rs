@@ -618,6 +618,29 @@ impl Session {
             return self.archive_operation(action, &payload);
         }
         match action {
+            "project-directories" => {
+                let path = payload["path"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(PathBuf::from)
+                    .unwrap_or(std::env::current_dir().map_err(|e| e.to_string())?);
+                let path = path
+                    .canonicalize()
+                    .map_err(|e| format!("无法打开目录：{e}"))?;
+                if !path.is_dir() {
+                    return Err("请选择目录".into());
+                }
+                let mut children = std::fs::read_dir(&path)
+                    .map_err(|e| e.to_string())?
+                    .filter_map(Result::ok)
+                    .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                    .map(|e| json!({"name":e.file_name().to_string_lossy(),"path":e.path()}))
+                    .collect::<Vec<_>>();
+                children.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+                Ok(
+                    json!({"path":path,"parent":path.parent(),"directories":children,"git":path.join(".git").exists()}),
+                )
+            }
             "mcp-settings" | "mcp-save" | "mcp-delete" | "mcp-tools" | "mcp-call"
             | "mcp-discover" | "mcp-import" => crate::mcp::service(directory, action, &payload),
             "supervision" => {

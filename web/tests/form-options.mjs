@@ -1,4 +1,4 @@
-import {mkdir,writeFile} from "node:fs/promises";
+import {mkdir,writeFile,access} from "node:fs/promises";
 import {execFileSync} from "node:child_process";
 import path from "node:path";
 
@@ -7,8 +7,10 @@ export async function selectContentCheck(page,...projects){
  for(const project of projects){
   await mkdir(path.join(project,"tests"),{recursive:true});
   await writeFile(path.join(project,"tests/delivery.test.cjs"),"const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');test('delivery',()=>assert.equal(fs.readFileSync('app.txt','utf8'),'delivered'));\n");
+  if(await access(path.join(project,".git")).then(()=>true,()=>false)){
   execFileSync("git",["-C",project,"add","tests/delivery.test.cjs"]);
   execFileSync("git",["-C",project,"commit","-m","添加交付内容验证测试"]);
+  }
  }
  await page.getByRole("button",{name:"扫描已有检查",exact:true}).click();
  await page.getByRole("checkbox",{name:"Node 内置自动化测试",exact:true}).check();

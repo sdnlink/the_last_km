@@ -98,7 +98,7 @@ function conclusionDetails(value){
  const next={dispatch:'Worker 将按 Reviewer 的派单实施。',submit:'候选成果已提交，等待 Reviewer 审查。',revise:'需要按审核意见返工，再提交 Reviewer 复核。',replan:'需求将交给 Reviewer 重新拆解。',retry_worker:'将由 Worker 沿当前派单继续处理。',retry_reviewer:'将由 Reviewer 复核保留的候选成果。'}[value.action];add('后续处理',next);
  if(value.kind==='accepted'){
   add('验收结果',value.available?'Reviewer 已接收这项交付，所需检查已通过。':'Reviewer 已接收这项交付，仍有检查需要补充。');
-  add('代码状态',value.merged?'代码已合入原分支。':value.commit?'代码已生成 Git 提交。':'尚未记录 Git 提交。');
+  add('代码状态',value.written_to_directory?'已将验收通过的改动写回项目目录。':value.merged?'代码已合入原分支。':value.commit?'代码已生成 Git 提交。':'尚未记录 Git 提交。');
  }
  const technical=element('details','conclusion-technical'),raw=element('pre');technical.append(element('summary',null,'技术详情'));raw.textContent=JSON.stringify(value,null,2);technical.append(raw);body.append(technical);return body;
 }
@@ -149,7 +149,7 @@ export function executionDashboard(task){
   for(const delivery of w?.deliveries||[]){
    if(delivery.kind!=='accepted')continue;
    const id=JSON.stringify([delivery.repository,delivery.task_id,delivery.commit,delivery.accepted_at]);if(acceptedDeliveries.has(id))continue;acceptedDeliveries.add(id);
-   record(`Reviewer 已接收 ${delivery.task_id} 的交付${delivery.merged?'，代码已合入原分支。':delivery.commit?'，代码已提交。':'。'}`,'conclusion',delivery.accepted_at?delivery.accepted_at*1000:Date.now(),delivery);
+   record(`Reviewer 已接收 ${delivery.task_id} 的交付${delivery.written_to_directory?'，改动已写回项目目录。':delivery.merged?'，代码已合入原分支。':delivery.commit?'，代码已提交。':'。'}`,'conclusion',delivery.accepted_at?delivery.accepted_at*1000:Date.now(),delivery);
   }
   const outcome=next.status==='Succeeded'?'任务已完成':w?.error||(['Failed','Interrupted'].includes(next.status)?next.modules.find(m=>m.detail)?.detail:'');
   if(outcome&&panel.dataset.outcome!==outcome){panel.dataset.outcome=outcome;record(outcome,'conclusion');}

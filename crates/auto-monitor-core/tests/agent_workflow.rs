@@ -190,6 +190,17 @@ fn role_child() {
     match context["stage"].as_str().unwrap() {
         "plan" => {
             let requirement = context["requirement"].as_str().unwrap();
+            if requirement.contains("directory-resume")
+                && context["accepted"]
+                    .as_array()
+                    .is_some_and(|a| !a.is_empty())
+            {
+                let mut verify = contract("DIRECTORY-VERIFY", true);
+                verify["depends_on"] = json!([]);
+                report["plan"] = json!([verify]);
+                fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
+                return;
+            }
             if requirement.contains("wait-plan-forever")
                 || requirement.contains("wait-plan-config")
                     && context["agent"]["model"] != "after-config"
@@ -5886,4 +5897,81 @@ fn permanent_deletion_discards_only_its_unmerged_worktree_and_preserves_shared_a
         .task_operation(second["id"].as_str().unwrap(), "delete", json!({}))
         .unwrap();
     assert!(!attachment.exists());
+}
+
+#[test]
+fn ordinary_directory_delivers_without_creating_a_git_repository() {
+    let (fixture, project, input) = setup();
+    fs::remove_dir_all(project.join(".git")).unwrap();
+    fs::write(project.join("notes.txt"), "用户已有文件").unwrap();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    assert!(!project.join(".git").exists());
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("notes.txt")).unwrap(),
+        "用户已有文件"
+    );
+    let state = agent_workflow::read(&data.join("native-runs").join(id)).unwrap();
+    assert_eq!(state.directory_project.as_ref().unwrap().path, project);
+    assert!(state
+        .deliveries
+        .iter()
+        .filter(|row| row["kind"] == "accepted")
+        .all(|row| row["written_to_directory"] == true && row["merged"] == false));
+    session
+        .task_operation(
+            id,
+            "directions",
+            json!({"text":"directory-resume：保留成果并再次核对"}),
+        )
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    session.task_operation(id, "delete", json!({})).unwrap();
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    assert!(!project.join(".git").exists());
+}
+
+#[test]
+fn ordinary_directory_preserves_external_edits() {
+    let (fixture, project, input) = setup();
+    fs::remove_dir_all(project.join(".git")).unwrap();
+    fs::write(project.join("app.txt"), "initial").unwrap();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    fs::write(project.join("app.txt"), "用户在任务运行期间修改").unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_ne!(session.list_tasks()[0]["status"], "Succeeded");
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "用户在任务运行期间修改"
+    );
+    assert!(!project.join(".git").exists());
 }

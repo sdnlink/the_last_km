@@ -85,6 +85,9 @@ pub fn start(root: &Path) -> Result<Preview, String> {
     })
 }
 fn serve(stream: &mut TcpStream, root: &Path, authority: &str) -> Result<(), String> {
+    // BSD/macOS accepted sockets can inherit the listener's nonblocking mode.
+    // Read timeouts apply only after explicitly restoring blocking reads.
+    stream.set_nonblocking(false).map_err(|e| e.to_string())?;
     stream
         .set_read_timeout(Some(Duration::from_secs(2)))
         .map_err(|e| e.to_string())?;
@@ -206,4 +209,51 @@ pub fn project_root(project: &Path, relative: &str) -> Result<PathBuf, String> {
         return Err("预览目录越出当前项目".into());
     }
     Ok(root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepted_nonblocking_socket_receives_fragmented_headers() {
+        let root = std::env::temp_dir().join(format!(
+            "preview-fragments-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root).unwrap();
+        fs::write(root.join("index.html"), "fragmented preview").unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let authority = listener.local_addr().unwrap().to_string();
+        let mut client = TcpStream::connect(&authority).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let (ready, connected) = std::sync::mpsc::channel();
+        let source = root.canonicalize().unwrap();
+        let host = authority.clone();
+        let server = thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            socket.set_nonblocking(true).unwrap();
+            ready.send(()).unwrap();
+            serve(&mut socket, &source, &host)
+        });
+        connected.recv_timeout(Duration::from_secs(3)).unwrap();
+        client.write_all(b"GET / HTTP/1.1\r\n").unwrap();
+        thread::sleep(Duration::from_millis(100));
+        let written = client.write_all(format!("Host: {authority}\r\n\r\n").as_bytes());
+        let mut response = String::new();
+        let received = client.read_to_string(&mut response);
+        let served = server.join().unwrap();
+        fs::remove_dir_all(root).unwrap();
+        written.unwrap();
+        received.unwrap();
+        served.unwrap();
+        assert!(response.starts_with("HTTP/1.1 200"));
+        assert!(response.ends_with("fragmented preview"));
+    }
 }

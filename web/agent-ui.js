@@ -309,6 +309,7 @@ export function agentPanel(task, transport, refresh, report) {
     taskActive=["Running","Pausing","Stopping"].includes(next.status);
     if(!rolesBusy)saveRoles.textContent=taskActive?"暂停并保存角色":"保存角色";
     configurationPause.hidden=!taskActive;configurationPause.disabled=next.status==="Pausing"||next.status==="Stopping";
+    progress.dataset.taskState=next.status;
     const workflow = next.workflow;
     if (!workflow) return;
     acceptance.update(workflow.acceptance);resources.update(workflow);preview.update(workflow);

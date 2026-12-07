@@ -80,7 +80,7 @@ function applyUpdate(update) {
     const stream = view.streams[update.stream];
     if (update.bytes.length) view.panel.dataset.hasOutput = "true";
     stream.node.append(stream.decoder.decode(Uint8Array.from(update.bytes), { stream: true }));
-    views.get(update.task_id)?.dashboard.output(stream.node.textContent);
+    views.get(update.task_id)?.dashboard.output(stream.node.textContent,`${update.module_id}:${update.stream}`);
     if (view.follow.checked) stream.node.scrollTop = stream.node.scrollHeight;
   } else if (update.kind === "finished") {
     for (const stream of Object.values(view.streams)) {
@@ -132,10 +132,6 @@ function addTask(task, transport) {
   if (agent) {page.dataset.agentTaskId=task.id;agent.removeAttribute("data-agent-task-id");page.append(agent);}
   if (task.kind === "legacy") page.append(legacyPanel(task,transport,report));
   const supervision=supervisionPanel(transport,task.id),retention=retentionPanel(transport,task.id);page.append(supervision,retention);
-  const cleanLogs=document.createElement("button");cleanLogs.type="button";cleanLogs.textContent="清理日志";
-  cleanLogs.addEventListener("click",()=>{workspace.choose("settings");retention.open=true;retention.querySelector("button[data-action='retention-preview']").focus();retention.querySelector("button[data-action='retention-preview']").click();});
-  // Maintenance belongs to settings; keep execution controls above the canvas.
-  retention.append(cleanLogs);
   const modules = new Map();
   for (const module of task.modules) {
     const panel = template.content.firstElementChild.cloneNode(true);
@@ -167,7 +163,7 @@ function addTask(task, transport) {
   if (!task.modules.length) page.append(emptyState("暂无模块"));
   const management=taskManagement(task,transport,refreshTasks,async()=>{await refreshTasks();document.querySelector("#archives").click();});page.append(management);
   if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
-  const dashboard=executionDashboard(task);page.insertBefore(dashboard.panel,page.querySelector('.panel'));
+  const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));
   const workspace=workspaceTabs(page,task);
   views.set(task.id, { page, modules, taskStatus, controls, agent, supervision, management, workspace, dashboard });
 
@@ -223,7 +219,7 @@ async function restoreLogs(taskId, moduleId) {
     const text = new TextDecoder().decode(Uint8Array.from(logs[name]));
     const node = view.streams[name].node;
     const scrollTop = node.scrollTop;
-    if (node.textContent !== text) {node.textContent = text;views.get(taskId)?.dashboard.output(text);}
+    if (node.textContent !== text) {node.textContent = text;views.get(taskId)?.dashboard.output(text,`${moduleId}:${name}`);}
     node.scrollTop = view.follow.checked ? node.scrollHeight : scrollTop;
     view.streams[name].decoder = new TextDecoder();
     if (text) view.panel.dataset.hasOutput = "true";
@@ -268,7 +264,7 @@ const refreshTasks = createRefreshQueue(async () => {
     const button=taskButtons[index];
     if (!tasks.some((task)=>task.id===button.dataset.taskId)) {
       const selected=button.getAttribute("aria-pressed")==="true";
-      for(const browser of views.get(button.dataset.taskId)?.page.querySelectorAll('.browser-panel')||[])browser.dispose?.();views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
+      for(const browser of views.get(button.dataset.taskId)?.page.querySelectorAll('.browser-panel')||[])browser.dispose?.();views.get(button.dataset.taskId)?.dashboard.dispose();views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
       if (selected) { if(taskButtons.length) taskButtons[0].click();else detail.replaceChildren(welcomeState()); }
     }
   }
@@ -324,7 +320,7 @@ function initializeCreation() {
       await refreshTasks();
       taskButtons.find((button) => button.dataset.taskId === task.id)?.click();
       dialog.close();
-      if(task.supervision_error){views.get(task.id)?.workspace.choose("settings");views.get(task.id)?.supervision.showCreationFailure(task.supervision_error);}
+      if(task.supervision_error){const view=views.get(task.id);view?.workspace.openSettings(view.supervision);view?.supervision.showCreationFailure(task.supervision_error);}
     } catch (error) { errorNode.textContent = String(error); errorNode.hidden = false; }
     finally { submit.disabled = false; }
   });

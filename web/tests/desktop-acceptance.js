@@ -24,7 +24,7 @@ if (!window.__nativeAcceptanceStarted) {
    await wait(()=>document.querySelector('.task-status')?.dataset.state==='Succeeded','resumed second module');
    await wait(()=>document.querySelector('[data-module-id="module-2"] .stdout')?.textContent.includes('桌面交付完成'),'resumed output in WebView');
    [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='设置').click();
-   const retention=document.querySelector('.task-page .retention-panel');retention.open=true;await wait(()=>!retention.querySelector('[type="submit"]').disabled,'task retention loaded');
+   button('日志保留与清理').click();const retention=document.querySelector('.task-page .retention-panel');await wait(()=>!retention.querySelector('[type="submit"]').disabled,'task retention loaded');
    const checkbox=retention.querySelector('form>label input');checkbox.checked=false;checkbox.dispatchEvent(new Event('change'));const cap=retention.querySelector('[name="task-retention-max_aggregate_log_mb"]');cap.value='1';cap.dispatchEvent(new Event('input',{bubbles:true}));retention.querySelector('form').requestSubmit();
    await wait(()=>retention.querySelector('[role="status"]').textContent.includes('已保存'),'task retention saved');button('预览日志清理').click();
    await wait(()=>retention.querySelector('li code'),'cleanup inventory rendered');

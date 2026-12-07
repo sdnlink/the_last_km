@@ -1,3 +1,4 @@
+import {openExecutionLogs} from "./form-options.mjs";
 // Run with PLAYWRIGHT_MODULE pointing at playwright or playwright-core.
 // Uses an actual Rust HTTP server and real subprocesses; no model access.
 import test from "node:test";
@@ -63,6 +64,7 @@ for (const viewport of [{ width: 1100, height: 800 }, { width: 390, height: 844 
       await second.getByLabel("参数（JSON 数组）").fill(JSON.stringify(["-e", 'require("fs").appendFileSync("calls","two\\n");console.log("交付结果");']));
       await page.getByRole("button", { name: "创建", exact: true }).click();
       await page.getByRole("button", { name: "运行任务", exact: true }).click();
+      await openExecutionLogs(page);
       const firstPanel = page.getByRole("region", { name: "第一步", exact: true });
       await page.waitForFunction(() => document.querySelector('[data-module-id="module-1"] .stdout')?.textContent.includes("中文输出"));
       // stdout 和 stderr 独立到达，分别等待对应输出后再核对断言。

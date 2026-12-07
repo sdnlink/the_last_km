@@ -1,3 +1,4 @@
+import {selectContentCheck} from "./form-options.mjs";
 import {openWorkspaceSection} from "./form-options.mjs";
 import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Real Chrome/HTTP/Git with a native CLI-shaped controlled role. No billed model calls.
@@ -24,7 +25,7 @@ if(context.stage==='execute'){
  if(context.task.id==='BUILD')fs.writeFileSync(path.join(context.workspace,'app.txt'),'delivered');
  assert.equal(fs.readFileSync(path.join(context.workspace,'app.txt'),'utf8'),'delivered');
  const log=path.join(context.execution_root,'actual.log');fs.writeFileSync(log,'content assertion passed');
- result.execution_results=[{check_id:'check:1',command:'Node content assertion',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts:[log,path.join(context.workspace,'app.txt')]}];result.evidence=[log];
+ result.execution_results=[{check_id:'check:1',command:context.checks['check:1'],status:'passed',exit_code:0,stdout:log,stderr:'',artifacts:[log,path.join(context.workspace,'app.txt')]}];result.evidence=[log];
 }
 if(context.stage==='review'){assert.equal(fs.readFileSync(path.join(context.workspace,'app.txt'),'utf8'),'delivered');result.evidence=context.receipts[context.task.id].evidence;}
 fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
@@ -42,7 +43,7 @@ console.log(JSON.stringify(usage));console.log(JSON.stringify(usage));
  await page.goto(url);await page.getByRole('button',{name:'新建任务',exact:true}).click();const create=page.locator('#create-dialog');await create.locator('[name="task-kind"]').selectOption('agent');await openAdvancedTaskOptions(page);
  await create.getByLabel('任务名称',{exact:true}).fill('模型预算交付');await create.getByLabel('需求',{exact:true}).fill('交付 app.txt 并独立实测');await create.getByLabel('项目绝对路径',{exact:true}).fill(project);
  for(const role of ['worker','reviewer'])await create.locator(`[name="${role}-program"]`).fill(adapter);
- await create.getByLabel('累计 Token 上限（0 为不限）',{exact:true}).fill('24');await create.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).fill('1');await create.getByLabel('验收命令（每行一条，可选）',{exact:true}).fill('Node content assertion');await create.getByLabel('每项验收后合回原分支',{exact:true}).check();await create.getByRole('button',{name:'创建',exact:true}).click();await create.waitFor({state:'hidden'});
+ await create.getByLabel('累计 Token 上限（0 为不限）',{exact:true}).fill('24');await create.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).fill('1');await selectContentCheck(page,project);await create.getByLabel('每项验收后合回原分支',{exact:true}).check();await create.getByRole('button',{name:'创建',exact:true}).click();await create.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'运行任务',exact:true}).click();await wait(v=>v.calls===2&&v.active_since===null&&v.provider_usage.tokens===24);await page.getByRole('button',{name:'暂停自动恢复',exact:true}).waitFor();
  await openWorkspaceSection(page,'需求与执行配置');
  const budget=page.locator('form').filter({has:page.getByRole('button',{name:'更新运行上限',exact:true})});

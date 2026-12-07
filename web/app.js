@@ -122,7 +122,10 @@ function addTask(task, transport) {
   const agent = task.kind === "agent" ? agentPanel(task, transport, refreshTasks, report) : null;
   if (agent) {page.dataset.agentTaskId=task.id;agent.removeAttribute("data-agent-task-id");page.append(agent);}
   if (task.kind === "legacy") page.append(legacyPanel(task,transport,report));
-  const supervision=supervisionPanel(transport,task.id);page.append(supervision,retentionPanel(transport,task.id));
+  const supervision=supervisionPanel(transport,task.id),retention=retentionPanel(transport,task.id);page.append(supervision,retention);
+  const cleanLogs=document.createElement("button");cleanLogs.type="button";cleanLogs.textContent="清理日志";
+  cleanLogs.addEventListener("click",()=>{workspace.choose("settings");retention.open=true;retention.querySelector("button[data-action='retention-preview']").focus();retention.querySelector("button[data-action='retention-preview']").click();});
+  actions.append(cleanLogs);
   const modules = new Map();
   for (const module of task.modules) {
     const panel = template.content.firstElementChild.cloneNode(true);
@@ -358,6 +361,7 @@ async function initialize() {
   else detail.replaceChildren(welcomeState());
   initializeCreation();
   document.addEventListener("keydown", (event) => {
+    if(event.isComposing||event.keyCode===229)return;
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !document.querySelector("dialog[open]")) {
       const run=detail.querySelector('.task-actions button[data-action="start"]:not([hidden]),.task-actions button[data-action="resume"]:not([hidden])');
       if(run&&!run.disabled){event.preventDefault();run.click();}

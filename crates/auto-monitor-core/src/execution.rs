@@ -226,6 +226,8 @@ pub(crate) fn restore_desktop_environment(command: &mut Command) {
     for name in [
         "GSETTINGS_SCHEMA_DIR",
         "GIO_MODULE_DIR",
+        "GTK_IM_MODULE",
+        "GTK_IM_MODULE_FILE",
         "GDK_PIXBUF_MODULE_FILE",
         "WEBKIT_DISABLE_DMABUF_RENDERER",
     ] {

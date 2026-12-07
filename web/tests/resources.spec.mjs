@@ -1,3 +1,4 @@
+import {selectContentCheck} from "./form-options.mjs";
 import {openWorkspaceSection} from "./form-options.mjs";
 import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Real Chrome/HTTP/Git; metadata scans and role processes are local, with no model calls.
@@ -25,7 +26,7 @@ if(context.stage==='execute'){
  if(context.task.id==='BUILD')fs.writeFileSync(path.join(context.workspace,'app.txt'),'delivered');
  assert.equal(fs.readFileSync(path.join(context.workspace,'app.txt'),'utf8'),'delivered');
  const log=path.join(context.execution_root,'actual.log');fs.writeFileSync(log,'content assertion passed');
- result.execution_results=[{check_id:'check:1',command:'Node content assertion',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts:[log,path.join(context.workspace,'app.txt')]}];result.evidence=[log];
+ result.execution_results=[{check_id:'check:1',command:context.checks['check:1'],status:'passed',exit_code:0,stdout:log,stderr:'',artifacts:[log,path.join(context.workspace,'app.txt')]}];result.evidence=[log];
 }
 if(context.stage==='review'){assert.equal(fs.readFileSync(path.join(context.workspace,'app.txt'),'utf8'),'delivered');result.evidence=context.receipts[context.task.id].evidence;}
 fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
@@ -43,7 +44,7 @@ console.log(JSON.stringify(usage));console.log(JSON.stringify(usage));
  await create.getByLabel('任务名称',{exact:true}).fill('共享资源配额');await create.getByLabel('需求',{exact:true}).fill('交付 app.txt 并保留共享存储');await create.getByLabel('项目绝对路径',{exact:true}).fill(project);
  for(const role of ['worker','reviewer'])await create.locator(`[name="${role}-program"]`).fill(adapter);
  await create.getByText('进程与共享存储上限',{exact:true}).click();await create.getByLabel('单文件上限（MB，0 为不限）',{exact:true}).fill('64');await create.getByLabel('Git 历史上限（MB，0 为不限）',{exact:true}).fill('1');await create.getByLabel('共享编译缓存上限（MB，0 为不限）',{exact:true}).fill('8');
- await create.getByLabel('验收命令（每行一条，可选）',{exact:true}).fill('Node content assertion');await create.getByLabel('每项验收后合回原分支',{exact:true}).check();await create.getByRole('button',{name:'创建',exact:true}).click();await create.waitFor({state:'hidden'});
+ await selectContentCheck(page,project);await create.getByLabel('每项验收后合回原分支',{exact:true}).check();await create.getByRole('button',{name:'创建',exact:true}).click();await create.waitFor({state:'hidden'});
  await page.getByRole('tab',{name:'执行',exact:true}).click();await page.getByRole('button',{name:'运行任务',exact:true}).click();await page.locator('.agent-progress>p[role="status"]').filter({hasText:/Git 历史已达到 1 MB/}).waitFor();assert.equal((await workflow()).calls,0);
  await openWorkspaceSection(page,'资源配额');const resources=page.locator('details').filter({has:page.locator('summary').getByText('资源配额',{exact:true})});await resources.getByRole('button',{name:'刷新资源统计',exact:true}).click();await resources.locator('time').waitFor();
  const history=resources.locator('section').filter({has:page.getByRole('heading',{name:'Git 历史',exact:true})});await history.getByText(/MB.*1 MB/).waitFor();assert.equal((await workflow()).calls,0);

@@ -1,16 +1,16 @@
 // One acceptance editor and evidence view shared by HTTP and Tauri.
 const lines=(text)=>text.split("\n").map((value)=>value.trim()).filter(Boolean);
 const ids=(text)=>text.split(/[,，\n]/).map((value)=>value.trim()).filter(Boolean);
-export function acceptanceEditor(root, checksInput) {
+export function acceptanceEditor(root, discovery) {
   const checkCatalog=document.createElement("div");checkCatalog.className="checks-catalog";checkCatalog.setAttribute("aria-label","已登记检查");root.append(checkCatalog);
   function updateChecks(){
-    const checks=lines(checksInput.value);checkCatalog.hidden=!checks.length;
+    const checks=discovery.commands();checkCatalog.hidden=!checks.length;
     checkCatalog.replaceChildren(...checks.map((command,index)=>{
       const row=document.createElement("div"),id=document.createElement("code"),text=document.createElement("span");
       id.textContent=`check:${index+1}`;text.textContent=command;text.dataset.userContent="true";row.append(id,text);return row;
     }));
   }
-  checksInput.addEventListener("input",updateChecks);updateChecks();
+  discovery.onChange(updateChecks);updateChecks();
   const lists={};
   for(const [kind,title,buttonText] of [["modules","业务模块","添加业务模块"],["requirements","逐条需求","添加需求验收项"]]){
     const group=document.createElement("section"),heading=document.createElement("h3"),list=document.createElement("div"),button=document.createElement("button");

@@ -9,6 +9,8 @@ fn desktop_environment_fixture() {
         let value = json!({
             "gio": std::env::var("GIO_MODULE_DIR").ok(),
             "schemas": std::env::var("GSETTINGS_SCHEMA_DIR").ok(),
+            "ime": std::env::var("GTK_IM_MODULE").ok(),
+            "ime_cache": std::env::var("GTK_IM_MODULE_FILE").ok(),
             "pixbuf": std::env::var("GDK_PIXBUF_MODULE_FILE").ok(),
             "marker": std::env::var("AUTO_MONITOR_GUI_RUNTIME").ok(),
             "backup": std::env::var("AUTO_MONITOR_ORIGINAL_GIO_MODULE_DIR").ok(),
@@ -52,6 +54,10 @@ fn target_commands_restore_the_users_environment_and_keep_explicit_overrides() {
             "--nocapture",
         ])
         .env("AUTO_MONITOR_GUI_RUNTIME", "1")
+        .env("GTK_IM_MODULE", "xim")
+        .env("AUTO_MONITOR_ORIGINAL_GTK_IM_MODULE", "fcitx")
+        .env("GTK_IM_MODULE_FILE", "private-immodules.cache")
+        .env_remove("AUTO_MONITOR_ORIGINAL_GTK_IM_MODULE_FILE")
         .env("GIO_MODULE_DIR", "private-gui-modules")
         .env("GSETTINGS_SCHEMA_DIR", "private-gui-schemas")
         .env("GDK_PIXBUF_MODULE_FILE", "private-gui-pixbuf")
@@ -70,6 +76,6 @@ fn target_commands_restore_the_users_environment_and_keep_explicit_overrides() {
     fs::remove_file(output).unwrap();
     assert_eq!(
         value,
-        json!({"gio":"original-user-modules", "schemas":"explicit-request", "pixbuf":null, "marker":null, "backup":null})
+        json!({"gio":"original-user-modules", "schemas":"explicit-request", "pixbuf":null, "ime":"fcitx", "ime_cache":null, "marker":null, "backup":null})
     );
 }

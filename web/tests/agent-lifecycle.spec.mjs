@@ -1,3 +1,4 @@
+import {selectContentCheck} from "./form-options.mjs";
 import {openWorkspaceSection} from "./form-options.mjs";
 import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Controlled role executables, real HTTP server/Chrome/Git. No remote model calls.
@@ -57,7 +58,7 @@ if(context.stage==='execute'){
  const other=context.repository_id==='api'?context.repositories.main.workspace:context.repositories.api.workspace;assert.throws(()=>fs.writeFileSync(path.join(other,'forbidden-write'),'bad'));
  if(context.task.id==='VERIFY')assert.equal(fs.readFileSync(path.join(context.repositories.api.workspace,'app.txt'),'utf8'),'delivered');
  const log=path.join(context.execution_root,'actual.log');fs.writeFileSync(log,'content assertion passed');
- result.execution_results=[{check_id:'check:1',command:'Node content assertion',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts:[log,path.join(root,'app.txt')]}];result.evidence=[log];
+ result.execution_results=[{check_id:'check:1',command:context.checks['check:1'],status:'passed',exit_code:0,stdout:log,stderr:'',artifacts:[log,path.join(root,'app.txt')]}];result.evidence=[log];
 }
 if(context.stage==='review'){
  assert.equal(fs.readFileSync(path.join(root,'app.txt'),'utf8'),'delivered');
@@ -112,7 +113,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   await page.getByText("附加仓库",{exact:true}).click();
   await page.getByLabel("仓库绑定",{exact:true}).fill(`api=${apiProject}`);
   await page.getByLabel("每项验收后合回原分支").check();
-  await page.getByLabel("验收命令（每行一条，可选）").fill("Node content assertion");
+  await selectContentCheck(page,project,apiProject);
   await page.locator("#create-dialog").getByText("模块与逐条需求验收",{exact:true}).click();
   for(const [id,title,dependency] of [["data","接口模块",""],["client","客户端","data"]]){
     await page.getByRole("button",{name:"添加业务模块",exact:true}).click();

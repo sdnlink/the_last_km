@@ -137,7 +137,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
   executionCreation(form.querySelector("#execution-fields"));
   const roleRoot=form.querySelector("#role-fields");installRoleDiscovery(roleRoot,transport);
   const discovery=projectChecks(form,transport);
-  const acceptance=acceptanceEditor(form.querySelector("#acceptance-fields"),form.elements.namedItem("checks"));
+  const acceptance=acceptanceEditor(form.querySelector("#acceptance-fields"),discovery);
   const mode = form.elements.namedItem("task-kind");
   const agent = form.querySelector("#agent-fields");
   function update() {
@@ -174,7 +174,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
         referee: role("referee"),
         max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
         max_tokens:Number(value("max-tokens")),max_cost_usd:Number(value("max-cost-usd")),...resourceInput(form),...executionInput(form),
-        max_storage_mb: Number(value("max-storage-mb")), checks:Object.fromEntries(value("checks").split("\n").map((line)=>line.trim()).filter(Boolean).map((command,index)=>[`check:${index+1}`,command])),
+        max_storage_mb: Number(value("max-storage-mb")), checks:Object.fromEntries(discovery.commands().map((command,index)=>[`check:${index+1}`,command])),
         auto_merge: form.elements.namedItem("auto-merge").checked, acceptance_plan:plan, ...acceptance.input() };
     },
   };

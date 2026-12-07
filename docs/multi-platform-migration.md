@@ -14,6 +14,8 @@
 
 原生界面设计参考 [Meta Astryx](https://github.com/meta/astryx) 的主题与无障碍实践，并参考 [CC Switch](https://github.com/farion1231/cc-switch) 的侧栏分区和内容分组、[OpenCode](https://github.com/anomalyco/opencode) 的紧凑工作流与日志层级。浅色/深色主题、任务搜索、阶段与真实指标共用现有 HTML/CSS/JS 页面，保留稳定的操作名称与选择器，不引入 React/StyleX 或引用产品的品牌资源。
 
+新建开发任务不再要求手填验收命令或扫描解释器配置；可以直接创建任务，也可以扫描并勾选项目已有检查，所选检查同时进入模块验收目录。任务工具栏的“清理日志”会打开当前任务的清理预览，再按现有保留策略执行清理；检查点和交付证据继续保留。
+
 构建需要 Rust 1.92+。默认 Cargo 成员是 core、cli、web，服务器构建不要求桌面系统库。桌面单独构建；Linux 还需要 GTK/WebKitGTK 开发包。Windows、macOS 和 Linux 的 CI 已配置，CI 成功前不能声称三平台均已验证。
 
 ```sh
@@ -30,6 +32,8 @@ tools/run-desktop.sh
 ```
 
 本机 Deepin 20.9 使用 glibc 2.28。图形程序现已改为宿主机原生编译，并随程序提供 GTK、WebKitGTK 和应用私有 libc/加载器；没有替换系统库。旧容器构建和运行入口已移除。
+
+Linux 私有 GTK 运行库使用随程序提供的输入法模块索引。在 X11 会话中，如果用户选择 Fcitx/IBus 而私有运行库没有对应插件，则通过系统输入法的 XIM 前端输入；已有私有插件和 Wayland 配置保持原选择。Worker 子进程恢复用户原来的输入法环境，避免继承 GUI 私有索引。安装 Fcitx 拼音后，可运行 `tools/verify-desktop-ime.sh` 在隔离的 D-Bus 与虚拟显示中验证真实拼音候选、中文任务名称持久化和命令执行。
 
 ```sh
 tools/prepare-desktop-runtime.sh

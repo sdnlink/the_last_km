@@ -10,6 +10,16 @@ pub fn acceptance_report(app: AppHandle, result: Value) -> Result<(), String> {
         &std::fs::read(root.join("config.json")).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
+    if config["mode"] == "upgrade" {
+        let target = root.join(format!("window-{}.json", std::process::id()));
+        let mut output = std::fs::File::create(target).map_err(|e| e.to_string())?;
+        serde_json::to_writer(&mut output,&json!({"pid":std::process::id(),"instance":std::env::var("AUTO_MONITOR_SERVICE_INSTANCE").unwrap_or_default(),"platform":std::env::consts::OS,"result":result})).map_err(|e|e.to_string())?;
+        output.sync_all().map_err(|e| e.to_string())?;
+        if result["passed"] != true {
+            app.exit(1);
+        }
+        return Ok(());
+    }
     let phase = config["phase"]
         .as_u64()
         .filter(|p| [1, 2, 3, 4].contains(p))
@@ -38,10 +48,12 @@ pub fn loaded(webview: &Webview, payload: &PageLoadPayload<'_>) {
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
-        let script = format!(
-            "(()=>{{const config={config};{} }})()",
+        let body = if config["mode"] == "upgrade" {
+            include_str!("../../../web/tests/desktop-upgrade.js")
+        } else {
             include_str!("../../../web/tests/desktop-acceptance.js")
-        );
+        };
+        let script = format!("(()=>{{const config={config};{body} }})()");
         webview.eval(&script).map_err(|e| e.to_string())
     })();
     if let Err(error) = result {

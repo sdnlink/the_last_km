@@ -180,6 +180,9 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
     if state["fingerprint"] != key {
         return Err("演进检查点与输入不匹配".into());
     }
+    if state["status"] == "task_deleted" {
+        return Err("演进当前任务已完整清理，不能恢复已删除的候选；请创建新任务".into());
+    }
     if state["status"] == "rolled_back" {
         return Ok(state);
     }

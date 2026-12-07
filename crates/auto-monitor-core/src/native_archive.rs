@@ -115,6 +115,13 @@ impl Session {
         let id = payload["task_id"].as_str().ok_or("缺少归档任务编号")?;
         let mut record = record(directory, id)?;
         match action {
+            "delete-preview" => self.deletion_preview(&record),
+            "delete-archive" => {
+                if state.records.iter().any(|row| row.task.id == id) {
+                    return Err("当前存在同编号活动任务，归档清理已停止".into());
+                }
+                self.delete_task(&mut state, record, payload["revision"].as_str())
+            }
             "restore-task" => {
                 let destination = directory.join("native-tasks").join(format!("{id}.json"));
                 if state.records.iter().any(|r| r.task.id == id) || destination.exists() {

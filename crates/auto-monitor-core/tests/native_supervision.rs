@@ -87,6 +87,10 @@ fn paseo_child() {
             rows.push(row.clone());
             row
         }
+        "delete" => {
+            rows.retain(|row| row["id"] != args[1]);
+            json!({"deleted":true})
+        }
         "update" | "pause" | "resume" => {
             let row = rows.iter_mut().find(|row| row["id"] == args[1]).unwrap();
             if action == "update" {
@@ -313,4 +317,34 @@ fn concurrent_saves_reuse_one_schedule_and_structured_server_state_is_supported(
         .service_operation("supervision", json!({"action":"pause"}))
         .is_err());
     assert_eq!(fixture.rows()[0]["status"], "active");
+}
+
+#[test]
+fn permanent_task_cleanup_deletes_its_schedule_but_preserves_global_supervision() {
+    let fixture = Fixture::new();
+    let session = fixture.session();
+    let task=session.create_task(serde_json::from_value(json!({"name":"清理巡检任务","modules":[{"name":"command","program":std::env::current_exe().unwrap(),"args":["--help"],"cwd":fixture.0}]})).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session
+        .service_operation(
+            "supervision",
+            json!({"action":"save","cron":"*/15 * * * *","timezone":"UTC","provider":"codex"}),
+        )
+        .unwrap();
+    session
+        .task_operation(
+            id,
+            "supervision",
+            json!({"action":"save","cron":"*/20 * * * *","timezone":"UTC","provider":"codex"}),
+        )
+        .unwrap();
+    assert_eq!(fixture.rows().len(), 2);
+    session.task_operation(id, "delete", json!({})).unwrap();
+    let schedules = fixture.rows();
+    assert_eq!(schedules.len(), 1);
+    assert!(!schedules[0]["name"].as_str().unwrap().contains(id));
+    let store: Value =
+        serde_json::from_slice(&fs::read(fixture.0.join("supervision.json")).unwrap()).unwrap();
+    assert!(store["scopes"].get(id).is_none());
+    assert!(store["scopes"]["global"].is_object());
 }

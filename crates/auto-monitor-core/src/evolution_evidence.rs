@@ -495,6 +495,8 @@ mod tests {
         let scan = collect(&f.0, &[]);
         assert!(scan["issues"].as_array().unwrap().is_empty());
         assert_eq!(scan["complete"], false);
+        // Release the logical test lock even if a parallel test has just forked a child.
+        lock.unlock().unwrap();
         drop(lock);
         let scan = collect(&f.0, &[]);
         assert_eq!(scan["issues"].as_array().unwrap().len(), 1);

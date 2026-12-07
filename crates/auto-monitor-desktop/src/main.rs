@@ -6,15 +6,34 @@ mod session;
 
 use std::{ffi::OsStr, fs::File, path::PathBuf, process::ExitCode};
 
-use auto_monitor_core::console_session::CreateTask;
+use auto_monitor_core::{
+    console_session::CreateTask,
+    native_lifecycle::{DesktopReadiness, ExitIntent, Lifecycle},
+};
 use serde_json::Value;
 use session::Session;
 use tauri::{Emitter, State, WebviewWindow};
 
-const USAGE: &str = "Usage: auto-monitor-desktop [--task-file <path>]... [--module-config <path>] [--data-dir <path>]\n\
+const USAGE: &str = "Usage: auto-monitor-desktop [--task-file <path>]... [--module-config <path>] [--data-dir <path>] [--health-bind <loopback-ip:port>]\n\
     Headless: auto-monitor-desktop doctor [--data-dir <path>] [--task <id>] [--file <path>]\n\
     The optional trusted JSON configuration is an array of {task_id, module_id, program, args, cwd}.\n\
     Use absolute program and cwd paths and separate args as an array of strings.";
+
+#[tauri::command]
+fn desktop_ready(
+    readiness: State<'_, DesktopReadiness>,
+    window: WebviewWindow,
+    session: State<'_, Session>,
+) -> Result<(), String> {
+    if window.label() != "main" || !window.is_visible().map_err(|e| e.to_string())? {
+        return Err("主窗口尚未显示，不能确认桌面就绪".into());
+    }
+    if session.is_shutting_down() {
+        return Err("桌面正在退出，不能确认就绪".into());
+    }
+    readiness.set(true);
+    Ok(())
+}
 
 #[tauri::command]
 fn list_tasks(session: State<'_, Session>) -> Vec<Value> {
@@ -131,6 +150,7 @@ fn run() -> Result<(), String> {
     let mut config = None;
     let mut data_dir = None;
     let mut resume_interrupted = false;
+    let mut health_address = None;
     while let Some(flag) = args.next() {
         let mut path = || {
             args.next()
@@ -140,6 +160,13 @@ fn run() -> Result<(), String> {
         };
         if flag == "--resume-interrupted" {
             resume_interrupted = true;
+        } else if flag == "--health-bind" && health_address.is_none() {
+            health_address = Some(
+                path()?
+                    .to_string_lossy()
+                    .parse::<std::net::SocketAddr>()
+                    .map_err(|e| e.to_string())?,
+            );
         } else if flag == OsStr::new("--task-file") {
             tasks.push(path()?);
         } else if flag == OsStr::new("--data-dir") && data_dir.is_none() {
@@ -150,6 +177,15 @@ fn run() -> Result<(), String> {
             return Err(format!("unexpected argument: {}", flag.to_string_lossy()));
         }
     }
+    let lifecycle = Lifecycle::from_environment()?;
+    if health_address.is_some() && lifecycle.is_none() {
+        return Err("桌面健康监听仅用于 Guardian 管理的实例".into());
+    }
+    let readiness = DesktopReadiness::default();
+    let _health = match (health_address, &lifecycle) {
+        (Some(address), Some(lifecycle)) => Some(readiness.listen(address, lifecycle)?),
+        _ => None,
+    };
     let modules = match config {
         Some(path) => {
             let file = File::open(&path).map_err(|error| format!("{}: {error}", path.display()))?;
@@ -166,22 +202,36 @@ fn run() -> Result<(), String> {
     };
     let shutdown_session = session.clone();
     let resume_session = session.clone();
-    let builder =
-        tauri::Builder::default()
-            .manage(session)
-            .invoke_handler(tauri::generate_handler![
-                list_tasks,
-                start_module,
-                create_task,
-                task_action,
-                module_logs,
-                task_operation,
-                service_operation
-            ]);
+    let builder = tauri::Builder::default()
+        .manage(session)
+        .manage(readiness.clone())
+        .on_page_load({
+            let readiness = readiness.clone();
+            move |webview, payload| {
+                if webview.label() == "main"
+                    && payload.event() == tauri::webview::PageLoadEvent::Started
+                {
+                    readiness.set(false);
+                }
+                #[cfg(feature = "desktop-acceptance")]
+                acceptance::loaded(webview, payload);
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            list_tasks,
+            desktop_ready,
+            start_module,
+            create_task,
+            task_action,
+            module_logs,
+            task_operation,
+            service_operation
+        ]);
     #[cfg(feature = "desktop-acceptance")]
     let builder = builder
         .invoke_handler(tauri::generate_handler![
             list_tasks,
+            desktop_ready,
             start_module,
             create_task,
             task_action,
@@ -190,7 +240,7 @@ fn run() -> Result<(), String> {
             service_operation,
             acceptance::acceptance_report
         ])
-        .on_page_load(acceptance::loaded).setup(|app|{use tauri::Manager;app.add_capability(r#"{"identifier":"ci-acceptance","local":true,"webviews":["main"],"permissions":["allow-acceptance-report"]}"#)?;Ok(())});
+        .setup(|app|{use tauri::Manager;app.add_capability(r#"{"identifier":"ci-acceptance","local":true,"webviews":["main"],"permissions":["allow-acceptance-report"]}"#)?;Ok(())});
     let app = builder
         .build(tauri::generate_context!())
         .map_err(|error| error.to_string())?;
@@ -204,13 +254,65 @@ fn run() -> Result<(), String> {
     let _controls = resume_session.control_listener(move |event| {
         let _ = app_handle.emit("module-update", event);
     });
+    let exiting = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let intent = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let listener = lifecycle
+        .as_ref()
+        .map(|lifecycle| {
+            let lifecycle = lifecycle.clone();
+            let app = app.handle().clone();
+            let exiting = exiting.clone();
+            let intent = intent.clone();
+            lifecycle.register("desktop")?;
+            Ok::<_, String>(std::thread::spawn(move || {
+                while !exiting.load(std::sync::atomic::Ordering::Acquire) {
+                    match lifecycle.request() {
+                        Ok(Some(action)) => {
+                            intent.store(
+                                action == ExitIntent::Restart,
+                                std::sync::atomic::Ordering::Release,
+                            );
+                            app.exit(0);
+                            break;
+                        }
+                        Ok(None) => {}
+                        Err(error) => {
+                            eprintln!("{error}");
+                            break;
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }))
+        })
+        .transpose()?;
     app.run(move |_, event| {
         if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
-            if let Err(error) = shutdown_session.shutdown() {
+            readiness.set(false);
+            let action = if intent.load(std::sync::atomic::Ordering::Acquire) {
+                ExitIntent::Restart
+            } else {
+                ExitIntent::Stop
+            };
+            let result = if action == ExitIntent::Restart {
+                shutdown_session.prepare_restart()
+            } else {
+                shutdown_session.shutdown()
+            };
+            if let Some(lifecycle) = &lifecycle {
+                if let Err(error) = lifecycle.acknowledge(action, &result) {
+                    eprintln!("{error}");
+                }
+            }
+            if let Err(error) = result {
                 eprintln!("{error}");
             }
         }
     });
+    exiting.store(true, std::sync::atomic::Ordering::Release);
+    if let Some(listener) = listener {
+        listener.join().map_err(|_| "桌面退出交接监听异常结束")?;
+    }
     Ok(())
 }
 

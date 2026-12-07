@@ -321,7 +321,7 @@ fn requirements_can_be_submitted_while_a_console_owns_the_session() {
 }
 
 #[test]
-fn archive_commands_restore_a_removed_task_and_keep_its_logs() {
+fn archive_commands_restore_a_task_and_delete_removes_all_its_internal_data() {
     let dir = Directory::new();
     let input = dir.0.join("command.json");
     fs::write(&input,json!({"name":"可恢复归档","modules":[{"name":"版本检查","program":BIN,"cwd":dir.0,"args":["--version"]}]}).to_string()).unwrap();
@@ -341,7 +341,7 @@ fn archive_commands_restore_a_removed_task_and_keep_its_logs() {
         .status
         .success());
     assert!(dir
-        .command("delete")
+        .command("archive")
         .args(["--task", "task-1"])
         .output()
         .unwrap()
@@ -351,7 +351,7 @@ fn archive_commands_restore_a_removed_task_and_keep_its_logs() {
     assert!(archived.status.success());
     assert_eq!(
         serde_json::from_slice::<Value>(&archived.stdout).unwrap()["tasks"][0]["archive"]["action"],
-        "delete"
+        "archive"
     );
     let detail = dir
         .command("archive-detail")
@@ -379,6 +379,26 @@ fn archive_commands_restore_a_removed_task_and_keep_its_logs() {
         .0
         .join("data/native-logs/task-1/module-1/1.stdout")
         .is_file());
+    assert!(dir
+        .command("delete")
+        .args(["--task", "task-1"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    for relative in [
+        "native-tasks/task-1.json",
+        "native-archive/task-1.json",
+        "native-logs/task-1",
+        "native-delete",
+    ] {
+        assert!(!dir.0.join("data").join(relative).exists());
+    }
+    let archives = dir.command("archives").output().unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&archives.stdout).unwrap()["total"],
+        0
+    );
 }
 
 #[test]

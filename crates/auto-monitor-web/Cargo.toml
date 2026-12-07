@@ -8,7 +8,7 @@ rust-version.workspace = true
 auto-monitor-core = { path = "../auto-monitor-core" }
 axum = { version = "0.7.9", default-features = false, features = ["http1", "json", "tokio"] }
 futures-util = "0.3"
-tokio = { version = "1", features = ["macros", "net", "rt", "sync", "signal", "fs"] }
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "signal", "fs", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }
 serde_json = "1"
 

@@ -356,3 +356,67 @@ fn stop_before_recovery_launch_restores_the_file_and_starts_no_process() {
     assert!(state["child_pid"].is_null());
     assert_eq!(state["restarts"], 0);
 }
+
+#[test]
+#[ignore = "managed GUI lifecycle subprocess"]
+fn managed_lifecycle_child() {
+    use auto_monitor_core::native_lifecycle::Lifecycle;
+    let marker = PathBuf::from(std::env::args().next_back().unwrap());
+    let lifecycle = Lifecycle::from_environment().unwrap().unwrap();
+    lifecycle.register("desktop").unwrap();
+    fs::write(&marker, "ready").unwrap();
+    loop {
+        if let Some(intent) = lifecycle.request().unwrap() {
+            fs::write(&marker, "checkpoint saved").unwrap();
+            lifecycle.acknowledge(intent, &Ok(())).unwrap();
+            std::process::exit(0);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+#[test]
+fn registered_desktop_saves_its_checkpoint_before_guardian_stops_the_process() {
+    use auto_monitor_core::native_guardian::{supervise_with_options, GuardOptions};
+    let fixture = root();
+    let directory = fixture.0.join("guard");
+    let work = directory.clone();
+    let exe = std::env::current_exe().unwrap();
+    let marker = fixture.0.join("checkpoint");
+    let args = vec![
+        "--ignored".into(),
+        "--exact".into(),
+        "managed_lifecycle_child".into(),
+        "--nocapture".into(),
+        "--quiet".into(),
+        "--".into(),
+        marker.to_string_lossy().into(),
+    ];
+    let thread = std::thread::spawn(move || {
+        supervise_with_options(
+            &work,
+            &exe,
+            &args,
+            3,
+            GuardOptions {
+                restart_delay_ms: 1,
+                stop_timeout_ms: 3000,
+            },
+        )
+    });
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !marker.exists() {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    fs::write(
+        directory.join("guardian-control.json"),
+        r#"{"action":"stop"}"#,
+    )
+    .unwrap();
+    assert_eq!(thread.join().unwrap().unwrap(), 0);
+    assert_eq!(fs::read_to_string(marker).unwrap(), "checkpoint saved");
+    let exit: serde_json::Value =
+        serde_json::from_slice(&fs::read(directory.join("child-exit.json")).unwrap()).unwrap();
+    assert_eq!(exit["saved"], true);
+    assert_eq!(exit["action"], "stop");
+}

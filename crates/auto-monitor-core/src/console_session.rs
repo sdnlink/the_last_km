@@ -127,6 +127,10 @@ impl Drop for Inner {
 pub struct Session(Arc<Inner>);
 #[path = "native_archive.rs"]
 mod archive;
+#[path = "native_delete.rs"]
+mod delete;
+#[path = "native_restart.rs"]
+mod restart;
 #[path = "native_retention.rs"]
 pub mod retention;
 
@@ -601,7 +605,16 @@ impl Session {
         let settings = directory.join("agent-settings.json");
         let mut options = DiscoveryOptions::from_environment();
         options.settings_path = Some(settings.clone());
-        if ["archives", "archive-detail", "archive-log", "restore-task"].contains(&action) {
+        if [
+            "archives",
+            "archive-detail",
+            "archive-log",
+            "restore-task",
+            "delete-archive",
+            "delete-preview",
+        ]
+        .contains(&action)
+        {
             return self.archive_operation(action, &payload);
         }
         match action {
@@ -1101,10 +1114,14 @@ impl Session {
                 crate::native_activation::rollback(&run)
             };
         }
-        if action == "archive" || action == "delete" {
+        if action == "delete" || action == "cleanup" {
+            let record = state.records[index].clone();
+            return self.delete_task(&mut state, record, None);
+        }
+        if action == "archive" {
             return self.archive_task(&mut state, index, action);
         }
-        if action == "cleanup" {
+        if action == "workspace-cleanup" {
             if state.records[index].task.status != RunStatus::Succeeded {
                 return Err("只清理已经完成交付的工作副本".into());
             }
@@ -1283,6 +1300,7 @@ impl Session {
             .transpose()?;
         if let Some(directory) = &directory {
             retention::recover(directory)?;
+            delete::recover(directory)?;
             crate::native_resources::register(directory)?;
         }
         let mut records = Vec::new();
@@ -1401,6 +1419,11 @@ impl Session {
                 }
             }
         }
+        let restart_recovered = if let Some(directory) = &directory {
+            restart::recover(directory, &mut records)?
+        } else {
+            false
+        };
         let session = Self(Arc::new(Inner {
             state: Mutex::new(SessionState {
                 records,
@@ -1418,6 +1441,9 @@ impl Session {
             for record in &state.records {
                 session.persist(record)?;
             }
+        }
+        if restart_recovered {
+            restart::complete(session.0.directory.as_ref().unwrap())?;
         }
         Ok(session)
     }
@@ -1534,7 +1560,22 @@ impl Session {
             agent.validate_service_limits(self.0.directory.as_ref().unwrap())?;
         }
         let mut state = self.0.state.lock().unwrap();
-        let mut serial = 1;
+        let sequence = self
+            .0
+            .directory
+            .as_ref()
+            .unwrap()
+            .join("native-task-sequence.json");
+        let mut serial = if sequence.exists() {
+            let value: Value =
+                serde_json::from_slice(&fs::read(&sequence).map_err(message)?).map_err(message)?;
+            value["next"]
+                .as_u64()
+                .filter(|v| *v > 0)
+                .ok_or("任务编号计数无效")?
+        } else {
+            1
+        };
         while state
             .records
             .iter()
@@ -1556,6 +1597,11 @@ impl Session {
         {
             serial += 1;
         }
+        save_json(
+            &sequence,
+            &json!({"next":serial.checked_add(1).ok_or("任务编号已用尽")?}),
+        )
+        .map_err(message)?;
         let id = format!("task-{serial}");
         let mut record = Record {
             version: 1,

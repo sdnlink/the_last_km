@@ -100,7 +100,7 @@ auto-monitor-cli evolve --data-dir /private/native --file /private/evolution.jso
 
 ## 已验收程序的自动重启与源码回退
 
-显式添加顶层 `activation` 后，独立回归和全仓库合并完成才请求服务替换。此配置仅适用于已有 Guardian 管理的原生 Web 控制台，必须同时设置 `verification`；普通演进和桌面窗口不隐式开启替换。
+显式添加顶层 `activation` 后，独立回归和全仓库合并完成才请求服务替换。此配置适用于已有 Guardian 管理的原生 Web 或 Tauri 桌面控制台，必须同时设置 `verification`；普通演进不隐式开启替换。
 
 先用独立的旧控制器启动服务，演进数据目录与控制台数据目录分开：
 
@@ -137,4 +137,24 @@ auto-monitor-cli guard --state-dir /private/web-guardian -- \
 
 升级等待计入累计 `verification_seconds`，约每秒保存进度；恢复使用原预算总上限，不重复扣减独立回归用时。调用方暂停、停止或时间用完后不再继续派单；已经提交的替换仍由独立 Guardian 持有恢复权，稍后沿原请求收取结果。Guardian 自身的停止指令始终优先；程序替换已经开始时先恢复旧文件再停止，不自行重启。显式任务 `activate` 也可传入 `guardian_dir`、`source`、`destination`、`health_address`、`timeout_seconds`，返回排队请求供调用方查询；不带 Guardian 参数时保留原有单文件激活接口。
 
-`tools/verify-native-service-upgrade.mjs` 使用真实 CLI、原生 Web、独立控制器和受控 MCP，检查成功重启、失败恢复、Git 历史、并发修改、调用中断、原控制台数据以及不重复角色调用/重启；Actions 保存 `service-upgrade-<系统>` 回执。此流程不包含 Tauri 窗口的自动重启、NSIS/DMG 安装器回滚、签名或公证。
+`tools/verify-native-service-upgrade.mjs` 使用真实 CLI、原生 Web、独立控制器和受控 MCP，检查成功重启、失败恢复、Git 历史、并发修改、调用中断、原控制台数据以及不重复角色调用/重启；Actions 保存 `service-upgrade-<系统>` 回执。桌面窗口的真实验证使用下文的桌面模式；NSIS/DMG 安装器回滚、签名和公证仍为独立范围。
+
+## Tauri 桌面窗口自动重启
+
+Tauri 直接程序可由同一 Guardian 管理，固定回环健康地址：
+
+```sh
+auto-monitor-cli guard --state-dir /private/desktop-guardian -- \
+  /private/bin/auto-monitor-desktop --health-bind 127.0.0.1:8081 \
+  --data-dir /private/desktop-data --resume-interrupted
+```
+
+演进 `activation` 指向上述 Guardian、相同目标文件和健康地址，`artifact` 指向 Worker 实际构建并声明的桌面原生产物。macOS 的 `.app` 整包、Linux 启动器及其私有库整包升级和安装器回滚不能当作替换单个可执行文件处理；使用该入口的产物须能在目标目录原生运行。未由 Guardian 启动的桌面不开放健康监听，不自动替换自身。
+
+桌面 HTTP 健康端口仅提供 `/api/health`。主窗口可见、共享页面初始化完成、任务列表与事件 IPC 成功后，页面通过限定主窗口的 `desktop_ready` 确认；监听端口存在或 WebView 开始加载仍为 503，页面重载期间重新核验。健康返回真实 PID 和 Guardian 本轮实例标识，没有 HTTP 命令执行或退出入口。
+
+Guardian 通过私有目录中的进程绑定交接请求退出。Tauri 在事件循环中关闭窗口，调用 Session 保存任务，再写入精确 PID、实例和操作对应的回执；Guardian 等待退出且确认保存后才替换文件。Windows 无控制台时也使用这一交接，不依赖控制台信号。退出宽限耗尽或未确认保存时保留原程序，恢复启动并记录失败；旧程序未登记交接能力时保留原有信号/进程树回收行为。
+
+计划重启将当时正在运行的 AI 任务沿轮次边界保存，生成短暂 `native-restart.json`。新 Session 将它恢复为 Interrupted，带 `--resume-interrupted` 时沿原候选、已捕获报告和累计预算继续。已暂停、已停止、已完成和普通命令任务不因此自动运行，普通关闭仍保存停止请求。重启交接成功恢复后该文件删除；重复退出事件不覆盖第一次保存的任务清单。Web 服务同步使用同一交接，修正此前正常关闭留下 stop 请求而无法自动续接的问题。
+
+`AUTO_MONITOR_UPGRADE_KIND=desktop` 让 `tools/verify-native-service-upgrade.mjs` 使用真实 Tauri 窗口和正式 Guardian，核对重启前后可见任务、按钮操作、实际命令输出、原始失败及不重复执行命令。回报脚本仅包含在 `desktop-acceptance` 验收构建中，发行程序不带测试报告入口；正式就绪 IPC 为生产能力。三平台 Actions 上传 `desktop-upgrade-<系统>`。

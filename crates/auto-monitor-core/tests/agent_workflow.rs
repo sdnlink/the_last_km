@@ -2066,7 +2066,9 @@ fn cleanup_retains_original_evidence_and_archive_keeps_the_run() {
     let directory = data.join("native-runs").join(id);
     let state = agent_workflow::read(&directory).unwrap();
     assert_eq!(
-        session.task_operation(id, "cleanup", json!({})).unwrap()["already_removed"],
+        session
+            .task_operation(id, "workspace-cleanup", json!({}))
+            .unwrap()["already_removed"],
         true
     );
     assert!(!state.workspace.exists());
@@ -3648,8 +3650,9 @@ fn a_native_file_limit_failure_waits_for_configuration_instead_of_spending_refer
 }
 
 #[test]
-fn archive_and_delete_preserve_evidence_and_restore_without_starting_work() {
-    for action in ["archive", "delete"] {
+fn explicit_archive_preserves_evidence_and_restores_without_starting_work() {
+    {
+        let action = "archive";
         let (fixture, project, input) = setup();
         let data = fixture.0.join("data");
         let session = Session::open(&data, &[], vec![]).unwrap();
@@ -5682,4 +5685,205 @@ fn automatic_activation_checks_accepted_native_artifacts_before_merging_source()
     let repeat = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
     assert_eq!(repeat["calls"], 6);
     assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+}
+
+#[test]
+fn planned_restart_retains_the_captured_candidate_and_automatically_resumes_only_active_ai_work() {
+    use auto_monitor_core::console_session::ModuleEvent;
+    use std::sync::{atomic::AtomicBool, mpsc, Arc};
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let active = session
+        .create_task(serde_json::from_value(input.clone()).unwrap())
+        .unwrap();
+    let id = active["id"].as_str().unwrap().to_owned();
+    let mut second = input;
+    second["name"] = json!("用户暂停的任务");
+    let paused = session
+        .create_task(serde_json::from_value(second).unwrap())
+        .unwrap();
+    let paused_id = paused["id"].as_str().unwrap();
+    session.control_task(paused_id, "pause").unwrap();
+    let (sender, receiver) = mpsc::channel();
+    let once = Arc::new(AtomicBool::new(false));
+    let observer = session.clone();
+    let worker = session
+        .start_task(&id, move |event| {
+            if let ModuleEvent::Output { bytes, .. } = event.event {
+                if String::from_utf8_lossy(&bytes).contains("native-worker-evidence-saved")
+                    && !once.swap(true, Ordering::SeqCst)
+                {
+                    sender.send(()).unwrap();
+                    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                    while !observer.is_shutting_down() {
+                        assert!(std::time::Instant::now() < until);
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                }
+            }
+        })
+        .unwrap();
+    receiver
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .unwrap();
+    session.prepare_restart().unwrap();
+    worker.join().unwrap();
+    let run = data.join("native-runs").join(&id);
+    let before = agent_workflow::read(&run).unwrap();
+    assert_eq!(before.calls, 3);
+    assert!(before.pending.is_some());
+    let report = fs::read(run.join("turns/000003/report.json")).unwrap();
+    assert_eq!(session.list_tasks()[0]["status"], "Interrupted");
+    // Repeated exit events must not discard the original handoff.
+    session.prepare_restart().unwrap();
+    drop(session);
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    assert_eq!(reopened.list_tasks()[0]["status"], "Interrupted");
+    assert_eq!(reopened.list_tasks()[1]["status"], "Paused");
+    assert_eq!(reopened.resume_interrupted(|_| {}).unwrap(), 1);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while reopened.list_tasks()[0]["status"] != "Succeeded" {
+        assert!(
+            std::time::Instant::now() < until,
+            "{:?}",
+            reopened.list_tasks()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(after.calls, 6);
+    assert!(after.elapsed_seconds >= before.elapsed_seconds);
+    assert_eq!(
+        fs::read(run.join("turns/000003/report.json")).unwrap(),
+        report
+    );
+    assert_eq!(
+        agent_workflow::read(&data.join("native-runs").join(paused_id))
+            .unwrap()
+            .calls,
+        0
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    assert!(!data.join("native-restart.json").exists());
+}
+
+#[test]
+fn permanent_deletion_removes_task_evidence_branches_and_archives_but_preserves_delivered_source() {
+    for archived in [false, true] {
+        let (fixture, project, input) = setup();
+        let data = fixture.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let created = session
+            .create_task(serde_json::from_value(input.clone()).unwrap())
+            .unwrap();
+        let id = created["id"].as_str().unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let run = data.join("native-runs").join(id);
+        let state = agent_workflow::read(&run).unwrap();
+        let head = git(&project, &["rev-parse", "HEAD"]);
+        let branch = state.task_branch;
+        fs::create_dir_all(run.join("git-audit-archives")).unwrap();
+        fs::write(
+            run.join("git-audit-archives/old.zip"),
+            "internal evidence backup",
+        )
+        .unwrap();
+        if archived {
+            session.task_operation(id, "archive", json!({})).unwrap();
+            let preview = session
+                .service_operation("delete-preview", json!({"task_id":id}))
+                .unwrap();
+            assert_eq!(preview["permanent"], true);
+            let result = session
+                .service_operation(
+                    "delete-archive",
+                    json!({"task_id":id,"revision":preview["revision"]}),
+                )
+                .unwrap();
+            assert_eq!(result["evidence_retained"], false);
+        } else {
+            let result = session.task_operation(id, "delete", json!({})).unwrap();
+            assert_eq!(result["archived"], false);
+        }
+        for path in [
+            run,
+            data.join("native-logs").join(id),
+            data.join("native-archive").join(format!("{id}.json")),
+            data.join("native-tasks").join(format!("{id}.json")),
+            data.join("native-control").join(format!("{id}.json")),
+            data.join("native-delete"),
+        ] {
+            assert!(!path.exists(), "{}", path.display());
+        }
+        assert_eq!(
+            git(
+                &project,
+                &[
+                    "for-each-ref",
+                    "--format=%(refname)",
+                    &format!("refs/heads/{branch}")
+                ]
+            ),
+            ""
+        );
+        assert_eq!(git(&project, &["rev-parse", "HEAD"]), head);
+        assert_eq!(
+            fs::read_to_string(project.join("app.txt")).unwrap(),
+            "delivered"
+        );
+        assert!(session.list_tasks().is_empty());
+        assert_eq!(
+            session.service_operation("archives", json!({})).unwrap()["total"],
+            0
+        );
+        assert!(session
+            .service_operation("restore-task", json!({"task_id":id}))
+            .is_err());
+        let next = session
+            .create_task(serde_json::from_value(input).unwrap())
+            .unwrap();
+        assert_eq!(
+            next["id"], "task-2",
+            "deleted task identity must never be reused"
+        );
+    }
+}
+#[test]
+fn permanent_deletion_discards_only_its_unmerged_worktree_and_preserves_shared_attachment_inputs() {
+    use base64::Engine;
+    let (fixture, project, mut input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let upload=auto_monitor_core::attachments::upload(&data,&json!({"name":"requirement.txt","base64":base64::engine::general_purpose::STANDARD.encode(b"shared requirement")})).unwrap();
+    input["attachments"] = json!([upload["id"]]);
+    let first = session
+        .create_task(serde_json::from_value(input.clone()).unwrap())
+        .unwrap();
+    let second = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = first["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let workflow = agent_workflow::read(&run).unwrap();
+    let head = git(&project, &["rev-parse", "HEAD"]);
+    fs::write(
+        workflow.workspace.join("uncommitted.txt"),
+        "discard task work",
+    )
+    .unwrap();
+    session.task_operation(id, "delete", json!({})).unwrap();
+    assert!(!workflow.workspace.exists());
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), head);
+    let attachment = data
+        .join("attachments")
+        .join(upload["id"].as_str().unwrap());
+    assert!(attachment.is_file());
+    session
+        .task_operation(second["id"].as_str().unwrap(), "delete", json!({}))
+        .unwrap();
+    assert!(!attachment.exists());
 }

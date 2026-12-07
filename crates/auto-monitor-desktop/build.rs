@@ -5,6 +5,7 @@ fn main() {
         if env::var_os("CARGO_FEATURE_DESKTOP_ACCEPTANCE").is_some() {
             &[
                 "list_tasks",
+                "desktop_ready",
                 "start_module",
                 "create_task",
                 "task_action",
@@ -16,6 +17,7 @@ fn main() {
         } else {
             &[
                 "list_tasks",
+                "desktop_ready",
                 "start_module",
                 "create_task",
                 "task_action",

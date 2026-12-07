@@ -484,3 +484,52 @@ pub fn watch_once(args: &[OsString]) -> Result<Value, String> {
     }
     Ok(rows)
 }
+
+/// Remove only the schedule registered for this task, preserving global and other task scopes.
+pub(crate) fn delete_task_schedule(directory: &Path, id: &str) -> Result<(), String> {
+    if !valid_id(id) {
+        return Err("任务巡检编号无效".into());
+    }
+    let path = directory.join("supervision.json");
+    if !path.exists() {
+        return Ok(());
+    }
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(directory.join("supervision.lock"))
+        .map_err(|e| e.to_string())?;
+    lock.try_lock()
+        .map_err(|_| "巡检配置正在更新，请稍后清理任务")?;
+    let result = (|| {
+        let mut store: Store = serde_json::from_slice(&fs::read(&path).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
+        if !store.scopes.contains_key(id) {
+            return Ok(());
+        }
+        let directory = directory.canonicalize().map_err(|e| e.to_string())?;
+        let key = crate::execution_evidence::digest(directory.to_string_lossy().as_bytes());
+        let name = format!("Auto Monitor supervision ({}) · {id}", &key[..12]);
+        let names = [
+            name.clone(),
+            name.replacen("Auto Monitor", "Auto Moniter", 1),
+        ];
+        if let Some(schedule) = find(&directory, &names)? {
+            let schedule_id = schedule["id"].as_str().ok_or("巡检日程缺少编号")?;
+            call(&directory, vec!["delete".into(), schedule_id.into()])?;
+            if find(&directory, &names)?.is_some() {
+                return Err("任务巡检日程仍存在，清理尚未完成".into());
+            }
+        }
+        store.scopes.remove(id);
+        if store.scopes.is_empty() {
+            fs::remove_file(&path).map_err(|e| e.to_string())?;
+        } else {
+            save_json(&path, &store).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })();
+    let _ = lock.unlock();
+    result
+}

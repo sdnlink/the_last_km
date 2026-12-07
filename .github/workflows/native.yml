@@ -133,6 +133,7 @@ jobs:
       - run: cargo check --locked -p auto-monitor-desktop
       - run: cargo test --locked -p auto-monitor-desktop --test task_log_session
       - run: cargo build --locked -p auto-monitor-desktop --features desktop-acceptance
+      - run: cargo build --locked -p auto-monitor-cli -p auto-monitor-web
       - if: runner.os == 'Windows'
         run: node tools/verify-windows-desktop.mjs target/debug/auto-monitor-desktop.exe
       - name: Run real Linux WebView acceptance
@@ -143,6 +144,32 @@ jobs:
       - name: Run real Windows or macOS WebView acceptance
         if: runner.os != 'Linux'
         run: node tools/verify-desktop-ci.mjs
+      - name: Verify Linux desktop upgrade and recovery
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a node tools/verify-native-service-upgrade.mjs
+        env:
+          AUTO_MONITOR_UPGRADE_KIND: desktop
+          AUTO_MONITOR_SERVICE_UPGRADE_ROOT: artifacts/desktop-upgrade
+          AUTO_MONITOR_CLI_BIN: target/debug/auto-monitor-cli
+          LIBGL_ALWAYS_SOFTWARE: '1'
+      - name: Verify Windows or macOS desktop upgrade and recovery
+        if: runner.os != 'Linux'
+        run: node tools/verify-native-service-upgrade.mjs
+        env:
+          AUTO_MONITOR_UPGRADE_KIND: desktop
+          AUTO_MONITOR_SERVICE_UPGRADE_ROOT: artifacts/desktop-upgrade
+          AUTO_MONITOR_CLI_BIN: target/debug/auto-monitor-cli
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-upgrade-${{ matrix.os }}
+          path: |
+            artifacts/desktop-upgrade/receipt.json
+            artifacts/desktop-upgrade/*/desktop-acceptance
+            artifacts/desktop-upgrade/*/guardian/*.json
+            artifacts/desktop-upgrade/*/guardian/upgrades/*
+            artifacts/desktop-upgrade/*/evolution-data/native-evolutions
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:

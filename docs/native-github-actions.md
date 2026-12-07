@@ -59,3 +59,5 @@ Windows 核心 job 增加 `native_windows_isolation` 的真实子进程回归，
 多仓库独立演进在原生矩阵中运行 `tools/verify-native-multi-evolution.mjs`，`multi-evolution-<系统>` 产物保存原始验证尝试及结果回执，覆盖附加仓库检查失败、部分合并恢复、8 次角色调用不增加、原失败日志保留和两个工作副本清理。
 
 原生矩阵增加 `tools/verify-native-service-upgrade.mjs`：真实 Guardian 管理 Web 子进程，在独立数据目录验证已接收产物替换、HTTP 实例健康、启用失败恢复、保留历史的源码回退、并发用户修改保护和演进调用中断续接。`service-upgrade-<系统>` 保存场景回执、原始失败及各仓演进检查点。成功场景使用当前原生产物验证重新启动，失败场景用能运行 `--help` 的 CLI 产物模拟不兼容的服务启动参数；不冒充另一个发行版本，跨版本仍由固定真实基线的升级流程独立验证。
+
+桌面矩阵增加实际 Tauri 升级四场景：正式 Guardian 关闭旧窗口、接收原生产物、核对主窗口就绪 IPC 与健康身份、失败恢复旧窗口，以及外层调用中断后沿保存请求续接。`desktop-upgrade-<系统>` 保存前后 WebView 操作报告与 Guardian 原始诊断；普通四次桌面业务回归继续保留，测试报告命令不进入发行程序。

@@ -1,11 +1,17 @@
 //! Bounded native process supervision. Normal/configuration exits are not restarted.
-use crate::{native_service_upgrade as upgrade, storage::save_json};
+use crate::{
+    native_lifecycle::{self, ExitIntent},
+    native_service_upgrade as upgrade,
+    storage::save_json,
+};
 
 struct OwnedChild {
     child: std::process::Child,
     running: bool,
     guard: crate::process_resources::ProcessGuard,
     readers: Vec<std::thread::JoinHandle<Result<(), String>>>,
+    lifecycle: (PathBuf, String),
+    handoff_saved: Option<bool>,
 }
 impl std::ops::Deref for OwnedChild {
     type Target = std::process::Child;
@@ -128,22 +134,41 @@ fn abnormal(status: std::process::ExitStatus) -> bool {
 fn stop_child(
     child: &mut OwnedChild,
     timeout: Duration,
+    intent: ExitIntent,
 ) -> Result<std::process::ExitStatus, String> {
+    let cooperative = native_lifecycle::request_child(
+        &child.lifecycle.0,
+        child.id(),
+        &child.lifecycle.1,
+        intent,
+    )?;
     if !timeout.is_zero() {
         #[cfg(unix)]
-        unsafe {
-            libc::kill(-(child.id() as i32), libc::SIGTERM);
+        if !cooperative {
+            unsafe {
+                libc::kill(-(child.id() as i32), libc::SIGTERM);
+            }
         }
         #[cfg(windows)]
-        unsafe {
-            windows_sys::Win32::System::Console::GenerateConsoleCtrlEvent(
-                windows_sys::Win32::System::Console::CTRL_BREAK_EVENT,
-                child.id(),
-            );
+        if !cooperative {
+            unsafe {
+                windows_sys::Win32::System::Console::GenerateConsoleCtrlEvent(
+                    windows_sys::Win32::System::Console::CTRL_BREAK_EVENT,
+                    child.id(),
+                );
+            }
         }
         let until = std::time::Instant::now() + timeout;
         while std::time::Instant::now() < until {
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                child.handoff_saved = cooperative.then(|| {
+                    native_lifecycle::saved(
+                        &child.lifecycle.0,
+                        child.id(),
+                        &child.lifecycle.1,
+                        intent,
+                    )
+                });
                 child.running = false;
                 let _ = child.guard.terminate(&child.child);
                 #[cfg(unix)]
@@ -156,6 +181,7 @@ fn stop_child(
             std::thread::sleep(Duration::from_millis(20));
         }
     }
+    child.handoff_saved = cooperative.then_some(false);
     let _ = child.guard.terminate(&child.child);
     #[cfg(unix)]
     unsafe {
@@ -275,7 +301,7 @@ pub fn supervise_with_options(
             .as_mut()
             .map(|record| upgrade::diagnostics(directory, record, &instance))
             .transpose()?;
-        let mut child = match spawn_child(program, args, &instance, outputs) {
+        let mut child = match spawn_child(program, args, directory, &instance, outputs) {
             Ok(child) => child,
             Err(error) => {
                 if let Some(record) = pending.as_mut() {
@@ -300,8 +326,11 @@ pub fn supervise_with_options(
         save_json(&path, &state).map_err(|e| e.to_string())?;
         let status = loop {
             if stopped(directory)? {
-                let status =
-                    stop_child(&mut child, Duration::from_millis(options.stop_timeout_ms))?;
+                let status = stop_child(
+                    &mut child,
+                    Duration::from_millis(options.stop_timeout_ms),
+                    ExitIntent::Stop,
+                )?;
                 if let Some(record) = pending.as_mut() {
                     if !upgrade::terminal(record) {
                         if record["phase"] != "queued" {
@@ -342,7 +371,7 @@ pub fn supervise_with_options(
                         "startup_exit"
                     };
                     record[key] = json!({"code":observed.and_then(|status|status.code()),"status":observed.map(|status|status.to_string()),"health_timeout":observed.is_none()});
-                    stop_child(&mut child, Duration::ZERO)?;
+                    stop_child(&mut child, Duration::ZERO, ExitIntent::Stop)?;
                     state.child_pid = None;
                     state.status = "upgrading".into();
                     save_json(&path, &state).map_err(|e| e.to_string())?;
@@ -359,11 +388,20 @@ pub fn supervise_with_options(
                 upgrade::active(directory)?.filter(|row| !upgrade::terminal(row))
             {
                 upgrade::phase(directory, &mut record, "stopping")?;
-                stop_child(&mut child, Duration::from_millis(options.stop_timeout_ms))?;
+                stop_child(
+                    &mut child,
+                    Duration::from_millis(options.stop_timeout_ms),
+                    ExitIntent::Restart,
+                )?;
                 state.child_pid = None;
                 state.status = "upgrading".into();
                 save_json(&path, &state).map_err(|e| e.to_string())?;
-                if let Err(error) = upgrade::install(directory, &mut record, program) {
+                let installation = if child.handoff_saved == Some(false) {
+                    Err("原程序未确认检查点已保存，保留原程序并恢复启动".into())
+                } else {
+                    upgrade::install(directory, &mut record, program)
+                };
+                if let Err(error) = installation {
                     record["failure"] = json!(error);
                     upgrade::restore(directory, &mut record)?;
                 }
@@ -424,6 +462,7 @@ pub fn supervise_with_options(
 fn spawn_child(
     program: &Path,
     args: &[String],
+    directory: &Path,
     instance: &str,
     outputs: Option<(
         crate::native_retention::LogFile,
@@ -435,7 +474,8 @@ fn spawn_child(
     command
         .args(args)
         .stdin(Stdio::null())
-        .env("AUTO_MONITOR_SERVICE_INSTANCE", instance);
+        .env("AUTO_MONITOR_SERVICE_INSTANCE", instance)
+        .env("AUTO_MONITOR_SERVICE_CONTROL_DIR", directory);
     if outputs.is_some() {
         command.stdout(Stdio::piped()).stderr(Stdio::piped());
     }
@@ -480,6 +520,8 @@ fn spawn_child(
         running: true,
         guard,
         readers,
+        lifecycle: (directory.into(), instance.into()),
+        handoff_saved: None,
     })
 }
 pub(crate) fn stopped(directory: &Path) -> Result<bool, String> {

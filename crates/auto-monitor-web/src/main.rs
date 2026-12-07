@@ -2,7 +2,10 @@ mod http;
 
 use std::{ffi::OsStr, fs::File, net::SocketAddr, path::PathBuf, process::ExitCode, sync::Arc};
 
-use auto_monitor_core::console_session::{ModuleConfig, Session};
+use auto_monitor_core::{
+    console_session::{ModuleConfig, Session},
+    native_lifecycle::{ExitIntent, Lifecycle},
+};
 use tokio::net::TcpListener;
 use tokio::sync::broadcast;
 
@@ -91,21 +94,33 @@ async fn run() -> Result<(), String> {
     let _controls = session.control_listener(move |event| {
         let _ = sender.send(event);
     });
+    let lifecycle = Lifecycle::from_environment()?;
+    if let Some(lifecycle) = &lifecycle {
+        lifecycle.register("web")?;
+    }
     let shutdown_session = session.clone();
     axum::serve(listener, http::router(address, session, updates))
         .with_graceful_shutdown(async move {
+            let cooperative=async {
+                loop {
+                    if let Some(lifecycle)=&lifecycle {
+                        match lifecycle.request(){Ok(Some(intent))=>break intent,Ok(None)=>{},Err(error)=>{eprintln!("{error}");break ExitIntent::Stop;}}
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+            };
             #[cfg(unix)]
-            {
+            let intent={
                 let mut terminate =
                     tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
                         .expect("register termination handler");
-                tokio::select! {_=tokio::signal::ctrl_c()=>{},_=terminate.recv()=>{}}
-            }
+                tokio::select! {_=tokio::signal::ctrl_c()=>ExitIntent::Stop,_=terminate.recv()=>ExitIntent::Stop,intent=cooperative=>intent}
+            };
             #[cfg(not(unix))]
-            {
-                let _ = tokio::signal::ctrl_c().await;
-            }
-            let _ = tokio::task::spawn_blocking(move || shutdown_session.shutdown()).await;
+            let intent=tokio::select! {_=tokio::signal::ctrl_c()=>ExitIntent::Stop,intent=cooperative=>intent};
+            let result=tokio::task::spawn_blocking(move || if intent==ExitIntent::Restart {shutdown_session.prepare_restart()}else{shutdown_session.shutdown()}).await.unwrap_or_else(|error|Err(error.to_string()));
+            if let Some(lifecycle)=&lifecycle {if let Err(error)=lifecycle.acknowledge(intent,&result){eprintln!("{error}");}}
+            if let Err(error)=result{eprintln!("{error}");}
         })
         .await
         .map_err(|error| error.to_string())

@@ -369,6 +369,10 @@ async function initialize() {
   });
   const timer = setInterval(() => { void refreshTasks().catch(report); }, 1000);
   window.addEventListener("pagehide", () => clearInterval(timer), { once: true });
+  if(transport.desktopReady){
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    await transport.desktopReady();
+  }
 }
 
 initialize().catch((error) => {

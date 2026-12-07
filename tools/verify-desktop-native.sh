@@ -43,7 +43,9 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     xdotool type --clearmodifiers /tmp
     xdotool key Tab ctrl+a
     xdotool type --clearmodifiers '\''["native direct verified\n"]'\''
-    xdotool key Tab Tab Tab Tab Return
+    # Cross the module actions and the collapsed supervision/retention sections,
+    # then submit through the actual Create button.
+    xdotool key Tab Tab Tab Tab Tab Tab Return
     task_ready=0
     while [ ! -f "$task_state/native-tasks/task-1.json" ] && [ "$task_ready" -lt 15 ]; do
         sleep 1
@@ -51,7 +53,7 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     done
     test -f "$task_state/native-tasks/task-1.json"
     sleep 1
-    xdotool mousemove --window "$task_window" 970 89 click 1
+    xdotool key --clearmodifiers ctrl+Return
     task_ready=0
     while ! grep -q '\''"status":"Succeeded"'\'' "$task_state/native-tasks/task-1.json" && [ "$task_ready" -lt 15 ]; do
         sleep 1

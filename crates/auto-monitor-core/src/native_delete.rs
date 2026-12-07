@@ -24,6 +24,8 @@ struct Deletion {
     attachments: Vec<PathBuf>,
     #[serde(default)]
     caches: Vec<PathBuf>,
+    #[serde(default)]
+    projects: Vec<PathBuf>,
 }
 fn safe(path: &Path) -> Result<(), String> {
     if path.ancestors().any(Path::is_symlink) {
@@ -179,16 +181,25 @@ fn plan(directory: &Path, record: &Record) -> Result<Deletion, String> {
             .to_string_lossy()
             .as_bytes(),
     );
-    let caches = record
-        .agent
-        .as_ref()
-        .map(|agent| {
-            vec![agent
-                .cwd
+    let projects: Vec<_> = if let Some(agent) = &record.agent {
+        std::iter::once(agent.cwd.clone())
+            .chain(agent.repositories.values().cloned())
+            .collect()
+    } else {
+        record
+            .commands
+            .first()
+            .map(|command| vec![command.cwd.clone()])
+            .unwrap_or_default()
+    };
+    let caches = projects
+        .iter()
+        .map(|project| {
+            project
                 .join("target/auto-monitor-shared")
-                .join(&cache_key[..24])]
+                .join(&cache_key[..24])
         })
-        .unwrap_or_default();
+        .collect();
     Ok(Deletion {
         version: 1,
         id: id.clone(),
@@ -196,6 +207,7 @@ fn plan(directory: &Path, record: &Record) -> Result<Deletion, String> {
         paths,
         attachments: attachments.into_iter().collect(),
         caches,
+        projects,
     })
 }
 fn collect_values(value: &Value, directory: &Path, items: &mut BTreeSet<PathBuf>) {
@@ -368,13 +380,15 @@ fn execute(directory: &Path, job: &Deletion) -> Result<(), String> {
             || cache
                 .parent()
                 .is_none_or(|p| !p.ends_with("target/auto-monitor-shared"))
-            || !job.repositories.iter().any(|repo| {
-                *cache
-                    == repo
-                        .source
-                        .join("target/auto-monitor-shared")
-                        .join(&key[..24])
-            })
+            || !job
+                .repositories
+                .iter()
+                .map(|repo| &repo.source)
+                .chain(job.projects.iter())
+                .any(|source| {
+                    source.is_absolute()
+                        && *cache == source.join("target/auto-monitor-shared").join(&key[..24])
+                })
         {
             return Err("删除事务的预览缓存归属无效".into());
         }
@@ -656,6 +670,9 @@ mod tests {
         let task=session.create_task(serde_json::from_value(json!({"name":"完整清理","modules":[{"name":"command","program":std::env::current_exe().unwrap(),"args":["--help"],"cwd":directory}]})).unwrap()).unwrap();
         let id = task["id"].as_str().unwrap();
         let job = plan(directory, &session.0.state.lock().unwrap().records[0]).unwrap();
+        let cache = job.caches[0].clone();
+        fs::create_dir_all(&cache).unwrap();
+        fs::write(cache.join("old-preview"), "temporary preview").unwrap();
         fs::create_dir_all(directory.join("native-delete")).unwrap();
         save_json(
             &directory.join("native-delete").join(format!("{id}.json")),
@@ -685,6 +702,7 @@ mod tests {
         assert!(reopened.list_tasks().is_empty());
         assert!(!directory.join("native-delete").exists());
         assert!(!evolution.exists());
+        assert!(!cache.exists());
         assert!(!evolution.with_extension("").exists());
         assert!(!directory
             .join("native-tasks")
@@ -712,6 +730,7 @@ mod tests {
                 paths: vec![path],
                 attachments: vec![],
                 caches: vec![],
+                projects: vec![],
             };
             assert!(execute(&root.0, &job).is_err());
             assert!(victim.join("keep").exists());

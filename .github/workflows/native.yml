@@ -158,7 +158,7 @@ jobs:
         env:
           AUTO_MONITOR_UPGRADE_KIND: desktop
           AUTO_MONITOR_SERVICE_UPGRADE_ROOT: artifacts/desktop-upgrade
-          AUTO_MONITOR_CLI_BIN: target/debug/auto-monitor-cli
+          AUTO_MONITOR_CLI_BIN: ${{ runner.os == 'Windows' && 'target/debug/auto-monitor-cli.exe' || 'target/debug/auto-monitor-cli' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

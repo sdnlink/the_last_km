@@ -76,7 +76,9 @@ fn plan(directory: &Path, record: &Record) -> Result<Deletion, String> {
         let names =
             std::iter::once("main".to_owned()).chain(workflow.config.repositories.keys().cloned());
         for name in names {
-            let repo = workflow.repository(&name)?;
+            let mut repo = workflow.repository(&name)?;
+            repo.source_root =
+                crate::paths::external_path(&repo.source_root.canonicalize().map_err(message)?);
             let workspace = if name == "main" {
                 run.join("checkout")
             } else {
@@ -192,6 +194,15 @@ fn plan(directory: &Path, record: &Record) -> Result<Deletion, String> {
             .map(|command| vec![command.cwd.clone()])
             .unwrap_or_default()
     };
+    let projects: Vec<_> = projects
+        .into_iter()
+        .map(|project| {
+            project
+                .canonicalize()
+                .map(|path| crate::paths::external_path(&path))
+                .unwrap_or(project)
+        })
+        .collect();
     let caches = projects
         .iter()
         .map(|project| {
@@ -735,5 +746,34 @@ mod tests {
             assert!(execute(&root.0, &job).is_err());
             assert!(victim.join("keep").exists());
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn command_preview_cleanup_normalizes_the_project_parent_alias() {
+        let root = root();
+        let project = root.0.join("project");
+        fs::create_dir(&project).unwrap();
+        std::os::unix::fs::symlink(&root.0, root.0.join("alias")).unwrap();
+        let data = root.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let task = session
+            .create_task(
+                serde_json::from_value(json!({
+                    "name":"项目父目录别名",
+                    "modules":[{"name":"command","program":std::env::current_exe().unwrap(),
+                        "cwd":root.0.join("alias/project"),"args":["--help"]}]
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        let job = plan(&data, &session.0.state.lock().unwrap().records[0]).unwrap();
+        assert!(job.caches[0].starts_with(&project));
+        fs::create_dir_all(&job.caches[0]).unwrap();
+        session
+            .task_operation(task["id"].as_str().unwrap(), "delete", json!({}))
+            .unwrap();
+        assert!(!job.caches[0].exists());
+        assert!(project.is_dir());
     }
 }

@@ -223,3 +223,11 @@ R29 验证还发现 Cargo 的构建锁不覆盖测试执行期，另一轮缓存
 R29 本机验证：core/CLI/Web 62 组共 331 项通过、0 失败、28 项忽略；故障采集 5 项、预算续接与多选题真实角色回归、CLI 参数以及真实 CLI/MCP/Git 闭环通过。闭环确认历史故障摘要在角色上下文可读且凭据脱敏，原历史文件摘要不变；独立回归重验前后角色调用保持 6 → 6，合并一次并清理工作副本。Clippy 全目标通过，缓存清理 5 项回归通过，包含独立进程持锁及嵌套 target。首次受限环境中的本机端口绑定用例失败已保留，开放本机端口后完整复验通过，未修改原断言。三平台新增回执以本次后续 Actions 为准。
 
 R29 首轮三平台缓存租约、真实桌面、共享页面、Linux/Windows 原生及 Python 三版本通过。macOS 故障采集回归发现 `/var` 等系统父目录别名被祖先链接检查拒绝，已对显式数据目录进行规范化，并补充父目录别名可读、直接目录链接及证据链接仍拒绝的行为回归（本机 6 项通过）。仅复验原生三平台的 `native-all` 入口用于该修正；未把 macOS 首轮失败记为成功。
+
+### R29 最终验收回执
+
+代码提交 `39875b2` 的 [首轮三平台桌面、共享页面及原生验收](https://github.com/sdnlink/the_last_km/actions/runs/47741849563) 中，三平台真实 Tauri WebView、浏览器、Linux/Windows 原生作业通过；macOS 故障采集回归因系统临时目录父路径别名识别失败，原失败记录保留。其 [Windows NSIS/macOS DMG 安装与升级](https://github.com/sdnlink/the_last_km/actions/runs/47741849543) 和 [Python 3.11/3.12/3.13 兼容入口及发行检查](https://github.com/sdnlink/the_last_km/actions/runs/47741849585) 全部通过。
+
+路径修正 `82a368a` 的 [原生三平台复验](https://github.com/sdnlink/the_last_km/actions/runs/47742670776) 保存了三份真实演进回执，已下载核对：Linux、Windows、macOS 均为 `fault_selected=true`、`historical_evidence_unchanged=true`，角色调用 6 → 6；失败日志保持不变、合并完成且工作副本已清理。三平台缓存运行租约、完整原生回归及真实旧候选升级续跑也通过。桌面、共享页面及安装流程未因该路径规范化修改增加新操作，复用上述对应通过回执。
+
+本轮关闭历史故障选题、证据传递、同源码重复派发及执行期缓存误清理的缺口。仍待完成：旧版自身升级的控制台自动重启与启用失败源码回退、多仓库独立演进门禁、完整 Windows/远程执行隔离及资源硬限制差异、真实用户模型/商店 Codex 环境、签名公证和安装回滚。Python 兼容入口继续保留。

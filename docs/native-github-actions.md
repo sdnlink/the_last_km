@@ -53,3 +53,5 @@ Windows 核心 job 增加 `native_windows_isolation` 的真实子进程回归，
 实际结果：提交 `d8dae5b` 的 [三平台升级与桌面验收](https://github.com/sdnlink/the_last_km/actions/runs/47630648836) 和 [Windows/macOS 安装升级](https://github.com/sdnlink/the_last_km/actions/runs/47630648796) 全部通过。三平台 `upgrade.json` 均为 `passed: true`、`calls_before: 4`、`calls_after: 6`、`evidence_files: 20`、`command_executions: 1`，且保留原接收时间和提交。Windows 安装产物校验为 GUI 子系统，并实际发现 Auto Monitor 窗口；不弹出独立控制台。安装版本断言从工作区版本与固定旧基线读取，后续更新版本不会残留硬编码判断。
 
 手动执行 `native.yml` 可使用 `native_only_os=macos-latest`、`windows-latest` 或 `ubuntu-24.04`，只运行指定系统的原生核心、演进闭环和真实版本升级。默认 `all` 以及 push/PR 仍运行完整原生、桌面和浏览器矩阵；该入口用于复验单一平台问题，不代替其余平台已有回执。示例：`gh workflow run native.yml -f native_only_os=macos-latest`。
+
+`native_only_os=native-all` 运行三平台原生核心、缓存租约、演进和升级检查，同时复用与改动无关的桌面、共享页面及安装包回执。`all` 仍执行完整矩阵，push/PR 的默认范围保持不变。

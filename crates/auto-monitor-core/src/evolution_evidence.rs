@@ -36,11 +36,8 @@ pub(super) fn roots(input: &mut Value) -> Result<Vec<PathBuf>, String> {
     let mut roots = BTreeSet::new();
     for row in rows {
         let path = PathBuf::from(row.as_str().ok_or("历史故障目录须为字符串")?);
-        if row.as_str().unwrap().contains('\0')
-            || !path.is_absolute()
-            || path.ancestors().any(Path::is_symlink)
-        {
-            return Err("历史故障目录须为不含符号链接的绝对路径".into());
+        if row.as_str().unwrap().contains('\0') || !path.is_absolute() || path.is_symlink() {
+            return Err("历史故障目录须为绝对路径，不能直接指向符号链接".into());
         }
         roots.insert(if path.is_dir() {
             path.canonicalize().map_err(|e| e.to_string())?
@@ -336,12 +333,19 @@ pub(super) fn collect(directory: &Path, roots: &[PathBuf]) -> Value {
         complete: true,
         issues: BTreeMap::new(),
     };
-    let roots: BTreeSet<_> = std::iter::once(directory.to_owned())
-        .chain(roots.iter().cloned())
-        .collect();
+    // macOS /var and /tmp are system directory aliases. Resolve the explicitly
+    // selected data directory before refusing links in individual evidence paths.
+    let roots: BTreeSet<_> = std::iter::once(
+        directory
+            .canonicalize()
+            .unwrap_or_else(|_| directory.to_owned()),
+    )
+    .chain(roots.iter().cloned())
+    .collect();
     for root in roots {
         if !root.is_dir() {
             scan.skipped += 1;
+            scan.complete = false;
             continue;
         }
         scan.native(&root);
@@ -559,6 +563,39 @@ mod tests {
             .push(json!({"selection":proactive}));
         assert!(select(&scan, &state, &heads).is_none());
         assert!(select(&scan, &state, &json!({"main":"a","api":"changed"})).is_some());
+    }
+    #[test]
+    #[cfg(unix)]
+    fn system_parent_aliases_are_resolved_but_evidence_symlinks_are_rejected() {
+        let f = Fixture::new();
+        let real = f.0.join("real/history");
+        fs::create_dir_all(&real).unwrap();
+        let run = real.join("old-task");
+        fs::create_dir(&run).unwrap();
+        fs::write(
+            run.join("state.json"),
+            json!({"status":"failed","summary":"TypeError: retained checkpoint fault"}).to_string(),
+        )
+        .unwrap();
+        let alias = f.0.join("alias");
+        std::os::unix::fs::symlink(f.0.join("real"), &alias).unwrap();
+        let requested = alias.join("history");
+        let paths = roots(&mut json!({"evidence_roots":[requested]})).unwrap();
+        assert_eq!(paths, vec![real.canonicalize().unwrap()]);
+        assert_eq!(
+            collect(&requested, &[])["issues"].as_array().unwrap().len(),
+            1
+        );
+        assert!(roots(&mut json!({"evidence_roots":[alias]})).is_err());
+        std::os::unix::fs::symlink(
+            run.join("state.json"),
+            run.join("evolution-incident-linked.json"),
+        )
+        .unwrap();
+        assert_eq!(
+            collect(&requested, &[])["issues"].as_array().unwrap().len(),
+            1
+        );
     }
     #[test]
     fn malformed_roots_and_oversized_files_are_bounded_without_creating_state() {

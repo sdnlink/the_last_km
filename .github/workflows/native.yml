@@ -8,10 +8,10 @@ on:
   workflow_dispatch:
     inputs:
       native_only_os:
-        description: 仅复验指定原生平台；all 运行完整迁移验收
+        description: all 全量迁移；native-all 仅原生三平台；也可选单一平台
         type: choice
         default: all
-        options: [all, ubuntu-24.04, macos-latest, windows-latest]
+        options: [all, native-all, ubuntu-24.04, macos-latest, windows-latest]
 jobs:
   native:
     strategy:

@@ -31,7 +31,7 @@ export async function openAdvancedTaskOptions(page){
 
 export async function openWorkspacePanel(page,panel){
  const name=await panel.evaluate(node=>node.closest('[data-workspace-pane]')?.dataset.workspacePane);
- const names={activity:'执行',browser:'浏览器',delivery:'交付',requirements:'需求',settings:'设置'};
+ const names={activity:'执行',browser:'浏览器',delivery:'交付',statistics:'统计',requirements:'需求',settings:'设置'};
  if(name)await page.getByRole('tab',{name:names[name],exact:true}).click();
  if(name==='settings'){const title=await panel.locator(':scope > summary').textContent();await page.getByRole('navigation',{name:'任务设置分类',exact:true}).getByRole('button',{name:title,exact:true}).click();}
  else {const raw=panel.locator('xpath=ancestor::details[contains(@class,"execution-raw")]');if(await raw.count()&&!await raw.evaluate(node=>node.open))await raw.locator(':scope>summary').click();if(!(await panel.evaluate(node=>node.open)))await panel.locator(':scope > summary').click();}

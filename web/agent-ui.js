@@ -247,7 +247,7 @@ export function agentPanel(task, transport, refresh, report) {
       form.className='workspace-composer-form';form.setAttribute('aria-label','更新任务需求');button.textContent='分析并加入队列';
       const text=form.elements.namedItem('text');text.rows=2;text.placeholder='输入需求，Reviewer 分析后加入队列…';text.closest('label').className='composer-text';
       const footer=document.createElement('div');footer.className='composer-controls';
-      const file=form.elements.namedItem('files'),fileLabel=file.closest('label');file.setAttribute('aria-label','图片或文档');fileLabel.className='composer-attachment';const names=document.createElement('span');names.className='composer-file-names';names.dataset.userContent='';fileLabel.append(names);file.addEventListener('change',()=>{names.textContent=[...file.files].map(f=>f.name).join('、');});
+      const file=form.elements.namedItem('files'),fileLabel=file.closest('label');file.setAttribute('aria-label','图片或文档');fileLabel.className='composer-attachment';fileLabel.title='图片或文档';const names=document.createElement('span');names.className='composer-file-names';names.dataset.userContent='';fileLabel.append(names);file.addEventListener('change',()=>{names.textContent=[...file.files].map(f=>f.name).join('、');});
       footer.append(fileLabel,button);form.append(footer);
       form.addEventListener('reset',()=>{names.textContent='';});
       form.addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();if(!button.disabled)form.requestSubmit(button);}});

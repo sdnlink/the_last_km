@@ -288,6 +288,7 @@ pub(crate) fn execute(run: &Path, id: &str, control: &AtomicU8) -> Result<(), St
         cleanup?;
         let report = response?;
         failure_report = Some(report.clone());
+        let report = turn::canonical_report(RunPhase::Plan, &state, &checkpoint, &report);
         crate::protocol::parse_report(
             &report.to_string(),
             crate::protocol::ProtocolStage::Plan,

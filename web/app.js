@@ -1,4 +1,4 @@
-import {workspaceTabs,executionDashboard} from "./workspace-ui.js";
+import {workspaceTabs,executionDashboard,taskPhase} from "./workspace-ui.js";
 import {browserPanel} from "./browser-ui.js";
 import {retentionCreation,retentionPanel} from "./retention-ui.js";
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
@@ -165,7 +165,7 @@ function addTask(task, transport) {
   if (!task.modules.length) page.append(emptyState("暂无模块"));
   const management=taskManagement(task,transport,refreshTasks,async()=>{await refreshTasks();document.querySelector("#archives").click();});page.append(management);
   if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
-  const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));
+  const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));page.append(dashboard.statistics);
   const workspace=workspaceTabs(page,task);
   views.set(task.id, { page, modules, taskStatus, controls, agent, supervision, management, workspace, dashboard, task });
 
@@ -188,7 +188,8 @@ function addTask(task, transport) {
   status.setAttribute("aria-label", statuses[task.status] ?? task.status);
   status.title = statuses[task.status] ?? task.status;
   const stateText=document.createElement("span");stateText.className="task-state-text";stateText.textContent=statuses[task.status]??task.status;
-  itemBody.append(name,stateText);button.append(itemBody,status);
+  const phase=taskPhase(task);views.get(task.id).phase=phase;
+  itemBody.append(name,stateText,phase.node);button.append(itemBody,status);
   button.addEventListener("click", () => {
     for (const item of taskButtons) item.setAttribute("aria-pressed", String(item === button));
     const view = views.get(task.id);
@@ -265,6 +266,7 @@ function updateTask(task) {
   const view = views.get(task.id);
   if (!view) return;
   view.task = task;
+  view.phase?.update(task);
   const taskButton = taskButtons.find(button => button.dataset.taskId === task.id);
   if (taskButton && taskButton.dataset.taskState !== task.status) {
     taskButton.dataset.taskState = task.status;
@@ -308,7 +310,7 @@ const refreshTasks = createRefreshQueue(async () => {
     const button=taskButtons[index];
     if (!tasks.some((task)=>task.id===button.dataset.taskId)) {
       const selected=button.getAttribute("aria-pressed")==="true";
-      for(const browser of views.get(button.dataset.taskId)?.page.querySelectorAll('.browser-panel')||[])browser.dispose?.();views.get(button.dataset.taskId)?.dashboard.dispose();views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
+      for(const browser of views.get(button.dataset.taskId)?.page.querySelectorAll('.browser-panel')||[])browser.dispose?.();views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
       if (selected) { if(taskButtons.length) taskButtons[0].click();else detail.replaceChildren(welcomeState()); }
     }
   }

@@ -17,7 +17,7 @@ setTimeout(()=>fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report
  const server=spawn(process.env.AUTO_MONITOR_WEB_BIN||path.resolve('target/debug/auto-monitor-web'),['--bind','127.0.0.1:0','--data-dir',data],{stdio:['ignore','pipe','pipe']});let errors='';server.stderr.on('data',b=>errors+=b);t.after(async()=>{if(server.exitCode===null){const done=new Promise(r=>server.once('exit',r));server.kill();await done;}if(!process.env.AUTO_MONITOR_DEBUG_KEEP)await rm(root,{recursive:true,force:true});else console.log(root);});
  const url=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(errors)),15000);createInterface({input:server.stdout}).on('line',line=>{if(line.startsWith('Listening on ')){clearTimeout(timer);resolve(line.slice(13));}});server.on('error',reject);});
  const api=async(action,payload)=>{const response=await fetch(url+action,payload?{method:'POST',headers:{'content-type':'application/json',origin:url},body:JSON.stringify(payload)}:{});if(!response.ok)throw Error(await response.text());return response.json();};
- const role={program:adapter,provider:'codex'};await api('/api/tasks',{name:'新增需求先分析',agent:{cwd:project,requirement:'原始需求：保留现有功能',worker:role,reviewer:role,max_agent_calls:10}});
+ const role={program:adapter,provider:'codex'};await api('/api/tasks',{name:'新增需求先分析',agent:{cwd:project,requirement:'原始需求：保留现有功能\n'+Array.from({length:120},(_,i)=>`原始验收条目 ${i+1}：保留已交付业务`).join('\n'),worker:role,reviewer:role,max_agent_calls:10}});
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}}),pageErrors=[];page.on('pageerror',e=>pageErrors.push(String(e)));await page.goto(url);
  const composer=page.getByRole('form',{name:'更新任务需求',exact:true}),input=composer.getByLabel('补充或调整的需求',{exact:true}),send=composer.getByRole('button',{name:'分析并加入队列',exact:true});
  assert.equal(await composer.locator('[name="input-mode"]').count(),0);await input.fill('新增月报，可以按月份筛选，不删除已有需求');await composer.getByLabel('图片或文档',{exact:true}).setInputFiles({name:'验收.txt',mimeType:'text/plain',buffer:Buffer.from('附件中的验收要求：支持空结果')});
@@ -31,6 +31,17 @@ setTimeout(()=>fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report
  await api('/api/tasks/task-1/roles',{reviewer:{...role,model:'repaired'}});await analyses.getByRole('button',{name:'重试分析',exact:true}).click();await page.waitForFunction(()=>[...document.querySelectorAll('.input-reviews>li>details>summary')].filter(n=>n.textContent==='分析完成，已加入队列').length===2);
  const done=(await api('/api/tasks'))[0];assert.equal(done.workflow.requirement_queue.length,2);assert.equal(done.workflow.total_usage.calls,3);assert.equal(done.workflow.calls,0);
  const id=done.workflow.input_reviews[0].id;await api('/api/tasks/task-1/retry-input-review',{id});await page.waitForFunction(()=>!document.querySelector('.input-reviews')?.textContent.includes('Reviewer 正在分析'));assert.equal((await api('/api/tasks'))[0].workflow.requirement_queue.length,2);
+ // Long real requirements and a resized composer share the available height;
+ // the footer must never paint over the workspace, even in a short window.
+ await page.getByRole('tab',{name:'需求',exact:true}).click();await page.locator('.requirement-text').getByText(/原始验收条目 120/).waitFor();
+ for(const height of [900,600]){
+  await page.setViewportSize({width,height});await input.fill('保留编辑中的需求\n'.repeat(8));await input.evaluate(node=>node.style.height='150px');
+  const geometry=()=>page.evaluate(()=>{const content=document.querySelector('.workspace-content'),composer=document.querySelector('.workspace-composer'),box=content.getBoundingClientRect(),footer=composer.getBoundingClientRect();return{top:box.top,bottom:box.bottom,height:box.height,footerTop:footer.top,footerBottom:footer.bottom,viewport:innerHeight,scroll:content.scrollTop,maxScroll:content.scrollHeight-content.clientHeight,mainScroll:document.querySelector('#task-detail').scrollTop};});
+  const beforeScroll=await geometry();assert.ok(beforeScroll.height>60);assert.ok(beforeScroll.bottom<=beforeScroll.footerTop+1);assert.ok(beforeScroll.footerBottom<=beforeScroll.viewport);assert.ok(beforeScroll.maxScroll>100,'requirements have independently scrollable content');
+  await page.locator('.workspace-content').evaluate(node=>node.scrollTop=node.scrollHeight);const afterScroll=await geometry();assert.ok(afterScroll.scroll>0);assert.ok(Math.abs(beforeScroll.footerTop-afterScroll.footerTop)<1,'scrolling content does not move the input');assert.equal(afterScroll.mainScroll,0);
+  await page.getByRole('tab',{name:'执行',exact:true}).click();assert.ok((await input.inputValue()).includes('保留编辑中的需求'));await page.getByRole('tab',{name:'需求',exact:true}).click();
+ }
+ await page.setViewportSize({width,height:900});await input.fill('');await input.evaluate(node=>node.style.height='');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(pageErrors,[]);
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`reviewer-intake-${width}.png`)});}
 });

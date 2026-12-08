@@ -204,6 +204,10 @@ fn role_child() {
                 "补充筛选结果与空结果的真实验收"
             ]);
         }
+        if original.contains("run-binding-input") {
+            report["task_id"] = context["binding"]["run_id"].clone();
+            report["candidate_id"] = context["binding"]["candidate_id"].clone();
+        }
         fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
         return;
     }
@@ -715,12 +719,203 @@ fn role_child() {
             task["check_ids"] = json!(["check:1"]);
         }
     }
+    if requirement.contains("run-binding-report")
+        && matches!(context["stage"].as_str(), Some("plan" | "coverage"))
+    {
+        report["task_id"] = context["binding"]["run_id"].clone();
+        report["candidate_id"] = context["binding"]["candidate_id"].clone();
+        for field in ["task_id", "candidate_id", "input_revision"] {
+            if requirement.contains(&format!("stale-{field}")) {
+                report[field] = json!("unrelated-or-stale");
+            }
+        }
+    }
     fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
     println!(
         "native-role-report-ready:{}:{}",
         context["stage"].as_str().unwrap(),
         context["task"]["id"].as_str().unwrap_or("")
     );
+}
+
+#[test]
+fn current_run_bindings_in_planning_reports_advance_without_repeated_model_calls() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("run-binding-report 完成交付");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    let run = data.join("native-runs").join(id);
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, 6, "绑定写法差异不得消耗补审或仲裁调用");
+    for turn in ["000001", "000002"] {
+        let context: Value = serde_json::from_slice(
+            &fs::read(run.join("turns").join(turn).join("context.json")).unwrap(),
+        )
+        .unwrap();
+        let report: Value = serde_json::from_slice(
+            &fs::read(run.join("turns").join(turn).join("report.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(report["task_id"], state.binding.run_id);
+        assert_eq!(report["candidate_id"], context["binding"]["candidate_id"]);
+    }
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+
+#[test]
+fn planning_binding_aliases_never_accept_unrelated_tasks_candidates_or_old_input() {
+    for field in ["task_id", "candidate_id", "input_revision"] {
+        let (fixture, project, mut input) = setup();
+        input["agent"]["requirement"] = json!(format!("run-binding-report stale-{field}"));
+        input["agent"]["max_agent_calls"] = json!(1);
+        input["agent"]["referee"] = Value::Null;
+        let data = fixture.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let task = session
+            .create_task(serde_json::from_value(input).unwrap())
+            .unwrap();
+        let id = task["id"].as_str().unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let run = data.join("native-runs").join(id);
+        let state = agent_workflow::read(&run).unwrap();
+        assert_eq!(state.calls, 1);
+        assert!(state.invalid_report.is_some(), "{field}: 无效报告必须保留");
+        assert_eq!(
+            open_run(&state.checkpoint_directory, &state.binding)
+                .unwrap()
+                .phase,
+            RunPhase::Plan
+        );
+        assert!(!project.join("app.txt").exists());
+    }
+}
+
+#[test]
+fn reviewer_intake_accepts_current_run_binding_without_repeating_analysis() {
+    let (fixture, _, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session
+        .task_operation(
+            id,
+            "review-input",
+            json!({"id":"c".repeat(64),"text":"run-binding-input：追加月报需求"}),
+        )
+        .unwrap();
+    assert_eq!(wait_input_review(&session)["status"], "queued");
+    let tasks = session.list_tasks();
+    assert_eq!(tasks[0]["workflow"]["total_usage"]["calls"], 1);
+    assert_eq!(tasks[0]["workflow"]["calls"], 0);
+    assert_eq!(
+        tasks[0]["workflow"]["pending_inputs"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let run = data.join("native-runs").join(id);
+    let report: Value = serde_json::from_slice(
+        &fs::read(
+            run.join("input-reviews")
+                .join("c".repeat(64))
+                .join("attempt-1/turns/000001/report.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(report["task_id"], id, "保留模型原始回报");
+}
+
+#[test]
+fn saved_referee_run_binding_without_an_assignment_reuses_the_report_on_resume() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("run-binding-report 沿保存报告继续");
+    input["agent"]["max_agent_calls"] = json!(1);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let mut state = agent_workflow::read(&run).unwrap();
+    let original = fs::read(run.join("turns/000001/report.json")).unwrap();
+    let mut report: Value = serde_json::from_slice(&original).unwrap();
+    report["action"] = json!("replan");
+    report["plan"] = json!([]);
+    report["requests"] = json!(["恢复规划，并保留本轮候选和累计用量"]);
+    state.pending = Some(report.clone());
+    state.pending_phase = Some(RunPhase::Recover);
+    state.failed_stage = Some(RunPhase::Plan);
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    checkpoint.phase = RunPhase::Recover;
+    save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    fs::write(
+        run.join("workflow.json"),
+        serde_json::to_vec(&state).unwrap(),
+    )
+    .unwrap();
+    let draft = session
+        .task_operation(id, "report-draft", json!({}))
+        .unwrap();
+    session
+        .task_operation(
+            id,
+            "retry-report",
+            json!({"report":report,"revision":draft["revision"]}),
+        )
+        .unwrap();
+    session
+        .task_operation(id, "budget", json!({"max_agent_calls":30}))
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    assert_eq!(after.calls, 7, "保存的仲裁报告不应重新调用模型");
+    assert_eq!(after.binding.input_revision, state.binding.input_revision);
+    assert_eq!(
+        fs::read(run.join("turns/000001/report.json")).unwrap(),
+        original
+    );
+    let audit: Value = serde_json::from_slice(
+        &fs::read(
+            run.join("report-corrections").join(
+                fs::read_dir(run.join("report-corrections"))
+                    .unwrap()
+                    .next()
+                    .unwrap()
+                    .unwrap()
+                    .file_name(),
+            ),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(audit["replacement"], report, "原始绑定写法必须保留用于审计");
 }
 
 #[test]

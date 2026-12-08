@@ -1170,6 +1170,7 @@ pub fn run(
         }
         let mut publication_deferred = false;
         let routing = (|| -> Result<(), String> {
+            let report = turn::canonical_report(checkpoint.phase, &state, &checkpoint, &report);
             let raw = report.to_string();
             let stage = match checkpoint.phase {
                 RunPhase::Plan => crate::protocol::ProtocolStage::Plan,
@@ -1188,7 +1189,18 @@ pub fn run(
                     input_revision: &state.binding.input_revision,
                 },
             )
-            .map_err(|error| format!("report-format: {error}"))?;
+            .map_err(|error| {
+                if error == crate::protocol::ProtocolError::BindingMismatch {
+                    let mismatches: Vec<_> = ["task_id", "candidate_id", "input_revision"]
+                        .iter()
+                        .filter(|field| report[**field] != expected[**field])
+                        .map(|field| format!("{field} 应为 {}，实际为 {}", expected[*field], report[*field]))
+                        .collect();
+                    format!("report-format: 报告与本轮绑定不一致：{}。请按 report_template 原样返回绑定字段，包括空字符串。", mismatches.join("；"))
+                } else {
+                    format!("report-format: {error}")
+                }
+            })?;
             if report["action"] == "wait" {
                 if let Some(probe) =
                     crate::native_wait::WaitProbe::from_report(&report["wait_probe"])?

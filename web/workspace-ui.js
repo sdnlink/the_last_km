@@ -15,8 +15,8 @@ export function workspaceTabs(page,task){
   page.dataset.workspaceView=name;if(name==='settings')settingsView?.restore();if(name==='requirements')void panes.get(name).querySelector('.requirement-overview')?.load();
   try{localStorage.setItem(`auto-monitor.workspace.${task.id}`,name);}catch{}
  };
- for(const [name,label]of [['activity','执行'],['browser','浏览器'],['requirements','需求'],['delivery','交付'],['settings','设置']]){
-  if(name==='browser'&&task.kind==='legacy')continue;
+ for(const [name,label]of [['activity','执行'],['browser','浏览器'],['requirements','需求'],['delivery','交付'],['statistics','统计'],['settings','设置']]){
+  if(['browser','statistics'].includes(name)&&task.kind==='legacy')continue;
   if(name==='requirements'&&task.kind!=='agent')continue;
   const button=document.createElement('button'),pane=document.createElement('section');button.type='button';button.textContent=label;
   if(name==='settings'){button.prepend(settingsIcon());button.className='settings-tab';}
@@ -39,6 +39,7 @@ export function workspaceTabs(page,task){
      const name=part.querySelector(':scope>summary')?.textContent;
      if(name==='派单与审查记录')rawBody.append(part);
      else if(part.dataset.settingsSection==='requirements')panes.get('requirements').append(part);
+     else if(part.dataset.settingsSection==='usage'){part.open=true;panes.get('statistics').append(part);}
      else if(part.dataset.settingsSection)settings.append(part);
      else panes.get(['业务交付','交付版本','需求与验收','模块与逐条需求验收'].includes(name)?'delivery':name==='项目预览'?'browser':'settings').append(part);
     }else if(part.tagName==='P'&&part.getAttribute('role')==='status'){part.classList.add('execution-summary');page.insertBefore(part,node);}
@@ -48,7 +49,8 @@ export function workspaceTabs(page,task){
     else rawBody.append(part);
    }
    node.remove();
-  }else if(node.classList.contains('execution-dashboard')){dashboard=node;activity.append(node);}
+  }else if(node.classList.contains('execution-statistics')){if(task.kind!=='legacy')panes.get('statistics').prepend(node);else node.remove();}
+  else if(node.classList.contains('execution-dashboard')){dashboard=node;activity.append(node);}
   else if(node.classList.contains('panel')||node.classList.contains('empty-state'))rawBody.append(node);
   else if(node.classList.contains('browser-panel'))panes.get('browser').append(node);
   else settings.append(node);
@@ -84,6 +86,22 @@ function taskSettings(root,task,id){
 }
 
 const phaseNames={plan:'需求规划',coverage:'需求覆盖复核',execute:'实施与验证',review:'独立审查',recover:'异常仲裁',waiting:'等待恢复条件',done:'交付完成'};
+// A task's phase belongs to its sidebar card, including tasks not selected.
+export function taskPhase(task){
+ const node=document.createElement('span');node.className='task-phase';
+ let key='';
+ const update=next=>{
+  const active=['Running','Pausing','Stopping'].includes(next.status),w=next.workflow;
+  const analyzing=w?.input_reviews?.some(row=>row.status==='analyzing');
+  const phase=analyzing?'input-analysis':w?.phase||'command';
+  const role=analyzing?'Reviewer':({plan:'Reviewer',coverage:'Reviewer',execute:'Worker',review:'Reviewer',recover:'Referee'})[phase]||'';
+  const label=analyzing?'需求分析':w?(phaseNames[phase]||phase||'准备任务'):active?'正在执行命令':next.status==='Succeeded'?'命令执行完成':'等待执行';
+  const nextKey=JSON.stringify([phase,role,label,active||analyzing]);if(key===nextKey)return;key=nextKey;
+  node.dataset.phase=phase;node.dataset.active=String(active||analyzing);node.setAttribute('aria-label',`当前阶段：${role?role+' · ':''}${label}`);
+  const actor=document.createElement('span'),name=document.createElement('span');actor.className='task-phase-role';actor.textContent=role;actor.hidden=!role;name.className='task-phase-name';name.textContent=label;node.replaceChildren(actor,name);
+ };
+ update(task);return {node,update};
+}
 function element(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text)node.textContent=text;return node;}
 function conclusionDetails(value){
  const body=element('div','conclusion-detail');
@@ -109,17 +127,12 @@ export function executionDashboard(task){
  const events=element('ol','execution-events');events.setAttribute('aria-label','任务动态');
  const process=element('details','execution-process'),processTitle=element('summary',null,'执行过程');process.append(processTitle,events);
  const empty=element('p','execution-empty','暂无执行结论');feed.append(feedHeader,empty,conclusions,process);
- const inspector=element('details','execution-inspector');inspector.setAttribute('role','region');inspector.setAttribute('aria-label','当前执行情况');const inspectorHeading=element('summary');
- const current=element('div','execution-current'),stage=element('h3'),objective=element('p');objective.dataset.userContent='';inspectorHeading.append(stage);current.append(objective);
+ const statistics=element('section','execution-statistics');statistics.setAttribute('aria-label','任务统计');
+ const current=element('div','execution-current'),stage=element('h3'),objective=element('p');objective.dataset.userContent='';current.append(stage,objective);
  const meter=element('progress');meter.setAttribute('aria-label','任务交付进度');meter.max=1;meter.value=0;
  const facts=element('dl','execution-facts'),values={};
  for(const [key,title]of [['assignment','当前派单'],['calls','模型调用'],['elapsed','累计时长'],['accepted','已接收交付']]){const group=element('div'),dt=element('dt',null,title),dd=element('dd');values[key]=dd;group.append(dt,dd);facts.append(group);}
- const scene=element('ol','execution-scene'),nodes=[];scene.setAttribute('aria-label','执行阶段');
- for(const [actor,label]of task.kind==='agent'?[['Reviewer','需求规划'],['Reviewer','覆盖复核'],['Worker','实施与验证'],['Reviewer','独立审查'],['','交付']]:[['','任务'],['','命令进程'],['','输出'],['','完成']]){
-  const node=element('li','execution-node'),orb=element('span','execution-orb'),name=element('strong',null,label),role=element('span','execution-node-role',actor),state=element('span','execution-node-state');orb.setAttribute('aria-hidden','true');node.append(orb,name,role,state);scene.append(node);nodes.push({node,name,role,state});
- }
- inspector.append(inspectorHeading,current,meter,facts,scene);panel.append(feed,inspector);
- const wide=matchMedia('(min-width:980px)'),resize=()=>{inspector.open=wide.matches;};resize();wide.addEventListener('change',resize);
+ statistics.append(element('h2',null,'统计'),current,meter,facts);panel.append(feed);
  let lastKey=null;const snapshots=new Map(),lastOutput=new Map(),acceptedDeliveries=new Set(),pendingEvents=[];
  const eventCount=()=>Math.min(80,events.childElementCount+pendingEvents.length);
  function processCount(){const text=`执行过程（${eventCount()}）`;if(processTitle.textContent!==text)processTitle.textContent=text;}
@@ -137,12 +150,6 @@ export function executionDashboard(task){
   panel.dataset.active=String(active);signal.textContent=active?'运行中':next.status==='Succeeded'?'已完成':next.status==='Pending'?'待运行':next.status==='Failed'?'执行受阻':next.status==='Paused'?'已暂停':'未运行';
   const accepted=(w?.deliveries||[]).filter(row=>row.kind==='accepted').length;
   const completed=next.modules.filter(m=>m.status==='Succeeded').length;
-  const index=w?({plan:0,coverage:1,execute:2,review:3,recover:0,done:4}[phase]??-1):(next.status==='Succeeded'?3:active?1:-1);
-  nodes[0].name.textContent=phase==='recover'?'异常仲裁':w?'需求规划':'任务';nodes[0].role.textContent=phase==='recover'?'Referee':w?'Reviewer':'';
-  for(const [i,{node,state}]of nodes.entries()){
-   node.dataset.state=next.status==='Succeeded'?'complete':next.status==='Pending'?'pending':i===index&&active?'active':i===index?'paused':i<index?'complete':'pending';state.textContent=node.dataset.state==='active'?'进行中':node.dataset.state==='complete'?'已完成':node.dataset.state==='paused'?'已停留':'';
-   if(i===index)node.setAttribute('aria-current','step');else node.removeAttribute('aria-current');
-  }
   stage.textContent=w?(phaseNames[phase]||phase||'准备任务'):active?'正在执行命令':next.status==='Succeeded'?'命令执行完成':'等待执行';
   objective.textContent=w?(w.error||w.recovery_wait?.condition||w.assignment?.objective||''):(next.modules.find(m=>m.status==='Running')?.name||next.modules[0]?.detail||'');
   values.assignment.textContent=w?.assignment?.id||'—';values.calls.textContent=w?`${w.total_usage?.calls??w.calls} / ${w.max_agent_calls}`:'—';tick(next);values.accepted.textContent=w?String(accepted):`${completed} / ${next.modules.length}`;
@@ -176,5 +183,5 @@ export function executionDashboard(task){
   }
  }
 
- update(task);return {panel,update,tick,output,dispose:()=>wide.removeEventListener('change',resize)};
+ update(task);return {panel,statistics,update,tick,output};
 }

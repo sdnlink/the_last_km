@@ -57,7 +57,8 @@ pub(super) fn correct(
         .get("report")
         .filter(|v| v.is_object())
         .ok_or("须提供 JSON 对象形式的角色报告")?;
-    let raw = report.to_string();
+    let canonical = turn::canonical_report(phase, state, &checkpoint, report);
+    let raw = canonical.to_string();
     if raw.len() > 2 * 1024 * 1024 {
         return Err("修正报告超过 2 MiB".into());
     }

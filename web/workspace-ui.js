@@ -64,7 +64,6 @@ export function workspaceTabs(page,task){
 function taskSettings(root,task,id){
  const panels=[...root.children],priority=node=>node.dataset.settingsSection==='roles'?0:node.dataset.settingsSection==='runtime'?1:2;
  panels.sort((a,b)=>priority(a)-priority(b));
- const header=document.createElement('header'),title=document.createElement('h2'),global=document.createElement('button');header.className='settings-heading';title.textContent='任务设置';global.type='button';global.textContent='应用设置';global.setAttribute('aria-label','配置应用默认值');global.prepend(settingsIcon());global.addEventListener('click',()=>document.querySelector('#agent-settings').click());header.append(title,global);
  const layout=document.createElement('div'),navigation=document.createElement('nav'),content=document.createElement('div');layout.className='task-settings-layout';navigation.className='settings-sections';navigation.setAttribute('aria-label','任务设置分类');content.className='task-settings-content';
  const links=new Map();let selected=null;
  const select=panel=>{
@@ -75,9 +74,9 @@ function taskSettings(root,task,id){
  };
  for(const [index,panel]of panels.entries()){
   const summary=panel.querySelector(':scope>summary');if(!summary)continue;
-  const button=document.createElement('button');button.type='button';button.textContent=summary.textContent;button.dataset.category=panel.dataset.settingsSection||summary.textContent;button.setAttribute('aria-pressed','false');panel.id=`${id}-setting-${index}`;button.setAttribute('aria-controls',panel.id);button.addEventListener('click',()=>select(panel));links.set(panel,button);navigation.append(button);content.append(panel);
+  const button=document.createElement('button');button.type='button';button.textContent=summary.textContent;button.dataset.category=panel.dataset.settingsSection||summary.textContent;button.setAttribute('aria-pressed','false');panel.id=`${id}-setting-${index}`;button.id=`${id}-setting-${index}-button`;button.setAttribute('aria-controls',panel.id);panel.setAttribute('role','region');panel.setAttribute('aria-labelledby',button.id);button.addEventListener('click',()=>select(panel));links.set(panel,button);navigation.append(button);content.append(panel);
  }
- root.replaceChildren(header,layout);layout.append(navigation,content);
+ root.replaceChildren(layout);layout.append(navigation,content);
  return {select,restore(){
   if(selected)return;
   let saved='';try{saved=localStorage.getItem(`auto-monitor.settings.${task.id}`)||'';}catch{}

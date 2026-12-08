@@ -918,7 +918,7 @@ impl Session {
             let mut browsers = self.0.browsers.lock().unwrap();
             if action == "browser-stop" {
                 browsers.remove(task_id);
-                return Ok(json!({"status":"idle","available":crate::native_browser::available()}));
+                return Ok(crate::native_browser::idle());
             }
             if action == "browser-start" {
                 if self.is_shutting_down() {
@@ -961,7 +961,7 @@ impl Session {
                         browser.snapshot()
                     }
                 }
-                None => Ok(json!({"status":"idle","available":crate::native_browser::available()})),
+                None => Ok(crate::native_browser::idle()),
             };
         }
         if [

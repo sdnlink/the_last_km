@@ -22,6 +22,7 @@ pub struct Browser {
     log: Arc<Mutex<String>>,
     sequence: u64,
     url: String,
+    runtime: Value,
 }
 impl Drop for Browser {
     fn drop(&mut self) {
@@ -41,9 +42,69 @@ impl Drop for Browser {
         }
     }
 }
-fn program() -> Option<PathBuf> {
+fn bundle_directories(executable: &Path) -> Vec<PathBuf> {
+    let Some(parent) = executable.parent() else {
+        return vec![];
+    };
+    vec![
+        parent.join("browser"),
+        parent.join("../Resources/browser"),
+        parent.join("../browser"),
+    ]
+}
+fn bundled_program(root: &Path) -> Option<(PathBuf, String)> {
+    let file = root.join(if cfg!(windows) {
+        "chrome-headless-shell.exe"
+    } else {
+        "chrome-headless-shell"
+    });
+    if !file.is_file() {
+        return None;
+    }
+    let manifest = fs::read(root.join("manifest.json"))
+        .ok()
+        .filter(|bytes| bytes.len() < 16384)
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    let version = manifest
+        .as_ref()
+        .and_then(|value| value["version"].as_str())
+        .unwrap_or("")
+        .to_owned();
+    Some((file, version))
+}
+fn program() -> Option<(PathBuf, &'static str, String)> {
     if let Some(path) = std::env::var_os("AUTO_MONITOR_BROWSER").map(PathBuf::from) {
-        return path.is_absolute().then_some(path).filter(|p| p.is_file());
+        return path
+            .is_absolute()
+            .then_some(path)
+            .filter(|p| p.is_file())
+            .map(|p| (p, "configured", String::new()));
+    }
+    let mut bundles = std::env::current_exe()
+        .ok()
+        .map(|exe| bundle_directories(&exe))
+        .unwrap_or_default();
+    // The portable Linux entry runs the GUI through its private ELF loader.
+    // argv[0..4] includes the real core path; use its neighboring resource tree.
+    if cfg!(target_os = "linux") {
+        for argument in std::env::args_os().take(4) {
+            let executable = PathBuf::from(argument);
+            if executable.is_absolute()
+                && executable
+                    .file_name()
+                    .is_some_and(|s| s == "auto-monitor-desktop-core")
+            {
+                bundles.extend(bundle_directories(&executable));
+            }
+        }
+    }
+    for root in bundles {
+        if let Some((file, version)) = bundled_program(&root) {
+            return Some((file, "bundled", version));
+        }
+        if root.join("manifest.json").is_file() {
+            return None;
+        }
     }
     let mut candidates = vec![];
     if let Some(path) = std::env::var_os("PATH") {
@@ -94,10 +155,23 @@ fn program() -> Option<PathBuf> {
             }
         }
     }
-    candidates.into_iter().find(|path| path.is_file())
+    candidates
+        .into_iter()
+        .find(|path| path.is_file())
+        .map(|p| (p, "system", String::new()))
 }
-pub fn available() -> bool {
-    program().is_some()
+pub fn runtime_info() -> Value {
+    match program() {
+        Some((_, source, version)) => {
+            json!({"available":true,"source":source,"version":version,"headless":true,"bundled":source=="bundled"})
+        }
+        None => json!({"available":false,"source":"missing","headless":true,"bundled":false}),
+    }
+}
+pub fn idle() -> Value {
+    let mut value = runtime_info();
+    value["status"] = json!("idle");
+    value
 }
 fn preview_url(url: &str) -> Result<(), String> {
     let parsed = url::Url::parse(url).map_err(|_| "项目预览地址无效")?;
@@ -114,8 +188,8 @@ fn preview_url(url: &str) -> Result<(), String> {
 impl Browser {
     pub fn start(profile: &Path, url: &str) -> Result<Self, String> {
         preview_url(url)?;
-        let program = program().ok_or(
-            "未发现 Chrome 或 Edge，请安装后重试；也可通过 AUTO_MONITOR_BROWSER 指定程序绝对路径",
+        let (program,source,version) = program().ok_or(
+            "安装包中的浏览器不可用，请重新安装包含浏览器的 Auto Monitor；源码运行可指定 AUTO_MONITOR_BROWSER",
         )?;
         fs::create_dir_all(profile.parent().ok_or("浏览器临时目录无效")?)
             .map_err(|e| e.to_string())?;
@@ -132,6 +206,8 @@ impl Browser {
             "--disable-sync",
             "--disable-extensions",
             "--disable-dev-shm-usage",
+            "--password-store=basic",
+            "--use-mock-keychain",
             "--window-size=1280,800",
         ]);
         // Normal user launches retain the browser sandbox. Root-only development/CI needs this.
@@ -177,6 +253,7 @@ impl Browser {
             log: Arc::new(Mutex::new(String::new())),
             sequence: 0,
             url: url.into(),
+            runtime: json!({"source":source,"version":version,"bundled":source=="bundled"}),
         };
         let stderr = browser.child.stderr.take().unwrap();
         let log = browser.log.clone();
@@ -280,12 +357,12 @@ impl Browser {
             .send(Message::Text(
                 json!({"id":id,"method":method,"params":params}).to_string(),
             ))
-            .map_err(|_| "无法发送浏览器操作，请重启会话")?;
+            .map_err(|_| format!("无法发送浏览器操作 {method}，请重启会话"))?;
         let until = Instant::now() + Duration::from_secs(6);
         while Instant::now() < until {
             match socket
                 .read()
-                .map_err(|_| "浏览器操作失败或超时，请刷新或重启会话")?
+                .map_err(|_| format!("浏览器操作 {method} 失败或超时，请刷新或重启会话"))?
             {
                 Message::Text(text) => {
                     let value: Value =
@@ -347,7 +424,7 @@ impl Browser {
             .map(|text| text.chars().take(500).collect::<String>())
             .collect();
         Ok(
-            json!({"status":"ready","url":entry["url"].as_str().unwrap_or(&self.url),"title":entry["title"],"width":WIDTH,"height":HEIGHT,"image":data["data"],"text":text,"headless":true}),
+            json!({"status":"ready","url":entry["url"].as_str().unwrap_or(&self.url),"title":entry["title"],"width":WIDTH,"height":HEIGHT,"image":data["data"],"text":text,"headless":true,"available":true,"source":self.runtime["source"],"version":self.runtime["version"],"bundled":self.runtime["bundled"]}),
         )
     }
     pub fn action(&mut self, payload: &Value) -> Result<Value, String> {

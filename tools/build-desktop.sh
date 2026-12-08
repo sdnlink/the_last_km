@@ -110,4 +110,5 @@ else
     printf 'environment=native\nprofile=%s\n' "$task_profile" > "$task_output/build-environment.txt"
 fi
 chmod +x "$task_output/auto-monitor-desktop"
+python3 "$task_project/tools/prepare-browser-runtime.py" --destination "$task_output/browser"
 printf '图形程序已生成：%s\n' "$task_output/auto-monitor-desktop"

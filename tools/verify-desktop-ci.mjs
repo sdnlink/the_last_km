@@ -14,7 +14,7 @@ const initial=git('rev-parse','HEAD');
 const modelScript=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../web/tests/native-model.cjs');
 let deliveredCalls=null,deliveredCommit=null;
 for(const phase of [1,2,3,4]){
- await writeFile(path.join(root,'config.json'),JSON.stringify({phase,node:process.execPath,work,project,platform:process.platform,modelScript}));
+ await writeFile(path.join(root,'config.json'),JSON.stringify({phase,node:process.execPath,work,project,platform:process.platform,modelScript,bundledBrowser:true}));
  const child=spawn(binary,['--data-dir',data],{env:{...process.env,AUTO_MONITOR_DESKTOP_ACCEPTANCE:root},stdio:['ignore','pipe','pipe']});let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
  const code=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{child.kill();reject(Error(`Desktop phase ${phase} timed out: ${output}`));},180000);child.on('error',e=>{clearTimeout(timer);reject(e);});child.on('exit',code=>{clearTimeout(timer);resolve(code);});});
  await writeFile(path.join(root,`phase-${phase}.log`),output);

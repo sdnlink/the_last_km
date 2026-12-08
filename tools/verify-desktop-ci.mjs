@@ -1,3 +1,4 @@
+import {previewFixture} from '../web/tests/preview-fixture.mjs';
 // Exercise command and AI delivery across real Tauri restarts; model calls use a local controlled peer.
 import {spawn,execFileSync} from 'node:child_process';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
@@ -9,12 +10,12 @@ const root=path.resolve(process.env.AUTO_MONITOR_DESKTOP_ACCEPTANCE||'artifacts/
 const work=path.join(root,'work'),data=path.join(root,'data'),project=path.join(root,'project');await mkdir(work,{recursive:true});await mkdir(project,{recursive:true});
 const git=(...args)=>execFileSync('git',['-C',project,...args],{encoding:'utf8',windowsHide:true}).trim();
 git('init','-b','main');git('config','user.name','原生桌面验收');git('config','user.email','native-test@localhost');
-await writeFile(path.join(project,'README.md'),'initial\n');await writeFile(path.join(project,'index.html'),"<!doctype html><html><body style=\"margin:0\"><input style=\"position:absolute;left:20px;top:20px;width:240px;height:40px\"><button style=\"position:absolute;left:20px;top:90px;width:240px;height:50px\" onclick=\"document.querySelector('output').textContent='Hello '+document.querySelector('input').value\">Apply</button><output style=\"position:absolute;left:20px;top:180px\">Ready</output></body></html>");await writeFile(path.join(project,'.gitattributes'),'app.txt text eol=lf\n');await mkdir(path.join(project,'tests'),{recursive:true});await writeFile(path.join(project,'tests/delivery.test.cjs'),"const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');test('delivery',()=>assert.equal(fs.readFileSync('app.txt','utf8'),'delivered by native MCP\\n'));\n");git('add','.');git('commit','-m','初始化跨平台桌面验收');
+await writeFile(path.join(project,'README.md'),'initial\n');await writeFile(path.join(project,'index.html'),previewFixture);await writeFile(path.join(project,'.gitattributes'),'app.txt text eol=lf\n');await mkdir(path.join(project,'tests'),{recursive:true});await writeFile(path.join(project,'tests/delivery.test.cjs'),"const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');test('delivery',()=>assert.equal(fs.readFileSync('app.txt','utf8'),'delivered by native MCP\\n'));\n");git('add','.');git('commit','-m','初始化跨平台桌面验收');
 const initial=git('rev-parse','HEAD');
 const modelScript=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../web/tests/native-model.cjs');
 let deliveredCalls=null,deliveredCommit=null;
 for(const phase of [1,2,3,4]){
- await writeFile(path.join(root,'config.json'),JSON.stringify({phase,node:process.execPath,work,project,platform:process.platform,modelScript,bundledBrowser:true}));
+ await writeFile(path.join(root,'config.json'),JSON.stringify({phase,node:process.execPath,work,project,platform:process.platform,modelScript}));
  const child=spawn(binary,['--data-dir',data],{env:{...process.env,AUTO_MONITOR_DESKTOP_ACCEPTANCE:root},stdio:['ignore','pipe','pipe']});let output='';child.stdout.on('data',b=>output+=b);child.stderr.on('data',b=>output+=b);
  const code=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{child.kill();reject(Error(`Desktop phase ${phase} timed out: ${output}`));},180000);child.on('error',e=>{clearTimeout(timer);reject(e);});child.on('exit',code=>{clearTimeout(timer);resolve(code);});});
  await writeFile(path.join(root,`phase-${phase}.log`),output);

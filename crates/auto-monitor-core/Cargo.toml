@@ -11,7 +11,6 @@ path = "src/lib.rs"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1"
-tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 icu_casemap = "2.4"
 icu_normalizer = "2.4"
 base64 = "0.23.1"

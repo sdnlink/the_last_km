@@ -1,23 +1,25 @@
-# 任务工作区与项目浏览器
+# 任务工作区与项目预览
 
-任务使用「执行、浏览器、交付、需求、设置」标签。当前角色、阶段和停止原因在标签上方常驻。默认展示执行进度、指标与真实日志；交付证据、需求调整和设置各有入口。切换标签保留原表单与状态，不重新创建任务或调用模型；刷新保留当前任务的标签。运行、暂停和停止仍在任务工具栏，标签支持方向键、Home/End 和可访问名称。Web 与 Tauri 继续共用 HTML/CSS/JS，不引入另一套 UI 框架。
+任务使用「执行、浏览器、需求、交付、统计、设置」标签。执行页以结论为主，过程和原始日志可展开；当前阶段显示在左侧任务卡片。任务设置集中管理角色、运行与资源，应用级设置仍使用应用入口。Web 与 Tauri 共用 HTML/CSS/JS。
 
-## 项目预览交互
+## 浏览器页面
 
-在「浏览器」中展开「项目预览」，选择项目内目录并启动已有静态/Vite 预览，然后点击「打开浏览器」。系统发现本机 Chrome/Edge，使用新的临时用户配置和回环调试端口启动真实无头浏览器。画面由 DevTools 截图返回，鼠标坐标转换到浏览器视口；可点击、滚动、直接按键，或用「浏览器输入」提交整段文本。提供刷新页面、返回项目首页及停止会话，不提供任意脚本执行入口。
+进入「浏览器」，点击「启动预览」。项目页面直接显示在桌面现有 WebView 或 Web 入口的 iframe 中，可点击、输入中文、滚动和刷新。顶部只保留启动、刷新、外部打开、停止及状态；「预览设置」默认折叠，包含项目内目录、预览类型、必要的测试后端地址和可展开的日志。
 
-仅允许从当前任务已登记的 `127.0.0.1` 项目预览启动，不接管用户已有浏览器、个人配置或远端调试地址。Web 和 Tauri 均通过共享 HTTP/IPC 操作；没有把 iframe 或静态截图冒充实际浏览器操作。浏览器参数与权限独立于 Worker/Reviewer，不消耗模型预算，也不将浏览器可打开当作 Reviewer 接收结论。图形显示与无头浏览器为两种独立进程，运行时不要求 Node、Python 或 Playwright。
+静态页面自动识别，Vite 继续复用已有受管预览服务。配置错误会展开设置并显示实际原因；修改后点击「应用并启动」。页面刷新会重新连接仍运行的预览服务。切换标签保留页面及其输入；「刷新页面」重新加载项目首页。需要在完整浏览器中使用的功能可通过「外部打开」访问。
 
-Linux 发现系统 Chrome/Chromium，macOS 发现 Applications 中的 Chrome/Edge，Windows 查询 Program Files 和 LOCALAPPDATA 下的常用安装位置。可用 `AUTO_MONITOR_BROWSER` 指定浏览器程序绝对路径；缺少程序时页面明确提示安装。正常用户保留 Chrome 原有沙箱，Linux root 验证环境才使用 root 所需的启动参数。不自动下载浏览器。
+项目页面使用独立的 `http://127.0.0.1:<端口>` 来源；iframe 沙箱允许页面脚本、表单及弹窗，不能访问父窗口或调用应用的原生 IPC。主窗口的 CSP 只允许回环 HTTP 预览。任务预览配置与模型配置独立，预览操作不消耗模型调用预算。Vite 项目所需的 Node 与依赖仍属于项目开发环境，静态预览不需要这些工具。
 
-每个任务一份会话，最多同时开启两个任务浏览器。切换标签暂停画面轮询，刷新工作区复用同一服务端会话；停止浏览器、停止/替换预览、归档任务或正常退出时终止受管浏览器并删除该临时配置。浏览器画面和输入仅用于当前会话，不自动保存到检查证据或复用个人登录。进程异常退出不会自动重放用户操作；平台完整隔离与远程执行限制仍按既有边界记录。
+已移除独立的无头 Chrome/Edge、DevTools 控制、截图轮询、键鼠转发、临时浏览器配置，以及浏览器下载和随安装包分发流程。Agent/MCP 自己提供的浏览器工具由对应执行器管理。产品不再读取 `AUTO_MONITOR_BROWSER`。
 
-实现参考 [DevTools Page](https://chromedevtools.github.io/devtools-protocol/tot/Page/) 与 [Input](https://chromedevtools.github.io/devtools-protocol/tot/Input/)。原生服务只开放固定的截图、点击、滚动、文本及少量按键操作；调试连接、返回大小与操作等待均有上限，下载默认拒绝。用户通过预览页面主动进行的网络请求仍按浏览器环境执行。
+预览服务仅在浏览器页可见且窗口位于前台时查询状态：启动阶段每 500ms，运行阶段每 5 秒；隐藏后停止查询。停止预览会移除 iframe 并关闭受管服务，归档、删除和退出沿用既有服务清理逻辑。
 
-## 验证
+## 验证入口
 
-`web/tests/workspace.spec.mjs` 在 1100px、390px 通过真实 HTTP 与 Chrome，核对画面点击和文本输入后出现 `Hello Auto Monitor`、刷新与标签切换、工作区重载复用、停止后临时目录清理及无横向溢出。四次真实桌面验收脚本复用相同的预览交互，并在 Windows/macOS/Linux 的 Tauri WebView 执行。受控角色只承担模型替身，实际源码、Git 和浏览器操作仍真实执行。
+- `web/tests/workspace.spec.mjs`：1100px 与 390px，真实项目页面的中文输入、按钮点击、标签切换保留内容、刷新、工作区重载、停止清理及隐藏页停止轮询。
+- `web/tests/vite-preview.spec.mjs`：真实 Vite 项目和测试后端，嵌入预览、外部打开、配置持久化、失败修复及源项目保持不变。
+- `web/tests/desktop-acceptance.js` 与 `tools/verify-desktop-ci.mjs`：共享原生验收脚本，核对 WebView 中的项目交互及原生桥隔离；四次进程重启同时覆盖命令任务和 MCP 交付。Windows/macOS 的实际结果以 GitHub Actions 回执为准。
 
-归档清理见 [任务管理](native-task-management.md#任务完整清理)。商店版 Codex 发现修正见 [执行器设置](native-provider-settings.md#windows-商店版-codex)。
+归档清理见 [任务管理](native-task-management.md#任务完整清理)，Windows 商店版 Codex 见 [执行器设置](native-provider-settings.md#windows-商店版-codex)。
 
-提交 `15d6e6e` 的 [三平台原生与真实 WebView](https://github.com/sdnlink/the_last_km/actions/runs/47660874706) 已通过，包含从项目预览启动真实无头 Chrome/Edge、点击输入后读取预期页面文本、停止清理及重启后的交付追溯。[Windows/macOS 安装升级](https://github.com/sdnlink/the_last_km/actions/runs/47660874493) 同样通过。
+本次本机验证已通过：静态/Vite 宽窄屏预览、共享 MCP 四轮重启、执行页与底部输入布局、3 项 Rust 预览检查、Clippy，以及真实 Linux Tauri 四轮验收。最终 `.run` 包通过原生窗口验收，大小 208,123,969 字节，已检查压缩负载不包含浏览器资源。Windows/macOS 仍由本次提交后的 Actions 验证。

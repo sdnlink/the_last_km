@@ -572,7 +572,6 @@ impl Session {
             return Err("请先暂停或停止任务，再完整删除".into());
         }
         self.0.previews.lock().unwrap().remove(&record.task.id);
-        self.0.browsers.lock().unwrap().remove(&record.task.id);
         let job = plan(directory, &record)?;
         let fingerprint = digest(serde_json::to_vec(&job).map_err(message)?.as_slice());
         if revision.is_some_and(|revision| revision != fingerprint) {

@@ -98,18 +98,17 @@ if (!window.__nativeAcceptanceStarted) {
    [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='交付').click();
    if(config.phase===3){
     [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='浏览器').click();
-    const browser=document.querySelector('.browser-panel'),preview=browser.querySelector('.preview-panel');preview.open=true;
-    fill(preview.querySelector('form'),'mode','static');fill(preview.querySelector('form'),'directory','.');await wait(()=>button('启动预览')&&!button('启动预览').disabled,'preview start control ready');button('启动预览').click();
-    await wait(()=>preview.querySelector('[role="status"]').textContent==='预览已就绪','task preview ready in browser tab');await wait(()=>button('打开浏览器')&&!button('打开浏览器').disabled,'headless browser start control ready');button('打开浏览器').click();
-    await wait(()=>browser.querySelector('img').naturalWidth===1280&&browser.querySelector('img').getBoundingClientRect().width>0&&!browser.querySelector('.browser-input button').disabled,'real headless preview rendered');
-    if(config.bundledBrowser){const runtime=await invoke('task_operation',{taskId:'task-2',action:'browser-status',payload:{}});if(runtime.source!=='bundled'||!runtime.headless)throw Error('Desktop preview did not use the bundled headless browser');observed.push('bundled headless browser runs without local Chrome');}
-    const click=(x,y)=>{const image=browser.querySelector('img'),box=image.getBoundingClientRect();image.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:box.left+x*box.width/1280,clientY:box.top+y*box.height/800}));};
-    click(100,40);await wait(()=>browser.querySelector('.browser-viewport').getAttribute('aria-busy')==='false','preview input focused');
-    const input=browser.querySelector('[name="browser-text"]');input.value='Auto Monitor';browser.querySelector('.browser-input').requestSubmit();await wait(()=>!input.disabled,'preview text inserted');
-    click(100,110);await wait(()=>browser.querySelector('.browser-viewport').getAttribute('aria-busy')==='false','preview button clicked');
-    await wait(async()=>{const result=await invoke('task_operation',{taskId:'task-2',action:'browser-status',payload:{}});if(!result.text.includes('Hello Auto Monitor'))window.lastBrowserText=result.text;return result.text.includes('Hello Auto Monitor');},'actual preview interaction accepted');
-    await wait(()=>button('停止浏览器')&&!button('停止浏览器').disabled,'headless browser stop control ready');button('停止浏览器').click();await wait(()=>browser.querySelector('[role="status"]').textContent==='浏览器未启动','headless browser stopped and profile cleaned');
-    await invoke('task_operation',{taskId:'task-2',action:'preview-stop',payload:{}});
+    const browser=document.querySelector('.browser-panel');
+    await wait(()=>button('启动预览')&&!button('启动预览').disabled,'preview start control ready');button('启动预览').click();
+    await wait(()=>browser.querySelector('iframe')?.src.startsWith('http://127.0.0.1:'),'project rendered in the host WebView');
+    const frame=browser.querySelector('iframe'),origin=new URL(frame.src).origin;let response=null;
+    const receive=event=>{if(event.source===frame.contentWindow&&event.origin===origin&&event.data?.type==='native-preview-result')response=event.data;};
+    window.addEventListener('message',receive);
+    try{await wait(()=>{if(response)return true;frame.contentWindow.postMessage({type:'native-preview-input',text:'Auto Monitor'},origin);return false;},'project page input and click in the host WebView');}finally{window.removeEventListener('message',receive);}
+    if(response.text!=='Hello Auto Monitor'||response.nativeBridge)throw Error('Project preview interaction or native bridge isolation failed: '+JSON.stringify(response));
+    observed.push('project input and clicks in isolated host WebView without headless browser');
+    await wait(()=>button('停止预览')&&!button('停止预览').disabled,'preview stop control ready');button('停止预览').click();
+    await wait(()=>!browser.querySelector('iframe')&&browser.querySelector('[role="status"]').textContent==='尚未启动','project preview stopped');
     [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='交付').click();
    }
    const history=document.querySelector('.history-panel');history.open=true;
@@ -131,5 +130,5 @@ if (!window.__nativeAcceptanceStarted) {
    observed.push('shared conclusions, Reviewer intake and complete requirements');
   }
   if(errors.length)throw Error(errors.join('; '));await invoke('acceptance_report',{result:{passed:true,observed,errors,viewport:{width:innerWidth,height:innerHeight}}});
- })().catch(error=>invoke('acceptance_report',{result:{passed:false,observed,error:String(error),stack:error.stack,errors,lastBrowserText:window.lastBrowserText,browserState:{status:document.querySelector('.browser-panel [role="status"]')?.textContent,error:document.querySelector('.browser-panel [role="alert"]')?.textContent,imageWidth:document.querySelector('.browser-panel img')?.naturalWidth,busy:document.querySelector('.browser-viewport')?.getAttribute('aria-busy'),buttons:[...document.querySelectorAll('.browser-toolbar button')].map(node=>({text:node.textContent,disabled:node.disabled}))}}}));
+ })().catch(error=>invoke('acceptance_report',{result:{passed:false,observed,error:String(error),stack:error.stack,errors,browserState:{status:document.querySelector('.browser-panel [role="status"]')?.textContent,error:document.querySelector('.browser-panel [role="alert"]')?.textContent,busy:document.querySelector('.browser-viewport')?.getAttribute('aria-busy'),buttons:[...document.querySelectorAll('.browser-toolbar button')].map(node=>({text:node.textContent,disabled:node.disabled}))}}}));
 }

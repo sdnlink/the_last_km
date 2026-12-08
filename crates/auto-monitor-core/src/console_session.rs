@@ -111,16 +111,12 @@ struct Inner {
     closing: AtomicBool,
     previews: Mutex<BTreeMap<String, crate::managed_preview::ManagedPreview>>,
     installations: Arc<crate::agent_installation::Manager>,
-    browsers: Mutex<BTreeMap<String, crate::native_browser::Browser>>,
     input_reviews: Mutex<BTreeMap<String, Arc<AtomicU8>>>,
 }
 
 impl Drop for Inner {
     fn drop(&mut self) {
         self.installations.stop();
-        if let Ok(browsers) = self.browsers.get_mut() {
-            browsers.clear();
-        }
     }
 }
 
@@ -908,63 +904,6 @@ impl Session {
             );
         }
         if [
-            "browser-start",
-            "browser-stop",
-            "browser-status",
-            "browser-action",
-        ]
-        .contains(&action)
-        {
-            let mut browsers = self.0.browsers.lock().unwrap();
-            if action == "browser-stop" {
-                browsers.remove(task_id);
-                return Ok(crate::native_browser::idle());
-            }
-            if action == "browser-start" {
-                if self.is_shutting_down() {
-                    return Err("程序正在关闭，无法启动浏览器".into());
-                }
-                if !browsers.contains_key(task_id) {
-                    if browsers.len() >= 2 {
-                        return Err("最多同时打开两个任务浏览器，请先停止其他会话".into());
-                    }
-                    let previews = self.0.previews.lock().unwrap();
-                    let preview = previews
-                        .get(task_id)
-                        .ok_or("请先启动当前任务的项目预览")?
-                        .status();
-                    if preview["status"] != "ready" {
-                        return Err("项目预览尚未就绪，请查看预览状态".into());
-                    }
-                    let url = preview["url"].as_str().ok_or("项目预览地址无效")?;
-                    let profile = directory
-                        .join("native-previews")
-                        .join(task_id)
-                        .join(format!(
-                            "browser-{}",
-                            std::time::SystemTime::now()
-                                .duration_since(std::time::UNIX_EPOCH)
-                                .unwrap_or_default()
-                                .as_nanos()
-                        ));
-                    browsers.insert(
-                        task_id.into(),
-                        crate::native_browser::Browser::start(&profile, url)?,
-                    );
-                }
-            }
-            return match browsers.get_mut(task_id) {
-                Some(browser) => {
-                    if action == "browser-action" {
-                        browser.action(&payload)
-                    } else {
-                        browser.snapshot()
-                    }
-                }
-                None => Ok(crate::native_browser::idle()),
-            };
-        }
-        if [
             "preview-start",
             "preview-stop",
             "preview-status",
@@ -1016,9 +955,7 @@ impl Session {
             drop(state);
             let mut previews = self.0.previews.lock().unwrap();
             if action == "preview-stop" {
-                self.0.browsers.lock().unwrap().remove(task_id);
                 previews.remove(task_id);
-                self.0.browsers.lock().unwrap().remove(task_id);
                 let mut value = crate::managed_preview::idle(&preview_directory)?;
                 value["status"] = json!("idle");
                 value["running"] = json!(false);
@@ -1305,7 +1242,6 @@ impl Session {
             control.store(2, Ordering::Release);
         }
         self.0.installations.stop();
-        self.0.browsers.lock().unwrap().clear();
         self.0.previews.lock().unwrap().clear();
         {
             let state = self.0.state.lock().unwrap();
@@ -1514,7 +1450,6 @@ impl Session {
             closing: AtomicBool::new(false),
             previews: Mutex::new(BTreeMap::new()),
             installations: Arc::new(crate::agent_installation::Manager::default()),
-            browsers: Mutex::new(BTreeMap::new()),
             input_reviews: Mutex::new(BTreeMap::new()),
         }));
         {

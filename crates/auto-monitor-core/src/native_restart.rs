@@ -61,7 +61,6 @@ impl Session {
             tasks
         };
         self.0.installations.stop();
-        self.0.browsers.lock().unwrap().clear();
         self.0.previews.lock().unwrap().clear();
         let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while !self.0.state.lock().unwrap().running.is_empty() || self.0.installations.active() > 0

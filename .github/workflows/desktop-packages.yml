@@ -14,9 +14,6 @@ on:
       - 'web/**'
       - 'Cargo.*'
       - 'tools/desktop-package-config.mjs'
-      - 'tools/prepare-browser-runtime.py'
-      - 'tools/browser-runtime.lock.json'
-      - 'tools/verify-bundled-browser.py'
       - 'tools/verify-native-upgrade.mjs'
       - 'tools/verify-app-version.mjs'
       - 'tools/upgrade-baseline.json'
@@ -44,8 +41,6 @@ jobs:
         with:
           node-version: '22'
       - run: node tools/verify-app-version.mjs
-      - name: Prepare pinned offline browser
-        run: python tools/prepare-browser-runtime.py --destination target/browser-runtime/browser
       - name: Prepare package configuration
         shell: bash
         run: node tools/desktop-package-config.mjs
@@ -147,7 +142,6 @@ jobs:
             if ($receipt.version -ne (Get-Content crates/auto-monitor-desktop/tauri.conf.json -Raw | ConvertFrom-Json).version) { throw 'Upgraded installed version mismatch' }
           }
           ./tools/verify-windows-window.ps1 -Binary "$destination/auto-monitor-desktop.exe"
-          python tools/verify-bundled-browser.py --directory "$destination/browser" --receipt artifacts/installed-browser.json
           Get-FileHash $installer.FullName -Algorithm SHA256 | ConvertTo-Json | Out-File artifacts/installer-hash.json -Encoding utf8
       - name: Mount, upgrade and reinstall on macOS
         if: runner.os == 'macOS'
@@ -180,7 +174,6 @@ jobs:
             "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app/Contents/MacOS/auto-monitor-desktop" doctor --data-dir "$GITHUB_WORKSPACE/artifacts/native-upgrade/data" > "artifacts/install-$pass.json"
             node -e "const value=require('./artifacts/install-$pass.json');if(value.version!==require('./crates/auto-monitor-desktop/tauri.conf.json').version)throw Error('Upgraded installed version mismatch')"
           done
-          python tools/verify-bundled-browser.py --directory "$RUNNER_TEMP/AutoMonitorInstalled/Auto Monitor.app/Contents/Resources/browser" --receipt artifacts/installed-browser.json
           shasum -a 256 "$package" > artifacts/installer.sha256
       - name: Resume saved candidate after installation upgrade
         run: node tools/verify-native-upgrade.mjs --phase resume
@@ -196,7 +189,6 @@ jobs:
             target/release/bundle/nsis/*-setup.exe
             target/release/bundle/dmg/*.dmg
             artifacts/package-config.json
-            artifacts/installed-browser.json
             artifacts/install-*.json
             artifacts/installer*
             artifacts/native-upgrade/before.json

@@ -13,9 +13,6 @@ MAGIC = b'AUTO_MONITOR_NATIVE_V1'
 
 def build(distribution, bootstrap, output):
     distribution = distribution.resolve()
-    browser = distribution / 'browser'
-    if not (browser / 'manifest.json').is_file() or not (browser / 'chrome-headless-shell').is_file():
-        raise ValueError('Bundled headless browser missing; run tools/prepare-browser-runtime.py first')
     runtime = distribution / 'runtime'
     prefix = str(runtime).encode()
     entries = [str(runtime)]
@@ -31,7 +28,7 @@ def build(distribution, bootstrap, output):
         payload = Path(temporary) / 'payload.tar.gz'
         subprocess.run(['tar', '--sort=name', '--mtime=@0', '--owner=0', '--group=0', '--numeric-owner',
                         '-czf', str(payload), '-C', str(distribution), 'auto-monitor-desktop',
-                        'libexec', 'runtime', 'browser', '.runtime-relocation', 'build-environment.txt'], check=True)
+                        'libexec', 'runtime', '.runtime-relocation', 'build-environment.txt'], check=True)
         digest = hashlib.sha256()
         with payload.open('rb') as stream:
             for chunk in iter(lambda: stream.read(1024*1024), b''):

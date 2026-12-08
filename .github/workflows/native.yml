@@ -28,7 +28,7 @@ jobs:
           node-version: '22'
       - run: node tools/verify-app-version.mjs
       - name: Verify Cargo cache execution leases
-        run: python -m unittest tests.test_cargo_cache tests.test_browser_runtime -v
+        run: python -m unittest tests.test_cargo_cache -v
       - name: Prepare native role isolation
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y bubblewrap && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -133,10 +133,6 @@ jobs:
       - run: cargo check --locked -p auto-monitor-desktop
       - run: cargo test --locked -p auto-monitor-desktop --test task_log_session
       - run: cargo build --locked -p auto-monitor-desktop --features desktop-acceptance
-      - name: Prepare offline browser for native WebView acceptance
-        run: python tools/prepare-browser-runtime.py --destination target/debug/browser
-      - name: Verify offline browser executable
-        run: python tools/verify-bundled-browser.py --directory target/debug/browser --receipt artifacts/native-desktop/offline-browser.json
       - run: cargo build --locked -p auto-monitor-cli -p auto-monitor-web
       - if: runner.os == 'Windows'
         run: node tools/verify-windows-desktop.mjs target/debug/auto-monitor-desktop.exe
@@ -182,8 +178,6 @@ jobs:
           if-no-files-found: error
       # The artifact uses a separate build without the test-only IPC command.
       - run: cargo build --locked --release -p auto-monitor-desktop
-      - name: Include offline browser beside portable executable
-        run: python tools/prepare-browser-runtime.py --destination target/release/browser
       - if: runner.os == 'Windows'
         run: node tools/verify-windows-desktop.mjs
       - if: runner.os == 'Windows'
@@ -194,7 +188,6 @@ jobs:
           path: |
             target/release/auto-monitor-desktop
             target/release/auto-monitor-desktop.exe
-            target/release/browser/
   browser:
     if: ${{ inputs.native_only_os == '' || inputs.native_only_os == 'all' }}
     runs-on: ubuntu-24.04
@@ -208,8 +201,6 @@ jobs:
       - name: Prepare native role isolation
         run: sudo apt-get update && sudo apt-get install -y bubblewrap && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: cargo build --locked -p auto-monitor-web
-      - name: Prepare offline browser for project previews
-        run: python tools/prepare-browser-runtime.py --destination target/debug/browser
       - run: npm install --prefix web --no-save --package-lock=false playwright@1.50.1 vite@6.4.6
       - run: web/node_modules/.bin/playwright install --with-deps chromium
       - name: Verify shared task pages

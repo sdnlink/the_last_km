@@ -2,7 +2,7 @@ import {workspaceTabs,executionDashboard} from "./workspace-ui.js";
 import {browserPanel} from "./browser-ui.js";
 import {retentionCreation,retentionPanel} from "./retention-ui.js";
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
-import { createTransport, createRefreshQueue } from "./transport.js";
+import { createTransport, createRefreshQueue, createTaskPoller } from "./transport.js";
 import { initializeLayout, initializeTheme } from "./layout.js";
 import {supervisionPanel,supervisionCreation} from "./supervision-ui.js";
 import { initializeOverview, legacyPanel } from "./overview-ui.js";
@@ -27,7 +27,9 @@ const search = document.querySelector("#task-search");
 const filterTasks = () => { for (const button of taskButtons) button.hidden = !button.getAttribute("aria-label").toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()); };
 search.addEventListener("input", filterTasks);
 const statuses = { Pending: "待运行", Running: "运行中", Pausing: "暂停中", Paused: "已暂停", Stopping: "停止中", Stopped: "已停止", Interrupted: "运行中断", Succeeded: "命令执行完成", Failed: "失败" };
-let transport;
+let transport, taskPoller;
+const activeStates = new Set(["Running", "Pausing", "Stopping"]);
+const visible = (view) => !document.hidden && view.page.isConnected && detail.contains(view.page);
 
 function setStatus(node, state, detail = "") {
   const label = state === "Succeeded" && node.dataset.kind === "agent" ? "审查已接收" : statuses[state] ?? state;
@@ -65,30 +67,30 @@ function logStreams(panel) {
 }
 
 function applyUpdate(update) {
-  const view = views.get(update.task_id)?.modules.get(update.module_id);
+  const taskView = views.get(update.task_id);
+  const view = taskView?.modules.get(update.module_id);
   if (!view) return;
+  view.logRevision++;
   if (update.kind === "started") {
-    view.run.disabled = true;
-    setStatus(view.status, "Running");
-    delete view.panel.dataset.hasOutput;
+    if (visible(taskView)) {
+      view.run.disabled = true;
+      setStatus(view.status, "Running");
+      delete view.panel.dataset.hasOutput;
+    }
     for (const stream of Object.values(view.streams)) {
-      stream.node.textContent = "";
+      stream.text = "";
       stream.decoder = new TextDecoder();
     }
+    taskPoller?.request();
   } else if (update.kind === "output") {
     if (view.diskLogs) return;
     const stream = view.streams[update.stream];
-    if (update.bytes.length) view.panel.dataset.hasOutput = "true";
-    stream.node.append(stream.decoder.decode(Uint8Array.from(update.bytes), { stream: true }));
-    views.get(update.task_id)?.dashboard.output(stream.node.textContent,`${update.module_id}:${update.stream}`);
-    if (view.follow.checked) stream.node.scrollTop = stream.node.scrollHeight;
+    stream.text = ((stream.text || "") + stream.decoder.decode(Uint8Array.from(update.bytes), { stream: true })).slice(-262144);
   } else if (update.kind === "finished") {
     for (const stream of Object.values(view.streams)) {
-      stream.node.append(stream.decoder.decode());
+      stream.text = ((stream.text || "") + stream.decoder.decode()).slice(-262144);
     }
-    setStatus(view.status, update.success ? "Succeeded" : "Failed", update.detail);
-    view.run.disabled = false;
-    void refreshTasks().catch(report);
+    taskPoller?.request();
   }
 }
 
@@ -157,7 +159,7 @@ function addTask(task, transport) {
         report(error);
       }
     });
-    modules.set(module.id, { panel, status, run, diskLogs: Boolean(module.persistent), attempt: module.attempt ?? 0, follow: panel.querySelector("input"), streams: logStreams(panel) });
+    modules.set(module.id, { panel, status, run, diskLogs: Boolean(module.persistent), attempt: module.attempt ?? 0, logRevision: 0, logKey: null, logRequest: null, follow: panel.querySelector("input"), streams: logStreams(panel) });
     page.append(panel);
   }
   if (!task.modules.length) page.append(emptyState("暂无模块"));
@@ -165,7 +167,7 @@ function addTask(task, transport) {
   if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
   const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));
   const workspace=workspaceTabs(page,task);
-  views.set(task.id, { page, modules, taskStatus, controls, agent, supervision, management, workspace, dashboard });
+  views.set(task.id, { page, modules, taskStatus, controls, agent, supervision, management, workspace, dashboard, task });
 
   const button = document.createElement("button");
   button.type = "button";
@@ -189,10 +191,12 @@ function addTask(task, transport) {
   itemBody.append(name,stateText);button.append(itemBody,status);
   button.addEventListener("click", () => {
     for (const item of taskButtons) item.setAttribute("aria-pressed", String(item === button));
-    detail.replaceChildren(views.get(task.id).page);
+    const view = views.get(task.id);
+    detail.replaceChildren(view.page);
     document.querySelector("#overview").setAttribute("aria-pressed","false");document.querySelector("#archives").setAttribute("aria-pressed","false");
     document.title = `${task.name} · Auto Monitor`;
-    for (const module of task.modules) void restoreLogs(task.id, module.id).catch(report);
+    updateTask(view.task);
+    void refreshLogs(view).catch(report);
     for (const view of modules.values()) {
       if (view.follow.checked) {
         for (const stream of Object.values(view.streams)) stream.node.scrollTop = stream.node.scrollHeight;
@@ -206,22 +210,52 @@ function addTask(task, transport) {
   updateTask(task);
 }
 
-async function restoreLogs(taskId, moduleId) {
-  const logs = await transport.moduleLogs(taskId, moduleId);
-  const view = views.get(taskId)?.modules.get(moduleId);
-  if (!view || !logs.persistent || logs.attempt < view.attempt) return;
+async function refreshLogs(taskView) {
+  if (!visible(taskView)) return;
+  await Promise.all(taskView.task.modules.map(module => {
+    const view = taskView.modules.get(module.id);
+    if (!view) return;
+    if (!view.diskLogs) {
+      const hasOutput = Object.values(view.streams).some(stream => stream.text);
+      if (hasOutput && !view.panel.hasAttribute('data-has-output')) view.panel.dataset.hasOutput = "true";
+      else if (!hasOutput) delete view.panel.dataset.hasOutput;
+      for (const name of ["stdout", "stderr"]) renderLog(taskView, module.id, view, name, view.streams[name].text || "");
+      return;
+    }
+    const key = JSON.stringify([module.attempt ?? 0, module.status, view.logRevision]);
+    if (view.logRequest) return view.logRequest.then(() => {
+      // A finish event can arrive while a selection's earlier disk read is in
+      // flight. Do not mistake that running snapshot for the final log tail.
+      if (visible(taskView) && !activeStates.has(module.status) && view.logKey !== key) return refreshLogs(taskView);
+    });
+    // Only a running module needs fallback disk snapshots. Finished logs are
+    // read once per attempt/state/event; selecting a cached task reuses them.
+    if (view.logKey === key && !activeStates.has(module.status)) return;
+    view.logRequest = restoreLogs(taskView, module.id, view, key).finally(() => { view.logRequest = null; });
+    return view.logRequest;
+  }));
+}
+
+function renderLog(taskView, moduleId, view, name, text) {
+  const node = view.streams[name].node;
+  if (node.textContent === text) return;
+  const scrollTop = node.scrollTop;
+  node.textContent = text;
+  taskView.dashboard.output(text, `${moduleId}:${name}`);
+  node.scrollTop = view.follow.checked ? node.scrollHeight : scrollTop;
+}
+
+async function restoreLogs(taskView, moduleId, view, key) {
+  const logs = await transport.moduleLogs(taskView.task.id, moduleId);
+  if (!visible(taskView) || views.get(taskView.task.id) !== taskView || !logs.persistent || logs.attempt < view.attempt) return;
   view.attempt = logs.attempt;
-  view.diskLogs = true;
+  view.logKey = key;
   if (logs.stdout.length || logs.stderr.length) view.panel.dataset.hasOutput = "true";
   else delete view.panel.dataset.hasOutput;
   for (const name of ["stdout", "stderr"]) {
     // Disk is the authoritative snapshot; replacing avoids duplicate SSE chunks.
     const text = new TextDecoder().decode(Uint8Array.from(logs[name]));
-    const node = view.streams[name].node;
-    const scrollTop = node.scrollTop;
-    if (node.textContent !== text) {node.textContent = text;views.get(taskId)?.dashboard.output(text,`${moduleId}:${name}`);}
-    node.scrollTop = view.follow.checked ? node.scrollHeight : scrollTop;
-    view.streams[name].decoder = new TextDecoder();
+    renderLog(taskView, moduleId, view, name, text);
     if (text) view.panel.dataset.hasOutput = "true";
   }
   if (logs.truncated) view.panel.title = "显示最近 256 KiB，可在历史日志中查看保留内容";
@@ -230,6 +264,22 @@ async function restoreLogs(taskId, moduleId) {
 function updateTask(task) {
   const view = views.get(task.id);
   if (!view) return;
+  view.task = task;
+  const taskButton = taskButtons.find(button => button.dataset.taskId === task.id);
+  if (taskButton && taskButton.dataset.taskState !== task.status) {
+    taskButton.dataset.taskState = task.status;
+    taskButton.querySelector('.task-state-text').textContent = statuses[task.status] ?? task.status;
+    const indicator = taskButton.querySelector('.status-indicator');
+    indicator.dataset.state = task.status;
+    indicator.setAttribute('aria-label', statuses[task.status] ?? task.status);
+    indicator.title = statuses[task.status] ?? task.status;
+  }
+  if (!visible(view)) return;
+  const snapshot = JSON.stringify(task);
+  if (view.snapshot === snapshot) {
+    if (activeStates.has(task.status)) { view.agent?.tick(task); view.dashboard.tick(task); }
+    return;
+  }
   view.agent?.update(task);view.management?.update(task);view.dashboard?.update(task);
   const active = ["Running", "Pausing", "Stopping"].includes(task.status);
   const autoWaiting=automaticRecoveryPending(task);
@@ -241,13 +291,6 @@ function updateTask(task) {
   view.controls.get("stop").hidden = !(active||autoWaiting) || task.status === "Stopping";
   view.controls.get("pause").textContent=autoWaiting?"暂停自动恢复":"在模块结束后暂停";
   view.controls.get("stop").textContent=autoWaiting?"停止自动恢复":"停止当前命令";
-  const indicator = taskButtons.find((button) => button.dataset.taskId === task.id)?.querySelector(".status-indicator");
-  if (indicator) {
-    const taskButton=indicator.closest('.task-button');taskButton.dataset.taskState=task.status;taskButton.querySelector('.task-state-text').textContent=statuses[task.status]??task.status;
-    indicator.dataset.state = task.status;
-    indicator.setAttribute("aria-label", statuses[task.status] ?? task.status);
-    indicator.title = statuses[task.status] ?? task.status;
-  }
   for (const module of task.modules) {
     const panel = view.modules.get(module.id);
     if (!panel) continue;
@@ -255,6 +298,7 @@ function updateTask(task) {
     panel.run.disabled = active;
     panel.attempt = Math.max(panel.attempt, module.attempt ?? 0);
   }
+  view.snapshot = snapshot;
 }
 
 const refreshTasks = createRefreshQueue(async () => {
@@ -268,15 +312,15 @@ const refreshTasks = createRefreshQueue(async () => {
       if (selected) { if(taskButtons.length) taskButtons[0].click();else detail.replaceChildren(welcomeState()); }
     }
   }
-  document.querySelector("#task-count").textContent=`${tasks.length} 个任务`;
+  const count = document.querySelector("#task-count"), label = `${tasks.length} 个任务`;
+  if (count.textContent !== label) count.textContent = label;
   for (const task of tasks) {
     if (!views.has(task.id)) addTask(task, transport);
     else updateTask(task);
   }
-  // Periodic disk snapshots also recover from a missed/disconnected event stream.
-  const selected = taskButtons.find((button) => button.getAttribute("aria-pressed") === "true")?.dataset.taskId;
-  const task = tasks.find((task) => task.id === selected);
-  if (task) await Promise.all(task.modules.map((module) => restoreLogs(task.id, module.id)));
+  const view = [...views.values()].find(visible);
+  if (view) await refreshLogs(view);
+  taskPoller?.schedule();
 });
 
 function initializeCreation() {
@@ -385,8 +429,10 @@ async function initialize() {
       if (!document.querySelector("#create-dialog").open) document.querySelector("#create-task").click();
     }
   });
-  const timer = setInterval(() => { void refreshTasks().catch(report); }, 1000);
-  window.addEventListener("pagehide", () => clearInterval(timer), { once: true });
+  taskPoller = createTaskPoller({ refresh: refreshTasks, onError: report, delay: () =>
+    [...views.values()].some(({task}) => activeStates.has(task.status) || automaticRecoveryPending(task) || task.workflow?.input_reviews?.some(row => row.status === 'analyzing')) ? 2000 : 10000 });
+  taskPoller.schedule();
+  window.addEventListener("pagehide", () => taskPoller.stop(), { once: true });
   if(transport.desktopReady){
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     await transport.desktopReady();

@@ -341,6 +341,22 @@ export function agentPanel(task, transport, refresh, report) {
   const resources=resourcePanel(task,transport),preview=browserPanel(task,transport);
   const metering=document.createElement("details"),meteringTitle=document.createElement("summary");meteringTitle.textContent="用量与预算";metering.dataset.settingsSection="usage";metering.append(meteringTitle,metrics,usage);
   panel.append(progress,metering,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,manifest,requirements,operations,roleDetails,configuration,detail,composerPanel);
+  panel.tick = next => {
+    const workflow=next.workflow;if(!workflow)return;
+    const accepted = workflow.deliveries.filter((row) => row.kind === "accepted");
+    const repositoryNames=Object.keys(workflow.repositories||{});if(!repositoryNames.length)repositoryNames.push("main");
+    const multipleRepositories=repositoryNames.length>1;
+    const stage = { plan: "Reviewer 规划", coverage: "独立覆盖审核", execute: "Worker 执行", review: "Reviewer 审查", recover: "Referee 仲裁", waiting: "等待恢复条件", done: "派单已接收" }[workflow.phase] || workflow.phase;
+    const elapsed=(workflow.total_usage?.seconds??workflow.elapsed_seconds)+(["Running","Pausing","Stopping"].includes(next.status)&&workflow.active_since?Math.max(0,Date.now()/1000-workflow.active_since):0);
+    for(const [position,value] of [accepted.length,workflow.total_usage?.calls??workflow.calls,`${Math.round(elapsed)} s`,(workflow.requirement_queue||[]).length].entries()){if(metricValues[position].textContent!==String(value))metricValues[position].textContent=String(value);}
+    const completed = accepted.length && accepted.every((row) => row.available) ? "已完成独立验收" : "审查已接收，尚有检查缺口";
+    const waiting=automaticRecoveryPending(next), recovery=workflow.recovery_wait;
+    const probeTime=waiting&&recovery.next_probe_at?new Date(recovery.next_probe_at*1000):null;
+    const probeLabel=probeTime&&!Number.isNaN(probeTime.valueOf())?` · 下次探测 ${probeTime.toLocaleTimeString(document.documentElement.lang)}`:"";
+    const waitReason=waiting?(recovery.last_error||recovery.condition):"";
+    const text = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.total_usage?.calls??workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}${probeLabel}${waitReason&&waitReason!==workflow.error?` · ${waitReason}`:""}`;
+    if(progress.textContent!==text)progress.textContent=text;
+  };
   panel.update = (next) => {
     taskActive=["Running","Pausing","Stopping"].includes(next.status);
     if(!rolesBusy)saveRoles.textContent=taskActive?"暂停并保存角色":"保存角色";
@@ -370,18 +386,7 @@ export function agentPanel(task, transport, refresh, report) {
     if(!budgetForm.dataset.dirty&&!budgetForm.contains(document.activeElement)){
       for(const [name,value] of [["calls",workflow.max_agent_calls],["minutes",workflow.max_runtime_seconds/60],["storage",workflow.max_storage_mb],["tokens",workflow.max_tokens??0],["cost",workflow.max_cost_usd??0],...resourceFields.map(([key])=>[key,workflow[key]??0])])if(value!=null)budgetForm.elements.namedItem(name).value=String(value);
     }
-    const accepted = workflow.deliveries.filter((row) => row.kind === "accepted");
-    const repositoryNames=Object.keys(workflow.repositories||{});if(!repositoryNames.length)repositoryNames.push("main");
-    const multipleRepositories=repositoryNames.length>1;
-    const stage = { plan: "Reviewer 规划", coverage: "独立覆盖审核", execute: "Worker 执行", review: "Reviewer 审查", recover: "Referee 仲裁", waiting: "等待恢复条件", done: "派单已接收" }[workflow.phase] || workflow.phase;
-    const elapsed=(workflow.total_usage?.seconds??workflow.elapsed_seconds)+(workflow.active_since?Math.max(0,Date.now()/1000-workflow.active_since):0);
-    for(const [position,value] of [accepted.length,workflow.total_usage?.calls??workflow.calls,`${Math.round(elapsed)} s`,(workflow.requirement_queue||[]).length].entries())metricValues[position].textContent=String(value);
-    const completed = accepted.length && accepted.every((row) => row.available) ? "已完成独立验收" : "审查已接收，尚有检查缺口";
-    const waiting=automaticRecoveryPending(next), recovery=workflow.recovery_wait;
-    const probeTime=waiting&&recovery.next_probe_at?new Date(recovery.next_probe_at*1000):null;
-    const probeLabel=probeTime&&!Number.isNaN(probeTime.valueOf())?` · 下次探测 ${probeTime.toLocaleTimeString(document.documentElement.lang)}`:"";
-    const waitReason=waiting?(recovery.last_error||recovery.condition):"";
-    progress.textContent = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.total_usage?.calls??workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}${probeLabel}${waitReason&&waitReason!==workflow.error?` · ${waitReason}`:""}`;
+    panel.tick(next);
     deliveries.update(next);
     pending.replaceChildren(...(workflow.pending_inputs||[]).map(row=>{const item=document.createElement("li"),text=document.createElement("span"),time=document.createElement("time");item.dataset.inputId=String(row.id);text.dataset.userContent="";text.textContent=row.text;const date=new Date(row.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);item.append(row.action==="queue"?"待加入后续队列：":"待应用：",text,time);return item;}));pending.hidden=!pending.childElementCount;
     queue.replaceChildren(...(workflow.requirement_queue||[]).map((row,index,rows)=>{

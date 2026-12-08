@@ -9,7 +9,8 @@ export function previewPanel(task,transport){
  const start=document.createElement('button'),stop=document.createElement('button'),refresh=document.createElement('button');start.type='submit';stop.type=refresh.type='button';start.textContent='启动预览';stop.textContent='停止预览';refresh.textContent='刷新预览';link.textContent='打开预览';link.target='_blank';link.rel='noopener noreferrer';link.hidden=true;actions.className='form-actions';actions.append(start,stop,refresh,link);form.append(actions);panel.append(summary,state,stamp,form,error,logs);panel.className='preview-panel';
  let timer=null,busy=false,loaded=false,dirty=false,last=null,revision=0,current=Promise.resolve();
  const labels={idle:'尚未启动',starting:'预览启动中',ready:'预览已就绪',needs_input:'需要测试后端地址',failed:'预览启动失败',interrupted:'预览已中断'};
- function schedule(){clearTimeout(timer);timer=null;if(panel.open&&panel.isConnected&&last&&['starting','ready'].includes(last.status))timer=setTimeout(()=>{timer=null;void request('preview-status');},1500);}
+ function shown(){return !document.hidden&&panel.open&&panel.isConnected&&!panel.closest('[hidden]');}
+ function schedule(){clearTimeout(timer);timer=null;if(shown()&&last&&['starting','ready'].includes(last.status))timer=setTimeout(()=>{timer=null;if(shown())void request('preview-status');},1500);}
  function apply(value){last=value;loaded=true;state.textContent=labels[value.status]||value.status;link.hidden=value.status!=='ready'||!value.url;if(!link.hidden)link.href=value.url;stop.disabled=!['starting','ready'].includes(value.status);error.hidden=!value.message;if(value.message)error.textContent=value.message;
   if(!dirty)for(const key of Object.keys(fields))if(value.preferences?.[key]!=null)fields[key].value=value.preferences[key];
   log.textContent=(value.log_truncated?'日志仅保留最近 1 MiB\n':'')+(value.log_tail||'');logs.hidden=!log.textContent;stamp.hidden=!value.observed_at;if(!stamp.hidden){const date=new Date(value.observed_at*1000);stamp.dateTime=date.toISOString();stamp.textContent=date.toLocaleString(document.documentElement.lang);}schedule();
@@ -19,5 +20,7 @@ export function previewPanel(task,transport){
  link.addEventListener('click',event=>{if(globalThis.__TAURI__){event.preventDefault();void transport.taskOperation(task.id,'preview-open').catch(reason=>{error.textContent=reason.message||String(reason);error.hidden=false;});}});
  panel.addEventListener('toggle',()=>{if(panel.open&&!loaded)void request('preview-status');else schedule();});
  panel.update=workflow=>{const names=Object.keys(workflow.repositories||{});if(!names.length)names.push('main');const select=fields.repository,prior=select.value;if([...select.options].map(o=>o.value).join('\n')!==names.join('\n')){select.replaceChildren(...names.map(name=>{const option=document.createElement('option');option.value=option.textContent=name;return option;}));select.value=names.includes(prior)?prior:names.includes('main')?'main':names[0];}select.parentElement.hidden=names.length<2;if(panel.open&&panel.isConnected&&!timer&&!busy){if(!loaded)void request('preview-status');else schedule();}};
+ panel.visibilityChanged=()=>{if(!shown()){clearTimeout(timer);timer=null;}else if(!timer&&!busy){if(!loaded)void request('preview-status');else schedule();}};
+ panel.dispose=()=>{clearTimeout(timer);timer=null;};
  return panel;
 }

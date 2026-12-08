@@ -21,6 +21,26 @@ export function createRefreshQueue(refresh) {
   };
 }
 
+// Completion events and user actions refresh immediately. Polling is only a
+// fallback for progress and missed events, and never runs behind a hidden window.
+export function createTaskPoller({ refresh, delay, onError, visibility = document }) {
+  let timer = null, stopped = false;
+  const clear = () => { clearTimeout(timer); timer = null; };
+  const schedule = (milliseconds = delay()) => {
+    clear();
+    if (stopped || visibility.hidden) return;
+    timer = setTimeout(async () => {
+      timer = null;
+      try { await refresh(); } catch (error) { onError(error); }
+      finally { schedule(); }
+    }, milliseconds);
+  };
+  const request = () => schedule(0);
+  const changed = () => visibility.hidden ? clear() : request();
+  visibility.addEventListener("visibilitychange", changed);
+  return { schedule, request, stop() { stopped = true; clear(); visibility.removeEventListener("visibilitychange", changed); } };
+}
+
 export function createTransport() {
   const tauri = globalThis.__TAURI__;
   if (!tauri) return createBrowserTransport();

@@ -120,19 +120,23 @@ export function executionDashboard(task){
  }
  inspector.append(inspectorHeading,current,meter,facts,scene);panel.append(feed,inspector);
  const wide=matchMedia('(min-width:980px)'),resize=()=>{inspector.open=wide.matches;};resize();wide.addEventListener('change',resize);
- let lastKey=null;const snapshots=new Map(),lastOutput=new Map(),acceptedDeliveries=new Set();
+ let lastKey=null;const snapshots=new Map(),lastOutput=new Map(),acceptedDeliveries=new Set(),pendingEvents=[];
+ const eventCount=()=>Math.min(80,events.childElementCount+pendingEvents.length);
+ function processCount(){const text=`执行过程（${eventCount()}）`;if(processTitle.textContent!==text)processTitle.textContent=text;}
+ process.addEventListener('toggle',()=>{if(!process.open||!pendingEvents.length)return;const pending=pendingEvents.splice(0);for(const row of pending)record(...row);});
  function record(text,kind='state',timeValue=Date.now(),detail=''){
+  if(kind!=='conclusion'&&!process.open){pendingEvents.push([text,kind,timeValue,detail]);if(pendingEvents.length>80)pendingEvents.shift();processCount();return;}
   const target=kind==='conclusion'?conclusions:events,follow=target.scrollHeight-target.scrollTop-target.clientHeight<60;
   const item=element('li',`execution-event execution-event-${kind}`),time=element('time'),disclosure=element('details'),summary=element('summary');const date=new Date(timeValue);time.dateTime=date.toISOString();time.textContent=date.toLocaleTimeString(document.documentElement.lang);summary.textContent=text.replace(/\s+/g,' ').slice(0,160);summary.dataset.userContent='';
   const message=conclusionDetails(detail||text);message.dataset.userContent='';disclosure.append(summary,message);item.append(time,disclosure);target.append(item);while(target.children.length>80)target.firstElementChild.remove();empty.hidden=!!conclusions.childElementCount;
-  processTitle.textContent=`执行过程（${events.childElementCount}）`;
+  processCount();
   if(follow)target.scrollTop=target.scrollHeight;
  }
  function update(next){
   const w=next.workflow,active=['Running','Pausing','Stopping'].includes(next.status),phase=w?.phase;
   panel.dataset.active=String(active);signal.textContent=active?'运行中':next.status==='Succeeded'?'已完成':next.status==='Pending'?'待运行':next.status==='Failed'?'执行受阻':next.status==='Paused'?'已暂停':'未运行';
   const accepted=(w?.deliveries||[]).filter(row=>row.kind==='accepted').length;
-  const elapsed=(w?.elapsed_seconds||0)+(active&&w?.active_since?Math.max(0,Date.now()/1000-w.active_since):0),completed=next.modules.filter(m=>m.status==='Succeeded').length;
+  const completed=next.modules.filter(m=>m.status==='Succeeded').length;
   const index=w?({plan:0,coverage:1,execute:2,review:3,recover:0,done:4}[phase]??-1):(next.status==='Succeeded'?3:active?1:-1);
   nodes[0].name.textContent=phase==='recover'?'异常仲裁':w?'需求规划':'任务';nodes[0].role.textContent=phase==='recover'?'Referee':w?'Reviewer':'';
   for(const [i,{node,state}]of nodes.entries()){
@@ -141,7 +145,7 @@ export function executionDashboard(task){
   }
   stage.textContent=w?(phaseNames[phase]||phase||'准备任务'):active?'正在执行命令':next.status==='Succeeded'?'命令执行完成':'等待执行';
   objective.textContent=w?(w.error||w.recovery_wait?.condition||w.assignment?.objective||''):(next.modules.find(m=>m.status==='Running')?.name||next.modules[0]?.detail||'');
-  values.assignment.textContent=w?.assignment?.id||'—';values.calls.textContent=w?`${w.total_usage?.calls??w.calls} / ${w.max_agent_calls}`:'—';values.elapsed.textContent=w?`${Math.floor(elapsed/60)}分 ${Math.floor(elapsed%60)}秒`:'—';values.accepted.textContent=w?String(accepted):`${completed} / ${next.modules.length}`;
+  values.assignment.textContent=w?.assignment?.id||'—';values.calls.textContent=w?`${w.total_usage?.calls??w.calls} / ${w.max_agent_calls}`:'—';tick(next);values.accepted.textContent=w?String(accepted):`${completed} / ${next.modules.length}`;
   const configured=w?.acceptance?.requirements||[],total=configured.length||next.modules.length,finished=configured.length?configured.filter(row=>row.status==='accepted').length:completed;
   meter.max=Math.max(1,total);meter.value=next.status==='Succeeded'?meter.max:finished;meter.setAttribute('aria-valuetext',`${finished} / ${total} 已完成`);
   const key=JSON.stringify([next.status,phase,w?.calls,w?.assignment?.id,w?.error,accepted]);
@@ -153,6 +157,12 @@ export function executionDashboard(task){
   }
   const outcome=next.status==='Succeeded'?'任务已完成':w?.error||(['Failed','Interrupted'].includes(next.status)?next.modules.find(m=>m.detail)?.detail:'');
   if(outcome&&panel.dataset.outcome!==outcome){panel.dataset.outcome=outcome;record(outcome,'conclusion');}
+ }
+ function tick(next){
+  const w=next.workflow,active=['Running','Pausing','Stopping'].includes(next.status);
+  const elapsed=(w?.total_usage?.seconds??w?.elapsed_seconds??0)+(active&&w?.active_since?Math.max(0,Date.now()/1000-w.active_since):0);
+  const text=w?`${Math.floor(elapsed/60)}分 ${Math.floor(elapsed%60)}秒`:'—';
+  if(values.elapsed.textContent!==text)values.elapsed.textContent=text;
  }
  function output(value,source='default'){
   const before=snapshots.get(source)||'';if(before===value)return;snapshots.set(source,value);
@@ -166,5 +176,5 @@ export function executionDashboard(task){
   }
  }
 
- update(task);return {panel,update,output,dispose:()=>wide.removeEventListener('change',resize)};
+ update(task);return {panel,update,tick,output,dispose:()=>wide.removeEventListener('change',resize)};
 }

@@ -32,11 +32,13 @@ export async function openAdvancedTaskOptions(page){
 export async function openWorkspacePanel(page,panel){
  const name=await panel.evaluate(node=>node.closest('[data-workspace-pane]')?.dataset.workspacePane);
  const names={activity:'执行',browser:'浏览器',delivery:'交付',statistics:'统计',requirements:'需求',settings:'设置'};
+ if(await panel.evaluate(node=>node.tagName==='DIALOG')){if(await panel.evaluate(node=>node.open))return;if(name)await page.getByRole('tab',{name:names[name],exact:true}).click();await page.getByRole('button',{name:'预览设置',exact:true}).click();return;}
  if(name)await page.getByRole('tab',{name:names[name],exact:true}).click();
  if(name==='settings'){const title=await panel.locator(':scope > summary').textContent();await page.getByRole('navigation',{name:'任务设置分类',exact:true}).getByRole('button',{name:title,exact:true}).click();}
  else {const raw=panel.locator('xpath=ancestor::details[contains(@class,"execution-raw")]');if(await raw.count()&&!await raw.evaluate(node=>node.open))await raw.locator(':scope>summary').click();if(!(await panel.evaluate(node=>node.open)))await panel.locator(':scope > summary').click();}
 }
 export async function openWorkspaceSection(page,title){
+ if(title==='预览设置'){await openWorkspacePanel(page,page.locator('.task-page .preview-panel'));return;}
  const panel=page.locator('.task-page details').filter({has:page.locator('summary').getByText(title,{exact:true})}).last();await openWorkspacePanel(page,panel);
 }
 

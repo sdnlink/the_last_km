@@ -8,10 +8,12 @@ export function settingsIcon(){
 }
 export function workspaceTabs(page,task){
  const id=`workspace-${++sequence}`,tabs=document.createElement('nav'),body=document.createElement('div');tabs.className='workspace-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','任务工作区');body.className='workspace-content';
+ const header=page.querySelector('.task-toolbar'),browserTools=page.querySelector('.browser-toolbar');
  const panes=new Map(),buttons=new Map();let settingsView=null;
  const choose=name=>{
   if(!panes.has(name))name='activity';
   for(const [key,pane]of panes){pane.hidden=key!==name;const button=buttons.get(key);button.setAttribute('aria-selected',String(key===name));button.tabIndex=key===name?0:-1;}
+  if(browserTools)browserTools.hidden=name!=='browser';
   page.dataset.workspaceView=name;if(name==='settings')settingsView?.restore();if(name==='requirements')void panes.get(name).querySelector('.requirement-overview')?.load();
   try{localStorage.setItem(`auto-monitor.workspace.${task.id}`,name);}catch{}
  };
@@ -42,7 +44,7 @@ export function workspaceTabs(page,task){
      else if(part.dataset.settingsSection==='usage'){part.open=true;panes.get('statistics').append(part);}
      else if(part.dataset.settingsSection)settings.append(part);
      else panes.get(['业务交付','交付版本','需求与验收','模块与逐条需求验收'].includes(name)?'delivery':name==='项目预览'?'browser':'settings').append(part);
-    }else if(part.tagName==='P'&&part.getAttribute('role')==='status'){part.classList.add('execution-summary');page.insertBefore(part,node);}
+    }else if(part.tagName==='P'&&part.getAttribute('role')==='status'){part.classList.add('execution-summary');rawBody.prepend(part);}
     else if(part.classList.contains('browser-panel'))panes.get('browser').append(part);
     else if(part.classList.contains('requirement-overview'))panes.get('requirements').append(part);
     else if(part.classList.contains('workspace-composer'))composer=part;
@@ -57,7 +59,8 @@ export function workspaceTabs(page,task){
  }
  if(dashboard&&task.kind!=='legacy')dashboard.querySelector('.execution-feed').append(raw);else activity.append(raw);
  settingsView=taskSettings(settings,task,id);
- page.append(tabs,body);if(composer){page.classList.add('has-composer');page.append(composer);}let initial='activity';try{initial=localStorage.getItem(`auto-monitor.workspace.${task.id}`)||initial;}catch{}choose(initial);
+ header.prepend(tabs);if(browserTools){header.insertBefore(browserTools,header.querySelector('.task-actions'));browserTools.setAttribute('aria-controls',panes.get('browser').id);}
+ page.append(body);if(composer){page.classList.add('has-composer');page.append(composer);}let initial='activity';try{initial=localStorage.getItem(`auto-monitor.workspace.${task.id}`)||initial;}catch{}choose(initial);
  return {choose,openSettings(panel){choose('settings');settingsView.select(panel);}};
 }
 

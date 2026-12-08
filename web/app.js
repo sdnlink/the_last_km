@@ -98,14 +98,10 @@ function addTask(task, transport) {
   const page = document.createElement("section");
   page.dataset.taskId = task.id;
   page.className = "task-page";
+  page.setAttribute("role", "region");
+  page.setAttribute("aria-label", task.name);
   const toolbar = document.createElement("header");
   toolbar.className = "task-toolbar";
-  const heading = document.createElement("h1");
-  heading.className = "task-heading";
-  heading.textContent = task.name;
-  const titleGroup=document.createElement("div");titleGroup.className="task-title-group";
-  const meta=document.createElement("p");meta.className="task-meta";meta.dataset.userContent="";meta.textContent=`${task.id} / ${task.kind === "agent" ? "AI" : task.kind === "legacy" ? "Legacy" : "Command"}`;
-  titleGroup.append(heading,meta);toolbar.append(titleGroup);
   const taskStatus = document.createElement("span");
   taskStatus.className = "status task-status";
   taskStatus.dataset.kind = task.kind || "command";

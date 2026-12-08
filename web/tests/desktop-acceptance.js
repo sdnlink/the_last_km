@@ -5,7 +5,7 @@ if (!window.__nativeAcceptanceStarted) {
  const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  const wait=async(predicate,label)=>{const end=Date.now()+(config.phase>=3?90000:30000);while(Date.now()<end){if(await predicate()){observed.push(label);return;}await delay(80);}throw Error('Timeout: '+label);};
  const invoke=(command,args={})=>window.__TAURI__.core.invoke(command,args);
- const button=text=>[...document.querySelectorAll('button')].find(node=>node.textContent.trim()===text&&!node.hidden&&node.getClientRects().length);
+ const button=text=>[...document.querySelectorAll('button')].find(node=>(node.getAttribute('aria-label')||node.textContent.trim())===text&&!node.hidden&&node.getClientRects().length);
  const fill=(form,name,value)=>{const field=form.elements.namedItem(name);if(!field)throw Error('Missing field '+name);field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));if(field.tagName==='SELECT')field.dispatchEvent(new Event('change',{bubbles:true}));};
  (async()=>{
   await wait(()=>document.querySelector('#create-form [name="worker-provider"]')&&!document.querySelector('.loading'),'shared page initialized');
@@ -98,7 +98,10 @@ if (!window.__nativeAcceptanceStarted) {
    [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='交付').click();
    if(config.phase===3){
     [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='浏览器').click();
-    const browser=document.querySelector('.browser-panel');
+    const browser=document.querySelector('.browser-panel'),tools=document.querySelector('.browser-toolbar');
+    if(!tools.closest('.task-toolbar')||document.querySelector('.task-heading,.task-page>.execution-summary'))throw Error('Workspace still has duplicate header rows');
+    button('预览设置').click();await wait(()=>browser.querySelector('.preview-panel').open,'preview settings opened from the compact toolbar');
+    button('关闭预览设置').click();await wait(()=>!browser.querySelector('.preview-panel').open,'preview settings closed without occupying the canvas');
     await wait(()=>button('启动预览')&&!button('启动预览').disabled,'preview start control ready');button('启动预览').click();
     await wait(()=>browser.querySelector('iframe')?.src.startsWith('http://127.0.0.1:'),'project rendered in the host WebView');
     const frame=browser.querySelector('iframe'),origin=new URL(frame.src).origin;let response=null;
@@ -108,7 +111,7 @@ if (!window.__nativeAcceptanceStarted) {
     if(response.text!=='Hello Auto Monitor'||response.nativeBridge)throw Error('Project preview interaction or native bridge isolation failed: '+JSON.stringify(response));
     observed.push('project input and clicks in isolated host WebView without headless browser');
     await wait(()=>button('停止预览')&&!button('停止预览').disabled,'preview stop control ready');button('停止预览').click();
-    await wait(()=>!browser.querySelector('iframe')&&browser.querySelector('[role="status"]').textContent==='尚未启动','project preview stopped');
+    await wait(()=>!browser.querySelector('iframe')&&document.querySelector('.browser-toolbar [role="status"]').textContent==='尚未启动','project preview stopped');
     [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='交付').click();
    }
    const history=document.querySelector('.history-panel');history.open=true;

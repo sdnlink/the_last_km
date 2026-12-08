@@ -1,3 +1,4 @@
+import {openExecutionLogs} from './form-options.mjs';
 import {selectContentCheck} from "./form-options.mjs";
 import {openWorkspaceSection} from "./form-options.mjs";
 import {openAdvancedTaskOptions} from "./form-options.mjs";
@@ -52,7 +53,7 @@ console.log(JSON.stringify(usage));console.log(JSON.stringify(usage));
  await wait(v=>v.calls===3&&v.active_since===null&&v.provider_usage.tokens===36);await page.getByRole('button',{name:'暂停自动恢复',exact:true}).waitFor();
  let snapshot=await workflow();const candidate=snapshot.binding.candidate_id;assert.equal(snapshot.provider_usage.cost_usd,0.06);assert.equal(snapshot.provider_usage.unknown_cost_turns,0);
  await page.reload();await openWorkspaceSection(page,'运行与资源');assert.equal(await budget.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).inputValue(),'0.06');
- await openWorkspaceSection(page,'用量与预算');const usage=page.locator('[aria-label="模型用量"]');await usage.getByText('36',{exact:true}).waitFor();await usage.getByText('0.06',{exact:true}).waitFor();await page.locator('.execution-summary').filter({hasText:/累计费用已到上限/}).waitFor();
+ await openWorkspaceSection(page,'用量与预算');const usage=page.locator('[aria-label="模型用量"]');await usage.getByText('36',{exact:true}).waitFor();await usage.getByText('0.06',{exact:true}).waitFor();await openExecutionLogs(page);await page.locator('.execution-summary').filter({hasText:/累计费用已到上限/}).waitFor();
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`metering-wait-${width}.png`),fullPage:true});}
  // Raising a cap below consumed usage is rejected without resetting either counter.
  await openWorkspaceSection(page,'运行与资源');

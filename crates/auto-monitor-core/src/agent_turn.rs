@@ -1,6 +1,22 @@
 //! Build and execute one native role turn, preserving original output.
 use super::*;
 
+// Keep loopback inside Codex's Linux command namespace. An empty proxy
+// allowlist grants no external destinations. Defining networking in the
+// named profile avoids turning on unproxied legacy workspace access.
+// Older executors that ignore the profile can still use workspace-write.
+#[cfg(target_os = "linux")]
+const CODEX_WORKER_PERMISSIONS: &[&str] = &[
+    "-c",
+    r#"sandbox_mode="workspace-write""#,
+    "-c",
+    r#"default_permissions="auto-monitor-worker""#,
+    "-c",
+    r#"permissions.auto-monitor-worker={extends=":workspace",network={enabled=true}}"#,
+    "-c",
+    r#"features.network_proxy={enabled=true,proxy_url="http://127.0.0.1:0",enable_socks5=false,enable_socks5_udp=false,allow_upstream_proxy=false,allow_local_binding=false,domains={}}"#,
+];
+
 fn paseo_agent_id(output: &str) -> Option<String> {
     fn find(value: &Value, agent_record: bool) -> Option<String> {
         match value {
@@ -442,6 +458,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     wait 必须说明不可替代的外部条件和责任方。wait_probe 为可选对象，以 kind 区分：path_exists（repository=main，location=source 或 workspace，path=项目相对路径）、tcp_ready（address=数字 IP:端口）、retry_after（seconds=15，允许 15–3600 秒）或 configuration_changed。retry_after 仅用于暂时不可用；同一等待最多自动续跑 3 次。未提供探测条件时仅观察执行配置变化。探测只触发原角色续跑，不证明业务成功；不能用文字猜测恢复、执行任意探测命令或要求 Watcher 做正式检查。\n\
     execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回，包括空字符串。Plan/Coverage 尚未派单，task_id 和 candidate_id 都为空；Recover 无当前派单时 task_id 为空。不要用 binding.run_id 替代派单 task_id，也不要把规划报告中的空 candidate_id 替换为 binding.candidate_id。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过；只读阶段需修复则返回 dispatch 交规划。\n\
     protected_paths 是各仓库内禁止修改的相对文件或目录，read_only 表示本轮源码整体只读；执行目录和缓存仍可用于报告与取证。command_directory 是命令的默认目录，可能与 workspace 不同。先读取 workspace 下适用的 AGENTS.md 和相关子目录指引；核对项目时显式指定 workspace 路径，报告、脚本和证据写到 execution_root，不在源码目录初始化执行器配置。filesystem_receipt 记录本轮实际文件保护范围，能力受限不扩大派单权限或允许只读角色修改源码。Reviewer 不得将保护路径列入可修改范围，需要变更权限时明确反馈给用户。严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
+    worker_local_tcp 为 isolated_loopback 时，Linux Codex Worker 使用带回环网络的命令沙箱。将监听本机端口的服务、客户端测试和服务退出处理放在同一条 Shell 命令中，使它们共享一个网络命名空间。若旧回执中的 TCP 检查因套接字权限失败，Reviewer 可把该项复验交回 Worker，沿当前候选保留其他证据。只有 Worker 实测才能确认能力和检查结果。\n\
     本轮输入：{}",report.display(),context)
 }
 
@@ -618,6 +635,9 @@ pub(super) fn invoke(
     });
     context["acceptance_plan"] = json!(state.config.acceptance_plan);
     context["command_directory"] = json!(command_directory);
+    if cfg!(target_os = "linux") && state.config.worker.provider == "codex" {
+        context["worker_local_tcp"] = json!("isolated_loopback");
+    }
     // Read-only discovery is context for the roles, never an extra user gate or
     // a claim that a check ran. Scan the current candidate, including tests
     // created by Worker, rather than freezing a list at task creation.
@@ -781,15 +801,19 @@ pub(super) fn invoke(
             args
         }
         "codex" => {
-            let mut args = vec![
-                "exec".into(),
-                "--sandbox".into(),
-                if !writable_execution {
-                    "read-only".into()
+            let mut args = vec!["exec".into()];
+            #[cfg(target_os = "linux")]
+            if writable_execution {
+                args.extend(CODEX_WORKER_PERMISSIONS.iter().map(|arg| (*arg).into()));
+            }
+            if !writable_execution || !cfg!(target_os = "linux") {
+                let sandbox = if writable_execution {
+                    "workspace-write"
                 } else {
-                    "workspace-write".into()
-                },
-            ];
+                    "read-only"
+                };
+                args.extend(["--sandbox".into(), sandbox.into()]);
+            }
             if writable_execution {
                 args.extend(["--add-dir".into(), call.to_string_lossy().into()]);
                 if let Some(cache) = &cache {

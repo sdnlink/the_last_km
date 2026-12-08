@@ -970,6 +970,20 @@ prompt=sys.stdin.read()
 context=json.loads(prompt.split('本轮输入：',1)[1])
 root=pathlib.Path(context['execution_root'])
 args=sys.argv[1:]
+if sys.platform == 'linux':
+    if context['stage'] in ('execute', 'merge_execute') and not context['repair_only']:
+        assert '--sandbox' not in args,args
+        assert 'sandbox_mode="workspace-write"' in args,args
+        assert 'default_permissions="auto-monitor-worker"' in args,args
+        assert 'permissions.auto-monitor-worker={{extends=":workspace",network={{enabled=true}}}}' in args,args
+        proxy=next(arg for arg in args if arg.startswith('features.network_proxy='))
+        assert 'enabled=true' in proxy and 'domains={{}}' in proxy,proxy
+        assert 'allow_upstream_proxy=false' in proxy,proxy
+        assert 'allow_local_binding=false' in proxy,proxy
+        assert 'sandbox_workspace_write.network_access=true' not in args,args
+    else:
+        assert args[args.index('--sandbox')+1]=='read-only',args
+        assert not any(arg.startswith('default_permissions=') for arg in args),args
 if context['stage']=='execute' and context['read_only']:
     assert pathlib.Path(args[args.index('-C')+1])==root,args
     assert context['command_directory']==str(root)

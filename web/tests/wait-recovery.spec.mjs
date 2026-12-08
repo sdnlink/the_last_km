@@ -30,7 +30,7 @@ const contract=(id,verify)=>({id,module_id:'main',file:'app.txt',symbol:'deliver
 if(context.stage==='plan'){
  if(context.agent.model!=='after-wait'){
   report.action='wait';
-  report.blockers=['当前执行器不可用'];
+  report.blockers=['当前浏览器执行器不可用'];
   report.wait_condition='等待角色配置更新';
   report.wait_probe={kind:'configuration_changed'};
  }
@@ -62,8 +62,11 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
   await page.getByRole('button',{name:action,exact:true}).waitFor();
   const blocker=page.getByRole('region',{name:'阻塞原因',exact:true});
   await blocker.getByText('需求规划',{exact:true}).waitFor();
-  await blocker.getByText('当前执行器不可用',{exact:true}).waitFor();
+  await blocker.getByText('当前浏览器执行器不可用',{exact:true}).waitFor();
   await blocker.getByText('等待角色配置更新',{exact:true}).waitFor();
+  await blocker.getByRole('button',{name:'打开项目预览',exact:true}).click();
+  await page.getByRole('tabpanel',{name:'浏览器',exact:true}).waitFor();
+  await page.getByRole('tab',{name:'执行',exact:true}).click();
   await blocker.getByRole('button',{name:'查看原始日志',exact:true}).click();
   assert.match(await page.locator('[data-agent-task-id="task-1"] .execution-summary').textContent(),/下次探测/);
   await page.getByRole('button',{name:action,exact:true}).click();

@@ -36,6 +36,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Auto Monitor",
         "width": 1040,
         "height": 720,

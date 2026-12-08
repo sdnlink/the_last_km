@@ -203,6 +203,22 @@ fn run() -> Result<(), String> {
     let shutdown_session = session.clone();
     let resume_session = session.clone();
     let builder = tauri::Builder::default()
+        .setup(|app| {
+            #[cfg(feature = "desktop-acceptance")]
+            {
+                use tauri::Manager;
+                app.add_capability(r#"{"identifier":"ci-acceptance","local":true,"webviews":["main"],"permissions":["allow-acceptance-report"]}"#)?;
+            }
+            tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                // WebView2 runs document initialization scripts in subframes as well.
+                // Keep the public app API out of project pages. Tauri's origin ACL
+                // independently restricts all native commands to the app origin.
+                .initialization_script_for_all_frames(
+                    "if (window !== window.top) { delete window.__TAURI__; }",
+                )
+                .build()?;
+            Ok(())
+        })
         .manage(session)
         .manage(readiness.clone())
         .on_page_load({
@@ -228,19 +244,17 @@ fn run() -> Result<(), String> {
             service_operation
         ]);
     #[cfg(feature = "desktop-acceptance")]
-    let builder = builder
-        .invoke_handler(tauri::generate_handler![
-            list_tasks,
-            desktop_ready,
-            start_module,
-            create_task,
-            task_action,
-            module_logs,
-            task_operation,
-            service_operation,
-            acceptance::acceptance_report
-        ])
-        .setup(|app|{use tauri::Manager;app.add_capability(r#"{"identifier":"ci-acceptance","local":true,"webviews":["main"],"permissions":["allow-acceptance-report"]}"#)?;Ok(())});
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        list_tasks,
+        desktop_ready,
+        start_module,
+        create_task,
+        task_action,
+        module_logs,
+        task_operation,
+        service_operation,
+        acceptance::acceptance_report
+    ]);
     let app = builder
         .build(tauri::generate_context!())
         .map_err(|error| error.to_string())?;

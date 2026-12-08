@@ -58,7 +58,10 @@ export function workspaceTabs(page,task){
   else if(node.classList.contains('browser-panel'))panes.get('browser').append(node);
   else settings.append(node);
  }
- if(dashboard&&task.kind!=='legacy')dashboard.attachRaw(raw);else activity.append(raw);
+ if(dashboard&&task.kind!=='legacy'){
+  dashboard.attachRaw(raw);
+  dashboard.querySelector('.execution-open-browser').addEventListener('click',()=>{choose('browser');buttons.get('browser').focus();});
+ }else activity.append(raw);
  settingsView=taskSettings(settings,task,id);
  header.prepend(tabs);if(browserTools){header.insertBefore(browserTools,header.querySelector('.task-actions'));browserTools.setAttribute('aria-controls',panes.get('browser').id);}
  page.append(body);if(composer){page.classList.add('has-composer');page.append(composer);}let initial='activity';try{initial=localStorage.getItem(`auto-monitor.workspace.${task.id}`)||initial;}catch{}choose(initial);
@@ -148,7 +151,9 @@ export function executionDashboard(task){
  const logsLink=element('button',null,'查看原始日志');
  logsLink.type='button';
  logsLink.addEventListener('click',()=>{chooseLog('raw');buttons.get('raw')?.focus();});
- blocker.append(failedStep,failureReason,recoveryStep,logsLink);
+ const browserLink=element('button','execution-open-browser','打开项目预览');
+ browserLink.type='button';
+ blocker.append(failedStep,failureReason,recoveryStep,logsLink,browserLink);
  function register(name,pane,target){pane.id=`${unique}-${name}`;pane.setAttribute('role','tabpanel');pane.setAttribute('aria-labelledby',`${unique}-${name}-tab`);const follower=followLatest(target,buttons.get(name).textContent,{nested:name==='raw',onChange:value=>{if(name==='raw')for(const input of pane.querySelectorAll('.log-follow input'))input.checked=value;}});followers.set(name,follower);actions.append(follower.button);}
  register('conclusions',conclusionPane,conclusions);register('process',process,events);
  feedHeader.replaceChildren(tabs,actions,signal);feed.append(feedHeader,blocker,conclusionPane,process);
@@ -195,6 +200,7 @@ export function executionDashboard(task){
    ];
    for(const [node,text] of content)if(node.textContent!==text)node.textContent=text;
    recoveryStep.hidden=!recoveryStep.textContent;
+   browserLink.hidden=!/浏览器|browser|WebView/i.test(failureText+' '+(nextStep||''));
   }
   const accepted=(w?.deliveries||[]).filter(row=>row.kind==='accepted').length;
   const completed=next.modules.filter(m=>m.status==='Succeeded').length;

@@ -21,9 +21,13 @@ if (!window.__nativeAcceptanceStarted) {
   divider.focus();divider.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true,cancelable:true}));
   assert(root.dataset.layoutMode==='custom'&&Math.abs(document.querySelector('aside').getBoundingClientRect().width/root.getBoundingClientRect().width-.45)<.02,'Shared divider did not resize');
   const layoutButton=document.querySelector('#layout-toggle');layoutButton.click();if(before?.mode==='custom'){layoutButton.click();}
-  const theme=document.querySelector('#theme-toggle'),initialTheme=document.documentElement.dataset.theme;
-  theme.click();assert(document.documentElement.dataset.theme!==initialTheme,'Theme switch failed');
-  await delay(200);const dark=getComputedStyle(create).backgroundColor;theme.click();await delay(200);assert(document.documentElement.dataset.theme===initialTheme&&getComputedStyle(create).backgroundColor!==dark,'Shared theme tokens not applied');
+  const theme=document.querySelector('#theme-toggle'),themeRoot=document.documentElement;
+  const initialTheme=themeRoot.dataset.theme,initialColor=getComputedStyle(create).backgroundColor;
+  const initialAccent=getComputedStyle(themeRoot).getPropertyValue('--accent').trim();
+  theme.click();assert(themeRoot.dataset.theme!==initialTheme,'Theme switch failed');
+  await wait(()=>getComputedStyle(themeRoot).getPropertyValue('--accent').trim()!==initialAccent&&getComputedStyle(create).backgroundColor!==initialColor,'shared button applies switched theme tokens');
+  theme.click();
+  await wait(()=>themeRoot.dataset.theme===initialTheme&&getComputedStyle(create).backgroundColor===initialColor,'shared button restores original theme');
   observed.push('shared native controls, theme tokens and adjustable sidebar');
   if(config.phase===1){
    document.querySelector('#create-task').click();const form=document.querySelector('#create-form');fill(form,'task-kind',config.phase===1?'command':'agent');

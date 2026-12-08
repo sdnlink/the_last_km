@@ -338,10 +338,6 @@ pub fn operate(directory: &Path, task: Option<&str>, payload: &Value) -> Result<
     if let Some(preferences) = &requested {
         entry.preferences = preferences.clone();
     }
-    if action != "get" {
-        entry.pending = json!({"action":action,"preferences":requested,"started_at":now()});
-        save_json(&path, &store).map_err(|e| e.to_string())?;
-    }
     let current = find(&directory, &names);
     let entry = store.scopes.get_mut(task.unwrap_or("global")).unwrap();
     if action == "get" {
@@ -505,21 +501,24 @@ pub(crate) fn delete_task_schedule(directory: &Path, id: &str) -> Result<(), Str
     let result = (|| {
         let mut store: Store = serde_json::from_slice(&fs::read(&path).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
-        if !store.scopes.contains_key(id) {
+        let Some(entry) = store.scopes.get(id) else {
             return Ok(());
-        }
-        let directory = directory.canonicalize().map_err(|e| e.to_string())?;
-        let key = crate::execution_evidence::digest(directory.to_string_lossy().as_bytes());
-        let name = format!("Auto Monitor supervision ({}) · {id}", &key[..12]);
-        let names = [
-            name.clone(),
-            name.replacen("Auto Monitor", "Auto Moniter", 1),
-        ];
-        if let Some(schedule) = find(&directory, &names)? {
-            let schedule_id = schedule["id"].as_str().ok_or("巡检日程缺少编号")?;
-            call(&directory, vec!["delete".into(), schedule_id.into()])?;
-            if find(&directory, &names)?.is_some() {
-                return Err("任务巡检日程仍存在，清理尚未完成".into());
+        };
+        // Reading the settings can create an entry without creating a Paseo schedule.
+        if !entry.last_view.is_null() || !entry.pending.is_null() {
+            let directory = directory.canonicalize().map_err(|e| e.to_string())?;
+            let key = crate::execution_evidence::digest(directory.to_string_lossy().as_bytes());
+            let name = format!("Auto Monitor supervision ({}) · {id}", &key[..12]);
+            let names = [
+                name.clone(),
+                name.replacen("Auto Monitor", "Auto Moniter", 1),
+            ];
+            if let Some(schedule) = find(&directory, &names)? {
+                let schedule_id = schedule["id"].as_str().ok_or("巡检日程缺少编号")?;
+                call(&directory, vec!["delete".into(), schedule_id.into()])?;
+                if find(&directory, &names)?.is_some() {
+                    return Err("任务巡检日程仍存在，清理尚未完成".into());
+                }
             }
         }
         store.scopes.remove(id);

@@ -959,6 +959,63 @@ fn saved_referee_run_binding_without_an_assignment_reuses_the_report_on_resume()
 }
 
 #[test]
+fn codex_verification_starts_in_the_execution_directory_with_readonly_source() {
+    let (fixture, project, mut input) = setup();
+    let wrapper = fixture.0.join("codex-adapter.py");
+    let binary = std::env::current_exe().unwrap();
+    let source = format!(
+        r#"#!/usr/bin/python3
+import json, pathlib, subprocess, sys
+prompt=sys.stdin.read()
+context=json.loads(prompt.split('本轮输入：',1)[1])
+root=pathlib.Path(context['execution_root'])
+args=sys.argv[1:]
+if context['stage']=='execute' and context['read_only']:
+    assert pathlib.Path(args[args.index('-C')+1])==root,args
+    assert context['command_directory']==str(root)
+    assert (pathlib.Path(context['workspace'])/'app.txt').read_text()=='delivered'
+    try:
+        (pathlib.Path(context['workspace'])/'app.txt').write_text('forbidden')
+    except OSError:
+        pass
+    else:
+        raise AssertionError('verification source is writable')
+else:
+    assert context['command_directory']==context['workspace']
+subprocess.run([{binary},'--ignored','--exact','role_child','--nocapture','--quiet','--',str(root/'context.json'),args[args.index('-o')+1]],check=True)
+"#,
+        binary = serde_json::to_string(&binary).unwrap()
+    );
+    fs::write(&wrapper, source).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    let role = json!({"program":wrapper,"provider":"codex"});
+    for name in ["worker", "reviewer", "referee"] {
+        input["agent"][name] = role.clone();
+    }
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    let state = agent_workflow::read(&data.join("native-runs").join(id)).unwrap();
+    assert_eq!(state.calls, 6);
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+    assert!(!project.join(".agents").exists());
+}
+
+#[test]
 fn saved_plan_prose_types_resume_without_repeating_planning_or_changing_authority() {
     let (fixture, project, mut input) = setup();
     input["agent"]["max_agent_calls"] = json!(1);

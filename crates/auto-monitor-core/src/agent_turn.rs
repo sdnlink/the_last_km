@@ -441,7 +441,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     revise/replan 的 requests 必须包含至少一条具体修改要求或重新规划指令；即使已给出 summary 或完整 plan，也不能省略 requests。报告格式错误由原角色在只读模式修正，不能要求用户填写角色协议字段。\n\
     wait 必须说明不可替代的外部条件和责任方。wait_probe 为可选对象，以 kind 区分：path_exists（repository=main，location=source 或 workspace，path=项目相对路径）、tcp_ready（address=数字 IP:端口）、retry_after（seconds=15，允许 15–3600 秒）或 configuration_changed。retry_after 仅用于暂时不可用；同一等待最多自动续跑 3 次。未提供探测条件时仅观察执行配置变化。探测只触发原角色续跑，不证明业务成功；不能用文字猜测恢复、执行任意探测命令或要求 Watcher 做正式检查。\n\
     execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回，包括空字符串。Plan/Coverage 尚未派单，task_id 和 candidate_id 都为空；Recover 无当前派单时 task_id 为空。不要用 binding.run_id 替代派单 task_id，也不要把规划报告中的空 candidate_id 替换为 binding.candidate_id。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过；只读阶段需修复则返回 dispatch 交规划。\n\
-    protected_paths 是各仓库内禁止修改的相对文件或目录，read_only 表示本轮源码整体只读；执行目录和缓存仍可用于报告与取证。filesystem_receipt 记录本轮实际文件保护范围，能力受限不扩大派单权限或允许只读角色修改源码。Reviewer 不得将保护路径列入可修改范围，需要变更权限时明确反馈给用户。严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
+    protected_paths 是各仓库内禁止修改的相对文件或目录，read_only 表示本轮源码整体只读；执行目录和缓存仍可用于报告与取证。command_directory 是命令的默认目录，可能与 workspace 不同。先读取 workspace 下适用的 AGENTS.md 和相关子目录指引；核对项目时显式指定 workspace 路径，报告、脚本和证据写到 execution_root，不在源码目录初始化执行器配置。filesystem_receipt 记录本轮实际文件保护范围，能力受限不扩大派单权限或允许只读角色修改源码。Reviewer 不得将保护路径列入可修改范围，需要变更权限时明确反馈给用户。严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
     本轮输入：{}",report.display(),context)
 }
 
@@ -511,6 +511,14 @@ pub(super) fn invoke(
         None
     };
     let report = call.join("report.json");
+    // A verification Worker may write evidence but its source is mounted
+    // read-only. Codex initializes protected .agents/.codex mount targets in
+    // its writable working root, so use the execution directory for that case.
+    let command_directory = if role.provider == "codex" && writable_execution && read_only {
+        &call
+    } else {
+        &state.workspace
+    };
     let planning = planning_context(checkpoint);
     let task_id = checkpoint
         .next_pending()
@@ -609,6 +617,7 @@ pub(super) fn invoke(
         "git"
     });
     context["acceptance_plan"] = json!(state.config.acceptance_plan);
+    context["command_directory"] = json!(command_directory);
     // Read-only discovery is context for the roles, never an extra user gate or
     // a claim that a check ran. Scan the current candidate, including tests
     // created by Worker, rather than freezing a list at task creation.
@@ -792,7 +801,7 @@ pub(super) fn invoke(
             }
             args.extend(["--json".into(), "--skip-git-repo-check".into()]);
             if prior_session.is_none() {
-                args.extend(["-C".into(), state.workspace.to_string_lossy().into()]);
+                args.extend(["-C".into(), command_directory.to_string_lossy().into()]);
             }
             // The report is allowed outside the read-only source tree.
             args.extend(["-o".into(), report.to_string_lossy().into()]);

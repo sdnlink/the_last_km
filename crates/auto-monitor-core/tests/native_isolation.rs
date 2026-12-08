@@ -36,6 +36,33 @@ fn isolated_filesystem_child() {
             marker.to_str().unwrap(),
         )
         .unwrap();
+        if read_only {
+            // Reproduce Codex's nested workspace-write sandbox: synthetic
+            // protected mount targets cannot be created in a read-only cwd.
+            let nested = |cwd: &std::path::Path| {
+                std::process::Command::new("/usr/bin/bwrap")
+                    .args(["--ro-bind", "/", "/", "--bind"])
+                    .arg(cwd)
+                    .arg(cwd)
+                    .arg("--dir")
+                    .arg(cwd.join(".agents"))
+                    .args(["--chdir"])
+                    .arg(cwd)
+                    .args(["--", "/bin/pwd"])
+                    .output()
+                    .unwrap()
+            };
+            let source = nested(&workspace);
+            assert!(!source.status.success());
+            assert!(String::from_utf8_lossy(&source.stderr).contains("Read-only file system"));
+            let execution = nested(&root.join("execution"));
+            assert!(
+                execution.status.success(),
+                "{}",
+                String::from_utf8_lossy(&execution.stderr)
+            );
+            assert!(!workspace.join(".agents").exists());
+        }
     }
     assert_eq!(
         fs::read_to_string(workspace.join("source.txt")).unwrap(),

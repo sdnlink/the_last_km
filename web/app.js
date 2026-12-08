@@ -193,6 +193,7 @@ function addTask(task, transport) {
     document.querySelector("#overview").setAttribute("aria-pressed","false");document.querySelector("#archives").setAttribute("aria-pressed","false");
     document.title = `${task.name} · Auto Monitor`;
     updateTask(view.task);
+    view.workspace.refresh();
     void refreshLogs(view).catch(report);
     for (const view of modules.values()) {
       if (view.follow.checked) {
@@ -306,7 +307,7 @@ const refreshTasks = createRefreshQueue(async () => {
     const button=taskButtons[index];
     if (!tasks.some((task)=>task.id===button.dataset.taskId)) {
       const selected=button.getAttribute("aria-pressed")==="true";
-      for(const browser of views.get(button.dataset.taskId)?.page.querySelectorAll('.browser-panel')||[])browser.dispose?.();views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
+      views.get(button.dataset.taskId)?.workspace.dispose();for(const browser of views.get(button.dataset.taskId)?.page.querySelectorAll('.browser-panel')||[])browser.dispose?.();views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
       if (selected) { if(taskButtons.length) taskButtons[0].click();else detail.replaceChildren(welcomeState()); }
     }
   }

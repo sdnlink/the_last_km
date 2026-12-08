@@ -38,7 +38,7 @@ if (!window.__nativeAcceptanceStarted) {
    await wait(()=>document.querySelector('.task-status')?.dataset.state==='Paused','checkpoint restored after restart');button('恢复任务').click();
    await wait(()=>document.querySelector('.task-status')?.dataset.state==='Succeeded','resumed second module');
    await wait(()=>document.querySelector('[data-module-id="module-2"] .stdout')?.textContent.includes('桌面交付完成'),'resumed output in WebView');
-   [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='设置').click();
+   [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='任务配置').click();
    button('日志保留与清理').click();const retention=document.querySelector('.task-page .retention-panel');await wait(()=>!retention.querySelector('[type="submit"]').disabled,'task retention loaded');
    const checkbox=retention.querySelector('form>label input');checkbox.checked=false;checkbox.dispatchEvent(new Event('change'));const cap=retention.querySelector('[name="task-retention-max_aggregate_log_mb"]');cap.value='1';cap.dispatchEvent(new Event('input',{bubbles:true}));retention.querySelector('form').requestSubmit();
    await wait(()=>retention.querySelector('[role="status"]').textContent.includes('已保存'),'task retention saved');button('预览日志清理').click();
@@ -126,6 +126,7 @@ if (!window.__nativeAcceptanceStarted) {
   if(config.phase>=3){
    [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='执行').click();
    assert(document.querySelector('.execution-conclusions')&&document.querySelector('.execution-process')&&!document.querySelector('.execution-process').open,'Conclusion-first workspace missing');
+   const logTabs=document.querySelector('.execution-tabs');assert(logTabs&&[...logTabs.querySelectorAll('[role=tab]')].map(node=>node.textContent).join('|')==='执行结论|执行过程|原始日志与审查','Peer execution tabs missing');logTabs.querySelectorAll('[role=tab]')[1].click();await wait(()=>document.querySelector('.execution-process').open&&!document.querySelector('.execution-process').hidden,'process log tab opened');logTabs.querySelectorAll('[role=tab]')[2].click();await wait(()=>document.querySelector('.execution-raw').open&&!document.querySelector('.execution-raw').hidden,'raw log tab opened');logTabs.querySelectorAll('[role=tab]')[0].click();assert(document.querySelector('.log-tail-follow[aria-pressed=true]'),'Log follow control missing');
    assert(document.querySelector('.workspace-composer [type="submit"]')?.textContent==='分析并加入队列','Shared Reviewer intake composer missing');
    [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='需求').click();
    await wait(()=>document.querySelector('.requirement-text')?.textContent.includes('交付 app.txt'),'complete requirements visible in shared workspace');

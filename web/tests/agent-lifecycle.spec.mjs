@@ -272,7 +272,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   assert.equal(await page.locator("html").getAttribute("lang"),"en");
   assert.equal(await page.locator(".task-button .task-name").textContent(),"原生 AI 闭环");
   await page.locator(".task-button").click();
-  await page.getByRole("tab",{name:"Execution",exact:true}).click();const raw=page.locator(".execution-raw");if(!await raw.evaluate(node=>node.open))await raw.locator(":scope>summary").click();await page.getByText(/Calls: 10 · \d+ s/).waitFor();
+  await page.getByRole("tab",{name:"Execution",exact:true}).click();const raw=page.locator(".execution-raw");await page.getByRole("tab",{name:"Raw logs and reviews",exact:true}).click();await page.getByText(/Calls: 10 · \d+ s/).waitFor();
   await page.locator('[name="text"]').first().fill("概览 · 1 个任务");
   await page.waitForTimeout(50);
   assert.equal(await page.locator('[name="text"]').first().inputValue(),"概览 · 1 个任务");

@@ -1,3 +1,4 @@
+import {followLatest} from './log-ui.js';
 // Reuse the existing panels and listeners; navigation only changes their placement.
 let sequence=0;
 const svgNS='http://www.w3.org/2000/svg';
@@ -14,10 +15,10 @@ export function workspaceTabs(page,task){
   if(!panes.has(name))name='activity';
   for(const [key,pane]of panes){pane.hidden=key!==name;const button=buttons.get(key);button.setAttribute('aria-selected',String(key===name));button.tabIndex=key===name?0:-1;}
   if(browserTools)browserTools.hidden=name!=='browser';
-  page.dataset.workspaceView=name;if(name==='settings')settingsView?.restore();if(name==='requirements')void panes.get(name).querySelector('.requirement-overview')?.load();
+  page.dataset.workspaceView=name;page.querySelector('.execution-dashboard')?.refreshLogViews?.();if(name==='settings')settingsView?.restore();if(name==='requirements')void panes.get(name).querySelector('.requirement-overview')?.load();
   try{localStorage.setItem(`auto-monitor.workspace.${task.id}`,name);}catch{}
  };
- for(const [name,label]of [['activity','执行'],['browser','浏览器'],['requirements','需求'],['delivery','交付'],['statistics','统计'],['settings','设置']]){
+ for(const [name,label]of [['activity','执行'],['browser','浏览器'],['requirements','需求'],['delivery','交付'],['statistics','统计'],['settings','任务配置']]){
   if(['browser','statistics'].includes(name)&&task.kind==='legacy')continue;
   if(name==='requirements'&&task.kind!=='agent')continue;
   const button=document.createElement('button'),pane=document.createElement('section');button.type='button';button.textContent=label;
@@ -57,11 +58,11 @@ export function workspaceTabs(page,task){
   else if(node.classList.contains('browser-panel'))panes.get('browser').append(node);
   else settings.append(node);
  }
- if(dashboard&&task.kind!=='legacy')dashboard.querySelector('.execution-feed').append(raw);else activity.append(raw);
+ if(dashboard&&task.kind!=='legacy')dashboard.attachRaw(raw);else activity.append(raw);
  settingsView=taskSettings(settings,task,id);
  header.prepend(tabs);if(browserTools){header.insertBefore(browserTools,header.querySelector('.task-actions'));browserTools.setAttribute('aria-controls',panes.get('browser').id);}
  page.append(body);if(composer){page.classList.add('has-composer');page.append(composer);}let initial='activity';try{initial=localStorage.getItem(`auto-monitor.workspace.${task.id}`)||initial;}catch{}choose(initial);
- return {choose,openSettings(panel){choose('settings');settingsView.select(panel);}};
+ return {choose,refresh(){dashboard?.refreshLogViews?.();},dispose(){dashboard?.disposeLogViews?.();},openSettings(panel){choose('settings');settingsView.select(panel);}};
 }
 
 function taskSettings(root,task,id){
@@ -124,11 +125,26 @@ function conclusionDetails(value){
 }
 export function executionDashboard(task){
  const panel=element('section','execution-dashboard');panel.setAttribute('aria-label','任务执行看板');
- const feed=element('section','execution-feed'),feedHeader=element('header','execution-feed-heading'),feedTitle=element('h2',null,'执行结论'),signal=element('span','execution-signal');feedHeader.append(feedTitle,signal);
+ const feed=element('section','execution-feed'),feedHeader=element('header','execution-feed-heading'),signal=element('span','execution-signal');
  const conclusions=element('ol','execution-conclusions');conclusions.setAttribute('aria-label','执行结论');
  const events=element('ol','execution-events');events.setAttribute('aria-label','任务动态');
  const process=element('details','execution-process'),processTitle=element('summary',null,'执行过程');process.append(processTitle,events);
- const empty=element('p','execution-empty','暂无执行结论');feed.append(feedHeader,empty,conclusions,process);
+ const empty=element('p','execution-empty','暂无执行结论');
+ const tabs=element('nav','execution-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','执行记录');
+ const conclusionPane=element('section','execution-conclusion-pane');conclusionPane.append(empty,conclusions);
+ const panes=new Map([['conclusions',conclusionPane],['process',process]]),buttons=new Map(),followers=new Map();let selected='conclusions';
+ const unique=`execution-${++sequence}`;
+ function chooseLog(name){if(!panes.has(name))return;selected=name;for(const [key,pane] of panes){pane.hidden=key!==name;if(pane.tagName==='DETAILS')pane.open=key===name;const tab=buttons.get(key);tab.setAttribute('aria-selected',String(key===name));tab.tabIndex=key===name?0:-1;followers.get(key).button.hidden=key!==name;}followers.get(name).refresh();}
+ for(const [name,title] of [['conclusions','执行结论'],['process','执行过程'],['raw','原始日志与审查']]){
+  const tab=element('button',null,title);tab.type='button';tab.id=`${unique}-${name}-tab`;tab.setAttribute('role','tab');tab.setAttribute('aria-controls',`${unique}-${name}`);tab.addEventListener('click',()=>chooseLog(name));tab.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const names=[...panes.keys()],index=names.indexOf(name),next=event.key==='Home'?0:event.key==='End'?names.length-1:(index+(event.key==='ArrowRight'?1:-1)+names.length)%names.length;chooseLog(names[next]);buttons.get(names[next]).focus();});tabs.append(tab);buttons.set(name,tab);
+ }
+ const actions=element('div','execution-log-actions');
+ function register(name,pane,target){pane.id=`${unique}-${name}`;pane.setAttribute('role','tabpanel');pane.setAttribute('aria-labelledby',`${unique}-${name}-tab`);const follower=followLatest(target,buttons.get(name).textContent,{nested:name==='raw',onChange:value=>{if(name==='raw')for(const input of pane.querySelectorAll('.log-follow input'))input.checked=value;}});followers.set(name,follower);actions.append(follower.button);}
+ register('conclusions',conclusionPane,conclusions);register('process',process,events);
+ feedHeader.replaceChildren(tabs,actions,signal);feed.append(feedHeader,conclusionPane,process);
+ panel.attachRaw=raw=>{panes.set('raw',raw);register('raw',raw,raw.querySelector('.execution-raw-body'));feed.append(raw);chooseLog(selected);};
+ panel.refreshLogViews=()=>followers.get(selected)?.refresh();panel.disposeLogViews=()=>{for(const follower of followers.values())follower.dispose();};
+ chooseLog(selected);
  const statistics=element('section','execution-statistics');statistics.setAttribute('aria-label','任务统计');
  const current=element('div','execution-current'),stage=element('h3'),objective=element('p');objective.dataset.userContent='';current.append(stage,objective);
  const meter=element('progress');meter.setAttribute('aria-label','任务交付进度');meter.max=1;meter.value=0;
@@ -141,11 +157,11 @@ export function executionDashboard(task){
  process.addEventListener('toggle',()=>{if(!process.open||!pendingEvents.length)return;const pending=pendingEvents.splice(0);for(const row of pending)record(...row);});
  function record(text,kind='state',timeValue=Date.now(),detail=''){
   if(kind!=='conclusion'&&!process.open){pendingEvents.push([text,kind,timeValue,detail]);if(pendingEvents.length>80)pendingEvents.shift();processCount();return;}
-  const target=kind==='conclusion'?conclusions:events,follow=target.scrollHeight-target.scrollTop-target.clientHeight<60;
+  const target=kind==='conclusion'?conclusions:events;
   const item=element('li',`execution-event execution-event-${kind}`),time=element('time'),disclosure=element('details'),summary=element('summary');const date=new Date(timeValue);time.dateTime=date.toISOString();time.textContent=date.toLocaleTimeString(document.documentElement.lang);summary.textContent=text.replace(/\s+/g,' ').slice(0,160);summary.dataset.userContent='';
   const message=conclusionDetails(detail||text);message.dataset.userContent='';disclosure.append(summary,message);item.append(time,disclosure);target.append(item);while(target.children.length>80)target.firstElementChild.remove();empty.hidden=!!conclusions.childElementCount;
   processCount();
-  if(follow)target.scrollTop=target.scrollHeight;
+  followers.get(kind==='conclusion'?'conclusions':'process').refresh();
  }
  function update(next){
   const w=next.workflow,active=['Running','Pausing','Stopping'].includes(next.status),phase=w?.phase;

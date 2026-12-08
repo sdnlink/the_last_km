@@ -484,3 +484,17 @@ main {padding:22px 24px 28px;}
 .task-toolbar>.workspace-tabs>[role="tab"] {padding:10px 11px;}
 .task-toolbar>.task-actions {width:auto;flex:none;flex-wrap:nowrap;margin-left:auto;}
 @media(max-width:900px){.task-toolbar {flex-wrap:wrap;gap:6px;}.task-toolbar>.workspace-tabs {flex-basis:100%;}.task-toolbar>.browser-toolbar {margin-bottom:6px;}.task-toolbar>.task-actions {margin-bottom:6px;}}
+
+/* Execution has three peer views. Each keeps its own scroll and follow state. */
+.execution-feed-heading {flex-wrap:wrap;padding:8px 16px;gap:8px;}
+.execution-tabs {display:flex;gap:4px;align-items:center;min-width:0;overflow-x:auto;scrollbar-width:thin;}
+.execution-tabs>[role="tab"] {border:0;background:transparent;color:var(--muted);padding:9px 10px;white-space:nowrap;font-size:12px;}
+.execution-tabs>[aria-selected="true"] {color:var(--accent);background:var(--accent-soft);font-weight:600;}
+.execution-log-actions {margin-left:auto;}
+.log-tail-follow {font-size:11px;padding:5px 8px;color:var(--muted);background:transparent;border-color:transparent;white-space:nowrap;}
+.log-tail-follow[aria-pressed="true"] {color:var(--accent);background:var(--accent-soft);}
+.execution-dashboard .execution-process>summary,.execution-dashboard .execution-raw>summary {display:none;}
+.execution-process,.execution-raw {margin:0;border:0;}
+.execution-conclusions,.execution-events,.execution-raw-body {overflow-anchor:none;overscroll-behavior:contain;scrollbar-width:thin;}
+.execution-raw-body {max-height:calc(100dvh - 350px);overflow:auto;padding-top:12px;}
+@media(max-width:600px){.execution-feed-heading{padding:6px 10px;}.execution-tabs{width:100%;}.execution-tabs>[role="tab"]{padding:8px;font-size:11px;}.execution-log-actions{margin-left:0;}.execution-signal{margin-left:auto;}}

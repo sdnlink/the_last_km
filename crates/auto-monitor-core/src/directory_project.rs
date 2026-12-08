@@ -62,6 +62,14 @@ pub(super) fn prepare(
     config: &mut AgentTask,
 ) -> Result<DirectoryProject, String> {
     let original = config.cwd.canonicalize().map_err(err)?;
+    if original.join(".skills-marketplace-update-state").is_file()
+        && (original.join("file-history").is_dir() || original.join("ide-acp").is_dir())
+    {
+        return Err(format!(
+            "选中的目录是 CodeBuddy 数据目录，包含会话历史和插件缓存。请重新选择要开发的项目目录。当前目录：{}",
+            crate::paths::external_path(&original).display()
+        ));
+    }
     // Do not recursively snapshot the task's own journals.
     if directory.starts_with(&original) {
         return Err("普通目录任务的数据目录须放在所选项目目录之外".into());
@@ -69,19 +77,48 @@ pub(super) fn prepare(
     let mut baseline = BTreeMap::new();
     let mut limit = config.max_storage_mb.saturating_mul(1024 * 1024) / 3;
     inventory(&original, Path::new(""), &mut baseline, &mut limit)?;
-    let source = directory.join("directory-source");
-    fs::create_dir_all(&source).map_err(err)?;
+    fs::create_dir_all(directory.parent().ok_or("任务数据目录无效")?).map_err(err)?;
+    fs::create_dir(directory).map_err(err)?;
+    config.cwd = match create_snapshot(directory, &original, &baseline) {
+        Ok(source) => source,
+        Err(error) => {
+            if let Err(cleanup) = fs::remove_dir_all(directory) {
+                return Err(format!(
+                    "{error}\n无法清理未完成的任务快照 {}：{cleanup}",
+                    crate::paths::external_path(directory).display()
+                ));
+            }
+            return Err(error);
+        }
+    };
+    config.auto_merge = true;
+    Ok(DirectoryProject {
+        path: original,
+        baseline,
+    })
+}
+
+fn create_snapshot(
+    directory: &Path,
+    original: &Path,
+    baseline: &BTreeMap<PathBuf, String>,
+) -> Result<PathBuf, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).map_err(err)?;
     }
+    let source = directory.join("directory-source");
+    fs::create_dir(&source).map_err(err)?;
     for path in baseline.keys() {
         let target = source.join(path);
         fs::create_dir_all(target.parent().unwrap()).map_err(err)?;
         fs::copy(original.join(path), target).map_err(err)?;
     }
     git(&source, &["init", "-b", "main"])?;
+    git(&source, &["config", "--local", "core.autocrlf", "false"])?;
+    #[cfg(windows)]
+    git(&source, &["config", "--local", "core.longpaths", "true"])?;
     git(&source, &["config", "user.name", "Auto Monitor"])?;
     git(&source, &["config", "user.email", "auto-monitor@localhost"])?;
     // Include ignored source files in the private snapshot as well.
@@ -97,12 +134,7 @@ pub(super) fn prepare(
             "保存普通目录任务的初始快照",
         ],
     )?;
-    config.cwd = source;
-    config.auto_merge = true;
-    Ok(DirectoryProject {
-        path: original,
-        baseline,
-    })
+    Ok(source)
 }
 fn checked_path(root: &Path, relative: &Path) -> Result<PathBuf, String> {
     if relative.is_absolute()

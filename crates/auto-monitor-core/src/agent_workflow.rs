@@ -1235,7 +1235,8 @@ pub fn run(
                                 .ok_or("缺少原规划报告")?,
                         }
                     };
-                    route_coverage(&journal, &state.binding, role, &raw, &criteria).map_err(err)?;
+                    route_coverage(&journal, &state.binding, role, &raw, &criteria)
+                        .map_err(turn::routing_error)?;
                 }
                 RunPhase::Execute | RunPhase::Review => {
                     if checkpoint.phase == RunPhase::Execute && report["action"] == "submit" {
@@ -1407,7 +1408,7 @@ pub fn run(
                         _ => crate::recovery::FailedStage::Review,
                     };
                     crate::recovery::route_recovery(&journal, &state.binding, failed, &raw)
-                        .map_err(err)?;
+                        .map_err(turn::routing_error)?;
                 }
                 _ => return Err("不支持的角色阶段，已保留检查点".into()),
             }

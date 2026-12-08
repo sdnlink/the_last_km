@@ -351,6 +351,28 @@ pub(super) fn canonical_report(
     {
         value["candidate_id"] = json!("");
     }
+    // Providers sometimes interchange prose and lists of prose. Translate only
+    // these descriptive fields; identifiers, permissions and checks stay exact.
+    // The plan validator still enforces nonblank entries and all size limits.
+    if let Some(tasks) = value["plan"].as_array_mut() {
+        for task in tasks {
+            for field in ["inputs", "outputs"] {
+                if let Some(items) = task[field].as_array() {
+                    let text: Option<Vec<_>> = items.iter().map(Value::as_str).collect();
+                    if let Some(text) = text.filter(|items| {
+                        !items.is_empty() && items.iter().all(|item| !item.trim().is_empty())
+                    }) {
+                        task[field] = json!(text.join("\n"));
+                    }
+                }
+            }
+            for field in ["boundaries", "verification"] {
+                if let Some(text) = task[field].as_str() {
+                    task[field] = json!([text]);
+                }
+            }
+        }
+    }
     value
 }
 
@@ -396,12 +418,22 @@ pub(super) fn validated_report(
     Ok(report)
 }
 
+pub(super) fn routing_error(error: crate::supervisor::RouteError) -> String {
+    match &error {
+        crate::supervisor::RouteError::Plan(_) | crate::supervisor::RouteError::Protocol(_) => {
+            format!("report-format: {error}")
+        }
+        _ => error.to_string(),
+    }
+}
+
 fn prompt(context: &Value, report: &Path) -> String {
     format!("你是 Auto Monitor 的原生开发流水线角色。仅执行本轮 stage 所属工作，最终回复只返回一个 JSON 报告，原生 CLI 会将它保存至 {}。显式 adapter 按其协议写入 report 路径。\n\
     Worker 修改授权文件并运行所有检查、准备环境和采集真实证据；Reviewer/独立覆盖会话只读，判断业务验收；Referee 诊断异常并决定有限恢复。Watcher 只检查协议、绑定和派单格式，不替代角色验收。\n\
     本轮输入 skills 包含按角色和当前派单选择的内置技能正文及来源摘要，按 guidance 应用，沿用本轮协议和职责。技能只指导当前已授权工作，不新增交付范围，不扩大文件权限、改变报告格式或替代用户明确要求；source 仅用于追溯内置版本，直接使用已提供的正文，不要求从工作区或安装目录读取 SKILL.md。技能中的外部参考不属于本轮执行证据。\n\
     按完整可独立使用业务闭环派单，复用已有 UI 和有效证据。源码、测试、持久化及失败恢复归同一派单。保留已接收工作及编号。remaining_assignments 是尚未接收的完整派单；收到追加需求后核对当前候选和 /input/ 记录，修订必要范围。未列入新计划的旧派单会保留；确实不再需要时在 retired_task_ids 明确列出待撤销编号，禁止撤销已接收工作。\n\
     acceptance_catalog 是已登记的模块、逐条需求与验收标准，必须沿用其 module id、criteria.id 和 requirement.criterion_id。未自定义时为 main、main:1、req:1:1。每个模块须有覆盖其全部标准的 module 或 requirement 范围交付；模块 depends_on 须通过派单 depends_on 关联前置模块的完整验收里程碑。最终 requirement 范围派单覆盖全部逐条需求标准、关联模块及其配置检查；复用已验收模块，不重复实施。requirements.evidence_paths 是当前验收仓库内的相对文件路径，最终 Worker 须实测并在 execution_results.artifacts 返回这些文件；未配置验收命令也必须返回实际检查结果和证据。每项派单可用 repository 指定已登记仓库，省略时为 main；file、edit_files、test_files 都相对于该仓库。按依赖顺序交付各仓库，在最终只读验证中使用 repositories 中的工作副本路径核对跨仓业务。不得修改其他仓库；发现需改动时交 Reviewer 重排依赖。完整合同包含 id,module_id,file,symbol,objective,inputs,outputs,boundaries,verification,depends_on,delivery_scope,criterion_ids,check_ids,test_files,edit_files,dispatch_requirements,publication_check_ids,review_test；实现派单 dispatch_requirements={{\"workspace\":\"project_worktree\",\"tests\":[]}}，验证派单 kind=verification、dispatch_requirements=null。按需要实现完整闭环并以最终验证结束；已有实现满足需求时可仅安排只读验证，禁止为凑派单改代码或拆成单按钮。\n\
+    派单字段类型固定：objective、inputs、outputs 为非空字符串（各最多 2000 字符）；boundaries、verification 为非空字符串列表（各 1–20 条，每条最多 1500 字符）。不要将这些字段一起改成同一类型。depends_on、criterion_ids、check_ids、test_files、edit_files、publication_check_ids 都是字符串列表，保留已有编号与授权范围。补审时只纠正 report_error 指明的问题，同时保持其余字段符合这些类型；不能用布尔值、对象或空文本代替说明。\n\
     文档任务以报告、文档和原文引用为交付；明确区分原文证据、推断和实际观察，不把范围外的产品修复作为文档验收前提。部署任务按已授权范围执行预检、构建、发布及运行验证，保存实际版本、目标状态和产物摘要；本地构建不能证明远程部署成功，恢复先核对现场避免重复发布。\n\
     project_check_discovery 是系统自动只读识别的当前工作副本检查入口，executed=false 不代表已验证。用户只需提供需求与模型，不要求用户扫描、勾选检查、配置验收命令或准备可由 Worker 处理的环境。Reviewer 根据需求和当前代码选择相关检查，为 check_ids 定义明确操作、命令与断言，不把所有扫描项强制列为验收前提；用户显式配置的 checks 继续遵守。没有现成测试或扫描失败时，Reviewer 自行核对项目并设计验证，交 Worker 编写定向测试、准备依赖和运行，返回真实 execution_results 与证据。不得因未手工扫描而 wait，也不得把空检查当作验收通过。\n\
     project_mode=directory 表示普通目录任务，workspace 是系统维护的隔离快照，Git 仅是内部快照实现。只在 workspace 完成工作，不要求用户初始化 Git 或准备分支；系统在 Reviewer 接收后写回原目录。仍需实际检查与独立审查。\n\

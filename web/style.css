@@ -364,7 +364,8 @@ main {padding:22px 24px 28px;}
 .execution-raw[open]>summary {background:var(--surface-2);}
 .execution-raw-body {padding:0 16px 16px;min-width:0;}.execution-raw-body .panel {box-shadow:none;border:0;border-radius:0;padding:16px 0;margin:0;}.execution-raw-body .panel+.panel {border-top:1px solid var(--line);}.execution-raw-body .module-title {font-size:12px;}.execution-raw-body .workflow-detail {max-height:300px;}
 [data-workspace-pane="settings"] {display:block;container:task-settings / inline-size;}
-.task-settings-layout {display:grid;grid-template-columns:152px minmax(0,1fr);gap:28px;align-items:start;max-width:1120px;margin:0 auto;padding:4px 0 20px;}
+.task-page[data-workspace-view="settings"] {width:100%;max-width:none;}
+.task-settings-layout {display:grid;grid-template-columns:clamp(144px,12%,184px) minmax(0,1fr);gap:clamp(16px,2vw,28px);align-items:start;width:100%;padding:4px 0 20px;}
 .settings-sections {position:sticky;top:0;display:flex;flex-direction:column;gap:4px;padding:4px 0;margin:0;min-width:0;background:var(--surface);}
 .settings-sections button {border:0;background:transparent;text-align:left;font-size:12px;padding:11px 14px;border-radius:8px;line-height:1.5;}
 .settings-sections button[aria-pressed="true"] {background:var(--accent-soft);color:var(--accent);font-weight:600;}
@@ -381,18 +382,18 @@ main {padding:22px 24px 28px;}
 .task-settings-content label {font-size:12px;line-height:1.6;gap:8px;}
 .task-settings-content input,.task-settings-content select,.task-settings-content textarea {font-size:13px;padding:10px 12px;border-radius:8px;}
 .task-settings-content>details>ol {margin:0;}
-.task-settings-content>[data-settings-section="roles"]>form {display:grid;grid-template-columns:minmax(0,1fr);gap:20px;}
-[data-settings-section="roles"] form>fieldset {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;min-width:0;margin:0;padding:16px 18px 20px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);}
+.task-settings-content>[data-settings-section="roles"]>form {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;}
+[data-settings-section="roles"] form>fieldset {display:flex;flex-direction:column;gap:16px;min-width:0;margin:0;padding:16px 18px 20px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);}
 [data-settings-section="roles"] legend {padding:0 6px;font-size:14px;font-weight:650;color:var(--text);}
-[data-settings-section="roles"] fieldset>label {grid-column:1/-1;}
-[data-settings-section="roles"] fieldset>label:has([name$="-provider"]),[data-settings-section="roles"] fieldset>label:has([name$="-effort"]) {grid-column:auto;}
+[data-settings-section="roles"] fieldset>label {min-width:0;}
 [data-settings-section="roles"] form>button,[data-settings-section="roles"] form>p,[data-settings-section="roles"] form>.role-discovery-actions {grid-column:1/-1;}
 [data-settings-section="roles"] form>button {justify-self:end;min-width:110px;}
 [data-settings-section="roles"] [role="status"] {font-size:12px;color:var(--success);}
 [data-settings-section="roles"] [role="alert"] {font-size:12px;color:var(--danger);}
 @container task-settings (max-width:640px){.task-settings-layout{grid-template-columns:minmax(0,1fr);gap:18px;}.settings-sections{position:static;flex-direction:row;overflow-x:auto;padding:2px 0 10px;border-bottom:1px solid var(--line);scrollbar-width:thin;}.settings-sections button{flex:none;white-space:nowrap;padding:9px 12px;}}
-@container task-fields (min-width:650px){.task-settings-content>[data-settings-section="roles"]>form{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;}[data-settings-section="roles"] form>fieldset{display:flex;flex-direction:column;gap:16px;padding:16px;}}
-@container task-fields (max-width:360px){[data-settings-section="roles"] form>fieldset{grid-template-columns:minmax(0,1fr);padding:14px;}}
+@container task-fields (min-width:560px){.task-settings-content>[data-settings-section="roles"]>form{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@container task-fields (min-width:820px){.task-settings-content>[data-settings-section="roles"]>form{grid-template-columns:repeat(3,minmax(0,1fr));}}
+@container task-fields (max-width:360px){[data-settings-section="roles"] form>fieldset{padding:14px;}}
 .settings-center {width:min(1120px,96vw);max-width:1120px;padding:0;height:min(820px,92dvh);}.settings-center-layout {display:grid;grid-template-columns:190px minmax(0,1fr);height:100%;}.settings-center-nav {padding:20px 12px;display:flex;flex-direction:column;gap:6px;border-right:1px solid var(--line);background:var(--sidebar);}.settings-center-nav button {text-align:left;font-size:12px;border-color:transparent;background:transparent;}.settings-center-nav button[aria-pressed="true"] {background:var(--accent-soft);color:var(--accent);font-weight:650;}.settings-center-nav .settings-center-close {margin-bottom:16px;border:1px solid var(--line);background:var(--surface);}.settings-center-body {min-width:0;overflow:auto;padding:24px;}.settings-center-body>section>details {margin-top:0;}.settings-center #settings-form .form-actions {bottom:-24px;}.settings-center #settings-form h2 {margin-bottom:22px;}
 .appearance-settings {display:grid;gap:16px;}.appearance-settings>div {display:flex;justify-content:space-between;align-items:center;padding:16px;background:var(--surface-2);border-radius:10px;}.appearance-settings #import-legacy {margin:0;}
 @keyframes execution-pulse {0%,100%{opacity:1;}50%{opacity:.35;}}

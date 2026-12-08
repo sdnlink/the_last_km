@@ -162,6 +162,23 @@ fn role_child() {
             fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
             return;
         }
+        if context["requirement"]
+            .as_str()
+            .unwrap()
+            .contains("nested-plan-format-repair")
+        {
+            assert_eq!(context["stage"], "plan");
+            assert_eq!(context["read_only"], true);
+            assert!(!root.join("app.txt").exists());
+            assert!(context["report_error"]
+                .as_str()
+                .unwrap()
+                .starts_with("report-format:"));
+            report = context["invalid_report"].clone();
+            report["plan"][0]["outputs"] = json!("可读取的交付文件");
+            fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
+            return;
+        }
         assert_eq!(
             fs::read_to_string(root.join("app.txt")).unwrap(),
             "delivered"
@@ -717,6 +734,14 @@ fn role_child() {
     if context["requirement"]
         .as_str()
         .unwrap()
+        .contains("nested-plan-format-repair")
+        && context["stage"] == "plan"
+    {
+        report["plan"][0]["outputs"] = json!(false);
+    }
+    if context["requirement"]
+        .as_str()
+        .unwrap()
         .contains("malformed-report")
         && context["stage"] == "execute"
         && context["task"]["id"] == "BUILD"
@@ -931,6 +956,116 @@ fn saved_referee_run_binding_without_an_assignment_reuses_the_report_on_resume()
     )
     .unwrap();
     assert_eq!(audit["replacement"], report, "原始绑定写法必须保留用于审计");
+}
+
+#[test]
+fn saved_plan_prose_types_resume_without_repeating_planning_or_changing_authority() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["max_agent_calls"] = json!(1);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let original = run.join("turns/000001/report.json");
+    let mut report: Value = serde_json::from_slice(&fs::read(&original).unwrap()).unwrap();
+    for task in report["plan"].as_array_mut().unwrap() {
+        task["inputs"] = json!([task["inputs"].clone(), "现有候选"]);
+        task["outputs"] = json!([task["outputs"].clone()]);
+        task["boundaries"] = task["boundaries"][0].clone();
+        task["verification"] = task["verification"][0].clone();
+    }
+    let raw = serde_json::to_vec(&report).unwrap();
+    fs::write(&original, &raw).unwrap();
+    let mut state = agent_workflow::read(&run).unwrap();
+    state.pending = Some(report.clone());
+    state.pending_phase = Some(RunPhase::Plan);
+    state.invalid_report = Some(report.clone());
+    state.report_repairs = 2;
+    state.last_error = "plan[0].inputs (BUILD): expected nonblank text".into();
+    let mut checkpoint = open_run(&run, &state.binding).unwrap();
+    checkpoint.phase = RunPhase::Plan;
+    save_run(&run, &checkpoint).unwrap();
+    fs::write(
+        run.join("workflow.json"),
+        serde_json::to_vec(&state).unwrap(),
+    )
+    .unwrap();
+    session
+        .task_operation(id, "budget", json!({"max_agent_calls":30}))
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(after.calls, 6, "恢复保存计划不应重复规划或花费格式补审调用");
+    assert!(after.pending.is_none());
+    assert!(after.invalid_report.is_none());
+    assert_eq!(fs::read(&original).unwrap(), raw, "保留模型原始报告");
+    let worker_context: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000003/context.json")).unwrap()).unwrap();
+    assert_eq!(worker_context["stage"], "execute");
+    let normalized = &worker_context["task"];
+    for field in [
+        "id",
+        "kind",
+        "file",
+        "edit_files",
+        "test_files",
+        "check_ids",
+        "depends_on",
+        "criterion_ids",
+    ] {
+        assert_eq!(normalized[field], report["plan"][0][field], "{field}");
+    }
+    assert_eq!(normalized["inputs"], "原始需求\n现有候选");
+    assert_eq!(normalized["boundaries"], json!(["仅修改 app.txt"]));
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+
+#[test]
+fn invalid_nested_plan_field_is_repaired_by_the_original_reviewer() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("nested-plan-format-repair 保留原始派单和权限");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    let run = data.join("native-runs").join(id);
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(after.calls, 7, "原 Reviewer 修正一次后继续原业务闭环");
+    let context: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000002/context.json")).unwrap()).unwrap();
+    assert_eq!(context["stage"], "plan");
+    assert_eq!(context["repair_only"], true);
+    assert_eq!(context["invalid_report"]["plan"][0]["outputs"], false);
+    assert!(context["report_error"]
+        .as_str()
+        .unwrap()
+        .contains("plan[0].outputs"));
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
 }
 
 #[test]

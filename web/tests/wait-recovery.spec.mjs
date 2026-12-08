@@ -1,4 +1,3 @@
-import {openExecutionLogs} from './form-options.mjs';
 import {openWorkspaceSection} from "./form-options.mjs";
 import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Actual Chrome/HTTP/CLI readiness flow; controlled roles, no remote model calls.
@@ -29,7 +28,12 @@ const args=process.argv.slice(2),text=args.at(-1)==='-'?fs.readFileSync(0,'utf8'
 const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length)),report=context.report_template;
 const contract=(id,verify)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'实现并验证交付',inputs:'需求',outputs:'app.txt',boundaries:['仅 app.txt'],verification:['Given 需求 | When 执行 | Then app.txt 为 delivered'],depends_on:verify?['BUILD']:[],delivery_scope:verify?'requirement':'function',criterion_ids:verify?['main:1','req:1:1']:['main:1'],check_ids:['content'],test_files:[],edit_files:verify?[]:['app.txt'],dispatch_requirements:verify?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verify?{kind:'verification',publication_source_task:null}:{})});
 if(context.stage==='plan'){
- if(context.agent.model!=='after-wait'){report.action='wait';report.wait_condition='等待角色配置更新';report.wait_probe={kind:'configuration_changed'};}
+ if(context.agent.model!=='after-wait'){
+  report.action='wait';
+  report.blockers=['当前执行器不可用'];
+  report.wait_condition='等待角色配置更新';
+  report.wait_probe={kind:'configuration_changed'};
+ }
  else report.plan=[contract('BUILD',false),contract('VERIFY',true)];
 }
 if(context.stage==='execute'){
@@ -56,7 +60,12 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
   await waitSaved(workflowFile,(state)=>state.calls===1);
   const action=width===1100?'暂停自动恢复':'停止自动恢复';
   await page.getByRole('button',{name:action,exact:true}).waitFor();
-  await openExecutionLogs(page);assert.match(await page.locator('[data-agent-task-id="task-1"] .execution-summary').textContent(),/下次探测/);
+  const blocker=page.getByRole('region',{name:'阻塞原因',exact:true});
+  await blocker.getByText('需求规划',{exact:true}).waitFor();
+  await blocker.getByText('当前执行器不可用',{exact:true}).waitFor();
+  await blocker.getByText('等待角色配置更新',{exact:true}).waitFor();
+  await blocker.getByRole('button',{name:'查看原始日志',exact:true}).click();
+  assert.match(await page.locator('[data-agent-task-id="task-1"] .execution-summary').textContent(),/下次探测/);
   await page.getByRole('button',{name:action,exact:true}).click();
   await page.getByRole('button',{name:'恢复任务',exact:true}).waitFor();
   assert.equal(JSON.parse(await readFile(workflowFile,'utf8')).calls,1);

@@ -20,5 +20,12 @@ for(const width of [1100,390])test(`retention settings, preview, stale rejection
  await page.getByRole('button',{name:'应用设置',exact:true}).first().click();await page.getByRole('button',{name:'日志与清理',exact:true}).click();const global=page.locator('#settings-dialog .retention-panel');await global.getByLabel('保留最近轮次（0 为全部）',{exact:true}).fill('3');await global.getByRole('button',{name:'保存保留策略',exact:true}).click();await global.getByRole('status').getByText(/已保存/).waitFor();
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`retention-${width}.png`),fullPage:true});}
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.getByRole('button',{name:'关闭设置',exact:true}).click();await page.locator('.task-button').filter({hasText:'保留日志验收'}).click();await openWorkspaceSection(page,'任务管理');await page.getByRole('button',{name:'归档任务',exact:true}).click();await page.locator('.archive-row').getByRole('button',{name:'保留日志验收',exact:true}).click();await page.getByRole('button',{name:'读取归档日志',exact:true}).click();await page.locator('.archive-page .log-output[aria-label^="日志前部已清理"]').waitFor();
- await writeFile(log,payload);await page.getByRole('button',{name:'清理归档：保留日志验收',exact:true}).click();await page.getByRole('button',{name:'执行归档清理',exact:true}).click();await page.getByText('暂无归档任务',{exact:true}).waitFor();await assert.rejects(stat(log),{code:'ENOENT'});await assert.rejects(readFile(unknown),{code:'ENOENT'});assert.equal((await page.locator('.archive-row').count()),0);assert.deepEqual(errors,[]);
+ await writeFile(log,payload);
+ await page.getByRole('button',{name:'清理归档：保留日志验收',exact:true}).click();
+ const deletion=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/service/delete-archive');
+ await page.getByRole('button',{name:'执行归档清理',exact:true}).click();
+ const response=await deletion;
+ assert.ok(response.ok(), await response.text());
+ await page.getByText('暂无归档任务',{exact:true}).waitFor();
+ await assert.rejects(stat(log),{code:'ENOENT'});await assert.rejects(readFile(unknown),{code:'ENOENT'});assert.equal((await page.locator('.archive-row').count()),0);assert.deepEqual(errors,[]);
 });

@@ -514,8 +514,28 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
             Some(json!({"session_key":key,"agent_id":id,"observation":observation}))
         })
         .collect();
+    let recovery_wait = crate::native_wait::status(directory)?;
+    let execution_blocker = checkpoint
+        .receipts
+        .get("/recovery/wait-source")
+        .filter(|source| {
+            recovery_wait["role_wait"] == true
+                && recovery_wait["expected_calls"].as_u64() == Some(state.calls)
+                && recovery_wait["binding"] == json!(state.binding)
+                && source["report"]["input_revision"] == state.binding.input_revision
+        })
+        .map(|source| {
+            let report = &source["report"];
+            json!({
+                "phase": source["phase"],
+                "task_id": report["task_id"],
+                "reason": report["blockers"].get(0)
+                    .and_then(Value::as_str).map(|text| text.chars().take(400).collect::<String>()),
+                "wait_condition": recovery_wait["condition"],
+            })
+        });
     Ok(
-        json!({"input_reviews":input_review::status(directory)?,"input_review_usage":input_review::ledger(state.input_review_ledger.as_deref())?,"total_usage":state.used_budget(),"directory_project":state.directory_project.as_ref().map(|p|&p.path),"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":crate::native_wait::status(directory)?}),
+        json!({"input_reviews":input_review::status(directory)?,"input_review_usage":input_review::ledger(state.input_review_ledger.as_deref())?,"total_usage":state.used_budget(),"directory_project":state.directory_project.as_ref().map(|p|&p.path),"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":recovery_wait,"execution_blocker":execution_blocker}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {

@@ -143,6 +143,15 @@ impl DesktopReadiness {
             return Err("桌面健康地址须使用回环 IP 和非零端口".into());
         }
         let listener = TcpListener::bind(address).map_err(|e| format!("桌面健康监听失败：{e}"))?;
+        self.listen_on(listener, lifecycle)
+    }
+    fn listen_on(
+        &self,
+        listener: TcpListener,
+        lifecycle: &Lifecycle,
+    ) -> Result<HealthServer, String> {
+        let address = listener.local_addr().map_err(|e| e.to_string())?;
+
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = stop.clone();
@@ -295,12 +304,11 @@ mod tests {
     }
     #[test]
     fn desktop_listening_is_not_ready_until_the_webview_reports_initialization() {
-        let (_, lifecycle) = lifecycle();
+        let (_root, lifecycle) = lifecycle();
         let ready = DesktopReadiness::default();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
-        drop(listener);
-        let server = ready.listen(address, &lifecycle).unwrap();
+        let server = ready.listen_on(listener, &lifecycle).unwrap();
         assert!(
             request(address, "GET /api/health HTTP/1.1", &address.to_string())
                 .starts_with("HTTP/1.1 503 ")

@@ -71,13 +71,15 @@ for (const viewport of [{ width: 1100, height: 800 }, { width: 390, height: 844 
       // stdout 和 stderr 独立到达，分别等待对应输出后再核对断言。
       await page.waitForFunction(() => document.querySelector('[data-module-id="module-1"] .stderr')?.textContent.includes("错误流"));
       assert.match(await firstPanel.getByLabel("stderr", { exact: true }).textContent(), /错误流/);
-      await page.waitForFunction(() => document.querySelector('[data-module-id="module-1"] .stdout')?.scrollTop > 0);
-      await firstPanel.getByRole("checkbox", { name: "跟随输出", exact: true }).uncheck();
-      await firstPanel.getByLabel("stdout", { exact: true }).evaluate((node) => { node.scrollTop = 0; });
+      await page.waitForFunction(() => document.querySelector('.execution-raw-body')?.scrollTop > 0);
+      const follow = page.getByRole("button", { name: "原始日志与审查：跟随最新", exact: true });
+      if (await follow.getAttribute("aria-pressed") === "true") await follow.click();
+      assert.equal(await firstPanel.getByRole("checkbox", { name: "跟随输出", exact: true }).isChecked(), false);
+      await page.locator(".execution-raw-body").evaluate((node) => { node.scrollTop = 0; });
       await page.getByRole("button", { name: "在模块结束后暂停", exact: true }).click();
       await writeFile(path.join(work, "release"), "");
       await page.getByLabel("已暂停", { exact: true }).first().waitFor();
-      assert.equal(await firstPanel.getByLabel("stdout", { exact: true }).evaluate((node) => node.scrollTop), 0);
+      assert.equal(await page.locator(".execution-raw-body").evaluate((node) => node.scrollTop), 0);
       assert.equal(await readFile(path.join(work, "calls"), "utf8"), "one\n");
       await page.reload();
       await page.getByRole("button", { name: "恢复任务", exact: true }).waitFor();

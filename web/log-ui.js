@@ -38,15 +38,65 @@ export function moduleHistory(taskId, moduleId, transport, report) {
 }
 
 // Follow appended output only while the user remains at the end. No polling.
-export function followLatest(target,label,{nested=false,onChange=()=>{}}={}){
- const button=document.createElement('button');button.type='button';button.className='log-tail-follow';button.textContent='跟随最新';button.setAttribute('aria-label',`${label}：跟随最新`);button.setAttribute('aria-pressed','true');
- let following=true,frame=null,disposed=false;
- const shown=()=>!disposed&&!document.hidden&&target.isConnected&&!target.closest('[hidden]')&&target.getClientRects().length>0;
- function setFollow(value){if(following===value)return;following=value;button.setAttribute('aria-pressed',String(value));onChange(value);}
- function refresh(){if(frame!==null||!following||!shown())return;frame=requestAnimationFrame(()=>{frame=null;if(!following||!shown())return;if(nested)for(const node of target.querySelectorAll('.log-output,.workflow-detail'))node.scrollTop=node.scrollHeight;target.scrollTop=target.scrollHeight;});}
- function scroll(event){const node=event.target;if(node!==target&&(!nested||!node.matches?.('.log-output,.workflow-detail')))return;if(frame!==null||!shown())return;setFollow(node.scrollHeight-node.scrollTop-node.clientHeight<32);}
- function change(event){if(nested&&event.target.matches?.('.log-follow input')){setFollow(event.target.checked);if(following)refresh();}}
- button.addEventListener('click',()=>{setFollow(!following);if(following){onChange(true);refresh();}});target.addEventListener('change',change);target.addEventListener('scroll',scroll,true);document.addEventListener('visibilitychange',refresh);
- const observer=new MutationObserver(refresh);observer.observe(target,{childList:true,characterData:true,subtree:true});
- return {button,refresh,dispose(){disposed=true;if(frame!==null)cancelAnimationFrame(frame);observer.disconnect();target.removeEventListener('change',change);target.removeEventListener('scroll',scroll,true);document.removeEventListener('visibilitychange',refresh);}};
+export function followLatest(target, label, { nested = false, onChange = () => {} } = {}) {
+ const button = document.createElement('button');
+ button.type = 'button';
+ button.className = 'log-tail-follow';
+ button.textContent = '跟随最新';
+ button.setAttribute('aria-label', `${label}：跟随最新`);
+ button.setAttribute('aria-pressed', 'true');
+ let following = true;
+ let explicitlyPaused = false;
+ let frame = null;
+ let disposed = false;
+ const shown = () => !disposed && !document.hidden && target.isConnected
+  && !target.closest('[hidden]') && target.getClientRects().length > 0;
+
+ function setFollowing(value) {
+  if (following === value) return;
+  following = value;
+  button.setAttribute('aria-pressed', String(value));
+  onChange(value);
+ }
+
+ function refresh() {
+  if (frame !== null || !following || !shown()) return;
+  frame = requestAnimationFrame(() => {
+   frame = null;
+   if (following && shown()) target.scrollTop = target.scrollHeight;
+  });
+ }
+
+ function scroll(event) {
+  if (event.target !== target || explicitlyPaused || frame !== null || !shown()) return;
+  setFollowing(target.scrollHeight - target.scrollTop - target.clientHeight < 32);
+ }
+
+ function toggle(value) {
+  explicitlyPaused = !value;
+  setFollowing(value);
+  refresh();
+ }
+
+ function change(event) {
+  if (nested && event.target.matches?.('.log-follow input')) toggle(event.target.checked);
+ }
+
+ button.addEventListener('click', () => toggle(!following));
+ target.addEventListener('change', change);
+ target.addEventListener('scroll', scroll);
+ document.addEventListener('visibilitychange', refresh);
+ const observer = new MutationObserver(refresh);
+ observer.observe(target, { childList: true, characterData: true, subtree: true });
+ return {
+  button, refresh,
+  dispose() {
+   disposed = true;
+   if (frame !== null) cancelAnimationFrame(frame);
+   observer.disconnect();
+   target.removeEventListener('change', change);
+   target.removeEventListener('scroll', scroll);
+   document.removeEventListener('visibilitychange', refresh);
+  }
+ };
 }

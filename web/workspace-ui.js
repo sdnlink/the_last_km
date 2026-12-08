@@ -139,9 +139,19 @@ export function executionDashboard(task){
   const tab=element('button',null,title);tab.type='button';tab.id=`${unique}-${name}-tab`;tab.setAttribute('role','tab');tab.setAttribute('aria-controls',`${unique}-${name}`);tab.addEventListener('click',()=>chooseLog(name));tab.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const names=[...panes.keys()],index=names.indexOf(name),next=event.key==='Home'?0:event.key==='End'?names.length-1:(index+(event.key==='ArrowRight'?1:-1)+names.length)%names.length;chooseLog(names[next]);buttons.get(names[next]).focus();});tabs.append(tab);buttons.set(name,tab);
  }
  const actions=element('div','execution-log-actions');
+ const blocker=element('section','execution-blocker');
+ blocker.setAttribute('aria-label','阻塞原因');
+ blocker.hidden=true;
+ const failedStep=element('strong');
+ const failureReason=element('p');
+ const recoveryStep=element('p');
+ const logsLink=element('button',null,'查看原始日志');
+ logsLink.type='button';
+ logsLink.addEventListener('click',()=>{chooseLog('raw');buttons.get('raw')?.focus();});
+ blocker.append(failedStep,failureReason,recoveryStep,logsLink);
  function register(name,pane,target){pane.id=`${unique}-${name}`;pane.setAttribute('role','tabpanel');pane.setAttribute('aria-labelledby',`${unique}-${name}-tab`);const follower=followLatest(target,buttons.get(name).textContent,{nested:name==='raw',onChange:value=>{if(name==='raw')for(const input of pane.querySelectorAll('.log-follow input'))input.checked=value;}});followers.set(name,follower);actions.append(follower.button);}
  register('conclusions',conclusionPane,conclusions);register('process',process,events);
- feedHeader.replaceChildren(tabs,actions,signal);feed.append(feedHeader,conclusionPane,process);
+ feedHeader.replaceChildren(tabs,actions,signal);feed.append(feedHeader,blocker,conclusionPane,process);
  panel.attachRaw=raw=>{panes.set('raw',raw);register('raw',raw,raw.querySelector('.execution-raw-body'));feed.append(raw);chooseLog(selected);};
  panel.refreshLogViews=()=>followers.get(selected)?.refresh();panel.disposeLogViews=()=>{for(const follower of followers.values())follower.dispose();};
  chooseLog(selected);
@@ -165,7 +175,27 @@ export function executionDashboard(task){
  }
  function update(next){
   const w=next.workflow,active=['Running','Pausing','Stopping'].includes(next.status),phase=w?.phase;
-  panel.dataset.active=String(active);signal.textContent=active?'运行中':next.status==='Succeeded'?'已完成':next.status==='Pending'?'待运行':next.status==='Failed'?'执行受阻':next.status==='Paused'?'已暂停':'未运行';
+  panel.dataset.active=String(active);signal.textContent=active?'运行中':next.status==='Succeeded'?'已完成':next.status==='Pending'?'待运行':next.status==='Failed'?'执行受阻':next.status==='Paused'?'已暂停':next.status==='Stopped'?'已停止':'未运行';
+  const failedModule=next.modules.find(module=>['Failed','Interrupted'].includes(module.status));
+  const cause=w?.error||failedModule?.detail||'';
+  const failure=w?.execution_blocker;
+  const blocked=['Failed','Interrupted'].includes(next.status)
+   || (next.status==='Stopped'&&Boolean(failure));
+  blocker.hidden=!blocked;
+  if(blocked){
+   const failedPhase=failure?.phase||w?.recovery_wait?.resume_phase||phase;
+   const step=phaseNames[failedPhase]||failedModule?.name||'执行受阻';
+   const assignment=failure?.task_id||w?.assignment?.id;
+   const failureText=failure?.reason||cause||'请查看原始日志中的错误输出';
+   const nextStep=failure?.wait_condition||w?.recovery_wait?.condition;
+   const content=[
+    [failedStep,assignment?`${step} · ${assignment}`:step],
+    [failureReason,failureText],
+    [recoveryStep,nextStep&&nextStep!==failureText?nextStep:'']
+   ];
+   for(const [node,text] of content)if(node.textContent!==text)node.textContent=text;
+   recoveryStep.hidden=!recoveryStep.textContent;
+  }
   const accepted=(w?.deliveries||[]).filter(row=>row.kind==='accepted').length;
   const completed=next.modules.filter(m=>m.status==='Succeeded').length;
   stage.textContent=w?(phaseNames[phase]||phase||'准备任务'):active?'正在执行命令':next.status==='Succeeded'?'命令执行完成':'等待执行';

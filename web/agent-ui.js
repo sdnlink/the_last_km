@@ -213,6 +213,7 @@ export function agentPanel(task, transport, refresh, report) {
   operations.dataset.settingsSection="requirements";operations.append(summary);
   const pending=document.createElement("ol");pending.className="pending-inputs";pending.setAttribute("aria-label","待处理追加需求");operations.append(pending);
   operations.open=true;
+  const analyses=document.createElement('ol');analyses.className='input-reviews';analyses.setAttribute('aria-label','Reviewer 需求分析');operations.append(analyses);
   const requirements=document.createElement('section');requirements.className='requirement-overview';
   const requirementHeader=document.createElement('header'),requirementTitle=document.createElement('h2'),requirementRefresh=document.createElement('button'),requirementText=document.createElement('div'),requirementError=document.createElement('p'),attachments=document.createElement('ul');
   requirementTitle.textContent='当前完整需求';requirementRefresh.type='button';requirementRefresh.textContent='刷新需求';requirementText.className='requirement-text';requirementText.dataset.userContent='';requirementText.setAttribute('aria-label','当前完整需求');requirementError.setAttribute('role','alert');requirementError.hidden=true;attachments.setAttribute('aria-label','需求附件');attachments.dataset.userContent='';
@@ -240,31 +241,30 @@ export function agentPanel(task, transport, refresh, report) {
       if (type === "number") { input.min = "1"; input.step = "1"; }
       input.value = initial ?? ""; wrapper.append(input); form.append(wrapper);
     }
-    if(action==="directions"){const label=document.createElement("label"),input=document.createElement("input");input.type="checkbox";input.name="pause";label.className="checkbox-row";label.append(input,document.createTextNode("保存后暂停"));form.append(label);}
-    const button = document.createElement("button"); button.type = "submit"; button.textContent = label; form.append(button);
-    let mode=null;
-    if(action==='directions'){
-      form.className='workspace-composer-form';form.setAttribute('aria-label','更新任务需求');
-      const text=form.elements.namedItem('text');text.rows=2;text.placeholder='补充或调整需求…';text.closest('label').className='composer-text';
-      const footer=document.createElement('div');footer.className='composer-controls';const modeLabel=document.createElement('label');modeLabel.className='composer-mode';modeLabel.append(document.createTextNode('需求处理方式'));mode=document.createElement('select');mode.name='input-mode';mode.setAttribute('aria-label','需求处理方式');
-      for(const [value,title]of [['directions','临时调整需求'],['queue','追加到需求队列尾部']]){const option=document.createElement('option');option.value=value;option.textContent=title;mode.append(option);}modeLabel.append(mode);
-      const file=form.elements.namedItem('files'),fileLabel=file.closest('label'),pause=form.elements.namedItem('pause').closest('label');file.setAttribute('aria-label','图片或文档');fileLabel.className='composer-attachment';const fileNames=document.createElement('span');fileNames.className='composer-file-names';fileNames.dataset.userContent='';fileLabel.append(fileNames);file.addEventListener('change',()=>{fileNames.textContent=[...file.files].map(f=>f.name).join('、');fileNames.title=fileNames.textContent;});
-      const sync=()=>{form.dataset.operation=mode.value;button.textContent=mode.value==='queue'?'加入后续队列':'追加需求';pause.hidden=mode.value==='queue';};mode.addEventListener('change',sync);sync();
-      footer.append(modeLabel,fileLabel,pause,button);form.append(footer);form.addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();if(!button.disabled)form.requestSubmit(button);}});
-      form.addEventListener('reset',()=>{fileNames.textContent='';fileNames.title='';});
+    const button = document.createElement("button"); button.type="submit";button.textContent=label;form.append(button);
+    const intake=action==='directions';let reviewId=null,lastReviewSignature='';
+    if(intake){
+      form.className='workspace-composer-form';form.setAttribute('aria-label','更新任务需求');button.textContent='分析并加入队列';
+      const text=form.elements.namedItem('text');text.rows=2;text.placeholder='输入需求，Reviewer 分析后加入队列…';text.closest('label').className='composer-text';
+      const footer=document.createElement('div');footer.className='composer-controls';
+      const file=form.elements.namedItem('files'),fileLabel=file.closest('label');file.setAttribute('aria-label','图片或文档');fileLabel.className='composer-attachment';const names=document.createElement('span');names.className='composer-file-names';names.dataset.userContent='';fileLabel.append(names);file.addEventListener('change',()=>{names.textContent=[...file.files].map(f=>f.name).join('、');});
+      footer.append(fileLabel,button);form.append(footer);
+      form.addEventListener('reset',()=>{names.textContent='';});
+      form.addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();if(!button.disabled)form.requestSubmit(button);}});
     }
     const receipt=document.createElement("p");receipt.setAttribute("role","status");receipt.hidden=true;if(liveInput)form.append(receipt);
     const localError=document.createElement("p");
     if(localError){localError.setAttribute("role","alert");localError.hidden=true;form.append(localError);}
     form.addEventListener("submit", async (event) => {
-      event.preventDefault();if(form.dataset.submitting==='true')return;const submittedRevision=revision,submittedAction=mode?.value||action;form.dataset.submitting="true";button.disabled = true;if(localError)localError.hidden=true;receipt.hidden=true;
+      event.preventDefault();if(form.dataset.submitting==='true')return;const submittedRevision=revision,submittedAction=intake?'review-input':action;form.dataset.submitting="true";button.disabled = true;if(localError)localError.hidden=true;receipt.hidden=true;
       try { const values = payload(new FormData(form));
-        if(submittedAction==="directions")values.pause=form.elements.namedItem("pause").checked;
+        if(intake){const signature=JSON.stringify([values.text,[...form.elements.namedItem('files').files].map(f=>[f.name,f.size,f.lastModified])]);if(signature!==lastReviewSignature||!reviewId){reviewId=[...crypto.getRandomValues(new Uint8Array(32))].map(n=>n.toString(16).padStart(2,'0')).join('');lastReviewSignature=signature;}values.id=reviewId;}
         if (action === "directions" || action === "queue") values.attachments = await uploadFiles([...form.elements.namedItem("files").files], transport);
         const result=await transport.taskOperation(task.id, submittedAction, values);
         if(liveInput)requirementRevision++;
         if(action==="budget"||action==="execution-settings")form.dataset.dirty="";
-        if(liveInput){receipt.hidden=false;receipt.textContent=result.pause_error||result.application_error||(result.pause_requested?"需求已保存，正在暂停":result.status==="pending"?(submittedAction==='queue'?"需求已保存，当前角色结束后加入队列尾部。":"需求已保存，当前角色结束后交给 Reviewer 拆解。"):submittedAction==='queue'?"已加入队列，执行前由 Reviewer 拆解。":"需求已保存，交由 Reviewer 重新拆解。");if(result.input?.created_at){const time=document.createElement("time"),date=new Date(result.input.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);receipt.append(" · ",time);}if(revision===submittedRevision){const selectedMode=mode?.value;form.reset();if(mode)mode.value=selectedMode;}}
+        if(intake){composer.dataset.reviewId=result.id;receipt.hidden=false;receipt.textContent='需求已保存，Reviewer 正在分析。分析完成后自动加入队列。';if(revision===submittedRevision)form.reset();reviewId=null;}
+        else if(liveInput){receipt.hidden=false;receipt.textContent=result.pause_error||result.application_error||(result.pause_requested?"需求已保存，正在暂停":result.status==="pending"?(submittedAction==='queue'?"需求已保存，当前角色结束后加入队列尾部。":"需求已保存，当前角色结束后交给 Reviewer 拆解。"):submittedAction==='queue'?"已加入队列，执行前由 Reviewer 拆解。":"需求已保存，交由 Reviewer 重新拆解。");if(result.input?.created_at){const time=document.createElement("time"),date=new Date(result.input.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);receipt.append(" · ",time);}if(revision===submittedRevision){form.reset();}}
         await refresh(); }
       catch (error) { if(localError){localError.textContent=error.message||String(error);localError.hidden=false;}else report(error); }
       finally { form.dataset.submitting="";button.disabled = false; }
@@ -348,9 +348,19 @@ export function agentPanel(task, transport, refresh, report) {
     progress.dataset.taskState=next.status;
     const workflow = next.workflow;
     if (!workflow) return;
-    requirementKey=JSON.stringify([workflow.updated_at,workflow.pending_inputs,workflow.requirement_queue,requirementRevision]);if(requirements.isConnected&&!requirements.closest('[role="tabpanel"]')?.hidden)void requirements.load();
+    requirementKey=JSON.stringify([workflow.updated_at,workflow.pending_inputs,workflow.requirement_queue,workflow.input_reviews,requirementRevision]);if(requirements.isConnected&&!requirements.closest('[role="tabpanel"]')?.hidden)void requirements.load();
+    analyses.replaceChildren(...(workflow.input_reviews||[]).map(row=>{
+      const item=document.createElement('li'),details=document.createElement('details'),title=document.createElement('summary'),original=document.createElement('p'),result=document.createElement('p'),error=document.createElement('p'),time=document.createElement('time');
+      title.textContent=({analyzing:'Reviewer 正在分析',queued:'分析完成，已加入队列',failed:'分析未完成'})[row.status]||row.status;time.dateTime=new Date(row.created_at*1000).toISOString();time.textContent=new Date(row.created_at*1000).toLocaleString(document.documentElement.lang);original.textContent=row.original_text;original.dataset.userContent='';result.textContent=row.summary||'';result.dataset.userContent='';error.textContent=row.error||'';error.setAttribute('role','alert');error.hidden=!row.error;details.append(title,time,original,result,error);
+      if(row.requirements?.length){const list=document.createElement('ul');for(const text of row.requirements){const entry=document.createElement('li');entry.textContent=text;entry.dataset.userContent='';list.append(entry);}details.append(list);}
+      if(row.status==='analyzing'){const cancel=document.createElement('button');cancel.type='button';cancel.textContent='取消分析';cancel.addEventListener('click',async()=>{cancel.disabled=true;try{await transport.taskOperation(task.id,'cancel-input-review');}catch(reason){error.textContent=reason.message||String(reason);error.hidden=false;}});details.append(cancel);}
+      if(row.status==='failed'){const retry=document.createElement('button');retry.type='button';retry.textContent='重试分析';retry.addEventListener('click',async()=>{retry.disabled=true;try{await transport.taskOperation(task.id,'retry-input-review',{id:row.id});await refresh();}catch(reason){error.textContent=reason.message||String(reason);error.hidden=false;}finally{retry.disabled=false;}});details.append(retry);details.open=true;}
+      item.append(details);return item;
+    }));analyses.hidden=!analyses.childElementCount;
+    const latest=(workflow.input_reviews||[]).find(row=>row.id===composer.dataset.reviewId);if(latest){const status=composer.querySelector('[role="status"]');status.hidden=false;status.textContent=latest.status==='queued'?'Reviewer 已完成分析，需求已加入队列。':latest.status==='failed'?'Reviewer 分析未完成。原始需求已保留，可在需求页重试。':'Reviewer 正在分析，完成后自动加入队列。';}
+    const analyzing=(workflow.input_reviews||[]).some(row=>row.status==='analyzing');composer.querySelector('[type="submit"]').disabled=analyzing||composer.dataset.submitting==='true';
     acceptance.update(workflow.acceptance);resources.update(workflow);preview.update(workflow);
-    const meter=workflow.provider_usage||{};
+    const meter={...(workflow.provider_usage||{}),...(workflow.total_usage||{})};
     for(const [index,key,missing] of [[0,"tokens","unknown_token_turns"],[1,"cost_usd","unknown_cost_turns"]]){
       const known=meter[key],unknown=meter[missing]||0;
       const amount=known==null?"未采集":Number(known).toLocaleString(document.documentElement.lang,{maximumFractionDigits:index===0?0:8});
@@ -364,18 +374,19 @@ export function agentPanel(task, transport, refresh, report) {
     const repositoryNames=Object.keys(workflow.repositories||{});if(!repositoryNames.length)repositoryNames.push("main");
     const multipleRepositories=repositoryNames.length>1;
     const stage = { plan: "Reviewer 规划", coverage: "独立覆盖审核", execute: "Worker 执行", review: "Reviewer 审查", recover: "Referee 仲裁", waiting: "等待恢复条件", done: "派单已接收" }[workflow.phase] || workflow.phase;
-    const elapsed=workflow.elapsed_seconds+(workflow.active_since?Math.max(0,Date.now()/1000-workflow.active_since):0);
-    for(const [position,value] of [accepted.length,workflow.calls,`${Math.round(elapsed)} s`,(workflow.requirement_queue||[]).length].entries())metricValues[position].textContent=String(value);
+    const elapsed=(workflow.total_usage?.seconds??workflow.elapsed_seconds)+(workflow.active_since?Math.max(0,Date.now()/1000-workflow.active_since):0);
+    for(const [position,value] of [accepted.length,workflow.total_usage?.calls??workflow.calls,`${Math.round(elapsed)} s`,(workflow.requirement_queue||[]).length].entries())metricValues[position].textContent=String(value);
     const completed = accepted.length && accepted.every((row) => row.available) ? "已完成独立验收" : "审查已接收，尚有检查缺口";
     const waiting=automaticRecoveryPending(next), recovery=workflow.recovery_wait;
     const probeTime=waiting&&recovery.next_probe_at?new Date(recovery.next_probe_at*1000):null;
     const probeLabel=probeTime&&!Number.isNaN(probeTime.valueOf())?` · 下次探测 ${probeTime.toLocaleTimeString(document.documentElement.lang)}`:"";
     const waitReason=waiting?(recovery.last_error||recovery.condition):"";
-    progress.textContent = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}${probeLabel}${waitReason&&waitReason!==workflow.error?` · ${waitReason}`:""}`;
+    progress.textContent = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.total_usage?.calls??workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}${probeLabel}${waitReason&&waitReason!==workflow.error?` · ${waitReason}`:""}`;
     deliveries.update(next);
     pending.replaceChildren(...(workflow.pending_inputs||[]).map(row=>{const item=document.createElement("li"),text=document.createElement("span"),time=document.createElement("time");item.dataset.inputId=String(row.id);text.dataset.userContent="";text.textContent=row.text;const date=new Date(row.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);item.append(row.action==="queue"?"待加入后续队列：":"待应用：",text,time);return item;}));pending.hidden=!pending.childElementCount;
     queue.replaceChildren(...(workflow.requirement_queue||[]).map((row,index,rows)=>{
-      const item=document.createElement("li"); const text=document.createElement("span"); text.dataset.userContent="";text.textContent=row.text; item.append(text);
+      const item=document.createElement("li"); const text=document.createElement("span"); text.dataset.userContent="";text.textContent=row.review?.summary||row.text; item.append(text);
+      if(row.review){const reviewed=document.createElement('details'),heading=document.createElement('summary'),original=document.createElement('p');heading.textContent='Reviewer 分析与原始需求';original.textContent=row.review.original_text||'';original.dataset.userContent='';const list=document.createElement('ul');for(const text of row.review.requirements||[]){const line=document.createElement('li');line.textContent=text;line.dataset.userContent='';list.append(line);}reviewed.append(heading,list,original);item.append(reviewed);}
       const created=row.legacy_at?new Date(row.legacy_at):row.created_at?new Date(row.created_at*1000):null;
       if(created&&!Number.isNaN(created.valueOf())){const timestamp=document.createElement("time");timestamp.dateTime=created.toISOString();timestamp.textContent=created.toLocaleString(document.documentElement.lang);item.append(timestamp);}
       for(const [label,action,payload] of [["上移","queue-move",{from:index,to:index-1}],["下移","queue-move",{from:index,to:index+1}],["移除","queue-remove",{index}]]) {

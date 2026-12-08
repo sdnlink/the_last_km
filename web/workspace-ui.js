@@ -141,7 +141,7 @@ export function executionDashboard(task){
   }
   stage.textContent=w?(phaseNames[phase]||phase||'准备任务'):active?'正在执行命令':next.status==='Succeeded'?'命令执行完成':'等待执行';
   objective.textContent=w?(w.error||w.recovery_wait?.condition||w.assignment?.objective||''):(next.modules.find(m=>m.status==='Running')?.name||next.modules[0]?.detail||'');
-  values.assignment.textContent=w?.assignment?.id||'—';values.calls.textContent=w?`${w.calls} / ${w.max_agent_calls}`:'—';values.elapsed.textContent=w?`${Math.floor(elapsed/60)}分 ${Math.floor(elapsed%60)}秒`:'—';values.accepted.textContent=w?String(accepted):`${completed} / ${next.modules.length}`;
+  values.assignment.textContent=w?.assignment?.id||'—';values.calls.textContent=w?`${w.total_usage?.calls??w.calls} / ${w.max_agent_calls}`:'—';values.elapsed.textContent=w?`${Math.floor(elapsed/60)}分 ${Math.floor(elapsed%60)}秒`:'—';values.accepted.textContent=w?String(accepted):`${completed} / ${next.modules.length}`;
   const configured=w?.acceptance?.requirements||[],total=configured.length||next.modules.length,finished=configured.length?configured.filter(row=>row.status==='accepted').length:completed;
   meter.max=Math.max(1,total);meter.value=next.status==='Succeeded'?meter.max:finished;meter.setAttribute('aria-valuetext',`${finished} / ${total} 已完成`);
   const key=JSON.stringify([next.status,phase,w?.calls,w?.assignment?.id,w?.error,accepted]);

@@ -1,0 +1,36 @@
+// Real Reviewer subprocess, readonly native isolation, durable queue and browser controls.
+import test from 'node:test';import assert from 'node:assert/strict';
+import {spawn,execFileSync} from 'node:child_process';import {createInterface} from 'node:readline';
+import {mkdtemp,mkdir,writeFile,readFile,readdir,rm,chmod} from 'node:fs/promises';import {tmpdir} from 'node:os';import path from 'node:path';
+const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+for(const width of [1100,390])test(`Reviewer analyzes composer requirements before queueing at ${width}px`,{timeout:90000},async(t)=>{
+ const root=await mkdtemp(path.join(tmpdir(),'reviewer-intake-')),project=path.join(root,'project'),data=path.join(root,'data');await mkdir(project);
+ const git=(...args)=>execFileSync('git',['-C',project,...args],{encoding:'utf8'});git('init','-b','main');git('config','user.name','需求分析测试');git('config','user.email','test@localhost');await writeFile(path.join(project,'README.md'),'保留原始代码');git('add','.');git('commit','-m','初始化需求分析测试');
+ const adapter=path.join(root,'reviewer.cjs');await writeFile(adapter,`#!${process.execPath}
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),args=process.argv.slice(2),text=fs.readFileSync(0,'utf8');
+const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length).split(String.fromCharCode(10))[0]),report=context.report_template;
+assert.equal(context.read_only,true);assert.ok(context.input_analysis);assert.ok(context.input_analysis.current_requirements.includes('原始需求'));assert.throws(()=>fs.writeFileSync(path.join(context.workspace,'README.md'),'不得修改'));
+if(context.input_analysis.original_text.includes('需要澄清')&&context.agent.model!=='repaired'){report.action='wait';report.summary='需要明确报表时间范围';report.wait_condition='请明确新增报表使用的时间范围';}
+else{if(context.input_analysis.original_text.includes('月报'))assert.ok(context.attachments.some(a=>a.text.includes('附件中的验收要求')));report.summary='增加可按月份筛选的报表，保留已有功能。';report.requests=['按月份筛选报表并展示汇总结果','验证空结果与原有功能均正常'];}
+setTimeout(()=>fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report)),800);
+`);await chmod(adapter,0o755);
+ const server=spawn(process.env.AUTO_MONITOR_WEB_BIN||path.resolve('target/debug/auto-monitor-web'),['--bind','127.0.0.1:0','--data-dir',data],{stdio:['ignore','pipe','pipe']});let errors='';server.stderr.on('data',b=>errors+=b);t.after(async()=>{if(server.exitCode===null){const done=new Promise(r=>server.once('exit',r));server.kill();await done;}if(!process.env.AUTO_MONITOR_DEBUG_KEEP)await rm(root,{recursive:true,force:true});else console.log(root);});
+ const url=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(errors)),15000);createInterface({input:server.stdout}).on('line',line=>{if(line.startsWith('Listening on ')){clearTimeout(timer);resolve(line.slice(13));}});server.on('error',reject);});
+ const api=async(action,payload)=>{const response=await fetch(url+action,payload?{method:'POST',headers:{'content-type':'application/json',origin:url},body:JSON.stringify(payload)}:{});if(!response.ok)throw Error(await response.text());return response.json();};
+ const role={program:adapter,provider:'codex'};await api('/api/tasks',{name:'新增需求先分析',agent:{cwd:project,requirement:'原始需求：保留现有功能',worker:role,reviewer:role,max_agent_calls:10}});
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}}),pageErrors=[];page.on('pageerror',e=>pageErrors.push(String(e)));await page.goto(url);
+ const composer=page.getByRole('form',{name:'更新任务需求',exact:true}),input=composer.getByLabel('补充或调整的需求',{exact:true}),send=composer.getByRole('button',{name:'分析并加入队列',exact:true});
+ assert.equal(await composer.locator('[name="input-mode"]').count(),0);await input.fill('新增月报，可以按月份筛选，不删除已有需求');await composer.getByLabel('图片或文档',{exact:true}).setInputFiles({name:'验收.txt',mimeType:'text/plain',buffer:Buffer.from('附件中的验收要求：支持空结果')});
+ await page.route('**/api/tasks/task-1/review-input',route=>route.fulfill({status:503,body:'模拟网络中断'}),{times:1});await send.click();await composer.getByRole('alert').waitFor();assert.ok((await input.inputValue()).includes('新增月报'));
+ const before=(await api('/api/tasks'))[0];await input.press('Control+Enter');await composer.getByRole('status').filter({hasText:'Reviewer'}).waitFor();assert.equal(await input.inputValue(),'');assert.equal((await api('/api/tasks'))[0].status,'Pending');
+ await page.getByRole('tab',{name:'需求',exact:true}).click();const analyses=page.getByRole('list',{name:'Reviewer 需求分析',exact:true});await analyses.locator('summary').filter({hasText:'分析完成，已加入队列'}).waitFor();await page.waitForFunction(()=>document.querySelector('[data-settings-section="requirements"]>ol:not([class])')?.textContent.includes('按月份筛选报表'));
+ const queued=(await api('/api/tasks'))[0];assert.equal(queued.workflow.calls,0);assert.equal(queued.workflow.total_usage.calls,1);assert.equal(queued.workflow.requirement_queue.length,1);assert.ok(queued.workflow.requirement_queue[0].text.includes('新增月报'));assert.ok(queued.workflow.requirement_queue[0].text.includes('验证空结果'));assert.equal(queued.workflow.requirement_queue[0].review.original_text,'新增月报，可以按月份筛选，不删除已有需求');assert.equal(queued.workflow.phase,before.workflow.phase);
+ assert.equal(await readFile(path.join(project,'README.md'),'utf8'),'保留原始代码');
+ await input.fill('需要澄清：再增加一个报表');await send.click();await analyses.locator('summary').filter({hasText:'分析未完成'}).waitFor();await analyses.getByText('需要澄清：再增加一个报表',{exact:true}).waitFor();assert.equal((await api('/api/tasks'))[0].workflow.requirement_queue.length,1);
+ await page.reload();await page.getByRole('tab',{name:'需求',exact:true}).click();await analyses.getByRole('button',{name:'重试分析',exact:true}).waitFor();
+ await api('/api/tasks/task-1/roles',{reviewer:{...role,model:'repaired'}});await analyses.getByRole('button',{name:'重试分析',exact:true}).click();await page.waitForFunction(()=>[...document.querySelectorAll('.input-reviews>li>details>summary')].filter(n=>n.textContent==='分析完成，已加入队列').length===2);
+ const done=(await api('/api/tasks'))[0];assert.equal(done.workflow.requirement_queue.length,2);assert.equal(done.workflow.total_usage.calls,3);assert.equal(done.workflow.calls,0);
+ const id=done.workflow.input_reviews[0].id;await api('/api/tasks/task-1/retry-input-review',{id});await page.waitForFunction(()=>!document.querySelector('.input-reviews')?.textContent.includes('Reviewer 正在分析'));assert.equal((await api('/api/tasks'))[0].workflow.requirement_queue.length,2);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(pageErrors,[]);
+ if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`reviewer-intake-${width}.png`)});}
+});

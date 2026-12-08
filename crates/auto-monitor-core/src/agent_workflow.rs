@@ -307,6 +307,8 @@ impl AgentTask {
 pub struct WorkflowState {
     pub config: AgentTask,
     #[serde(default)]
+    pub input_review_ledger: Option<PathBuf>,
+    #[serde(default)]
     pub directory_project: Option<directory_project::DirectoryProject>,
     /// An outer evolution verifier holds merging without weakening publication checks.
     #[serde(default)]
@@ -407,6 +409,7 @@ pub fn read(directory: &Path) -> Result<WorkflowState, String> {
     let mut state: WorkflowState =
         serde_json::from_slice(&fs::read(directory.join("workflow.json")).map_err(err)?)
             .map_err(err)?;
+    state.input_review_ledger = Some(directory.join("input-review-ledger.json"));
     account_usage(directory, &mut state, false)?;
     Ok(state)
 }
@@ -432,16 +435,25 @@ fn account_usage(
 }
 impl WorkflowState {
     pub(crate) fn budget_block_reason(&self) -> Option<String> {
-        if self.calls >= self.config.max_agent_calls
-            || self.elapsed_seconds >= self.config.max_runtime_seconds as f64
+        let extra = match input_review::ledger(self.input_review_ledger.as_deref()) {
+            Ok(value) => value,
+            Err(error) => return Some(format!("无法读取需求分析用量：{error}")),
+        };
+        if self.calls.saturating_add(extra.calls) >= self.config.max_agent_calls
+            || self.elapsed_seconds + extra.seconds >= self.config.max_runtime_seconds as f64
         {
             return Some("累计调用或运行时间已到上限，请追加预算后继续".into());
         }
-        self.provider_usage
-            .block_reason(self.config.max_tokens, self.config.max_cost_usd)
+        let mut meter = self.provider_usage.clone();
+        input_review::merge_usage(&mut meter, &extra.usage);
+        let missing = extra.calls.saturating_sub(extra.usage.accounted_calls);
+        meter.unknown_token_turns += missing;
+        meter.unknown_cost_turns += missing;
+        meter.block_reason(self.config.max_tokens, self.config.max_cost_usd)
     }
     pub(crate) fn used_budget(&self) -> Value {
-        json!({"calls":self.calls,"seconds":self.elapsed_seconds,"tokens":self.provider_usage.tokens,"cost_usd":self.provider_usage.cost_usd,"unknown_token_turns":self.provider_usage.unknown_token_turns,"unknown_cost_turns":self.provider_usage.unknown_cost_turns})
+        let extra = input_review::ledger(self.input_review_ledger.as_deref()).unwrap_or_default();
+        json!({"calls":self.calls.saturating_add(extra.calls),"seconds":self.elapsed_seconds+extra.seconds,"tokens":self.provider_usage.tokens.saturating_add(extra.usage.tokens),"cost_usd":self.provider_usage.cost_usd+extra.usage.cost_usd,"unknown_token_turns":self.provider_usage.unknown_token_turns+extra.usage.unknown_token_turns,"unknown_cost_turns":self.provider_usage.unknown_cost_turns+extra.usage.unknown_cost_turns})
     }
 }
 impl AgentTask {
@@ -503,7 +515,7 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
         })
         .collect();
     Ok(
-        json!({"directory_project":state.directory_project.as_ref().map(|p|&p.path),"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":crate::native_wait::status(directory)?}),
+        json!({"input_reviews":input_review::status(directory)?,"input_review_usage":input_review::ledger(state.input_review_ledger.as_deref())?,"total_usage":state.used_budget(),"directory_project":state.directory_project.as_ref().map(|p|&p.path),"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":crate::native_wait::status(directory)?}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -764,6 +776,7 @@ pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(
     config.attachments = attached;
     let mut state = WorkflowState {
         config,
+        input_review_ledger: Some(directory.join("input-review-ledger.json")),
         directory_project,
         deferred_merge: false,
         binding,
@@ -808,6 +821,8 @@ pub(crate) mod directory_project;
 mod execution_policy;
 #[path = "agent_history.rs"]
 pub(crate) mod history;
+#[path = "input_review.rs"]
+pub(crate) mod input_review;
 #[path = "agent_turn.rs"]
 mod turn;
 use turn::{invoke, template};
@@ -1026,9 +1041,20 @@ pub fn run(
                     .insert("/worker/input-tree".into(), json!(tree));
                 save_run(&journal, &checkpoint).map_err(err)?;
             }
-            state.calls += 1;
-            state.active_since = Some(now());
-            persist(directory, &mut state)?;
+            {
+                let _reservation = input_review::budget_lock(directory)?;
+                if let Some(reason) = state.budget_block_reason() {
+                    return crate::native_wait::defer(
+                        directory,
+                        &state,
+                        crate::native_wait::WaitProbe::BudgetAvailable,
+                        reason,
+                    );
+                }
+                state.calls += 1;
+                state.active_since = Some(now());
+                persist(directory, &mut state)?;
+            }
             let started = Instant::now();
             let response = invoke(directory, &mut state, &checkpoint, control, &mut emit);
             state.elapsed_seconds += started.elapsed().as_secs_f64();

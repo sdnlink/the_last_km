@@ -112,6 +112,7 @@ struct Inner {
     previews: Mutex<BTreeMap<String, crate::managed_preview::ManagedPreview>>,
     installations: Arc<crate::agent_installation::Manager>,
     browsers: Mutex<BTreeMap<String, crate::native_browser::Browser>>,
+    input_reviews: Mutex<BTreeMap<String, Arc<AtomicU8>>>,
 }
 
 impl Drop for Inner {
@@ -807,6 +808,44 @@ impl Session {
         payload: Value,
     ) -> Result<Value, String> {
         validate_id(task_id)?;
+        if action == "cancel-input-review" {
+            let reviews = self.0.input_reviews.lock().unwrap();
+            let control = reviews.get(task_id).ok_or("当前没有正在分析的需求")?;
+            control.store(2, Ordering::Release);
+            return Ok(json!({"cancel_requested":true}));
+        }
+        if action == "review-input" || action == "retry-input-review" {
+            let state = self.0.state.lock().unwrap();
+            if self.is_shutting_down() {
+                return Err("程序正在退出，需求未提交".into());
+            }
+            let record = state
+                .records
+                .iter()
+                .find(|r| r.task.id == task_id && r.agent.is_some() && !r.legacy)
+                .ok_or("当前任务不是原生开发任务")?;
+            let directory = self.0.directory.as_ref().ok_or("需求分析需要持久化目录")?;
+            let run = directory.join("native-runs").join(&record.task.id);
+            let mut active = self.0.input_reviews.lock().unwrap();
+            if active.contains_key(task_id) {
+                return Err("Reviewer 正在分析上一条需求，请等待结果后继续提交".into());
+            }
+            let mut payload = payload;
+            Self::resolve_input_attachments(directory, &mut payload)?;
+            let (id, lock) = crate::agent_workflow::input_review::prepare(&run, &payload)?;
+            crate::agent_workflow::input_review::mark_analyzing(&run, &id)?;
+            let control = Arc::new(AtomicU8::new(0));
+            active.insert(task_id.into(), control.clone());
+            let session = self.clone();
+            let task_id = task_id.to_owned();
+            let saved_id = id.clone();
+            thread::spawn(move || {
+                let _lock = lock;
+                let _ = crate::agent_workflow::input_review::execute(&run, &saved_id, &control);
+                session.0.input_reviews.lock().unwrap().remove(&task_id);
+            });
+            return Ok(json!({"saved":true,"status":"analyzing","id":id}));
+        }
         if action == "supervision" {
             let mut payload = payload;
             payload
@@ -827,6 +866,19 @@ impl Session {
             .as_ref()
             .ok_or("此操作需要持久化数据目录")?;
         let run = directory.join("native-runs").join(task_id);
+        if [
+            "delete",
+            "cleanup",
+            "archive",
+            "workspace-cleanup",
+            "roles",
+            "budget",
+        ]
+        .contains(&action)
+            && self.0.input_reviews.lock().unwrap().contains_key(task_id)
+        {
+            return Err("Reviewer 正在分析新增需求，请等待分析结束后再修改或清理任务".into());
+        }
         if action == "retention-settings" {
             return retention::task_settings(self, &mut state.records[index], &payload);
         }
@@ -1249,6 +1301,9 @@ impl Session {
 
     pub fn shutdown(&self) -> Result<(), String> {
         self.0.closing.store(true, Ordering::Release);
+        for control in self.0.input_reviews.lock().unwrap().values() {
+            control.store(2, Ordering::Release);
+        }
         self.0.installations.stop();
         self.0.browsers.lock().unwrap().clear();
         self.0.previews.lock().unwrap().clear();
@@ -1262,7 +1317,9 @@ impl Session {
             }
         }
         let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !self.0.state.lock().unwrap().running.is_empty() || self.0.installations.active() > 0
+        while !self.0.state.lock().unwrap().running.is_empty()
+            || self.0.installations.active() > 0
+            || !self.0.input_reviews.lock().unwrap().is_empty()
         {
             if std::time::Instant::now() >= until {
                 return Err("任务进程尚未完成退出，已保留停止请求与检查点".into());
@@ -1458,6 +1515,7 @@ impl Session {
             previews: Mutex::new(BTreeMap::new()),
             installations: Arc::new(crate::agent_installation::Manager::default()),
             browsers: Mutex::new(BTreeMap::new()),
+            input_reviews: Mutex::new(BTreeMap::new()),
         }));
         {
             let state = session.0.state.lock().unwrap();

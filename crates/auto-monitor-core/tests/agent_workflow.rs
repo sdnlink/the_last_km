@@ -187,6 +187,26 @@ fn role_child() {
             std::process::exit(1);
         }
     }
+    if context.get("input_analysis").is_some() {
+        assert_eq!(context["read_only"], true);
+        let original = context["input_analysis"]["original_text"].as_str().unwrap();
+        if original.contains("slow-analysis") {
+            std::thread::sleep(std::time::Duration::from_millis(800));
+        }
+        if original.contains("needs-clarification") && context["agent"]["model"] != "repaired" {
+            report["action"] = json!("wait");
+            report["summary"] = json!("需要明确新增报表的时间范围");
+            report["wait_condition"] = json!("请明确报表时间范围");
+        } else {
+            report["summary"] = json!("新增可筛选的运营报表，保留现有交付。");
+            report["requests"] = json!([
+                "支持按时间范围筛选报表，并保留现有功能",
+                "补充筛选结果与空结果的真实验收"
+            ]);
+        }
+        fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
+        return;
+    }
     match context["stage"].as_str().unwrap() {
         "plan" => {
             let requirement = context["requirement"].as_str().unwrap();
@@ -6052,4 +6072,224 @@ fn no_existing_checks_still_delivers_with_role_defined_verification() {
         .iter()
         .filter(|row| row["kind"] == "accepted")
         .all(|row| row["available"] == true));
+}
+
+fn wait_input_review(session: &Session) -> Value {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let rows = session.list_tasks()[0]["workflow"]["input_reviews"]
+            .as_array()
+            .unwrap()
+            .clone();
+        if let Some(row) = rows.last().filter(|r| r["status"] != "analyzing") {
+            return row.clone();
+        }
+        assert!(std::time::Instant::now() < until, "analysis did not finish");
+        std::thread::sleep(std::time::Duration::from_millis(30));
+    }
+}
+#[test]
+fn reviewer_intake_analyzes_before_enqueue_preserves_original_and_is_idempotent() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = fs::read(run.join("workflow.json")).unwrap();
+    let request =
+        json!({"id":"a".repeat(64),"text":"slow-analysis：新增运营报表，不能删掉现有需求"});
+    let result = session
+        .task_operation(id, "review-input", request.clone())
+        .unwrap();
+    assert_eq!(result["status"], "analyzing");
+    assert!(agent_workflow::pending_inputs(&run)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_eq!(fs::read(run.join("workflow.json")).unwrap(), before);
+    assert_eq!(wait_input_review(&session)["status"], "queued");
+    let pending = agent_workflow::pending_inputs(&run).unwrap();
+    assert_eq!(pending.as_array().unwrap().len(), 1);
+    assert!(pending[0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("用户原始需求"));
+    assert!(pending[0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("不能删掉现有需求"));
+    assert_eq!(
+        pending[0]["review"]["requirements"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(fs::read(run.join("workflow.json")).unwrap(), before);
+    assert_eq!(
+        fs::read_to_string(project.join("README.md")).unwrap(),
+        "original\n"
+    );
+    session.task_operation(id, "review-input", request).unwrap();
+    assert_eq!(wait_input_review(&session)["status"], "queued");
+    assert_eq!(
+        agent_workflow::pending_inputs(&run)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let view = session.list_tasks();
+    assert_eq!(view[0]["workflow"]["total_usage"]["calls"], 1);
+    assert_eq!(view[0]["workflow"]["calls"], 0);
+    drop(session);
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    assert_eq!(
+        reopened.list_tasks()[0]["workflow"]["input_reviews"][0]["status"],
+        "queued"
+    );
+}
+#[test]
+fn reviewer_intake_failure_and_budget_are_recoverable_without_enqueueing_raw_text() {
+    let (fixture, _project, mut input) = setup();
+    input["agent"]["max_agent_calls"] = json!(1);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let request = json!({"id":"b".repeat(64),"text":"needs-clarification：新增报表"});
+    session.task_operation(id, "review-input", request).unwrap();
+    assert_eq!(wait_input_review(&session)["status"], "failed");
+    assert!(agent_workflow::pending_inputs(&run)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .is_empty());
+    session
+        .task_operation(id, "retry-input-review", json!({"id":"b".repeat(64)}))
+        .unwrap();
+    assert_eq!(wait_input_review(&session)["status"], "failed");
+    assert_eq!(
+        session.list_tasks()[0]["workflow"]["total_usage"]["calls"],
+        1
+    );
+    let mut roles = agent_workflow::read(&run).unwrap().config.reviewer;
+    roles.model = "repaired".into();
+    session
+        .task_operation(id, "roles", json!({"reviewer":roles}))
+        .unwrap();
+    session
+        .task_operation(
+            id,
+            "budget",
+            json!({"max_agent_calls":5,"max_runtime_seconds":36000,"max_storage_mb":20480}),
+        )
+        .unwrap();
+    session
+        .task_operation(id, "retry-input-review", json!({"id":"b".repeat(64)}))
+        .unwrap();
+    assert_eq!(wait_input_review(&session)["status"], "queued");
+    assert_eq!(
+        session.list_tasks()[0]["workflow"]["total_usage"]["calls"],
+        2
+    );
+    assert_eq!(
+        agent_workflow::pending_inputs(&run)
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn reviewer_intake_runs_while_worker_is_active_without_changing_its_binding() {
+    let (fixture, _project, mut input) = setup();
+    input["agent"]["requirement"] = json!("live-input-block：交付并保留现场");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let worker = session.start_task(id, |_| {}).unwrap();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while !run.join("turns/000003/live-input-ready").exists() {
+        assert!(std::time::Instant::now() < until);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let before = agent_workflow::read(&run).unwrap();
+    session
+        .task_operation(
+            id,
+            "review-input",
+            json!({"id":"c".repeat(64),"text":"运行中新增报表，继续保留 Worker 候选"}),
+        )
+        .unwrap();
+    assert_eq!(wait_input_review(&session)["status"], "queued");
+    let during = agent_workflow::read(&run).unwrap();
+    assert_eq!(during.binding, before.binding);
+    assert_eq!(during.calls, 3);
+    assert_eq!(during.active_since, before.active_since);
+    assert_eq!(session.list_tasks()[0]["status"], "Running");
+    fs::write(run.join("turns/000003/live-input-release"), "continue").unwrap();
+    worker.join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    assert_eq!(
+        agent_workflow::read(&run)
+            .unwrap()
+            .deliveries
+            .iter()
+            .filter(|r| r["kind"] == "candidate" && r["task_id"] == "BUILD")
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn reviewer_intake_can_be_cancelled_without_enqueueing_or_modifying_source() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    session
+        .task_operation(
+            id,
+            "review-input",
+            json!({"id":"d".repeat(64),"text":"slow-analysis：准备需求后取消"}),
+        )
+        .unwrap();
+    session
+        .task_operation(id, "cancel-input-review", json!({}))
+        .unwrap();
+    assert_eq!(wait_input_review(&session)["status"], "failed");
+    assert!(agent_workflow::pending_inputs(&run)
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        fs::read_to_string(project.join("README.md")).unwrap(),
+        "original\n"
+    );
+    assert_eq!(session.list_tasks()[0]["status"], "Pending");
 }

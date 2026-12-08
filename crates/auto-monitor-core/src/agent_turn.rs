@@ -364,11 +364,18 @@ pub(super) fn invoke(
             .ok_or("当前异常需要 Referee；请配置后恢复")?,
         _ => state.config.reviewer.clone(),
     };
-    let settings_path = directory
-        .parent()
-        .and_then(Path::parent)
-        .ok_or("运行目录无效")?
-        .join("agent-settings.json");
+    let settings_path = checkpoint
+        .receipts
+        .get("/input/queue-analysis")
+        .and_then(|value| value["settings_path"].as_str())
+        .map(PathBuf::from)
+        .unwrap_or(
+            directory
+                .parent()
+                .and_then(Path::parent)
+                .ok_or("运行目录无效")?
+                .join("agent-settings.json"),
+        );
     let settings = crate::providers::load_settings(&settings_path).map_err(err)?;
     let mcp_server = if role.provider == "mcp" {
         Some(crate::mcp::load(
@@ -519,6 +526,9 @@ pub(super) fn invoke(
     };
     context["protected_paths"] = json!(state.config.protected_paths);
     context["read_only"] = json!(read_only);
+    if let Some(request) = checkpoint.receipts.get("/input/queue-analysis") {
+        context["input_analysis"] = request.clone();
+    }
     context["filesystem_receipt"] = json!(call.join("filesystem.json"));
     if let Some(selection) = state
         .config
@@ -535,6 +545,9 @@ pub(super) fn invoke(
     context["skills"] = json!(crate::agent_skills::for_turn(&context));
     save_json(&call.join("context.json"), &context).map_err(err)?;
     let mut instruction = prompt(&context, &report);
+    if context.get("input_analysis").is_some() {
+        instruction.push_str("\n本轮是底部输入框的独立需求分析，只读分析，不派单、不实施、不运行测试。使用 input_analysis.original_text、附件、当前完整需求和队列，整理新增需求的目标、边界、验收要点及与已有工作的关系。不得丢弃或擅自扩大原始要求。返回 report_template 结构：action=dispatch，summary 用自然中文概述分析结论，requests 为非空的可执行需求字符串数组；plan、modules 留空。本轮输出将作为一个完整条目加入需求队列，正式执行前才拆分具体派单。不得将本轮当作当前候选的验收，也不得要求用户填写协议。若确需澄清，action=wait，并在 summary 和 wait_condition 说明具体缺失条件。");
+    }
     if state.report_repairs > 0 {
         instruction.push_str("\n本轮仅修正上轮报告格式或规划合同。禁止重新实施、运行检查或采集证据；原始输出仍在上轮 turns 目录。保持已有代码和操作事实，只返回修正后的报告。");
     }
@@ -953,7 +966,11 @@ pub(super) fn invoke(
         }
         false
     };
-    let remaining = (state.config.max_runtime_seconds as f64 - state.elapsed_seconds).max(0.01);
+    let remaining = (state.config.max_runtime_seconds as f64
+        - state.used_budget()["seconds"]
+            .as_f64()
+            .unwrap_or(state.elapsed_seconds))
+    .max(0.01);
     let turn_started = Instant::now();
     use std::io::Write;
     let mut write_error = None;

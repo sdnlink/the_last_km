@@ -123,11 +123,11 @@ if (!window.__nativeAcceptanceStarted) {
   if(config.phase>=3){
    [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='执行').click();
    assert(document.querySelector('.execution-conclusions')&&document.querySelector('.execution-process')&&!document.querySelector('.execution-process').open,'Conclusion-first workspace missing');
-   assert(document.querySelector('.workspace-composer [name="input-mode"]')?.options.length===2,'Shared requirement composer missing');
+   assert(document.querySelector('.workspace-composer [type="submit"]')?.textContent==='分析并加入队列','Shared Reviewer intake composer missing');
    [...document.querySelectorAll('[role="tab"]')].find(node=>node.textContent==='需求').click();
    await wait(()=>document.querySelector('.requirement-text')?.textContent.includes('交付 app.txt'),'complete requirements visible in shared workspace');
    assert(document.documentElement.scrollWidth<=innerWidth,'Workspace overflows native window');
-   observed.push('shared conclusions, requirement modes and complete requirements');
+   observed.push('shared conclusions, Reviewer intake and complete requirements');
   }
   if(errors.length)throw Error(errors.join('; '));await invoke('acceptance_report',{result:{passed:true,observed,errors,viewport:{width:innerWidth,height:innerHeight}}});
  })().catch(error=>invoke('acceptance_report',{result:{passed:false,observed,error:String(error),stack:error.stack,errors,lastBrowserText:window.lastBrowserText,browserState:{status:document.querySelector('.browser-panel [role="status"]')?.textContent,error:document.querySelector('.browser-panel [role="alert"]')?.textContent,imageWidth:document.querySelector('.browser-panel img')?.naturalWidth,busy:document.querySelector('.browser-viewport')?.getAttribute('aria-busy'),buttons:[...document.querySelectorAll('.browser-toolbar button')].map(node=>({text:node.textContent,disabled:node.disabled}))}}}));

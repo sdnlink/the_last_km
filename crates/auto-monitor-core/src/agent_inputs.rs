@@ -7,6 +7,7 @@ use std::fs::{File, OpenOptions};
 struct Inbox {
     next_id: u64,
     messages: Vec<Input>,
+    reviewed: BTreeMap<String, Input>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -16,6 +17,8 @@ struct Input {
     text: String,
     created_at: u64,
     attachments: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    review: Option<Value>,
 }
 fn lock(directory: &Path) -> Result<File, String> {
     let file = OpenOptions::new()
@@ -69,6 +72,13 @@ pub fn submit_input(directory: &Path, action: &str, payload: &Value) -> Result<V
     let _lock = lock(directory)?;
     let state = read(directory)?;
     let mut inbox = read_inbox(directory)?;
+    let key = payload["review_key"].as_str();
+    if let Some(previous) = key.and_then(|key| inbox.reviewed.get(key)) {
+        return Ok(json!({"saved":true,"status":"pending","input":previous,"duplicate":true}));
+    }
+    if key.is_some() && inbox.reviewed.len() >= 200 {
+        return Err("需求分析记录已达 200 项上限".into());
+    }
     inbox.messages.retain(|m| m.id > state.last_input_id);
     let paths: Vec<PathBuf> = serde_json::from_value(
         payload
@@ -148,9 +158,13 @@ pub fn submit_input(directory: &Path, action: &str, payload: &Value) -> Result<V
             },
             created_at: now(),
             attachments: copied.clone(),
+            review: payload.get("review").cloned(),
         };
         inbox.next_id = id;
         inbox.messages.push(message.clone());
+        if let Some(key) = key {
+            inbox.reviewed.insert(key.into(), message.clone());
+        }
         save_json(&directory.join("input-inbox.json"), &inbox).map_err(err)?;
         Ok(json!({"saved":true,"status":"pending","input":message}))
     })();
@@ -180,7 +194,7 @@ pub(super) fn apply(directory: &Path, state: &mut WorkflowState) -> Result<bool,
         .collect::<Vec<_>>()
     {
         if message.action == "queue" {
-            state.requirement_queue.push(json!({"input_id":message.id,"text":message.text,"attachments":message.attachments,"created_at":message.created_at}));
+            state.requirement_queue.push(json!({"input_id":message.id,"text":message.text,"attachments":message.attachments,"created_at":message.created_at,"review":message.review}));
         } else {
             if !state.workspace.exists() {
                 git(

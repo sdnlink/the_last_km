@@ -307,7 +307,7 @@ main {padding:22px 24px 28px;}
 .task-item-body {display:grid;gap:4px;min-width:0;flex:1;}.task-state-text {font-size:10px;font-weight:400;color:var(--muted);}
 .task-button[data-task-state="Running"] .task-state-text {color:var(--accent);}
 .workspace-tabs {margin-bottom:16px;gap:4px;}.workspace-tabs>[role="tab"] {padding:10px 14px;font-size:12px;}
-.settings-tab {display:flex;align-items:center;gap:6px;margin-left:auto;}.workspace-tabs .settings-tab svg {width:15px;height:15px;}
+.settings-tab {display:flex;align-items:center;gap:6px;}.workspace-tabs .settings-tab svg {width:15px;height:15px;}
 .execution-summary {font-size:11px;color:var(--muted);line-height:1.6;padding:0 0 10px;max-height:70px;overflow:auto;}
 .execution-dashboard {display:block;align-items:stretch;min-height:calc(100dvh - 200px);border:1px solid var(--line);border-radius:10px;background:var(--surface);overflow:hidden;box-shadow:none;margin:0;}
 .execution-feed {min-width:0;display:flex;flex-direction:column;}

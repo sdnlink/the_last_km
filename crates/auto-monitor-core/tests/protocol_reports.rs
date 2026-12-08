@@ -194,6 +194,12 @@ fn validates_top_level_field_types_summary_and_action_requirements() {
         parse(&no_revision_request, ProtocolStage::Review),
         Err(ProtocolError::InvalidFormat(_))
     ));
+    let mut no_replan_request = report("replan");
+    no_replan_request["requests"] = json!([]);
+    assert_eq!(
+        parse(&no_replan_request, ProtocolStage::Recover).unwrap_err(),
+        ProtocolError::InvalidFormat("replan requires a concrete request in requests".into())
+    );
 }
 
 #[test]

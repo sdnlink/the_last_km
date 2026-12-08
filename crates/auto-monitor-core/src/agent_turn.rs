@@ -354,6 +354,48 @@ pub(super) fn canonical_report(
     value
 }
 
+pub(super) fn validated_report(
+    stage: RunPhase,
+    state: &WorkflowState,
+    checkpoint: &RunCheckpoint,
+    original: &Value,
+) -> Result<Value, String> {
+    let report = canonical_report(stage, state, checkpoint, original);
+    let expected = template(stage, state, checkpoint);
+    let protocol_stage = match stage {
+        RunPhase::Plan => crate::protocol::ProtocolStage::Plan,
+        RunPhase::Coverage => crate::protocol::ProtocolStage::Coverage,
+        RunPhase::Execute => crate::protocol::ProtocolStage::Execute,
+        RunPhase::Recover => crate::protocol::ProtocolStage::Recover,
+        _ => crate::protocol::ProtocolStage::Review,
+    };
+    crate::protocol::parse_report(
+        &report.to_string(),
+        protocol_stage,
+        crate::protocol::ExpectedBindings {
+            task_id: expected["task_id"].as_str().unwrap(),
+            candidate_id: expected["candidate_id"].as_str().unwrap(),
+            input_revision: &state.binding.input_revision,
+        },
+    )
+    .map_err(|error| {
+        if error == crate::protocol::ProtocolError::BindingMismatch {
+            let mismatches: Vec<_> = ["task_id", "candidate_id", "input_revision"]
+                .iter()
+                .filter(|field| report[**field] != expected[**field])
+                .map(|field| format!("{field} 应为 {}，实际为 {}", expected[*field], report[*field]))
+                .collect();
+            format!("report-format: 报告与本轮绑定不一致：{}。请按 report_template 原样返回绑定字段，包括空字符串。", mismatches.join("；"))
+        } else if matches!(&error, crate::protocol::ProtocolError::InvalidFormat(message) if message.contains("requires a concrete request in requests")) {
+            let role = if stage == RunPhase::Recover { "Referee" } else { "Reviewer" };
+            format!("report-format: {role} 的 {} 报告缺少 requests 中的具体修改要求，请由原角色补齐后继续。", report["action"].as_str().unwrap_or(""))
+        } else {
+            format!("report-format: {error}")
+        }
+    })?;
+    Ok(report)
+}
+
 fn prompt(context: &Value, report: &Path) -> String {
     format!("你是 Auto Monitor 的原生开发流水线角色。仅执行本轮 stage 所属工作，最终回复只返回一个 JSON 报告，原生 CLI 会将它保存至 {}。显式 adapter 按其协议写入 report 路径。\n\
     Worker 修改授权文件并运行所有检查、准备环境和采集真实证据；Reviewer/独立覆盖会话只读，判断业务验收；Referee 诊断异常并决定有限恢复。Watcher 只检查协议、绑定和派单格式，不替代角色验收。\n\
@@ -364,6 +406,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     project_check_discovery 是系统自动只读识别的当前工作副本检查入口，executed=false 不代表已验证。用户只需提供需求与模型，不要求用户扫描、勾选检查、配置验收命令或准备可由 Worker 处理的环境。Reviewer 根据需求和当前代码选择相关检查，为 check_ids 定义明确操作、命令与断言，不把所有扫描项强制列为验收前提；用户显式配置的 checks 继续遵守。没有现成测试或扫描失败时，Reviewer 自行核对项目并设计验证，交 Worker 编写定向测试、准备依赖和运行，返回真实 execution_results 与证据。不得因未手工扫描而 wait，也不得把空检查当作验收通过。\n\
     project_mode=directory 表示普通目录任务，workspace 是系统维护的隔离快照，Git 仅是内部快照实现。只在 workspace 完成工作，不要求用户初始化 Git 或准备分支；系统在 Reviewer 接收后写回原目录。仍需实际检查与独立审查。\n\
     merge_execute/merge_review 表示原分支更新后的合并候选，只读取证；需要修改请 Reviewer 返回 dispatch，重新规划后由可写 Worker 修复。\n\
+    revise/replan 的 requests 必须包含至少一条具体修改要求或重新规划指令；即使已给出 summary 或完整 plan，也不能省略 requests。报告格式错误由原角色在只读模式修正，不能要求用户填写角色协议字段。\n\
     wait 必须说明不可替代的外部条件和责任方。wait_probe 为可选对象，以 kind 区分：path_exists（repository=main，location=source 或 workspace，path=项目相对路径）、tcp_ready（address=数字 IP:端口）、retry_after（seconds=15，允许 15–3600 秒）或 configuration_changed。retry_after 仅用于暂时不可用；同一等待最多自动续跑 3 次。未提供探测条件时仅观察执行配置变化。探测只触发原角色续跑，不证明业务成功；不能用文字猜测恢复、执行任意探测命令或要求 Watcher 做正式检查。\n\
     execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回，包括空字符串。Plan/Coverage 尚未派单，task_id 和 candidate_id 都为空；Recover 无当前派单时 task_id 为空。不要用 binding.run_id 替代派单 task_id，也不要把规划报告中的空 candidate_id 替换为 binding.candidate_id。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过；只读阶段需修复则返回 dispatch 交规划。\n\
     protected_paths 是各仓库内禁止修改的相对文件或目录，read_only 表示本轮源码整体只读；执行目录和缓存仍可用于报告与取证。filesystem_receipt 记录本轮实际文件保护范围，能力受限不扩大派单权限或允许只读角色修改源码。Reviewer 不得将保护路径列入可修改范围，需要变更权限时明确反馈给用户。严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\

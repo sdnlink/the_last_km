@@ -147,6 +147,21 @@ fn role_child() {
     };
     if context["repair_only"] == true {
         assert!(skills.is_empty(), "格式修正不得注入新的实施指令");
+        if context["requirement"]
+            .as_str()
+            .unwrap()
+            .contains("rejected-referee-resume")
+        {
+            assert_eq!(context["stage"], "recover");
+            assert_eq!(context["read_only"], true);
+            assert!(!root.join("app.txt").exists());
+            report = context["invalid_report"].clone();
+            if context["agent"]["model"] != "keep-invalid" {
+                report["requests"] = json!(["沿原需求重新规划，只读核对后交 Worker 实施与验证"]);
+            }
+            fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
+            return;
+        }
         assert_eq!(
             fs::read_to_string(root.join("app.txt")).unwrap(),
             "delivered"
@@ -916,6 +931,112 @@ fn saved_referee_run_binding_without_an_assignment_reuses_the_report_on_resume()
     )
     .unwrap();
     assert_eq!(audit["replacement"], report, "原始绑定写法必须保留用于审计");
+}
+
+#[test]
+fn rejected_referee_reports_resume_with_a_new_readonly_repair_instead_of_replaying() {
+    for (legacy_pending, repair_succeeds, already_valid) in [
+        (true, true, false),
+        (false, true, false),
+        (true, false, false),
+        (true, true, true),
+    ] {
+        let (fixture, project, mut input) = setup();
+        input["agent"]["requirement"] = json!("rejected-referee-resume 保留原需求与候选");
+        input["agent"]["max_agent_calls"] = json!(1);
+        if !repair_succeeds {
+            input["agent"]["referee"]["model"] = json!("keep-invalid");
+        }
+        let data = fixture.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let task = session
+            .create_task(serde_json::from_value(input).unwrap())
+            .unwrap();
+        let id = task["id"].as_str().unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let run = data.join("native-runs").join(id);
+        let mut state = agent_workflow::read(&run).unwrap();
+        let mut report: Value =
+            serde_json::from_slice(&fs::read(run.join("turns/000001/report.json")).unwrap())
+                .unwrap();
+        report["action"] = json!("replan");
+        report["task_id"] = json!("");
+        report["candidate_id"] = json!(state.binding.candidate_id);
+        report["plan"] = json!([]);
+        report["requests"] = json!([]);
+        if already_valid {
+            report["requests"] = json!(["按当前候选重新规划，保留已有需求与成果"]);
+        }
+        let raw = serde_json::to_vec(&report).unwrap();
+        fs::write(run.join("rejected-referee.json"), &raw).unwrap();
+        state.pending = legacy_pending.then(|| report.clone());
+        state.pending_phase = legacy_pending.then_some(RunPhase::Recover);
+        state.invalid_report = Some(report.clone());
+        state.report_repairs = 2;
+        state.failed_stage = Some(RunPhase::Plan);
+        state.last_error =
+            "report-format: invalid report format: revise requires a concrete request".into();
+        let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+        checkpoint.phase = RunPhase::Recover;
+        save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+        fs::write(
+            run.join("workflow.json"),
+            serde_json::to_vec(&state).unwrap(),
+        )
+        .unwrap();
+        session
+            .task_operation(id, "budget", json!({"max_agent_calls":30}))
+            .unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let after = agent_workflow::read(&run).unwrap();
+        let repair: Value =
+            serde_json::from_slice(&fs::read(run.join("turns/000002/context.json")).unwrap())
+                .unwrap();
+        if already_valid {
+            assert_eq!(
+                repair["stage"], "plan",
+                "已有效的保存报告应直接流转，不重复补审"
+            );
+        } else {
+            assert_eq!(repair["stage"], "recover");
+            assert_eq!(repair["repair_only"], true);
+            assert_eq!(repair["invalid_report"], report);
+        }
+        assert_eq!(fs::read(run.join("rejected-referee.json")).unwrap(), raw);
+        assert!(after.pending.is_none());
+        if repair_succeeds {
+            assert_eq!(
+                session.list_tasks()[0]["status"],
+                "Succeeded",
+                "{}",
+                session.list_tasks()[0]
+            );
+            assert_eq!(
+                after.calls,
+                if already_valid { 7 } else { 8 },
+                "恢复应实际调用原 Referee 补齐报告，并继续完成原派单"
+            );
+            assert_eq!(
+                fs::read_to_string(project.join("app.txt")).unwrap(),
+                "delivered"
+            );
+        } else {
+            assert_eq!(
+                after.calls, 2,
+                "补审仍失败时须有界等待，不得在同次恢复中无限调用"
+            );
+            assert_eq!(after.invalid_report, Some(report));
+            assert!(after.last_error.contains("replan 报告缺少 requests"));
+            session.start_task(id, |_| {}).unwrap().join().unwrap();
+            let retried = agent_workflow::read(&run).unwrap();
+            assert_eq!(
+                retried.calls, 3,
+                "下次显式恢复须调用角色，不得重复消费无效旧报告"
+            );
+            assert!(retried.pending.is_none());
+            assert!(!project.join("app.txt").exists());
+        }
+    }
 }
 
 #[test]

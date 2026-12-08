@@ -251,7 +251,9 @@ pub fn parse_report(
             .iter()
             .any(|request| request.as_str().is_some_and(|text| !text.trim().is_empty()))
         {
-            return Err(invalid("revise requires a concrete request"));
+            return Err(invalid(format!(
+                "{action} requires a concrete request in requests"
+            )));
         }
     }
 

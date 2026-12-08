@@ -825,7 +825,7 @@ pub(crate) mod history;
 pub(crate) mod input_review;
 #[path = "agent_turn.rs"]
 mod turn;
-use turn::{invoke, template};
+use turn::invoke;
 
 pub enum WorkflowOutcome {
     Complete,
@@ -939,6 +939,25 @@ pub fn run(
             }
             persist(directory, &mut state)?;
             continue;
+        }
+        // Older checkpoints can retain a report already rejected after all
+        // format repairs. Resume the original role instead of replaying that
+        // same report forever. Valid captured reports still route without a call.
+        if state.report_repairs >= 2 && state.last_error.starts_with("report-format:") {
+            if let Some(report) = state.pending.as_ref() {
+                if let Err(error) =
+                    turn::validated_report(checkpoint.phase, &state, &checkpoint, report)
+                {
+                    state.last_error = error;
+                    state.invalid_report = state.pending.take();
+                    state.pending_phase = None;
+                    persist(directory, &mut state)?;
+                    emit(
+                        "stdout",
+                        "已保留无效报告，将由原角色修正格式后继续。\n".as_bytes(),
+                    );
+                }
+            }
         }
         if checkpoint.phase == RunPhase::Done {
             directory_project::publish(directory, &mut state)?;
@@ -1170,37 +1189,8 @@ pub fn run(
         }
         let mut publication_deferred = false;
         let routing = (|| -> Result<(), String> {
-            let report = turn::canonical_report(checkpoint.phase, &state, &checkpoint, &report);
+            let report = turn::validated_report(checkpoint.phase, &state, &checkpoint, &report)?;
             let raw = report.to_string();
-            let stage = match checkpoint.phase {
-                RunPhase::Plan => crate::protocol::ProtocolStage::Plan,
-                RunPhase::Coverage => crate::protocol::ProtocolStage::Coverage,
-                RunPhase::Execute => crate::protocol::ProtocolStage::Execute,
-                RunPhase::Recover => crate::protocol::ProtocolStage::Recover,
-                _ => crate::protocol::ProtocolStage::Review,
-            };
-            let expected = template(checkpoint.phase, &state, &checkpoint);
-            crate::protocol::parse_report(
-                &raw,
-                stage,
-                crate::protocol::ExpectedBindings {
-                    task_id: expected["task_id"].as_str().unwrap(),
-                    candidate_id: expected["candidate_id"].as_str().unwrap(),
-                    input_revision: &state.binding.input_revision,
-                },
-            )
-            .map_err(|error| {
-                if error == crate::protocol::ProtocolError::BindingMismatch {
-                    let mismatches: Vec<_> = ["task_id", "candidate_id", "input_revision"]
-                        .iter()
-                        .filter(|field| report[**field] != expected[**field])
-                        .map(|field| format!("{field} 应为 {}，实际为 {}", expected[*field], report[*field]))
-                        .collect();
-                    format!("report-format: 报告与本轮绑定不一致：{}。请按 report_template 原样返回绑定字段，包括空字符串。", mismatches.join("；"))
-                } else {
-                    format!("report-format: {error}")
-                }
-            })?;
             if report["action"] == "wait" {
                 if let Some(probe) =
                     crate::native_wait::WaitProbe::from_report(&report["wait_probe"])?
@@ -1450,6 +1440,11 @@ pub fn run(
                 save_run(&journal, &current).map_err(err)?;
                 persist(directory, &mut state)?;
                 continue;
+            }
+            if error.starts_with("report-format:") {
+                state.invalid_report = Some(report);
+                state.pending = None;
+                state.pending_phase = None;
             }
             persist(directory, &mut state)?;
             return crate::native_wait::defer(

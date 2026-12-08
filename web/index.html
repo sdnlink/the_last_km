@@ -36,8 +36,8 @@
   <dialog id="create-dialog" aria-labelledby="create-title">
     <form id="create-form">
       <h2 id="create-title">新建命令任务</h2>
-      <label>任务名称<input name="name" required maxlength="1000"></label>
-      <label>任务类型<select name="task-kind"><option value="command">命令任务</option><option value="agent">AI 开发任务</option></select></label>
+      <label>任务名称<input name="name" maxlength="1000"></label>
+      <label>任务类型<select name="task-kind"><option value="command">命令任务</option><option value="agent" selected>AI 开发任务</option></select></label>
       <div id="agent-fields" hidden>
         <label>交付类型<select name="delivery-type" disabled><option value="code">代码</option><option value="documentation">文档</option><option value="service">服务</option><option value="deployment">部署</option><option value="other">其他</option></select></label>
         <label>需求<textarea name="requirement" rows="6" required disabled></textarea></label>
@@ -54,8 +54,10 @@
         <details><summary>进程与共享存储上限</summary><div id="resource-fields"></div></details>
         <details><summary>角色执行参数</summary><div id="execution-fields"></div></details>
         </details>
+        <details id="create-check-options"><summary>高级验收设置</summary>
         <div id="project-checks"></div>
         <details><summary>模块与逐条需求验收</summary><div id="acceptance-fields"></div></details>
+        </details>
         <label><input name="auto-merge" type="checkbox" disabled>每项验收后合回原分支</label>
       </div>
       <div id="module-fields"></div>

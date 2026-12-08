@@ -140,7 +140,7 @@ export async function uploadFiles(files, transport) {
   return result;
 }
 export function setupAgentCreation(form, fields, addModule, transport) {
-  const projectPath=form.elements.namedItem('project-cwd'),chooseDirectory=document.createElement('button');projectPath.setAttribute('aria-label','项目绝对路径');chooseDirectory.type='button';chooseDirectory.textContent='选择目录';projectPath.closest('label').after(chooseDirectory);
+  const projectPath=form.elements.namedItem('project-cwd'),chooseDirectory=document.createElement('button');projectPath.setAttribute('aria-label','项目绝对路径');chooseDirectory.type='button';chooseDirectory.className='choose-project-directory';chooseDirectory.textContent='选择目录';projectPath.closest('label').after(chooseDirectory);
   const picker=document.createElement('dialog');picker.className='directory-picker';picker.setAttribute('aria-label','选择项目目录');
   const heading=document.createElement('h2'),location=document.createElement('input'),open=document.createElement('button'),up=document.createElement('button'),list=document.createElement('div'),select=document.createElement('button'),cancel=document.createElement('button'),error=document.createElement('p');
   heading.textContent='选择项目目录';location.setAttribute('aria-label','目录路径');open.textContent='打开';up.textContent='上一级';select.textContent='使用此目录';cancel.textContent='取消';error.setAttribute('role','alert');error.hidden=true;list.className='directory-list';
@@ -148,7 +148,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
   let current='',parent=null,directoryRequest=0,currentGit=false;
   async function load(path){const request=++directoryRequest;error.hidden=true;select.disabled=true;try{const result=await transport.serviceOperation('project-directories',{path});if(request!==directoryRequest)return;current=result.path;parent=result.parent;currentGit=result.git;location.value=current;up.disabled=!parent;list.replaceChildren(...result.directories.map(row=>{const button=document.createElement('button');button.type='button';button.textContent=row.name;button.dataset.userContent='';button.addEventListener('click',()=>load(row.path));return button;}));select.disabled=false;}catch(reason){if(request!==directoryRequest)return;error.textContent=reason.message||String(reason);error.hidden=false;}}
   form.addEventListener('reset',()=>{form.elements.namedItem('auto-merge').closest('label').hidden=false;});
-  chooseDirectory.addEventListener('click',()=>{picker.showModal();void load(projectPath.value);});open.addEventListener('click',()=>load(location.value));location.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();void load(location.value);}});up.addEventListener('click',()=>load(parent));cancel.addEventListener('click',()=>picker.close());select.addEventListener('click',()=>{projectPath.value=current;const merge=form.elements.namedItem('auto-merge');merge.closest('label').hidden=!currentGit;if(!currentGit)merge.checked=false;projectPath.dispatchEvent(new Event('input',{bubbles:true}));if(!form.elements.namedItem('name').value)form.elements.namedItem('name').value=current.split(/[\\/]/).filter(Boolean).at(-1)||current;picker.close();});
+  chooseDirectory.addEventListener('click',()=>{picker.showModal();void load(projectPath.value);});open.addEventListener('click',()=>load(location.value));location.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();void load(location.value);}});up.addEventListener('click',()=>load(parent));cancel.addEventListener('click',()=>picker.close());select.addEventListener('click',()=>{projectPath.value=current;const merge=form.elements.namedItem('auto-merge');merge.closest('label').hidden=!currentGit;if(!currentGit)merge.checked=false;projectPath.dispatchEvent(new Event('input',{bubbles:true}));picker.close();});
   resourceCreation(form.querySelector("#resource-fields"));
   executionCreation(form.querySelector("#execution-fields"));
   const roleRoot=form.querySelector("#role-fields");installRoleDiscovery(roleRoot,transport);
@@ -158,6 +158,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
   const agent = form.querySelector("#agent-fields");
   function update() {
     const enabled = mode.value === "agent";
+    form.elements.namedItem('name').required=!enabled;
     agent.hidden = !enabled;
     for (const input of agent.querySelectorAll("input,textarea,select,button")) input.disabled = !enabled;
     fields.hidden = enabled;
@@ -172,7 +173,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     async reset() {
       acceptance.reset();
       discovery.reset();
-      roleRoot.resetRoleDiscovery();roleRoot.querySelector('.role-options').open=false;form.querySelector('#create-runtime-options').open=false;update();
+      roleRoot.resetRoleDiscovery();roleRoot.querySelector('.role-options').open=false;form.querySelector('#create-runtime-options').open=false;form.querySelector('#create-check-options').open=false;update();
       const detection=roleRoot.discoverRolePrograms({defaults:true});
       const config = await transport.serviceOperation?.("config").catch(() => null);
       await detection;

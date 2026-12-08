@@ -42,7 +42,7 @@ sleep 1
 xdotool key space
 sleep 1
 fcitx-remote -c
-xdotool key Tab Tab
+xdotool key Tab Home Return Tab
 xdotool type --clearmodifiers module
 xdotool key Tab
 xdotool type --clearmodifiers /usr/bin/printf

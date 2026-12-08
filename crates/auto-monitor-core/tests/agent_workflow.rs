@@ -5975,3 +5975,81 @@ fn ordinary_directory_preserves_external_edits() {
     );
     assert!(!project.join(".git").exists());
 }
+
+#[test]
+fn automatic_check_discovery_needs_no_user_selection_and_never_executes_project_code() {
+    let (fixture, project, input) = setup();
+    fs::write(
+        project.join("automatic.test.cjs"),
+        "require('node:fs').writeFileSync('scan-side-effect','must not run during discovery');",
+    )
+    .unwrap();
+    git(&project, &["add", "."]);
+    git(&project, &["commit", "-m", "添加只读发现测试准备"]);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    let run = data.join("native-runs").join(id);
+    let context: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000001/context.json")).unwrap()).unwrap();
+    assert_eq!(context["project_check_discovery"]["executed"], false);
+    assert!(context["project_check_discovery"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["id"] == "node-test"));
+    assert_eq!(context["checks"], json!({}));
+    assert!(!project.join("scan-side-effect").exists());
+    let state = agent_workflow::read(&run).unwrap();
+    assert!(state.config.acceptance_plan.is_none());
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+
+#[test]
+fn no_existing_checks_still_delivers_with_role_defined_verification() {
+    let (fixture, _project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(
+        session.list_tasks()[0]["status"],
+        "Succeeded",
+        "{}",
+        session.list_tasks()[0]
+    );
+    let run = data.join("native-runs").join(id);
+    let context: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000001/context.json")).unwrap()).unwrap();
+    assert!(context["project_check_discovery"]["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|c| c["id"] == "git-diff"));
+    let state = agent_workflow::read(&run).unwrap();
+    assert!(state
+        .execution_receipts
+        .iter()
+        .any(|r| r.check_id == "actual-content"));
+    assert!(state
+        .deliveries
+        .iter()
+        .filter(|row| row["kind"] == "accepted")
+        .all(|row| row["available"] == true));
+}

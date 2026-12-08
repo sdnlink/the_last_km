@@ -35,7 +35,7 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
     xdotool key --clearmodifiers ctrl+k
     sleep 1
     xdotool type --clearmodifiers "Native direct check"
-    xdotool key Tab Tab
+    xdotool key Tab Home Return Tab
     xdotool type --clearmodifiers "Local output"
     xdotool key Tab
     xdotool type --clearmodifiers /usr/bin/printf

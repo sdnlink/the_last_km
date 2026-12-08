@@ -75,7 +75,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
   await page.getByRole("button",{name:"创建",exact:true}).click();await page.getByRole("button",{name:"运行任务",exact:true}).waitFor();
   const taskId=(await fetch(url+"/api/tasks").then(response=>response.json())).find(task=>task.name==="扫描后的真实交付").id;
   const run=path.join(state,"native-runs",taskId);
-  await page.getByRole("button",{name:"运行任务",exact:true}).click();await page.getByText("已完成独立验收",{exact:false}).waitFor({timeout:30000}).catch(async(error)=>{
+  await page.getByRole("button",{name:"运行任务",exact:true}).click();await page.locator('.task-status[data-state="Succeeded"]').waitFor({timeout:30000}).catch(async(error)=>{
     const workflow=JSON.parse(await readFile(path.join(run,"workflow.json"),"utf8"));
     t.diagnostic(JSON.stringify({calls:workflow.calls,error:workflow.last_error,phase:workflow.pending_phase,selection:workflow.config.acceptance_plan}));
     for(let call=1;call<=Math.min(workflow.calls,15);call++){try{const c=JSON.parse(await readFile(path.join(run,"turns",String(call).padStart(6,"0"),"context.json"),"utf8"));t.diagnostic(JSON.stringify({call,stage:c.stage,error:c.report_error}));}catch{}}
@@ -83,7 +83,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
     throw error;
   });
   assert.equal(await readFile(path.join(project,"app.txt"),"utf8"),"delivered");await assert.rejects(access(path.join(project,"hook-ran")));
-  await page.reload();await page.getByText("已完成独立验收",{exact:false}).waitFor();
+  await page.reload();await page.locator('.task-status[data-state="Succeeded"]').waitFor();
   const saved=JSON.parse(await readFile(path.join(run,"workflow.json"),"utf8"));
   assert.deepEqual(saved.config.acceptance_plan.selected_ids,["node-test"]);assert.equal(saved.calls,6);
   assert.equal(saved.deliveries.filter(row=>row.kind==="accepted").length,2);

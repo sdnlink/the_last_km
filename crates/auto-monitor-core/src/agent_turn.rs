@@ -331,6 +331,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     按完整可独立使用业务闭环派单，复用已有 UI 和有效证据。源码、测试、持久化及失败恢复归同一派单。保留已接收工作及编号。remaining_assignments 是尚未接收的完整派单；收到追加需求后核对当前候选和 /input/ 记录，修订必要范围。未列入新计划的旧派单会保留；确实不再需要时在 retired_task_ids 明确列出待撤销编号，禁止撤销已接收工作。\n\
     acceptance_catalog 是已登记的模块、逐条需求与验收标准，必须沿用其 module id、criteria.id 和 requirement.criterion_id。未自定义时为 main、main:1、req:1:1。每个模块须有覆盖其全部标准的 module 或 requirement 范围交付；模块 depends_on 须通过派单 depends_on 关联前置模块的完整验收里程碑。最终 requirement 范围派单覆盖全部逐条需求标准、关联模块及其配置检查；复用已验收模块，不重复实施。requirements.evidence_paths 是当前验收仓库内的相对文件路径，最终 Worker 须实测并在 execution_results.artifacts 返回这些文件；未配置验收命令也必须返回实际检查结果和证据。每项派单可用 repository 指定已登记仓库，省略时为 main；file、edit_files、test_files 都相对于该仓库。按依赖顺序交付各仓库，在最终只读验证中使用 repositories 中的工作副本路径核对跨仓业务。不得修改其他仓库；发现需改动时交 Reviewer 重排依赖。完整合同包含 id,module_id,file,symbol,objective,inputs,outputs,boundaries,verification,depends_on,delivery_scope,criterion_ids,check_ids,test_files,edit_files,dispatch_requirements,publication_check_ids,review_test；实现派单 dispatch_requirements={{\"workspace\":\"project_worktree\",\"tests\":[]}}，验证派单 kind=verification、dispatch_requirements=null。按需要实现完整闭环并以最终验证结束；已有实现满足需求时可仅安排只读验证，禁止为凑派单改代码或拆成单按钮。\n\
     文档任务以报告、文档和原文引用为交付；明确区分原文证据、推断和实际观察，不把范围外的产品修复作为文档验收前提。部署任务按已授权范围执行预检、构建、发布及运行验证，保存实际版本、目标状态和产物摘要；本地构建不能证明远程部署成功，恢复先核对现场避免重复发布。\n\
+    project_check_discovery 是系统自动只读识别的当前工作副本检查入口，executed=false 不代表已验证。用户只需提供需求与模型，不要求用户扫描、勾选检查、配置验收命令或准备可由 Worker 处理的环境。Reviewer 根据需求和当前代码选择相关检查，为 check_ids 定义明确操作、命令与断言，不把所有扫描项强制列为验收前提；用户显式配置的 checks 继续遵守。没有现成测试或扫描失败时，Reviewer 自行核对项目并设计验证，交 Worker 编写定向测试、准备依赖和运行，返回真实 execution_results 与证据。不得因未手工扫描而 wait，也不得把空检查当作验收通过。\n\
     project_mode=directory 表示普通目录任务，workspace 是系统维护的隔离快照，Git 仅是内部快照实现。只在 workspace 完成工作，不要求用户初始化 Git 或准备分支；系统在 Reviewer 接收后写回原目录。仍需实际检查与独立审查。\n\
     merge_execute/merge_review 表示原分支更新后的合并候选，只读取证；需要修改请 Reviewer 返回 dispatch，重新规划后由可写 Worker 修复。\n\
     wait 必须说明不可替代的外部条件和责任方。wait_probe 为可选对象，以 kind 区分：path_exists（repository=main，location=source 或 workspace，path=项目相对路径）、tcp_ready（address=数字 IP:端口）、retry_after（seconds=15，允许 15–3600 秒）或 configuration_changed。retry_after 仅用于暂时不可用；同一等待最多自动续跑 3 次。未提供探测条件时仅观察执行配置变化。探测只触发原角色续跑，不证明业务成功；不能用文字猜测恢复、执行任意探测命令或要求 Watcher 做正式检查。\n\
@@ -496,6 +497,26 @@ pub(super) fn invoke(
         "git"
     });
     context["acceptance_plan"] = json!(state.config.acceptance_plan);
+    // Read-only discovery is context for the roles, never an extra user gate or
+    // a claim that a check ran. Scan the current candidate, including tests
+    // created by Worker, rather than freezing a list at task creation.
+    context["project_check_discovery"] = match crate::project_checks::scan(
+        &crate::project_checks::ScanRequest {
+            cwd: state.workspace.clone(),
+            task_type: state.config.task_type.clone(),
+            python: state
+                .config
+                .acceptance_plan
+                .as_ref()
+                .map(|p| p.python.clone())
+                .unwrap_or_default(),
+        },
+    ) {
+        Ok(scan) => serde_json::to_value(scan).map_err(err)?,
+        Err(error) => {
+            json!({"executed":false,"checks":[],"error":error,"fallback":"Reviewer 读取当前项目并设计验证，Worker 准备环境和实际执行"})
+        }
+    };
     context["protected_paths"] = json!(state.config.protected_paths);
     context["read_only"] = json!(read_only);
     context["filesystem_receipt"] = json!(call.join("filesystem.json"));

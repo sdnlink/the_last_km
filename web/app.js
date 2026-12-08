@@ -297,7 +297,7 @@ function initializeCreation() {
     delete form.dataset.legacyTaskId; form.reset(); supervision.reset(); retention.reset(); fields.replaceChildren(); addModule(); void agentCreation.reset(); errorNode.hidden = true; dialog.showModal();
   });
   document.querySelector("#add-module").addEventListener("click", addModule);
-  document.querySelector('#open-project').addEventListener('click',()=>{document.querySelector('#create-task').click();const mode=form.elements.namedItem('task-kind');mode.value='agent';mode.dispatchEvent(new Event('change'));form.querySelector('[name="project-cwd"]').nextElementSibling.click();});
+  document.querySelector('#open-project').addEventListener('click',()=>{document.querySelector('#create-task').click();const mode=form.elements.namedItem('task-kind');mode.value='agent';mode.dispatchEvent(new Event('change'));form.querySelector('.choose-project-directory').click();});
   document.querySelector("#cancel-create").addEventListener("click", () => dialog.close());
   form.addEventListener('invalid',event=>{
     for(let section=event.target.closest('details');section;section=section.parentElement.closest('details'))section.open=true;
@@ -316,7 +316,8 @@ function initializeCreation() {
         return { name: value("module-name"), program: value("program"), cwd: value("cwd"), args };
       });
       const attachments = agent ? await uploadFiles([...form.elements.namedItem("requirement-files").files], transport) : [];
-      const input={ name: form.elements.namedItem("name").value, modules, supervision:supervision.input(),retention:retention.input(), ...(agent ? { agent, attachments } : {}) };
+      const name=form.elements.namedItem('name').value.trim()||(agent?agent.requirement.trim().split('\n')[0].slice(0,80):'');
+      const input={ name, modules, supervision:supervision.input(),retention:retention.input(), ...(agent ? { agent, attachments } : {}) };
       const task = form.dataset.legacyTaskId ? await transport.serviceOperation("legacy-continue",{task_id:form.dataset.legacyTaskId,input}) : await transport.createTask(input);
       await refreshTasks();
       taskButtons.find((button) => button.dataset.taskId === task.id)?.click();

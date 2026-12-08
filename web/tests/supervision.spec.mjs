@@ -47,7 +47,7 @@ console.log(JSON.stringify(result));
  await global.getByRole('button',{name:'恢复巡检',exact:true}).click();await global.getByText('巡检已启用',{exact:true}).waitFor();
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`supervision-global-${width}.png`)});}
  // Saving the task must succeed even when the optional remote schedule fails.
- await writeFile(path.join(state,'fail-create'),'');await page.getByRole('button',{name:'关闭设置',exact:true}).click();await page.getByRole('button',{name:'新建任务',exact:true}).click();const create=page.locator('#create-dialog');
+ await writeFile(path.join(state,'fail-create'),'');await page.getByRole('button',{name:'关闭设置',exact:true}).click();await page.getByRole('button',{name:'新建任务',exact:true}).click();const create=page.locator('#create-dialog');await create.locator('[name="task-kind"]').selectOption('command');
  await create.getByLabel('任务名称',{exact:true}).fill('巡检配置保留');await create.getByLabel('模块名称',{exact:true}).fill('命令任务');await create.getByLabel('可执行文件绝对路径',{exact:true}).fill('/usr/bin/true');await create.getByLabel('工作目录绝对路径',{exact:true}).fill(root);
  await create.getByText('定时巡检（可选）',{exact:true}).click();await create.getByLabel('启用任务巡检',{exact:true}).check();
  await create.getByLabel('巡检频率（Cron）',{exact:true}).fill('0 7 1 1 *');await create.getByLabel('时区',{exact:true}).fill('Asia/Shanghai');await create.getByLabel('执行器 / 模型',{exact:true}).fill('codex/gpt-6.1-sol');

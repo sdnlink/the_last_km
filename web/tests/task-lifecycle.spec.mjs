@@ -47,9 +47,10 @@ for (const viewport of [{ width: 1100, height: 800 }, { width: 390, height: 844 
       await page.goto(running.url);
       await page.getByRole("button", { name: "新建任务", exact: true }).waitFor();
       await page.keyboard.press("Control+k");
-      await page.getByRole("dialog", { name: "新建命令任务", exact: true }).waitFor();
+      await page.getByRole("dialog", { name: "新建开发任务", exact: true }).waitFor();
       await page.getByRole("button", { name: "取消", exact: true }).click();
       await page.getByRole("button", { name: "新建任务", exact: true }).click();
+      await page.locator('[name="task-kind"]').selectOption("command");
       await page.getByLabel("任务名称", { exact: true }).fill("迁移回归");
       const first = page.getByRole("group").nth(0);
       await first.getByLabel("模块名称", { exact: true }).fill("第一步");

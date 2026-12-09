@@ -10,9 +10,11 @@ export function settingsIcon(){
 export function workspaceTabs(page,task){
  const id=`workspace-${++sequence}`,tabs=document.createElement('nav'),body=document.createElement('div');tabs.className='workspace-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','任务工作区');body.className='workspace-content';
  const header=page.querySelector('.task-toolbar'),browserTools=page.querySelector('.browser-toolbar');
- const panes=new Map(),buttons=new Map();let settingsView=null;
+ const panes=new Map(),buttons=new Map();let settingsView=null,executionMenu=null;
  const choose=name=>{
   if(!panes.has(name))name='activity';
+  if(name!=='activity')executionMenu?.close();
+  if(name!=='settings')settingsView?.close();
   for(const [key,pane]of panes){pane.hidden=key!==name;const button=buttons.get(key);button.setAttribute('aria-selected',String(key===name));button.tabIndex=key===name?0:-1;}
   if(browserTools)browserTools.hidden=name!=='browser';
   page.dataset.workspaceView=name;page.querySelector('.execution-dashboard')?.refreshLogViews?.();if(name==='settings')settingsView?.restore();if(name==='requirements')void panes.get(name).querySelector('.requirement-overview')?.load();
@@ -25,6 +27,10 @@ export function workspaceTabs(page,task){
   if(name==='settings'){button.prepend(settingsIcon());button.className='settings-tab';}
   button.id=`${id}-${name}-tab`;button.setAttribute('role','tab');button.setAttribute('aria-controls',`${id}-${name}`);pane.id=`${id}-${name}`;pane.setAttribute('role','tabpanel');pane.setAttribute('aria-labelledby',button.id);pane.dataset.workspacePane=name;panes.set(name,pane);buttons.set(name,button);
   button.addEventListener('click',()=>choose(name));button.addEventListener('keydown',event=>{
+   const menu=name==='activity'?executionMenu:name==='settings'?settingsView:null;
+   if(menu&&event.key==='ArrowDown'&&!event.isComposing){
+    event.preventDefault();choose(name);menu.open();return;
+   }
    if(event.isComposing||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
    event.preventDefault();const names=[...panes.keys()],index=names.indexOf(name),next=event.key==='Home'?0:event.key==='End'?names.length-1:(index+(event.key==='ArrowRight'?1:-1)+names.length)%names.length;
    choose(names[next]);buttons.get(names[next]).focus();
@@ -60,35 +66,118 @@ export function workspaceTabs(page,task){
  }
  if(dashboard&&task.kind!=='legacy'){
   dashboard.attachRaw(raw);
+  executionMenu=dashboard.attachMenu(buttons.get('activity'),header);
   dashboard.querySelector('.execution-open-browser').addEventListener('click',()=>{choose('browser');buttons.get('browser').focus();});
  }else activity.append(raw);
- settingsView=taskSettings(settings,task,id);
+ settingsView=taskSettings(settings,task,id,buttons.get('settings'),header);
  header.prepend(tabs);if(browserTools){header.insertBefore(browserTools,header.querySelector('.task-actions'));browserTools.setAttribute('aria-controls',panes.get('browser').id);}
  page.append(body);if(composer){page.classList.add('has-composer');page.append(composer);}let initial='activity';try{initial=localStorage.getItem(`auto-monitor.workspace.${task.id}`)||initial;}catch{}choose(initial);
  return {choose,refresh(){dashboard?.refreshLogViews?.();},dispose(){dashboard?.disposeLogViews?.();},openSettings(panel){choose('settings');settingsView.select(panel);}};
 }
 
-function taskSettings(root,task,id){
- const panels=[...root.children],priority=node=>node.dataset.settingsSection==='roles'?0:node.dataset.settingsSection==='runtime'?1:2;
+function taskSettings(root,task,id,trigger,header){
+ const panels=[...root.querySelectorAll(':scope>details:has(>summary)')];
+ const priority=panel=>panel.dataset.settingsSection==='roles'?0:panel.dataset.settingsSection==='runtime'?1:2;
  panels.sort((a,b)=>priority(a)-priority(b));
- const layout=document.createElement('div'),navigation=document.createElement('nav'),content=document.createElement('div');layout.className='task-settings-layout';navigation.className='settings-sections';navigation.setAttribute('aria-label','任务设置分类');content.className='task-settings-content';
- const links=new Map();let selected=null;
+ const content=element('div','task-settings-content');
+ const menu=workspaceMenu(id+'-settings','任务设置分类');
+ const options=new Map();
+ let selected=null;
  const select=panel=>{
+  if(!options.has(panel))return;
   selected=panel;
-  for(const entry of panels){entry.hidden=entry!==panel;links.get(entry)?.setAttribute('aria-pressed',String(entry===panel));}
-  if(panel.tagName==='DETAILS')panel.open=true;
-  try{localStorage.setItem(`auto-monitor.settings.${task.id}`,links.get(panel)?.dataset.category||'');}catch{}
+  for(const [entry,option] of options){
+   entry.hidden=entry!==panel;
+   option.setAttribute('aria-checked',String(entry===panel));
+  }
+  panel.open=true;
+  try{localStorage.setItem(`auto-monitor.settings.${task.id}`,options.get(panel).dataset.category);}catch{}
  };
- for(const [index,panel]of panels.entries()){
-  const summary=panel.querySelector(':scope>summary');if(!summary)continue;
-  const button=document.createElement('button');button.type='button';button.textContent=summary.textContent;button.dataset.category=panel.dataset.settingsSection||summary.textContent;button.setAttribute('aria-pressed','false');panel.id=`${id}-setting-${index}`;button.id=`${id}-setting-${index}-button`;button.setAttribute('aria-controls',panel.id);panel.setAttribute('role','region');panel.setAttribute('aria-labelledby',button.id);button.addEventListener('click',()=>select(panel));links.set(panel,button);navigation.append(button);content.append(panel);
+ for(const [index,panel] of panels.entries()){
+  const title=panel.querySelector(':scope>summary').textContent;
+  panel.id=`${id}-setting-${index}`;
+  const option=menuOption(panel.id,title);
+  option.dataset.category=panel.dataset.settingsSection||title;
+  const heading=element('h2',null,title);
+  heading.id=panel.id+'-heading';
+  const pageHeader=element('header','task-settings-header');
+  pageHeader.append(heading);
+  const action=panel.querySelector(':scope>button');
+  if(action)pageHeader.append(action);
+  panel.querySelector(':scope>summary').after(pageHeader);
+  panel.setAttribute('role','region');
+  panel.setAttribute('aria-labelledby',heading.id);
+  options.set(panel,option);
+  menu.append(option);
+  content.append(panel);
  }
- root.replaceChildren(layout);layout.append(navigation,content);
- return {select,restore(){
+ content.append(...root.children);
+ root.append(content);
+ const popup=attachWorkspaceMenu(trigger,header,menu,options,()=>selected,select);
+ return {...popup,select,restore(){
   if(selected)return;
   let saved='';try{saved=localStorage.getItem(`auto-monitor.settings.${task.id}`)||'';}catch{}
-  select(panels.find(panel=>links.get(panel)?.dataset.category===saved)||panels[0]);
+  select(panels.find(panel=>options.get(panel).dataset.category===saved)||panels[0]);
  }};
+}
+
+function workspaceMenu(id,label){
+ const menu=element('div','workspace-menu');
+ menu.id=id+'-menu';
+ menu.setAttribute('role','menu');
+ menu.setAttribute('aria-label',label);
+ menu.setAttribute('popover','auto');
+ return menu;
+}
+
+function menuOption(panelId,title){
+ const option=element('button',null,title);
+ option.type='button';
+ option.tabIndex=-1;
+ option.id=panelId+'-option';
+ option.setAttribute('role','menuitemradio');
+ option.setAttribute('aria-controls',panelId);
+ option.setAttribute('aria-checked','false');
+ return option;
+}
+
+function attachWorkspaceMenu(trigger,header,menu,options,selected,select){
+ trigger.classList.add('workspace-menu-trigger');
+ trigger.setAttribute('aria-haspopup','menu');
+ trigger.setAttribute('popovertarget',menu.id);
+ trigger.setAttribute('aria-controls',`${trigger.getAttribute('aria-controls')} ${menu.id}`);
+ trigger.setAttribute('aria-expanded','false');
+ header.append(menu);
+ const isOpen=()=>menu.matches(':popover-open');
+ const close=()=>{if(isOpen())menu.hidePopover();};
+ const open=()=>{if(!isOpen())menu.showPopover();else options.get(selected())?.focus();};
+ menu.addEventListener('beforetoggle',event=>{
+  if(event.newState!=='open')return;
+  const bounds=trigger.getBoundingClientRect();
+  menu.style.left=`${Math.max(8,Math.min(bounds.left,innerWidth-208))}px`;
+  menu.style.top=`${bounds.bottom}px`;
+  menu.style.maxHeight=`${Math.max(96,innerHeight-bounds.bottom-12)}px`;
+ });
+ menu.addEventListener('toggle',()=>{
+  const expanded=isOpen();
+  trigger.setAttribute('aria-expanded',String(expanded));
+  if(expanded)options.get(selected())?.focus();
+ });
+ for(const [name,option] of options){
+  option.addEventListener('click',()=>{select(name);close();trigger.focus();});
+ }
+ menu.addEventListener('keydown',event=>{
+  if(event.isComposing)return;
+  if(event.key==='Tab'){close();trigger.focus();return;}
+  if(event.key==='Escape'){event.preventDefault();close();trigger.focus();return;}
+  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+  event.preventDefault();
+  const items=[...options.values()],index=items.indexOf(event.target);
+  const next=event.key==='Home'?0:event.key==='End'?items.length-1:
+   (index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length;
+  items[next].focus();
+ });
+ return {open,close};
 }
 
 const phaseNames={plan:'需求规划',coverage:'需求覆盖复核',execute:'实施与验证',review:'独立审查',recover:'异常仲裁',waiting:'等待恢复条件',done:'交付完成'};
@@ -109,6 +198,22 @@ export function taskPhase(task){
  update(task);return {node,update};
 }
 function element(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text)node.textContent=text;return node;}
+const roleIcons={Worker:'⚒',Reviewer:'✓',Referee:'⚖',Watcher:'◉','命令':'›','角色未记录':'?'};
+function conclusionRole(report){
+ if(Object.hasOwn(roleIcons,report.role))return report.role;
+ if(report.action==='submit')return 'Worker';
+ if(['accept','revise','dispatch'].includes(report.action))return 'Reviewer';
+ if(['retry_worker','retry_reviewer'].includes(report.action))return 'Referee';
+ return '角色未记录';
+}
+function roleLabel(role){
+ const badge=element('span','execution-role');
+ badge.dataset.role=role;
+ const icon=element('span','execution-role-icon',roleIcons[role]);
+ icon.setAttribute('aria-hidden','true');
+ badge.append(icon,element('span',null,role));
+ return badge;
+}
 function conclusionDetails(value){
  const body=element('div','conclusion-detail');
  const add=(title,text)=>{if(!text)return;body.append(element('h4',null,title),element('p',null,text));};
@@ -133,14 +238,27 @@ export function executionDashboard(task){
  const events=element('ol','execution-events');events.setAttribute('aria-label','任务动态');
  const process=element('details','execution-process'),processTitle=element('summary',null,'执行过程');process.append(processTitle,events);
  const empty=element('p','execution-empty','暂无执行结论');
- const tabs=element('nav','execution-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','执行记录');
  const conclusionPane=element('section','execution-conclusion-pane');conclusionPane.append(empty,conclusions);
  const panes=new Map([['conclusions',conclusionPane],['process',process]]),buttons=new Map(),followers=new Map();let selected='conclusions';
- const unique=`execution-${++sequence}`;
- function chooseLog(name){if(!panes.has(name))return;selected=name;for(const [key,pane] of panes){pane.hidden=key!==name;if(pane.tagName==='DETAILS')pane.open=key===name;const tab=buttons.get(key);tab.setAttribute('aria-selected',String(key===name));tab.tabIndex=key===name?0:-1;followers.get(key).button.hidden=key!==name;}followers.get(name).refresh();}
- for(const [name,title] of [['conclusions','执行结论'],['process','执行过程'],['raw','原始日志与审查']]){
-  const tab=element('button',null,title);tab.type='button';tab.id=`${unique}-${name}-tab`;tab.setAttribute('role','tab');tab.setAttribute('aria-controls',`${unique}-${name}`);tab.addEventListener('click',()=>chooseLog(name));tab.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const names=[...panes.keys()],index=names.indexOf(name),next=event.key==='Home'?0:event.key==='End'?names.length-1:(index+(event.key==='ArrowRight'?1:-1)+names.length)%names.length;chooseLog(names[next]);buttons.get(names[next]).focus();});tabs.append(tab);buttons.set(name,tab);
+ const unique=`execution-${++sequence}`,menu=workspaceMenu(unique,'执行记录');
+ function chooseLog(name){
+  if(!panes.has(name))return;
+  selected=name;
+  for(const [key,pane] of panes){
+   const active=key===name;
+   pane.hidden=!active;
+   if(pane.tagName==='DETAILS')pane.open=active;
+   buttons.get(key).setAttribute('aria-checked',String(active));
+   followers.get(key).button.hidden=!active;
+  }
+  followers.get(name).refresh();
  }
+ for(const [name,title] of [['conclusions','执行结论'],['process','执行过程'],['raw','原始日志与审查']]){
+  const item=menuOption(`${unique}-${name}`,title);
+  menu.append(item);
+  buttons.set(name,item);
+ }
+ panel.attachMenu=(trigger,header)=>attachWorkspaceMenu(trigger,header,menu,buttons,()=>selected,chooseLog);
  const actions=element('div','execution-log-actions');
  const blocker=element('section','execution-blocker');
  blocker.setAttribute('aria-label','阻塞原因');
@@ -150,13 +268,13 @@ export function executionDashboard(task){
  const recoveryStep=element('p');
  const logsLink=element('button',null,'查看原始日志');
  logsLink.type='button';
- logsLink.addEventListener('click',()=>{chooseLog('raw');buttons.get('raw')?.focus();});
+ logsLink.addEventListener('click',()=>{chooseLog('raw');panes.get('raw')?.focus();});
  const browserLink=element('button','execution-open-browser','打开项目预览');
  browserLink.type='button';
  blocker.append(failedStep,failureReason,recoveryStep,logsLink,browserLink);
- function register(name,pane,target){pane.id=`${unique}-${name}`;pane.setAttribute('role','tabpanel');pane.setAttribute('aria-labelledby',`${unique}-${name}-tab`);const follower=followLatest(target,buttons.get(name).textContent,{nested:name==='raw',onChange:value=>{if(name==='raw')for(const input of pane.querySelectorAll('.log-follow input'))input.checked=value;}});followers.set(name,follower);actions.append(follower.button);}
+ function register(name,pane,target){pane.id=`${unique}-${name}`;pane.dataset.executionView=name;pane.tabIndex=0;pane.setAttribute('role','region');pane.setAttribute('aria-labelledby',buttons.get(name).id);const follower=followLatest(target,buttons.get(name).textContent,{nested:name==='raw',onChange:value=>{if(name==='raw')for(const input of pane.querySelectorAll('.log-follow input'))input.checked=value;}});followers.set(name,follower);actions.append(follower.button);}
  register('conclusions',conclusionPane,conclusions);register('process',process,events);
- feedHeader.replaceChildren(tabs,actions,signal);feed.append(feedHeader,blocker,conclusionPane,process);
+ feedHeader.replaceChildren(actions,signal);feed.append(feedHeader,blocker,conclusionPane,process);
  panel.attachRaw=raw=>{panes.set('raw',raw);register('raw',raw,raw.querySelector('.execution-raw-body'));feed.append(raw);chooseLog(selected);};
  panel.refreshLogViews=()=>followers.get(selected)?.refresh();panel.disposeLogViews=()=>{for(const follower of followers.values())follower.dispose();};
  chooseLog(selected);
@@ -166,15 +284,20 @@ export function executionDashboard(task){
  const facts=element('dl','execution-facts'),values={};
  for(const [key,title]of [['assignment','当前派单'],['calls','模型调用'],['elapsed','累计时长'],['accepted','已接收交付']]){const group=element('div'),dt=element('dt',null,title),dd=element('dd');values[key]=dd;group.append(dt,dd);facts.append(group);}
  statistics.append(element('h2',null,'统计'),current,meter,facts);panel.append(feed);
- let lastKey=null;const snapshots=new Map(),lastOutput=new Map(),acceptedDeliveries=new Set(),pendingEvents=[];
+ let lastKey=null;
+ const snapshots=new Map(),lastOutput=new Map(),acceptedDeliveries=new Set(),pendingEvents=[];
+ const displayedReports=new Set(),reportedMessages=new Map();
  const eventCount=()=>Math.min(80,events.childElementCount+pendingEvents.length);
  function processCount(){const text=`执行过程（${eventCount()}）`;if(processTitle.textContent!==text)processTitle.textContent=text;}
  process.addEventListener('toggle',()=>{if(!process.open||!pendingEvents.length)return;const pending=pendingEvents.splice(0);for(const row of pending)record(...row);});
- function record(text,kind='state',timeValue=Date.now(),detail=''){
+ function record(text,kind='state',timeValue=Date.now(),detail='',role='Watcher'){
   if(kind!=='conclusion'&&!process.open){pendingEvents.push([text,kind,timeValue,detail]);if(pendingEvents.length>80)pendingEvents.shift();processCount();return;}
   const target=kind==='conclusion'?conclusions:events;
   const item=element('li',`execution-event execution-event-${kind}`),time=element('time'),disclosure=element('details'),summary=element('summary');const date=new Date(timeValue);time.dateTime=date.toISOString();time.textContent=date.toLocaleTimeString(document.documentElement.lang);summary.textContent=text.replace(/\s+/g,' ').slice(0,160);summary.dataset.userContent='';
-  const message=conclusionDetails(detail||text);message.dataset.userContent='';disclosure.append(summary,message);item.append(time,disclosure);target.append(item);while(target.children.length>80)target.firstElementChild.remove();empty.hidden=!!conclusions.childElementCount;
+  const message=conclusionDetails(detail||text);message.dataset.userContent='';disclosure.append(summary,message);
+  const metadata=kind==='conclusion'?element('div','execution-event-meta'):time;
+  if(kind==='conclusion')metadata.append(roleLabel(role),time);
+  item.append(metadata,disclosure);target.append(item);while(target.children.length>80)target.firstElementChild.remove();empty.hidden=!!conclusions.childElementCount;
   processCount();
   followers.get(kind==='conclusion'?'conclusions':'process').refresh();
  }
@@ -214,7 +337,7 @@ export function executionDashboard(task){
   for(const delivery of w?.deliveries||[]){
    if(delivery.kind!=='accepted')continue;
    const id=JSON.stringify([delivery.repository,delivery.task_id,delivery.commit,delivery.accepted_at]);if(acceptedDeliveries.has(id))continue;acceptedDeliveries.add(id);
-   record(`Reviewer 已接收 ${delivery.task_id} 的交付${delivery.written_to_directory?'，改动已写回项目目录。':delivery.merged?'，代码已合入原分支。':delivery.commit?'，代码已提交。':'。'}`,'conclusion',delivery.accepted_at?delivery.accepted_at*1000:Date.now(),delivery);
+   record(`Reviewer 已接收 ${delivery.task_id} 的交付${delivery.written_to_directory?'，改动已写回项目目录。':delivery.merged?'，代码已合入原分支。':delivery.commit?'，代码已提交。':'。'}`,'conclusion',delivery.accepted_at?delivery.accepted_at*1000:Date.now(),delivery,'Reviewer');
   }
   const outcome=next.status==='Succeeded'?'任务已完成':w?.error||(['Failed','Interrupted'].includes(next.status)?next.modules.find(m=>m.detail)?.detail:'');
   if(outcome&&panel.dataset.outcome!==outcome){panel.dataset.outcome=outcome;record(outcome,'conclusion');}
@@ -227,13 +350,55 @@ export function executionDashboard(task){
  }
  function output(value,source='default'){
   const before=snapshots.get(source)||'';if(before===value)return;snapshots.set(source,value);
-  const from=value.startsWith(before)?before.lastIndexOf('\n')+1:Math.max(0,value.length-16384);
-  for(const line of value.slice(from).split('\n').slice(-80)){
-   let text='',report=null,eventTime=Date.now();
-   try{const event=JSON.parse(line),item=event.item||{};if(item.type==='agent_message')text=item.text||'';else if(item.type==='command_execution')text=item.command||'';else if(event.type==='error')text=event.message||'';}catch{if(line&&!line.startsWith('{'))text=line;}
-   try{const parsed=JSON.parse(text||line);if(typeof parsed.summary==='string'&&parsed.summary.trim()){report=parsed;text=parsed.summary;}}catch{}
-   const logged=line.match(/^\[(\d+)\]\s+(dispatch|submit|accept|revise|replan|wait|retry_worker|retry_reviewer)[：:]\s*(.+)$/);if(logged){report={action:logged[2],summary:logged[3]};text=report.summary;eventTime=Number(logged[1])*1000;}
-   if(!text||text===lastOutput.get(source))continue;lastOutput.set(source,text);record(text.slice(0,16384),report?'conclusion':'output',eventTime,report||'');
+  const from=value.startsWith(before)?before.lastIndexOf('\n')+1:0;
+  const lines=value.slice(from).split('\n');
+  const agent=task.kind==='agent';
+  for(const line of agent?lines:lines.slice(-80)){
+   let event,text='',report;
+   try{event=JSON.parse(line);}catch{if(line&&!line.startsWith('{'))text=line;}
+   const item=event?.item;
+   if(item?.type==='agent_message'){
+    text=item.text||'';
+    try{report=JSON.parse(text);}catch{}
+   }else if(item?.type==='command_execution')text=item.command||'';
+   else if(event?.type==='error')text=event.message||'';
+   else if(typeof event?.summary==='string')report=event;
+   const legacy=line.match(/^\[(\d+)\]\s+(dispatch|submit|accept|revise|replan|wait|retry_worker|retry_reviewer)[：:]\s*(.+)$/);
+   const canonical=event?.type==='auto_monitor.conclusion';
+   if(legacy||canonical){
+    let at,key;
+    if(legacy){
+     const [,seconds,action,summary]=legacy;
+     report={...reportedMessages.get(JSON.stringify([action,summary])),action,summary};
+     at=Number(seconds);
+     key=JSON.stringify([source,at,action,summary]);
+    }else{
+     report=event;
+     at=event.at;
+     key=JSON.stringify([source,event.call,event.at]);
+    }
+    if(!displayedReports.has(key)&&report.summary?.trim()&&Number.isFinite(at)){
+     displayedReports.add(key);
+     if(displayedReports.size>512)displayedReports.delete(displayedReports.values().next().value);
+     record(report.summary,'conclusion',at*1000,report,conclusionRole(report));
+    }
+    continue;
+   }
+   if(typeof report?.summary==='string'&&report.summary.trim()){
+    text=report.summary;
+    if(agent){
+    const key=JSON.stringify([report.action,report.summary]);
+     reportedMessages.set(key,report);
+     if(reportedMessages.size>80)reportedMessages.delete(reportedMessages.keys().next().value);
+    }else if(text!==lastOutput.get(source)){
+     record(text.slice(0,16384),'conclusion',Date.now(),report,'命令');
+     lastOutput.set(source,text);
+     continue;
+    }
+   }
+   if(!text||text===lastOutput.get(source))continue;
+   lastOutput.set(source,text);
+   record(text.slice(0,16384),'output');
   }
  }
 

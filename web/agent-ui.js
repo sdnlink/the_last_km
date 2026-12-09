@@ -324,7 +324,20 @@ export function agentPanel(task, transport, refresh, report) {
   const queue=document.createElement("ol"); operations.append(queue);
   const configuration=document.createElement("details"),configurationTitle=document.createElement("summary");configurationTitle.textContent="运行与资源";configuration.dataset.settingsSection="runtime";configuration.append(configurationTitle);
   const configurationPause=document.createElement("button");configurationPause.type="button";configurationPause.textContent="暂停后调整运行配置";configurationPause.addEventListener("click",async()=>{configurationPause.disabled=true;try{await transport.taskAction(task.id,"pause");await refresh();}catch(error){report(error);}finally{configurationPause.disabled=false;}});configuration.append(configurationPause);
-  for(const form of [...operations.querySelectorAll(':scope>form')])if(form.dataset.liveInput!=="true")configuration.append(form);
+  const sectionTitles={
+    'execution-settings':'角色执行参数',
+    budget:'任务预算',
+    activate:'程序安装与回滚',
+  };
+  for(const form of operations.querySelectorAll(':scope>form[data-live-input="false"]')){
+    const title=sectionTitles[form.dataset.operation];
+    if(title){
+      const heading=document.createElement('h3');
+      heading.textContent=title;
+      form.prepend(heading);
+    }
+    configuration.append(form);
+  }
   const detail = document.createElement("details");
   const detailTitle = document.createElement("summary"); detailTitle.textContent = "派单与审查记录";
   const body = document.createElement("pre"); body.className = "workflow-detail"; body.dataset.reportKind="assignments";

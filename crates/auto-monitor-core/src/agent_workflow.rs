@@ -1496,16 +1496,28 @@ pub fn run(
         if let Err(error) = crate::native_retention::after_turn(directory, &state) {
             emit("stderr", format!("日志清理保留现场：{error}\n").as_bytes());
         }
-        emit(
-            "stdout",
-            format!(
-                "\n[{}] {}：{}\n",
-                now(),
-                report["action"].as_str().unwrap_or(""),
-                report["summary"].as_str().unwrap_or("")
-            )
-            .as_bytes(),
-        );
+        let role = match checkpoint.phase {
+            RunPhase::Execute | RunPhase::MergeExecute => "Worker",
+            RunPhase::Recover => "Referee",
+            _ => "Reviewer",
+        };
+        let conclusion = json!({
+            "type": "auto_monitor.conclusion",
+            "version": report["version"],
+            "call": state.calls,
+            "at": now(),
+            "role": role,
+            "phase": checkpoint.phase,
+            "task_id": report["task_id"],
+            "candidate_id": report["candidate_id"],
+            "input_revision": report["input_revision"],
+            "action": report["action"],
+            "summary": report["summary"],
+            "blockers": report["blockers"],
+            "requests": report["requests"],
+            "wait_condition": report["wait_condition"],
+        });
+        emit("stdout", format!("\n{conclusion}\n").as_bytes());
     }
 }
 

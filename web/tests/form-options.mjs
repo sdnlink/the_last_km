@@ -33,9 +33,19 @@ export async function openWorkspacePanel(page,panel){
  const name=await panel.evaluate(node=>node.closest('[data-workspace-pane]')?.dataset.workspacePane);
  const names={activity:'执行',browser:'浏览器',delivery:'交付',statistics:'统计',requirements:'需求',settings:'任务配置'};
  if(await panel.evaluate(node=>node.tagName==='DIALOG')){if(await panel.evaluate(node=>node.open))return;if(name)await page.getByRole('tab',{name:names[name],exact:true}).click();await page.getByRole('button',{name:'预览设置',exact:true}).click();return;}
- if(name)await page.getByRole('tab',{name:names[name],exact:true}).click();
- if(name==='settings'){const title=await panel.locator(':scope > summary').textContent();await page.getByRole('navigation',{name:'任务设置分类',exact:true}).getByRole('button',{name:title,exact:true}).click();}
- else {const raw=panel.locator('xpath=ancestor::details[contains(@class,"execution-raw")]');if(await raw.count()&&(!await raw.evaluate(node=>node.open)||!await raw.isVisible())){const tab=page.getByRole('tab',{name:'原始日志与审查',exact:true});if(await tab.count())await tab.click();else await raw.locator(':scope>summary').click();}if(!(await panel.evaluate(node=>node.open)))await panel.locator(':scope > summary').click();}
+ if(name==='settings'){
+  await openTaskSetting(page,await panel.locator(':scope > summary').textContent());
+  return;
+ }
+ if(name==='activity'&&await panel.locator('xpath=ancestor::details[contains(@class,"execution-raw")]').count()){
+  await openExecutionLogs(page);
+ }else if(name)await page.getByRole('tab',{name:names[name],exact:true}).click();
+ if(!(await panel.evaluate(node=>node.open)))await panel.locator(':scope > summary').click();
+}
+export async function openTaskSetting(page,name){
+ const menu=page.getByRole('menu',{name:'任务设置分类',exact:true});
+ if(!await menu.isVisible())await page.getByRole('tab',{name:'任务配置',exact:true}).click();
+ await menu.getByRole('menuitemradio',{name,exact:true}).click();
 }
 export async function openWorkspaceSection(page,title){
  if(title==='预览设置'){await openWorkspacePanel(page,page.locator('.task-page .preview-panel'));return;}
@@ -50,5 +60,17 @@ export async function openAppSettingsPage(page,name='执行器与模型'){
 }
 
 export async function openExecutionLogs(page){
- await page.getByRole('tab',{name:'执行',exact:true}).click();await page.getByRole('tab',{name:'原始日志与审查',exact:true}).click();
+ await openExecutionView(page,'原始日志与审查');
+}
+
+export async function openExecutionView(page,name){
+ const trigger=page.getByRole('tab',{name:'执行',exact:true});
+ const menu=page.getByRole('menu',{name:'执行记录',exact:true});
+ if(!await menu.isVisible())await trigger.click();
+ if(await trigger.getAttribute('aria-haspopup')==='menu'){
+  await menu.getByRole('menuitemradio',{name,exact:true}).click();
+ }else if(name==='原始日志与审查'){
+  const raw=page.locator('.execution-raw');
+  if(!await raw.evaluate(node=>node.open))await raw.locator(':scope>summary').click();
+ }
 }

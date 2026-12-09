@@ -15,6 +15,7 @@ initializeLocalization();
 
 const taskList = document.querySelector("#task-list");
 const detail = document.querySelector("#task-detail");
+const toolbarSlot = document.querySelector("#task-toolbar-slot");
 const template = document.querySelector("#log-panel");
 const notice = document.querySelector("#notice");
 const views = new Map();
@@ -30,6 +31,12 @@ const statuses = { Pending: "待运行", Running: "运行中", Pausing: "暂停�
 let transport, taskPoller;
 const activeStates = new Set(["Running", "Pausing", "Stopping"]);
 const visible = (view) => !document.hidden && view.page.isConnected && detail.contains(view.page);
+
+function showPage(page, toolbar) {
+  if (toolbar) toolbarSlot.replaceChildren(toolbar);
+  else toolbarSlot.replaceChildren();
+  detail.replaceChildren(page);
+}
 
 function setStatus(node, state, detail = "") {
   const label = state === "Succeeded" && node.dataset.kind === "agent" ? "审查已接收" : statuses[state] ?? state;
@@ -163,7 +170,7 @@ function addTask(task, transport) {
   if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
   const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));page.append(dashboard.statistics);
   const workspace=workspaceTabs(page,task);
-  views.set(task.id, { page, modules, taskStatus, controls, agent, supervision, management, workspace, dashboard, task });
+  views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, management, workspace, dashboard, task });
 
   const button = document.createElement("button");
   button.type = "button";
@@ -189,7 +196,7 @@ function addTask(task, transport) {
   button.addEventListener("click", () => {
     for (const item of taskButtons) item.setAttribute("aria-pressed", String(item === button));
     const view = views.get(task.id);
-    detail.replaceChildren(view.page);
+    showPage(view.page, view.toolbar);
     document.querySelector("#overview").setAttribute("aria-pressed","false");document.querySelector("#archives").setAttribute("aria-pressed","false");
     document.title = `${task.name} · Auto Monitor`;
     updateTask(view.task);
@@ -308,7 +315,7 @@ const refreshTasks = createRefreshQueue(async () => {
     if (!tasks.some((task)=>task.id===button.dataset.taskId)) {
       const selected=button.getAttribute("aria-pressed")==="true";
       views.get(button.dataset.taskId)?.workspace.dispose();for(const browser of views.get(button.dataset.taskId)?.page.querySelectorAll('.browser-panel')||[])browser.dispose?.();views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
-      if (selected) { if(taskButtons.length) taskButtons[0].click();else detail.replaceChildren(welcomeState()); }
+      if (selected) { if(taskButtons.length) taskButtons[0].click();else showPage(welcomeState()); }
     }
   }
   const count = document.querySelector("#task-count"), label = `${tasks.length} 个任务`;
@@ -394,8 +401,8 @@ function welcomeState() {
 async function initialize() {
   transport = createTransport();
   initializeSettings(transport, report);
-  initializeArchives(transport,refreshTasks,(id)=>taskButtons.find(button=>button.dataset.taskId===id)?.click());
-  initializeOverview(transport,(id)=>taskButtons.find((button)=>button.dataset.taskId===id)?.click(),report);
+  initializeArchives(transport,refreshTasks,(id)=>taskButtons.find(button=>button.dataset.taskId===id)?.click(),showPage);
+  initializeOverview(transport,(id)=>taskButtons.find((button)=>button.dataset.taskId===id)?.click(),report,showPage);
   const legacyDialog=document.querySelector("#legacy-dialog");
   document.querySelector("#import-legacy").addEventListener("click",()=>{document.querySelector("#settings-dialog").close();legacyDialog.showModal();});
   document.querySelector("#cancel-legacy").addEventListener("click",()=>legacyDialog.close());
@@ -415,12 +422,12 @@ async function initialize() {
   for (const task of tasks) addTask(task, transport);
   updateRunningTasks(tasks);
   if (taskButtons.length) (taskButtons.find(button=>tasks.find(task=>task.id===button.dataset.taskId)?.status==="Running")||taskButtons[0]).click();
-  else detail.replaceChildren(welcomeState());
+  else showPage(welcomeState());
   initializeCreation();
   document.addEventListener("keydown", (event) => {
     if(event.defaultPrevented||event.isComposing||event.keyCode===229)return;
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !document.querySelector("dialog[open]")) {
-      const run=detail.querySelector('.task-actions button[data-action="start"]:not([hidden]),.task-actions button[data-action="resume"]:not([hidden])');
+      const run=toolbarSlot.querySelector('.task-actions button[data-action="start"]:not([hidden]),.task-actions button[data-action="resume"]:not([hidden])');
       if(run&&!run.disabled){event.preventDefault();run.click();}
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
@@ -439,6 +446,7 @@ async function initialize() {
 }
 
 initialize().catch((error) => {
+  toolbarSlot.replaceChildren();
   detail.textContent = "";
   report(error);
 });

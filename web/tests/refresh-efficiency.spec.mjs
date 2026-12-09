@@ -1,3 +1,4 @@
+import {openExecutionView} from './form-options.mjs';
 // Real subprocesses and disk logs: assert network reads and DOM work, rather
 // than relying on timer implementation details or CPU thresholds in CI.
 import test from 'node:test';
@@ -86,8 +87,8 @@ test('memory-only sessions retain streamed output without polling disk logs',{ti
  await page.goto(url);await page.getByRole('button',{name:'运行任务',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('.stdout')?.textContent.includes('内存输出开始'));
  assert.equal(await page.locator('.execution-events>li').count(),0,'collapsed execution details do not build log rows');
- await page.getByRole('tab',{name:'执行过程',exact:true}).click();await page.getByRole('list',{name:'任务动态',exact:true}).getByText('内存输出开始',{exact:true}).first().waitFor();
- await page.getByRole('tab',{name:'原始日志与审查',exact:true}).click();assert.equal(await page.locator('.stdout').isVisible(),true);
+ await openExecutionView(page,'执行过程');await page.getByRole('list',{name:'任务动态',exact:true}).getByText('内存输出开始',{exact:true}).first().waitFor();
+ await openExecutionView(page,'原始日志与审查');assert.equal(await page.locator('.stdout').isVisible(),true);
  await page.evaluate(()=>{window.hiddenForTest=true;Object.defineProperty(document,'hidden',{configurable:true,get:()=>window.hiddenForTest});document.dispatchEvent(new Event('visibilitychange'));});
  await writeFile(path.join(project,'finish'),'done');await page.waitForTimeout(500);
  await page.evaluate(()=>{window.hiddenForTest=false;document.dispatchEvent(new Event('visibilitychange'));});

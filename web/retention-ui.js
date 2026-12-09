@@ -5,9 +5,24 @@ export const retentionFields=[
  ['keep_archived_tasks','保留最近完成的归档任务',5,10000],['archive_min_age_days','完成归档至少保留天数',7,36500],
  ['keep_archive_bundles','保留最近审计归档副本',10,10000],['bundle_min_age_days','审计归档至少保留天数',90,36500]
 ];
-function editor(root,prefix){
+function editor(root,prefix,groupPolicy=false){
  const fields={};const label=document.createElement('label'),auto=document.createElement('input');auto.type='checkbox';auto.name=prefix+'auto_prune';auto.defaultChecked=true;label.append(auto,'自动清理旧日志');root.append(label);fields.auto_prune=auto;
- for(const [key,title,value,max] of retentionFields){const label=document.createElement('label'),input=document.createElement('input');label.textContent=title;input.name=prefix+key;input.type='number';input.min='0';input.max=String(max);input.step='1';input.defaultValue=String(value);label.append(input);root.append(label);fields[key]=input;}
+ const categories=new Map([
+  ['keep_turns','运行日志'],['keep_archived_tasks','完成归档'],['keep_archive_bundles','审计归档'],
+ ]);
+ let group=root;
+ for(const [key,title,value,max] of retentionFields){
+  if(groupPolicy&&categories.has(key)){
+   group=document.createElement('fieldset');
+   const legend=document.createElement('legend');
+   legend.textContent=categories.get(key);
+   group.append(legend);
+   root.append(group);
+  }
+  const label=document.createElement('label'),input=document.createElement('input');
+  label.textContent=title;input.name=prefix+key;input.type='number';input.min='0';input.max=String(max);input.step='1';input.defaultValue=String(value);
+  label.append(input);group.append(label);fields[key]=input;
+ }
  return {fill:policy=>{for(const [key,input] of Object.entries(fields))if(input.type==='checkbox')input.checked=policy[key];else input.value=policy[key];},input:()=>Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,input.type==='checkbox'?input.checked:Number(input.value)])),disable:disabled=>Object.values(fields).forEach(input=>input.disabled=disabled)};
 }
 export function retentionCreation(form){
@@ -16,7 +31,8 @@ export function retentionCreation(form){
 }
 export function retentionPanel(transport,taskId=null,scope=null){
  const panel=document.createElement('details'),summary=document.createElement('summary'),form=document.createElement('form'),body=document.createElement('div'),actions=document.createElement('div'),error=document.createElement('p'),status=document.createElement('p'),previewBox=document.createElement('div');summary.textContent='日志保留与清理';error.setAttribute('role','alert');error.hidden=true;status.setAttribute('role','status');actions.className='management-actions';panel.className='retention-panel';panel.append(summary,form,previewBox,error,status);
- const edit=editor(body,taskId?'task-retention-':'global-retention-');let view=null,preview=null,busy=false;
+ if(taskId){body.className='retention-policy-fields';previewBox.className='retention-preview-results';}
+ const edit=editor(body,taskId?'task-retention-':'global-retention-',Boolean(taskId));let view=null,preview=null,busy=false;
  const call=(action,payload={})=>taskId?transport.taskOperation(taskId,action,payload):transport.serviceOperation(action,{...(scope&&['retention-preview','retention-apply'].includes(action)?{scope}:{}),...payload});
  const inheritLabel=document.createElement('label'),inherit=document.createElement('input');inherit.type='checkbox';inheritLabel.append(inherit,'沿用全局保留策略');if(taskId)form.append(inheritLabel);form.append(body);
  const read=document.createElement('button'),save=document.createElement('button'),inspect=document.createElement('button'),apply=document.createElement('button');read.type=inspect.type=apply.type='button';save.type='submit';read.textContent='读取保留策略';save.textContent='保存保留策略';inspect.textContent='预览日志清理';inspect.dataset.action='retention-preview';apply.textContent='执行日志清理';apply.hidden=true;actions.append(read,save,inspect,apply);form.append(actions);edit.disable(true);save.disabled=true;

@@ -9,6 +9,9 @@ for(const width of [1100,390])test(`task workspace preview supports direct input
  const created=await fetch(url+'/api/tasks',{method:'POST',headers:{'content-type':'application/json',origin:url},body:JSON.stringify({name:'Interactive workspace',modules:[{name:'Version',program:process.execPath,args:['--version'],cwd:project}]})});assert.equal(created.ok,true);
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}}),errors=[],requests=[];page.on('pageerror',error=>errors.push(String(error)));page.on('request',request=>requests.push(request.url()));await page.goto(url);await page.getByRole('button',{name:'Interactive workspace',exact:true}).click();
  const tabs=page.getByRole('tablist',{name:'任务工作区'});await tabs.getByRole('tab',{name:'浏览器',exact:true}).click();const panel=page.getByRole('region',{name:'任务浏览器'}),tools=page.getByRole('toolbar',{name:'浏览器操作',exact:true});assert.equal(await panel.locator('.preview-panel').evaluate(node=>node.open),false);
+ const header=page.locator('.workspace-bar');
+ assert.equal(await header.getByRole('tablist',{name:'任务工作区'}).count(),1);
+ assert.equal(await header.getByRole('toolbar',{name:'浏览器操作'}).count(),1);
  await tools.getByRole('button',{name:'启动预览',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.browser-toolbar [role=status]')?.textContent==='预览已就绪');
  const frame=page.frameLocator('iframe[title="项目预览"]');await frame.getByRole('textbox',{name:'Name',exact:true}).fill('Auto Monitor 中文预览');await frame.getByRole('button',{name:'Apply',exact:true}).click();await frame.locator('output').filter({hasText:'Hello Auto Monitor 中文预览'}).waitFor();
  assert.equal(await frame.locator('body').evaluate(()=>typeof window.__TAURI__),'undefined');assert.equal(await panel.locator('.preview-panel').evaluate(node=>node.open),false);
@@ -24,4 +27,9 @@ for(const width of [1100,390])test(`task workspace preview supports direct input
  await frame.locator('output').filter({hasText:'Hello Auto Monitor 中文预览'}).waitFor();await tools.getByRole('button',{name:'刷新页面',exact:true}).click();await frame.locator('output').filter({hasText:'Ready'}).waitFor();
  await page.reload();await page.waitForFunction(()=>document.querySelector('.browser-toolbar [role=status]')?.textContent==='预览已就绪');await frame.getByRole('textbox',{name:'Name',exact:true}).waitFor();const reopened=page.getByRole('region',{name:'任务浏览器'});await page.getByRole('toolbar',{name:'浏览器操作',exact:true}).getByRole('button',{name:'停止预览',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.browser-toolbar [role=status]')?.textContent==='尚未启动');assert.equal((await api('preview-status')).status,'idle');assert.equal(await reopened.locator('iframe').count(),0);
  const preview=path.join(data,'native-previews/task-1');assert.equal((await readdir(preview)).some(name=>name.startsWith('browser-')),false);assert.equal(requests.some(url=>/\/browser-(?:start|stop|status|action)$/.test(url)),false);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
+ await page.getByRole('button',{name:'概览',exact:true}).click();
+ await page.getByRole('heading',{name:'概览',exact:true}).waitFor();
+ assert.equal(await header.getByRole('tablist',{name:'任务工作区'}).count(),0);
+ await page.locator('#task-list').getByRole('button',{name:'Interactive workspace',exact:true}).click();
+ await header.getByRole('tab',{name:'浏览器',selected:true}).waitFor();
 });

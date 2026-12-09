@@ -1,6 +1,6 @@
 import {runtimeResourcesPanel} from "./resource-ui.js";
 import {historyPanel} from "./history-ui.js";
-export function initializeOverview(transport, chooseTask, report) {
+export function initializeOverview(transport, chooseTask, report, showPage) {
   const button = document.querySelector("#overview");
   button.addEventListener("click", async () => {
     try {
@@ -31,7 +31,7 @@ export function initializeOverview(transport, chooseTask, report) {
       if(!data.tasks.length){const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=4;cell.className="empty-state";cell.textContent="暂无任务";row.append(cell);body.append(row);}
       table.append(thead,body);shell.append(table);page.append(heading,metrics,shell);
       page.append(runtimeResourcesPanel(transport,report));
-      document.querySelector("#task-detail").replaceChildren(page);
+      showPage(page);
       for (const task of document.querySelectorAll(".task-button")) task.setAttribute("aria-pressed", "false");
       button.setAttribute("aria-pressed","true");document.querySelector("#archives").setAttribute("aria-pressed","false");
       document.title = "概览 · Auto Monitor";

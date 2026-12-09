@@ -39,6 +39,7 @@ Object.assign(catalog,{
   "已完成独立验收":"Independent acceptance completed","审查已接收，尚有检查缺口":"Review accepted; checks remain","已可用":"Ready","待补验":"Needs verification","已合入原分支":"Merged into source branch","已提交":"Committed",
   "附加仓库须填写唯一的名称=绝对路径，main 为主仓库":"Additional repositories require unique name=absolute-path entries; main is the primary repository",
   "派单指定了未登记仓库：{0}":"Assignment references an unregistered repository: {0}",
+  "任务预算":"Task budget","程序安装与回滚":"Installation and rollback","运行日志":"Run logs","完成归档":"Completed task archives","审计归档":"Audit archives","角色未记录":"Role unavailable",
   "安装任务":"Installation","等待安装":"Installation queued","正在准备安装":"Preparing installation","正在安装":"Installing","安装已就绪":"Installation ready","读取安装进度失败：{0}":"Could not read installation progress: {0}",
 });
 const escape=(value)=>value.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");

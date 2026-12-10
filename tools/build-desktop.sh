@@ -92,8 +92,16 @@ PY
         printf '%s\n' "$task_runtime_key" > "$task_output/runtime/.packaging-inputs"
     fi
     mkdir -p "$task_output/libexec"
-    cp "$task_target/$task_triple/$task_profile/auto-monitor-desktop" "$task_output/libexec/auto-monitor-desktop-core"
-    cc -O2 -Wall -Wextra -Werror "$task_project/crates/auto-monitor-desktop/launcher/linux.c" -o "$task_output/auto-monitor-desktop"
+    # The private loader maps the core as a regular file. Truncating it with cp
+    # can SIGBUS an existing window; publish a new inode through atomic rename.
+    task_launcher_stage=$(mktemp "$task_output/.launcher-XXXXXX")
+    trap 'rm -f -- "$task_launcher_stage"' EXIT
+    cc -O2 -Wall -Wextra -Werror "$task_project/crates/auto-monitor-desktop/launcher/linux.c" -o "$task_launcher_stage"
+    chmod 755 "$task_launcher_stage"
+    python3 "$task_project/tools/publish-desktop-binary.py" "$task_target/$task_triple/$task_profile/auto-monitor-desktop" "$task_output/libexec/auto-monitor-desktop-core"
+    python3 "$task_project/tools/publish-desktop-binary.py" "$task_launcher_stage" "$task_output/auto-monitor-desktop"
+    rm -f -- "$task_launcher_stage"
+    trap - EXIT
     printf 'environment=native-private-runtime\nhost_glibc=%s\nprofile=%s\n' "$(getconf GNU_LIBC_VERSION)" "$task_profile" > "$task_output/build-environment.txt"
     "$task_output/auto-monitor-desktop" --help
     if [[ -n "$task_previous_runtime" ]]; then rm -rf -- "$task_previous_runtime"; fi
@@ -106,7 +114,7 @@ else
         python3 "$task_project/tools/cargo.py" build --locked --manifest-path "$task_project/Cargo.toml" \
         --target-dir "$task_target" -p auto-monitor-desktop "${task_profile_args[@]}" \
         2>&1 | tee "$task_output/build.log"
-    cp "$task_target/$task_profile/auto-monitor-desktop" "$task_output/auto-monitor-desktop"
+    python3 "$task_project/tools/publish-desktop-binary.py" "$task_target/$task_profile/auto-monitor-desktop" "$task_output/auto-monitor-desktop"
     printf 'environment=native\nprofile=%s\n' "$task_profile" > "$task_output/build-environment.txt"
 fi
 chmod +x "$task_output/auto-monitor-desktop"

@@ -36,4 +36,19 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  await page.getByRole('button',{name:'保存并续审',exact:true}).click();await wait(taskFile,r=>r.task.status==='Succeeded');const after=JSON.parse(await readFile(workflow,'utf8'));assert.equal(after.calls,before.calls+2);assert.equal(after.deliveries.filter(r=>r.kind==='candidate'&&r.task_id==='BUILD').length,1);assert.equal(after.binding.input_revision,before.binding.input_revision);assert.equal(after.binding.run_id,before.binding.run_id);assert.equal(await readFile(path.join(project,'app.txt'),'utf8'),'delivered');assert.equal(await readFile(path.join(run,'turns/000006/report.json'),'utf8'),raw);const audits=await readdir(path.join(run,'report-corrections'));assert.equal(audits.length,1);const audit=JSON.parse(await readFile(path.join(run,'report-corrections',audits[0]),'utf8'));assert.deepEqual(audit.binding,before.binding);assert.equal(audit.original.version,0);assert.equal(audit.replacement.version,1);assert.equal(audit.revision,draft.revision);assert.equal(git('status','--porcelain'),'');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(pageErrors,[]);
  for(const name of ['批量清理一','批量清理二']){const result=await api('/api/tasks',{name,modules:[{name:'command',program:process.execPath,cwd:project,args:['--version']}]});assert.equal(result.status,201);const task=await result.json();assert.equal((await api('/api/tasks/'+task.id+'/archive',{})).status,200);}
  await page.getByRole('button',{name:'查看归档',exact:true}).click();await page.locator('.archive-row').filter({hasText:'批量清理一'}).waitFor();await page.getByRole('button',{name:'清空归档任务',exact:true}).click();await page.getByText('暂无归档任务',{exact:true}).waitFor();assert.equal((await fetch(url+'/api/tasks').then(r=>r.json())).length,1);assert.deepEqual(await readdir(path.join(state,'native-archive')),[]);assert.deepEqual(pageErrors,[]);
+ // Preserve an unrun task checkout, then reproduce external branch cleanup.
+ const disposable=await api('/api/tasks',{name:'分离 HEAD 删除回归',agent:{cwd:project,requirement:'只验证任务删除',worker:role,reviewer:role}});
+ assert.equal(disposable.status,201);const disposableId=(await disposable.json()).id;
+ const disposableRun=path.join(state,'native-runs',disposableId),checkout=path.join(disposableRun,'checkout');
+ const taskBranch=execFileSync('git',['-C',checkout,'symbolic-ref','--short','HEAD'],{encoding:'utf8'}).trim();
+ execFileSync('git',['-C',checkout,'checkout','--detach']);git('branch','-D',taskBranch);git('branch','-m','main','renamed-main');
+ const sourceHead=git('rev-parse','HEAD');
+ await page.reload();await page.locator('.task-button').filter({hasText:'分离 HEAD 删除回归'}).click();
+ await openWorkspaceSection(page,'任务管理');await page.getByRole('button',{name:'删除任务',exact:true}).click();
+ await page.locator('.task-button').filter({hasText:'分离 HEAD 删除回归'}).waitFor({state:'detached'});
+ assert.equal((await fetch(url+'/api/tasks').then(r=>r.json())).length,1);
+ await assert.rejects(readFile(path.join(state,'native-tasks',`${disposableId}.json`)),{code:'ENOENT'});
+ await assert.rejects(readdir(disposableRun),{code:'ENOENT'});
+ assert.equal(git('rev-parse','HEAD'),sourceHead);assert.equal(await readFile(path.join(project,'app.txt'),'utf8'),'delivered');
+ assert.equal(git('branch','--show-current').trim(),'renamed-main');assert.deepEqual(pageErrors,[]);
 });

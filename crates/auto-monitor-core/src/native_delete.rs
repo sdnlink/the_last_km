@@ -59,6 +59,27 @@ fn remove(path: &Path) -> Result<(), String> {
         Err(e) => Err(message(e)),
     }
 }
+
+fn validate_workspace(source: &Path, workspace: &Path, task_branch: &str) -> Result<(), String> {
+    safe(source)?;
+    safe(workspace)?;
+    if !workspace.exists() {
+        return Ok(());
+    }
+    let common_dir = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+    if git(workspace, &common_dir)? != git(source, &common_dir)? {
+        return Err("任务副本属于其他仓库，清理已停止".into());
+    }
+    // A detached task checkout is still owned by this task. Do not require its
+    // original branch (or the source branch, which may have been renamed) to exist.
+    let head = git(workspace, &["rev-parse", "--symbolic-full-name", "HEAD"])?;
+    if head != "HEAD" && head != format!("refs/heads/{task_branch}") {
+        return Err("任务副本已切换到其他分支，清理已停止".into());
+    }
+    git(workspace, &["rev-parse", "--verify", "HEAD^{commit}"])?;
+    Ok(())
+}
+
 fn plan(directory: &Path, record: &Record) -> Result<Deletion, String> {
     let id = &record.task.id;
     validate_id(id)?;
@@ -96,22 +117,7 @@ fn plan(directory: &Path, record: &Record) -> Result<Deletion, String> {
             {
                 return Err("任务工作副本或分支归属不匹配，清理已停止".into());
             }
-            safe(&repo.source_root)?;
-            safe(&workspace)?;
-            if workspace.exists() {
-                if git(
-                    &workspace,
-                    &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-                )? != git(
-                    &repo.source_root,
-                    &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-                )? {
-                    return Err("任务副本属于其他仓库，清理已停止".into());
-                }
-                if git(&workspace, &["symbolic-ref", "--short", "HEAD"])? != branch {
-                    return Err("任务副本已切换到其他分支，清理已停止".into());
-                }
-            }
+            validate_workspace(&repo.source_root, &workspace, &branch)?;
             let key = digest(format!("{}\n{name}", run.display()).as_bytes());
             repositories.push(Repository {
                 source: repo.source_root,
@@ -378,6 +384,8 @@ fn execute(directory: &Path, job: &Deletion) -> Result<(), String> {
         {
             return Err("删除事务的 Git 归属无效".into());
         }
+        // Recheck ownership when replaying a deletion journal after interruption.
+        validate_workspace(&repo.source, &repo.workspace, &repo.branch)?;
     }
     crate::native_supervision::delete_task_schedule(directory, &job.id)?;
     for cache in &job.caches {
@@ -672,6 +680,136 @@ mod tests {
         ));
         fs::create_dir_all(&path).unwrap();
         Fixture(path.canonicalize().unwrap())
+    }
+    fn agent_task(root: &Path) -> (Session, PathBuf, PathBuf, String) {
+        let source = root.join("source");
+        fs::create_dir_all(&source).unwrap();
+        git(&source, &["init", "-b", "master"]).unwrap();
+        git(&source, &["config", "user.name", "任务删除测试"]).unwrap();
+        git(&source, &["config", "user.email", "test@localhost"]).unwrap();
+        fs::write(source.join("keep.txt"), "source data").unwrap();
+        git(&source, &["add", "."]).unwrap();
+        git(&source, &["commit", "-m", "准备任务删除测试数据"]).unwrap();
+        let data = root.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let role = json!({"program":std::env::current_exe().unwrap(),"provider":"adapter","args":["--help","{context}","{report}"]});
+        let task = session
+            .create_task(
+                serde_json::from_value(json!({
+                    "name":"任务删除测试", "agent":{"requirement":"保留源仓库", "cwd":source,
+                        "worker":role, "reviewer":role}
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        let id = task["id"].as_str().unwrap().to_owned();
+        let workspace = data.join("native-runs").join(&id).join("checkout");
+        (session, source, workspace, id)
+    }
+    fn detach_and_remove_branches(source: &Path, workspace: &Path) {
+        let branch = git(workspace, &["symbolic-ref", "--short", "HEAD"]).unwrap();
+        git(workspace, &["checkout", "--detach"]).unwrap();
+        git(source, &["branch", "-D", &branch]).unwrap();
+        git(source, &["branch", "-m", "main"]).unwrap();
+    }
+    #[test]
+    fn deletes_task_checkout_on_its_branch_or_detached_after_branch_cleanup() {
+        for detached in [false, true] {
+            let root = root();
+            let (session, source, workspace, id) = agent_task(&root.0);
+            let data = root.0.join("data");
+            if detached {
+                detach_and_remove_branches(&source, &workspace);
+            }
+            // Explicit permanent deletion discards task data in either HEAD state.
+            fs::write(workspace.join("temporary.txt"), "task-only data").unwrap();
+            let preview = session
+                .deletion_preview(&session.0.state.lock().unwrap().records[0])
+                .unwrap();
+            let result = session
+                .task_operation(&id, "delete", json!({"revision":preview["revision"]}))
+                .unwrap();
+            assert_eq!(result["deleted"], true);
+            assert!(session.list_tasks().is_empty());
+            assert!(!workspace.exists());
+            assert!(!data.join("native-runs").join(&id).exists());
+            assert!(!data
+                .join("native-tasks")
+                .join(format!("{id}.json"))
+                .exists());
+            assert_eq!(
+                fs::read_to_string(source.join("keep.txt")).unwrap(),
+                "source data"
+            );
+            assert_eq!(
+                git(&source, &["worktree", "list", "--porcelain"])
+                    .unwrap()
+                    .lines()
+                    .filter(|line| line.starts_with("worktree "))
+                    .count(),
+                1
+            );
+        }
+    }
+    #[test]
+    fn detached_checkout_deletion_recovers_from_saved_journal() {
+        let root = root();
+        let (session, source, workspace, id) = agent_task(&root.0);
+        let data = root.0.join("data");
+        let job = plan(&data, &session.0.state.lock().unwrap().records[0]).unwrap();
+        fs::create_dir_all(data.join("native-delete")).unwrap();
+        save_json(&data.join("native-delete").join(format!("{id}.json")), &job).unwrap();
+        detach_and_remove_branches(&source, &workspace);
+        drop(session);
+        let reopened = Session::open(&data, &[], vec![]).unwrap();
+        assert!(reopened.list_tasks().is_empty());
+        assert!(!workspace.exists());
+        assert!(!data.join("native-delete").exists());
+        assert!(source.join("keep.txt").exists());
+    }
+    #[test]
+    fn preview_and_journal_refuse_checkout_on_another_named_branch() {
+        let root = root();
+        let (session, source, workspace, id) = agent_task(&root.0);
+        let data = root.0.join("data");
+        let job = plan(&data, &session.0.state.lock().unwrap().records[0]).unwrap();
+        git(&workspace, &["checkout", "-b", "unrelated"]).unwrap();
+        assert!(session
+            .task_operation(&id, "delete", json!({}))
+            .unwrap_err()
+            .contains("其他分支"));
+        assert!(execute(&data, &job).unwrap_err().contains("其他分支"));
+        assert!(workspace.join("keep.txt").exists());
+        assert!(source.join("keep.txt").exists());
+        assert!(data
+            .join("native-tasks")
+            .join(format!("{id}.json"))
+            .exists());
+    }
+    #[test]
+    fn preview_and_journal_refuse_checkout_replaced_with_foreign_repository() {
+        let root = root();
+        let (session, source, workspace, id) = agent_task(&root.0);
+        let data = root.0.join("data");
+        let job = plan(&data, &session.0.state.lock().unwrap().records[0]).unwrap();
+        git(
+            &source,
+            &["worktree", "remove", workspace.to_str().unwrap()],
+        )
+        .unwrap();
+        fs::create_dir_all(&workspace).unwrap();
+        git(&workspace, &["init"]).unwrap();
+        fs::write(workspace.join("keep.txt"), "foreign data").unwrap();
+        assert!(session
+            .task_operation(&id, "delete", json!({}))
+            .unwrap_err()
+            .contains("其他仓库"));
+        assert!(execute(&data, &job).unwrap_err().contains("其他仓库"));
+        assert_eq!(
+            fs::read_to_string(workspace.join("keep.txt")).unwrap(),
+            "foreign data"
+        );
+        assert!(source.join("keep.txt").exists());
     }
     #[test]
     fn interrupted_deletion_finishes_without_creating_an_archive_or_leaving_a_journal() {

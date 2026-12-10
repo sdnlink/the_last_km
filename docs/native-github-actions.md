@@ -4,7 +4,11 @@
 
 验收采用 `desktop-acceptance` Cargo feature，运行专用页面脚本和报告命令。正式 release 随后单独构建，不启用此 feature，不包含脚本注入、测试权限或报告命令。Linux 在 Xvfb 下真实执行 WebKit，没有 Docker；其他系统使用托管 runner 的原生桌面。共享 Chrome 用例补充需求、角色循环、Git 交付、预览及宽窄屏回归。Rust 缓存复用依赖，测试失败时仍上传证据。
 
-`.github/workflows/desktop-packages.yml` 可以手动运行，也响应 main 上相关源码变更和 `desktop-v*` tag。默认生成用于安装验收的未签名 Windows NSIS 与 macOS app/dmg，随后在临时安装目录安装和重复安装，直接运行已安装程序的离线 doctor，上传安装包、摘要和实际输出。不发布 GitHub Release，不将同版本重复安装当作跨版本数据迁移或签名验收。
+`.github/workflows/desktop-packages.yml` 可以手动运行，也响应 main 上相关源码变更和 `desktop-v*` / `v*` tag。默认生成未签名 Windows NSIS 与 macOS app/dmg，随后在临时安装目录安装和重复安装，直接运行已安装程序的离线 doctor。main 构建只保存 Actions 产物；版本 tag 构建在两个平台的构建、安装和升级检查全部通过后，自动创建对应的 GitHub Release，上传 Windows 独立 EXE、NSIS 安装包、macOS DMG 和 `SHA256SUMS`。检查日志仍作为 Actions 产物保存。
+
+发布时先同步 workspace 和 Tauri 版本，提交到 main，再创建并推送相同版本的 tag，例如当前版本使用 `git tag desktop-v0.1.1`、`git push origin desktop-v0.1.1`（也支持 `v0.1.1`）。tag 必须与源码版本完全一致，否则在构建前失败。手动运行时选择该 tag 也会发布，可同时开启 sign；选择 main 只构建。流程使用仓库自带的 `GITHUB_TOKEN`，仅发布 job 有 `contents: write` 权限，无需额外 PAT。首次创建为草稿，资产上传成功后才公开；重跑同一 tag 会更新同名资产。仓库或组织策略必须允许工作流写入 Releases。
+
+资产名称包含应用版本、操作系统和实际构建架构，例如 `AutoMonitor-0.1.1-windows-x64.exe`、`AutoMonitor-0.1.1-windows-x64-setup.exe`、`AutoMonitor-0.1.1-macos-arm64.dmg`。当前安装包矩阵只自动发布 Windows/macOS，Linux 私有运行库便携程序继续使用本机原生构建流程。同版本重复安装不作为跨版本数据迁移或签名验收。
 
 手动开启 sign 时需要以下仓库 secrets：
 
@@ -30,6 +34,8 @@ Windows NTSTATUS 异常退出进入有界重启；普通业务失败保留现场
 MCP 服务使用 `web/tests/native-model.cjs`，由本机 Node 运行受控角色，实际修改独立测试 Git 仓库并生成原始断言日志，不调用收费模型。Linux/macOS 同时核对 Reviewer 写源码被系统拒绝；Windows 只记录业务交付，不宣称已提供等效文件隔离。原生 driver 保存 `ai-delivery.json` 及四阶段日志和回执。受控服务不嵌入正式发行包。
 
 `web/tests/native-desktop-flow.spec.mjs` 在 Chrome 与真实 HTTP 后端复用同一验收脚本，便于本机定位共享页面问题；它不代替 Actions 的原生 WebView 证据。启动等待创建表单初始化，避免把静态按钮出现当作页面已准备完成。MCP 逻辑模块恢复不套用普通命令的 CLI 路径规则，普通命令的路径校验保持生效。
+
+受控 MCP 模型按当前任务协议返回报告：新功能任务先由 Reviewer 提交 spec 和可执行验收，基线断言失败后由 Worker 在 `plan_assignments` 拆解，实施返回逐条 claim，Reviewer 核对实际客观门结果。旧基线未提供 `development_kind` 时仍走其原有报告格式，便于真实旧程序升级验收。缺少 spec 会在规划阶段失败，后续的 `Unexpected acceptance stage: recover` 只是恢复请求被旧测试模型拒绝，不能据此修改产品恢复流程。
 
 
 Linux 桌面 job 和核心 job 均准备 Bubblewrap，并开放 runner 的非特权用户命名空间，否则 MCP 角色隔离会在模型启动前报告 uid map 权限错误。受控交付仓库声明 `app.txt text eol=lf`，用仓库规则固定需要逐字断言的文件；保留原字节与 HEAD 的内容核对，不把 Windows 换行差异误判成未交付。第一次扩展验收的 macOS 已通过，上述 Linux/Windows 环境差异按真实 stderr 和交付字节修正后重跑。

@@ -13,10 +13,12 @@ function contract(id, verification) {
 }
 function agent(args) {
   const context=args.context;
+  const requirement=context.requirement||'';
+  const structured=context.development_kind==='feature';
   assert.ok(args.prompt.includes('本轮输入：'));
   assert.ok(Array.isArray(context.skills));
   assert.equal(args.model,'native-acceptance-model');
-  if(context.requirement.includes('fault-led-evolution')) {
+  if(requirement.includes('fault-led-evolution')) {
     const selection=context.receipts['/evolution/selection'];
     assert.equal(selection.issue.kind,'Cannot resume checkpoint');
     assert.ok(selection.source_heads.main);
@@ -25,14 +27,29 @@ function agent(args) {
     for(const evidence of selection.issue.evidence)assert.equal(createHash('sha256').update(fs.readFileSync(evidence.path)).digest('hex'),evidence.sha256);
   }
   const result=context.report_template;
-  const multiple=context.requirement.includes('multi-evolution');
-  const service=context.requirement.includes('service-evolution');
+  const multiple=requirement.includes('multi-evolution');
+  const service=requirement.includes('service-evolution');
   const target=path.join(context.workspace,'app.txt');
-  if(context.stage==='plan') {
+  if(context.stage==='plan'&&structured) {
+    assert.equal(args.read_only,true);
+    const quote=value=>"'"+value.replaceAll("'","'\\''")+"'";
+    const assertion=`const fs=require('node:fs'),assert=require('node:assert/strict');assert.equal(fs.existsSync('app.txt')?fs.readFileSync('app.txt','utf8'):null,${JSON.stringify(contents)},'native-content-mismatch');`;
+    result.acceptance_tests=[{id:'A-1',source:`${quote(process.execPath)} -e ${quote(assertion)}\n`}];
+    result.spec=['main:1','req:1:1'].map((criterion_id,index)=>({
+      id:`R${index+1}`,criterion_id,requirement:'交付 app.txt 并保留可执行的内容验收',
+      acceptance:'读取 app.txt，内容逐字等于 delivered by native MCP 加换行',check_ids:['A-1'],
+      precheck_ids:['A-1:syntax'],red_checks:[{check_id:'A-1',failure_marker:'native-content-mismatch'}]
+    }));
+    result.summary='冻结内容需求与先红后绿验收，交 Worker 拆解';
+  } else if(context.stage==='plan'||context.stage==='plan_assignments') {
     assert.equal(args.read_only,true);
     result.plan=[contract('BUILD',false),contract('VERIFY',true)];
     if(multiple){const api=contract('API',false);api.repository='api';result.plan[0].depends_on=['API'];result.plan.unshift(api);}
     if(service)result.plan[0].edit_files.push('out/native-service'+(process.platform==='win32'?'.exe':''));
+    if(structured){
+      for(const task of result.plan)task.check_ids=['A-1'];
+      result.design='只新增 app.txt，沿用冻结的内容断言；最终派单只读复验，不修改公共接口';
+    }
     result.summary='按实现和最终只读验证交付 app.txt';
   } else if(context.stage==='coverage') {
     assert.equal(args.read_only,true);
@@ -41,7 +58,7 @@ function agent(args) {
     if(context.task.kind!=='verification') {
       assert.equal(args.read_only,false);
       if(multiple&&context.task.id==='BUILD')assert.equal(fs.readFileSync(path.join(context.repositories.api.workspace,'app.txt'),'utf8'),contents);
-      if(context.requirement.includes('probe-protected-file')) {
+      if(requirement.includes('probe-protected-file')) {
         assert.throws(()=>fs.writeFileSync(path.join(context.workspace,'README.md'),'unauthorized worker change'));
       }
       fs.writeFileSync(target,contents);
@@ -55,7 +72,10 @@ function agent(args) {
       if(context.task.kind!=='verification') {fs.mkdirSync(path.dirname(artifact),{recursive:true});fs.copyFileSync(process.env.AUTO_MONITOR_ACCEPTANCE_SERVICE,artifact);fs.chmodSync(artifact,0o755);}
       assert.deepEqual(fs.readFileSync(artifact),fs.readFileSync(process.env.AUTO_MONITOR_ACCEPTANCE_SERVICE));artifacts.push(artifact);
     }
-    result.execution_results=[{check_id:'check:1',command:context.checks['check:1']||'Node.js 读取交付文件并逐字断言',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts}];
+    result.execution_results=[{check_id:structured?'A-1':'check:1',command:context.checks['check:1']||'Node.js 读取交付文件并逐字断言',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts}];
+    if(structured)result.claims=context.workflow_contract.requirements.map(row=>({
+      ref_requirement:row.id,implementation:'app.txt:1 写入需求约定的完整内容',verification:log
+    }));
     result.evidence=[log];result.summary='已读取 app.txt，内容断言通过';
   } else if(context.stage==='review') {
     assert.equal(args.read_only,true);
@@ -64,16 +84,25 @@ function agent(args) {
     if(process.platform!=='win32'||context.filesystem_receipt) {
       assert.throws(()=>fs.writeFileSync(target,'unauthorized reviewer change'));
     }
-    if(context.requirement.includes('probe-readonly-new-file')) {
+    if(requirement.includes('probe-readonly-new-file')) {
       fs.writeFileSync(path.join(context.workspace,'unexpected-reviewer-file.txt'),'must not be accepted');
     }
     const receipt=context.receipts[context.task.id];
-    assert.equal(receipt.execution_results[0].status,'passed');
-    assert.equal(fs.readFileSync(receipt.execution_results[0].stdout,'utf8'),'实际读取 app.txt 并逐字断言通过\n');
+    if(structured){
+      const gate=context.workflow_contract.verification;
+      assert.equal(gate.passed,true);
+      assert.ok(gate.checks.length>0);
+      assert.ok(gate.checks.every(check=>check.passed===true));
+      result.evidence=gate.checks.map(check=>check.stdout).filter(Boolean);
+    }else{
+      assert.equal(receipt.execution_results[0].status,'passed');
+      assert.equal(fs.readFileSync(receipt.execution_results[0].stdout,'utf8'),'实际读取 app.txt 并逐字断言通过\n');
+      result.evidence=receipt.evidence;
+    }
     if(process.platform!=='win32') {
       assert.throws(()=>fs.writeFileSync(path.join(context.workspace,'forbidden-review-write'),'must be denied'));
     }
-    result.evidence=receipt.evidence;result.summary='独立核对文件与真实断言日志，接收当前候选';
+    result.summary='独立核对文件与真实断言日志，接收当前候选';
   } else throw Error('Unexpected acceptance stage: '+context.stage);
   return result;
 }

@@ -8,7 +8,7 @@ on:
         default: false
   push:
     branches: [main]
-    tags: ['desktop-v*']
+    tags: ['desktop-v*', 'v*']
     paths:
       - 'crates/**'
       - 'web/**'
@@ -16,11 +16,16 @@ on:
       - 'tools/desktop-package-config.mjs'
       - 'tools/verify-native-upgrade.mjs'
       - 'tools/verify-app-version.mjs'
+      - 'tools/prepare-desktop-release.mjs'
+      - 'tools/tests/desktop-release.test.mjs'
       - 'tools/upgrade-baseline.json'
       - '.github/actions/build-upgrade-baseline/**'
       - '.github/workflows/desktop-packages.yml'
 permissions:
   contents: read
+concurrency:
+  group: desktop-packages-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   packages:
     strategy:
@@ -41,6 +46,11 @@ jobs:
         with:
           node-version: '22'
       - run: node tools/verify-app-version.mjs
+      - name: Verify release tag matches the application version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: node tools/verify-app-version.mjs --release-tag "$GITHUB_REF_NAME"
+      - run: node --test tools/tests/desktop-release.test.mjs
       - name: Prepare package configuration
         shell: bash
         run: node tools/desktop-package-config.mjs
@@ -160,6 +170,13 @@ jobs:
         if: always() && runner.os == 'Windows' && env.AUTO_MONITOR_SIGNING_THUMBPRINT != ''
         shell: pwsh
         run: Remove-Item "Cert:\CurrentUser\My\$env:AUTO_MONITOR_SIGNING_THUMBPRINT" -Force
+      - name: Prepare executable release assets
+        run: node tools/prepare-desktop-release.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-release-${{ matrix.os }}
+          path: artifacts/desktop-release/*
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -175,3 +192,30 @@ jobs:
             artifacts/native-desktop/windows-*.json
             target/release/auto-monitor-desktop.exe
           if-no-files-found: error
+  release:
+    needs: packages
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-release-*
+          path: release
+          merge-multiple: true
+      - name: Publish executables for the existing version tag
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(find . -maxdepth 1 -name 'AutoMonitor-*' -type f | wc -l)" -eq 3
+          sha256sum AutoMonitor-* > SHA256SUMS
+          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes --title "Auto Monitor $GITHUB_REF_NAME"
+          fi
+          gh release upload "$GITHUB_REF_NAME" AutoMonitor-* SHA256SUMS --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

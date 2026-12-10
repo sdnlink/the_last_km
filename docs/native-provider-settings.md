@@ -65,6 +65,16 @@ MCP 离线诊断按服务配置和传输类型检查，显示“已配置”，�
 
 ## Windows 商店版 Codex
 
+### 模型目录
+
+Codex 模型候选会合并当前 CLI 的 `app-server` → `model/list` 结果、本机 `models_cache.json` 和 Auto Monitor 已保存的模型 ID。初始化后读取全部 `nextCursor` 分页，模型 ID 使用可传给 CLI 的 `model` 字段，显示名称使用 `displayName`。协议参考 [Codex App Server 的 model/list](https://developers.openai.com/codex/app-server/)。不内置固定模型名单，默认沿用 Codex 的可见模型范围；候选不代表账户实际调用已验收。
+
+目录查询沿用当前已识别的 Codex CLI（含商店包内 CLI）、已有登录和所选执行器的服务地址/凭据配置，补齐桌面启动环境的 PATH。只发送 `initialize`、`initialized`、`model/list`，不创建会话或执行模型任务；8 秒内未读完、旧版不支持接口、输出无效或分页重复时，整次实时结果作废，保留缓存和已配置模型，并返回未完成的说明。离线“自动识别执行器”仍不启动进程。
+
+本机缓存支持 Windows UTF-8 BOM，文件读取上限从 2 MiB 调整为 16 MiB，避免模型长说明使整份缓存被忽略。只有模型 ID、显示名称及来源进入页面，密钥和模型内部指令不回传。重新打开新建任务或角色配置会再次读取目录，手动输入模型 ID 保持可用。
+
+### 执行器路径
+
 自动识别补充 `%LOCALAPPDATA%\OpenAI\Codex\bin\<运行库编号>\codex.exe`，排除未完成的 `.staging-*` 副本；未发现独立 CLI 时，通过 Windows 当前用户包查询 API 读取 `OpenAI.Codex_2p2nqsd0c76g0` 的实际安装位置，再寻找 `app\resources\codex.exe` 或 `app\resources\bin\codex.exe`。不依赖商店别名是否加入 PATH，不遍历受保护的整个 WindowsApps，不运行 PowerShell 查询，也不修改商店包 ACL。安装位置不写死盘符或版本号。
 
 用户明确选择商店桌面 `Codex.exe` / `ChatGPT.exe` 时解析到相邻的 CLI，不启动桌面 GUI。WindowsApps 应用执行别名不作为 CLI；仍按原有顺序优先使用用户指定路径、项目私有安装和 PATH 中的独立 CLI。既有任务引用商店旧版本或已删除的运行库路径时，启动前重新识别当前 CLI，保留模型、工作副本与登录设置，执行回执记录实际程序路径。若商店包内 CLI 本身被系统拒绝执行，识别不等于可运行，需要检查版本检测原始错误；不会修改 WindowsApps 权限或复制整套商店安装。

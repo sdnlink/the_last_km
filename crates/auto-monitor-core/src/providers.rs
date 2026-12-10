@@ -35,6 +35,9 @@ const ADAPTERS: &[(&str, &[&str])] = &[
 #[path = "providers_windows_codex.rs"]
 mod windows_codex;
 
+#[path = "providers_codex_models.rs"]
+mod codex_models;
+
 pub(crate) fn role_program(provider: &str, program: &Path) -> Result<PathBuf, String> {
     #[cfg(windows)]
     if provider == "codex" {
@@ -517,13 +520,15 @@ pub(crate) fn runtime_path(program: &Path) -> Option<std::ffi::OsString> {
 pub fn local_model_catalog(options: &DiscoveryOptions) -> serde_json::Value {
     fn read_object(path: &Path) -> serde_json::Value {
         if path.is_symlink()
-            || fs::metadata(path).map_or(true, |metadata| metadata.len() > 2 * 1024 * 1024)
+            || fs::metadata(path).map_or(true, |metadata| metadata.len() > 16 * 1024 * 1024)
         {
             return serde_json::Value::Null;
         }
         fs::read(path)
             .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .and_then(|bytes| {
+                serde_json::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes)).ok()
+            })
             .filter(serde_json::Value::is_object)
             .unwrap_or(serde_json::Value::Null)
     }
@@ -544,7 +549,7 @@ pub fn local_model_catalog(options: &DiscoveryOptions) -> serde_json::Value {
             _ => vec![],
         };
         let mut output = BTreeMap::new();
-        for (key, row) in rows.into_iter().take(1000) {
+        for (key, row) in rows.into_iter().take(5000) {
             if row["hidden"] == true || row["visibility"] == "hide" {
                 continue;
             }
@@ -569,8 +574,26 @@ pub fn local_model_catalog(options: &DiscoveryOptions) -> serde_json::Value {
         output.into_values().collect()
     }
 
+    let mut models = serde_json::Map::new();
+    // Saved IDs remain available even when the CLI has never populated a cache.
+    if let Some(settings) = options
+        .settings_path
+        .as_deref()
+        .and_then(|path| load_settings(path).ok())
+    {
+        if let Some(model) = settings
+            .agents
+            .get("codex")
+            .and_then(|profile| profile.model.as_deref())
+        {
+            let rows = collect_models(&serde_json::json!([{"id":model}]), "local_config");
+            if !rows.is_empty() {
+                models.insert("codex".into(), serde_json::json!({"models":rows}));
+            }
+        }
+    }
     let Some(home) = options.home_directory.as_deref() else {
-        return serde_json::json!({"models":{},"note":"未发现本机模型缓存，可使用默认模型或自定义 ID"});
+        return serde_json::json!({"models":models,"paseo_backends":[],"live":false,"note":"未发现本机模型缓存，可使用默认模型或自定义 ID"});
     };
     let codex_home = env::var_os("CODEX_HOME")
         .map(PathBuf::from)
@@ -581,12 +604,25 @@ pub fn local_model_catalog(options: &DiscoveryOptions) -> serde_json::Value {
         ("grok", home.join(".grok")),
         ("gemini", home.join(".gemini")),
     ];
-    let mut models = serde_json::Map::new();
     for (provider, root) in providers {
         let cache = read_object(&root.join("models_cache.json"));
         let rows = collect_models(&cache["models"], "local_cache");
         if !rows.is_empty() {
-            models.insert(provider.into(), serde_json::json!({"models":rows}));
+            let entry = models
+                .entry(provider)
+                .or_insert_with(|| serde_json::json!({"models":[]}));
+            let mut merged: BTreeMap<String, serde_json::Value> = entry["models"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|row| row["id"].as_str().map(|id| (id.to_owned(), row.clone())))
+                .collect();
+            for row in rows {
+                merged
+                    .entry(row["id"].as_str().unwrap_or_default().to_owned())
+                    .or_insert(row);
+            }
+            entry["models"] = serde_json::Value::Array(merged.into_values().collect());
         }
     }
 
@@ -684,7 +720,7 @@ pub fn model_catalog(
             _ => return vec![],
         }
         let mut unique = BTreeMap::new();
-        for item in candidates.into_iter().take(1000) {
+        for item in candidates.into_iter().take(5000) {
             if item["hidden"] == true || item["visibility"] == "hide" {
                 continue;
             }
@@ -773,6 +809,9 @@ pub fn model_catalog(
         }
     }
     let mut queries = Vec::new();
+    if let Some(ProviderAvailability::Available(program)) = available.get("codex") {
+        queries.push(("codex".to_owned(), true, program.clone(), vec![]));
+    }
     if let Some(program) = paseo.as_ref() {
         for backend in backends
             .iter()
@@ -812,7 +851,13 @@ pub fn model_catalog(
                     (
                         id.clone(),
                         *native,
-                        command_output(program, &arguments, cwd),
+                        if id == "codex" && *native {
+                            codex_models::query(program, cwd, options.settings_path.as_deref())
+                                .ok()
+                                .map(|rows| serde_json::json!({"models":rows}).to_string())
+                        } else {
+                            command_output(program, &arguments, cwd)
+                        },
                     )
                 })
             })
@@ -824,7 +869,19 @@ pub fn model_catalog(
     });
 
     for (id, native, output) in results {
-        let Some(output) = output else { continue };
+        let Some(output) = output else {
+            if id == "codex" && native {
+                let entry = catalog["models"]
+                    .as_object_mut()
+                    .unwrap()
+                    .entry("codex")
+                    .or_insert_with(|| serde_json::json!({"models":[]}));
+                entry["note"] =
+                    "Codex 模型目录查询未完成，保留本机缓存及已配置模型；可重试读取或填写模型 ID"
+                        .into();
+            }
+            continue;
+        };
         let parsed = serde_json::from_str::<serde_json::Value>(&output).ok();
         let discovered = if let Some(value) = parsed {
             rows(&value, if native { "native_cli" } else { "paseo_cli" })

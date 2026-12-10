@@ -41,6 +41,48 @@ fn list_tasks(session: State<'_, Session>) -> Vec<Value> {
 }
 
 #[tauri::command]
+async fn clipboard_image(window: WebviewWindow) -> Result<tauri::ipc::Response, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let (sender, mut receiver) = tauri::async_runtime::channel::<Result<Vec<u8>, String>>(1);
+        let clipboard_window = window.clone();
+        window
+            .run_on_main_thread(move || {
+                if clipboard_window.label() != "main"
+                    || !clipboard_window.is_focused().unwrap_or(false)
+                {
+                    return;
+                }
+                gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).request_image(
+                    move |_, image| {
+                        let result = image.map_or_else(
+                            || Ok(Vec::new()),
+                            |image| {
+                                let bytes = image
+                                    .save_to_bufferv("png", &[])
+                                    .map_err(|error| format!("无法读取剪贴板图片：{error}"))?;
+                                if bytes.len() > 10 * 1024 * 1024 {
+                                    return Err("剪贴板图片不得超过 10 MiB".into());
+                                }
+                                Ok(bytes)
+                            },
+                        );
+                        let _ = sender.try_send(result);
+                    },
+                );
+            })
+            .map_err(|error| error.to_string())?;
+        let bytes = receiver.recv().await.transpose()?.unwrap_or_default();
+        Ok(tauri::ipc::Response::new(bytes))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = window;
+        Ok(tauri::ipc::Response::new(Vec::<u8>::new()))
+    }
+}
+
+#[tauri::command]
 async fn create_task(session: State<'_, Session>, input: CreateTask) -> Result<Value, String> {
     let session = session.inner().clone();
     tauri::async_runtime::spawn_blocking(move || session.create_task(input))
@@ -236,6 +278,7 @@ fn run() -> Result<(), String> {
         .invoke_handler(tauri::generate_handler![
             list_tasks,
             desktop_ready,
+            clipboard_image,
             start_module,
             create_task,
             task_action,
@@ -247,6 +290,7 @@ fn run() -> Result<(), String> {
     let builder = builder.invoke_handler(tauri::generate_handler![
         list_tasks,
         desktop_ready,
+        clipboard_image,
         start_module,
         create_task,
         task_action,

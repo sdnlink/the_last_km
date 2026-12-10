@@ -180,7 +180,7 @@ function attachWorkspaceMenu(trigger,header,menu,options,selected,select){
  return {open,close};
 }
 
-const phaseNames={plan:'需求规划',coverage:'需求覆盖复核',execute:'实施与验证',review:'独立审查',recover:'异常仲裁',waiting:'等待恢复条件',done:'交付完成'};
+const phaseNames={plan:'需求规划',spec_check:'需求基线检查',plan_assignments:'Worker 拆解',coverage:'需求覆盖复核',execute:'实施与验证',verify:'客观检查',review:'独立审查',rebuttal:'问题回应',arbitrate:'争议裁决',arbitration_check:'争议检查复验',integrate:'合入回归',recover:'异常仲裁',waiting:'等待恢复条件',done:'交付完成'};
 // A task's phase belongs to its sidebar card, including tasks not selected.
 export function taskPhase(task){
  const node=document.createElement('span');node.className='task-phase';
@@ -293,7 +293,13 @@ export function executionDashboard(task){
  function record(text,kind='state',timeValue=Date.now(),detail='',role='Watcher'){
   if(kind!=='conclusion'&&!process.open){pendingEvents.push([text,kind,timeValue,detail]);if(pendingEvents.length>80)pendingEvents.shift();processCount();return;}
   const target=kind==='conclusion'?conclusions:events;
-  const item=element('li',`execution-event execution-event-${kind}`),time=element('time'),disclosure=element('details'),summary=element('summary');const date=new Date(timeValue);time.dateTime=date.toISOString();time.textContent=date.toLocaleTimeString(document.documentElement.lang);summary.textContent=text.replace(/\s+/g,' ').slice(0,160);summary.dataset.userContent='';
+  const item=element('li',`execution-event execution-event-${kind}`),time=element('time'),disclosure=element('details'),summary=element('summary');
+  const date=new Date(timeValue);
+  time.dateTime=date.toISOString();
+  time.textContent=date.toLocaleString(document.documentElement.lang,{
+   year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',
+  });
+  summary.textContent=text.replace(/\s+/g,' ').slice(0,160);summary.dataset.userContent='';
   const message=conclusionDetails(detail||text);message.dataset.userContent='';disclosure.append(summary,message);
   const metadata=kind==='conclusion'?element('div','execution-event-meta'):time;
   if(kind==='conclusion')metadata.append(roleLabel(role),time);

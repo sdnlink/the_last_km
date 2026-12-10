@@ -11,7 +11,15 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
 const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length).split(String.fromCharCode(10))[0]),report=context.report_template;
 assert.equal(context.read_only,true);assert.ok(context.input_analysis);assert.ok(context.input_analysis.current_requirements.includes('原始需求'));assert.throws(()=>fs.writeFileSync(path.join(context.workspace,'README.md'),'不得修改'));
 if(context.input_analysis.original_text.includes('需要澄清')&&context.agent.model!=='repaired'){report.action='wait';report.summary='需要明确报表时间范围';report.wait_condition='请明确新增报表使用的时间范围';}
-else{if(context.input_analysis.original_text.includes('月报'))assert.ok(context.attachments.some(a=>a.text.includes('附件中的验收要求')));report.summary='增加可按月份筛选的报表，保留已有功能。';report.requests=['按月份筛选报表并展示汇总结果','验证空结果与原有功能均正常'];}
+else{
+ if(context.input_analysis.original_text.includes('月报')){
+  assert.ok(context.attachments.some(a=>a.text?.includes('附件中的验收要求')));
+  const image=args[args.indexOf('--image')+1];
+  assert.ok(args.includes('--image')&&image.endsWith('.png'));
+  assert.equal(fs.readFileSync(image).subarray(1,4).toString(),'PNG');
+ }
+ report.summary='增加可按月份筛选的报表，保留已有功能。';report.requests=['按月份筛选报表并展示汇总结果','验证空结果与原有功能均正常'];
+}
 setTimeout(()=>fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report)),800);
 `);await chmod(adapter,0o755);
  const server=spawn(process.env.AUTO_MONITOR_WEB_BIN||path.resolve('target/debug/auto-monitor-web'),['--bind','127.0.0.1:0','--data-dir',data],{stdio:['ignore','pipe','pipe']});let errors='';server.stderr.on('data',b=>errors+=b);t.after(async()=>{if(server.exitCode===null){const done=new Promise(r=>server.once('exit',r));server.kill();await done;}if(!process.env.AUTO_MONITOR_DEBUG_KEEP)await rm(root,{recursive:true,force:true});else console.log(root);});
@@ -19,12 +27,79 @@ setTimeout(()=>fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report
  const api=async(action,payload)=>{const response=await fetch(url+action,payload?{method:'POST',headers:{'content-type':'application/json',origin:url},body:JSON.stringify(payload)}:{});if(!response.ok)throw Error(await response.text());return response.json();};
  const role={program:adapter,provider:'codex'};await api('/api/tasks',{name:'新增需求先分析',agent:{cwd:project,requirement:'原始需求：保留现有功能\n'+Array.from({length:120},(_,i)=>`原始验收条目 ${i+1}：保留已交付业务`).join('\n'),worker:role,reviewer:role,max_agent_calls:10}});
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}}),pageErrors=[];page.on('pageerror',e=>pageErrors.push(String(e)));await page.goto(url);
+ await page.getByRole('button',{name:/新建任务/}).click();
+ const create=page.locator('#create-dialog'),kind=create.getByLabel('开发任务类型',{exact:true}),newRequirement=create.getByLabel('需求',{exact:true});
+ await newRequirement.fill('修复提交时崩溃');
+ assert.equal(await kind.inputValue(),'bugfix');
+ await newRequirement.fill('保持现有行为，提取重复逻辑');
+ assert.equal(await kind.inputValue(),'refactor');
+ await kind.selectOption('feature');
+ await newRequirement.fill('修复提交时崩溃，补充描述');
+ assert.equal(await kind.inputValue(),'feature');
+ await create.getByLabel('交付类型',{exact:true}).selectOption('documentation');
+ assert.equal(await kind.isVisible(),false);
+ await create.getByRole('button',{name:'取消',exact:true}).click();
  const composer=page.getByRole('form',{name:'更新任务需求',exact:true}),input=composer.getByLabel('补充或调整的需求',{exact:true}),send=composer.getByRole('button',{name:'分析并加入队列',exact:true});
- assert.equal(await composer.locator('[name="input-mode"]').count(),0);await input.fill('新增月报，可以按月份筛选，不删除已有需求');await composer.getByLabel('图片或文档',{exact:true}).setInputFiles({name:'验收.txt',mimeType:'text/plain',buffer:Buffer.from('附件中的验收要求：支持空结果')});
+ assert.equal(await composer.locator('[name="input-mode"]').count(),0);
+ await input.fill('新增月报，可以按月份筛选，不删除已有需求');
+ const paste=async(name,type,base64)=>input.evaluate((node,{name,type,base64})=>{
+  const clipboardData=new DataTransfer();
+  clipboardData.items.add(new File([Uint8Array.from(atob(base64),char=>char.charCodeAt(0))],name,{type}));
+  return node.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+ },{name,type,base64});
+ const attachments=composer.getByRole('list',{name:'待发送附件',exact:true});
+ assert.equal(await paste('已移除.txt','text/plain',Buffer.from('should not be uploaded').toString('base64')),false);
+ await attachments.getByRole('button',{name:'移除附件 已移除.txt',exact:true}).click();
+ assert.equal(await attachments.isVisible(),false);
+ const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==';
+ assert.equal(await paste('image','image/png',png),false);
+ assert.equal(await paste('移除.png','image/png',png),false);
+ assert.equal(await paste('预览后移除.png','image/png',png),false);
+ assert.equal(await paste('验收.txt','text/plain',Buffer.from('附件中的验收要求：支持空结果').toString('base64')),false);
+ const names=attachments.locator('.composer-file-name');
+ assert.deepEqual(await names.allTextContents(),['image.png','移除.png','预览后移除.png','验收.txt']);
+ assert.ok(await attachments.evaluate(list=>list.parentElement.contains(list.closest('form').elements.namedItem('text'))));
+ assert.equal(await composer.locator('.composer-controls img,.composer-controls .composer-file-name').count(),0);
+ const preview=page.getByRole('dialog',{name:'图片预览',exact:true});
+ const retained=attachments.getByRole('button',{name:'查看图片 image.png',exact:true});
+ const remove=attachments.getByRole('button',{name:'移除附件 移除.png',exact:true});
+ const removeFromPreview=attachments.getByRole('button',{name:'查看图片 预览后移除.png',exact:true});
+ await page.waitForFunction(()=>document.querySelector('.composer-thumbnail img')?.naturalWidth>0);
+ await retained.focus();
+ await retained.press('Enter');
+ await preview.getByRole('img',{name:'image.png',exact:true}).waitFor();
+ await page.waitForFunction(()=>document.querySelector('.composer-preview[open] img')?.naturalWidth>0);
+ await page.keyboard.press('Escape');
+ assert.equal(await preview.isVisible(),false);
+ assert.ok(await retained.evaluate(button=>document.activeElement===button));
+ assert.ok(await remove.evaluate(button=>{
+  const close=button.getBoundingClientRect(),thumbnail=button.previousElementSibling.getBoundingClientRect();
+  return close.left>=thumbnail.left+thumbnail.width/2&&close.top>=thumbnail.top&&
+    close.right<=thumbnail.right&&close.bottom<=thumbnail.top+thumbnail.height/2;
+ }));
+ await remove.click();
+ assert.equal(await preview.isVisible(),false);
+ assert.deepEqual(await names.allTextContents(),['image.png','预览后移除.png','验收.txt']);
+ assert.ok(await removeFromPreview.evaluate(button=>document.activeElement===button));
+ await removeFromPreview.click();
+ await preview.getByRole('button',{name:'删除图片',exact:true}).click();
+ assert.equal(await preview.isVisible(),false);
+ assert.deepEqual(await names.allTextContents(),['image.png','验收.txt']);
+ await composer.getByLabel('图片或文档',{exact:true}).setInputFiles({name:'补充.md',mimeType:'text/markdown',buffer:Buffer.from('文件选择也可继续使用')});
+ assert.deepEqual(await names.allTextContents(),['image.png','验收.txt','补充.md']);
+ assert.equal(await input.inputValue(),'新增月报，可以按月份筛选，不删除已有需求');
+ const uploads=[];
+ page.on('request',request=>{if(request.url().endsWith('/api/service/attachments-upload'))uploads.push(request.postDataJSON().name);});
  await page.route('**/api/tasks/task-1/review-input',route=>route.fulfill({status:503,body:'模拟网络中断'}),{times:1});await send.click();await composer.getByRole('alert').waitFor();assert.ok((await input.inputValue()).includes('新增月报'));
  const before=(await api('/api/tasks'))[0];await input.press('Control+Enter');await composer.getByRole('status').filter({hasText:'Reviewer'}).waitFor();assert.equal(await input.inputValue(),'');assert.equal((await api('/api/tasks'))[0].status,'Pending');
+ assert.equal(await attachments.isVisible(),false);
+ assert.ok(uploads.includes('image.png')&&!uploads.includes('移除.png')&&!uploads.includes('预览后移除.png')&&!uploads.includes('已移除.txt'));
  await page.getByRole('tab',{name:'需求',exact:true}).click();const analyses=page.getByRole('list',{name:'Reviewer 需求分析',exact:true});await analyses.locator('summary').filter({hasText:'分析完成，已加入队列'}).waitFor();await page.waitForFunction(()=>document.querySelector('[data-settings-section="requirements"]>ol:not([class])')?.textContent.includes('按月份筛选报表'));
  const queued=(await api('/api/tasks'))[0];assert.equal(queued.workflow.calls,0);assert.equal(queued.workflow.total_usage.calls,1);assert.equal(queued.workflow.requirement_queue.length,1);assert.ok(queued.workflow.requirement_queue[0].text.includes('新增月报'));assert.ok(queued.workflow.requirement_queue[0].text.includes('验证空结果'));assert.equal(queued.workflow.requirement_queue[0].review.original_text,'新增月报，可以按月份筛选，不删除已有需求');assert.equal(queued.workflow.phase,before.workflow.phase);
+ await assert.rejects(api('/api/tasks/task-1/review-input',{
+  id:queued.workflow.input_reviews[0].id,text:'新增月报，可以按月份筛选，不删除已有需求',attachments:[],
+ }),/附件已变化/);
+ assert.equal((await api('/api/tasks'))[0].workflow.total_usage.calls,1);
  assert.equal(await readFile(path.join(project,'README.md'),'utf8'),'保留原始代码');
  await input.fill('需要澄清：再增加一个报表');await send.click();await analyses.locator('summary').filter({hasText:'分析未完成'}).waitFor();await analyses.getByText('需要澄清：再增加一个报表',{exact:true}).waitFor();assert.equal((await api('/api/tasks'))[0].workflow.requirement_queue.length,1);
  await page.reload();await page.getByRole('tab',{name:'需求',exact:true}).click();await analyses.getByRole('button',{name:'重试分析',exact:true}).waitFor();

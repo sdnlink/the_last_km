@@ -140,6 +140,7 @@ name = "auto-monitor-desktop"
 version = "0.1.1"
 dependencies = [
  "auto-monitor-core",
+ "gtk",
  "serde",
  "serde_json",
  "tauri",

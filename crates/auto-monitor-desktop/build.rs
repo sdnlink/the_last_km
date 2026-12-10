@@ -21,6 +21,7 @@ fn main() {
             &[
                 "list_tasks",
                 "desktop_ready",
+                "clipboard_image",
                 "start_module",
                 "create_task",
                 "task_action",
@@ -33,6 +34,7 @@ fn main() {
             &[
                 "list_tasks",
                 "desktop_ready",
+                "clipboard_image",
                 "start_module",
                 "create_task",
                 "task_action",

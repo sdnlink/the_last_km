@@ -28,9 +28,20 @@ for(const width of [1100,390])test(`execution menu views follow new output and p
  }, selector);
  const bottom=async selector=>{await page.waitForFunction(selector=>{const n=document.querySelector(selector);return n&&n.scrollHeight-n.scrollTop-n.clientHeight<3;},selector);};
  const conclusions=page.locator('.execution-conclusions');await conclusions.locator('summary').filter({hasText:/^初始结论 39$/}).waitFor();await bottom('.execution-conclusions');await fillsWorkspace('.execution-conclusions');
+ const assertFullDate=async locator=>{
+  const timestamp=await locator.locator('time').last().evaluate(time=>({
+   value:time.textContent,
+   expected:new Date(time.dateTime).toLocaleString(document.documentElement.lang,{
+    year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',
+   }),
+  }));
+  assert.equal(timestamp.value,timestamp.expected);
+ };
+ await assertFullDate(conclusions);
  const follow=label=>page.getByRole('button',{name:label+'：跟随最新',exact:true});
  await conclusions.evaluate(node=>node.scrollTop=0);await page.waitForFunction(()=>document.querySelector('.execution-log-actions button:not([hidden])').getAttribute('aria-pressed')==='false');await writeFile(path.join(project,'batch1'),'go');await conclusions.locator('summary').filter({hasText:/^追加1结论 4$/}).waitFor({state:'attached'});assert.ok(await conclusions.evaluate(node=>node.scrollTop)<3);await follow('执行结论').click();await bottom('.execution-conclusions');
  await openExecutionView(page,'执行过程');const events=page.getByRole('list',{name:'任务动态',exact:true});await events.locator('summary').filter({hasText:/^追加1过程 4$/}).waitFor();await bottom('.execution-events');await fillsWorkspace('.execution-events');assert.equal(await conclusions.isVisible(),false);
+ await assertFullDate(events);
  await events.evaluate(node=>node.scrollTop=0);await page.waitForFunction(()=>document.querySelector('.execution-log-actions button:not([hidden])').getAttribute('aria-pressed')==='false');await writeFile(path.join(project,'batch2'),'go');await events.locator('summary').filter({hasText:/^追加2过程 4$/}).waitFor({state:'attached'});assert.ok(await events.evaluate(node=>node.scrollTop)<3);await follow('执行过程').click();await bottom('.execution-events');
  await openExecutionView(page,'原始日志与审查');const stdout=page.locator('.stdout');await stdout.getByText(/追加2过程 4/).waitFor();await bottom('.execution-raw-body');await fillsWorkspace('.execution-raw-body');assert.equal(await events.isVisible(),false);
  const raw=page.locator('.execution-raw-body');await raw.evaluate(node=>node.scrollTop=0);await page.waitForFunction(()=>document.querySelector('.execution-log-actions button:not([hidden])').getAttribute('aria-pressed')==='false');await writeFile(path.join(project,'batch3'),'go');await stdout.getByText(/追加3过程 4/).waitFor();assert.ok(await raw.evaluate(node=>node.scrollTop)<3);await follow('原始日志与审查').click();await bottom('.execution-raw-body');const legacyFollow=page.getByRole('checkbox',{name:'跟随输出',exact:true});assert.equal(await legacyFollow.isChecked(),true);await follow('原始日志与审查').click();assert.equal(await legacyFollow.isChecked(),false);await follow('原始日志与审查').click();await bottom('.execution-raw-body');

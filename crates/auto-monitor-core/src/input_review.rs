@@ -34,6 +34,64 @@ fn key(value: &Value) -> Result<&str, String> {
 fn root(run: &Path, id: &str) -> PathBuf {
     run.join("input-reviews").join(id)
 }
+
+fn attachment_ids(paths: &Value) -> Result<Vec<String>, String> {
+    paths
+        .as_array()
+        .ok_or("附件路径须为数组")?
+        .iter()
+        .map(|value| {
+            let path = Path::new(value.as_str().ok_or("附件路径无效")?);
+            let metadata = fs::symlink_metadata(path).map_err(err)?;
+            if !metadata.is_file() || metadata.len() > 10 * 1024 * 1024 {
+                return Err("需求附件须为不超过 10 MiB 的普通文件".into());
+            }
+            let extension = path
+                .extension()
+                .and_then(|part| part.to_str())
+                .ok_or("附件扩展名无效")?
+                .to_ascii_lowercase();
+            Ok(format!(
+                "{}.{}",
+                crate::execution_evidence::file_hash(path)?,
+                extension
+            ))
+        })
+        .collect()
+}
+
+fn validate_repeat(saved: &Value, payload: &Value) -> Result<(), String> {
+    if payload
+        .get("text")
+        .is_some_and(|text| text != &saved["text"])
+    {
+        return Err("需求内容已变化，请使用新的提交编号".into());
+    }
+    // {id} is an explicit retry of the saved request. A new submission with
+    // text but no files instead means its attachment list is empty.
+    if payload.get("text").is_none()
+        && payload.get("attachments").is_none()
+        && payload.get("attachment_paths").is_none()
+    {
+        return Ok(());
+    }
+    let submitted: Vec<String> = if let Some(ids) = payload.get("attachments") {
+        serde_json::from_value(ids.clone()).map_err(|_| "附件编号须为文本数组")?
+    } else if let Some(paths) = payload.get("attachment_paths") {
+        attachment_ids(paths)?
+    } else {
+        vec![]
+    };
+    let expected: Vec<String> = if let Some(ids) = saved.get("attachment_ids") {
+        serde_json::from_value(ids.clone()).map_err(err)?
+    } else {
+        attachment_ids(&saved["attachment_paths"])?
+    };
+    if submitted != expected {
+        return Err("需求附件已变化，请使用新的提交编号".into());
+    }
+    Ok(())
+}
 pub(crate) fn status(run: &Path) -> Result<Value, String> {
     let parent = run.join("input-reviews");
     if !parent.exists() {
@@ -61,6 +119,24 @@ pub(crate) fn status(run: &Path) -> Result<Value, String> {
     rows.sort_by_key(|r| r["created_at"].as_u64().unwrap_or(0));
     Ok(json!(rows))
 }
+pub(crate) fn queued(run: &Path, payload: &Value) -> Result<Option<Value>, String> {
+    let id = key(payload)?;
+    let folder = root(run, id);
+    let status = match fs::read(folder.join("status.json")) {
+        Ok(bytes) => serde_json::from_slice::<Value>(&bytes).map_err(err)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(err(error)),
+    };
+    if status["status"] != "queued" {
+        return Ok(None);
+    }
+    let request: Value =
+        serde_json::from_slice(&fs::read(folder.join("request.json")).map_err(err)?)
+            .map_err(err)?;
+    validate_repeat(&request, payload)?;
+    Ok(Some(json!({"saved":true,"status":"queued","id":id})))
+}
+
 pub(crate) fn prepare(run: &Path, payload: &Value) -> Result<(String, File), String> {
     let id = key(payload)?.to_owned();
     let parent = run.join("input-reviews");
@@ -78,13 +154,11 @@ pub(crate) fn prepare(run: &Path, payload: &Value) -> Result<(String, File), Str
         .map_err(err)?;
     lock.try_lock()
         .map_err(|_| "Reviewer 正在分析这条需求，请等待结果")?;
-    if folder.join("request.json").exists() && payload.get("text").is_some() {
+    if folder.join("request.json").exists() {
         let saved: Value =
             serde_json::from_slice(&fs::read(folder.join("request.json")).map_err(err)?)
                 .map_err(err)?;
-        if saved["text"] != payload["text"] {
-            return Err("需求内容已变化，请使用新的提交编号".into());
-        }
+        validate_repeat(&saved, payload)?;
     }
     if !folder.join("request.json").exists() {
         let text = payload["text"].as_str().unwrap_or("");
@@ -113,9 +187,10 @@ pub(crate) fn prepare(run: &Path, payload: &Value) -> Result<(String, File), Str
             fs::copy(path, &target).map_err(err)?;
             saved.push(target);
         }
+        let identities = attachment_ids(&json!(saved))?;
         save_json(
             &folder.join("request.json"),
-            &json!({"id":id,"text":text,"attachment_paths":saved,"created_at":now()}),
+            &json!({"id":id,"text":text,"attachment_paths":saved,"attachment_ids":identities,"created_at":now()}),
         )
         .map_err(err)?;
     }
@@ -170,22 +245,47 @@ fn enqueue(run: &Path, folder: &Path, request: &Value, report: &Value) -> Result
         "queue",
         &json!({"text":text,"attachment_paths":request["attachment_paths"],"review_key":request["id"],"review":{"original_text":original,"summary":report["summary"],"requirements":requests,"analyzed_at":now(),"report":folder.join("accepted-report.json")}}),
     )?;
-    save_status(folder, request, "queued", "", Some(report))
+    Ok(())
 }
+
+pub(crate) struct Outcome {
+    folder: PathBuf,
+    request: Value,
+    report: Option<Value>,
+    error: Option<String>,
+}
+
+impl Outcome {
+    pub(crate) fn publish(self) -> Result<(), String> {
+        let (status, error) = match self.error.as_deref() {
+            Some(error) => ("failed", error),
+            None => ("queued", ""),
+        };
+        save_status(
+            &self.folder,
+            &self.request,
+            status,
+            error,
+            self.report.as_ref(),
+        )
+    }
+}
+
 /// The caller holds request.lock and owns cancellation for this analysis only.
-pub(crate) fn execute(run: &Path, id: &str, control: &AtomicU8) -> Result<(), String> {
+pub(crate) fn execute(run: &Path, id: &str, control: &AtomicU8) -> Result<Outcome, String> {
     let folder = root(run, id);
     let request: Value =
         serde_json::from_slice(&fs::read(folder.join("request.json")).map_err(err)?)
             .map_err(err)?;
-    let mut failure_report = None;
+    let mut saved_report = None;
     let result = (|| {
         if folder.join("accepted-report.json").exists() {
             let report: Value = serde_json::from_slice(
                 &fs::read(folder.join("accepted-report.json")).map_err(err)?,
             )
             .map_err(err)?;
-            return enqueue(run, &folder, &request, &report);
+            saved_report = Some(report);
+            return enqueue(run, &folder, &request, saved_report.as_ref().unwrap());
         }
         let mut state;
         {
@@ -287,7 +387,7 @@ pub(crate) fn execute(run: &Path, id: &str, control: &AtomicU8) -> Result<(), St
         );
         cleanup?;
         let report = response?;
-        failure_report = Some(report.clone());
+        saved_report = Some(report.clone());
         let report = turn::canonical_report(RunPhase::Plan, &state, &checkpoint, &report);
         crate::protocol::parse_report(
             &report.to_string(),
@@ -305,15 +405,6 @@ pub(crate) fn execute(run: &Path, id: &str, control: &AtomicU8) -> Result<(), St
         // Validate before caching: a malformed report must be re-analysed, not replayed.
         if report["action"] != "dispatch" || report["requests"].as_array().is_none_or(Vec::is_empty)
         {
-            save_status(
-                &folder,
-                &request,
-                "failed",
-                report["wait_condition"]
-                    .as_str()
-                    .unwrap_or("分析未形成可执行需求"),
-                Some(&report),
-            )?;
             return Err(report["wait_condition"]
                 .as_str()
                 .filter(|s| !s.is_empty())
@@ -323,10 +414,12 @@ pub(crate) fn execute(run: &Path, id: &str, control: &AtomicU8) -> Result<(), St
         save_json(&folder.join("accepted-report.json"), &report).map_err(err)?;
         enqueue(run, &folder, &request, &report)
     })();
-    if let Err(error) = &result {
-        let _ = save_status(&folder, &request, "failed", error, failure_report.as_ref());
-    }
-    result
+    Ok(Outcome {
+        folder,
+        request,
+        report: saved_report,
+        error: result.err(),
+    })
 }
 pub(super) fn merge_usage(
     left: &mut crate::provider_usage::UsageMeter,

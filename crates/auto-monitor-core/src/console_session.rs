@@ -823,6 +823,9 @@ impl Session {
             let directory = self.0.directory.as_ref().ok_or("需求分析需要持久化目录")?;
             let run = directory.join("native-runs").join(&record.task.id);
             let mut active = self.0.input_reviews.lock().unwrap();
+            if let Some(saved) = crate::agent_workflow::input_review::queued(&run, &payload)? {
+                return Ok(saved);
+            }
             if active.contains_key(task_id) {
                 return Err("Reviewer 正在分析上一条需求，请等待结果后继续提交".into());
             }
@@ -836,9 +839,14 @@ impl Session {
             let task_id = task_id.to_owned();
             let saved_id = id.clone();
             thread::spawn(move || {
-                let _lock = lock;
-                let _ = crate::agent_workflow::input_review::execute(&run, &saved_id, &control);
-                session.0.input_reviews.lock().unwrap().remove(&task_id);
+                let outcome =
+                    crate::agent_workflow::input_review::execute(&run, &saved_id, &control);
+                let mut active = session.0.input_reviews.lock().unwrap();
+                if let Ok(outcome) = outcome {
+                    let _ = outcome.publish();
+                }
+                drop(lock);
+                active.remove(&task_id);
             });
             return Ok(json!({"saved":true,"status":"analyzing","id":id}));
         }

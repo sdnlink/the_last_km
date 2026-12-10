@@ -39,8 +39,9 @@
       <label>任务名称<input name="name" maxlength="1000"></label>
       <label>任务类型<select name="task-kind"><option value="command">命令任务</option><option value="agent" selected>AI 开发任务</option></select></label>
       <div id="agent-fields" hidden>
-        <label>交付类型<select name="delivery-type" disabled><option value="code">代码</option><option value="documentation">文档</option><option value="service">服务</option><option value="deployment">部署</option><option value="other">其他</option></select></label>
+        <label>交付类型<select name="delivery-type" aria-label="交付类型" disabled><option value="code">代码</option><option value="documentation">文档</option><option value="service">服务</option><option value="deployment">部署</option><option value="other">其他</option></select></label>
         <label>需求<textarea name="requirement" rows="6" required disabled></textarea></label>
+        <label>开发任务类型<select name="development-kind" aria-label="开发任务类型" disabled><option value="feature">新功能</option><option value="bugfix">Bug 修复</option><option value="refactor">重构</option></select></label>
         <label>图片或文档<input name="requirement-files" type="file" multiple accept=".txt,.md,.json,.csv,.log,.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.webp" disabled></label>
         <label>项目绝对路径<input name="project-cwd" required disabled></label>
         <details><summary>附加仓库</summary><label>仓库绑定<textarea name="repositories" rows="3" placeholder="api=/absolute/api-project" disabled></textarea></label></details>

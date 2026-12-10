@@ -126,14 +126,25 @@ export function applyModelCatalog(root, catalog) {
     select.addEventListener("change",()=>applyModelCatalog(root,root.agentModelCatalog));
   }
 }
+const maxAttachmentBytes = 10 * 1024 * 1024;
+const imageExtensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+const previewTypes = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
+
+function readAttachment(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
 export async function uploadFiles(files, transport) {
   if (files.length > 20) throw new Error("最多添加 20 个附件");
   const result = [];
   for (const file of files) {
-    if (!file.size || file.size > 10 * 1024 * 1024) throw new Error(`${file.name} 须为 1 字节到 10 MiB`);
-    const data = await new Promise((resolve, reject) => {
-      const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(",")[1]); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file);
-    });
+    if (!file.size || file.size > maxAttachmentBytes) throw new Error(`${file.name} 须为 1 字节到 10 MiB`);
+    const data = (await readAttachment(file)).split(",")[1];
     const attachment = await transport.serviceOperation("attachments-upload", { name: file.name, base64: data });
     result.push(attachment.id);
   }
@@ -156,11 +167,27 @@ export function setupAgentCreation(form, fields, addModule, transport) {
   const acceptance=acceptanceEditor(form.querySelector("#acceptance-fields"),discovery);
   const mode = form.elements.namedItem("task-kind");
   const agent = form.querySelector("#agent-fields");
+  const deliveryType=form.elements.namedItem('delivery-type');
+  const developmentKind=form.elements.namedItem('development-kind');
+  const requirement=form.elements.namedItem('requirement');
+  let specifiedKind=false;
+  function suggestDevelopmentKind(){
+    if(specifiedKind)return;
+    const text=requirement.value;
+    developmentKind.value=/(?:不改变|保持|维持|不影响).{0,8}(?:原有|现有|对外|外部)?行为|行为(?:不变|一致)|\brefactor\b/i.test(text)
+      ?'refactor'
+      :/\b(?:bug(?:fix)?|regression|regressed)\b|复现|修复|期望.{0,25}(?:实际|却)|实际.{0,25}(?:期望|预期)|报错|崩溃|故障/i.test(text)
+        ?'bugfix':'feature';
+  }
+  requirement.addEventListener('input',suggestDevelopmentKind);
+  developmentKind.addEventListener('change',()=>specifiedKind=true);
   function update() {
     const enabled = mode.value === "agent";
     form.elements.namedItem('name').required=!enabled;
     agent.hidden = !enabled;
     for (const input of agent.querySelectorAll("input,textarea,select,button")) input.disabled = !enabled;
+    developmentKind.disabled=!enabled||deliveryType.value!=='code';
+    developmentKind.closest('label').hidden=developmentKind.disabled;
     fields.hidden = enabled;
     for (const input of fields.querySelectorAll("input,textarea,button")) input.disabled = enabled;
     addModule.hidden = enabled;
@@ -169,8 +196,11 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     form.querySelector("#create-title").textContent = enabled ? "新建开发任务" : "新建命令任务";
   }
   mode.addEventListener("change", update);
+  deliveryType.addEventListener('change',update);
   return {
     async reset() {
+      specifiedKind=false;
+      suggestDevelopmentKind();
       acceptance.reset();
       discovery.reset();
       roleRoot.resetRoleDiscovery();roleRoot.querySelector('.role-options').open=false;form.querySelector('#create-runtime-options').open=false;form.querySelector('#create-check-options').open=false;update();
@@ -187,7 +217,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
       const plan = discovery.selection();
       const value = (name) => form.elements.namedItem(name).value;
       const role = (name) => readRole(form,name);
-      return { requirement: value("requirement"), task_type: value("delivery-type"), cwd: value("project-cwd"), repositories:parseRepositories(value("repositories")), worker: role("worker"), reviewer: role("reviewer"),
+      return { requirement: value("requirement"), task_type: value("delivery-type"), ...(!developmentKind.disabled?{development_kind:developmentKind.value}:{}), cwd: value("project-cwd"), repositories:parseRepositories(value("repositories")), worker: role("worker"), reviewer: role("reviewer"),
         referee: role("referee"),
         max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
         max_tokens:Number(value("max-tokens")),max_cost_usd:Number(value("max-cost-usd")),...resourceInput(form),...executionInput(form),
@@ -242,28 +272,193 @@ export function agentPanel(task, transport, refresh, report) {
       input.value = initial ?? ""; wrapper.append(input); form.append(wrapper);
     }
     const button = document.createElement("button"); button.type="submit";button.textContent=label;form.append(button);
-    const intake=action==='directions';let reviewId=null,lastReviewSignature='';
+    const intake=action==='directions';
+    const localError=document.createElement("p");
+    const pendingPastes=new Set();
+    let attachedFiles=[],lastSubmission;
     if(intake){
       form.className='workspace-composer-form';form.setAttribute('aria-label','更新任务需求');button.textContent='分析并加入队列';
       const text=form.elements.namedItem('text');text.rows=2;text.placeholder='输入需求，Reviewer 分析后加入队列…';text.closest('label').className='composer-text';
       const footer=document.createElement('div');footer.className='composer-controls';
-      const file=form.elements.namedItem('files'),fileLabel=file.closest('label');file.setAttribute('aria-label','图片或文档');fileLabel.className='composer-attachment';fileLabel.title='图片或文档';const names=document.createElement('span');names.className='composer-file-names';names.dataset.userContent='';fileLabel.append(names);file.addEventListener('change',()=>{names.textContent=[...file.files].map(f=>f.name).join('、');});
-      footer.append(fileLabel,button);form.append(footer);
-      form.addEventListener('reset',()=>{names.textContent='';});
-      form.addEventListener('keydown',event=>{if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();if(!button.disabled)form.requestSubmit(button);}});
+      const picker=form.elements.namedItem('files'),fileLabel=picker.closest('label');
+      picker.setAttribute('aria-label','图片或文档');fileLabel.className='composer-attachment';fileLabel.title='图片或文档';
+      const editor=document.createElement('div'),attachments=document.createElement('ul');
+      editor.className='composer-editor';
+      attachments.className='composer-attachments';
+      attachments.setAttribute('aria-label','待发送附件');
+      attachments.setAttribute('aria-live','polite');
+      const textLabel=text.closest('label');
+      textLabel.before(editor);
+      editor.append(attachments,textLabel);
+      footer.append(fileLabel,button);
+      form.append(footer);
+
+      const preview=document.createElement('dialog'),previewTitle=document.createElement('h2');
+      const previewImage=document.createElement('img'),previewError=document.createElement('p');
+      const previewActions=document.createElement('div'),closePreview=document.createElement('button'),deleteImage=document.createElement('button');
+      preview.className='composer-preview';
+      preview.setAttribute('aria-label','图片预览');
+      previewTitle.dataset.userContent='';
+      previewError.textContent='无法预览此图片';
+      previewImage.addEventListener('error',()=>{previewImage.hidden=true;previewError.hidden=false;});
+      previewActions.className='composer-preview-actions';
+      closePreview.type=deleteImage.type='button';
+      closePreview.textContent='关闭预览';
+      closePreview.autofocus=true;
+      deleteImage.textContent='删除图片';
+      previewActions.append(deleteImage,closePreview);
+      preview.append(previewTitle,previewImage,previewError,previewActions);
+      form.append(preview);
+      let previewedAttachment;
+      preview.addEventListener('close',()=>{
+        if(preview.open)return;
+        previewedAttachment=null;
+        previewImage.removeAttribute('src');
+      });
+      closePreview.addEventListener('click',()=>preview.close());
+      deleteImage.addEventListener('click',()=>{
+        preview.close();
+        removeAttachment(previewedAttachment);
+      });
+
+      function removeAttachment(attachment){
+        const next=attachment.row.nextElementSibling||attachment.row.previousElementSibling;
+        attachedFiles=attachedFiles.filter(item=>item!==attachment);
+        attachment.row.remove();
+        attachments.hidden=!attachedFiles.length;
+        (next?.querySelector('button')||text).focus();
+        revision++;
+      }
+
+      function addAttachments(files){
+        if(!files.length)return;
+        const added=files.map(file=>{
+          const row=document.createElement('li'),name=document.createElement('span');
+          const attachment={file,row};
+          name.className='composer-file-name';
+          name.dataset.userContent='';
+          name.textContent=file.name;
+          row.title=file.name;
+          const extension=/\.([^.]+)$/.exec(file.name)?.[1].toLowerCase();
+          const type=Object.hasOwn(previewTypes,extension)?previewTypes[extension]:null;
+          const remove=document.createElement('button');
+          remove.type='button';
+          remove.className='composer-remove-file';
+          remove.textContent='×';
+          remove.setAttribute('aria-label',`移除附件 ${file.name}`);
+          remove.addEventListener('click',()=>removeAttachment(attachment));
+          if(type&&file.size&&file.size<=maxAttachmentBytes){
+            const view=document.createElement('button'),thumbnail=document.createElement('img');
+            view.type='button';
+            view.className='composer-thumbnail';
+            view.setAttribute('aria-label',`查看图片 ${file.name}`);
+            thumbnail.alt='';
+            thumbnail.hidden=true;
+            thumbnail.addEventListener('error',()=>{thumbnail.hidden=true;});
+            view.append(thumbnail,name);
+            row.append(view,remove);
+            const source=readAttachment(file.slice(0,file.size,type)).catch(()=>null);
+            void source.then(url=>{
+              if(!url)return;
+              thumbnail.src=url;
+              thumbnail.hidden=false;
+            });
+            view.addEventListener('click',async()=>{
+              previewedAttachment=attachment;
+              previewTitle.textContent=file.name;
+              previewImage.alt=file.name;
+              previewImage.hidden=previewError.hidden=true;
+              previewImage.removeAttribute('src');
+              preview.showModal();
+              const url=await source;
+              if(!preview.open||previewedAttachment!==attachment)return;
+              if(url){previewImage.src=url;previewImage.hidden=false;}
+              else previewError.hidden=false;
+            });
+          }else{
+            row.append(name,remove);
+          }
+          return attachment;
+        });
+        attachedFiles=[...attachedFiles,...added];
+        attachments.append(...added.map(item=>item.row));
+        attachments.hidden=false;
+        revision++;
+      }
+
+      attachments.hidden=true;
+      picker.addEventListener('change',()=>{
+        addAttachments([...picker.files]);
+        picker.value='';
+      });
+      text.addEventListener('paste',event=>{
+        const clipboard=event.clipboardData;
+        const files=[...(clipboard?.files||[])];
+        if(!files.length){
+          for(const item of clipboard?.items||[]){
+            const file=item.kind==='file'?item.getAsFile():null;
+            if(file)files.push(file);
+          }
+        }
+        if(!files.length){
+          // Older WebKitGTK versions can omit bitmap data from the paste event.
+          if(!event.isTrusted||!transport.readClipboardImage||clipboard?.getData('text/plain')||clipboard?.getData('text/html'))return;
+          const paste=transport.readClipboardImage().then(bytes=>{
+            if(pendingPastes.has(paste)&&bytes.byteLength){
+              const file=new File([bytes],'clipboard-image.png',{type:'image/png'});
+              addAttachments([file]);
+            }
+          }).catch(error=>{
+            if(!pendingPastes.has(paste))return;
+            localError.textContent=error.message||String(error);
+            localError.hidden=false;
+          }).finally(()=>pendingPastes.delete(paste));
+          pendingPastes.add(paste);
+          return;
+        }
+        event.preventDefault();
+        const pasted=files.map(file=>{
+          const extension=Object.hasOwn(imageExtensions,file.type)?imageExtensions[file.type]:null;
+          if(extension&&!/\.[^.]+$/.test(file.name)){
+            return new File([file],`${file.name||'clipboard-image'}.${extension}`,{type:file.type});
+          }
+          return file;
+        });
+        addAttachments(pasted);
+      });
+      form.addEventListener('reset',()=>{
+        pendingPastes.clear();
+        if(preview.open)preview.close();
+        previewedAttachment=null;
+        previewImage.removeAttribute('src');
+        attachedFiles=[];
+        attachments.replaceChildren();
+        attachments.hidden=true;
+        revision++;
+      });
+      form.addEventListener('keydown',event=>{if(!preview.open&&event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();if(!button.disabled)form.requestSubmit(button);}});
     }
     const receipt=document.createElement("p");receipt.setAttribute("role","status");receipt.hidden=true;if(liveInput)form.append(receipt);
-    const localError=document.createElement("p");
     if(localError){localError.setAttribute("role","alert");localError.hidden=true;form.append(localError);}
     form.addEventListener("submit", async (event) => {
-      event.preventDefault();if(form.dataset.submitting==='true')return;const submittedRevision=revision,submittedAction=intake?'review-input':action;form.dataset.submitting="true";button.disabled = true;if(localError)localError.hidden=true;receipt.hidden=true;
-      try { const values = payload(new FormData(form));
-        if(intake){const signature=JSON.stringify([values.text,[...form.elements.namedItem('files').files].map(f=>[f.name,f.size,f.lastModified])]);if(signature!==lastReviewSignature||!reviewId){reviewId=[...crypto.getRandomValues(new Uint8Array(32))].map(n=>n.toString(16).padStart(2,'0')).join('');lastReviewSignature=signature;}values.id=reviewId;}
-        if (action === "directions" || action === "queue") values.attachments = await uploadFiles([...form.elements.namedItem("files").files], transport);
+      event.preventDefault();if(form.dataset.submitting==='true')return;const submittedAction=intake?'review-input':action;form.dataset.submitting="true";button.disabled = true;if(localError)localError.hidden=true;receipt.hidden=true;
+      try {
+        if(pendingPastes.size)await Promise.all(pendingPastes);
+        const submittedRevision=revision,values=payload(new FormData(form));
+        if(intake){
+          if(!lastSubmission||lastSubmission.text!==values.text||lastSubmission.files!==attachedFiles){
+            const id=[...crypto.getRandomValues(new Uint8Array(32))].map(n=>n.toString(16).padStart(2,'0')).join('');
+            lastSubmission={text:values.text,files:attachedFiles,id};
+          }
+          values.id=lastSubmission.id;
+          values.attachments=await uploadFiles(lastSubmission.files.map(attachment=>attachment.file),transport);
+        }else if(liveInput){
+          values.attachments=await uploadFiles([...form.elements.namedItem('files').files],transport);
+        }
         const result=await transport.taskOperation(task.id, submittedAction, values);
         if(liveInput)requirementRevision++;
         if(action==="budget"||action==="execution-settings")form.dataset.dirty="";
-        if(intake){composer.dataset.reviewId=result.id;receipt.hidden=false;receipt.textContent='需求已保存，Reviewer 正在分析。分析完成后自动加入队列。';if(revision===submittedRevision)form.reset();reviewId=null;}
+        if(intake){composer.dataset.reviewId=result.id;receipt.hidden=false;receipt.textContent='需求已保存，Reviewer 正在分析。分析完成后自动加入队列。';if(revision===submittedRevision)form.reset();lastSubmission=null;}
         else if(liveInput){receipt.hidden=false;receipt.textContent=result.pause_error||result.application_error||(result.pause_requested?"需求已保存，正在暂停":result.status==="pending"?(submittedAction==='queue'?"需求已保存，当前角色结束后加入队列尾部。":"需求已保存，当前角色结束后交给 Reviewer 拆解。"):submittedAction==='queue'?"已加入队列，执行前由 Reviewer 拆解。":"需求已保存，交由 Reviewer 重新拆解。");if(result.input?.created_at){const time=document.createElement("time"),date=new Date(result.input.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);receipt.append(" · ",time);}if(revision===submittedRevision){form.reset();}}
         await refresh(); }
       catch (error) { if(localError){localError.textContent=error.message||String(error);localError.hidden=false;}else report(error); }
@@ -359,7 +554,7 @@ export function agentPanel(task, transport, refresh, report) {
     const accepted = workflow.deliveries.filter((row) => row.kind === "accepted");
     const repositoryNames=Object.keys(workflow.repositories||{});if(!repositoryNames.length)repositoryNames.push("main");
     const multipleRepositories=repositoryNames.length>1;
-    const stage = { plan: "Reviewer 规划", coverage: "独立覆盖审核", execute: "Worker 执行", review: "Reviewer 审查", recover: "Referee 仲裁", waiting: "等待恢复条件", done: "派单已接收" }[workflow.phase] || workflow.phase;
+    const stage = { plan: "Reviewer 规划", spec_check: "需求基线检查", plan_assignments: "Worker 拆解", coverage: "独立覆盖审核", execute: "Worker 执行", verify: "客观检查", review: "Reviewer 审查", rebuttal: "问题回应", arbitrate: "争议裁决", arbitration_check: "争议检查复验", integrate: "合入回归", recover: "Referee 仲裁", waiting: "等待恢复条件", done: "派单已接收" }[workflow.phase] || workflow.phase;
     const elapsed=(workflow.total_usage?.seconds??workflow.elapsed_seconds)+(["Running","Pausing","Stopping"].includes(next.status)&&workflow.active_since?Math.max(0,Date.now()/1000-workflow.active_since):0);
     for(const [position,value] of [accepted.length,workflow.total_usage?.calls??workflow.calls,`${Math.round(elapsed)} s`,(workflow.requirement_queue||[]).length].entries()){if(metricValues[position].textContent!==String(value))metricValues[position].textContent=String(value);}
     const completed = accepted.length && accepted.every((row) => row.available) ? "已完成独立验收" : "审查已接收，尚有检查缺口";

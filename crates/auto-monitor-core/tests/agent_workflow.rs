@@ -6676,6 +6676,58 @@ fn reviewer_intake_analyzes_before_enqueue_preserves_original_and_is_idempotent(
         "queued"
     );
 }
+
+#[test]
+fn reviewer_intake_rejects_reused_request_ids_when_attachments_change() {
+    use base64::Engine;
+    let (fixture, _project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let upload = |content: &[u8]| {
+        session.service_operation("attachments-upload",json!({"name":"需求.txt","base64":base64::engine::general_purpose::STANDARD.encode(content)})).unwrap()["id"].clone()
+    };
+    let first = upload(b"original requirement");
+    let replacement = upload(b"changed requirement");
+    let request = json!({"id":"f".repeat(64),"text":"新增报表","attachments":[first]});
+    session
+        .task_operation(id, "review-input", request.clone())
+        .unwrap();
+    assert_eq!(wait_input_review(&session)["status"], "queued");
+    let mut changed = request.clone();
+    changed["attachments"] = json!([replacement]);
+    assert!(session
+        .task_operation(id, "review-input", changed)
+        .unwrap_err()
+        .contains("附件已变化"));
+    let mut removed = request.clone();
+    removed["attachments"] = json!([]);
+    assert!(session
+        .task_operation(id, "review-input", removed)
+        .unwrap_err()
+        .contains("附件已变化"));
+    // Identical content and an explicit retry both reuse the original queue
+    // entry and never spend another model call.
+    assert_eq!(
+        session.task_operation(id, "review-input", request).unwrap()["status"],
+        "queued"
+    );
+    assert_eq!(
+        session
+            .task_operation(id, "retry-input-review", json!({"id":"f".repeat(64)}))
+            .unwrap()["status"],
+        "queued"
+    );
+    let pending = agent_workflow::pending_inputs(&data.join("native-runs").join(id)).unwrap();
+    assert_eq!(pending.as_array().unwrap().len(), 1);
+    assert_eq!(
+        session.list_tasks()[0]["workflow"]["total_usage"]["calls"],
+        1
+    );
+}
 #[test]
 fn reviewer_intake_failure_and_budget_are_recoverable_without_enqueueing_raw_text() {
     let (fixture, _project, mut input) = setup();

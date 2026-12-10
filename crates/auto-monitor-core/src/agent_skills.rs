@@ -72,7 +72,7 @@ pub(crate) fn for_turn(context: &Value) -> Vec<Value> {
         return Vec::new();
     }
     let stage = context["stage"].as_str().unwrap_or("");
-    let planning = matches!(stage, "plan" | "coverage");
+    let planning = matches!(stage, "plan" | "plan_assignments" | "coverage");
     let executing = matches!(stage, "execute" | "merge_execute");
     let reviewing = matches!(stage, "review" | "merge_review");
     let feedback = relevant_feedback(context);

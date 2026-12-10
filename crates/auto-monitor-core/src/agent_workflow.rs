@@ -1,4 +1,4 @@
-//! Native role execution. The coordinator routes reports; roles own tests and acceptance.
+//! Native role execution and deterministic routing of candidate and review artifacts.
 use crate::{
     execution::{run_with_limits, ExecutionRequest, ExecutionTimeouts, OutputStream},
     run_checkpoint::{
@@ -72,6 +72,8 @@ pub struct AgentTask {
     pub requirement: String,
     #[serde(default = "code_task")]
     pub task_type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub development_kind: Option<DevelopmentKind>,
     pub cwd: PathBuf,
     #[serde(default)]
     pub repositories: BTreeMap<String, PathBuf>,
@@ -116,6 +118,8 @@ pub struct AgentTask {
     #[serde(default)]
     pub checks: BTreeMap<String, String>,
     #[serde(default)]
+    pub coverage_collectors: BTreeMap<String, crate::coverage_collection::LlvmCollector>,
+    #[serde(default)]
     pub acceptance_plan: Option<crate::project_checks::Selection>,
     #[serde(default)]
     pub modules: Vec<Value>,
@@ -127,6 +131,24 @@ pub struct AgentTask {
     pub protected_paths: Vec<String>,
     #[serde(default)]
     pub build_environment: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DevelopmentKind {
+    Feature,
+    Bugfix,
+    Refactor,
+}
+
+impl DevelopmentKind {
+    fn round_limit(self) -> u8 {
+        match self {
+            Self::Feature => 5,
+            Self::Bugfix => 4,
+            Self::Refactor => 6,
+        }
+    }
 }
 fn storage_mb() -> u64 {
     20480
@@ -164,6 +186,9 @@ impl AgentTask {
         {
             return Err("未知任务类型".into());
         }
+        if self.development_kind.is_some() && self.task_type != "code" {
+            return Err("新功能、Bug 修复或重构仅适用于代码交付".into());
+        }
         if self.requirement.trim().is_empty() || self.requirement.len() > 128 * 1024 {
             return Err("需求不能为空且不能超过 128 KiB".into());
         }
@@ -172,6 +197,15 @@ impl AgentTask {
         }
         repositories::validate(self)?;
         acceptance::validate(self)?;
+        if self.coverage_collectors.len() > 30 {
+            return Err("覆盖率采集配置最多 30 项".into());
+        }
+        for (id, collector) in &self.coverage_collectors {
+            if !self.checks.contains_key(id) {
+                return Err(format!("覆盖率采集引用未登记检查：{id}"));
+            }
+            collector.freeze()?;
+        }
         self.validate_execution_policy()?;
         if self.max_agent_calls == 0 || self.max_runtime_seconds == 0 {
             return Err("AI 调用和累计时间上限须大于零".into());
@@ -778,7 +812,11 @@ pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(
             authorized: serde_json::from_value(config.authorized_budget()).map_err(err)?,
             used: Default::default(),
         },
-        receipts: Default::default(),
+        receipts: if config.development_kind.is_none() {
+            BTreeMap::new()
+        } else {
+            BTreeMap::from([(crate::workflow_contract::REQUIRED.into(), json!(true))])
+        },
     };
     create_run(directory, &checkpoint).map_err(err)?;
     let mut config = config;
@@ -864,6 +902,7 @@ pub fn run(
     report_correction::recover(directory)?;
     delivery::recover_merge(directory)?;
     delivery::recover_conflict(directory)?;
+    delivery::recover_source_publication(directory)?;
     crate::native_wait::started(directory)?;
     let mut state = read(directory)?;
     if let Some(started) = state.active_since.take() {
@@ -1022,6 +1061,45 @@ pub fn run(
         if checkpoint.phase == RunPhase::Waiting {
             return crate::native_wait::defer_role(directory, &state, &checkpoint);
         }
+        if crate::workflow_contract::enabled(&checkpoint) {
+            if checkpoint.phase == RunPhase::Review
+                && !crate::workflow_contract::verified(&checkpoint)
+            {
+                return Err(
+                    "缺少与当前冻结需求和候选绑定的通过检查，不能开始 Reviewer 审查".into(),
+                );
+            }
+            if checkpoint.phase == RunPhase::Execute
+                && state.pending.is_none()
+                && !crate::workflow_contract::may_attempt(
+                    &checkpoint,
+                    state
+                        .config
+                        .development_kind
+                        .map_or(5, DevelopmentKind::round_limit),
+                )?
+            {
+                state.last_error =
+                    "当前派单达到验证轮数上限或连续三次出现相同错误，需要人工处理".into();
+                persist(directory, &mut state)?;
+                return crate::native_wait::defer(
+                    directory,
+                    &state,
+                    crate::native_wait::WaitProbe::ConfigurationChanged,
+                    state.last_error.clone(),
+                );
+            }
+            if checkpoint.phase == RunPhase::Arbitrate && state.config.referee.is_none() {
+                state.last_error = "当前争议需要配置 Referee 后继续裁决".into();
+                persist(directory, &mut state)?;
+                return crate::native_wait::defer(
+                    directory,
+                    &state,
+                    crate::native_wait::WaitProbe::ConfigurationChanged,
+                    state.last_error.clone(),
+                );
+            }
+        }
         if directory_bytes(directory)? > state.config.max_storage_mb * 1024 * 1024 {
             return crate::native_wait::defer(
                 directory,
@@ -1042,10 +1120,29 @@ pub fn run(
                 );
             }
         }
-        if let Some(reason) = state
-            .budget_block_reason()
-            .filter(|_| state.pending.is_none())
-        {
+        let staged_review = if checkpoint.phase == RunPhase::Review {
+            delivery::Integration::current(&checkpoint, &state)?
+                .filter(|staged| {
+                    staged
+                        .result
+                        .as_ref()
+                        .is_some_and(|result| result["passed"] == true)
+                })
+                .map(|staged| staged.review)
+        } else {
+            None
+        };
+        if let Some(reason) = state.budget_block_reason().filter(|_| {
+            state.pending.is_none()
+                && staged_review.is_none()
+                && !matches!(
+                    checkpoint.phase,
+                    RunPhase::SpecCheck
+                        | RunPhase::Verify
+                        | RunPhase::ArbitrationCheck
+                        | RunPhase::Integrate
+                )
+        }) {
             return crate::native_wait::defer(
                 directory,
                 &state,
@@ -1053,7 +1150,210 @@ pub fn run(
                 reason,
             );
         }
-        let report = if let Some(pending) = state.pending.clone() {
+        if matches!(
+            checkpoint.phase,
+            RunPhase::SpecCheck
+                | RunPhase::Verify
+                | RunPhase::ArbitrationCheck
+                | RunPhase::Integrate
+        ) && state.elapsed_seconds >= state.config.max_runtime_seconds as f64
+        {
+            return crate::native_wait::defer(
+                directory,
+                &state,
+                crate::native_wait::WaitProbe::BudgetAvailable,
+                "累计运行时间预算已耗尽，已保存待检查工件".into(),
+            );
+        }
+        if checkpoint.phase == RunPhase::SpecCheck {
+            let attempts = checkpoint
+                .receipts
+                .get(crate::workflow_contract::SPEC_CHECK)
+                .filter(|receipt| receipt["input_revision"] == state.binding.input_revision)
+                .and_then(|receipt| receipt["attempts"].as_u64())
+                .unwrap_or(0);
+            if attempts >= 3 {
+                return crate::native_wait::defer(
+                    directory,
+                    &state,
+                    crate::native_wait::WaitProbe::ConfigurationChanged,
+                    "需求基线检查在两次重写后仍未通过，需要人工检查验收测试".into(),
+                );
+            }
+            let started = Instant::now();
+            let result = verification::spec_check(directory, &state, &checkpoint, control);
+            state.elapsed_seconds += started.elapsed().as_secs_f64();
+            persist(directory, &mut state)?;
+            match result {
+                Ok(Some(mut result)) => {
+                    let passed = result["passed"] == true;
+                    result["attempts"] = json!(if passed { 0 } else { attempts + 1 });
+                    result["input_revision"] = json!(state.binding.input_revision);
+                    checkpoint
+                        .receipts
+                        .insert(crate::workflow_contract::SPEC_CHECK.into(), result);
+                    checkpoint.phase = if passed {
+                        if checkpoint
+                            .receipts
+                            .contains_key(crate::workflow_contract::REQUIRED)
+                        {
+                            let report = checkpoint
+                                .receipts
+                                .get(crate::workflow_contract::PROPOSAL)
+                                .ok_or("缺少待冻结的需求")?
+                                .clone();
+                            verification::freeze_draft(&state, &mut checkpoint, &report)?;
+                            RunPhase::PlanAssignments
+                        } else {
+                            RunPhase::Coverage
+                        }
+                    } else if attempts + 1 >= 3 {
+                        RunPhase::SpecCheck
+                    } else {
+                        RunPhase::Plan
+                    };
+                    // Retain the failed proposal as input for the next draft.
+                    save_run(&journal, &checkpoint).map_err(err)?;
+                    emit(
+                        "stdout",
+                        match (passed, state.config.development_kind) {
+                            (true, Some(DevelopmentKind::Refactor)) => {
+                                "重构基线检查通过，已记录改动前的行为和指标。\n"
+                            }
+                            (true, _) => "需求基线检查通过，验收断言按预期失败。\n",
+                            (false, Some(DevelopmentKind::Refactor)) => {
+                                "重构基线检查未通过，退回重写。\n"
+                            }
+                            (false, _) => "需求基线未出现预期失败，退回重写。\n",
+                        }
+                        .as_bytes(),
+                    );
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    return crate::native_wait::defer(
+                        directory,
+                        &state,
+                        crate::native_wait::WaitProbe::ConfigurationChanged,
+                        error,
+                    )
+                }
+            }
+            continue;
+        }
+        if checkpoint.phase == RunPhase::Integrate {
+            let mut staged = delivery::Integration::current(&checkpoint, &state)?
+                .ok_or("合入阶段缺少与当前候选绑定的验收记录")?;
+            let started = Instant::now();
+            let result =
+                verification::integration_check(directory, &state, &checkpoint, &staged, control);
+            state.elapsed_seconds += started.elapsed().as_secs_f64();
+            persist(directory, &mut state)?;
+            match result {
+                Ok(Some(result)) if result["passed"] == true => {
+                    staged.result = Some(result);
+                    checkpoint
+                        .receipts
+                        .insert(delivery::INTEGRATION.into(), json!(staged));
+                    checkpoint.phase = RunPhase::Review;
+                    save_run(&journal, &checkpoint).map_err(err)?;
+                    emit(
+                        "stdout",
+                        "合入候选全量回归通过，继续发布已审核的提交。\n".as_bytes(),
+                    );
+                }
+                Ok(Some(result)) => {
+                    checkpoint.receipts.remove(delivery::INTEGRATION);
+                    crate::workflow_contract::finish_verification(&mut checkpoint, result)?;
+                    state.merge_verification = None;
+                    state.last_error = "合入候选回归失败，已保留候选和原始回执并退回 Worker".into();
+                    persist(directory, &mut state)?;
+                    save_run(&journal, &checkpoint).map_err(err)?;
+                    emit("stdout", format!("{}。\n", state.last_error).as_bytes());
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    return crate::native_wait::defer(
+                        directory,
+                        &state,
+                        crate::native_wait::WaitProbe::ConfigurationChanged,
+                        error,
+                    );
+                }
+            }
+            continue;
+        }
+        if checkpoint.phase == RunPhase::ArbitrationCheck {
+            let started = Instant::now();
+            let result = verification::arbitration_check(directory, &state, &checkpoint, control);
+            state.elapsed_seconds += started.elapsed().as_secs_f64();
+            persist(directory, &mut state)?;
+            match result {
+                Ok(Some(result)) => {
+                    crate::workflow_contract::finish_arbitration_check(&mut checkpoint, result)?;
+                    save_run(&journal, &checkpoint).map_err(err)?;
+                    emit(
+                        "stdout",
+                        "争议检查复验完成，已把原始证据交给 Referee。\n".as_bytes(),
+                    );
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    return crate::native_wait::defer(
+                        directory,
+                        &state,
+                        crate::native_wait::WaitProbe::ConfigurationChanged,
+                        error,
+                    );
+                }
+            }
+            continue;
+        }
+        if checkpoint.phase == RunPhase::Verify {
+            let started = Instant::now();
+            let result = verification::run(directory, &mut state, &mut checkpoint, control);
+            state.elapsed_seconds += started.elapsed().as_secs_f64();
+            persist(directory, &mut state)?;
+            match result {
+                Ok(Some(result)) => {
+                    let passed = result["passed"] == true;
+                    verification::record_publication_evidence(
+                        &mut state,
+                        &mut checkpoint,
+                        &result,
+                    )?;
+                    persist(directory, &mut state)?;
+                    crate::workflow_contract::finish_verification(&mut checkpoint, result)?;
+                    if passed {
+                        state.last_error.clear();
+                    } else {
+                        state.last_error = "候选未通过客观检查".into();
+                    }
+                    save_run(&journal, &checkpoint).map_err(err)?;
+                    persist(directory, &mut state)?;
+                    emit(
+                        "stdout",
+                        if passed {
+                            "客观检查通过，候选交给 Reviewer。\n"
+                        } else {
+                            "客观检查未通过，候选退回 Worker。\n"
+                        }
+                        .as_bytes(),
+                    );
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    return crate::native_wait::defer(
+                        directory,
+                        &state,
+                        crate::native_wait::WaitProbe::ConfigurationChanged,
+                        error,
+                    )
+                }
+            }
+            continue;
+        }
+        let report = if let Some(pending) = state.pending.clone().or(staged_review) {
             pending
         } else {
             if let Err(error) = state.config.validate_service_limits(
@@ -1175,7 +1475,12 @@ pub fn run(
                             );
                         }
                     }
-                    if state.config.referee.is_some() && checkpoint.phase != RunPhase::Recover {
+                    if state.config.referee.is_some()
+                        && !matches!(
+                            checkpoint.phase,
+                            RunPhase::Recover | RunPhase::Rebuttal | RunPhase::Arbitrate
+                        )
+                    {
                         state.failed_stage = Some(checkpoint.phase);
                         checkpoint.phase = RunPhase::Recover;
                         save_run(&journal, &checkpoint).map_err(err)?;
@@ -1209,7 +1514,63 @@ pub fn run(
         }
         let mut publication_deferred = false;
         let routing = (|| -> Result<(), String> {
-            let report = turn::validated_report(checkpoint.phase, &state, &checkpoint, &report)?;
+            let mut report =
+                turn::validated_report(checkpoint.phase, &state, &checkpoint, &report)?;
+            if report["action"] == "request_change"
+                && matches!(checkpoint.phase, RunPhase::Execute | RunPhase::Rebuttal)
+            {
+                if checkpoint.phase == RunPhase::Execute {
+                    let tree =
+                        candidate_tree(&state.workspace, &directory.join("change-request-index"))?;
+                    if checkpoint
+                        .receipts
+                        .get("/worker/input-tree")
+                        .and_then(Value::as_str)
+                        != Some(&tree)
+                    {
+                        return Err(
+                            "Worker 提交变更请求前已经修改候选；请核对保留的工作副本再恢复".into(),
+                        );
+                    }
+                }
+                let mut updated = checkpoint.clone();
+                crate::workflow_contract::request_change(&mut updated, &report)
+                    .map_err(|error| format!("report-format: {error}"))?;
+                updated.receipts.remove("/worker/input-tree");
+                save_run(&journal, &updated).map_err(err)?;
+                return Ok(());
+            }
+            if checkpoint.phase == RunPhase::PlanAssignments && report["action"] == "dispatch" {
+                let frozen = crate::workflow_contract::planning_spec(&checkpoint)
+                    .ok_or("缺少 Worker 拆解所需的冻结版本")?;
+                if !report["spec"].is_null() && report["spec"] != frozen["spec"] {
+                    return Err("report-format: Worker 拆解不得修改冻结需求".into());
+                }
+                if state.config.development_kind == Some(DevelopmentKind::Bugfix)
+                    && ["location", "cause", "test_gap", "repair"]
+                        .iter()
+                        .any(|field| {
+                            report["diagnosis"][field]
+                                .as_str()
+                                .is_none_or(|text| text.trim().is_empty() || text.len() > 8000)
+                        })
+                {
+                    return Err("report-format: Bug 修复拆解须填写 diagnosis.location、cause、test_gap 和 repair".into());
+                }
+                if matches!(
+                    state.config.development_kind,
+                    Some(DevelopmentKind::Feature | DevelopmentKind::Refactor)
+                ) && report["design"]
+                    .as_str()
+                    .is_none_or(|text| text.trim().is_empty() || text.len() > 8000)
+                {
+                    return Err(
+                        "report-format: 新功能拆解须填写 design，说明模块、接口、数据流和兼容性"
+                            .into(),
+                    );
+                }
+                report["spec"] = frozen["spec"].clone();
+            }
             let raw = report.to_string();
             if report["action"] == "wait" {
                 if let Some(probe) =
@@ -1221,7 +1582,31 @@ pub fn run(
                 }
             }
             match checkpoint.phase {
-                RunPhase::Plan | RunPhase::Coverage => {
+                RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage => {
+                    verification::validate_draft(&state, &checkpoint, &report)
+                        .map_err(|error| format!("report-format: {error}"))?;
+                    if checkpoint.phase == RunPhase::Plan
+                        && report["action"] == "dispatch"
+                        && checkpoint
+                            .receipts
+                            .contains_key(crate::workflow_contract::REQUIRED)
+                    {
+                        if report["plan"]
+                            .as_array()
+                            .is_some_and(|plan| !plan.is_empty())
+                        {
+                            return Err("report-format: Reviewer 需求阶段须提交 spec，派单由 Worker 在冻结后拆解".into());
+                        }
+                        let mut updated = checkpoint.clone();
+                        verification::freeze_draft(&state, &mut updated, &report)
+                            .map_err(|error| format!("report-format: {error}"))?;
+                        checkpoint
+                            .receipts
+                            .insert(crate::workflow_contract::PROPOSAL.into(), report.clone());
+                        checkpoint.phase = RunPhase::SpecCheck;
+                        save_run(&journal, &checkpoint).map_err(err)?;
+                        return Ok(());
+                    }
                     repositories::validate_plan(&state, &report)
                         .map_err(|error| format!("report-format: {error}"))?;
                     acceptance::validate_plan(&state, &checkpoint, &report)
@@ -1245,16 +1630,35 @@ pub fn run(
                         modules: &modules,
                         requirement_criteria: &requirement_refs,
                     };
-                    let role = if checkpoint.phase == RunPhase::Plan {
-                        PlanningRole::Planner
-                    } else {
-                        PlanningRole::CoverageReviewer {
-                            proposal: checkpoint
+                    let role =
+                        if matches!(checkpoint.phase, RunPhase::Plan | RunPhase::PlanAssignments) {
+                            PlanningRole::Planner
+                        } else {
+                            PlanningRole::CoverageReviewer {
+                                proposal: checkpoint
+                                    .receipts
+                                    .get("/planning/proposal")
+                                    .ok_or("缺少原规划报告")?,
+                            }
+                        };
+                    if checkpoint.phase == RunPhase::Coverage && report["action"] == "accept" {
+                        let mut updated = checkpoint.clone();
+                        verification::freeze_collectors(&state, &mut updated)?;
+                        if !updated
+                            .receipts
+                            .contains_key(crate::workflow_contract::CHECKS)
+                            && updated
                                 .receipts
-                                .get("/planning/proposal")
-                                .ok_or("缺少原规划报告")?,
+                                .get(crate::workflow_contract::PROPOSAL)
+                                .is_some_and(|proposal| proposal["spec"].is_array())
+                        {
+                            updated.receipts.insert(
+                                crate::workflow_contract::CHECKS.into(),
+                                json!(state.config.checks),
+                            );
                         }
-                    };
+                        save_run(&journal, &updated).map_err(err)?;
+                    }
                     route_coverage(&journal, &state.binding, role, &raw, &criteria)
                         .map_err(turn::routing_error)?;
                 }
@@ -1269,10 +1673,9 @@ pub fn run(
                             .and_then(Value::as_str)
                             .unwrap_or(&state.binding.candidate_id);
                         let changed = validate_scope(&state.workspace, baseline, &tree, task)?;
+                        let protected_paths = verification::protected_paths(&state, &checkpoint)?;
                         for file in &changed {
-                            if state
-                                .config
-                                .protected_paths
+                            if protected_paths
                                 .iter()
                                 .any(|path| crate::native_isolation::path_is_protected(file, path))
                             {
@@ -1323,6 +1726,10 @@ pub fn run(
                     };
                     // Publication must succeed before advancing the acceptance ledger.
                     if checkpoint.phase == RunPhase::Review && report["action"] == "accept" {
+                        if crate::workflow_contract::enabled(&checkpoint) {
+                            crate::workflow_contract::review(&mut checkpoint.clone(), &report)
+                                .map_err(|error| format!("report-format: {error}"))?;
+                        }
                         crate::protocol::parse_report(
                             &raw,
                             crate::protocol::ProtocolStage::Review,
@@ -1344,7 +1751,8 @@ pub fn run(
                             return Ok(());
                         }
                     }
-                    route_report(&journal, &state.binding, role, &raw).map_err(err)?;
+                    route_report(&journal, &state.binding, role, &raw)
+                        .map_err(turn::routing_error)?;
                     if checkpoint.phase == RunPhase::Review
                         && matches!(report["action"].as_str(), Some("revise" | "dispatch"))
                     {
@@ -1353,9 +1761,13 @@ pub fn run(
                     if checkpoint.phase == RunPhase::Review {
                         let mut updated = open_run(&journal, &state.binding).map_err(err)?;
                         updated.receipts.remove("/worker/input-tree");
+                        updated.receipts.remove(delivery::INTEGRATION);
                         save_run(&journal, &updated).map_err(err)?;
                     }
-                    if checkpoint.phase == RunPhase::Review && report["action"] == "revise" {
+                    if checkpoint.phase == RunPhase::Review
+                        && report["action"] == "revise"
+                        && !crate::workflow_contract::enabled(&checkpoint)
+                    {
                         crate::review_guard::observe_rejection(
                             &journal,
                             &state.binding,
@@ -1370,6 +1782,18 @@ pub fn run(
                         )
                         .map_err(err)?;
                     }
+                }
+                RunPhase::Rebuttal | RunPhase::Arbitrate => {
+                    let mut updated = checkpoint.clone();
+                    let transition = if checkpoint.phase == RunPhase::Rebuttal {
+                        crate::workflow_contract::respond(&mut updated, &report)
+                    } else if report["action"] == "request_check" {
+                        crate::workflow_contract::request_check(&mut updated, &report)
+                    } else {
+                        crate::workflow_contract::rule(&mut updated, &report)
+                    };
+                    transition.map_err(|error| format!("report-format: {error}"))?;
+                    save_run(&journal, &updated).map_err(err)?;
                 }
                 RunPhase::Recover => {
                     if ["retry_worker", "retry_reviewer", "replan"]
@@ -1422,7 +1846,9 @@ pub fn run(
                                 _ => RunPhase::Review,
                             });
                     let failed = match failed {
-                        RunPhase::Plan => crate::recovery::FailedStage::Plan,
+                        RunPhase::Plan | RunPhase::PlanAssignments => {
+                            crate::recovery::FailedStage::Plan
+                        }
                         RunPhase::Coverage => crate::recovery::FailedStage::Coverage,
                         RunPhase::Execute => crate::recovery::FailedStage::Execute,
                         _ => crate::recovery::FailedStage::Review,
@@ -1437,7 +1863,10 @@ pub fn run(
         if let Err(error) = routing {
             state.last_error = error.clone();
             if (error.starts_with("report-format:")
-                || matches!(checkpoint.phase, RunPhase::Plan | RunPhase::Coverage))
+                || matches!(
+                    checkpoint.phase,
+                    RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage
+                ))
                 && state.report_repairs < 2
             {
                 state.invalid_report = Some(report);
@@ -1448,7 +1877,10 @@ pub fn run(
                 continue;
             }
             if state.config.referee.is_some()
-                && checkpoint.phase != RunPhase::Recover
+                && !matches!(
+                    checkpoint.phase,
+                    RunPhase::Recover | RunPhase::Rebuttal | RunPhase::Arbitrate
+                )
                 && error.starts_with("report-format:")
             {
                 state.failed_stage = Some(checkpoint.phase);
@@ -1497,8 +1929,11 @@ pub fn run(
             emit("stderr", format!("日志清理保留现场：{error}\n").as_bytes());
         }
         let role = match checkpoint.phase {
-            RunPhase::Execute | RunPhase::MergeExecute => "Worker",
-            RunPhase::Recover => "Referee",
+            RunPhase::Execute
+            | RunPhase::PlanAssignments
+            | RunPhase::MergeExecute
+            | RunPhase::Rebuttal => "Worker",
+            RunPhase::Recover | RunPhase::Arbitrate => "Referee",
             _ => "Reviewer",
         };
         let conclusion = json!({
@@ -1819,6 +2254,8 @@ pub(crate) use inputs::apply_saved_inputs;
 pub use inputs::{pending_inputs, submit_input};
 #[path = "agent_repositories.rs"]
 mod repositories;
+#[path = "agent_verification.rs"]
+mod verification;
 pub use management::{cleanup_completed, manage};
 use management::{persist_successor, recover_input_update, update_input};
 pub use repositories::RepositoryWorkspace;

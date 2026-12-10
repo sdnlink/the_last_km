@@ -237,7 +237,7 @@ pub fn route_coverage(
     let directory = directory.as_ref();
     let mut state = open_current(directory, binding)?;
     let stage = match (role, state.phase) {
-        (PlanningRole::Planner, RunPhase::Plan) => ProtocolStage::Plan,
+        (PlanningRole::Planner, RunPhase::Plan | RunPhase::PlanAssignments) => ProtocolStage::Plan,
         (PlanningRole::CoverageReviewer { proposal }, RunPhase::Coverage) => {
             if state.receipts.get(PROPOSAL) != Some(proposal) {
                 return Err(RouteError::NoCoverageProposal);
@@ -259,7 +259,14 @@ pub fn route_coverage(
             state
                 .receipts
                 .insert(PROPOSAL.into(), proposal.value().clone());
-            state.phase = RunPhase::Coverage;
+            state.phase = if state.phase != RunPhase::PlanAssignments
+                && crate::workflow_contract::planning_spec(&state).is_none()
+                && crate::workflow_contract::has_baseline_checks(proposal.value())
+            {
+                RunPhase::SpecCheck
+            } else {
+                RunPhase::Coverage
+            };
             CoverageRoute::Review(proposal)
         }
         (ProtocolStage::Plan, Some("wait")) => {
@@ -300,7 +307,11 @@ pub fn route_coverage(
                 match review_guard::record_rejection(&mut state, &task_id, rejection)? {
                     Some(arbitration) => CoverageRoute::Recover(arbitration),
                     None => {
-                        state.phase = RunPhase::Plan;
+                        state.phase = if crate::workflow_contract::planning_spec(&state).is_some() {
+                            RunPhase::PlanAssignments
+                        } else {
+                            RunPhase::Plan
+                        };
                         CoverageRoute::Replan { requests }
                     }
                 }
@@ -309,6 +320,9 @@ pub fn route_coverage(
                     .map_err(RouteError::PlanningData)?;
                 state.tasks.retain(|task| state.accepted.contains(&task.id));
                 state.tasks.extend(tasks);
+                crate::workflow_contract::freeze(&mut state, proposal.value())
+                    .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+                state.receipts.remove(crate::workflow_contract::WORK_PLAN);
                 state.phase = RunPhase::Execute;
                 state.receipts.remove(FEEDBACK);
                 review_guard::clear_planning_count(&mut state);
@@ -760,6 +774,13 @@ fn route(
     .map_err(RouteError::Protocol)?;
 
     let action = report.value()["action"].as_str().expect("validated action");
+    let structured = crate::workflow_contract::enabled(&state);
+    if structured {
+        crate::workflow_contract::verify_report(&state, report.value())
+            .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+    } else if action == "request_change" {
+        return Err(RouteError::Protocol(ProtocolError::InvalidAction));
+    }
     if revision_only && action != "revise" {
         return Err(RouteError::Protocol(ProtocolError::InvalidAction));
     }
@@ -782,6 +803,10 @@ fn route(
         state
             .receipts
             .insert(format!("/review/{task_id}"), report.value().clone());
+        if structured && action == "accept" {
+            crate::workflow_contract::review(&mut state, report.value())
+                .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+        }
     }
     if matches!(action, "dispatch" | "replan") {
         state
@@ -798,7 +823,11 @@ fn route(
                 Value::String(raw_report.into()),
             );
             state.receipts.insert(task_id, report.value().clone());
-            RunPhase::Review
+            if structured {
+                RunPhase::Verify
+            } else {
+                RunPhase::Review
+            }
         }
         "accept" => {
             state.accepted.push(task_id);
@@ -807,6 +836,16 @@ fn route(
             } else {
                 RunPhase::Done
             }
+        }
+        "request_change" if structured => {
+            crate::workflow_contract::request_change(&mut state, report.value())
+                .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+            state.phase
+        }
+        "revise" if structured => {
+            crate::workflow_contract::review(&mut state, report.value())
+                .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+            state.phase
         }
         "revise" => RunPhase::Execute,
         "dispatch" | "replan" => RunPhase::Plan,

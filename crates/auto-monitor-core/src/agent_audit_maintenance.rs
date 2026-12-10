@@ -268,6 +268,7 @@ pub(super) fn operate(
     let mut saved = index(directory, state)?;
     let mut rows = Vec::new();
     let pending = directory.join("merge-transaction.json").exists()
+        || directory.join("source-publication.json").exists()
         || directory.join("conflict-transaction.json").exists()
         || directory.join(TRANSACTION).exists()
         || state.pending.is_some()

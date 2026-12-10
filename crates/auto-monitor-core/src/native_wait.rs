@@ -150,9 +150,16 @@ fn read(directory: &Path) -> Result<Option<WaitRecord>, String> {
         || !matches!(
             record.resume_phase,
             RunPhase::Plan
+                | RunPhase::SpecCheck
+                | RunPhase::PlanAssignments
                 | RunPhase::Coverage
                 | RunPhase::Execute
+                | RunPhase::Verify
                 | RunPhase::Review
+                | RunPhase::Rebuttal
+                | RunPhase::Arbitrate
+                | RunPhase::ArbitrationCheck
+                | RunPhase::Integrate
                 | RunPhase::Recover
         )
     {

@@ -23,6 +23,7 @@ pub mod events;
 pub mod planning;
 
 pub mod supervisor;
+mod workflow_contract;
 
 pub mod recovery;
 
@@ -46,6 +47,7 @@ mod evolution_evidence;
 mod evolution_promotion;
 mod evolution_verification;
 pub mod execution_evidence;
+pub mod coverage_collection;
 pub mod legacy_import;
 pub mod managed_preview;
 pub mod mcp;

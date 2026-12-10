@@ -64,6 +64,40 @@ pub fn isolate_role(
     read_only: bool,
     protected_paths: &[String],
 ) -> Result<IsolationGuard, String> {
+    isolate(
+        request,
+        execution_root,
+        cache,
+        read_only,
+        protected_paths,
+        false,
+    )
+}
+
+pub(crate) fn isolate_check(
+    request: &mut ExecutionRequest,
+    execution_root: &Path,
+    cache: Option<&Path>,
+    protected_paths: &[String],
+) -> Result<IsolationGuard, String> {
+    // Receipts and frozen scripts belong to the coordinator. Only scratch is
+    // writable by a check; mounting the receipt directory writable lets a
+    // candidate redirect the parent's later log writes with a symlink.
+    let scratch = execution_root.join("scratch");
+    std::fs::create_dir_all(&scratch).map_err(|error| error.to_string())?;
+    isolate(request, &scratch, cache, false, protected_paths, true)
+}
+
+fn isolate(
+    request: &mut ExecutionRequest,
+    execution_root: &Path,
+    cache: Option<&Path>,
+    read_only: bool,
+    protected_paths: &[String],
+    offline: bool,
+) -> Result<IsolationGuard, String> {
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let _ = offline;
     #[cfg(windows)]
     {
         let _ = (execution_root, cache);
@@ -79,18 +113,26 @@ pub fn isolate_role(
             roots.insert(canonical(&request.cwd)?);
         }
         if let Some(home) = std::env::home_dir() {
-            for name in [".codex", ".claude"] {
+            for name in [".codex", ".claude"].into_iter().filter(|_| !offline) {
                 let path = home.join(name);
                 if path.is_dir() {
                     roots.insert(canonical(&path)?);
                 }
             }
         }
-        let protected = protected_roots(&request.cwd, protected_paths)?;
+        let mut protected = protected_roots(&request.cwd, protected_paths)?;
+        if offline {
+            for entry in std::fs::read_dir(execution_root).map_err(|error| error.to_string())? {
+                let path = entry.map_err(|error| error.to_string())?.path();
+                if path.extension().is_some_and(|extension| extension == "sh") && path.is_file() {
+                    protected.insert(canonical(&path)?);
+                }
+            }
+        }
         #[cfg(target_os = "linux")]
-        linux(request, &roots, &protected)?;
+        linux(request, &roots, &protected, offline)?;
         #[cfg(target_os = "macos")]
-        macos(request, &roots, &protected)?;
+        macos(request, &roots, &protected, offline)?;
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let _ = (request, execution_root, cache, read_only, protected_paths);
@@ -150,6 +192,7 @@ fn linux(
     request: &mut ExecutionRequest,
     writable: &BTreeSet<PathBuf>,
     protected: &BTreeSet<PathBuf>,
+    offline: bool,
 ) -> Result<(), String> {
     let program = Path::new("/usr/bin/bwrap");
     if !program.is_file() {
@@ -169,6 +212,9 @@ fn linux(
     .into_iter()
     .map(Into::into)
     .collect();
+    if offline {
+        args.push("--unshare-net".into());
+    }
     // Agent sandboxes may initialize their own mount registry at a fixed /tmp
     // path even when TMPDIR points to the turn directory. Give each role a
     // private temporary filesystem instead of exposing the host's read-only
@@ -310,12 +356,16 @@ fn macos(
     request: &mut ExecutionRequest,
     writable: &BTreeSet<PathBuf>,
     protected: &BTreeSet<PathBuf>,
+    offline: bool,
 ) -> Result<(), String> {
     let program = Path::new("/usr/bin/sandbox-exec");
     if !program.is_file() {
         return Err("macOS 角色隔离需要 /usr/bin/sandbox-exec，请准备后恢复".into());
     }
     let mut args = macos_arguments(writable, protected);
+    if offline {
+        args[1].push("(deny network*)\n");
+    }
     args.extend([OsString::from("--"), request.program.as_os_str().into()]);
     args.append(&mut request.args);
     request.program = program.into();

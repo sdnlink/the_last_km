@@ -1,0 +1,1414 @@
+//! Structured artifacts owned by the deterministic workflow coordinator.
+use crate::run_checkpoint::{RunCheckpoint, RunPhase, RunTask};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+const SPEC: &str = "/contract/spec";
+pub(crate) const TESTS: &str = "/contract/tests";
+pub(crate) const GATE: &str = "/contract/verification";
+const CHANGE: &str = "/contract/change";
+pub(crate) const SPEC_CHECK: &str = "/contract/spec-check";
+pub(crate) const PROPOSAL: &str = "/planning/proposal";
+pub(crate) const REQUIRED: &str = "/contract/required";
+pub(crate) const CHECKS: &str = "/contract/checks";
+pub(crate) const WORK_PLAN: &str = "/contract/work-plan";
+const MAX_ISSUES: usize = 200;
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Requirement {
+    pub(crate) id: String,
+    criterion_id: String,
+    requirement: String,
+    acceptance: String,
+    pub(crate) check_ids: Vec<String>,
+    #[serde(default)]
+    pub(crate) precheck_ids: Vec<String>,
+    #[serde(default)]
+    pub(crate) green_checks: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) baseline_comparisons: Vec<BaselineComparison>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) diff_coverage: Option<DiffCoverage>,
+    #[serde(default)]
+    pub(crate) red_checks: Vec<RedCheck>,
+    #[serde(default)]
+    pub(crate) acceptance_paths: Vec<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct DiffCoverage {
+    pub(crate) check_id: String,
+    pub(crate) paths: Vec<String>,
+    #[serde(default = "default_coverage_threshold")]
+    pub(crate) minimum_percent: u8,
+}
+
+fn default_coverage_threshold() -> u8 {
+    80
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BaselineComparison {
+    pub(crate) check_id: String,
+    pub(crate) rule: ComparisonRule,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum ComparisonRule {
+    StdoutEqual,
+    MetricImprovement {
+        direction: MetricDirection,
+        /// Minimum signed improvement in the check's units. A negative value allows a regression.
+        minimum_delta: i64,
+    },
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MetricDirection {
+    Increase,
+    Decrease,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RedCheck {
+    pub(crate) check_id: String,
+    pub(crate) failure_marker: String,
+    #[serde(default = "one_run", skip_serializing_if = "is_one_run")]
+    pub(crate) runs: u16,
+    #[serde(default = "one_run", skip_serializing_if = "is_one_run")]
+    pub(crate) min_failures: u16,
+}
+
+fn one_run() -> u16 {
+    1
+}
+
+fn is_one_run(runs: &u16) -> bool {
+    *runs == 1
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AcceptanceTest {
+    pub(crate) id: String,
+    pub(crate) source: String,
+}
+
+pub(crate) fn acceptance_tests(report: &Value) -> Result<Vec<AcceptanceTest>, String> {
+    if report["acceptance_tests"].is_null() {
+        return Ok(vec![]);
+    }
+    let rows: Vec<AcceptanceTest> = decode(report, "acceptance_tests")?;
+    let mut ids = BTreeSet::new();
+    if rows.len() > 30
+        || rows.iter().any(|row| {
+            !is_numbered(&row.id, "A-") || !ids.insert(&row.id) || !meaningful(&row.source)
+        })
+    {
+        return Err("验收程序最多 30 个，须使用唯一 A- 编号并提供有效的脚本内容".into());
+    }
+    Ok(rows)
+}
+
+#[derive(Deserialize, Serialize)]
+struct FrozenSpec {
+    version: String,
+    input_revision: String,
+    requirements: Vec<Requirement>,
+    #[serde(default)]
+    acceptance_tests: Vec<AcceptanceTest>,
+}
+
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Severity {
+    Blocker,
+    Major,
+    Minor,
+}
+
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Status {
+    Open,
+    FixPlanned,
+    FixSubmitted,
+    // Historical state; may only close with an explicit, verified decision.
+    Fixed,
+    Disputed,
+    Wontfix,
+    Resolved,
+    Superseded,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Issue {
+    id: String,
+    ref_requirement: Option<String>,
+    severity: Severity,
+    evidence: String,
+    status: Status,
+}
+
+impl Issue {
+    fn terminal(&self) -> bool {
+        matches!(
+            self.status,
+            Status::Wontfix | Status::Resolved | Status::Superseded
+        )
+    }
+
+    fn blocking(&self) -> bool {
+        !self.terminal() && self.severity != Severity::Minor
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Claim {
+    ref_requirement: String,
+    implementation: String,
+    verification: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Response {
+    id: String,
+    decision: ResponseDecision,
+    evidence: String,
+    #[serde(default)]
+    execution_status: Option<FixExecutionStatus>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum FixExecutionStatus {
+    Planned,
+    Applied,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IssueClosure {
+    id: String,
+    evidence: String,
+    candidate_tree: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ResponseDecision {
+    Fix,
+    Dispute,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Ruling {
+    id: String,
+    decision: RulingDecision,
+    reason: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RulingDecision {
+    Fix,
+    Wontfix,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ChangeRuling {
+    approved: bool,
+    reason: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ChangeRequest {
+    ref_requirements: BTreeSet<String>,
+    change: String,
+    reason: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ArbitrationCheck {
+    pub(crate) issue_id: String,
+    pub(crate) check_id: String,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct Ledger {
+    issues: BTreeMap<String, Issue>,
+    responses: BTreeMap<String, Response>,
+    rulings: BTreeMap<String, Ruling>,
+    #[serde(default)]
+    rounds: u8,
+    #[serde(default)]
+    previous_blockers: Option<usize>,
+    #[serde(default)]
+    stalled: u8,
+    #[serde(default)]
+    escalated: BTreeSet<String>,
+    #[serde(default)]
+    arbitration_return: Option<RunPhase>,
+    #[serde(default)]
+    gate_failure_signature: Option<String>,
+    #[serde(default)]
+    repeated_gate_failures: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pending_check: Option<ArbitrationCheck>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    arbitration_checks: Vec<Value>,
+}
+
+fn decode<T: DeserializeOwned>(value: &Value, field: &str) -> Result<T, String> {
+    serde_json::from_value(value[field].clone()).map_err(|error| format!("{field} 无效：{error}"))
+}
+
+fn is_numbered(id: &str, prefix: &str) -> bool {
+    id.strip_prefix(prefix).is_some_and(|suffix| {
+        suffix
+            .as_bytes()
+            .first()
+            .is_some_and(|byte| matches!(byte, b'1'..=b'9'))
+            && suffix.bytes().all(|byte| byte.is_ascii_digit())
+            && suffix.len() <= 9
+    })
+}
+
+fn meaningful(text: &str) -> bool {
+    !text.trim().is_empty() && text.len() <= 8000 && !text.contains('\0')
+}
+
+pub(crate) fn enabled(state: &RunCheckpoint) -> bool {
+    state
+        .receipts
+        .get(SPEC)
+        .is_some_and(|spec| spec["input_revision"] == state.binding.input_revision)
+}
+
+pub(crate) fn planning_spec(state: &RunCheckpoint) -> Option<&Value> {
+    state
+        .receipts
+        .get(WORK_PLAN)
+        .filter(|receipt| receipt["input_revision"] == state.binding.input_revision)
+}
+
+pub(crate) fn draft(report: &Value) -> Result<Option<Vec<Requirement>>, String> {
+    if report["spec"].is_null() {
+        return Ok(None);
+    }
+    let requirements: Vec<Requirement> = decode(report, "spec")?;
+    let mut ids = BTreeSet::new();
+    if requirements.is_empty() || requirements.len() > 200 {
+        return Err("spec 须包含 1–200 条需求".into());
+    }
+    for row in &requirements {
+        if !is_numbered(&row.id, "R")
+            || !ids.insert(&row.id)
+            || !meaningful(&row.requirement)
+            || !meaningful(&row.acceptance)
+            || row.criterion_id.is_empty()
+            || row.check_ids.len() > 30
+            || row.check_ids.iter().collect::<BTreeSet<_>>().len() != row.check_ids.len()
+            || row.precheck_ids.len() > 30
+            || row.green_checks.len() > 30
+            || row
+                .green_checks
+                .iter()
+                .any(|id| !row.check_ids.contains(id))
+            || row.baseline_comparisons.len() > 30
+            || row
+                .baseline_comparisons
+                .iter()
+                .any(|comparison| !row.green_checks.contains(&comparison.check_id))
+            || row
+                .baseline_comparisons
+                .iter()
+                .map(|comparison| &comparison.check_id)
+                .collect::<BTreeSet<_>>()
+                .len()
+                != row.baseline_comparisons.len()
+            || row.red_checks.len() > 30
+            || row.acceptance_paths.len() > 30
+            || row.diff_coverage.as_ref().is_some_and(|coverage| {
+                !row.check_ids.contains(&coverage.check_id)
+                    || !(1..=100).contains(&coverage.minimum_percent)
+                    || coverage.paths.is_empty()
+                    || coverage.paths.len() > 30
+                    || coverage.paths.iter().any(|path| {
+                        path.len() > 2000
+                            || path.contains(['\0', '\n', '\r', '\\', ':'])
+                            || path
+                                .split('/')
+                                .any(|part| matches!(part, "" | "." | ".." | ".git"))
+                    })
+            })
+            || row.red_checks.iter().any(|check| {
+                !row.check_ids.contains(&check.check_id)
+                    || !meaningful(&check.failure_marker)
+                    || !(1..=200).contains(&check.runs)
+                    || !(1..=check.runs).contains(&check.min_failures)
+            })
+        {
+            return Err(format!(
+                "冻结需求 {} 须有唯一 R 编号、验收标准和有效检查编号",
+                row.id
+            ));
+        }
+    }
+    Ok(Some(requirements))
+}
+
+pub(crate) fn has_baseline_checks(proposal: &Value) -> bool {
+    proposal["spec"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|row| {
+            row["red_checks"]
+                .as_array()
+                .is_some_and(|checks| !checks.is_empty())
+                || row["green_checks"]
+                    .as_array()
+                    .is_some_and(|checks| !checks.is_empty())
+        })
+}
+
+pub(crate) fn freeze(state: &mut RunCheckpoint, proposal: &Value) -> Result<(), String> {
+    validate_revalidation_scope(state)?;
+    let Some(requirements) = draft(proposal)? else {
+        if enabled(state) || state.receipts.contains_key(REQUIRED) {
+            return Err("已经冻结的工作流重新规划时仍须提供结构化 spec".into());
+        }
+        return Ok(());
+    };
+    let criteria: BTreeSet<_> = state.tasks.iter().flat_map(criteria).collect();
+    let specified: BTreeSet<_> = requirements
+        .iter()
+        .map(|row| row.criterion_id.as_str())
+        .collect();
+    if criteria != specified {
+        return Err("结构化 spec 的 criterion_id 必须覆盖派单验收标准，且只能引用已有标准".into());
+    }
+    let tests = if planning_spec(state).is_some() {
+        acceptance_tests(&json!({"acceptance_tests":state.receipts.get(TESTS)}))?
+    } else {
+        acceptance_tests(proposal)?
+    };
+    freeze_requirements(state, requirements, tests)
+}
+
+fn validate_revalidation_scope(state: &RunCheckpoint) -> Result<(), String> {
+    let Some(pending) = state
+        .receipts
+        .get("/contract/revalidation")
+        .and_then(|row| row["pending"].as_object())
+    else {
+        return Ok(());
+    };
+    let remaining: BTreeSet<_> = state
+        .tasks
+        .iter()
+        .filter(|task| !state.accepted.contains(&task.id))
+        .flat_map(criteria)
+        .collect();
+    if pending.values().any(|ids| {
+        ids.as_array().is_none_or(|ids| {
+            ids.iter()
+                .any(|id| id.as_str().is_none_or(|id| !remaining.contains(id)))
+        })
+    }) {
+        return Err("计划不能删除或缩小已失效验收标准的复验派单".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn freeze_requirements(
+    state: &mut RunCheckpoint,
+    requirements: Vec<Requirement>,
+    tests: Vec<AcceptanceTest>,
+) -> Result<(), String> {
+    let previous = state.receipts.get(SPEC);
+    let approved_change = state
+        .receipts
+        .get(CHANGE)
+        .is_some_and(|change| change["ruling"]["approved"] == true);
+    let affected = if approved_change {
+        changed_requirements(state, &requirements, &tests)?
+    } else if let Some(previous) =
+        previous.filter(|old| old["input_revision"] != state.binding.input_revision)
+    {
+        let old: FrozenSpec =
+            serde_json::from_value(previous.clone()).map_err(|e| e.to_string())?;
+        let mut affected = BTreeSet::new();
+        for row in old.requirements.iter().chain(&requirements) {
+            let before = old.requirements.iter().find(|before| before.id == row.id);
+            let after = requirements.iter().find(|after| after.id == row.id);
+            if json!(before) != json!(after) {
+                affected.insert(row.id.clone());
+            }
+        }
+        let changed_tests: BTreeSet<_> = old
+            .acceptance_tests
+            .iter()
+            .chain(&tests)
+            .filter(|test| {
+                old.acceptance_tests
+                    .iter()
+                    .find(|row| row.id == test.id)
+                    .map(|row| &row.source)
+                    != tests
+                        .iter()
+                        .find(|row| row.id == test.id)
+                        .map(|row| &row.source)
+            })
+            .map(|test| test.id.as_str())
+            .collect();
+        for row in old.requirements.iter().chain(&requirements) {
+            if row
+                .check_ids
+                .iter()
+                .chain(&row.precheck_ids)
+                .any(|id| changed_tests.contains(id.strip_suffix(":syntax").unwrap_or(id)))
+            {
+                affected.insert(row.id.clone());
+            }
+        }
+        Some(affected)
+    } else {
+        None
+    };
+    if enabled(state)
+        && !approved_change
+        && previous.is_some_and(|spec| {
+            spec["requirements"] != json!(requirements)
+                || spec
+                    .get("acceptance_tests")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default()
+                    != json!(tests).as_array().unwrap().clone()
+        })
+    {
+        return Err("冻结需求的修改须经 Referee 批准".into());
+    }
+    let version = crate::execution_evidence::digest(
+        json!([state.binding.input_revision, requirements, tests])
+            .to_string()
+            .as_bytes(),
+    );
+    let spec = FrozenSpec {
+        version,
+        input_revision: state.binding.input_revision.clone(),
+        requirements,
+        acceptance_tests: tests,
+    };
+    if let Some(affected) = affected {
+        migrate_changed_spec(state, &spec, &affected)?;
+    }
+    let version_key = format!("{SPEC}/{}", spec.version);
+    state.receipts.insert(version_key, json!(spec));
+    state.receipts.insert(SPEC.into(), json!(spec));
+    state
+        .receipts
+        .insert(TESTS.into(), json!(spec.acceptance_tests));
+    if approved_change {
+        if let Some(change) = state.receipts.remove(CHANGE) {
+            state
+                .receipts
+                .insert(format!("{CHANGE}/{}", spec.version), change);
+        }
+    }
+    Ok(())
+}
+
+fn migrate_changed_spec(
+    state: &mut RunCheckpoint,
+    spec: &FrozenSpec,
+    affected: &BTreeSet<String>,
+) -> Result<(), String> {
+    let previous: FrozenSpec =
+        serde_json::from_value(state.receipts[SPEC].clone()).map_err(|error| error.to_string())?;
+    let criteria: BTreeSet<String> = previous
+        .requirements
+        .iter()
+        .chain(&spec.requirements)
+        .filter(|row| affected.contains(&row.id))
+        .map(|row| row.criterion_id.clone())
+        .collect();
+    let previous_prefix = format!("/contract/issues/{}/", previous.input_revision);
+    let current_prefix = format!("/contract/issues/{}/", state.binding.input_revision);
+    let keys: Vec<_> = state
+        .receipts
+        .keys()
+        .filter(|key| key.starts_with(&previous_prefix))
+        .cloned()
+        .collect();
+    // Validate the entire migration before changing any receipt.
+    let mut migrated = Vec::new();
+    for key in keys {
+        let original = state.receipts[&key].clone();
+        let mut ledger: Ledger =
+            serde_json::from_value(original.clone()).map_err(|error| error.to_string())?;
+        let changed_ids: BTreeSet<_> = ledger
+            .issues
+            .iter()
+            .filter(|(_, issue)| {
+                issue
+                    .ref_requirement
+                    .as_ref()
+                    .is_some_and(|id| affected.contains(id))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &changed_ids {
+            ledger.issues.get_mut(id).unwrap().status = Status::Superseded;
+        }
+        ledger.responses.retain(|id, _| !changed_ids.contains(id));
+        ledger.rulings.retain(|id, _| !changed_ids.contains(id));
+        ledger.escalated.clear();
+        ledger.pending_check = None;
+        ledger.arbitration_checks.clear();
+        ledger.arbitration_return = None;
+        let target = format!(
+            "{current_prefix}{}",
+            key.strip_prefix(&previous_prefix).unwrap()
+        );
+        if target != key && state.receipts.contains_key(&target) {
+            return Err("输入版本迁移存在重复问题台账，保留现场等待核对".into());
+        }
+        migrated.push((key, target, original, json!(ledger)));
+    }
+    let mut invalidated = BTreeMap::<String, BTreeSet<String>>::new();
+    if let Some(nodes) = state
+        .receipts
+        .get("/contract/revalidation")
+        .and_then(|r| r["pending"].as_object())
+    {
+        for (id, value) in nodes {
+            invalidated.insert(
+                id.clone(),
+                serde_json::from_value(value.clone()).map_err(|e| e.to_string())?,
+            );
+        }
+    }
+    for task in &state.tasks {
+        let affected_criteria: BTreeSet<_> = self::criteria(task)
+            .filter(|id| criteria.contains(*id))
+            .map(str::to_owned)
+            .collect();
+        if state.accepted.contains(&task.id) && !affected_criteria.is_empty() {
+            invalidated
+                .entry(task.id.clone())
+                .or_default()
+                .extend(affected_criteria);
+        }
+        if state.accepted.contains(&task.id)
+            && task
+                .depends_on
+                .iter()
+                .any(|id| invalidated.contains_key(id))
+        {
+            invalidated
+                .entry(task.id.clone())
+                .or_default()
+                .extend(self::criteria(task).map(str::to_owned));
+        }
+    }
+    // Accepted history is immutable. The remaining plan must revalidate these
+    // criteria rather than silently treating the old acceptance as current.
+    let remaining: BTreeSet<_> = state
+        .tasks
+        .iter()
+        .filter(|task| !state.accepted.contains(&task.id))
+        .flat_map(self::criteria)
+        .map(str::to_owned)
+        .collect();
+    if invalidated
+        .values()
+        .flatten()
+        .any(|id| !remaining.contains(id))
+    {
+        return Err(
+            "变更涉及已验收标准，剩余计划须包含对应的新版本验证；历史接收记录保持不变".into(),
+        );
+    }
+    for (key, target, old, new) in migrated {
+        state.receipts.insert(
+            format!("/contract/issues-history/{}/{key}", previous.version),
+            old,
+        );
+        state.receipts.insert(target, new);
+    }
+    state.receipts.remove(GATE);
+    state.receipts.remove("/publication/integration");
+    state.receipts.insert(
+        "/contract/revalidation".into(),
+        json!({"spec_version":spec.version,"pending":invalidated,"affected_requirements":affected}),
+    );
+    Ok(())
+}
+
+pub(crate) fn changed_requirements(
+    state: &RunCheckpoint,
+    requirements: &[Requirement],
+    tests: &[AcceptanceTest],
+) -> Result<Option<BTreeSet<String>>, String> {
+    let Some(change) = state.receipts.get(CHANGE).filter(|change| {
+        enabled(state) && change["ruling"]["approved"] == true && change["request"].is_object()
+    }) else {
+        return Ok(None);
+    };
+    let request: ChangeRequest = decode(change, "request")?;
+    let previous: FrozenSpec =
+        serde_json::from_value(state.receipts[SPEC].clone()).map_err(|error| error.to_string())?;
+    let allowed_criteria: BTreeSet<_> = previous
+        .requirements
+        .iter()
+        .filter(|row| request.ref_requirements.contains(&row.id))
+        .map(|row| &row.criterion_id)
+        .collect();
+    let before: BTreeMap<_, _> = previous
+        .requirements
+        .iter()
+        .map(|row| (&row.id, row))
+        .collect();
+    let after: BTreeMap<_, _> = requirements.iter().map(|row| (&row.id, row)).collect();
+    let mut affected = request.ref_requirements;
+    for (id, row) in &before {
+        if !affected.contains(*id) && after.get(id).is_none_or(|new| json!(new) != json!(row)) {
+            return Err(format!("需求 {id} 超出已批准的变更范围"));
+        }
+    }
+    for (id, row) in &after {
+        if !before.contains_key(id) || affected.contains(*id) {
+            if !allowed_criteria.contains(&row.criterion_id) {
+                return Err(format!("新增需求 {id} 超出已批准的验收范围"));
+            }
+            affected.insert((*id).clone());
+        }
+    }
+    let old_tests: BTreeMap<_, _> = previous
+        .acceptance_tests
+        .iter()
+        .map(|test| (test.id.as_str(), &test.source))
+        .collect();
+    let new_tests: BTreeMap<_, _> = tests
+        .iter()
+        .map(|test| (test.id.as_str(), &test.source))
+        .collect();
+    let checks_for = |scope: bool| {
+        previous
+            .requirements
+            .iter()
+            .chain(requirements)
+            .filter(|row| affected.contains(&row.id) == scope)
+            .flat_map(|row| row.check_ids.iter().chain(&row.precheck_ids))
+            .map(|id| id.strip_suffix(":syntax").unwrap_or(id).to_owned())
+            .collect::<BTreeSet<_>>()
+    };
+    let editable_checks = checks_for(true);
+    let retained_checks = checks_for(false);
+    for id in old_tests.keys().chain(new_tests.keys()).copied() {
+        if old_tests.get(id) != new_tests.get(id)
+            && (!editable_checks.contains(id) || retained_checks.contains(id))
+        {
+            return Err(format!("验收测试 {id} 超出已批准的变更范围"));
+        }
+    }
+    if json!(before) == json!(after) && old_tests == new_tests {
+        return Err("新需求版本须包含已批准的实际变更".into());
+    }
+    Ok(Some(affected))
+}
+
+fn criteria(task: &RunTask) -> impl Iterator<Item = &str> {
+    task.contract
+        .get("criterion_ids")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+}
+
+pub(crate) fn requirements_for(
+    state: &RunCheckpoint,
+    task: &RunTask,
+) -> Result<Vec<Requirement>, String> {
+    let scope: BTreeSet<_> = criteria(task).collect();
+    Ok(frozen_requirements(state)?
+        .into_iter()
+        .filter(|row| scope.contains(row.criterion_id.as_str()))
+        .collect())
+}
+
+pub(crate) fn frozen_requirements(state: &RunCheckpoint) -> Result<Vec<Requirement>, String> {
+    let spec: FrozenSpec =
+        serde_json::from_value(state.receipts[SPEC].clone()).map_err(|e| e.to_string())?;
+    Ok(spec.requirements)
+}
+
+pub(crate) fn acceptance_paths(state: &RunCheckpoint) -> Vec<String> {
+    if !enabled(state) {
+        return vec![];
+    }
+    state.receipts[SPEC]["requirements"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|row| {
+            row["acceptance_paths"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+fn ledger_key(state: &RunCheckpoint) -> Result<String, String> {
+    let task = state.next_pending().ok_or("缺少当前派单")?;
+    Ok(format!(
+        "/contract/issues/{}/{}",
+        state.binding.input_revision, task.id
+    ))
+}
+
+fn ledger(state: &RunCheckpoint) -> Result<Ledger, String> {
+    state
+        .receipts
+        .get(&ledger_key(state)?)
+        .map(|value| serde_json::from_value(value.clone()).map_err(|e| e.to_string()))
+        .unwrap_or_else(|| Ok(Ledger::default()))
+}
+
+pub(crate) fn version(state: &RunCheckpoint) -> &Value {
+    state
+        .receipts
+        .get(SPEC)
+        .map(|spec| &spec["version"])
+        .unwrap_or(&Value::Null)
+}
+
+pub(crate) fn verify_report(state: &RunCheckpoint, report: &Value) -> Result<(), String> {
+    if report["spec_version"] != *version(state) {
+        return Err("报告须原样返回冻结的 spec_version".into());
+    }
+    let task = state.next_pending().ok_or("缺少当前派单")?;
+    let requirements = requirements_for(state, task)?;
+    let known: BTreeSet<_> = requirements.iter().map(|row| row.id.as_str()).collect();
+    if state.phase == RunPhase::Execute {
+        if !matches!(
+            report["action"].as_str(),
+            Some("submit" | "wait" | "request_change")
+        ) {
+            return Err("冻结需求只能通过变更请求修改".into());
+        }
+        if report["action"] == "submit" {
+            let claims: Vec<Claim> = decode(report, "claims")?;
+            let reported: BTreeSet<_> = claims
+                .iter()
+                .map(|claim| claim.ref_requirement.as_str())
+                .collect();
+            if known != reported
+                || claims.len() != reported.len()
+                || claims.iter().any(|claim| {
+                    !meaningful(&claim.implementation) || !meaningful(&claim.verification)
+                })
+            {
+                return Err(
+                    "Worker 须为派单内每条需求提供唯一 claim，包含实现位置及验证依据".into(),
+                );
+            }
+        }
+    }
+    if state.phase == RunPhase::Review && report["action"] == "dispatch" {
+        return Err("冻结需求只接受结构化 issues 或提交变更请求".into());
+    }
+    Ok(())
+}
+
+pub(crate) fn verified(state: &RunCheckpoint) -> bool {
+    state.next_pending().is_some_and(|task| {
+        state.receipts.get(GATE).is_some_and(|gate| {
+            gate["passed"] == true
+                && gate["task_id"] == task.id
+                && gate["binding"] == json!(state.binding)
+                && gate["spec_version"] == *version(state)
+        })
+    })
+}
+
+pub(crate) fn may_attempt(state: &RunCheckpoint, round_limit: u8) -> Result<bool, String> {
+    let ledger = ledger(state)?;
+    Ok(ledger.rounds < round_limit && ledger.repeated_gate_failures < 3)
+}
+
+pub(crate) fn finish_verification(state: &mut RunCheckpoint, result: Value) -> Result<(), String> {
+    let key = ledger_key(state)?;
+    let mut ledger = ledger(state)?;
+    ledger.rounds += 1;
+    let passed = result["passed"] == true;
+    let task = state.next_pending().ok_or("缺少当前派单")?;
+    let requirements = requirements_for(state, task)?;
+    if passed {
+        ledger.repeated_gate_failures = 0;
+        ledger.gate_failure_signature = None;
+        for (id, issue) in &mut ledger.issues {
+            if id.starts_with("gate:") {
+                issue.status = Status::Resolved;
+            } else if matches!(issue.status, Status::FixPlanned | Status::Fixed) {
+                issue.status = Status::FixSubmitted;
+            }
+        }
+    } else {
+        let failed: Vec<_> = result["checks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|row| row["passed"] != true)
+            .map(|row| {
+                json!([
+                    row["check_id"],
+                    row["exit_code"],
+                    row["failure_digest"],
+                    row["detail"]
+                ])
+            })
+            .collect();
+        let signature = crate::execution_evidence::digest(json!(failed).to_string().as_bytes());
+        ledger.repeated_gate_failures =
+            if ledger.gate_failure_signature.as_ref() == Some(&signature) {
+                ledger.repeated_gate_failures + 1
+            } else {
+                1
+            };
+        ledger.gate_failure_signature = Some(signature);
+    }
+    for row in result["checks"].as_array().into_iter().flatten() {
+        let Some(check) = row["check_id"].as_str() else {
+            continue;
+        };
+        let id = format!("gate:{check}");
+        if row["passed"] == true {
+            if let Some(issue) = ledger.issues.get_mut(&id) {
+                issue.status = Status::Resolved;
+            }
+        } else {
+            let requirement = requirements.iter().find(|item| {
+                row["ref_requirement"] == item.id
+                    || item.check_ids.iter().any(|item_id| item_id == check)
+            });
+            let evidence = row["stderr"]
+                .as_str()
+                .or_else(|| row["detail"].as_str())
+                .unwrap_or("检查未通过")
+                .to_owned();
+            let issue = Issue {
+                id: id.clone(),
+                ref_requirement: requirement.map(|item| item.id.clone()),
+                severity: Severity::Blocker,
+                evidence,
+                status: Status::Open,
+            };
+            let key = if ledger.issues.get(&id).is_some_and(Issue::terminal) {
+                format!("{id}:{}", ledger.rounds)
+            } else {
+                id
+            };
+            ledger
+                .issues
+                .insert(key.clone(), Issue { id: key, ..issue });
+        }
+    }
+    state.receipts.insert(GATE.into(), result);
+    if !passed {
+        state.receipts.remove("/worker/input-tree");
+    }
+    state.receipts.insert(key, json!(ledger));
+    state.phase = if passed {
+        RunPhase::Review
+    } else {
+        RunPhase::Execute
+    };
+    Ok(())
+}
+
+pub(crate) fn request_change(state: &mut RunCheckpoint, report: &Value) -> Result<(), String> {
+    let from = match state.phase {
+        RunPhase::Review => "reviewer",
+        RunPhase::Execute | RunPhase::Rebuttal => "worker",
+        _ => return Err("当前阶段不能提交需求变更".into()),
+    };
+    if !enabled(state) {
+        return Err("需求冻结后才能提交变更".into());
+    }
+    let request = &report["change_request"];
+    let fields: ChangeRequest = decode(report, "change_request")?;
+    let known: BTreeSet<_> = requirements_for(state, state.next_pending().ok_or("缺少当前派单")?)?
+        .into_iter()
+        .map(|row| row.id)
+        .collect();
+    if fields.ref_requirements.is_empty()
+        || !fields.ref_requirements.is_subset(&known)
+        || !meaningful(&fields.change)
+        || !meaningful(&fields.reason)
+    {
+        return Err("变更请求须引用当前派单的需求编号，并说明修改内容和理由".into());
+    }
+    let existing = state.receipts.get(CHANGE);
+    if existing.is_some_and(|row| row["ruling"].is_null() || row["request"] == *request) {
+        return Err("已有待裁决或相同的需求变更请求".into());
+    }
+    let entry = json!({
+        "request":request, "from":from, "return_phase":state.phase,
+        "spec_version":version(state)
+    });
+    if let Some(version) = version(state).as_str().map(str::to_owned) {
+        if let Some(baseline) = state
+            .receipts
+            .get(SPEC_CHECK)
+            .filter(|row| row["passed"] == true)
+            .cloned()
+        {
+            state
+                .receipts
+                .insert(format!("{SPEC_CHECK}/{version}"), baseline);
+        }
+    }
+    if let Some(previous) = state.receipts.insert(CHANGE.into(), entry) {
+        let digest = crate::execution_evidence::digest(previous.to_string().as_bytes());
+        state
+            .receipts
+            .insert(format!("{CHANGE}/{digest}"), previous);
+    }
+    state.phase = RunPhase::Arbitrate;
+    Ok(())
+}
+
+pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), String> {
+    if report["action"] == "request_change" {
+        return request_change(state, report);
+    }
+    let key = ledger_key(state)?;
+    let mut ledger = ledger(state)?;
+    let known: BTreeSet<_> = requirements_for(state, state.next_pending().ok_or("缺少当前派单")?)?
+        .into_iter()
+        .map(|row| row.id)
+        .collect();
+    let issues: Vec<Issue> = decode(report, "issues")?;
+    if issues.len() > MAX_ISSUES {
+        return Err("issues 最多 200 项".into());
+    }
+    let mut submitted = BTreeSet::new();
+    for issue in issues {
+        let related = issue
+            .ref_requirement
+            .as_ref()
+            .is_some_and(|id| known.contains(id));
+        if !is_numbered(&issue.id, "I-")
+            || issue.status != Status::Open
+            || !meaningful(&issue.evidence)
+            || (issue.ref_requirement.is_some() && !related)
+            || (!related && issue.severity != Severity::Minor)
+            || !submitted.insert(issue.id.clone())
+        {
+            return Err(format!(
+                "问题 {} 的编号、需求引用、严重级别、证据或状态无效",
+                issue.id
+            ));
+        }
+        if ledger.issues.get(&issue.id).is_some_and(|old| {
+            old.terminal()
+                || old.ref_requirement != issue.ref_requirement
+                || old.severity != issue.severity
+        }) || ledger.issues.values().any(|old| {
+            old.id != issue.id
+                && old.ref_requirement == issue.ref_requirement
+                && old.evidence.trim() == issue.evidence.trim()
+        }) {
+            return Err(format!(
+                "问题 {} 已结案、重复或改变了原需求和严重级别",
+                issue.id
+            ));
+        }
+        ledger.issues.insert(issue.id.clone(), issue);
+    }
+    let closures: Vec<IssueClosure> = report
+        .get("issue_closures")
+        .map(|value| {
+            serde_json::from_value(value.clone()).map_err(|e| format!("issue_closures 无效：{e}"))
+        })
+        .transpose()?
+        .unwrap_or_default();
+    let mut closed = BTreeSet::new();
+    for closure in closures {
+        let issue = ledger
+            .issues
+            .get_mut(&closure.id)
+            .ok_or("关闭请求引用了未知问题")?;
+        if !closed.insert(closure.id.clone())
+            || submitted.contains(&closure.id)
+            || !matches!(issue.status, Status::FixSubmitted)
+            || !meaningful(&closure.evidence)
+            || !verified(state)
+            || state.receipts[GATE]["tree"] != closure.candidate_tree
+        {
+            return Err("关闭问题须有已提交修复、当前候选通过检查及明确关闭证据；待修复和未重列问题不能自动关闭".into());
+        }
+        issue.status = Status::Resolved;
+    }
+    if ledger.issues.len() > MAX_ISSUES {
+        return Err("问题台账最多 200 项".into());
+    }
+    let blockers = ledger
+        .issues
+        .values()
+        .filter(|issue| issue.blocking() && issue.severity == Severity::Blocker)
+        .count();
+    ledger.stalled = if blockers > 0
+        && ledger
+            .previous_blockers
+            .is_some_and(|previous| blockers >= previous)
+    {
+        ledger.stalled + 1
+    } else {
+        0
+    };
+    ledger.previous_blockers = Some(blockers);
+    let blocking = ledger.issues.values().any(Issue::blocking);
+    match report["action"].as_str() {
+        Some("accept") if blocking => return Err("仍有未解决的阻塞或重大问题，不能通过审查".into()),
+        Some("revise") if !blocking => {
+            return Err("只有存在未解决的阻塞或重大问题才能退回，次要问题可随通过结论记录".into())
+        }
+        Some("revise") => state.phase = RunPhase::Rebuttal,
+        _ => {}
+    }
+    if report["action"] == "accept" {
+        let scope: BTreeSet<_> = criteria(state.next_pending().ok_or("缺少当前派单")?)
+            .map(str::to_owned)
+            .collect();
+        if let Some(revalidation) = state.receipts.get_mut("/contract/revalidation") {
+            if let Some(pending) = revalidation["pending"].as_object_mut() {
+                pending.retain(|_, ids| {
+                    !ids.as_array().is_some_and(|ids| {
+                        ids.iter()
+                            .all(|id| id.as_str().is_some_and(|id| scope.contains(id)))
+                    })
+                });
+            }
+        }
+    }
+    state.receipts.insert(key, json!(ledger));
+    Ok(())
+}
+
+pub(crate) fn respond(state: &mut RunCheckpoint, report: &Value) -> Result<(), String> {
+    let key = ledger_key(state)?;
+    let mut ledger = ledger(state)?;
+    let responses: Vec<Response> = decode(report, "responses")?;
+    let active: BTreeSet<_> = ledger
+        .issues
+        .values()
+        .filter(|issue| !issue.terminal())
+        .map(|row| row.id.clone())
+        .collect();
+    let mut seen = BTreeSet::new();
+    let mut disputed = false;
+    for response in responses {
+        if !active.contains(&response.id)
+            || !seen.insert(response.id.clone())
+            || !meaningful(&response.evidence)
+        {
+            return Err("Worker 须为每个未解决问题提供唯一的 fix/dispute 和具体依据".into());
+        }
+        let issue = ledger.issues.get_mut(&response.id).unwrap();
+        if ledger.rulings.contains_key(&response.id)
+            && matches!(response.decision, ResponseDecision::Dispute)
+        {
+            return Err(format!("问题 {} 已裁决，必须按裁决执行", response.id));
+        }
+        issue.status = match response.decision {
+            ResponseDecision::Fix => {
+                match response.execution_status {
+                    Some(FixExecutionStatus::Applied) => {
+                        return Err("只读问题回应不能登记实际修复；请记录 planned 后返回可写实施，再提交候选".into());
+                    }
+                    _ => Status::FixPlanned,
+                }
+            }
+            ResponseDecision::Dispute => {
+                disputed = true;
+                Status::Disputed
+            }
+        };
+        ledger.responses.insert(response.id.clone(), response);
+    }
+    if active != seen {
+        return Err("Worker 须逐条回应全部未解决问题".into());
+    }
+    ledger.escalated = ledger
+        .issues
+        .values()
+        .filter(|issue| {
+            issue.status == Status::Disputed
+                || (ledger.stalled >= 2
+                    && issue.blocking()
+                    && issue.severity == Severity::Blocker
+                    && !ledger.rulings.contains_key(&issue.id))
+        })
+        .map(|issue| issue.id.clone())
+        .collect();
+    if disputed || !ledger.escalated.is_empty() {
+        ledger.arbitration_checks.clear();
+        ledger.arbitration_return = Some(
+            if disputed
+                && ledger.issues.values().any(|issue| {
+                    matches!(
+                        issue.status,
+                        Status::Fixed | Status::FixPlanned | Status::FixSubmitted
+                    )
+                })
+            {
+                RunPhase::Execute
+            } else {
+                RunPhase::Review
+            },
+        );
+        state.phase = RunPhase::Arbitrate;
+    } else {
+        state.phase = RunPhase::Execute;
+    }
+    state.receipts.remove("/worker/input-tree");
+    state.receipts.insert(key, json!(ledger));
+    Ok(())
+}
+
+pub(crate) fn request_check(state: &mut RunCheckpoint, report: &Value) -> Result<(), String> {
+    let key = ledger_key(state)?;
+    let mut ledger = ledger(state)?;
+    let request: ArbitrationCheck = decode(report, "check_request")?;
+    let task = state.next_pending().ok_or("缺少当前派单")?;
+    let requirement = ledger
+        .issues
+        .get(&request.issue_id)
+        .and_then(|issue| issue.ref_requirement.as_deref());
+    if !verified(state)
+        || !ledger.escalated.contains(&request.issue_id)
+        || !requirements_for(state, task)?.iter().any(|row| {
+            Some(row.id.as_str()) == requirement && row.check_ids.contains(&request.check_id)
+        })
+        || state.receipts[GATE]["checks"]
+            .as_array()
+            .is_none_or(|checks| {
+                !checks
+                    .iter()
+                    .any(|check| check["check_id"] == request.check_id && check["passed"] == true)
+            })
+    {
+        return Err("复验只能引用当前争议需求已通过的冻结检查编号".into());
+    }
+    if ledger.pending_check.is_some()
+        || ledger
+            .arbitration_checks
+            .iter()
+            .any(|result| result["check_id"] == request.check_id)
+    {
+        return Err("同一争议轮的检查已申请或已完成，请使用现有回执裁决".into());
+    }
+    ledger.pending_check = Some(request);
+    state.receipts.insert(key, json!(ledger));
+    state.phase = RunPhase::ArbitrationCheck;
+    Ok(())
+}
+
+pub(crate) fn pending_check(state: &RunCheckpoint) -> Result<ArbitrationCheck, String> {
+    ledger(state)?
+        .pending_check
+        .ok_or_else(|| "缺少已受理的仲裁复验".into())
+}
+
+pub(crate) fn finish_arbitration_check(
+    state: &mut RunCheckpoint,
+    result: Value,
+) -> Result<(), String> {
+    let key = ledger_key(state)?;
+    let mut ledger = ledger(state)?;
+    let request = ledger.pending_check.take().ok_or("缺少已受理的仲裁复验")?;
+    if result["check_id"] != request.check_id
+        || result["issue_id"] != request.issue_id
+        || result["tree"] != state.receipts[GATE]["tree"]
+        || result["binding"] != json!(state.binding)
+        || result["spec_version"] != *version(state)
+    {
+        return Err("仲裁复验回执与争议、候选或冻结需求不匹配".into());
+    }
+    ledger.arbitration_checks.push(result);
+    state.receipts.insert(key, json!(ledger));
+    state.phase = RunPhase::Arbitrate;
+    Ok(())
+}
+
+pub(crate) fn rule(state: &mut RunCheckpoint, report: &Value) -> Result<(), String> {
+    if let Some(change) = state
+        .receipts
+        .get_mut(CHANGE)
+        .filter(|change| change["ruling"].is_null())
+    {
+        let ruling: ChangeRuling = decode(report, "change_ruling")?;
+        if !meaningful(&ruling.reason) {
+            return Err("变更裁决须提供理由".into());
+        }
+        let resume = change
+            .get("return_phase")
+            .cloned()
+            .map(serde_json::from_value::<RunPhase>)
+            .transpose()
+            .map_err(|error| error.to_string())?
+            .unwrap_or(RunPhase::Review);
+        change["ruling"] = json!(ruling);
+        state.phase = if ruling.approved {
+            RunPhase::Plan
+        } else {
+            resume
+        };
+        return Ok(());
+    }
+    let key = ledger_key(state)?;
+    let mut ledger = ledger(state)?;
+    let rulings: Vec<Ruling> = decode(report, "rulings")?;
+    let mut seen = BTreeSet::new();
+    let mut fix = false;
+    for ruling in rulings {
+        if !ledger.escalated.contains(&ruling.id)
+            || !seen.insert(ruling.id.clone())
+            || !meaningful(&ruling.reason)
+        {
+            return Err("Referee 只能逐条裁决当前争议或升级的问题，且每条须说明理由".into());
+        }
+        let issue = ledger
+            .issues
+            .get_mut(&ruling.id)
+            .ok_or("裁决缺少对应问题")?;
+        issue.status = match ruling.decision {
+            RulingDecision::Fix => {
+                fix = true;
+                Status::FixPlanned
+            }
+            RulingDecision::Wontfix => Status::Wontfix,
+        };
+        ledger.rulings.insert(ruling.id.clone(), ruling);
+    }
+    if seen != ledger.escalated || seen.is_empty() {
+        return Err("Referee 须裁决全部且仅限当前争议问题".into());
+    }
+    let failed_check = ledger
+        .arbitration_checks
+        .iter()
+        .any(|result| result["passed"] != true);
+    if failed_check {
+        if let Some(gate) = state.receipts.get_mut(GATE) {
+            gate["passed"] = json!(false);
+            gate["arbitration_checks"] = json!(ledger.arbitration_checks);
+        }
+    }
+    state.phase = if failed_check
+        || fix
+        || ledger.issues.values().any(|issue| {
+            matches!(
+                issue.status,
+                Status::Fixed | Status::FixPlanned | Status::FixSubmitted
+            )
+        }) {
+        RunPhase::Execute
+    } else {
+        ledger.arbitration_return.unwrap_or(RunPhase::Review)
+    };
+    ledger.escalated.clear();
+    ledger.arbitration_return = None;
+    state.receipts.insert(key, json!(ledger));
+    Ok(())
+}
+
+pub(crate) fn context(state: &RunCheckpoint) -> Result<Value, String> {
+    if matches!(
+        state.phase,
+        RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage
+    ) {
+        let planning = planning_spec(state).map(|receipt| &receipt["spec"]);
+        return Ok(
+            json!({"frozen_spec":state.receipts.get(SPEC),"change":state.receipts.get(CHANGE),
+            "baseline_check":state.receipts.get(SPEC_CHECK).filter(|row|row["input_revision"]==state.binding.input_revision),
+            "prior_draft":state.receipts.get(PROPOSAL).map(|proposal| &proposal["spec"]),
+            "worker_planning_spec":planning,"revalidation":state.receipts.get("/contract/revalidation")}),
+        );
+    }
+    let ledger = ledger(state)?;
+    if state.phase == RunPhase::Arbitrate {
+        let scope: BTreeSet<_> = ledger
+            .escalated
+            .iter()
+            .filter_map(|id| ledger.issues.get(id))
+            .filter_map(|issue| issue.ref_requirement.as_deref())
+            .collect();
+        let requirements: Vec<_> =
+            requirements_for(state, state.next_pending().ok_or("缺少当前派单")?)?
+                .into_iter()
+                .filter(|requirement| scope.contains(requirement.id.as_str()))
+                .collect();
+        let ids: BTreeSet<_> = requirements
+            .iter()
+            .flat_map(|row| row.check_ids.iter().map(String::as_str))
+            .collect();
+        let evidence: Vec<_> = state
+            .receipts
+            .get(GATE)
+            .and_then(|gate| gate["checks"].as_array())
+            .into_iter()
+            .flatten()
+            .filter(|check| {
+                check["check_id"]
+                    .as_str()
+                    .is_some_and(|id| ids.contains(id))
+                    || check["ref_requirement"]
+                        .as_str()
+                        .is_some_and(|id| scope.contains(id))
+            })
+            .collect();
+        return Ok(json!({
+            "change":state.receipts.get(CHANGE).filter(|change|change["ruling"].is_null()),
+            "requirements":requirements,
+            "verification":evidence,
+            "arbitration_checks":ledger.arbitration_checks,
+            "disputes":ledger.escalated.iter().map(|id|json!({"issue":ledger.issues.get(id),"worker_response":ledger.responses.get(id)})).collect::<Vec<_>>()
+        }));
+    }
+    Ok(json!({
+        "requirements":requirements_for(state,state.next_pending().ok_or("缺少当前派单")?)?,
+        "issues":ledger.issues,
+        "rulings":ledger.rulings,
+        "revalidation":state.receipts.get("/contract/revalidation"),
+        "verification":state.receipts.get(GATE).filter(|gate|state.next_pending().is_some_and(|task|
+            gate["task_id"]==task.id && gate["spec_version"]==*version(state))),
+        "change":state.receipts.get(CHANGE)
+    }))
+}
+
+#[cfg(test)]
+#[path = "workflow_contract_tests.rs"]
+mod tests;

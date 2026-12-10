@@ -1,0 +1,1040 @@
+#![cfg(target_os = "linux")]
+
+use auto_monitor_core::{
+    agent_workflow,
+    console_session::{CreateTask, ModuleEvent, Session},
+    run_checkpoint::open_run,
+};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+struct Fixture(PathBuf);
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        if std::env::var_os("STRUCTURED_TEST_KEEP").is_none() {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+fn git(root: &Path, args: &[&str]) {
+    let result = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+}
+
+#[test]
+#[ignore = "invoked as a real isolated role process"]
+fn role_artifact() {
+    let args: Vec<_> = std::env::args_os().collect();
+    let context: Value = serde_json::from_slice(&fs::read(&args[args.len() - 2]).unwrap()).unwrap();
+    let output = &args[args.len() - 1];
+    let stage = context["stage"].as_str().unwrap();
+    let workspace = Path::new(context["workspace"].as_str().unwrap());
+    let mut report = context["report_template"].clone();
+    let workflow = &context["workflow_contract"];
+    let typed = context["development_kind"] == "bugfix";
+    let generated = context["development_kind"] == "feature";
+    let refactor = context["development_kind"] == "refactor";
+    let flaky = context["agent"]["model"] == "flaky-fixture";
+    let coverage = matches!(
+        context["agent"]["model"].as_str(),
+        Some("coverage-fixture" | "coverage-forged" | "coverage-native")
+    );
+    let model = context["agent"]["model"].as_str().unwrap();
+    let recheck = matches!(model, "arbitration-check" | "arbitration-check-fails");
+    let change = matches!(model, "change-approved" | "change-rejected");
+    let integration = model.starts_with("integration-");
+    let acceptance_id = if generated { "A-1" } else { "acceptance" };
+    let syntax_id = if generated { "A-1:syntax" } else { "syntax" };
+    match stage {
+        "plan" | "plan_assignments" => {
+            let mut build = json!({"id":"BUILD","module_id":"main","file":"app.txt","symbol":"app.txt",
+                "objective":"交付文件","inputs":"初始需求","outputs":"交付文本","boundaries":["仅修改 app.txt"],
+                "verification":["Given 仓库 | When 读取 app.txt | Then 内容等于 delivered"],
+                "depends_on":[],"delivery_scope":"function","criterion_ids":["main:1"],"check_ids":[acceptance_id],
+                "test_files":[],"edit_files":["app.txt"],"dispatch_requirements":{"workspace":"project_worktree","tests":[]},
+                "publication_check_ids":[],"review_test":null});
+            if refactor {
+                build["edit_files"] = json!(["app.txt", "public.txt", "complexity.txt"]);
+            }
+            if coverage {
+                build["edit_files"] = json!(["app.txt", "src with spaces/extra.txt"]);
+                if model == "coverage-native" {
+                    build["edit_files"] = json!([
+                        "app.txt",
+                        "src with spaces/extra.txt",
+                        "src with spaces/main.c"
+                    ]);
+                }
+            }
+            if integration {
+                build["edit_files"] = json!(["app.txt", "integration.txt"]);
+            }
+            let mut verify = build.clone();
+            verify["id"] = json!("VERIFY");
+            verify["kind"] = json!("verification");
+            verify["depends_on"] = json!(["BUILD"]);
+            verify["delivery_scope"] = json!("requirement");
+            verify["criterion_ids"] = json!(["main:1", "req:1:1"]);
+            verify["edit_files"] = json!([]);
+            verify["dispatch_requirements"] = Value::Null;
+            verify["publication_source_task"] = Value::Null;
+            report["plan"] = json!([build, verify]);
+            report["spec"] = json!([
+                {"id":"R1","criterion_id":"main:1","requirement":"生成 app.txt",
+                 "acceptance":"app.txt 内容精确等于 delivered","check_ids":["acceptance"],
+                 "precheck_ids":["syntax"],"red_checks":[{"check_id":"acceptance","failure_marker":"EXPECTED_BASELINE_FAILURE"}],
+                 "acceptance_paths":["acceptance.sh"]},
+                {"id":"R2","criterion_id":"req:1:1","requirement":"验证公开交付内容",
+                 "acceptance":"重复运行接受断言","check_ids":["acceptance"],
+                 "precheck_ids":["syntax"],"red_checks":[{"check_id":"acceptance","failure_marker":"EXPECTED_BASELINE_FAILURE"}],
+                 "acceptance_paths":["acceptance.sh"]}
+            ]);
+            if (typed || generated || refactor) && stage == "plan" {
+                report["plan"] = json!([]);
+                if generated {
+                    report["acceptance_tests"] = json!([{"id":"A-1","source":"test -f app.txt && test \"$(cat app.txt)\" = delivered || { echo EXPECTED_BASELINE_FAILURE; exit 7; }"}]);
+                    for requirement in report["spec"].as_array_mut().unwrap() {
+                        requirement["check_ids"] = json!([acceptance_id]);
+                        requirement["precheck_ids"] = json!([syntax_id]);
+                        requirement["red_checks"][0]["check_id"] = json!(acceptance_id);
+                        requirement["acceptance_paths"] = json!([]);
+                    }
+                    if coverage {
+                        report["spec"][0]["check_ids"] = json!([acceptance_id, "coverage"]);
+                        report["spec"][0]["diff_coverage"] = json!({
+                            "check_id":"coverage","paths":["app.txt","src with spaces"]
+                        });
+                        if model == "coverage-native" {
+                            report["spec"][0]["diff_coverage"]["paths"] =
+                                json!(["src with spaces/main.c"]);
+                        }
+                    }
+                    if change {
+                        report["acceptance_tests"].as_array_mut().unwrap().push(json!({
+                            "id":"A-2","source":"test -f app.txt || { echo EXPECTED_BASELINE_FAILURE; exit 7; }"
+                        }));
+                        report["spec"][1]["check_ids"] = json!(["A-2"]);
+                        report["spec"][1]["precheck_ids"] = json!(["A-2:syntax"]);
+                        report["spec"][1]["red_checks"][0]["check_id"] = json!("A-2");
+                        if workflow["change"]["ruling"]["approved"] == true {
+                            report["spec"][0]["requirement"] =
+                                json!("生成 app.txt 交付文件并明确内容");
+                            if context["repair_only"] != true {
+                                report["spec"][1]["requirement"] =
+                                    json!("试图扩大已批准的变更范围");
+                            } else {
+                                assert!(context["report_error"]
+                                    .as_str()
+                                    .unwrap()
+                                    .contains("R2 超出"));
+                            }
+                        }
+                    }
+                } else if refactor {
+                    for row in report["spec"].as_array_mut().unwrap() {
+                        row["check_ids"] = json!(["acceptance", "behavior", "complexity"]);
+                        row["green_checks"] = json!(["acceptance", "behavior", "complexity"]);
+                        row["red_checks"] = json!([]);
+                    }
+                    report["spec"][0]["baseline_comparisons"] = json!([
+                        {"check_id":"behavior","rule":{"kind":"stdout_equal"}},
+                        {"check_id":"complexity","rule":{"kind":"metric_improvement","direction":"decrease","minimum_delta":2}}
+                    ]);
+                } else {
+                    report["bug"] = json!({"observed":"缺少交付文件","expected":"内容等于 delivered","reproduction":"运行 sh acceptance.sh","environment":"Linux","evidence":"基线测试以 7 退出"});
+                    if flaky {
+                        for row in report["spec"].as_array_mut().unwrap() {
+                            row["red_checks"][0]["runs"] = json!(3);
+                            row["red_checks"][0]["min_failures"] = json!(2);
+                        }
+                    }
+                }
+            }
+            if stage == "plan_assignments" {
+                assert!(typed || generated || refactor);
+                assert_eq!(context["read_only"], true);
+                assert_eq!(workflow["baseline_check"]["passed"], true);
+                assert_eq!(workflow["frozen_spec"]["version"], report["spec_version"]);
+                report.as_object_mut().unwrap().remove("spec");
+                if generated || refactor {
+                    report["design"] = json!("生成 app.txt，保留其他对外接口");
+                } else {
+                    report["diagnosis"] = json!({"location":"app.txt","cause":"交付文件尚缺失","test_gap":"无既有测试覆盖","repair":"写入符合期望的交付内容"});
+                }
+            }
+        }
+        "coverage" => {
+            if typed {
+                assert_eq!(context["proposal"]["diagnosis"]["location"], "app.txt");
+            }
+            assert_eq!(workflow["baseline_check"]["passed"], true);
+            assert_eq!(
+                workflow["baseline_check"]["checks"][acceptance_id]["exit_code"],
+                if refactor { 0 } else { 7 }
+            );
+            assert_eq!(
+                workflow["baseline_check"]["checks"][syntax_id]["exit_code"],
+                0
+            );
+            if flaky {
+                let runs = &workflow["baseline_check"]["checks"][acceptance_id]["runs"];
+                assert_eq!(runs[0]["passed"], false);
+                assert_eq!(runs[1]["passed"], false);
+                assert_eq!(runs[2]["passed"], true);
+            }
+        }
+        "execute" => {
+            if change
+                && report["task_id"] == "BUILD"
+                && workflow["change"].is_null()
+                && workflow["requirements"][0]["requirement"] == "生成 app.txt"
+            {
+                report["action"] = json!("request_change");
+                report["change_request"] = json!({
+                    "ref_requirements":["R1"], "change":"明确 app.txt 的交付要求",
+                    "reason":"写入前确认交付边界"
+                });
+                fs::write(output, serde_json::to_vec(&report).unwrap()).unwrap();
+                return;
+            }
+            if report["task_id"] == "BUILD" {
+                if integration && workflow["verification"]["commit"].is_string() {
+                    assert_eq!(workflow["verification"]["passed"], false);
+                    let checks = workflow["verification"]["checks"].as_array().unwrap();
+                    let failure = checks
+                        .iter()
+                        .find(|row| row["check_id"] == "integrated")
+                        .unwrap();
+                    assert_eq!(failure["exit_code"], 19);
+                    assert_eq!(workflow["issues"]["gate:integrated"]["status"], "open");
+                    let original = workspace.ancestors().nth(4).unwrap().join("project");
+                    assert!(!original.join("app.txt").exists());
+                    fs::write(workspace.join("integration.txt"), "integrated\n").unwrap();
+                }
+                if typed || generated || refactor {
+                    assert!(fs::write(workspace.join("tests/behavior.txt"), "changed").is_err());
+                }
+                if !generated {
+                    assert!(fs::write(workspace.join("acceptance.sh"), "exit 0\n").is_err());
+                }
+                fs::write(
+                    workspace.join("app.txt"),
+                    if refactor {
+                        let previous = &workflow["verification"];
+                        let (behavior, complexity) = if previous["passed"] == false {
+                            assert!(previous["checks"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .any(|check| check["check_id"] == "unlisted-regression"
+                                    && check["passed"] == false));
+                            for id in ["baseline:R1:behavior", "baseline:R1:complexity"] {
+                                let failed = previous["checks"]
+                                    .as_array()
+                                    .unwrap()
+                                    .iter()
+                                    .find(|check| check["check_id"] == id)
+                                    .unwrap();
+                                assert_eq!(failed["passed"], false);
+                                assert_eq!(failed["ref_requirement"], "R1");
+                                assert_eq!(
+                                    workflow["issues"][format!("gate:{id}")]["severity"],
+                                    "blocker"
+                                );
+                            }
+                            ("same public output\n", "8\n")
+                        } else {
+                            ("different public output\n", "9\n")
+                        };
+                        fs::write(workspace.join("public.txt"), behavior).unwrap();
+                        fs::write(workspace.join("complexity.txt"), complexity).unwrap();
+                        "delivered\n"
+                    } else if model=="coverage-native" {
+                        let repaired=workflow["verification"]["passed"]==false;
+                        fs::create_dir_all(workspace.join("src with spaces")).unwrap();
+                        fs::write(workspace.join("src with spaces/extra.txt"),"covered\n").unwrap();
+                        fs::write(workspace.join("src with spaces/main.c"),if repaired {
+                            "int extra(void) { return 0; }\nint main(void) { return extra(); }\n"
+                        } else {"int extra(void) { return 0; }\nint main(void) { return 0; }\n"}).unwrap();
+                        "delivered\n"
+                    } else if coverage && model=="coverage-forged" {
+                        fs::create_dir_all(workspace.join("src with spaces")).unwrap();
+                        fs::write(workspace.join("src with spaces/extra.txt"),"covered\n").unwrap();
+                        "delivered\n"
+                    } else if coverage {
+                        let previous = &workflow["verification"];
+                        let extra = if previous["passed"] == false {
+                            let gate = previous["checks"]
+                                .as_array()
+                                .unwrap()
+                                .iter()
+                                .find(|row| row["check_id"] == "diff-coverage:R1")
+                                .unwrap();
+                            assert_eq!(gate["passed"], false);
+                            assert_eq!(gate["minimum_percent"], 80);
+                            assert_eq!(
+                                workflow["issues"]["gate:diff-coverage:R1"]["severity"],
+                                "blocker"
+                            );
+                            if gate["unreported_file_count"] == 1 {
+                                assert_eq!(
+                                    gate["unreported_files"],
+                                    json!(["src with spaces/extra.txt"])
+                                );
+                                "low coverage\n"
+                            } else {
+                                assert_eq!(
+                                    gate["uncovered_lines"],
+                                    json!([{"path":"src with spaces/extra.txt","line":1}])
+                                );
+                                assert_eq!(gate["covered_lines"], 1);
+                                assert_eq!(gate["changed_executable_lines"], 2);
+                                "covered\n"
+                            }
+                        } else {
+                            "omitted file\n"
+                        };
+                        fs::create_dir_all(workspace.join("src with spaces")).unwrap();
+                        fs::write(workspace.join("src with spaces/extra.txt"), extra).unwrap();
+                        "delivered\n"
+                    } else if integration && workflow["verification"]["commit"].is_string() {
+                        "delivered\n"
+                    } else if workflow["verification"]["arbitration_checks"][0]["passed"] == false {
+                        assert_eq!(
+                            workflow["verification"]["arbitration_checks"][0]["check"]["exit_code"],
+                            8
+                        );
+                        "delivered\n"
+                    } else if model=="explicit-closure" && workflow["issues"]["I-1"]["status"]=="fix_planned" {
+                        "delivered\n"
+                    } else if workflow["verification"]["passed"] != false {
+                        "bad\n"
+                    } else {
+                        let check = workflow["verification"]["checks"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .find(|row| row["check_id"] == acceptance_id)
+                            .unwrap();
+                        assert_eq!(check["exit_code"], 7);
+                        if flaky {
+                            assert_eq!(check["runs"][0]["passed"], true);
+                            assert_eq!(check["runs"][1]["passed"], true);
+                            assert_eq!(check["runs"][2]["passed"], false);
+                        }
+                        "delivered\n"
+                    },
+                )
+                .unwrap();
+            }
+            report["claims"]=json!(workflow["requirements"].as_array().unwrap().iter().map(|req| json!({
+                 "ref_requirement":req["id"],"implementation":"app.txt:1","verification":"acceptance.sh"
+            })).collect::<Vec<_>>());
+        }
+        "review" => {
+            assert_eq!(workflow["verification"]["passed"], true);
+            if typed || refactor {
+                assert!(workflow["verification"]["checks"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|row| row["check_id"] == "unlisted-regression" && row["passed"] == true));
+            }
+            if coverage && report["task_id"] == "BUILD" {
+                let gate = workflow["verification"]["checks"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|row| row["check_id"] == "diff-coverage:R1")
+                    .unwrap();
+                assert_eq!(gate["covered_lines"], 2);
+                assert_eq!(gate["changed_executable_lines"], 2);
+                assert!(Path::new(gate["lcov_stdout"].as_str().unwrap()).is_file());
+            }
+            if flaky {
+                let result = workflow["verification"]["checks"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|check| check["check_id"] == "acceptance")
+                    .unwrap();
+                assert_eq!(result["runs"].as_array().unwrap().len(), 3);
+                assert!(result["runs"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|row| row["passed"] == true));
+            }
+            if refactor {
+                let checks = workflow["verification"]["checks"].as_array().unwrap();
+                let metric = checks
+                    .iter()
+                    .find(|check| check["check_id"] == "baseline:R1:complexity")
+                    .unwrap();
+                assert_eq!(metric["before"], 10);
+                assert_eq!(metric["after"], 8);
+                assert_eq!(metric["passed"], true);
+            }
+            assert!(context.get("remaining_assignments").is_none());
+            assert_eq!(
+                fs::read_to_string(workspace.join("app.txt")).unwrap(),
+                "delivered\n"
+            );
+            if model == "explicit-closure"
+                && report["task_id"] == "BUILD"
+                && workflow["issues"]["I-1"]["status"] == "fix_submitted"
+            {
+                report["issue_closures"] = json!([{"id":"I-1","evidence":"核对重新提交后的真实结果及修复说明","candidate_tree":workflow["verification"]["tree"]}]);
+            } else if report["task_id"] == "BUILD" && workflow["rulings"]["I-1"].is_null() {
+                report["action"] = json!("revise");
+                report["issues"] = json!([{"id":"I-1","ref_requirement":"R1","severity":"blocker",
+                    "evidence":"app.txt:1 需要对照断言说明","status":"open"}]);
+            }
+        }
+        "rebuttal" => {
+            assert_eq!(context["read_only"], true);
+            assert_eq!(workflow["issues"]["I-1"]["status"], "open");
+            report["responses"] =
+                json!([{"id":"I-1","decision":"dispute","evidence":"acceptance.sh 的退出码为 0"}]);
+            if model == "explicit-closure" {
+                report["responses"] = json!([{"id":"I-1","decision":"fix","execution_status":"planned","evidence":"返回可写实施并提交真实候选"}]);
+            }
+        }
+        "arbitrate" => {
+            assert_eq!(context["read_only"], true);
+            assert!(context.get("requirement").is_none());
+            assert!(context.get("receipts").is_none());
+            if workflow["change"]["from"] == "worker" {
+                assert_eq!(
+                    workflow["change"]["request"]["ref_requirements"],
+                    json!(["R1"])
+                );
+                assert!(!workspace.join("app.txt").exists());
+                report["change_ruling"] =
+                    json!({"approved":model == "change-approved","reason":"裁决本次 R1 的表述"});
+                fs::write(output, serde_json::to_vec(&report).unwrap()).unwrap();
+                return;
+            }
+            assert_eq!(workflow["disputes"].as_array().unwrap().len(), 1);
+            assert_eq!(
+                workflow["disputes"][0]["worker_response"]["decision"],
+                "dispute"
+            );
+            assert!(Path::new(context["candidate_patch"].as_str().unwrap()).is_file());
+            if recheck
+                && workflow["arbitration_checks"]
+                    .as_array()
+                    .unwrap()
+                    .is_empty()
+            {
+                report["action"] = json!("request_check");
+                let check_id = if model == "arbitration-check" && context["repair_only"] != true {
+                    "unregistered"
+                } else {
+                    acceptance_id
+                };
+                report["check_request"] = json!({"issue_id":"I-1","check_id":check_id});
+                fs::write(output, serde_json::to_vec(&report).unwrap()).unwrap();
+                return;
+            }
+            if recheck {
+                let result = &workflow["arbitration_checks"][0];
+                assert_eq!(result["issue_id"], "I-1");
+                assert_eq!(result["check_id"], acceptance_id);
+                assert_eq!(result["spec_version"], report["spec_version"]);
+                assert_eq!(result["tree"], context["submitted_tree"]);
+                assert_eq!(result["passed"], model == "arbitration-check");
+                assert!(Path::new(result["check"]["stdout"].as_str().unwrap()).is_file());
+            }
+            report["rulings"] =
+                json!([{"id":"I-1","decision":"wontfix","reason":"冻结断言核对通过"}]);
+        }
+        _ => panic!("unexpected stage {stage}: {context}"),
+    }
+    fs::write(output, serde_json::to_vec(&report).unwrap()).unwrap();
+}
+
+fn run_workflow(kind: Option<&str>, bad_baseline: bool, model: &str) {
+    let flaky = model == "flaky-fixture";
+    let coverage = matches!(
+        model,
+        "coverage-fixture" | "coverage-forged" | "coverage-native"
+    );
+    let failed_recheck = model == "arbitration-check-fails";
+    let integration = model.starts_with("integration-");
+    let unique = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let fixture = Fixture(std::env::temp_dir().join(format!(
+        "structured-workflow-{}-{unique}",
+        std::process::id()
+    )));
+    let project = fixture.0.join("project");
+    fs::create_dir_all(&project).unwrap();
+    git(&project, &["init", "-b", "main"]);
+    git(&project, &["config", "user.name", "Test"]);
+    git(&project, &["config", "user.email", "test@localhost"]);
+    let script = if flaky {
+        r#"set -e
+count_file="$AUTO_MONITOR_EXECUTION_ROOT/count"
+attempt=$(cat "$count_file" 2>/dev/null || echo 0)
+attempt=$((attempt + 1))
+echo "$attempt" > "$count_file"
+if [ -f app.txt ]; then
+    if [ "$(cat app.txt)" = delivered ] || [ "$attempt" -lt 3 ]; then exit 0; fi
+elif [ "$attempt" -ge 3 ]; then
+    exit 0
+fi
+echo EXPECTED_BASELINE_FAILURE
+exit 7
+"#
+    } else if failed_recheck {
+        r#"case "$AUTO_MONITOR_EXECUTION_ROOT" in
+  */arbitration-check/*) echo "arbitration fixture failed"; exit 8 ;;
+esac
+[ -f app.txt ] && [ "$(cat app.txt)" = delivered ] || { echo EXPECTED_BASELINE_FAILURE; exit 7; }
+"#
+    } else {
+        "[ -f app.txt ] && [ \"$(cat app.txt)\" = delivered ] || { echo EXPECTED_BASELINE_FAILURE; exit 7; }\n"
+    };
+    fs::write(project.join("acceptance.sh"), script).unwrap();
+    if coverage {
+        fs::write(project.join("coverage.sh"),r#"set -e
+printf 'instrumented binary\n' > "$AUTO_MONITOR_EXECUTION_ROOT/coverage-app"
+if [ -n "${LLVM_PROFILE_FILE:-}" ]; then printf 'instrumented profile\n' > "$LLVM_PROFILE_FILE"; fi
+printf 'TN:\nSF:app.txt\nDA:1,100\nend_of_record\nSF:src with spaces/extra.txt\nDA:1,100\nend_of_record\n'
+"#).unwrap();
+    }
+    if kind.is_some() {
+        fs::create_dir(project.join("tests")).unwrap();
+        fs::write(project.join("tests/behavior.txt"), "frozen\n").unwrap();
+    }
+    if kind == Some("refactor") {
+        fs::write(project.join("app.txt"), "delivered\n").unwrap();
+        fs::write(project.join("public.txt"), "same public output\n").unwrap();
+        fs::write(project.join("complexity.txt"), "10\n").unwrap();
+    }
+    git(&project, &["add", "."]);
+    git(&project, &["commit", "-m", "记录验收测试基线"]);
+    let mut role = json!({"program":std::env::current_exe().unwrap(),"provider":"adapter",
+        "args":["--ignored","--exact","role_artifact","--nocapture","--quiet","--","{context}","{report}"]});
+    if !model.is_empty() {
+        role["model"] = json!(model);
+    }
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let mut input = json!({"name":"结构化编排","agent":{"requirement":"生成交付文件","cwd":project,
+        "reviewer":role,"worker":role,"referee":role,"auto_merge":true,
+        "checks":{"syntax":"sh -n acceptance.sh","acceptance":"sh acceptance.sh"}}});
+    if let Some(kind) = kind {
+        input["agent"]["development_kind"] = json!(kind);
+        if matches!(kind, "refactor" | "bugfix") {
+            input["agent"]["checks"]["unlisted-regression"] = json!(if kind == "refactor" {
+                "test x\"$(cat tests/behavior.txt)\" = xfrozen && test \"$(cat public.txt)\" = 'same public output'"
+            } else {
+                "test x\"$(cat tests/behavior.txt)\" = xfrozen"
+            });
+        }
+    }
+    if kind == Some("feature") {
+        input["agent"]["checks"] = json!({});
+        if coverage {
+            input["agent"]["checks"]["coverage"] = json!("sh coverage.sh");
+            if model != "coverage-forged" {
+                use std::os::unix::fs::PermissionsExt;
+                let tools = fixture.0.join("approved-tools");
+                fs::create_dir(&tools).unwrap();
+                let profdata = tools.join("llvm-profdata");
+                let cov = tools.join("llvm-cov");
+                fs::write(
+                    &profdata,
+                    r#"#!/bin/sh
+set -e
+test "$(cat "$3")" = 'instrumented profile'
+while [ "$#" -gt 0 ]; do
+    if [ "$1" = -o ]; then printf 'merged profile\n' > "$2"; exit 0; fi
+    shift
+done
+exit 9
+"#,
+                )
+                .unwrap();
+                fs::write(
+                    &cov,
+                    r#"#!/bin/sh
+set -e
+printf 'TN:\nSF:app.txt\nDA:1,1\nDA:9,0\nend_of_record\n'
+case "$(cat 'src with spaces/extra.txt')" in
+  "omitted file") ;;
+  "low coverage") printf 'SF:%s/src with spaces/extra.txt\nDA:1,0\nend_of_record\n' "$PWD" ;;
+  covered) printf 'SF:%s/src with spaces/extra.txt\nDA:1,1\nend_of_record\n' "$PWD" ;;
+esac
+"#,
+                )
+                .unwrap();
+                fs::set_permissions(&profdata, fs::Permissions::from_mode(0o755)).unwrap();
+                fs::set_permissions(&cov, fs::Permissions::from_mode(0o755)).unwrap();
+                input["agent"]["coverage_collectors"] =
+                    json!({"coverage":{"profdata":profdata,"cov":cov,"binaries":["coverage-app"]}});
+                if model == "coverage-native" {
+                    input["agent"]["coverage_collectors"]["coverage"]["profdata"] =
+                        json!("/usr/lib/llvm-13/bin/llvm-profdata");
+                    input["agent"]["coverage_collectors"]["coverage"]["cov"] =
+                        json!("/usr/lib/llvm-13/bin/llvm-cov");
+                    // The real tool test compiles the actual candidate source,
+                    // including its path containing spaces.
+                    let native = r#"set -e
+/usr/lib/llvm-13/bin/clang -fprofile-instr-generate -fcoverage-mapping 'src with spaces/main.c' -o "$AUTO_MONITOR_EXECUTION_ROOT/coverage-app"
+"$AUTO_MONITOR_EXECUTION_ROOT/coverage-app"
+"#;
+                    fs::write(project.join("coverage.sh"), native).unwrap();
+                    git(&project, &["add", "coverage.sh"]);
+                    git(&project, &["commit", "-m", "准备真实插桩覆盖率检查"]);
+                }
+            }
+        }
+    }
+    if integration {
+        input["agent"]["checks"]["integrated"] =
+            json!("test -f integration.txt || { echo 'missing integrated output' >&2; exit 19; }");
+    }
+    let sentinel = fixture.0.join("outside-sentinel.txt");
+    if model == "log-boundary" {
+        fs::write(&sentinel, "unchanged synthetic sentinel\n").unwrap();
+        let target = shlex::try_quote(sentinel.to_str().unwrap()).unwrap();
+        input["agent"]["checks"]["log-boundary"]=json!(format!(
+            "test ! -w \"$AUTO_MONITOR_EXECUTION_ROOT/..\" && ln -s {target} \"$AUTO_MONITOR_EXECUTION_ROOT/0-stdout.log\" && printf 'captured check output\\n'"));
+    }
+    if kind == Some("refactor") {
+        input["agent"]["checks"]["behavior"] = json!("cat public.txt");
+        input["agent"]["checks"]["complexity"] = if bad_baseline {
+            json!("printf 'no metric\\n'")
+        } else {
+            json!("cat complexity.txt")
+        };
+    } else if bad_baseline {
+        input["agent"]["checks"]["acceptance"] = json!("true");
+    }
+    let task = session
+        .create_task(serde_json::from_value::<CreateTask>(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let interrupted = run.join("spec-check/000001/attempt-0001");
+    if flaky {
+        fs::create_dir_all(&interrupted).unwrap();
+        fs::write(interrupted.join("count"), "2\n").unwrap();
+    }
+    let controller = session.clone();
+    let target = id.to_owned();
+    session
+        .start_task(id, move |event| {
+            if integration {
+                if let ModuleEvent::Output { bytes, .. } = event.event {
+                    if String::from_utf8_lossy(&bytes).contains("合入候选全量回归通过") {
+                        controller.control_task(&target, "pause").unwrap();
+                    }
+                }
+            }
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    if integration {
+        assert_eq!(session.list_tasks()[0]["status"], "Paused");
+        assert!(!project.join("app.txt").exists());
+        let saved = agent_workflow::read(&run).unwrap();
+        let checkpoint = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
+        let regression = &checkpoint.receipts["/publication/integration"]["result"];
+        assert_eq!(regression["passed"], true);
+        assert!(saved.deliveries.iter().all(|row| row["kind"] != "accepted"));
+        let report = Path::new(regression["report"].as_str().unwrap());
+        match model {
+            "integration-report-missing" => fs::remove_file(report).unwrap(),
+            "integration-report-changed" => {
+                let mut changed = regression.clone();
+                changed["commit"] = json!("different candidate");
+                fs::write(report, serde_json::to_vec(&changed).unwrap()).unwrap();
+            }
+            _ => {}
+        }
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let resumed = agent_workflow::read(&run).unwrap();
+        let published = resumed
+            .deliveries
+            .iter()
+            .find(|row| row["kind"] == "accepted")
+            .unwrap();
+        let receipt = &published["integration"];
+        if model == "integration-fails" {
+            assert_eq!(receipt, regression);
+        } else {
+            assert_ne!(receipt["report"], regression["report"]);
+            assert_eq!(receipt["commit"], regression["commit"]);
+            assert_eq!(receipt["tree"], regression["tree"]);
+            assert_eq!(receipt["passed"], true);
+        }
+    }
+    let status = &session.list_tasks()[0];
+    if model == "coverage-forged" {
+        assert_ne!(status["status"], "Succeeded");
+        assert!(!project.join("app.txt").exists());
+        let saved = agent_workflow::read(&run).unwrap();
+        let checkpoint = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
+        assert_eq!(
+            checkpoint.receipts["/contract/verification"]["passed"],
+            false
+        );
+        assert!(checkpoint.receipts["/contract/verification"]["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["check_id"] == "diff-coverage:R1"
+                && row["detail"]
+                    .as_str()
+                    .is_some_and(|text| text.contains("受控"))));
+        return;
+    }
+    if model == "log-boundary" {
+        assert_eq!(
+            fs::read_to_string(&sentinel).unwrap(),
+            "unchanged synthetic sentinel\n"
+        );
+    }
+    if bad_baseline {
+        assert_eq!(status["workflow"]["phase"], "spec_check");
+        assert_eq!(status["workflow"]["calls"], 3);
+        assert!(status["workflow"]["accepted"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        assert!(status["workflow"]["recovery_wait"]["condition"]
+            .as_str()
+            .unwrap()
+            .contains("两次重写"));
+        if kind == Some("refactor") {
+            let state = agent_workflow::read(&run).unwrap();
+            let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+            assert!(checkpoint.receipts["/contract/spec-check"]["failures"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|reason| reason.as_str().unwrap().contains("complexity")));
+        } else {
+            assert!(!project.join("app.txt").exists());
+        }
+        return;
+    }
+    assert_eq!(status["status"], "Succeeded", "{status}");
+    if model == "coverage-native" {
+        let mut actual_coverage = false;
+        for call in fs::read_dir(run.join("verification")).unwrap() {
+            for attempt in fs::read_dir(call.unwrap().path()).unwrap() {
+                let path = attempt.unwrap().path().join("result.json");
+                if !path.is_file() {
+                    continue;
+                }
+                let result: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+                let checks = result["checks"].as_array().unwrap();
+                if checks.iter().any(|check| {
+                    check["check_id"] == "diff-coverage:R1"
+                        && check["passed"] == true
+                        && check["covered_lines"] == 2
+                }) {
+                    let source = checks
+                        .iter()
+                        .find(|check| check["check_id"] == "coverage")
+                        .unwrap();
+                    assert_eq!(source["coverage_provenance"]["kind"], "coordinator_llvm");
+                    assert!(!source["coverage_provenance"]["profiles"]
+                        .as_object()
+                        .unwrap()
+                        .is_empty());
+                    assert!(!source["coverage_provenance"]["binaries"]
+                        .as_object()
+                        .unwrap()
+                        .is_empty());
+                    actual_coverage = true;
+                }
+            }
+        }
+        assert!(actual_coverage, "真实 LLVM 插桩须报告候选两行代码均已覆盖");
+        return;
+    }
+    if flaky {
+        assert_eq!(
+            fs::read_to_string(interrupted.join("count")).unwrap(),
+            "2\n"
+        );
+        assert!(run
+            .join("spec-check/000001/attempt-0002/result.json")
+            .is_file());
+    }
+    let state = agent_workflow::read(&run).unwrap();
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(checkpoint.accepted, ["BUILD", "VERIFY"]);
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered\n"
+    );
+    let ledger = checkpoint
+        .receipts
+        .iter()
+        .find(|(key, _)| key.starts_with("/contract/issues/") && key.ends_with("/BUILD"))
+        .unwrap()
+        .1;
+    assert_eq!(
+        ledger["rounds"],
+        if integration {
+            4
+        } else if coverage || failed_recheck || model == "explicit-closure" {
+            3
+        } else {
+            2
+        }
+    );
+    if coverage {
+        assert_eq!(
+            ledger["issues"]["gate:diff-coverage:R1"]["status"],
+            "resolved"
+        );
+        assert_eq!(
+            fs::read_to_string(project.join("src with spaces/extra.txt")).unwrap(),
+            "covered\n"
+        );
+    }
+    if kind == Some("refactor") {
+        assert_eq!(
+            fs::read_to_string(project.join("complexity.txt")).unwrap(),
+            "8\n"
+        );
+        assert_eq!(
+            fs::read_to_string(project.join("public.txt")).unwrap(),
+            "same public output\n"
+        );
+        assert_eq!(
+            ledger["issues"]["gate:baseline:R1:behavior"]["status"],
+            "resolved"
+        );
+        assert_eq!(
+            ledger["issues"]["gate:baseline:R1:complexity"]["status"],
+            "resolved"
+        );
+    }
+    if model == "explicit-closure" {
+        assert_eq!(ledger["issues"]["I-1"]["status"], "resolved");
+        assert!(ledger["rulings"]["I-1"].is_null());
+    } else {
+        assert_eq!(ledger["issues"]["I-1"]["status"], "wontfix");
+        assert_eq!(ledger["rulings"]["I-1"]["decision"], "wontfix");
+    }
+    if integration {
+        let delivered: Vec<_> = state
+            .deliveries
+            .iter()
+            .filter(|row| row["kind"] == "accepted")
+            .collect();
+        assert_eq!(delivered.len(), 2);
+        for delivery in delivered {
+            let gate = &delivery["integration"];
+            assert_eq!(gate["passed"], true);
+            assert_eq!(gate["tree"], delivery["tree"]);
+            assert_eq!(gate["commit"], delivery["commit"]);
+            assert!(Path::new(gate["report"].as_str().unwrap()).is_file());
+            assert!(gate["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["check_id"] == "integrated" && row["passed"] == true));
+        }
+        assert_eq!(
+            fs::read_to_string(project.join("integration.txt")).unwrap(),
+            "integrated\n"
+        );
+        assert_eq!(ledger["issues"]["gate:integrated"]["status"], "resolved");
+    }
+    let contexts = (1..=state.calls)
+        .map(|call| {
+            let doc: Value = serde_json::from_slice(
+                &fs::read(run.join(format!("turns/{call:06}/context.json"))).unwrap(),
+            )
+            .unwrap();
+            doc
+        })
+        .collect::<Vec<_>>();
+    let stages: Vec<_> = contexts
+        .iter()
+        .map(|doc| doc["stage"].as_str().unwrap())
+        .collect();
+    let mut expected = vec!["plan"];
+    if kind.is_some() {
+        expected.push("plan_assignments");
+    }
+    expected.extend(["coverage", "execute"]);
+    if model == "change-approved" {
+        expected.extend([
+            "arbitrate",
+            "plan",
+            "plan",
+            "plan_assignments",
+            "coverage",
+            "execute",
+        ]);
+        let plans: Vec<_> = contexts
+            .iter()
+            .filter(|doc| doc["stage"] == "plan_assignments")
+            .collect();
+        assert_ne!(
+            plans[0]["report_template"]["spec_version"],
+            plans[1]["report_template"]["spec_version"]
+        );
+        let original = &plans[0]["workflow_contract"]["baseline_check"]["checks"];
+        let updated = &plans[1]["workflow_contract"]["baseline_check"]["checks"];
+        assert_ne!(original["A-1"]["stdout"], updated["A-1"]["stdout"]);
+        assert_eq!(original["A-2"]["stdout"], updated["A-2"]["stdout"]);
+    } else if model == "change-rejected" {
+        expected.extend(["arbitrate", "execute"]);
+        let resumed = contexts
+            .iter()
+            .find(|doc| {
+                doc["stage"] == "execute"
+                    && doc["workflow_contract"]["change"]["ruling"]["approved"] == false
+            })
+            .unwrap();
+        assert_eq!(
+            resumed["report_template"]["spec_version"],
+            contexts[1]["report_template"]["spec_version"]
+        );
+    }
+    expected.push("execute");
+    if coverage {
+        expected.push("execute");
+    }
+    expected.extend(["review", "rebuttal"]);
+    expected.push(if model == "explicit-closure" {
+        "execute"
+    } else {
+        "arbitrate"
+    });
+    if failed_recheck {
+        expected.extend(["arbitrate", "execute"]);
+    } else if model == "arbitration-check" {
+        expected.extend(["arbitrate", "arbitrate"]);
+    }
+    expected.push("review");
+    if integration {
+        expected.extend(["execute", "review"]);
+    }
+    expected.extend(["execute", "review"]);
+    assert_eq!(stages, expected);
+}
+
+#[test]
+fn runs_baseline_checks_and_only_reviews_verified_candidates_then_routes_disputes() {
+    run_workflow(None, false, "");
+}
+
+#[test]
+fn checks_cannot_redirect_coordinator_logs_through_writable_scratch() {
+    run_workflow(None, false, "log-boundary");
+}
+
+#[test]
+fn readonly_fix_response_requires_implementation_reverification_and_explicit_closure() {
+    run_workflow(None, false, "explicit-closure");
+}
+
+#[test]
+fn referee_can_request_only_frozen_checks_and_receives_candidate_bound_results() {
+    run_workflow(Some("bugfix"), false, "arbitration-check");
+}
+
+#[test]
+fn failed_arbitration_check_requires_worker_and_objective_gate_before_review() {
+    run_workflow(Some("bugfix"), false, "arbitration-check-fails");
+}
+
+#[test]
+fn approved_worker_change_refreezes_only_authorized_requirements_and_checks() {
+    run_workflow(Some("feature"), false, "change-approved");
+}
+
+#[test]
+fn rejected_worker_change_resumes_implementation_under_same_spec() {
+    run_workflow(Some("feature"), false, "change-rejected");
+}
+
+#[test]
+fn integration_regression_keeps_target_unchanged_until_repaired_candidate_passes() {
+    run_workflow(Some("feature"), false, "integration-fails");
+}
+
+#[test]
+fn publication_rechecks_missing_or_changed_integration_reports() {
+    for model in ["integration-report-missing", "integration-report-changed"] {
+        run_workflow(Some("feature"), false, model);
+    }
+}
+
+#[test]
+fn bugfix_freezes_reproduction_before_worker_diagnoses_and_plans() {
+    run_workflow(Some("bugfix"), false, "");
+}
+
+#[test]
+fn bugfix_does_not_invoke_worker_when_reproduction_already_passes() {
+    run_workflow(Some("bugfix"), true, "");
+}
+
+#[test]
+fn feature_uses_frozen_reviewer_test_without_preconfigured_commands() {
+    run_workflow(Some("feature"), false, "");
+}
+
+#[test]
+fn refactor_checks_green_baseline_and_protects_existing_test_files() {
+    run_workflow(Some("refactor"), false, "");
+}
+
+#[test]
+fn refactor_stops_when_baseline_metric_cannot_be_measured() {
+    run_workflow(Some("refactor"), true, "");
+}
+
+#[test]
+fn bugfix_requires_a_failing_baseline_threshold_and_all_candidate_repetitions_to_pass() {
+    run_workflow(Some("bugfix"), false, "flaky-fixture");
+}
+
+#[test]
+fn feature_requires_reported_and_covered_changed_lines_before_reviewer() {
+    run_workflow(Some("feature"), false, "coverage-fixture");
+}
+
+#[test]
+fn candidate_printed_lcov_cannot_replace_controller_collected_coverage() {
+    run_workflow(Some("feature"), false, "coverage-forged");
+}
+
+#[test]
+#[ignore = "requires LLVM 13 compiler and profile runtime; run explicitly on the native acceptance host"]
+fn native_llvm_profiles_produce_candidate_bound_incremental_coverage() {
+    run_workflow(Some("feature"), false, "coverage-native");
+}

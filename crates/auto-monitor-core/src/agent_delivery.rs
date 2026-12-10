@@ -1,5 +1,74 @@
 //! Capture exact candidate trees and publish independently accepted changes.
 use super::*;
+use std::io::Read;
+
+#[path = "source_publication.rs"]
+mod source_publication;
+
+pub(super) fn recover_source_publication(directory: &Path) -> Result<(), String> {
+    if !directory.join("source-publication.json").exists() {
+        return Ok(());
+    }
+    let state = read(directory)?;
+    source_publication::recover(directory, state.source_root(), &state.source_branch)
+}
+
+pub(super) const INTEGRATION: &str = "/publication/integration";
+
+#[derive(Deserialize, Serialize)]
+pub(super) struct Integration {
+    pub binding: RunBinding,
+    pub repository: String,
+    pub task_id: String,
+    pub spec_version: Value,
+    pub source: String,
+    pub commit: String,
+    pub tree: String,
+    pub review: Value,
+    pub result: Option<Value>,
+}
+
+impl Integration {
+    pub fn current(
+        checkpoint: &RunCheckpoint,
+        state: &WorkflowState,
+    ) -> Result<Option<Self>, String> {
+        let Some(row) = checkpoint.receipts.get(INTEGRATION) else {
+            return Ok(None);
+        };
+        let staged: Self = serde_json::from_value(row.clone()).map_err(err)?;
+        Ok((staged.binding == state.binding
+            && staged.repository == state.active_repository
+            && checkpoint
+                .next_pending()
+                .is_some_and(|task| task.id == staged.task_id)
+            && staged.spec_version == *crate::workflow_contract::version(checkpoint))
+        .then_some(staged))
+    }
+}
+
+fn integration_report_intact(result: &Value) -> bool {
+    let Some(path) = result["report"]
+        .as_str()
+        .map(Path::new)
+        .filter(|path| path.is_file())
+    else {
+        return false;
+    };
+    let Ok(mut expected) = serde_json::to_vec(result) else {
+        return false;
+    };
+    // save_json writes the snapshot followed by a newline.
+    expected.push(b'\n');
+    let mut actual = Vec::new();
+    fs::File::open(path)
+        .and_then(|file| {
+            file.take(expected.len() as u64 + 1)
+                .read_to_end(&mut actual)
+        })
+        .is_ok()
+        && actual == expected
+}
 
 pub(super) fn candidate_tree(workspace: &Path, index: &Path) -> Result<String, String> {
     let mut command = crate::execution::background_command("git");
@@ -39,6 +108,7 @@ pub(super) fn publish(
     state: &mut WorkflowState,
     report: &Value,
 ) -> Result<Publication, String> {
+    source_publication::recover(directory, state.source_root(), &state.source_branch)?;
     if state
         .deliveries
         .iter()
@@ -61,7 +131,7 @@ pub(super) fn publish(
     if captured != tree {
         return Err("审查期间源码变化；已保留审核，不提交不同候选".into());
     }
-    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
     let task = checkpoint.next_pending().ok_or("缺少被接收派单")?;
     let results = checkpoint
         .receipts
@@ -172,12 +242,14 @@ pub(super) fn publish(
     }
     let head = git(&state.workspace, &["rev-parse", "HEAD"])?;
     let mut commit = head.clone();
-    if git(&state.workspace, &["rev-parse", "HEAD^{tree}"])? != tree
-        || state.integration_parent.is_some()
+    let integration_parent = state.integration_parent.as_ref().filter(|parent| {
+        !git(&state.workspace, &["merge-base", parent, &head]).is_ok_and(|base| base == **parent)
+    });
+    if git(&state.workspace, &["rev-parse", "HEAD^{tree}"])? != tree || integration_parent.is_some()
     {
         let summary = report["summary"].as_str().unwrap_or("交付已验收业务行为");
         let mut parents = vec!["-p", head.as_str()];
-        if let Some(parent) = &state.integration_parent {
+        if let Some(parent) = integration_parent {
             parents.extend(["-p", parent.as_str()]);
         }
         let mut args = vec!["-c", "commit.gpgSign=false", "commit-tree", tree.as_str()];
@@ -189,6 +261,7 @@ pub(super) fn publish(
         git(&state.workspace, &["reset", "--mixed", "HEAD"])?;
     }
     let mut merged = false;
+    let mut integration_result = None;
     if state.config.auto_merge && !state.deferred_merge {
         if git(state.source_root(), &["symbolic-ref", "--short", "HEAD"])? != state.source_branch {
             return Err("原工作区分支已变化，保留提交等待合并".into());
@@ -209,11 +282,59 @@ pub(super) fn publish(
             }
             return prepare_merge(directory, state, &source, &commit);
         }
-        git(state.source_root(), &["merge", "--ff-only", &commit])?;
+        if crate::workflow_contract::enabled(&checkpoint) {
+            integration_result = Integration::current(&checkpoint, state)?
+                .filter(|staged| {
+                    staged.commit == commit
+                        && staged.tree == tree
+                        && (staged.source == source || staged.commit == source)
+                        && staged.review == *report
+                })
+                .and_then(|staged| staged.result)
+                .filter(|result| {
+                    result["passed"] == true
+                        && integration_report_intact(result)
+                        && result["artifact_hashes"].as_object().is_some_and(|hashes| {
+                            hashes.iter().all(|(path, hash)| {
+                                crate::execution_evidence::file_hash(Path::new(path))
+                                    .is_ok_and(|current| *hash == current)
+                            })
+                        })
+                });
+            if integration_result.is_none() {
+                let staged = Integration {
+                    binding: state.binding.clone(),
+                    repository: state.active_repository.clone(),
+                    task_id: task.id.clone(),
+                    spec_version: crate::workflow_contract::version(&checkpoint).clone(),
+                    source,
+                    commit,
+                    tree,
+                    review: report.clone(),
+                    result: None,
+                };
+                checkpoint
+                    .receipts
+                    .insert(INTEGRATION.into(), json!(staged));
+                checkpoint.phase = RunPhase::Integrate;
+                save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
+                return Ok(Publication::Deferred);
+            }
+        }
+        source_publication::publish(
+            directory,
+            state.source_root(),
+            &state.source_branch,
+            &source,
+            &commit,
+        )?;
         merged = true;
     }
     directory_project::publish(directory, state)?;
     let mut delivery = json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"input_revision":state.binding.input_revision,"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"delivery_scope":task.contract.get("delivery_scope"),"evidence":report["evidence"],"checks":results,"available":complete && intact});
+    if let Some(result) = integration_result {
+        delivery["integration"] = result;
+    }
     if let Some(project) = state
         .directory_project
         .as_ref()

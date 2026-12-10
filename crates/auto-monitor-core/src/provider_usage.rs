@@ -15,6 +15,37 @@ pub struct UsageMeter {
     /// Includes inherited calls; missing logs must not make prior usage disappear.
     pub accounted_calls: u64,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn identical_physical_requests_are_both_charged_and_recovery_does_not_charge_twice() {
+        let directory = std::env::temp_dir().join(format!(
+            "provider-two-requests-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        for id in 1..=2 {
+            let turn = directory.join("turns").join(format!("{id:06}"));
+            fs::create_dir_all(&turn).unwrap();
+            fs::write(turn.join("context.json"),json!({"agent":{"provider":"adapter"},"business_operation":"same-operation","physical_request":id}).to_string()).unwrap();
+            fs::write(turn.join("stdout.log"),b"{\"type\":\"result\",\"usage\":{\"input_tokens\":10,\"output_tokens\":2},\"total_cost_usd\":0.1}\n").unwrap();
+        }
+        let mut meter = UsageMeter::default();
+        assert_eq!(meter.reconcile(&directory, 2).unwrap().len(), 2);
+        assert_eq!(meter.accounted_calls, 2);
+        assert_eq!(meter.tokens, 24);
+        assert_eq!(meter.cost_usd, 0.2);
+        assert!(meter.reconcile(&directory, 2).unwrap().is_empty());
+        assert_eq!(meter.tokens, 24);
+        assert_eq!(meter.cost_usd, 0.2);
+        fs::remove_dir_all(directory).unwrap();
+    }
+}
 #[derive(Debug, Default)]
 pub struct TurnUsage {
     pub tokens: Option<u64>,

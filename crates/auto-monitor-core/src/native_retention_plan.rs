@@ -95,6 +95,7 @@ pub(super) fn protected(
             "input-update.json",
             "report-update.json",
             "merge-transaction.json",
+            "source-publication.json",
             "conflict-transaction.json",
             "git-audit-transaction.json",
         ] {

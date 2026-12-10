@@ -1,0 +1,216 @@
+use super::*;
+use crate::run_checkpoint::{RunBinding, RunBudget};
+
+fn requirements() -> Vec<Requirement> {
+    draft(&json!({"spec":[
+        {"id":"R1","criterion_id":"main:1","requirement":"交付公开行为","acceptance":"返回指定结果","check_ids":["behavior"]},
+        {"id":"R2","criterion_id":"req:1:1","requirement":"完成验收","acceptance":"验证完整流程","check_ids":["regression"]}
+    ]})).unwrap().unwrap()
+}
+
+fn task(id: &str, dependencies: &[&str], criteria: &[&str]) -> RunTask {
+    serde_json::from_value(json!({"id":id,"depends_on":dependencies,"criterion_ids":criteria}))
+        .unwrap()
+}
+
+fn checkpoint() -> RunCheckpoint {
+    let mut state = RunCheckpoint {
+        binding: RunBinding {
+            run_id: "run".into(),
+            candidate_id: "candidate".into(),
+            input_revision: "input".into(),
+        },
+        phase: RunPhase::Review,
+        tasks: vec![
+            task("BUILD", &[], &["main:1"]),
+            task("VERIFY", &["BUILD"], &["main:1", "req:1:1"]),
+        ],
+        accepted: vec![],
+        budget: RunBudget {
+            authorized: Default::default(),
+            used: serde_json::from_value(json!({"calls":7})).unwrap(),
+        },
+        receipts: Default::default(),
+    };
+    freeze_requirements(&mut state, requirements(), vec![]).unwrap();
+    pass(&mut state);
+    state
+}
+
+fn pass(state: &mut RunCheckpoint) {
+    let id = state.next_pending().unwrap().id.clone();
+    finish_verification(state,json!({"passed":true,"tree":"verified-tree","task_id":id,
+        "binding":state.binding,"spec_version":version(state),"checks":[{"check_id":"behavior","passed":true}]})).unwrap();
+}
+
+fn raise(state: &mut RunCheckpoint) {
+    review(state,&json!({"action":"revise","issues":[{"id":"I-1","ref_requirement":"R1","severity":"blocker","evidence":"src/main.rs:10 实际行为未满足要求","status":"open"}]})).unwrap();
+}
+
+#[test]
+fn planned_fix_and_omitted_issue_never_close_without_verified_explicit_decision() {
+    let mut state = checkpoint();
+    raise(&mut state);
+    respond(
+        &mut state,
+        &json!({"responses":[{"id":"I-1","decision":"fix","evidence":"返回可写实施阶段修正分支"}]}),
+    )
+    .unwrap();
+    assert_eq!(
+        context(&state).unwrap()["issues"]["I-1"]["status"],
+        "fix_planned"
+    );
+    let closure = json!({"action":"accept","issues":[],"issue_closures":[{"id":"I-1","evidence":"核对真实修复与检查","candidate_tree":"verified-tree"}]});
+    assert!(review(&mut state, &closure).is_err());
+    pass(&mut state);
+    assert_eq!(
+        context(&state).unwrap()["issues"]["I-1"]["status"],
+        "fix_submitted"
+    );
+    assert!(review(&mut state, &json!({"action":"accept","issues":[]})).is_err());
+    let mut stale = closure.clone();
+    stale["issue_closures"][0]["candidate_tree"] = json!("old-tree");
+    assert!(review(&mut state, &stale).is_err());
+    review(&mut state, &closure).unwrap();
+    assert_eq!(
+        context(&state).unwrap()["issues"]["I-1"]["status"],
+        "resolved"
+    );
+}
+
+#[test]
+fn referee_order_to_fix_is_not_a_completed_repair() {
+    let mut state = checkpoint();
+    raise(&mut state);
+    respond(
+        &mut state,
+        &json!({"responses":[{"id":"I-1","decision":"dispute","evidence":"请求核对冻结需求"}]}),
+    )
+    .unwrap();
+    rule(
+        &mut state,
+        &json!({"rulings":[{"id":"I-1","decision":"fix","reason":"需求明确，需要真实修复"}]}),
+    )
+    .unwrap();
+    assert_eq!(state.phase, RunPhase::Execute);
+    assert_eq!(
+        context(&state).unwrap()["issues"]["I-1"]["status"],
+        "fix_planned"
+    );
+    assert!(review(&mut state, &json!({"action":"accept","issues":[]})).is_err());
+}
+
+#[test]
+fn spec_change_migrates_issues_invalidates_acceptance_and_preserves_history_and_budget() {
+    let mut state = checkpoint();
+    state.accepted.push("BUILD".into());
+    pass(&mut state);
+    raise(&mut state);
+    let key = ledger_key(&state).unwrap();
+    let mut old = ledger(&state).unwrap();
+    old.rounds = 3;
+    old.issues.insert(
+        "I-2".into(),
+        Issue {
+            id: "I-2".into(),
+            ref_requirement: Some("R2".into()),
+            severity: Severity::Minor,
+            evidence: "未受影响的记录".into(),
+            status: Status::Open,
+        },
+    );
+    state.receipts.insert(key.clone(), json!(old));
+    let old_version = version(&state).as_str().unwrap().to_owned();
+    state.receipts.insert(CHANGE.into(),json!({"request":{"ref_requirements":["R1"],"change":"澄清公开行为","reason":"保持验收范围"},"ruling":{"approved":true,"reason":"批准"}}));
+    let mut next = requirements();
+    next[0].requirement = "交付澄清后的公开行为".into();
+    freeze_requirements(&mut state, next, vec![]).unwrap();
+    assert_ne!(version(&state), &json!(old_version));
+    assert_eq!(state.accepted, vec!["BUILD"]);
+    assert_eq!(state.budget.used["calls"], 7);
+    assert!(!state.receipts.contains_key(GATE));
+    assert_eq!(state.receipts[&key]["rounds"], 3);
+    assert_eq!(
+        state.receipts[&key]["issues"]["I-1"]["status"],
+        "superseded"
+    );
+    assert_eq!(state.receipts[&key]["issues"]["I-2"]["status"], "open");
+    assert_eq!(
+        state.receipts["/contract/revalidation"]["pending"]["BUILD"],
+        json!(["main:1"])
+    );
+    assert_eq!(state.next_pending().unwrap().id, "VERIFY");
+    assert!(state
+        .receipts
+        .keys()
+        .any(|id| id.starts_with(&format!("/contract/issues-history/{old_version}/"))));
+    pass(&mut state);
+    review(&mut state, &json!({"action":"accept","issues":[]})).unwrap();
+    assert_eq!(
+        state.receipts["/contract/revalidation"]["pending"],
+        json!({})
+    );
+}
+
+#[test]
+fn stale_acceptance_blocks_unrelated_dependents_until_covering_revalidation() {
+    let mut state = checkpoint();
+    state.accepted.push("BUILD".into());
+    state
+        .tasks
+        .insert(1, task("UNRELATED", &["BUILD"], &["req:1:1"]));
+    state.receipts.insert(
+        "/contract/revalidation".into(),
+        json!({"pending":{"BUILD":["main:1"]}}),
+    );
+    assert_eq!(state.next_pending().unwrap().id, "VERIFY");
+    state.receipts.get_mut("/contract/revalidation").unwrap()["pending"] = json!({});
+    assert_eq!(state.next_pending().unwrap().id, "UNRELATED");
+}
+
+#[test]
+fn spec_migration_failure_is_atomic_when_revalidation_has_no_owner() {
+    let mut state = checkpoint();
+    state.accepted.push("BUILD".into());
+    state.tasks[1] = task("VERIFY", &["BUILD"], &["req:1:1"]);
+    state.receipts.insert(CHANGE.into(),json!({"request":{"ref_requirements":["R1"],"change":"修订","reason":"澄清"},"ruling":{"approved":true,"reason":"批准"}}));
+    let mut next = requirements();
+    next[0].requirement = "澄清后的要求".into();
+    let before = state.clone();
+    assert!(freeze_requirements(&mut state, next, vec![])
+        .unwrap_err()
+        .contains("剩余计划"));
+    assert_eq!(state, before);
+}
+
+#[test]
+fn replanning_cannot_retire_required_revalidation() {
+    let mut state = checkpoint();
+    state.accepted.push("BUILD".into());
+    state.receipts.insert(
+        "/contract/revalidation".into(),
+        json!({"pending":{"BUILD":["main:1"]}}),
+    );
+    state.tasks[1] = task("VERIFY", &["BUILD"], &["req:1:1"]);
+    assert!(freeze(&mut state, &json!({"spec":requirements()}))
+        .unwrap_err()
+        .contains("不能删除或缩小"));
+}
+
+#[test]
+fn new_input_carries_unresolved_issues_and_consumed_rounds_without_resetting_history() {
+    let mut state = checkpoint();
+    raise(&mut state);
+    let old_key = ledger_key(&state).unwrap();
+    state.binding.input_revision = "new-input".into();
+    freeze_requirements(&mut state, requirements(), vec![]).unwrap();
+    let new_key = ledger_key(&state).unwrap();
+    assert_ne!(old_key, new_key);
+    assert_eq!(state.receipts[&new_key]["issues"]["I-1"]["status"], "open");
+    assert_eq!(
+        state.receipts[&new_key]["rounds"],
+        state.receipts[&old_key]["rounds"]
+    );
+    assert_eq!(state.budget.used["calls"], 7);
+    assert!(!state.receipts.contains_key(GATE));
+}

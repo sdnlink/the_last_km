@@ -179,7 +179,10 @@ pub(super) fn prepare(
             .insert("main".into(), state.repository("main")?);
         persist(directory, state)?;
     }
-    let planning = matches!(checkpoint.phase, RunPhase::Plan | RunPhase::Coverage);
+    let planning = matches!(
+        checkpoint.phase,
+        RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage
+    );
     if planning {
         for repo in state.repository_workspaces.values() {
             restore(repo)?;
@@ -243,6 +246,14 @@ pub(super) fn complete(
     state: &WorkflowState,
     checkpoint: &RunCheckpoint,
 ) -> Result<(), String> {
+    if checkpoint
+        .receipts
+        .get("/contract/revalidation")
+        .and_then(|row| row["pending"].as_object())
+        .is_some_and(|pending| !pending.is_empty())
+    {
+        return Err("需求变更后仍有历史验收待复验，不能完成交付".into());
+    }
     if checkpoint.tasks.is_empty()
         || checkpoint.accepted.len() != checkpoint.tasks.len()
         || checkpoint.accepted.iter().any(|id| {

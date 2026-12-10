@@ -87,19 +87,26 @@ pub enum ProtocolStage {
     Review,
     Coverage,
     Recover,
+    Rebuttal,
+    Arbitrate,
 }
 
 impl ProtocolStage {
     fn allows(self, action: &str) -> bool {
         match self {
             Self::Plan => matches!(action, "dispatch" | "wait"),
-            Self::Execute => matches!(action, "submit" | "replan" | "wait"),
-            Self::Review => matches!(action, "accept" | "revise" | "dispatch" | "wait"),
+            Self::Execute => matches!(action, "submit" | "replan" | "wait" | "request_change"),
+            Self::Review => matches!(
+                action,
+                "accept" | "revise" | "dispatch" | "wait" | "request_change"
+            ),
             Self::Coverage => matches!(action, "accept" | "revise"),
             Self::Recover => matches!(
                 action,
                 "retry_worker" | "retry_reviewer" | "replan" | "wait"
             ),
+            Self::Rebuttal => matches!(action, "respond" | "request_change"),
+            Self::Arbitrate => matches!(action, "rule" | "request_check"),
         }
     }
 }
@@ -179,9 +186,26 @@ pub fn parse_report(
     let actual_fields: std::collections::BTreeSet<&str> =
         object.keys().map(String::as_str).collect();
     if !expected_fields.is_subset(&actual_fields)
-        || actual_fields
-            .difference(&expected_fields)
-            .any(|field| *field != "wait_probe")
+        || actual_fields.difference(&expected_fields).any(|field| {
+            ![
+                "wait_probe",
+                "spec",
+                "spec_version",
+                "claims",
+                "issues",
+                "issue_closures",
+                "responses",
+                "rulings",
+                "change_request",
+                "change_ruling",
+                "check_request",
+                "bug",
+                "diagnosis",
+                "design",
+                "acceptance_tests",
+            ]
+            .contains(field)
+        })
     {
         return Err(invalid(
             "required fields are missing or unknown fields are present",
@@ -245,7 +269,7 @@ pub fn parse_report(
         }
         crate::native_wait::WaitProbe::from_report(probe).map_err(invalid)?;
     }
-    if action == "revise" || action == "replan" {
+    if (action == "revise" && !object.contains_key("issues")) || action == "replan" {
         let requests = object["requests"].as_array().unwrap();
         if !requests
             .iter()

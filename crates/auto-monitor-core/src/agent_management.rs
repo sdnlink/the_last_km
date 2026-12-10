@@ -20,6 +20,7 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
         report_correction::recover(directory)?;
         delivery::recover_merge(directory)?;
         delivery::recover_conflict(directory)?;
+        delivery::recover_source_publication(directory)?;
     }
     let mut state = read(directory)?;
     match action {
@@ -242,13 +243,29 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
                 open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
             let mut next = state.config.clone();
             next.checks = checks;
+            if let Some(collectors) = payload.get("coverage_collectors") {
+                next.coverage_collectors =
+                    serde_json::from_value(collectors.clone()).map_err(err)?;
+            } else {
+                next.coverage_collectors
+                    .retain(|id, _| next.checks.contains_key(id));
+            }
+            if next.coverage_collectors.len() > 30 {
+                return Err("覆盖率采集配置最多 30 项".into());
+            }
+            for (id, collector) in &next.coverage_collectors {
+                if !next.checks.contains_key(id) {
+                    return Err(format!("覆盖率采集引用未登记检查：{id}"));
+                }
+                collector.freeze()?;
+            }
             next.acceptance_plan = None;
             acceptance::validate(&next)?;
             state.config = next;
             state.config.requirement.push_str(&format!(
                 "\n\n[检查配置调整 {}]\n{}",
                 now(),
-                serde_json::to_string(&state.config.checks).map_err(err)?
+                serde_json::to_string(&json!({"checks":state.config.checks,"coverage_collectors":state.config.coverage_collectors})).map_err(err)?
             ));
             update_input(directory, &mut state, &mut checkpoint)?;
         }
@@ -297,6 +314,10 @@ pub(super) fn update_input(
     checkpoint.phase = RunPhase::Plan;
     checkpoint.receipts.remove("/planning/proposal");
     checkpoint.receipts.remove("/planning/feedback");
+    checkpoint
+        .receipts
+        .remove(crate::workflow_contract::WORK_PLAN);
+    checkpoint.receipts.remove("/contract/coverage-collectors");
     // The next assignment starts from the retained candidate. Its execution
     // baseline must not include changes already submitted by the previous role.
     checkpoint.receipts.remove("/worker/input-tree");

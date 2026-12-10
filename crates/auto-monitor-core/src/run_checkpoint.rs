@@ -27,9 +27,16 @@ pub struct RunBinding {
 #[serde(rename_all = "snake_case")]
 pub enum RunPhase {
     Plan,
+    SpecCheck,
+    PlanAssignments,
     Coverage,
     Execute,
+    Verify,
     Review,
+    Rebuttal,
+    Arbitrate,
+    ArbitrationCheck,
+    Integrate,
     Recover,
     MergeExecute,
     MergeReview,
@@ -69,12 +76,30 @@ impl RunCheckpoint {
     /// Return the first unaccepted task whose dependencies have been accepted.
     pub fn next_pending(&self) -> Option<&RunTask> {
         let accepted: HashSet<&str> = self.accepted.iter().map(String::as_str).collect();
+        let invalidated = self
+            .receipts
+            .get("/contract/revalidation")
+            .and_then(|receipt| receipt["pending"].as_object());
         self.tasks.iter().find(|task| {
             !accepted.contains(task.id.as_str())
-                && task
-                    .depends_on
-                    .iter()
-                    .all(|id| accepted.contains(id.as_str()))
+                && task.depends_on.iter().all(|id| {
+                    if !accepted.contains(id.as_str()) {
+                        return false;
+                    }
+                    // A repair/verification assignment may replace the
+                    // stale acceptance only when it covers its criteria.
+                    invalidated
+                        .and_then(|nodes| nodes.get(id))
+                        .and_then(Value::as_array)
+                        .is_none_or(|criteria| {
+                            criteria.iter().all(|criterion| {
+                                task.contract
+                                    .get("criterion_ids")
+                                    .and_then(Value::as_array)
+                                    .is_some_and(|scope| scope.contains(criterion))
+                            })
+                        })
+                })
         })
     }
 

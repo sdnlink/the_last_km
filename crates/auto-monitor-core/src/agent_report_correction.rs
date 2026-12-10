@@ -63,11 +63,13 @@ pub(super) fn correct(
         return Err("修正报告超过 2 MiB".into());
     }
     let stage = match phase {
-        RunPhase::Plan => crate::protocol::ProtocolStage::Plan,
+        RunPhase::Plan | RunPhase::PlanAssignments => crate::protocol::ProtocolStage::Plan,
         RunPhase::Coverage => crate::protocol::ProtocolStage::Coverage,
         RunPhase::Execute => crate::protocol::ProtocolStage::Execute,
         RunPhase::Review => crate::protocol::ProtocolStage::Review,
         RunPhase::Recover => crate::protocol::ProtocolStage::Recover,
+        RunPhase::Rebuttal => crate::protocol::ProtocolStage::Rebuttal,
+        RunPhase::Arbitrate => crate::protocol::ProtocolStage::Arbitrate,
         _ => return Err("当前报告阶段不能手动修正，请保留现场核对恢复阶段".into()),
     };
     let expected = turn::template(phase, state, &checkpoint);

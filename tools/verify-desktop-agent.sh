@@ -116,21 +116,6 @@ fi
 export AUTO_MONITOR_AGENT_EVIDENCE="$task_evidence" AUTO_MONITOR_AGENT_BINARY="$task_binary" AUTO_MONITOR_AGENT_CLI="$task_project/target/debug/auto-monitor-cli"
 export AUTO_MONITOR_NATIVE_WAIT_RECOVERY="$task_wait_recovery"
 export AUTO_MONITOR_NATIVE_SCAN_UI="$task_scan_ui"
-if [[ "$task_supervision" == 1 ]]; then
-    python3 "$task_project/tools/cargo.py" test --locked --offline --manifest-path "$task_project/Cargo.toml" -p auto-monitor-core --test native_supervision --no-run --message-format=json > "$task_evidence/supervision-build.jsonl"
-    python3 - "$task_evidence" <<'SUPERVISION'
-import json,pathlib,shlex,os,sys
-root=pathlib.Path(sys.argv[1]);fixture=None
-for line in (root/'supervision-build.jsonl').read_text().splitlines():
-    row=json.loads(line)
-    if row.get('executable') and row.get('target',{}).get('name')=='native_supervision':fixture=row['executable']
-assert fixture
-wrapper=root/'paseo-fixture'
-wrapper.write_text('#!/bin/sh\nreport="$PWD/reply-$$.json"\n'+shlex.quote(fixture)+' --ignored --exact paseo_child --quiet --nocapture -- "$report" "$@" > "$PWD/paseo-child.log" 2>&1\nstatus=$?\nif [ "$status" -ne 0 ]; then exit "$status"; fi\ncat "$report"\n')
-wrapper.chmod(0o755)
-(root/'state/agent-settings.json').write_text(json.dumps({'agents':{'paseo':{'executable':str(wrapper)}}}))
-SUPERVISION
-fi
 if [[ "$task_settings" == 1 ]]; then
     python3 - "$task_evidence" <<'SETTINGS'
 import json,pathlib,sys
@@ -464,11 +449,11 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
         xdotool mousemove --window "$task_window" 450 328 click 1
         sleep 2
         ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/supervision-form.png"
-        xdotool key --repeat 4 --delay 100 Tab
+        xdotool key --repeat 3 --delay 100 Tab
         xdotool key Return
         sleep 2
         ffmpeg -hide_banner -loglevel error -f x11grab -video_size 1040x900 -i "$DISPLAY+0,0" -frames:v 1 -y "$task_root/native-supervision.png"
-        test -s "$task_root/state/mock-schedules.json"
+        test -s "$task_root/state/supervision.json"
     fi
     if [ "$AUTO_MONITOR_NATIVE_SCAN_UI" = 1 ]; then
         # Fixed 1040x720 native WebKit viewport; browser checks use semantic selectors.
@@ -533,10 +518,9 @@ if sys.argv[4]=='1':
     assert workflow['max_tokens']==10000 and workflow['max_cost_usd']==10
     with (root/'result.txt').open('a') as output:output.write('native_usage_accounting=passed\n')
 if sys.argv[2]=='1':
-    schedules=json.loads((root/'state/mock-schedules.json').read_text());assert len(schedules)==1
-    prompt=schedules[0]['prompt'];command=prompt.splitlines()[1]
-    assert str(pathlib.Path(sys.argv[3]).resolve()) in command and 'watch --data-dir' in command
-    assert 'target/desktop-local' not in command and '/auto-monitor/native/' not in command and '/.cache/' not in command
+    schedules=json.loads((root/'state/supervision.json').read_text())['scopes']
+    assert schedules['global']['last_view']['status']=='active'
+    assert schedules['global']['last_view']['next_run_at']
     with (root/'result.txt').open('a') as output:output.write('native_supervision_binding=passed\n')
 WATCH
 if [[ "$task_acceptance" == 1 ]]; then

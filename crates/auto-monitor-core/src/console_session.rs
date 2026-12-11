@@ -156,7 +156,18 @@ impl Session {
             let mut previous_error = String::new();
             let mut recovery_cursor = 0;
             let mut retention_at = std::time::Instant::now() - std::time::Duration::from_secs(60);
+            let mut supervision_at = std::time::Instant::now() - std::time::Duration::from_secs(30);
             while !stopping.load(Ordering::Acquire) && !session.is_shutting_down() {
+                if supervision_at.elapsed() >= std::time::Duration::from_secs(30) {
+                    if let Some(directory) = &session.0.directory {
+                        if let Err(error) =
+                            crate::native_supervision::run_due(directory, jiff::Timestamp::now())
+                        {
+                            eprintln!("原生巡检保留上次结果：{error}");
+                        }
+                    }
+                    supervision_at = std::time::Instant::now();
+                }
                 if retention_at.elapsed() >= std::time::Duration::from_secs(60) {
                     if let Some(directory) = &session.0.directory {
                         let _guard = session.0.state.lock().unwrap();

@@ -101,11 +101,11 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "auto-monitor-bootstrap"
-version = "0.1.1"
+version = "0.4.4"
 
 [[package]]
 name = "auto-monitor-cli"
-version = "0.1.1"
+version = "0.4.4"
 dependencies = [
  "auto-monitor-core",
  "serde_json",
@@ -113,7 +113,7 @@ dependencies = [
 
 [[package]]
 name = "auto-monitor-core"
-version = "0.1.1"
+version = "0.4.4"
 dependencies = [
  "base64 0.23.1",
  "icu_casemap",
@@ -137,19 +137,21 @@ dependencies = [
 
 [[package]]
 name = "auto-monitor-desktop"
-version = "0.1.1"
+version = "0.4.4"
 dependencies = [
  "auto-monitor-core",
  "gtk",
+ "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
 ]
 
 [[package]]
 name = "auto-monitor-web"
-version = "0.1.1"
+version = "0.4.4"
 dependencies = [
  "auto-monitor-core",
  "axum",

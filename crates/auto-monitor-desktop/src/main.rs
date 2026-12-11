@@ -3,6 +3,7 @@
 #[cfg(feature = "desktop-acceptance")]
 mod acceptance;
 mod session;
+mod updater;
 
 use std::{ffi::OsStr, fs::File, path::PathBuf, process::ExitCode};
 
@@ -284,7 +285,9 @@ fn run() -> Result<(), String> {
             task_action,
             module_logs,
             task_operation,
-            service_operation
+            service_operation,
+            updater::check_update,
+            updater::install_update
         ]);
     #[cfg(feature = "desktop-acceptance")]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -297,6 +300,8 @@ fn run() -> Result<(), String> {
         module_logs,
         task_operation,
         service_operation,
+        updater::check_update,
+        updater::install_update,
         acceptance::acceptance_report
     ]);
     let app = builder

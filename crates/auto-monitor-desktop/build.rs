@@ -28,6 +28,8 @@ fn main() {
                 "module_logs",
                 "task_operation",
                 "service_operation",
+                "check_update",
+                "install_update",
                 "acceptance_report",
             ]
         } else {
@@ -41,6 +43,8 @@ fn main() {
                 "module_logs",
                 "task_operation",
                 "service_operation",
+                "check_update",
+                "install_update",
             ]
         };
     let mut attributes = tauri_build::Attributes::new()

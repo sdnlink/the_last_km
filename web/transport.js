@@ -47,6 +47,8 @@ export function createTransport() {
   return {
     listTasks: () => tauri.core.invoke("list_tasks"),
     desktopReady: () => tauri.core.invoke("desktop_ready"),
+    checkUpdate: () => tauri.core.invoke("check_update"),
+    installUpdate: (tag) => tauri.core.invoke("install_update", { tag }),
     readClipboardImage: async () => new Uint8Array(await tauri.core.invoke("clipboard_image")),
     serviceOperation: (action, payload = {}) => tauri.core.invoke("service_operation", { action, payload }),
     taskOperation: (taskId, action, payload = {}) => tauri.core.invoke("task_operation", { taskId, action, payload }),

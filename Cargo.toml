@@ -10,7 +10,7 @@ resolver = "2"
 default-members = ["crates/auto-monitor-core", "crates/auto-monitor-cli", "crates/auto-monitor-web"]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.4.4"
 rust-version = "1.92"
 
 # Reuse compiled dependencies; avoid multi-gigabyte per-change incremental sessions.

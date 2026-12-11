@@ -13,8 +13,22 @@ export async function prepareRelease(root, platform = process.platform, arch = p
   if (candidates.length !== 1) throw Error(`Expected one current installer in ${directory}, found ${candidates.length}`);
   const prefix = `AutoMonitor-${version}-${platform === 'win32' ? 'windows' : platform === 'darwin' ? 'macos' : 'linux'}-${arch}`;
   const files = [[path.join(directory, candidates[0]), `${prefix}${platform === 'win32' ? '-setup.exe' : platform === 'darwin' ? '.dmg' : '.deb'}`]];
-  if (platform === 'win32') files.push([path.join(root, 'target/release/auto-monitor-desktop.exe'), `${prefix}.exe`]);
-  if (platform === 'linux') files.push([path.join(root, 'target/release/auto-monitor-desktop'), prefix]);
+  if (platform === 'win32') {
+    files.push([path.join(root, 'target/release/auto-monitor-desktop.exe'), `${prefix}.exe`]);
+    const folder = path.join(root, 'target/release/bundle/msi');
+    const packages = (await readdir(folder).catch(error => error.code === 'ENOENT' ? [] : Promise.reject(error))).filter(name => name.endsWith('.msi'));
+    if (packages.length > 1) throw Error(`Expected at most one MSI package in ${folder}, found ${packages.length}`);
+    if (packages.length) files.push([path.join(folder, packages[0]), `${prefix}.msi`]);
+  }
+  if (platform === 'linux') {
+    files.push([path.join(root, 'target/release/auto-monitor-desktop'), prefix]);
+    for (const [format, extension] of [['rpm', '.rpm'], ['appimage', '.AppImage']]) {
+      const folder = path.join(root, 'target/release/bundle', format);
+      const packages = (await readdir(folder).catch(error => error.code === 'ENOENT' ? [] : Promise.reject(error))).filter(name => name.endsWith(extension));
+      if (packages.length > 1) throw Error(`Expected at most one ${format} package in ${folder}, found ${packages.length}`);
+      if (packages.length) files.push([path.join(folder, packages[0]), `${prefix}${extension}`]);
+    }
+  }
   for (const [source] of files) {
     const info = await stat(source);
     if (!info.isFile() || info.size === 0) throw Error(`Missing or empty executable: ${source}`);

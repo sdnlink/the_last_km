@@ -699,3 +699,5 @@ main {padding:22px 24px 28px;}
 }
 .execution-blocker p {margin:4px 0;}
 .execution-blocker button {margin:4px 8px 0 0;font-size:11px;}
+
+.update-badge { font-size: 11px; margin-left: 4px; color: var(--accent, currentColor); }

@@ -33,13 +33,25 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            bundles: deb
+            bundles: deb,rpm,appimage
+            baseline: true
+          - os: ubuntu-24.04-arm
+            bundles: deb,rpm,appimage
+            baseline: false
           - os: windows-latest
-            bundles: nsis
+            bundles: nsis,msi
+            baseline: true
+          - os: windows-11-arm
+            bundles: nsis,msi
+            baseline: false
           - os: macos-15
             bundles: app,dmg
+            baseline: true
+          - os: macos-15-intel
+            bundles: app,dmg
+            baseline: false
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -51,7 +63,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb dbus-x11 xdotool ffmpeg bubblewrap
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb dbus-x11 xdotool ffmpeg bubblewrap rpm libfuse2t64
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: node tools/verify-app-version.mjs
       - name: Verify release tag matches the application version
@@ -111,13 +123,16 @@ jobs:
       - if: runner.os == 'Windows'
         run: node tools/verify-windows-desktop.mjs
       - uses: ./.github/actions/build-upgrade-baseline
+        if: matrix.baseline
         with:
-          bundles: ${{ matrix.bundles }}
-      - run: cargo build --locked --release -p auto-monitor-cli
+          bundles: ${{ runner.os == 'Linux' && 'deb' || runner.os == 'Windows' && 'nsis' || matrix.bundles }}
+      - if: matrix.baseline
+        run: cargo build --locked --release -p auto-monitor-cli
       - name: Prepare saved business data with previous release
+        if: matrix.baseline
         run: node tools/verify-native-upgrade.mjs --phase prepare
       - name: Upgrade and reinstall on Windows
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && matrix.baseline
         shell: pwsh
         run: |
           $installer = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
@@ -141,7 +156,7 @@ jobs:
           ./tools/verify-windows-window.ps1 -Binary "$destination/auto-monitor-desktop.exe"
           Get-FileHash $installer.FullName -Algorithm SHA256 | ConvertTo-Json | Out-File artifacts/installer-hash.json -Encoding utf8
       - name: Mount, upgrade and reinstall on macOS
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.baseline
         shell: bash
         run: |
           set -euo pipefail
@@ -173,7 +188,7 @@ jobs:
           done
           shasum -a 256 "$package" > artifacts/installer.sha256
       - name: Extract, run and upgrade Linux DEB
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.baseline
         shell: bash
         run: |
           set -euo pipefail
@@ -205,11 +220,21 @@ jobs:
           readelf --version-info "$current" > artifacts/linux-glibc-symbols.txt
           sha256sum "$package" > artifacts/installer.sha256
       - name: Resume saved candidate after installation upgrade
+        if: matrix.baseline
         run: node tools/verify-native-upgrade.mjs --phase resume
       - name: Remove imported Windows certificate
         if: always() && runner.os == 'Windows' && env.AUTO_MONITOR_SIGNING_THUMBPRINT != ''
         shell: pwsh
         run: Remove-Item "Cert:\CurrentUser\My\$env:AUTO_MONITOR_SIGNING_THUMBPRINT" -Force
+      - name: Verify additional architecture starts
+        if: ${{ !matrix.baseline }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          suffix=
+          if [ "$RUNNER_OS" = Windows ]; then suffix=.exe; fi
+          "target/release/auto-monitor-desktop$suffix" doctor --data-dir "$RUNNER_TEMP/auto-monitor-smoke" > artifacts/install-smoke.json
+          node -e "if(require('./artifacts/install-smoke.json').version!==require('./crates/auto-monitor-desktop/tauri.conf.json').version)process.exit(1)"
       - name: Prepare executable release assets
         run: node tools/prepare-desktop-release.mjs
       - uses: actions/upload-artifact@v4
@@ -223,7 +248,10 @@ jobs:
           name: desktop-package-${{ matrix.os }}
           path: |
             target/release/bundle/deb/*.deb
+            target/release/bundle/rpm/*.rpm
+            target/release/bundle/appimage/*.AppImage
             target/release/bundle/nsis/*-setup.exe
+            target/release/bundle/msi/*.msi
             target/release/bundle/dmg/*.dmg
             artifacts/package-config.json
             artifacts/install-*.json
@@ -240,17 +268,18 @@ jobs:
           if-no-files-found: error
   release:
     needs: packages
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: desktop-release-*
           path: release
           merge-multiple: true
-      - name: Publish executables for the existing version tag
+      - name: Create version tag and publish packages
         working-directory: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -258,31 +287,44 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(find . -maxdepth 1 -name 'AutoMonitor-*' -type f | wc -l)" -eq 5
-          version="${GITHUB_REF_NAME#desktop-v}"
-          version="${version#v}"
-          mac_asset=$(find . -maxdepth 1 -type f -name "AutoMonitor-$version-macos-*.dmg" -printf '%f\n')
-          test "$(printf '%s\n' "$mac_asset" | grep -c .)" -eq 1
-          mac_arch="${mac_asset#AutoMonitor-$version-macos-}"
-          mac_arch="${mac_arch%.dmg}"
-          for asset in "AutoMonitor-$version-windows-x64-setup.exe" "AutoMonitor-$version-windows-x64.exe" "AutoMonitor-$version-linux-x64.deb" "AutoMonitor-$version-linux-x64" "$mac_asset"; do
-            test -s "$asset"
+          test "$(find . -maxdepth 1 -name 'AutoMonitor-*' -type f | wc -l)" -ge 12
+          version=$(node -p "require('../crates/auto-monitor-desktop/tauri.conf.json').version")
+          tag="desktop-v$version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi
+          if [ "$GITHUB_REF_TYPE" = branch ]; then
+            remote_sha=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
+            if [ -n "$remote_sha" ] && [ "$remote_sha" != "$GITHUB_SHA" ]; then
+              echo "Tag $tag already points to another commit" >&2; exit 1
+            fi
+            if [ -z "$remote_sha" ]; then git tag "$tag" "$GITHUB_SHA" && git push origin "refs/tags/$tag"; fi
+          fi
+          for platform in windows macos linux; do
+            for arch in x64 arm64; do
+              case "$platform" in
+                windows) formats='-setup.exe .exe .msi' ;;
+                macos) formats='.dmg' ;;
+                linux) formats='.deb .rpm' ;;
+              esac
+              for ext in $formats; do test -s "AutoMonitor-$version-$platform-$arch$ext"; done
+              if [ "$platform" = linux ]; then test -s "AutoMonitor-$version-linux-$arch"; fi
+            done
           done
+          for arch in x64 arm64; do test -s "AutoMonitor-$version-linux-$arch.AppImage"; done
           cat > RELEASE_NOTES.md <<EOF
           ## 下载
 
-          | 平台 | 安装包 | 可执行程序 |
+          | 平台 | 架构 | 安装包 |
           | --- | --- | --- |
-          | Windows x64 | [NSIS 安装包](https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/AutoMonitor-$version-windows-x64-setup.exe) | [EXE](https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/AutoMonitor-$version-windows-x64.exe) |
-          | Linux x64 | [DEB 安装包](https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/AutoMonitor-$version-linux-x64.deb) | [原生程序](https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/AutoMonitor-$version-linux-x64) |
-          | macOS $mac_arch | [DMG 安装包](https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/$mac_asset) | DMG 内提供应用程序 |
+          | Windows | x64 / ARM64 | NSIS、MSI 安装包和 EXE |
+          | Linux | x64 / ARM64 | DEB、RPM、原生程序；均有 AppImage |
+          | macOS | Intel x64 / Apple Silicon ARM64 | DMG（内含应用程序） |
 
-          Linux 原生程序使用构建时的系统运行库；安装前请核对目标系统的 glibc 与 WebKitGTK 兼容性。下载后可通过 SHA256SUMS 核对文件。
+          在下方 Assets 选择与系统和处理器匹配的文件。Linux 原生程序需要目标系统提供兼容的 glibc 与 WebKitGTK。SHA256SUMS 可用于核对下载文件。
           EOF
           sha256sum AutoMonitor-* > SHA256SUMS
-          if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --notes-file RELEASE_NOTES.md --title "Auto Monitor $GITHUB_REF_NAME"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --draft --notes-file RELEASE_NOTES.md --title "Auto Monitor $tag"
           fi
-          gh release upload "$GITHUB_REF_NAME" AutoMonitor-* SHA256SUMS --clobber
-          gh release edit "$GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          gh release upload "$tag" AutoMonitor-* SHA256SUMS --clobber
+          gh release edit "$tag" --notes-file RELEASE_NOTES.md
+          gh release edit "$tag" --draft=false --latest

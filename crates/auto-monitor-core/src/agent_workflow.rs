@@ -19,6 +19,9 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+const REPEATED_RECOVERY: &str =
+    "同一候选与证据已尝试相同恢复路径；裁判需重排计划或给出明确等待条件，不能原样循环";
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoleConfig {
@@ -1836,7 +1839,7 @@ pub fn run(
                         )
                         .map_err(err)?;
                         if admission.status != crate::recovery::RetryStatus::Admitted {
-                            return Err("同一候选与证据已尝试相同恢复路径；裁判需重排计划或给出明确等待条件，不能原样循环".into());
+                            return Err(REPEATED_RECOVERY.into());
                         }
                     }
                     let arbitration =
@@ -1868,7 +1871,9 @@ pub fn run(
         })();
         if let Err(error) = routing {
             state.last_error = error.clone();
-            if (error.starts_with("report-format:")
+            let rejected_recovery =
+                checkpoint.phase == RunPhase::Recover && error == REPEATED_RECOVERY;
+            if (rejected_recovery || error.starts_with("report-format:")
                 || matches!(
                     checkpoint.phase,
                     RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage
@@ -1900,7 +1905,7 @@ pub fn run(
                 persist(directory, &mut state)?;
                 continue;
             }
-            if error.starts_with("report-format:") {
+            if rejected_recovery || error.starts_with("report-format:") {
                 state.invalid_report = Some(report);
                 state.pending = None;
                 state.pending_phase = None;

@@ -823,7 +823,9 @@ pub(super) fn invoke(
     if context.get("input_analysis").is_some() {
         instruction.push_str("\n本轮是底部输入框的独立需求分析，只读分析，不派单、不实施、不运行测试。使用 input_analysis.original_text、附件、当前完整需求和队列，整理新增需求的目标、边界、验收要点及与已有工作的关系。不得丢弃或擅自扩大原始要求。返回 report_template 结构：action=dispatch，summary 用自然中文概述分析结论，requests 为非空的可执行需求字符串数组；plan、modules 留空。本轮输出将作为一个完整条目加入需求队列，正式执行前才拆分具体派单。不得将本轮当作当前候选的验收，也不得要求用户填写协议。若确需澄清，action=wait，并在 summary 和 wait_condition 说明具体缺失条件。");
     }
-    if state.report_repairs > 0 {
+    if stage == RunPhase::Recover && state.last_error == super::REPEATED_RECOVERY {
+        instruction.push_str("\n上次仲裁动作已被拒绝。只根据 invalid_report 和已有证据修订仲裁决定，禁止重新实施或取证。给 Reviewer 具体的重新规划要求；若该路线也已尝试且仍缺少外部条件，返回 wait 并说明责任方和可核对的恢复条件。");
+    } else if state.report_repairs > 0 {
         instruction.push_str("\n本轮仅修正上轮报告格式或规划合同。禁止重新实施、运行检查或采集证据；原始输出仍在上轮 turns 目录。保持已有代码和操作事实，只返回修正后的报告。");
     }
     fs::write(call.join("prompt.md"), &instruction).map_err(err)?;

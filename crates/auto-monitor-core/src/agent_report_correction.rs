@@ -7,6 +7,10 @@ fn selected(
 ) -> Result<Option<(RunPhase, Value)>, String> {
     let mut phase = state
         .pending_phase
+        .or_else(|| {
+            (checkpoint.phase == RunPhase::Recover && state.last_error == REPEATED_RECOVERY)
+                .then_some(RunPhase::Recover)
+        })
         .or(state.failed_stage)
         .unwrap_or(checkpoint.phase);
     if phase == RunPhase::Waiting {

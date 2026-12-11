@@ -177,6 +177,16 @@ pub fn submit_input(directory: &Path, action: &str, payload: &Value) -> Result<V
 }
 /// Called only by the workflow owner after it has routed any captured report.
 pub(super) fn apply(directory: &Path, state: &mut WorkflowState) -> Result<bool, String> {
+    // Earlier versions left this rejected decision pending, so every
+    // resume replayed it and stopped before applying the new requirements.
+    if state.pending.is_some()
+        && state.pending_phase == Some(RunPhase::Recover)
+        && state.last_error == REPEATED_RECOVERY
+    {
+        state.invalid_report = state.pending.take();
+        state.pending_phase = None;
+        persist(directory, state)?;
+    }
     if state.pending.is_some() {
         return Ok(false);
     }

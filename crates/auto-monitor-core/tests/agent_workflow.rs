@@ -150,6 +150,22 @@ fn role_child() {
         if context["requirement"]
             .as_str()
             .unwrap()
+            .contains("repeat-referee-retry")
+        {
+            assert_eq!(context["stage"], "recover");
+            assert_eq!(context["read_only"], true);
+            assert!(context["report_error"]
+                .as_str()
+                .unwrap()
+                .contains("同一候选与证据"));
+            let report = &context["invalid_report"];
+            assert_eq!(report["action"], "retry_worker");
+            fs::write(report_path, serde_json::to_vec(report).unwrap()).unwrap();
+            return;
+        }
+        if context["requirement"]
+            .as_str()
+            .unwrap()
             .contains("rejected-referee-resume")
         {
             assert_eq!(context["stage"], "recover");
@@ -405,6 +421,11 @@ fn role_child() {
             report["action"] = json!("accept");
         }
         "execute" | "merge_execute" => {
+            if requirement.contains("repeat-referee-retry")
+                && !requirement.contains("裁判补充：采用已确认的替代方案")
+            {
+                std::process::exit(7);
+            }
             if requirement.contains("protected-files") {
                 assert_eq!(
                     context["protected_paths"],
@@ -2210,6 +2231,55 @@ fn budget_stop_keeps_saved_submission_and_resume_never_reexecutes_worker() {
         fs::read_to_string(project.join("app.txt")).unwrap(),
         "delivered"
     );
+}
+
+#[test]
+fn repeated_referee_retry_releases_pending_requirements_after_bounded_corrections() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("repeat-referee-retry 交付 app.txt");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let mut blocked = agent_workflow::read(&run).unwrap();
+    assert_eq!(session.list_tasks()[0]["status"], "Failed");
+    assert!(blocked.last_error.starts_with("同一候选与证据"));
+    assert_eq!(blocked.calls, 8, "重复决定只能触发两次补审");
+    assert!(blocked.pending.is_none());
+    assert_eq!(blocked.invalid_report.as_ref().unwrap()["action"], "retry_worker");
+    let draft = session.task_operation(id, "report-draft", json!({})).unwrap();
+    assert_eq!(draft["stage"], "recover");
+
+    // Reopen the same checkpoint with the old journal shape.
+    drop(session);
+    blocked.pending = blocked.invalid_report.take();
+    blocked.pending_phase = Some(RunPhase::Recover);
+    blocked.report_repairs = 0;
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&blocked).unwrap()).unwrap();
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let ruling = "裁判补充：采用已确认的替代方案";
+    let result = session
+        .task_operation(id, "directions", json!({"text":ruling,"require_idle":true}))
+        .unwrap();
+    assert_eq!(result["status"], "applied");
+    let revised = agent_workflow::read(&run).unwrap();
+    assert_eq!(revised.calls, blocked.calls);
+    assert_ne!(revised.binding.input_revision, blocked.binding.input_revision);
+    assert_eq!(revised.binding.candidate_id, blocked.binding.candidate_id);
+    assert!(revised.pending.is_none());
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let task = session.list_tasks().pop().unwrap();
+    assert_eq!(task["status"], "Succeeded", "{task}");
+    let next: Value = serde_json::from_slice(
+        &fs::read(run.join("turns/000009/context.json")).unwrap(),
+    ).unwrap();
+    assert_eq!(next["stage"], "plan");
+    assert_eq!(next["requirement"].as_str().unwrap().matches(ruling).count(), 1);
+    assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(), "delivered");
 }
 
 #[test]

@@ -1180,6 +1180,9 @@ impl Session {
             }
         }
         if live_input && state.running.contains_key(task_id) {
+            if action == "directions" && payload["require_idle"] == true {
+                return Err("任务已经开始运行。请先暂停或停止，再应用补充需求并继续开发。".into());
+            }
             let mut result = crate::agent_workflow::submit_input(&run, action, &payload)?;
             if payload["pause"] == true {
                 let control = state.running.get(task_id).unwrap();

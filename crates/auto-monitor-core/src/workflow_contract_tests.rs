@@ -214,3 +214,45 @@ fn new_input_carries_unresolved_issues_and_consumed_rounds_without_resetting_his
     assert_eq!(state.budget.used["calls"], 7);
     assert!(!state.receipts.contains_key(GATE));
 }
+
+#[test]
+fn user_revision_replans_after_arbitration_and_requires_new_verification() {
+    let mut state = checkpoint();
+    state.accepted.push("BUILD".into());
+    pass(&mut state);
+    raise(&mut state);
+    let old_key = ledger_key(&state).unwrap();
+    state.receipts.get_mut(&old_key).unwrap()["rounds"] = json!(5);
+    state.receipts.insert(REQUIRED.into(), json!(true));
+    state.receipts.insert(
+        CHANGE.into(),
+        json!({
+            "request":{"ref_requirements":["R2"],"change":"另一个范围","reason":"先前的角色请求"},
+            "ruling":{"approved":true,"reason":"按原输入裁定"}
+        }),
+    );
+    // The revised spec is frozen before the new plan provides revalidation.
+    state.tasks[1] = task("VERIFY", &["BUILD"], &["req:1:1"]);
+    state.binding.input_revision = "operator-revision".into();
+    state.phase = RunPhase::SpecCheck;
+    let mut next = requirements();
+    next[0].requirement = "按用户补充的仲裁结果修正公开行为".into();
+    freeze_requirements(&mut state, next.clone(), vec![]).unwrap();
+    assert_eq!(state.accepted, vec!["BUILD"]);
+    assert_eq!(state.budget.used["calls"], 7);
+    assert_eq!(state.receipts[&old_key]["rounds"], 5);
+    assert_eq!(
+        state.receipts["/contract/revalidation"]["pending"]["BUILD"],
+        json!(["main:1"])
+    );
+    assert!(!state.receipts.contains_key(CHANGE));
+    assert!(state
+        .receipts
+        .contains_key(&format!("{CHANGE}/{}", version(&state).as_str().unwrap())));
+    assert!(validate_revalidation_scope(&state).is_err());
+    state.phase = RunPhase::Coverage;
+    state.tasks[1] = task("VERIFY", &["BUILD"], &["main:1", "req:1:1"]);
+    freeze(&mut state, &json!({"spec":next})).unwrap();
+    assert!(may_attempt(&state, 5).unwrap());
+    assert!(!verified(&state));
+}

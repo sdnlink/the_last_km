@@ -303,6 +303,19 @@ pub(super) fn update_input(
     checkpoint: &mut RunCheckpoint,
 ) -> Result<(), String> {
     use sha2::{Digest, Sha256};
+    crate::review_guard::supersede_arbitration(checkpoint).map_err(err)?;
+    let spec_check = crate::workflow_contract::SPEC_CHECK;
+    if let Some((version, receipt)) = crate::workflow_contract::version(checkpoint)
+        .as_str()
+        .and_then(|version| checkpoint.receipts.get(spec_check).map(|r| (version, r)))
+        .filter(|(version, receipt)| {
+            receipt["passed"] == true && receipt["spec_version"] == *version
+        })
+    {
+        checkpoint
+            .receipts
+            .insert(format!("{spec_check}/{version}"), receipt.clone());
+    }
     state.binding.input_revision = Sha256::digest(state.config.requirement.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -327,6 +340,7 @@ pub(super) fn update_input(
     state.invalid_report = None;
     state.report_repairs = 0;
     state.failed_stage = None;
+    state.merge_verification = None;
     persist_successor(directory, state, checkpoint)
 }
 pub(super) fn persist_successor(

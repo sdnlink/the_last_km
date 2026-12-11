@@ -442,54 +442,17 @@ pub(crate) fn freeze_requirements(
     tests: Vec<AcceptanceTest>,
 ) -> Result<(), String> {
     let previous = state.receipts.get(SPEC);
-    let approved_change = state
-        .receipts
-        .get(CHANGE)
-        .is_some_and(|change| change["ruling"]["approved"] == true);
+    let revised_input =
+        previous.is_some_and(|old| old["input_revision"] != state.binding.input_revision);
+    let approved_change = enabled(state)
+        && state
+            .receipts
+            .get(CHANGE)
+            .is_some_and(|change| change["ruling"]["approved"] == true);
     let affected = if approved_change {
         changed_requirements(state, &requirements, &tests)?
-    } else if let Some(previous) =
-        previous.filter(|old| old["input_revision"] != state.binding.input_revision)
-    {
-        let old: FrozenSpec =
-            serde_json::from_value(previous.clone()).map_err(|e| e.to_string())?;
-        let mut affected = BTreeSet::new();
-        for row in old.requirements.iter().chain(&requirements) {
-            let before = old.requirements.iter().find(|before| before.id == row.id);
-            let after = requirements.iter().find(|after| after.id == row.id);
-            if json!(before) != json!(after) {
-                affected.insert(row.id.clone());
-            }
-        }
-        let changed_tests: BTreeSet<_> = old
-            .acceptance_tests
-            .iter()
-            .chain(&tests)
-            .filter(|test| {
-                old.acceptance_tests
-                    .iter()
-                    .find(|row| row.id == test.id)
-                    .map(|row| &row.source)
-                    != tests
-                        .iter()
-                        .find(|row| row.id == test.id)
-                        .map(|row| &row.source)
-            })
-            .map(|test| test.id.as_str())
-            .collect();
-        for row in old.requirements.iter().chain(&requirements) {
-            if row
-                .check_ids
-                .iter()
-                .chain(&row.precheck_ids)
-                .any(|id| changed_tests.contains(id.strip_suffix(":syntax").unwrap_or(id)))
-            {
-                affected.insert(row.id.clone());
-            }
-        }
-        Some(affected)
     } else {
-        None
+        revised_requirements(state, &requirements, &tests)?
     };
     if enabled(state)
         && !approved_change
@@ -525,7 +488,7 @@ pub(crate) fn freeze_requirements(
     state
         .receipts
         .insert(TESTS.into(), json!(spec.acceptance_tests));
-    if approved_change {
+    if approved_change || revised_input {
         if let Some(change) = state.receipts.remove(CHANGE) {
             state
                 .receipts
@@ -533,6 +496,57 @@ pub(crate) fn freeze_requirements(
         }
     }
     Ok(())
+}
+
+pub(crate) fn revised_requirements(
+    state: &RunCheckpoint,
+    requirements: &[Requirement],
+    tests: &[AcceptanceTest],
+) -> Result<Option<BTreeSet<String>>, String> {
+    let Some(previous) = state
+        .receipts
+        .get(SPEC)
+        .filter(|old| old["input_revision"] != state.binding.input_revision)
+    else {
+        return Ok(None);
+    };
+    let old: FrozenSpec =
+        serde_json::from_value(previous.clone()).map_err(|error| error.to_string())?;
+    let mut affected = BTreeSet::new();
+    for row in old.requirements.iter().chain(requirements) {
+        let before = old.requirements.iter().find(|before| before.id == row.id);
+        let after = requirements.iter().find(|after| after.id == row.id);
+        if json!(before) != json!(after) {
+            affected.insert(row.id.clone());
+        }
+    }
+    let changed_tests: BTreeSet<_> = old
+        .acceptance_tests
+        .iter()
+        .chain(tests)
+        .filter(|test| {
+            old.acceptance_tests
+                .iter()
+                .find(|row| row.id == test.id)
+                .map(|row| &row.source)
+                != tests
+                    .iter()
+                    .find(|row| row.id == test.id)
+                    .map(|row| &row.source)
+        })
+        .map(|test| test.id.as_str())
+        .collect();
+    for row in old.requirements.iter().chain(requirements) {
+        if row
+            .check_ids
+            .iter()
+            .chain(&row.precheck_ids)
+            .any(|id| changed_tests.contains(id.strip_suffix(":syntax").unwrap_or(id)))
+        {
+            affected.insert(row.id.clone());
+        }
+    }
+    Ok(Some(affected))
 }
 
 fn migrate_changed_spec(
@@ -579,14 +593,24 @@ fn migrate_changed_spec(
         }
         ledger.responses.retain(|id, _| !changed_ids.contains(id));
         ledger.rulings.retain(|id, _| !changed_ids.contains(id));
+        let task_id = key.strip_prefix(&previous_prefix).unwrap();
+        if previous.input_revision != state.binding.input_revision
+            && (!changed_ids.is_empty()
+                || state.tasks.iter().any(|task| {
+                    task.id == task_id && self::criteria(task).any(|id| criteria.contains(id))
+                }))
+        {
+            ledger.rounds = 0;
+            ledger.previous_blockers = None;
+            ledger.stalled = 0;
+            ledger.gate_failure_signature = None;
+            ledger.repeated_gate_failures = 0;
+        }
         ledger.escalated.clear();
         ledger.pending_check = None;
         ledger.arbitration_checks.clear();
         ledger.arbitration_return = None;
-        let target = format!(
-            "{current_prefix}{}",
-            key.strip_prefix(&previous_prefix).unwrap()
-        );
+        let target = format!("{current_prefix}{task_id}");
         if target != key && state.receipts.contains_key(&target) {
             return Err("输入版本迁移存在重复问题台账，保留现场等待核对".into());
         }
@@ -637,10 +661,15 @@ fn migrate_changed_spec(
         .flat_map(self::criteria)
         .map(str::to_owned)
         .collect();
-    if invalidated
-        .values()
-        .flatten()
-        .any(|id| !remaining.contains(id))
+    // In the structured workflow, Reviewer freezes the revised spec before
+    // Worker drafts assignments. Coverage validates the replacement plan.
+    let awaiting_assignments = state.receipts.contains_key(REQUIRED)
+        && matches!(state.phase, RunPhase::Plan | RunPhase::SpecCheck);
+    if !awaiting_assignments
+        && invalidated
+            .values()
+            .flatten()
+            .any(|id| !remaining.contains(id))
     {
         return Err(
             "变更涉及已验收标准，剩余计划须包含对应的新版本验证；历史接收记录保持不变".into(),
@@ -1094,7 +1123,7 @@ pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), St
     match report["action"].as_str() {
         Some("accept") if blocking => return Err("仍有未解决的阻塞或重大问题，不能通过审查".into()),
         Some("revise") if !blocking => {
-            return Err("只有存在未解决的阻塞或重大问题才能退回，次要问题可随通过结论记录".into())
+            return Err("只有存在未解决的阻塞或重大问题才能退回，次要问题可随通过结论记录".into());
         }
         Some("revise") => state.phase = RunPhase::Rebuttal,
         _ => {}

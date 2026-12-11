@@ -258,6 +258,12 @@ export function agentPanel(task, transport, refresh, report) {
   };
   requirementRefresh.addEventListener('click',()=>requirements.load(true));
 
+  const resumeWithInput=document.createElement('button');
+  resumeWithInput.type='submit';
+  resumeWithInput.textContent='应用并继续开发';
+  resumeWithInput.hidden=true;
+  let inputReviewActive=false;
+
   function operation(label, fields, action, payload) {
     const form = document.createElement("form");
     const liveInput=["directions","queue"].includes(action);form.dataset.liveInput=String(liveInput);form.dataset.operation=action;
@@ -278,7 +284,7 @@ export function agentPanel(task, transport, refresh, report) {
     let attachedFiles=[],lastSubmission;
     if(intake){
       form.className='workspace-composer-form';form.setAttribute('aria-label','更新任务需求');button.textContent='分析并加入队列';
-      const text=form.elements.namedItem('text');text.rows=2;text.placeholder='输入需求，Reviewer 分析后加入队列…';text.closest('label').className='composer-text';
+      const text=form.elements.namedItem('text');text.rows=2;text.placeholder='输入或粘贴补充需求';text.closest('label').className='composer-text';
       const footer=document.createElement('div');footer.className='composer-controls';
       const picker=form.elements.namedItem('files'),fileLabel=picker.closest('label');
       picker.setAttribute('aria-label','图片或文档');fileLabel.className='composer-attachment';fileLabel.title='图片或文档';
@@ -290,7 +296,7 @@ export function agentPanel(task, transport, refresh, report) {
       const textLabel=text.closest('label');
       textLabel.before(editor);
       editor.append(attachments,textLabel);
-      footer.append(fileLabel,button);
+      footer.append(fileLabel,button,resumeWithInput);
       form.append(footer);
 
       const preview=document.createElement('dialog'),previewTitle=document.createElement('h2');
@@ -436,16 +442,33 @@ export function agentPanel(task, transport, refresh, report) {
         attachments.hidden=true;
         revision++;
       });
-      form.addEventListener('keydown',event=>{if(!preview.open&&event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){event.preventDefault();if(!button.disabled)form.requestSubmit(button);}});
+      form.addEventListener('keydown',event=>{
+        if(!preview.open&&event.key==='Enter'&&(event.ctrlKey||event.metaKey)&&!event.isComposing){
+          event.preventDefault();
+          const submit=resumeWithInput.hidden?button:resumeWithInput;
+          if(!submit.disabled)form.requestSubmit(submit);
+        }
+      });
     }
     const receipt=document.createElement("p");receipt.setAttribute("role","status");receipt.hidden=true;if(liveInput)form.append(receipt);
     if(localError){localError.setAttribute("role","alert");localError.hidden=true;form.append(localError);}
     form.addEventListener("submit", async (event) => {
-      event.preventDefault();if(form.dataset.submitting==='true')return;const submittedAction=intake?'review-input':action;form.dataset.submitting="true";button.disabled = true;if(localError)localError.hidden=true;receipt.hidden=true;
+      event.preventDefault();
+      const resume=event.submitter===resumeWithInput;
+      if(form.dataset.submitting==='true'||(resume?resumeWithInput.disabled:button.disabled))return;
+      const submittedAction=intake&&!resume?'review-input':action;
+      form.dataset.submitting="true";
+      button.disabled=true;
+      if(intake)resumeWithInput.disabled=true;
+      localError.hidden=true;receipt.hidden=true;
+      let saved=false;
       try {
         if(pendingPastes.size)await Promise.all(pendingPastes);
         const submittedRevision=revision,values=payload(new FormData(form));
-        if(intake){
+        if(resume){
+          values.require_idle=true;
+          values.attachments=await uploadFiles(attachedFiles.map(attachment=>attachment.file),transport);
+        }else if(intake){
           if(!lastSubmission||lastSubmission.text!==values.text||lastSubmission.files!==attachedFiles){
             const id=[...crypto.getRandomValues(new Uint8Array(32))].map(n=>n.toString(16).padStart(2,'0')).join('');
             lastSubmission={text:values.text,files:attachedFiles,id};
@@ -456,13 +479,34 @@ export function agentPanel(task, transport, refresh, report) {
           values.attachments=await uploadFiles([...form.elements.namedItem('files').files],transport);
         }
         const result=await transport.taskOperation(task.id, submittedAction, values);
+        saved=true;
         if(liveInput)requirementRevision++;
         if(action==="budget"||action==="execution-settings")form.dataset.dirty="";
-        if(intake){composer.dataset.reviewId=result.id;receipt.hidden=false;receipt.textContent='需求已保存，Reviewer 正在分析。分析完成后自动加入队列。';if(revision===submittedRevision)form.reset();lastSubmission=null;}
+        if(resume){
+          delete form.dataset.reviewId;
+          if(revision===submittedRevision)form.reset();
+          lastSubmission=null;
+          if(result.application_error)throw new Error(result.application_error);
+          receipt.hidden=false;
+          receipt.textContent='补充需求已保存。';
+          await transport.taskAction(task.id,'resume');
+          receipt.textContent=result.status==='pending'
+            ? '需求已保存，恢复后先处理已保留的报告。'
+            : '需求已应用，已请求 Reviewer 重新规划。';
+        }
+        else if(intake){composer.dataset.reviewId=result.id;receipt.hidden=false;receipt.textContent='需求已保存，Reviewer 正在分析。分析完成后自动加入队列。';if(revision===submittedRevision)form.reset();lastSubmission=null;}
         else if(liveInput){receipt.hidden=false;receipt.textContent=result.pause_error||result.application_error||(result.pause_requested?"需求已保存，正在暂停":result.status==="pending"?(submittedAction==='queue'?"需求已保存，当前角色结束后加入队列尾部。":"需求已保存，当前角色结束后交给 Reviewer 拆解。"):submittedAction==='queue'?"已加入队列，执行前由 Reviewer 拆解。":"需求已保存，交由 Reviewer 重新拆解。");if(result.input?.created_at){const time=document.createElement("time"),date=new Date(result.input.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);receipt.append(" · ",time);}if(revision===submittedRevision){form.reset();}}
         await refresh(); }
-      catch (error) { if(localError){localError.textContent=error.message||String(error);localError.hidden=false;}else report(error); }
-      finally { form.dataset.submitting="";button.disabled = false; }
+      catch (error) {
+        localError.textContent=(resume&&saved?'续跑未启动。':'')+(error.message||String(error));
+        localError.hidden=false;
+        if(resume&&saved)await refresh();
+      }
+      finally {
+        form.dataset.submitting="";
+        button.disabled=intake&&inputReviewActive;
+        if(intake)resumeWithInput.disabled=false;
+      }
     });
     operations.append(form);
     return form;
@@ -582,7 +626,10 @@ export function agentPanel(task, transport, refresh, report) {
       item.append(details);return item;
     }));analyses.hidden=!analyses.childElementCount;
     const latest=(workflow.input_reviews||[]).find(row=>row.id===composer.dataset.reviewId);if(latest){const status=composer.querySelector('[role="status"]');status.hidden=false;status.textContent=latest.status==='queued'?'Reviewer 已完成分析，需求已加入队列。':latest.status==='failed'?'Reviewer 分析未完成。原始需求已保留，可在需求页重试。':'Reviewer 正在分析，完成后自动加入队列。';}
-    const analyzing=(workflow.input_reviews||[]).some(row=>row.status==='analyzing');composer.querySelector('[type="submit"]').disabled=analyzing||composer.dataset.submitting==='true';
+    inputReviewActive=(workflow.input_reviews||[]).some(row=>row.status==='analyzing');composer.querySelector('[type="submit"]').disabled=inputReviewActive||composer.dataset.submitting==='true';
+    resumeWithInput.hidden=!['Failed','Paused','Stopped','Interrupted'].includes(next.status)
+      && !(next.status==='Pending'&&workflow.calls>0);
+    resumeWithInput.disabled=composer.dataset.submitting==='true';
     acceptance.update(workflow.acceptance);resources.update(workflow);preview.update(workflow);
     const meter={...(workflow.provider_usage||{}),...(workflow.total_usage||{})};
     for(const [index,key,missing] of [[0,"tokens","unknown_token_turns"],[1,"cost_usd","unknown_cost_turns"]]){

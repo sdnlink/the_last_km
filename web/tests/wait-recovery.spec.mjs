@@ -1,5 +1,4 @@
-import {openWorkspaceSection} from "./form-options.mjs";
-import {openAdvancedTaskOptions} from "./form-options.mjs";
+import {openWorkspaceSection,openAdvancedTaskOptions,selectContentCheck} from "./form-options.mjs";
 // Actual Chrome/HTTP/CLI readiness flow; controlled roles, no remote model calls.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +14,9 @@ async function waitSaved(file,predicate){
   while(Date.now()<until){try{const value=JSON.parse(await readFile(file,'utf8'));if(predicate(value))return value;}catch(error){if(error.code!=='ENOENT')throw error;}await new Promise((resolve)=>setTimeout(resolve,20));}
   throw new Error('等待恢复检查点未保存预期状态');
 }
-for(const width of [1100,390])test(`waiting task controls and automatic configuration recovery at ${width}px`,{timeout:60000},async(t)=>{
+for(const [width,resumeWithRuling] of [[1100,false],[390,false],[390,true]])test(
+  resumeWithRuling?'resume a stopped task with the Referee ruling':`waiting task controls and automatic configuration recovery at ${width}px`,
+  {timeout:60000},async(t)=>{
   const root=await mkdtemp(path.join(tmpdir(),'native-wait-browser-')), project=path.join(root,'project'), data=path.join(root,'state');
   await mkdir(project);
   const git=(...args)=>execFileSync('git',['-C',project,...args],{encoding:'utf8',stdio:'pipe'});
@@ -24,11 +25,13 @@ for(const width of [1100,390])test(`waiting task controls and automatic configur
   const program=path.join(root,'role.cjs');
   await writeFile(program,`#!${process.execPath}
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {spawnSync}=require('node:child_process');
 const args=process.argv.slice(2),text=args.at(-1)==='-'?fs.readFileSync(0,'utf8'):args.at(-1);
-const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length)),report=context.report_template;
-const contract=(id,verify)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'实现并验证交付',inputs:'需求',outputs:'app.txt',boundaries:['仅 app.txt'],verification:['Given 需求 | When 执行 | Then app.txt 为 delivered'],depends_on:verify?['BUILD']:[],delivery_scope:verify?'requirement':'function',criterion_ids:verify?['main:1','req:1:1']:['main:1'],check_ids:['content'],test_files:[],edit_files:verify?[]:['app.txt'],dispatch_requirements:verify?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verify?{kind:'verification',publication_source_task:null}:{})});
+const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length).split(String.fromCharCode(10))[0]),report=context.report_template;
+const ruling='裁判结论：修订输出要求，交付 app.txt';
+const contract=(id,verify)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'实现并验证交付',inputs:'需求',outputs:'app.txt',boundaries:['仅 app.txt'],verification:['Given 需求 | When 执行 | Then app.txt 为 delivered'],depends_on:verify?['BUILD']:[],delivery_scope:verify?'requirement':'function',criterion_ids:verify?['main:1','req:1:1']:['main:1'],check_ids:['check:1'],test_files:[],edit_files:verify?[]:['app.txt'],dispatch_requirements:verify?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verify?{kind:'verification',publication_source_task:null}:{})});
 if(context.stage==='plan'){
- if(context.agent.model!=='after-wait'){
+ if(context.agent.model==='before-wait'){
   report.action='wait';
   report.blockers=['当前浏览器执行器不可用'];
   report.wait_condition='等待角色配置更新';
@@ -37,12 +40,21 @@ if(context.stage==='plan'){
  else report.plan=[contract('BUILD',false),contract('VERIFY',true)];
 }
 if(context.stage==='execute'){
+ if(context.agent.model==='waiting-for-ruling'&&!context.requirement.includes(ruling))process.exit(9);
  if(context.task.id==='BUILD')fs.writeFileSync(path.join(context.workspace,'app.txt'),'delivered');
- assert.equal(fs.readFileSync(path.join(context.workspace,'app.txt'),'utf8'),'delivered');
- const log=path.join(context.execution_root,'actual.log');fs.writeFileSync(log,'actual content assertion passed');
- report.execution_results=[{check_id:'content',command:'Node content assertion',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts:[log]}];report.evidence=[log];
+ const check=spawnSync(process.execPath,['--test','tests/delivery.test.cjs'],{cwd:context.workspace,encoding:'utf8'});
+ assert.equal(check.status,0,check.stdout||check.stderr);
+ const log=path.join(context.execution_root,'actual.log');fs.writeFileSync(log,check.stdout);
+ report.execution_results=[{check_id:'check:1',command:'node --test tests/delivery.test.cjs',status:'passed',exit_code:check.status,stdout:log,stderr:'',artifacts:[log]}];report.evidence=[log];
 }
 if(context.stage==='review'){assert.equal(fs.readFileSync(path.join(context.workspace,'app.txt'),'utf8'),'delivered');report.evidence=context.receipts[context.task.id].evidence;}
+if(context.stage==='recover'){
+ report.action='wait';
+ report.summary=ruling;
+ report.blockers=[ruling];
+ report.wait_condition='等待用户将裁判结论补充到任务需求';
+ report.wait_probe={kind:'configuration_changed'};
+}
 fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
 `);await chmod(program,0o755);
   const server=spawn(binary,['--bind','127.0.0.1:0','--data-dir',data],{stdio:['ignore','pipe','pipe']});let errors='';server.stderr.on('data',(chunk)=>{errors+=chunk;});
@@ -51,12 +63,41 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width,height:844}});await page.goto(url);
   await page.getByRole('button',{name:'新建任务',exact:true}).click();await page.locator('[name="task-kind"]').selectOption('agent');await openAdvancedTaskOptions(page);
+  await page.getByLabel('交付类型',{exact:true}).selectOption('documentation');
   await page.getByLabel('任务名称',{exact:true}).fill('等待恢复闭环');await page.getByLabel('需求',{exact:true}).fill('恢复后交付 app.txt');
   await page.getByLabel('项目绝对路径',{exact:true}).fill(project);
-  for(const role of ['worker','reviewer','referee']){await page.locator('[name="'+role+'-program"]').fill(program);await page.locator('[name="'+role+'-model"]').fill('before-wait');}
+  await selectContentCheck(page,project);
+  for(const role of ['worker','reviewer','referee']){await page.locator('[name="'+role+'-program"]').fill(program);await page.locator('[name="'+role+'-model"]').fill(resumeWithRuling?'waiting-for-ruling':'before-wait');}
   await page.getByLabel('每项验收后合回原分支').check();
   await page.getByRole('button',{name:'创建',exact:true}).click();await page.getByRole('button',{name:'运行任务',exact:true}).click();
   const workflowFile=path.join(data,'native-runs/task-1/workflow.json');
+  if(resumeWithRuling){
+    const ruling='裁判结论：修订输出要求，交付 app.txt';
+    await page.getByRole('region',{name:'阻塞原因',exact:true}).getByText(ruling,{exact:true}).waitFor();
+    await page.getByRole('button',{name:'停止自动恢复',exact:true}).click();
+    await page.getByRole('button',{name:'恢复任务',exact:true}).waitFor();
+    const before=JSON.parse(await readFile(workflowFile,'utf8'));
+    await page.reload();
+    await page.locator('#task-list [data-task-id="task-1"]').click();
+    const composer=page.getByRole('form',{name:'更新任务需求',exact:true});
+    const input=composer.getByLabel('补充或调整的需求',{exact:true});
+    const apply=composer.getByRole('button',{name:'应用并继续开发',exact:true});
+    await input.fill(ruling);
+    await page.route('**/api/tasks/task-1/directions',route=>route.fulfill({status:503,body:'模拟保存连接中断'}),{times:1});
+    await apply.click();
+    await composer.getByRole('alert').filter({hasText:'模拟保存连接中断'}).waitFor();
+    assert.equal(await input.inputValue(),ruling);
+    await apply.click();
+    await page.locator('.task-button[aria-pressed="true"][data-task-state="Succeeded"]').waitFor({timeout:30000});
+    const after=JSON.parse(await readFile(workflowFile,'utf8'));
+    assert.equal(after.config.requirement.split(ruling).length,2);
+    assert.notEqual(after.binding.input_revision,before.binding.input_revision);
+    assert.equal(after.binding.run_id,before.binding.run_id);
+    assert.ok(after.calls>before.calls);
+    assert.equal(after.requirement_queue.length,0);
+    assert.equal(await readFile(path.join(project,'app.txt'),'utf8'),'delivered');
+    return;
+  }
   await waitSaved(workflowFile,(state)=>state.calls===1);
   const action=width===1100?'暂停自动恢复':'停止自动恢复';
   await page.getByRole('button',{name:action,exact:true}).waitFor();

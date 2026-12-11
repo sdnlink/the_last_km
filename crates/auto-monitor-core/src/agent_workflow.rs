@@ -548,7 +548,13 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
             Some(json!({"session_key":key,"agent_id":id,"observation":observation}))
         })
         .collect();
-    let recovery_wait = crate::native_wait::status(directory)?;
+    let mut recovery_wait = crate::native_wait::status(directory)?;
+    if recovery_wait
+        .get("binding")
+        .is_some_and(|binding| *binding != json!(state.binding))
+    {
+        recovery_wait = Value::Null;
+    }
     let execution_blocker = checkpoint
         .receipts
         .get("/recovery/wait-source")

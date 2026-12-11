@@ -260,9 +260,17 @@ pub(super) fn spec_check(
     let mut requirements = workflow_contract::draft(proposal)?.ok_or("缺少结构化需求")?;
     let tests = workflow_contract::acceptance_tests(proposal)?;
     let mut retained_checks = None;
-    if let Some(affected) =
-        workflow_contract::changed_requirements(checkpoint, &requirements, &tests)?
+    let affected = match workflow_contract::changed_requirements(checkpoint, &requirements, &tests)?
     {
+        Some(affected) => Some(affected),
+        None if checkpoint.receipts.get(workflow_contract::CHECKS)
+            == Some(&json!(state.config.checks)) =>
+        {
+            workflow_contract::revised_requirements(checkpoint, &requirements, &tests)?
+        }
+        None => None,
+    };
+    if let Some(affected) = affected {
         let version = workflow_contract::version(checkpoint)
             .as_str()
             .ok_or("缺少冻结需求版本")?;

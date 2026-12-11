@@ -9,7 +9,7 @@ async function fixture(t, platform) {
   const root = await mkdtemp(path.join(tmpdir(), 'desktop-release-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const config = path.join(root, 'crates/auto-monitor-desktop');
-  const bundle = path.join(root, 'target/release/bundle', platform === 'win32' ? 'nsis' : 'dmg');
+  const bundle = path.join(root, 'target/release/bundle', platform === 'win32' ? 'nsis' : platform === 'linux' ? 'deb' : 'dmg');
   await mkdir(config, {recursive: true});
   await mkdir(bundle, {recursive: true});
   await writeFile(path.join(config, 'tauri.conf.json'), JSON.stringify({version: '0.1.1'}));
@@ -23,6 +23,15 @@ test('stage the Windows installer and executable with distinct versioned names',
   assert.deepEqual(await prepareRelease(root, 'win32', 'x64'), ['AutoMonitor-0.1.1-windows-x64-setup.exe', 'AutoMonitor-0.1.1-windows-x64.exe']);
   assert.equal(await readFile(path.join(root, 'artifacts/desktop-release/AutoMonitor-0.1.1-windows-x64.exe'), 'utf8'), 'executable bytes');
   await assert.rejects(prepareRelease(root, 'win32', 'x64'), /not empty/);
+});
+
+test('stage the Linux DEB and executable with versioned names', async t => {
+  const {root, bundle} = await fixture(t, 'linux');
+  await writeFile(path.join(bundle, 'auto-monitor-desktop_0.1.1_amd64.deb'), 'deb bytes');
+  await mkdir(path.join(root, 'target/release'), {recursive: true});
+  await writeFile(path.join(root, 'target/release/auto-monitor-desktop'), 'ELF bytes');
+  assert.deepEqual(await prepareRelease(root, 'linux', 'x64'), ['AutoMonitor-0.1.1-linux-x64.deb', 'AutoMonitor-0.1.1-linux-x64']);
+  assert.equal(await readFile(path.join(root, 'artifacts/desktop-release/AutoMonitor-0.1.1-linux-x64'), 'utf8'), 'ELF bytes');
 });
 
 test('stage the macOS application in its DMG with the runner architecture', async t => {

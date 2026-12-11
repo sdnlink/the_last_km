@@ -32,9 +32,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: ubuntu-24.04
+            bundles: deb
           - os: windows-latest
             bundles: nsis
-          - os: macos-latest
+          - os: macos-15
             bundles: app,dmg
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
@@ -45,6 +47,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install Linux desktop build and runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xvfb dbus-x11 xdotool ffmpeg bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: node tools/verify-app-version.mjs
       - name: Verify release tag matches the application version
         if: github.ref_type == 'tag'
@@ -164,6 +172,38 @@ jobs:
             node -e "const value=require('./artifacts/install-$pass.json');if(value.version!==require('./crates/auto-monitor-desktop/tauri.conf.json').version)throw Error('Upgraded installed version mismatch')"
           done
           shasum -a 256 "$package" > artifacts/installer.sha256
+      - name: Extract, run and upgrade Linux DEB
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=$(find artifacts/upgrade-baseline-source/target/release/bundle/deb -maxdepth 1 -name '*.deb' -print -quit)
+          package=$(find target/release/bundle/deb -maxdepth 1 -name '*.deb' -print -quit)
+          test -n "$baseline" && test -n "$package"
+          mkdir -p artifacts/install-previous artifacts/install-current
+          dpkg-deb -x "$baseline" artifacts/install-previous
+          dpkg-deb -x "$package" artifacts/install-current
+          previous=artifacts/install-previous/usr/bin/auto-monitor-desktop
+          current=artifacts/install-current/usr/bin/auto-monitor-desktop
+          test -x "$previous" && test -x "$current"
+          "$previous" doctor --data-dir "$GITHUB_WORKSPACE/artifacts/native-upgrade/data" > artifacts/install-previous.json
+          node -e "const value=require('./artifacts/install-previous.json');if(value.version!==require('./tools/upgrade-baseline.json').version)throw Error('Previous installed version mismatch')"
+          for pass in 1 2; do
+            "$current" doctor --data-dir "$GITHUB_WORKSPACE/artifacts/native-upgrade/data" > "artifacts/install-$pass.json"
+            node -e "const value=require('./artifacts/install-$pass.json');if(value.version!==require('./crates/auto-monitor-desktop/tauri.conf.json').version)throw Error('Upgraded executable version mismatch')"
+          done
+          AUTO_MONITOR_LINUX_BIN="$GITHUB_WORKSPACE/$current" dbus-run-session -- xvfb-run -a bash -c '
+            set -euo pipefail
+            "$AUTO_MONITOR_LINUX_BIN" --data-dir "$RUNNER_TEMP/auto-monitor-linux-window" > artifacts/linux-window.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            timeout 40 xdotool search --sync --onlyvisible --name "^Auto Monitor$" > artifacts/linux-window.txt
+            kill -0 "$pid"
+          '
+          ldd "$current" | tee artifacts/linux-runtime-libraries.txt
+          if grep -q 'not found' artifacts/linux-runtime-libraries.txt; then exit 1; fi
+          readelf --version-info "$current" > artifacts/linux-glibc-symbols.txt
+          sha256sum "$package" > artifacts/installer.sha256
       - name: Resume saved candidate after installation upgrade
         run: node tools/verify-native-upgrade.mjs --phase resume
       - name: Remove imported Windows certificate
@@ -182,14 +222,20 @@ jobs:
         with:
           name: desktop-package-${{ matrix.os }}
           path: |
+            target/release/bundle/deb/*.deb
             target/release/bundle/nsis/*-setup.exe
             target/release/bundle/dmg/*.dmg
             artifacts/package-config.json
             artifacts/install-*.json
             artifacts/installer*
+            artifacts/linux-runtime-libraries.txt
+            artifacts/linux-glibc-symbols.txt
+            artifacts/linux-window.log
+            artifacts/linux-window.txt
             artifacts/native-upgrade/before.json
             artifacts/native-upgrade/upgrade.json
             artifacts/native-desktop/windows-*.json
+            target/release/auto-monitor-desktop
             target/release/auto-monitor-desktop.exe
           if-no-files-found: error
   release:
@@ -212,10 +258,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(find . -maxdepth 1 -name 'AutoMonitor-*' -type f | wc -l)" -eq 3
+          test "$(find . -maxdepth 1 -name 'AutoMonitor-*' -type f | wc -l)" -eq 5
+          version="${GITHUB_REF_NAME#desktop-v}"
+          version="${version#v}"
+          mac_asset=$(find . -maxdepth 1 -type f -name "AutoMonitor-$version-macos-*.dmg" -printf '%f\n')
+          test "$(printf '%s\n' "$mac_asset" | grep -c .)" -eq 1
+          mac_arch="${mac_asset#AutoMonitor-$version-macos-}"
+          mac_arch="${mac_arch%.dmg}"
+          for asset in "AutoMonitor-$version-windows-x64-setup.exe" "AutoMonitor-$version-windows-x64.exe" "AutoMonitor-$version-linux-x64.deb" "AutoMonitor-$version-linux-x64" "$mac_asset"; do
+            test -s "$asset"
+          done
+          cat > RELEASE_NOTES.md <<EOF
+          ## 下载
+
+          | 平台 | 安装包 | 可执行程序 |
+          | --- | --- | --- |
+          | Windows x64 | [NSIS 安装包](https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/AutoMonitor-$version-windows-x64-setup.exe) | [EXE](https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/AutoMonitor-$version-windows-x64.exe) |
+          | Linux x64 | [DEB 安装包](https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/AutoMonitor-$version-linux-x64.deb) | [原生程序](https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/AutoMonitor-$version-linux-x64) |
+          | macOS $mac_arch | [DMG 安装包](https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/$mac_asset) | DMG 内提供应用程序 |
+
+          Linux 原生程序使用构建时的系统运行库；安装前请核对目标系统的 glibc 与 WebKitGTK 兼容性。下载后可通过 SHA256SUMS 核对文件。
+          EOF
           sha256sum AutoMonitor-* > SHA256SUMS
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes --title "Auto Monitor $GITHUB_REF_NAME"
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --notes-file RELEASE_NOTES.md --title "Auto Monitor $GITHUB_REF_NAME"
           fi
           gh release upload "$GITHUB_REF_NAME" AutoMonitor-* SHA256SUMS --clobber
+          gh release edit "$GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest

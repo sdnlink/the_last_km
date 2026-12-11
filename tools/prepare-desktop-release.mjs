@@ -4,16 +4,17 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export async function prepareRelease(root, platform = process.platform, arch = process.arch) {
-  if (!['win32', 'darwin'].includes(platform)) throw Error(`Unsupported installer platform: ${platform}`);
+  if (!['win32', 'darwin', 'linux'].includes(platform)) throw Error(`Unsupported installer platform: ${platform}`);
   if (!['x64', 'arm64'].includes(arch)) throw Error(`Unsupported installer architecture: ${arch}`);
   const {version} = JSON.parse(await readFile(path.join(root, 'crates/auto-monitor-desktop/tauri.conf.json'), 'utf8'));
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid application version');
-  const directory = path.join(root, 'target/release/bundle', platform === 'win32' ? 'nsis' : 'dmg');
-  const candidates = (await readdir(directory)).filter(name => platform === 'win32' ? name.endsWith('-setup.exe') : name.endsWith('.dmg'));
+  const directory = path.join(root, 'target/release/bundle', platform === 'win32' ? 'nsis' : platform === 'darwin' ? 'dmg' : 'deb');
+  const candidates = (await readdir(directory)).filter(name => platform === 'win32' ? name.endsWith('-setup.exe') : name.endsWith(platform === 'darwin' ? '.dmg' : '.deb'));
   if (candidates.length !== 1) throw Error(`Expected one current installer in ${directory}, found ${candidates.length}`);
-  const prefix = `AutoMonitor-${version}-${platform === 'win32' ? 'windows' : 'macos'}-${arch}`;
-  const files = [[path.join(directory, candidates[0]), `${prefix}${platform === 'win32' ? '-setup.exe' : '.dmg'}`]];
+  const prefix = `AutoMonitor-${version}-${platform === 'win32' ? 'windows' : platform === 'darwin' ? 'macos' : 'linux'}-${arch}`;
+  const files = [[path.join(directory, candidates[0]), `${prefix}${platform === 'win32' ? '-setup.exe' : platform === 'darwin' ? '.dmg' : '.deb'}`]];
   if (platform === 'win32') files.push([path.join(root, 'target/release/auto-monitor-desktop.exe'), `${prefix}.exe`]);
+  if (platform === 'linux') files.push([path.join(root, 'target/release/auto-monitor-desktop'), prefix]);
   for (const [source] of files) {
     const info = await stat(source);
     if (!info.isFile() || info.size === 0) throw Error(`Missing or empty executable: ${source}`);

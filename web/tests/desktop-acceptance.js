@@ -88,6 +88,11 @@ if (!window.__nativeAcceptanceStarted) {
     form.elements.namedItem('auto-merge').checked=true;
     form.requestSubmit();
     await wait(()=>!document.querySelector('#create-dialog').open&&document.querySelector('[data-agent-task-id="task-2"]'),'AI task created through UI');
+    if(config.platform==='win32'){
+     const executable="'"+config.node.replaceAll("'","''")+"'";
+     const checks={'check:1':`& ${executable} --check tests/delivery.test.cjs`,'check:2':`& ${executable} --test tests/delivery.test.cjs`};
+     await invoke('task_operation',{taskId:'task-2',action:'checks',payload:{checks}});
+    }
     button('运行任务').click();
     await wait(async()=>{
      const tasks=await invoke('list_tasks');const task=tasks.find(row=>row.id==='task-2');

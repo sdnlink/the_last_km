@@ -4,11 +4,11 @@
 
 验收采用 `desktop-acceptance` Cargo feature，运行专用页面脚本和报告命令。正式 release 随后单独构建，不启用此 feature，不包含脚本注入、测试权限或报告命令。Linux 在 Xvfb 下真实执行 WebKit，没有 Docker；其他系统使用托管 runner 的原生桌面。共享 Chrome 用例补充需求、角色循环、Git 交付、预览及宽窄屏回归。Rust 缓存复用依赖，测试失败时仍上传证据。
 
-`.github/workflows/desktop-packages.yml` 可以手动运行，也响应 main 上相关源码变更和 `desktop-v*` / `v*` tag。默认生成未签名 Windows NSIS 与 macOS app/dmg，随后在临时安装目录安装和重复安装，直接运行已安装程序的离线 doctor。main 构建只保存 Actions 产物；版本 tag 构建在两个平台的构建、安装和升级检查全部通过后，自动创建对应的 GitHub Release，上传 Windows 独立 EXE、NSIS 安装包、macOS DMG 和 `SHA256SUMS`。检查日志仍作为 Actions 产物保存。
+`.github/workflows/desktop-packages.yml` 可以手动运行，也响应 main 上相关源码变更和 `desktop-v*` / `v*` tag。默认生成未签名 Windows NSIS、macOS app/dmg 和 Linux DEB。Windows/macOS 在临时安装目录安装并重复安装；Linux 解包当前及旧版 DEB，运行旧版 doctor、两次新版 doctor，并在 Xvfb 中打开真实窗口。main 构建只保存 Actions 产物；版本 tag 构建在三个平台的构建及升级检查全部通过后，自动创建对应的 GitHub Release，上传 Windows EXE/NSIS、Linux DEB/原生可执行程序、macOS DMG 与 `SHA256SUMS`。Release 正文按平台列出下载入口，检查日志仍作为 Actions 产物保存。
 
 发布时先同步 workspace 和 Tauri 版本，提交到 main，再创建并推送相同版本的 tag，例如当前版本使用 `git tag desktop-v0.1.1`、`git push origin desktop-v0.1.1`（也支持 `v0.1.1`）。tag 必须与源码版本完全一致，否则在构建前失败。手动运行时选择该 tag 也会发布，可同时开启 sign；选择 main 只构建。流程使用仓库自带的 `GITHUB_TOKEN`，仅发布 job 有 `contents: write` 权限，无需额外 PAT。首次创建为草稿，资产上传成功后才公开；重跑同一 tag 会更新同名资产。仓库或组织策略必须允许工作流写入 Releases。
 
-资产名称包含应用版本、操作系统和实际构建架构，例如 `AutoMonitor-0.1.1-windows-x64.exe`、`AutoMonitor-0.1.1-windows-x64-setup.exe`、`AutoMonitor-0.1.1-macos-arm64.dmg`。当前安装包矩阵只自动发布 Windows/macOS，Linux 私有运行库便携程序继续使用本机原生构建流程。同版本重复安装不作为跨版本数据迁移或签名验收。
+资产名称包含应用版本、操作系统和实际构建架构，例如 `AutoMonitor-0.1.1-windows-x64.exe`、`AutoMonitor-0.1.1-windows-x64-setup.exe`、`AutoMonitor-0.1.1-linux-x64.deb`，macOS 架构使用运行器实际产出。Linux CI 程序按 Ubuntu 24.04 的 glibc 和 WebKitGTK 构建，核对共享库解析、glibc 符号和真实窗口；它不保证可在 glibc 2.28 上运行，旧系统仍使用本机原生构建的私有运行库便携程序。同版本重复安装不作为跨版本数据迁移或签名验收。
 
 手动开启 sign 时需要以下仓库 secrets：
 

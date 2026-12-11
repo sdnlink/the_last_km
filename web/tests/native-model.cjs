@@ -15,6 +15,8 @@ function agent(args) {
   const context=args.context;
   const requirement=context.requirement||'';
   const structured=context.development_kind==='feature';
+  const windows=process.platform==='win32';
+  const acceptanceCheck=structured?(windows?'check:2':'A-1'):'check:1';
   assert.ok(args.prompt.includes('本轮输入：'));
   assert.ok(Array.isArray(context.skills));
   assert.equal(args.model,'native-acceptance-model');
@@ -34,11 +36,13 @@ function agent(args) {
     assert.equal(args.read_only,true);
     const quote=value=>"'"+value.replaceAll("'","'\\''")+"'";
     const assertion=`const fs=require('node:fs'),assert=require('node:assert/strict');assert.equal(fs.existsSync('app.txt')?fs.readFileSync('app.txt','utf8'):null,${JSON.stringify(contents)},'native-content-mismatch');`;
-    result.acceptance_tests=[{id:'A-1',source:`${quote(process.execPath)} -e ${quote(assertion)}\n`}];
+    if(!windows)result.acceptance_tests=[{id:'A-1',source:`${quote(process.execPath)} -e ${quote(assertion)}\n`}];
     result.spec=['main:1','req:1:1'].map((criterion_id,index)=>({
       id:`R${index+1}`,criterion_id,requirement:'交付 app.txt 并保留可执行的内容验收',
-      acceptance:'读取 app.txt，内容逐字等于 delivered by native MCP 加换行',check_ids:['A-1'],
-      precheck_ids:['A-1:syntax'],red_checks:[{check_id:'A-1',failure_marker:'native-content-mismatch'}]
+      acceptance:'读取 app.txt，内容逐字等于 delivered by native MCP 加换行',check_ids:[acceptanceCheck],
+      precheck_ids:[windows?'check:1':'A-1:syntax'],
+      red_checks:[{check_id:acceptanceCheck,failure_marker:windows?'ENOENT':'native-content-mismatch'}],
+      ...(windows?{acceptance_paths:['tests/delivery.test.cjs']}:{})
     }));
     result.summary='冻结内容需求与先红后绿验收，交 Worker 拆解';
   } else if(context.stage==='plan'||context.stage==='plan_assignments') {
@@ -47,7 +51,7 @@ function agent(args) {
     if(multiple){const api=contract('API',false);api.repository='api';result.plan[0].depends_on=['API'];result.plan.unshift(api);}
     if(service)result.plan[0].edit_files.push('out/native-service'+(process.platform==='win32'?'.exe':''));
     if(structured){
-      for(const task of result.plan)task.check_ids=['A-1'];
+      for(const task of result.plan)task.check_ids=[acceptanceCheck];
       result.design='只新增 app.txt，沿用冻结的内容断言；最终派单只读复验，不修改公共接口';
     }
     result.summary='按实现和最终只读验证交付 app.txt';
@@ -72,7 +76,7 @@ function agent(args) {
       if(context.task.kind!=='verification') {fs.mkdirSync(path.dirname(artifact),{recursive:true});fs.copyFileSync(process.env.AUTO_MONITOR_ACCEPTANCE_SERVICE,artifact);fs.chmodSync(artifact,0o755);}
       assert.deepEqual(fs.readFileSync(artifact),fs.readFileSync(process.env.AUTO_MONITOR_ACCEPTANCE_SERVICE));artifacts.push(artifact);
     }
-    result.execution_results=[{check_id:structured?'A-1':'check:1',command:context.checks['check:1']||'Node.js 读取交付文件并逐字断言',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts}];
+    result.execution_results=[{check_id:acceptanceCheck,command:context.checks[acceptanceCheck]||'Node.js 读取交付文件并逐字断言',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts}];
     if(structured)result.claims=context.workflow_contract.requirements.map(row=>({
       ref_requirement:row.id,implementation:'app.txt:1 写入需求约定的完整内容',verification:log
     }));

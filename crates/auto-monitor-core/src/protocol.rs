@@ -103,10 +103,10 @@ impl ProtocolStage {
             Self::Coverage => matches!(action, "accept" | "revise"),
             Self::Recover => matches!(
                 action,
-                "retry_worker" | "retry_reviewer" | "replan" | "wait"
+                "retry_worker" | "retry_reviewer" | "replan" | "wait" | "escalate"
             ),
             Self::Rebuttal => matches!(action, "respond" | "request_change"),
-            Self::Arbitrate => matches!(action, "rule" | "request_check"),
+            Self::Arbitrate => matches!(action, "rule" | "request_check" | "escalate"),
         }
     }
 }
@@ -269,7 +269,7 @@ pub fn parse_report(
         }
         crate::native_wait::WaitProbe::from_report(probe).map_err(invalid)?;
     }
-    if (action == "revise" && !object.contains_key("issues")) || action == "replan" {
+    if (action == "revise" && !object.contains_key("issues")) || matches!(action, "replan" | "escalate") {
         let requests = object["requests"].as_array().unwrap();
         if !requests
             .iter()

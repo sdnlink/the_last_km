@@ -15,7 +15,7 @@ pub struct RequirementDefinition {
 }
 
 pub(super) fn custom(config: &AgentTask) -> bool {
-    !config.modules.is_empty() || !config.requirements.is_empty()
+    config.managed_plan || !config.modules.is_empty() || !config.requirements.is_empty()
 }
 
 pub(super) fn validate(config: &AgentTask) -> Result<(), String> {
@@ -45,6 +45,13 @@ pub(super) fn validate(config: &AgentTask) -> Result<(), String> {
         .iter()
         .filter_map(|module| module["id"].as_str())
         .collect();
+    let manual: BTreeSet<_> = config.manual_module_acceptance.iter().map(String::as_str).collect();
+    if manual.len() != config.manual_module_acceptance.len()
+        || !manual.is_subset(&modules)
+        || (!manual.is_empty() && !config.managed_plan)
+    {
+        return Err("人工签收须启用方案确认，并引用唯一的已登记模块".into());
+    }
     let mut seen = BTreeSet::new();
     for requirement in &config.requirements {
         if !stable_id(&requirement.id)
@@ -268,7 +275,10 @@ pub(super) fn validate_plan(
         prior.push(task.clone());
     }
     for (module, ids) in &criteria {
-        if !prior.iter().any(|task| verifies(task, ids)) {
+        if !prior.iter().any(|task| {
+            verifies(task, ids) && (!state.config.managed_plan
+                || (task["module_id"] == *module && task["delivery_scope"] == "module"))
+        }) {
             return Err(format!("模块 {module} 缺少覆盖全部验收项的交付派单"));
         }
     }
@@ -333,6 +343,10 @@ pub(super) fn status(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Value
                         && (field == "modules"
                             || row["input_revision"] == state.binding.input_revision)
                         && checkpoint.accepted.iter().any(|id| row["task_id"] == *id)
+                        && checkpoint.receipts
+                            .get("/contract/revalidation")
+                            .and_then(|record| record["pending"].get(row["task_id"].as_str()?))
+                            .is_none()
                         && checkpoint.tasks.iter().any(|task| {
                             row["task_id"] == task.id
                                 && verifies(&json!(task), &ids)

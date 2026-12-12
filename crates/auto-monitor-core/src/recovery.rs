@@ -116,7 +116,7 @@ pub fn route_recovery(
                     .into(),
             },
         ),
-        _ => unreachable!("validated recovery action"),
+        _ => return Err(invalid_recovery("human escalation is handled by the task controller")),
     };
     let requests = serde_json::from_value(value["requests"].clone()).expect("validated requests");
     if action == "wait" {
@@ -124,6 +124,13 @@ pub fn route_recovery(
             "/recovery/wait-source".into(),
             serde_json::json!({"phase":"recover","report":value}),
         );
+    }
+    if action == "replan" {
+        crate::agent_workflow::phase_progress::begin_replan(&mut state);
+    }
+    if action != "wait" {
+        crate::agent_workflow::managed_limits::record_ruling(&mut state, action == "replan")
+            .map_err(|error| invalid_recovery(&error))?;
     }
     state.phase = phase;
     state

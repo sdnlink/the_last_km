@@ -10,6 +10,7 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
         "delivery-manifest",
         "resource-usage",
         "report-draft",
+        "plan-approval",
         "business-progress",
         "git-record",
         "audit-history",
@@ -24,6 +25,15 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
     }
     let mut state = read(directory)?;
     match action {
+        "plan-approval" | "approve-plan" | "approve-module" => {
+            let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+            if action == "plan-approval" {
+                return Ok(plan_approval::status(&state, &checkpoint, true));
+            }
+            let result = plan_approval::approve(&state, &mut checkpoint, action, payload)?;
+            save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
+            return Ok(result);
+        }
         "business-progress" => {
             let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
             return Ok(history::business(&state, &checkpoint));

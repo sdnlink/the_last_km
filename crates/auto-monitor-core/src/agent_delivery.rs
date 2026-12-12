@@ -101,6 +101,7 @@ pub(super) fn candidate_tree(workspace: &Path, index: &Path) -> Result<String, S
 pub(super) enum Publication {
     Published,
     Deferred,
+    SourceBlocked(String),
 }
 
 pub(super) fn publish(
@@ -254,7 +255,14 @@ pub(super) fn publish(
         }
         let mut args = vec!["-c", "commit.gpgSign=false", "commit-tree", tree.as_str()];
         args.extend(parents);
-        let message = format!("交付原生任务：{summary}");
+        let message = if state.config.managed_plan {
+            let criteria = task.contract.get("criterion_ids").and_then(Value::as_array)
+                .into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join("、");
+            format!("交付原生任务 {}：{summary}\n\n验收通过：{criteria}\n实施尝试：{} 次",
+                task.id, managed_limits::attempt_count(&checkpoint))
+        } else {
+            format!("交付原生任务：{summary}")
+        };
         args.extend(["-m", message.as_str()]);
         commit = git(&state.workspace, &args)?;
         git(&state.workspace, &["update-ref", "HEAD", &commit, &head])?;
@@ -262,12 +270,13 @@ pub(super) fn publish(
     }
     let mut merged = false;
     let mut integration_result = None;
-    if state.config.auto_merge && !state.deferred_merge {
-        if git(state.source_root(), &["symbolic-ref", "--short", "HEAD"])? != state.source_branch {
-            return Err("原工作区分支已变化，保留提交等待合并".into());
-        }
-        if !git(state.source_root(), &["status", "--porcelain"])?.is_empty() {
-            return Err("原工作区有未提交修改，保留提交等待合并".into());
+    let module_boundary = matches!(task.contract.get("delivery_scope").and_then(Value::as_str), Some("module" | "requirement"));
+    if state.config.auto_merge && !state.deferred_merge && (!state.config.managed_plan || module_boundary) {
+        if let Some(reason) = source_checkout_blocker(state.source_root(), &state.source_branch)? {
+            if state.config.managed_plan {
+                return Ok(Publication::SourceBlocked(reason.into()));
+            }
+            return Err(reason.into());
         }
         let source = git(state.source_root(), &["rev-parse", "HEAD"])?;
         let ancestor = crate::execution::background_command("git")
@@ -330,8 +339,15 @@ pub(super) fn publish(
         )?;
         merged = true;
     }
-    directory_project::publish(directory, state)?;
+    if !state.config.managed_plan || module_boundary {
+        directory_project::publish(directory, state)?;
+    }
     let mut delivery = json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"input_revision":state.binding.input_revision,"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"delivery_scope":task.contract.get("delivery_scope"),"evidence":report["evidence"],"checks":results,"available":complete && intact});
+    if state.config.managed_plan {
+        delivery["approval"] = plan_approval::delivery_receipt(&checkpoint, &report["task_id"]);
+        delivery["conclusion"] = json!({"verdict":"passed","summary":report["summary"],
+            "attempts":managed_limits::attempt_count(&checkpoint)});
+    }
     if let Some(result) = integration_result {
         delivery["integration"] = result;
     }

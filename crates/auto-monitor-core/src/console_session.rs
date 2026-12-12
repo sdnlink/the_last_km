@@ -205,6 +205,7 @@ impl Session {
             return Ok(());
         };
         let mut state = self.0.state.lock().unwrap();
+        let mut errors = Vec::new();
         for index in 0..state.records.len() {
             let record = &state.records[index];
             if record.legacy
@@ -213,36 +214,46 @@ impl Session {
             {
                 continue;
             }
-            let run = directory.join("native-runs").join(&record.task.id);
-            let inputs = crate::agent_workflow::pending_inputs(&run)?;
-            let rows = inputs.as_array().ok_or("待处理需求记录无效")?;
-            if rows.is_empty() {
-                continue;
-            }
-            let directions = rows.iter().any(|row| row["action"] == "directions");
-            let applied = crate::agent_workflow::apply_saved_inputs(&run)?;
-            let record = &mut state.records[index];
-            if !applied
-                && (!directions
-                    || matches!(
-                        record.task.status,
-                        RunStatus::Pending | RunStatus::Paused | RunStatus::Stopped
-                    ))
-            {
-                continue;
-            }
-            record.agent = Some(crate::agent_workflow::read(&run)?.config);
-            if directions || (applied && record.task.status == RunStatus::Succeeded) {
-                if !matches!(record.task.status, RunStatus::Paused | RunStatus::Stopped) {
-                    record.task.status = RunStatus::Pending;
+            let id = record.task.id.clone();
+            let result = (|| -> Result<(), String> {
+                let run = directory.join("native-runs").join(&id);
+                let inputs = crate::agent_workflow::pending_inputs(&run)?;
+                let rows = inputs.as_array().ok_or("待处理需求记录无效")?;
+                if rows.is_empty() {
+                    return Ok(());
                 }
-                for module in &mut record.task.modules {
-                    module.status = ModuleStatus::Pending;
+                let directions = rows.iter().any(|row| row["action"] == "directions");
+                let applied = crate::agent_workflow::apply_saved_inputs(&run)?;
+                let record = &mut state.records[index];
+                if !applied
+                    && (!directions
+                        || matches!(
+                            record.task.status,
+                            RunStatus::Pending | RunStatus::Paused | RunStatus::Stopped
+                        ))
+                {
+                    return Ok(());
                 }
+                record.agent = Some(crate::agent_workflow::read(&run)?.config);
+                if directions || (applied && record.task.status == RunStatus::Succeeded) {
+                    if !matches!(record.task.status, RunStatus::Paused | RunStatus::Stopped) {
+                        record.task.status = RunStatus::Pending;
+                    }
+                    for module in &mut record.task.modules {
+                        module.status = ModuleStatus::Pending;
+                    }
+                }
+                self.persist(record)
+            })();
+            if let Err(error) = result {
+                errors.push(format!("{id}：{error}"));
             }
-            self.persist(record)?;
         }
-        Ok(())
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("；"))
+        }
     }
     /// Submit from a separate CLI while a console owns the session lock.
     /// Only the task owner applies these messages to the workflow journal.
@@ -335,53 +346,68 @@ impl Session {
                         && record.task.status != RunStatus::Succeeded
                         && !state.running.contains_key(&record.task.id)
                 })
-                .map(|record| record.task.id.clone())
+                .map(|record| (record.task.id.clone(), record.agent.as_ref().is_some_and(|agent| agent.managed_plan)))
                 .collect()
         };
-        for id in tasks {
-            let path = directory.join("native-control").join(format!("{id}.json"));
-            let claimed = path.with_extension("resume");
-            if crate::control::read_control(&path).map_err(message)?
-                == Some(crate::control::ControlAction::Continue)
-            {
-                match fs::rename(&path, &claimed) {
-                    Ok(()) => {}
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                    Err(error) => return Err(message(error)),
+        let mut errors = Vec::new();
+        for (id, managed_plan) in tasks {
+            let result = (|| -> Result<(), String> {
+                let path = directory.join("native-control").join(format!("{id}.json"));
+                let claimed = path.with_extension("resume");
+                let action = crate::control::read_control(&path).map_err(message)?;
+                if action == Some(crate::control::ControlAction::Continue) {
+                    match fs::rename(&path, &claimed) {
+                        Ok(()) => {}
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+                        Err(error) => return Err(message(error)),
+                    }
+                } else if !claimed.is_file() {
+                    if action.is_none() && managed_plan && crate::agent_workflow::plan_approval::resume_requested(
+                        &directory.join("native-runs").join(&id),
+                    )? {
+                        self.launch(&id, None, emit.clone(), true)?;
+                    }
+                    return Ok(());
                 }
-            } else if !claimed.is_file() {
-                continue;
-            }
-            if crate::control::read_control(&claimed).map_err(message)?
-                != Some(crate::control::ControlAction::Continue)
-            {
-                match fs::hard_link(&claimed, &path) {
-                    Ok(()) => {}
-                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                    Err(error) => return Err(message(error)),
+                if crate::control::read_control(&claimed).map_err(message)?
+                    != Some(crate::control::ControlAction::Continue)
+                {
+                    match fs::hard_link(&claimed, &path) {
+                        Ok(()) => {}
+                        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                        Err(error) => return Err(message(error)),
+                    }
+                    fs::remove_file(claimed).map_err(message)?;
+                    return Ok(());
                 }
-                fs::remove_file(claimed).map_err(message)?;
-                continue;
-            }
-            if matches!(
-                crate::control::read_control(&path).map_err(message)?,
-                Some(crate::control::ControlAction::Pause | crate::control::ControlAction::Stop)
-            ) {
-                fs::remove_file(claimed).map_err(message)?;
-                continue;
-            }
-            match self.launch(&id, None, emit.clone(), true) {
-                Ok(_) => fs::remove_file(claimed).map_err(message)?,
-                Err(error) => {
-                    if self.0.state.lock().unwrap().running.contains_key(&id) {
-                        fs::remove_file(claimed).map_err(message)?;
-                    } else {
-                        return Err(error);
+                if matches!(
+                    crate::control::read_control(&path).map_err(message)?,
+                    Some(crate::control::ControlAction::Pause | crate::control::ControlAction::Stop)
+                ) {
+                    fs::remove_file(claimed).map_err(message)?;
+                    return Ok(());
+                }
+                match self.launch(&id, None, emit.clone(), true) {
+                    Ok(_) => fs::remove_file(claimed).map_err(message)?,
+                    Err(error) => {
+                        if self.0.state.lock().unwrap().running.contains_key(&id) {
+                            fs::remove_file(claimed).map_err(message)?;
+                        } else {
+                            return Err(error);
+                        }
                     }
                 }
+                Ok(())
+            })();
+            if let Err(error) = result {
+                errors.push(format!("{id}：{error}"));
             }
         }
-        Ok(())
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors.join("；"))
+        }
     }
     fn poll_waiting(
         &self,
@@ -1044,6 +1070,7 @@ impl Session {
             "delivery-manifest",
             "resource-usage",
             "report-draft",
+            "plan-approval",
             "business-progress",
             "git-record",
         ]
@@ -1225,37 +1252,61 @@ impl Session {
         &self,
         emit: impl FnMut(ModuleUpdate) + Clone + Send + 'static,
     ) -> Result<usize, String> {
+        self.resume_interrupted_tasks(true, emit)
+    }
+
+    pub fn resume_managed_interrupted(
+        &self,
+        emit: impl FnMut(ModuleUpdate) + Clone + Send + 'static,
+    ) -> Result<usize, String> {
+        self.resume_interrupted_tasks(false, emit)
+    }
+
+    fn resume_interrupted_tasks(
+        &self,
+        include_unmanaged: bool,
+        emit: impl FnMut(ModuleUpdate) + Clone + Send + 'static,
+    ) -> Result<usize, String> {
         let tasks: Vec<_> = {
             let state = self.0.state.lock().unwrap();
             state
                 .records
                 .iter()
-                .filter(|row| row.agent.is_some() && row.task.status == RunStatus::Interrupted)
+                .filter(|row| row.task.status == RunStatus::Interrupted
+                    && row.agent.as_ref().is_some_and(|config| include_unmanaged || config.managed_plan))
                 .map(|row| row.task.id.clone())
                 .collect()
         };
         let mut resumed = 0;
+        let mut errors = Vec::new();
         for task in tasks {
             if let Some(directory) = &self.0.directory {
-                let control = crate::control::read_control(
+                let control = match crate::control::read_control(
                     directory
                         .join("native-control")
                         .join(format!("{task}.json")),
-                )
-                .map_err(message)?;
-                if matches!(
-                    control,
-                    Some(
-                        crate::control::ControlAction::Pause | crate::control::ControlAction::Stop
-                    )
                 ) {
+                    Ok(control) => control,
+                    Err(error) => {
+                        errors.push(format!("{task}：{error}"));
+                        continue;
+                    }
+                };
+                // Explicit requests are owned by the control listener.
+                if control.is_some() {
                     continue;
                 }
             }
-            self.start_task(&task, emit.clone())?;
-            resumed += 1;
+            match self.launch(&task, None, emit.clone(), true) {
+                Ok(_) => resumed += 1,
+                Err(error) => errors.push(format!("{task}：{error}")),
+            }
         }
-        Ok(resumed)
+        if errors.is_empty() {
+            Ok(resumed)
+        } else {
+            Err(errors.join("；"))
+        }
     }
 
     pub fn shutdown(&self) -> Result<(), String> {

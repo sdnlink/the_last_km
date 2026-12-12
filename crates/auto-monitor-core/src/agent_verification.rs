@@ -60,6 +60,7 @@ pub(super) fn validate_draft(
         } else {
             workflow_contract::acceptance_tests(report)?
         };
+        validate_test_shells(&tests)?;
         let known: BTreeSet<_> = tests
             .iter()
             .flat_map(|test| [test.id.clone(), format!("{}:syntax", test.id)])
@@ -465,10 +466,10 @@ pub(super) fn run(
         );
     }
     if task.contract.get("delivery_scope").and_then(Value::as_str) == Some("requirement")
-        || matches!(
+        || (!state.config.managed_plan && matches!(
             state.config.development_kind,
             Some(DevelopmentKind::Bugfix | DevelopmentKind::Refactor)
-        )
+        ))
     {
         ids.extend(configured.keys().cloned());
     }
@@ -679,7 +680,19 @@ pub(super) fn integration_check(
                 applicable_tests.extend(requirement.check_ids);
                 applicable_tests.extend(requirement.precheck_ids);
             }
+            if state.config.managed_plan {
+                for field in ["check_ids", "publication_check_ids"] {
+                    applicable_tests.extend(assignment.contract.get(field)
+                        .and_then(Value::as_array).into_iter().flatten()
+                        .filter_map(Value::as_str).map(str::to_owned));
+                }
+            }
         }
+    }
+    if state.config.managed_plan
+        && task.contract.get("delivery_scope").and_then(Value::as_str) != Some("requirement")
+    {
+        commands.retain(|id, _| applicable_tests.contains(id));
     }
     tests.retain(|test| applicable_tests.contains(&test.id));
     add_frozen_tests(&root, &tests, &mut commands)?;
@@ -819,19 +832,12 @@ fn add_frozen_tests(
     tests: &[workflow_contract::AcceptanceTest],
     commands: &mut BTreeMap<String, String>,
 ) -> Result<(), String> {
-    if !tests.is_empty() && cfg!(windows) {
-        return Err(
-            "自动生成的 POSIX 验收脚本需在 Linux 或 macOS 运行；Windows 任务可使用已登记检查"
-                .into(),
-        );
-    }
+    validate_test_shells(tests)?;
     for test in tests {
-        let path = root.join(format!("{}.sh", test.id));
-        fs::write(&path, &test.source).map_err(err)?;
-        let path = shlex::try_quote(path.to_str().ok_or("验收脚本路径无效")?).map_err(err)?;
+        let (run, syntax) = materialize_test(root, test)?;
         for (id, command) in [
-            (test.id.clone(), format!("/bin/sh {path}")),
-            (format!("{}:syntax", test.id), format!("/bin/sh -n {path}")),
+            (test.id.clone(), run),
+            (format!("{}:syntax", test.id), syntax),
         ] {
             if commands.insert(id.clone(), command).is_some() {
                 return Err(format!("验收程序编号与登记检查冲突：{id}"));
@@ -839,6 +845,88 @@ fn add_frozen_tests(
         }
     }
     Ok(())
+}
+
+pub(super) fn validate_test_shells(tests: &[workflow_contract::AcceptanceTest]) -> Result<(), String> {
+    use workflow_contract::AcceptanceShell;
+    if let Some(test) = tests.iter().find(|test| test.shell != AcceptanceShell::native()) {
+        let expected = if cfg!(windows) { "powershell" } else { "posix" };
+        return Err(format!("验收脚本 {} 与当前系统不匹配，请用 shell={expected} 重写，或引用已登记检查", test.id));
+    }
+    Ok(())
+}
+
+fn materialize_test(
+    root: &Path,
+    test: &workflow_contract::AcceptanceTest,
+) -> Result<(String, String), String> {
+    use workflow_contract::AcceptanceShell;
+    match test.shell {
+        AcceptanceShell::Posix => {
+            let path = root.join(format!("{}.sh", test.id));
+            fs::write(&path, &test.source).map_err(err)?;
+            let path = shlex::try_quote(path.to_str().ok_or("验收脚本路径无效")?).map_err(err)?;
+            Ok((format!("/bin/sh {path}"), format!("/bin/sh -n {path}")))
+        }
+        AcceptanceShell::PowerShell => {
+            use base64::Engine;
+            let path = root.join(format!("{}.ps1", test.id));
+            // Windows PowerShell 5.1 requires a BOM to read Unicode scripts reliably.
+            let source = format!("\u{feff}{}", test.source.trim_start_matches('\u{feff}'));
+            fs::write(&path, source).map_err(err)?;
+            // The path is data, including any quotes or PowerShell metacharacters.
+            let encoded = base64::engine::general_purpose::STANDARD.encode(
+                crate::paths::external_path(&path).to_str().ok_or("验收脚本路径无效")?
+            );
+            let target = format!("$ErrorActionPreference = 'Stop'; $scriptPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}'));");
+            let utf8 = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding;";
+            let run = format!("{target} {utf8} & $scriptPath; $succeeded = $?; if ($null -ne $LASTEXITCODE) {{ exit $LASTEXITCODE }}; if ($succeeded) {{ exit 0 }} else {{ exit 1 }}");
+            let encoded_command = base64::engine::general_purpose::STANDARD.encode(
+                run.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>()
+            );
+            Ok((
+                format!("& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand '{encoded_command}'; exit $LASTEXITCODE"),
+                format!("{target} {utf8} $tokens = $null; $errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$errors); if ($errors.Count -gt 0) {{ $errors | ForEach-Object {{ [Console]::Error.WriteLine($_.Message) }}; exit 1 }}; exit 0"),
+            ))
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn generated_powershell_checks_preserve_unicode_and_exit_codes() {
+    let root = std::env::temp_dir().join(format!("验收脚本 ' [测试] $ {}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    struct Scratch(PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let _scratch = Scratch(root.clone());
+    let check = |command: &str| {
+        crate::execution::background_command("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", command])
+            .current_dir(&root)
+            .output()
+            .unwrap()
+    };
+    let mut test = workflow_contract::AcceptanceTest {
+        id: "A-1".into(),
+        source: "if ([int][char]('验收'[0]) -ne 39564) { exit 8 }; exit 0".into(),
+        shell: workflow_contract::AcceptanceShell::PowerShell,
+    };
+    let (run, syntax) = materialize_test(&root, &test).unwrap();
+    assert!(check(&syntax).status.success());
+    assert!(check(&run).status.success());
+    test.source = "[Console]::Error.WriteLine('预期失败'); exit 7".into();
+    let (run, _) = materialize_test(&root, &test).unwrap();
+    let failed = check(&run);
+    assert_eq!(failed.status.code(), Some(7));
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("预期失败"));
+    test.source = "if (".into();
+    let (_, syntax) = materialize_test(&root, &test).unwrap();
+    assert_eq!(check(&syntax).status.code(), Some(1));
 }
 
 fn new_check_attempt(call_root: &Path) -> Result<PathBuf, String> {

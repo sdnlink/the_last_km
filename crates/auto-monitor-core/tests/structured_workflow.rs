@@ -56,6 +56,14 @@ fn role_artifact() {
         Some("coverage-fixture" | "coverage-forged" | "coverage-native")
     );
     let model = context["agent"]["model"].as_str().unwrap();
+    if model.starts_with("managed-") {
+        managed_role(&context, &mut report, model == "managed-stalled");
+        fs::write(output, report.to_string()).unwrap();
+        if stage=="execute" && report["task_id"]=="BUILD-A" {
+            println!("managed-candidate-captured");
+        }
+        return;
+    }
     let recheck = matches!(model, "arbitration-check" | "arbitration-check-fails");
     let change = matches!(model, "change-approved" | "change-rejected");
     let integration = model.starts_with("integration-");
@@ -468,6 +476,280 @@ fn role_artifact() {
         _ => panic!("unexpected stage {stage}: {context}"),
     }
     fs::write(output, serde_json::to_vec(&report).unwrap()).unwrap();
+}
+
+fn managed_role(context: &Value, report: &mut Value, stalled: bool) {
+    let workspace = Path::new(context["workspace"].as_str().unwrap());
+    let workflow = &context["workflow_contract"];
+    let milestone = context["agent"]["model"] == "managed-milestone";
+    match context["stage"].as_str().unwrap() {
+        "plan" => {
+            assert_eq!(context["read_only"], true);
+            report["spec"] = json!([
+                {"id":"R1","criterion_id":"a:1","requirement":"交付 A","acceptance":"读取 a.txt 得到 ready","check_ids":["a"]},
+                {"id":"R2","criterion_id":"b:1","requirement":"交付 B","acceptance":"读取 b.txt 得到 ready","check_ids":["b"]},
+                {"id":"R3","criterion_id":"req:feature:1","requirement":"组合交付","acceptance":"两个文件均为 ready","check_ids":["a","b"]}
+            ]);
+        }
+        "plan_assignments" => {
+            let item = |id, module, file, scope, deps, criteria, checks| {
+                let mut task = json!({
+                    "id":id,"module_id":module,"file":file,"symbol":"deliver",
+                    "objective":"实现并验收交付文件","inputs":"已确认需求","outputs":"ready",
+                    "boundaries":["仅处理本模块目标文件"],
+                    "verification":["Given 工作副本 | When 读取目标文件 | Then 内容为 ready"],
+                    "depends_on":deps,"delivery_scope":scope,"criterion_ids":criteria,
+                    "check_ids":checks,"test_files":[],"edit_files":[file],
+                    "dispatch_requirements":{"workspace":"project_worktree","tests":[]},
+                    "publication_check_ids":[],"review_test":null
+                });
+                if scope!="function" {
+                    task["kind"]=json!("verification");
+                    task["dispatch_requirements"]=Value::Null;
+                    task["edit_files"]=json!([]);
+                    task["publication_source_task"]=Value::Null;
+                }
+                task
+            };
+            report["plan"]=json!([
+                item("BUILD-A","a","a.txt","function",json!([]),json!(["a:1"]),json!(["a"])),
+                item("ACCEPT-A","a","a.txt","module",json!(["BUILD-A"]),json!(["a:1"]),json!(["a"])),
+                item("BUILD-B","b","b.txt","function",json!(["ACCEPT-A"]),json!(["b:1"]),json!(["b"])),
+                item("ACCEPT-B","b","b.txt","module",json!(["BUILD-B","ACCEPT-A"]),json!(["b:1"]),json!(["b"])),
+                item("FINAL","b","b.txt","requirement",json!(["ACCEPT-A","ACCEPT-B"]),json!(["b:1","req:feature:1"]),json!(["a","b"]))
+            ]);
+            if milestone {
+                report["plan"][1]["check_ids"]=json!(["a", "a-composite"]);
+            } else if !stalled && context["repair_only"] != true {
+                report["plan"][1]["check_ids"]=json!(["a", "a-typo"]);
+            } else if !stalled {
+                assert!(context["report_error"].as_str().unwrap().contains("a-typo"));
+            }
+        }
+        "coverage" => {}
+        "execute" => {
+            match report["task_id"].as_str().unwrap() {
+                "BUILD-A" => {
+                    let first = !workspace.join("a.txt").is_file();
+                    fs::write(workspace.join("a.txt"), if first || stalled { "wrong" } else { "ready" }).unwrap();
+                }
+                "BUILD-B" => {
+                    assert_eq!(fs::read_to_string(workspace.join("a.txt")).unwrap(),"ready");
+                    fs::write(workspace.join("b.txt"), "ready").unwrap();
+                }
+                _ => assert_eq!(context["read_only"], true),
+            }
+            report["claims"]=json!(workflow["requirements"].as_array().unwrap().iter()
+                .map(|row|json!({"ref_requirement":row["id"],"implementation":"核对交付文件",
+                    "verification":"等待控制器读取实际输出"})).collect::<Vec<_>>());
+        }
+        "review" => {
+            assert_eq!(workflow["verification"]["passed"],true);
+        }
+        "recover" if stalled => {
+            report["action"]=json!("retry_worker");
+            report["requests"]=json!(["核对 A 的文件内容与检查日志，再提交修改"]);
+        }
+        "recover" if milestone => {
+            assert_eq!(context["failed_stage"], "verify");
+            assert_eq!(context["task"]["id"], "ACCEPT-A");
+            assert!(context["failed_verification"]["checks"].as_array().unwrap().iter().any(|row|
+                row["check_id"] == "a-composite" && row["passed"] == false
+            ));
+            report["action"]=json!("escalate");
+            report["requests"]=json!(["确认由哪个可写派单修复模块 A 的组合验收失败"]);
+        }
+        stage => panic!("unexpected managed stage {stage}"),
+    }
+}
+
+#[test]
+fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
+    for model in ["managed-plan", "managed-stalled", "managed-milestone"] {
+        let stalled = model == "managed-stalled";
+        let milestone = model == "managed-milestone";
+        let fixture = Fixture(std::env::temp_dir().join(format!(
+            "managed-plan-{}-{}-{model}",std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        )));
+        let project=fixture.0.join("project");
+        fs::create_dir_all(&project).unwrap();
+        git(&project,&["init","-b","main"]);
+        git(&project,&["config","user.name","方案测试"]);
+        git(&project,&["config","user.email","test@example.com"]);
+        for file in ["a","b"] {
+            fs::write(project.join(format!("{file}.sh")),format!("test \"$(cat {file}.txt)\" = ready\n")).unwrap();
+        }
+        git(&project,&["add","."]);
+        git(&project,&["commit","-m","记录模块检查基线"]);
+        let role=json!({"program":std::env::current_exe().unwrap(),"provider":"adapter","model":model,
+            "args":["--ignored","--exact","role_artifact","--nocapture","--quiet","--","{context}","{report}"]});
+        let data=fixture.0.join("data");
+        let session=Session::open(&data,&[],vec![]).unwrap();
+        let damaged_task = if model == "managed-plan" {
+            let damaged = session.create_task(serde_json::from_value(json!({
+                "name":"带损坏续跑记录的无关任务","modules":[{"name":"无关命令","program":"/bin/true","cwd":project}]
+            })).unwrap()).unwrap();
+            Some(damaged["id"].as_str().unwrap().to_owned())
+        } else {
+            None
+        };
+        let mut input = json!({
+            "name":"受控模块交付","agent":{"requirement":"先交付 A 再交付 B","cwd":project,"managed_plan":true,
+            "manual_module_acceptance":["a"],"worker":role,"reviewer":role,"referee":role,"auto_merge":true,
+            "modules":[{"id":"a","title":"模块 A","acceptance":["内容为 ready"],"checks":["a"]},
+                {"id":"b","title":"模块 B","acceptance":["内容为 ready"],"checks":["b"],"depends_on":["a"]}],
+            "requirements":[{"id":"feature","text":"两个模块均可用","module_ids":["a","b"],"checks":["a","b"]}],
+            "checks":{"a":"sh a.sh","b":"sh b.sh"}}
+        });
+        if milestone {
+            input["agent"]["checks"]["a-composite"] = json!("exit 9");
+        }
+        let task=session.create_task(serde_json::from_value::<CreateTask>(input).unwrap()).unwrap();
+        let id=task["id"].as_str().unwrap();
+        let run=data.join("native-runs").join(id);
+        let task_view=|session:&Session| session.list_tasks().into_iter().find(|row|row["id"]==id).unwrap();
+        let launch=|session:&Session| session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let approval=|session:&Session| session.task_operation(id,"plan-approval",json!({})).unwrap();
+        launch(&session);
+        let draft=approval(&session);
+        assert_eq!(draft["status"],"plan_pending","{}",task_view(&session));
+        let before=agent_workflow::read(&run).unwrap();
+        assert!(!before.workspace.join("a.txt").exists());
+        launch(&session);
+        assert_eq!(agent_workflow::read(&run).unwrap().calls,before.calls);
+
+        if !stalled {
+            session.task_operation(id,"directions",json!({"text":"补充要求：保留验收脚本"})).unwrap();
+            launch(&session);
+            assert!(session.task_operation(id,"approve-plan",json!({"revision":draft["revision"]})).is_err());
+        }
+        session.task_operation(id,"approve-plan",json!({"revision":approval(&session)["revision"]})).unwrap();
+        let session = if model == "managed-plan" {
+            let observer = session.clone();
+            let (sender,receiver)=std::sync::mpsc::sync_channel(1);
+            let handle=session.start_task(id,move |update| {
+                if let ModuleEvent::Output{bytes,..}=update.event {
+                    if String::from_utf8_lossy(&bytes).contains("managed-candidate-captured") {
+                        let _ = sender.send(());
+                        while !observer.is_shutting_down() {
+                            std::thread::sleep(std::time::Duration::from_millis(5));
+                        }
+                    }
+                }
+            }).unwrap();
+            receiver.recv_timeout(std::time::Duration::from_secs(30)).unwrap();
+            session.prepare_restart().unwrap();
+            handle.join().unwrap();
+            assert_eq!(task_view(&session)["status"],"Interrupted");
+            let interruption=agent_workflow::read(&run).unwrap();
+            assert!(interruption.pending.is_some());
+            drop(session);
+            let restored=Session::open(&data,&[],vec![]).unwrap();
+            assert_eq!(restored.resume_managed_interrupted(|_| {}).unwrap(),1);
+            let deadline=std::time::Instant::now()+std::time::Duration::from_secs(45);
+            loop{
+                let task=task_view(&restored);
+                if task["status"]=="Failed"{
+                    assert_eq!(task["workflow"]["plan_approval"]["status"],"module_pending","{task}");
+                    break;
+                }
+                assert!(std::time::Instant::now()<deadline,"中断任务未恢复：{task}");
+                std::thread::sleep(std::time::Duration::from_millis(30));
+            }
+            // The first failed candidate was processed once, then one new repair ran.
+            let after=agent_workflow::read(&run).unwrap();
+            assert_eq!(after.deliveries.iter().filter(|row|row["task_id"]=="BUILD-A"&&row["kind"]=="candidate").count(),2);
+            restored
+        } else {
+            launch(&session);
+            session
+        };
+        if stalled {
+            assert_eq!(approval(&session)["status"],"escalated","{}",task_view(&session));
+            let blocked=agent_workflow::read(&run).unwrap();
+            assert_eq!(blocked.calls,7);
+            assert!(!project.join("a.txt").exists());
+            launch(&session);
+            assert_eq!(agent_workflow::read(&run).unwrap().calls,blocked.calls);
+            continue;
+        }
+        if milestone {
+            let blocked=approval(&session);
+            assert_eq!(blocked["status"],"escalated","{}",task_view(&session));
+            assert!(blocked["reason"].as_str().unwrap().contains("组合验收失败"));
+            let state=agent_workflow::read(&run).unwrap();
+            let checkpoint=open_run(&state.checkpoint_directory,&state.binding).unwrap();
+            assert_eq!(checkpoint.accepted,["BUILD-A"]);
+            assert!(!project.join("a.txt").exists());
+            assert!(!state.workspace.join("b.txt").exists());
+            let submissions=state.deliveries.iter().filter(|row|
+                row["kind"]=="candidate" && row["task_id"]=="ACCEPT-A").count();
+            assert_eq!(submissions,1,"客观验收失败后不再调用同一个只读派单");
+            continue;
+        }
+        let module=approval(&session);
+        assert_eq!(module["status"],"module_pending","{}",task_view(&session));
+        assert_eq!(module["signoff"]["module_id"],"a");
+        assert!(!project.join("a.txt").exists(),"模块签收前不得合入");
+        assert!(!agent_workflow::read(&run).unwrap().workspace.join("b.txt").exists(),"A 未签收时 B 不得开始");
+        drop(session);
+
+        let session=Session::open(&data,&[],vec![]).unwrap();
+        let calls=agent_workflow::read(&run).unwrap().calls;
+        launch(&session);
+        assert_eq!(agent_workflow::read(&run).unwrap().calls,calls);
+        assert_eq!(approval(&session)["revision"],module["revision"]);
+        session.task_operation(id,"approve-module",json!({"revision":module["revision"], "resume":true})).unwrap();
+        drop(session);
+        let session=Session::open(&data,&[],vec![]).unwrap();
+        if let Some(damaged) = damaged_task {
+            let control = data.join("native-control");
+            fs::create_dir_all(&control).unwrap();
+            fs::write(control.join(format!("{damaged}.json")), "{invalid").unwrap();
+        }
+        let note = project.join("local-note.txt");
+        // This file belongs to the operator. Leave it in place until the
+        // scheduler identifies the exact publication blocker.
+        fs::write(&note,"我的改动").unwrap();
+        let _listener=session.control_listener(|_| {});
+        let deadline=std::time::Instant::now()+std::time::Duration::from_secs(45);
+        loop {
+            let task=task_view(&session);
+            if task["workflow"]["recovery_wait"]["probe"]["kind"]=="source_checkout_ready" {
+                break;
+            }
+            assert!(std::time::Instant::now()<deadline,"未进入原工作区等待：{task}");
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        assert_eq!(fs::read_to_string(&note).unwrap(),"我的改动");
+        assert!(!project.join("a.txt").exists());
+        assert_eq!(agent_workflow::read(&run).unwrap().calls,calls);
+        fs::remove_file(note).unwrap();
+        let wait=run.join("recovery-wait.json");
+        let mut record: Value=serde_json::from_slice(&fs::read(&wait).unwrap()).unwrap();
+        record["next_probe_at"]=json!(0);
+        let now=wait.with_extension("test-clock");
+        fs::write(&now,record.to_string()).unwrap();
+        fs::rename(now,wait).unwrap();
+        loop {
+            let task = task_view(&session);
+            if task["status"]=="Succeeded" {
+                break;
+            }
+            assert!(std::time::Instant::now()<deadline,"确认后的续跑没有完成：{task}");
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
+        let task=task_view(&session);
+        assert_eq!(task["status"],"Succeeded","{task}");
+        assert_eq!(fs::read_to_string(project.join("a.txt")).unwrap(),"ready");
+        assert_eq!(fs::read_to_string(project.join("b.txt")).unwrap(),"ready");
+        assert_eq!(task["workflow"]["accepted"],json!(["BUILD-A","ACCEPT-A","BUILD-B","ACCEPT-B","FINAL"]));
+        let deliveries = task["workflow"]["deliveries"].as_array().unwrap();
+        let module_a = deliveries.iter().find(|row| row["kind"] == "accepted" && row["task_id"] == "ACCEPT-A").unwrap();
+        assert_eq!(module_a["conclusion"]["verdict"], "passed");
+        assert!(module_a["approval"]["manual_approved_at"].is_u64());
+    }
 }
 
 fn run_workflow(kind: Option<&str>, bad_baseline: bool, model: &str) {

@@ -105,6 +105,10 @@ pub struct AgentTask {
     #[serde(default)]
     pub auto_merge: bool,
     #[serde(default)]
+    pub managed_plan: bool,
+    #[serde(default)]
+    pub manual_module_acceptance: Vec<String>,
+    #[serde(default)]
     pub attachments: Vec<PathBuf>,
     #[serde(default = "storage_mb")]
     pub max_storage_mb: u64,
@@ -425,6 +429,15 @@ fn err(error: impl std::fmt::Display) -> String {
 pub(crate) fn git(cwd: &Path, args: &[&str]) -> Result<String, String> {
     Ok(git_output(cwd, args)?.trim().into())
 }
+pub(crate) fn source_checkout_blocker(root: &Path, branch: &str) -> Result<Option<&'static str>, String> {
+    if git(root, &["rev-parse", "--abbrev-ref", "HEAD"])? != branch {
+        return Ok(Some("原工作区分支已变化，保留提交等待合并"));
+    }
+    if !git(root, &["--no-optional-locks", "status", "--porcelain"])?.is_empty() {
+        return Ok(Some("原工作区有未提交修改，保留提交等待合并"));
+    }
+    Ok(None)
+}
 fn git_output(cwd: &Path, args: &[&str]) -> Result<String, String> {
     let mut command = crate::execution::background_command("git");
     crate::execution::restore_desktop_environment(&mut command);
@@ -578,7 +591,7 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
             })
         });
     Ok(
-        json!({"input_reviews":input_review::status(directory)?,"input_review_usage":input_review::ledger(state.input_review_ledger.as_deref())?,"total_usage":state.used_budget(),"directory_project":state.directory_project.as_ref().map(|p|&p.path),"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":recovery_wait,"execution_blocker":execution_blocker}),
+        json!({"input_reviews":input_review::status(directory)?,"input_review_usage":input_review::ledger(state.input_review_ledger.as_deref())?,"total_usage":state.used_budget(),"directory_project":state.directory_project.as_ref().map(|p|&p.path),"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":recovery_wait,"execution_blocker":execution_blocker,"plan_approval":plan_approval::status(&state,&checkpoint,false)}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -821,12 +834,16 @@ pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(
             authorized: serde_json::from_value(config.authorized_budget()).map_err(err)?,
             used: Default::default(),
         },
-        receipts: if config.development_kind.is_none() {
+        receipts: if config.development_kind.is_none() && !config.managed_plan {
             BTreeMap::new()
         } else {
             BTreeMap::from([(crate::workflow_contract::REQUIRED.into(), json!(true))])
         },
     };
+    let mut checkpoint = checkpoint;
+    if config.managed_plan {
+        checkpoint.receipts.insert(plan_approval::REQUIRED.into(), json!(true));
+    }
     create_run(directory, &checkpoint).map_err(err)?;
     let mut config = config;
     let inputs = directory.join("inputs");
@@ -886,6 +903,12 @@ pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(
 pub(crate) mod directory_project;
 #[path = "agent_execution_policy.rs"]
 mod execution_policy;
+#[path = "agent_phase_progress.rs"]
+pub(crate) mod phase_progress;
+#[path = "agent_plan_approval.rs"]
+pub(crate) mod plan_approval;
+#[path = "agent_managed_limits.rs"]
+pub(crate) mod managed_limits;
 #[path = "agent_history.rs"]
 pub(crate) mod history;
 #[path = "input_review.rs"]
@@ -940,6 +963,7 @@ pub fn run(
     recovered_checkpoint.budget.used = serde_json::from_value(state.used_budget()).map_err(err)?;
     recovered_checkpoint.budget.authorized =
         serde_json::from_value(state.config.authorized_budget()).map_err(err)?;
+    plan_approval::consume_resume_request(&mut recovered_checkpoint);
     save_run(&state.checkpoint_directory, &recovered_checkpoint).map_err(err)?;
     persist(directory, &mut state)?;
     loop {
@@ -1070,6 +1094,42 @@ pub fn run(
         if checkpoint.phase == RunPhase::Waiting {
             return crate::native_wait::defer_role(directory, &state, &checkpoint);
         }
+        if let Some(reason) = managed_limits::reason(&checkpoint) {
+            return Ok(WorkflowOutcome::Waiting(reason.into()));
+        }
+        if plan_approval::pending(&state, &checkpoint) {
+            let reason = "开发方案已准备好，请在需求页确认当前版本后继续";
+            state.last_error = reason.into();
+            persist(directory, &mut state)?;
+            return Ok(WorkflowOutcome::Waiting(reason.into()));
+        }
+        if state.config.managed_plan && checkpoint.phase == RunPhase::Execute
+            && checkpoint.next_pending().is_none()
+        {
+            let reason = "当前模块的前置验收尚未满足，请核对方案中的依赖和复验顺序";
+            state.last_error = reason.into();
+            persist(directory, &mut state)?;
+            return Ok(WorkflowOutcome::Waiting(reason.into()));
+        }
+        if state.pending.is_none() {
+            if let Some(reason) = managed_limits::attempt_limit(&checkpoint) {
+                state.last_error = reason.into();
+                if checkpoint.phase == RunPhase::Execute && state.config.referee.is_some()
+                    && !managed_limits::ruled(&checkpoint)
+                {
+                    state.failed_stage = Some(checkpoint.phase);
+                    state.report_repairs = 0;
+                    checkpoint.phase = RunPhase::Recover;
+                    save_run(&journal, &checkpoint).map_err(err)?;
+                    persist(directory, &mut state)?;
+                    continue;
+                }
+                managed_limits::escalate(&mut checkpoint, reason);
+                save_run(&journal, &checkpoint).map_err(err)?;
+                persist(directory, &mut state)?;
+                return Ok(WorkflowOutcome::Waiting(reason.into()));
+            }
+        }
         if crate::workflow_contract::enabled(&checkpoint) {
             if checkpoint.phase == RunPhase::Review
                 && !crate::workflow_contract::verified(&checkpoint)
@@ -1079,6 +1139,7 @@ pub fn run(
                 );
             }
             if checkpoint.phase == RunPhase::Execute
+                && !state.config.managed_plan
                 && state.pending.is_none()
                 && !crate::workflow_contract::may_attempt(
                     &checkpoint,
@@ -1174,7 +1235,47 @@ pub fn run(
                 "累计运行时间预算已耗尽，已保存待检查工件".into(),
             );
         }
+        if state.pending.is_none() && staged_review.is_none() {
+            let before = checkpoint.receipts.get(phase_progress::RECEIPT).cloned();
+            match phase_progress::observe(&mut checkpoint, state.config.referee.is_some())? {
+                phase_progress::Decision::Continue => {
+                    if checkpoint.receipts.get(phase_progress::RECEIPT) != before.as_ref() {
+                        save_run(&journal, &checkpoint).map_err(err)?;
+                    }
+                }
+                phase_progress::Decision::Arbitrate(reason) => {
+                    state.last_error = reason;
+                    state.failed_stage = Some(checkpoint.phase);
+                    state.invalid_report = None;
+                    state.report_repairs = 0;
+                    persist(directory, &mut state)?;
+                    checkpoint.phase = RunPhase::Recover;
+                    save_run(&journal, &checkpoint).map_err(err)?;
+                    continue;
+                }
+                phase_progress::Decision::Block(reason) => {
+                    save_run(&journal, &checkpoint).map_err(err)?;
+                    state.last_error = reason.clone();
+                    persist(directory, &mut state)?;
+                    return crate::native_wait::defer(
+                        directory, &state, crate::native_wait::WaitProbe::ConfigurationChanged, reason,
+                    );
+                }
+            }
+        }
         if checkpoint.phase == RunPhase::SpecCheck {
+            if let Some(proposal) = checkpoint.receipts.get(crate::workflow_contract::PROPOSAL) {
+                let tests = crate::workflow_contract::acceptance_tests(proposal)?;
+                if let Err(reason) = verification::validate_test_shells(&tests) {
+                    state.invalid_report = Some(proposal.clone());
+                    state.last_error = format!("report-format: {reason}");
+                    state.report_repairs = 1;
+                    checkpoint.phase = RunPhase::Plan;
+                    persist(directory, &mut state)?;
+                    save_run(&journal, &checkpoint).map_err(err)?;
+                    continue;
+                }
+            }
             let attempts = checkpoint
                 .receipts
                 .get(crate::workflow_contract::SPEC_CHECK)
@@ -1272,10 +1373,12 @@ pub fn run(
                     );
                 }
                 Ok(Some(result)) => {
+                    let checks = failed_check_ids(&result);
                     checkpoint.receipts.remove(delivery::INTEGRATION);
                     crate::workflow_contract::finish_verification(&mut checkpoint, result)?;
                     state.merge_verification = None;
                     state.last_error = "合入候选回归失败，已保留候选和原始回执并退回 Worker".into();
+                    route_failed_readonly_check(&mut state, &mut checkpoint, RunPhase::Integrate, &checks);
                     persist(directory, &mut state)?;
                     save_run(&journal, &checkpoint).map_err(err)?;
                     emit("stdout", format!("{}。\n", state.last_error).as_bytes());
@@ -1326,6 +1429,7 @@ pub fn run(
             match result {
                 Ok(Some(result)) => {
                     let passed = result["passed"] == true;
+                    let checks = failed_check_ids(&result);
                     verification::record_publication_evidence(
                         &mut state,
                         &mut checkpoint,
@@ -1337,17 +1441,19 @@ pub fn run(
                         state.last_error.clear();
                     } else {
                         state.last_error = "候选未通过客观检查".into();
+                        route_failed_readonly_check(&mut state, &mut checkpoint, RunPhase::Verify, &checks);
                     }
                     save_run(&journal, &checkpoint).map_err(err)?;
                     persist(directory, &mut state)?;
                     emit(
                         "stdout",
                         if passed {
-                            "客观检查通过，候选交给 Reviewer。\n"
+                            "客观检查通过，候选交给 Reviewer。\n".to_owned()
+                        } else if state.config.managed_plan && readonly_assignment(&checkpoint) {
+                            format!("{}。\n", state.last_error)
                         } else {
-                            "客观检查未通过，候选退回 Worker。\n"
-                        }
-                        .as_bytes(),
+                            "客观检查未通过，候选退回 Worker。\n".to_owned()
+                        }.as_bytes(),
                     );
                 }
                 Ok(None) => {}
@@ -1401,6 +1507,12 @@ pub fn run(
                 }
                 state.calls += 1;
                 state.active_since = Some(now());
+                if checkpoint.phase == RunPhase::Execute
+                    && state.config.managed_plan
+                {
+                    managed_limits::record_attempt(&mut checkpoint);
+                    save_run(&journal, &checkpoint).map_err(err)?;
+                }
                 persist(directory, &mut state)?;
             }
             let started = Instant::now();
@@ -1522,9 +1634,27 @@ pub fn run(
             return Ok(WorkflowOutcome::Paused);
         }
         let mut publication_deferred = false;
+        let mut awaiting_signoff = false;
+        let mut source_blocked = None;
         let routing = (|| -> Result<(), String> {
             let mut report =
                 turn::validated_report(checkpoint.phase, &state, &checkpoint, &report)?;
+            if report["action"] == "escalate" {
+                if !state.config.managed_plan {
+                    return Err("report-format: 当前任务未启用方案管理，请返回明确等待条件".into());
+                }
+                let requests = report["requests"].as_array().unwrap().iter()
+                    .filter_map(Value::as_str).collect::<Vec<_>>().join("；");
+                let reason = format!("待人工处理：{requests}");
+                managed_limits::escalate(&mut checkpoint, &reason);
+                save_run(&journal, &checkpoint).map_err(err)?;
+                state.pending = None;
+                state.pending_phase = None;
+                state.last_error = reason;
+                persist(directory, &mut state)?;
+                publication_deferred = true;
+                return Ok(());
+            }
             if report["action"] == "request_change"
                 && matches!(checkpoint.phase, RunPhase::Execute | RunPhase::Rebuttal)
             {
@@ -1682,6 +1812,7 @@ pub fn run(
                             .and_then(Value::as_str)
                             .unwrap_or(&state.binding.candidate_id);
                         let changed = validate_scope(&state.workspace, baseline, &tree, task)?;
+                        let task_id = task.id.clone();
                         let protected_paths = verification::protected_paths(&state, &checkpoint)?;
                         for file in &changed {
                             if protected_paths
@@ -1691,10 +1822,32 @@ pub fn run(
                                 return Err(format!("Worker 修改了受保护路径：{file}"));
                             }
                         }
+                        if state.config.managed_plan {
+                            let duplicate = managed_limits::record_tree(&mut checkpoint, &tree, state.calls);
+                            if duplicate {
+                                let reason = "连续两轮提交了相同的源码树，当前派单没有取得进展";
+                                state.last_error = reason.into();
+                                state.failed_stage = Some(RunPhase::Execute);
+                                state.pending = None;
+                                state.pending_phase = None;
+                                state.report_repairs = 0;
+                                if state.config.referee.is_some() && !managed_limits::ruled(&checkpoint) {
+                                    checkpoint.phase = RunPhase::Recover;
+                                } else {
+                                    managed_limits::escalate(&mut checkpoint, reason);
+                                }
+                                publication_deferred = true;
+                            }
+                            save_run(&journal, &checkpoint).map_err(err)?;
+                            if duplicate {
+                                persist(directory, &mut state)?;
+                                return Ok(());
+                            }
+                        }
                         let captured = state.deliveries.iter().rev().find(|row| {
                             row["kind"] == "candidate"
                                 && row["call"] == state.calls
-                                && row["task_id"] == task.id
+                                && row["task_id"] == task_id
                                 && row["repository"].as_str().unwrap_or("main")
                                     == state.active_repository
                         });
@@ -1724,7 +1877,7 @@ pub fn run(
                             }
                             state
                             .deliveries
-                            .push(json!({"kind":"candidate","repository":state.active_repository,"call":state.calls,"task_id":task.id,"tree":tree,"at":now()}));
+                                .push(json!({"kind":"candidate","repository":state.active_repository,"call":state.calls,"task_id":task_id,"tree":tree,"at":now()}));
                             persist(directory, &mut state)?;
                         }
                     }
@@ -1753,11 +1906,24 @@ pub fn run(
                             },
                         )
                         .map_err(err)?;
-                        if publish(directory, &mut state, &report)?
-                            == delivery::Publication::Deferred
-                        {
-                            publication_deferred = true;
-                            return Ok(());
+                        if state.config.managed_plan && !state.config.manual_module_acceptance.is_empty() {
+                            let tree = candidate_tree(&state.workspace, &directory.join("manual-acceptance-index"))?;
+                            if plan_approval::requires_signoff(&state, &mut checkpoint, &report, &tree) {
+                                save_run(&journal, &checkpoint).map_err(err)?;
+                                awaiting_signoff = true;
+                                return Ok(());
+                            }
+                        }
+                        match publish(directory, &mut state, &report)? {
+                            delivery::Publication::Published => {}
+                            delivery::Publication::Deferred => {
+                                publication_deferred = true;
+                                return Ok(());
+                            }
+                            delivery::Publication::SourceBlocked(reason) => {
+                                source_blocked = Some(reason);
+                                return Ok(());
+                            }
                         }
                     }
                     route_report(&journal, &state.binding, role, &raw)
@@ -1802,9 +1968,33 @@ pub fn run(
                         crate::workflow_contract::rule(&mut updated, &report)
                     };
                     transition.map_err(|error| format!("report-format: {error}"))?;
+                    if checkpoint.phase == RunPhase::Arbitrate && report["action"] == "rule" {
+                        let replan = updated.phase == RunPhase::Plan;
+                        managed_limits::record_ruling(&mut updated, replan)
+                            .map_err(|error| format!("report-format: {error}"))?;
+                    }
                     save_run(&journal, &updated).map_err(err)?;
                 }
                 RunPhase::Recover => {
+                    if state.config.managed_plan && state.failed_stage.is_some_and(|stage| {
+                        matches!(stage, RunPhase::Verify | RunPhase::Integrate)
+                    }) && readonly_assignment(&checkpoint)
+                        && matches!(report["action"].as_str(), Some("retry_worker" | "retry_reviewer"))
+                    {
+                        return Err("report-format: 只读验收的客观检查已失败，须重排可写修复派单，或明确等待条件；不能重试原 Worker 或 Reviewer".into());
+                    }
+                    if state.config.managed_plan && report["action"] == "retry_worker"
+                        && !report["requests"].as_array().is_some_and(|requests| {
+                            requests.len() == 1 && requests[0].as_str().is_some_and(|text| !text.trim().is_empty())
+                        })
+                    {
+                        return Err("report-format: 返回 Worker 修复时，裁判须在 requests 给出唯一且可执行的修改指令".into());
+                    }
+                    if phase_progress::arbitration_trace(&checkpoint).is_some()
+                        && !matches!(report["action"].as_str(), Some("replan" | "wait"))
+                    {
+                        return Err("report-format: 跨阶段循环须返回 replan 并说明要调整的派单及验证方法，或返回 wait 并说明具体外部条件".into());
+                    }
                     if ["retry_worker", "retry_reviewer", "replan"]
                         .contains(&report["action"].as_str().unwrap_or(""))
                     {
@@ -1869,7 +2059,7 @@ pub fn run(
             }
             Ok(())
         })();
-        if let Err(error) = routing {
+        if let Err(mut error) = routing {
             state.last_error = error.clone();
             let rejected_recovery =
                 checkpoint.phase == RunPhase::Recover && error == REPEATED_RECOVERY;
@@ -1887,7 +2077,10 @@ pub fn run(
                 persist(directory, &mut state)?;
                 continue;
             }
+            let correcting_cycle_plan = phase_progress::awaiting_revised_plan(&checkpoint)
+                && matches!(checkpoint.phase, RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage);
             if state.config.referee.is_some()
+                && !correcting_cycle_plan
                 && !matches!(
                     checkpoint.phase,
                     RunPhase::Recover | RunPhase::Rebuttal | RunPhase::Arbitrate
@@ -1905,12 +2098,22 @@ pub fn run(
                 persist(directory, &mut state)?;
                 continue;
             }
-            if rejected_recovery || error.starts_with("report-format:") {
+            if rejected_recovery || error.starts_with("report-format:") || state.config.managed_plan {
                 state.invalid_report = Some(report);
                 state.pending = None;
                 state.pending_phase = None;
+                if correcting_cycle_plan {
+                    error = phase_progress::block_replan(&mut checkpoint, &error);
+                    state.last_error = error.clone();
+                    save_run(&journal, &checkpoint).map_err(err)?;
+                }
             }
             persist(directory, &mut state)?;
+            if state.config.managed_plan {
+                managed_limits::escalate(&mut checkpoint, &error);
+                save_run(&journal, &checkpoint).map_err(err)?;
+                return Ok(WorkflowOutcome::Waiting(error));
+            }
             return crate::native_wait::defer(
                 directory,
                 &state,
@@ -1920,6 +2123,28 @@ pub fn run(
         }
         if publication_deferred {
             continue;
+        }
+        if let Some(reason) = source_blocked {
+            state.last_error = reason.clone();
+            state.pending = Some(report);
+            state.pending_phase = Some(RunPhase::Review);
+            persist(directory, &mut state)?;
+            return crate::native_wait::defer(
+                directory,
+                &state,
+                crate::native_wait::WaitProbe::SourceCheckoutReady {
+                    repository: state.active_repository.clone(),
+                },
+                reason,
+            );
+        }
+        if awaiting_signoff {
+            let reason = "模块已通过独立审查，请在需求页确认验收后继续";
+            state.last_error = reason.into();
+            state.pending = Some(report);
+            state.pending_phase = Some(RunPhase::Review);
+            persist(directory, &mut state)?;
+            return Ok(WorkflowOutcome::Waiting(reason.into()));
         }
         state.pending = None;
         state.pending_phase = None;
@@ -1964,6 +2189,38 @@ pub fn run(
             "wait_condition": report["wait_condition"],
         });
         emit("stdout", format!("\n{conclusion}\n").as_bytes());
+    }
+}
+
+fn readonly_assignment(checkpoint: &RunCheckpoint) -> bool {
+    checkpoint.next_pending().is_some_and(|task|
+        task.contract.get("kind").and_then(Value::as_str) == Some("verification"))
+}
+
+fn failed_check_ids(result: &Value) -> String {
+    result["checks"].as_array().into_iter().flatten()
+        .filter(|check| check["passed"] != true)
+        .filter_map(|check| check["check_id"].as_str())
+        .collect::<Vec<_>>().join("、")
+}
+
+fn route_failed_readonly_check(
+    state: &mut WorkflowState,
+    checkpoint: &mut RunCheckpoint,
+    stage: RunPhase,
+    checks: &str,
+) {
+    if !state.config.managed_plan || !readonly_assignment(checkpoint) {
+        return;
+    }
+    state.failed_stage = Some(stage);
+    let reason = format!("只读验收的客观检查未通过（{checks}），修复需要可写派单");
+    if state.config.referee.is_some() && !managed_limits::ruled(checkpoint) {
+        state.last_error = format!("{reason}，已交裁判处理");
+        checkpoint.phase = RunPhase::Recover;
+    } else {
+        state.last_error = format!("{reason}，请补充处理要求并确认新版方案");
+        managed_limits::escalate(checkpoint, &state.last_error);
     }
 }
 

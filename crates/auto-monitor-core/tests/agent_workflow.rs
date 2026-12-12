@@ -147,6 +147,15 @@ fn role_child() {
     };
     if context["repair_only"] == true {
         assert!(skills.is_empty(), "格式修正不得注入新的实施指令");
+        if context["requirement"].as_str().unwrap().contains("phase-loop-auto") {
+            assert_eq!(context["stage"], "plan");
+            assert!(context["report_error"].as_str().unwrap().contains("派单仍与上一轮相同"));
+            report = context["invalid_report"].clone();
+            report["plan"][0]["verification"] =
+                json!(["Given 候选文件 | When 读取 app.txt | Then 内容为 delivered"]);
+            fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
+            return;
+        }
         if context["requirement"]
             .as_str()
             .unwrap()
@@ -405,6 +414,18 @@ fn role_child() {
                 report["plan"] = json!(plan);
             } else {
                 report["plan"] = json!([contract("BUILD", false), contract("VERIFY", true)]);
+                if requirement.contains("phase-loop")
+                    && context["receipts"]["/recovery/referee"]["action"] == "replan"
+                {
+                    assert_eq!(
+                        context["receipts"]["/recovery/referee"]["requests"],
+                        json!(["核对并替换重复的验证步骤"])
+                    );
+                    if !requirement.contains("phase-loop-auto") {
+                        report["plan"][0]["verification"] =
+                            json!(["Given 候选文件 | When 读取 app.txt | Then 内容为 delivered"]);
+                    }
+                }
                 if requirement.contains("unicode-files") && !requirement.contains("outside-scope") {
                     report["plan"][0]["edit_files"] = json!([
                         "app.txt",
@@ -704,6 +725,18 @@ fn role_child() {
                 report["action"] = json!("revise");
                 report["requests"] = json!(["将 app.txt 实际结果修正为 delivered-v2，并重新验证"]);
             }
+            let arbitration_applied = requirement.contains("phase-loop-auto")
+                && context["receipts"]["/recovery/referee"]["action"] == "replan";
+            if requirement.contains("phase-loop")
+                && !requirement.contains("确认结束循环")
+                && !arbitration_applied
+            {
+                report["action"] = json!("dispatch");
+                report["requests"] = json!([format!(
+                    "重新安排验证步骤，执行记录 {}",
+                    report_path.parent().unwrap().file_name().unwrap().to_string_lossy()
+                )]);
+            }
             if missing_proof
                 && context["receipts"]["/publication/check-gate"]["status"] == "not_ready"
             {
@@ -712,6 +745,15 @@ fn role_child() {
             }
         }
         "recover" => {
+            if context["phase_loop"].is_array() {
+                assert_eq!(context["read_only"], true);
+                assert_eq!(context["failed_stage"], "plan");
+                assert!(context["phase_loop"].as_array().unwrap().contains(&json!("review")));
+                report["action"] = json!("replan");
+                report["requests"] = json!(["核对并替换重复的验证步骤"]);
+                fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
+                return;
+            }
             if context["requirement"]
                 .as_str()
                 .unwrap()
@@ -2227,6 +2269,83 @@ fn budget_stop_keeps_saved_submission_and_resume_never_reexecutes_worker() {
     session.start_task(id, |_| {}).unwrap().join().unwrap();
     assert_eq!(session.list_tasks()[0]["status"], "Succeeded");
     assert_eq!(agent_workflow::read(&dir).unwrap().calls, 6);
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+
+#[test]
+fn repeated_cross_phase_cycle_can_finish_after_referee_replans() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("phase-loop-auto 交付 app.txt");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let task = session.list_tasks().pop().unwrap();
+    assert_eq!(task["status"], "Succeeded", "{task}");
+    let run = data.join("native-runs").join(id);
+    let state = agent_workflow::read(&run).unwrap();
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(checkpoint.receipts["/recovery/referee"]["action"], "replan");
+    assert_eq!(checkpoint.accepted, ["BUILD", "VERIFY"]);
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+
+#[test]
+fn repeated_cross_phase_cycle_arbitrates_once_and_survives_restart() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("phase-loop 交付 app.txt");
+    input["agent"]["max_agent_calls"] = json!(100);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let blocked = agent_workflow::read(&run).unwrap();
+    assert!(
+        blocked.last_error.contains("裁判已介入"),
+        "{}",
+        blocked.last_error
+    );
+    assert!(blocked
+        .last_error
+        .contains("覆盖审核 → 实施 → 独立审查 → 需求规划"));
+    assert!(blocked.calls < 50);
+    assert!(!project.join("app.txt").exists());
+    let referee_calls = fs::read_dir(run.join("turns"))
+        .unwrap()
+        .filter(|entry| {
+            let path = entry.as_ref().unwrap().path().join("context.json");
+            let context: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            context["stage"] == "recover"
+        })
+        .count();
+    assert_eq!(referee_calls, 1);
+    drop(session);
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, blocked.calls);
+    session
+        .task_operation(
+            id,
+            "directions",
+            json!({"text":"确认结束循环，验收现有输出"}),
+        )
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let task = session.list_tasks().pop().unwrap();
+    assert_eq!(task["status"], "Succeeded", "{task}");
     assert_eq!(
         fs::read_to_string(project.join("app.txt")).unwrap(),
         "delivered"

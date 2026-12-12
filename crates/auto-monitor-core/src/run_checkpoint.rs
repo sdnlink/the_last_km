@@ -80,7 +80,7 @@ impl RunCheckpoint {
             .receipts
             .get("/contract/revalidation")
             .and_then(|receipt| receipt["pending"].as_object());
-        self.tasks.iter().find(|task| {
+        let ready = |task: &&RunTask| {
             !accepted.contains(task.id.as_str())
                 && task.depends_on.iter().all(|id| {
                     if !accepted.contains(id.as_str()) {
@@ -100,7 +100,12 @@ impl RunCheckpoint {
                             })
                         })
                 })
-        })
+        };
+        if self.receipts.contains_key(crate::agent_workflow::plan_approval::REQUIRED) {
+            self.tasks.iter().find(|task| !accepted.contains(task.id.as_str())).filter(ready)
+        } else {
+            self.tasks.iter().find(ready)
+        }
     }
 
     fn validate(&self) -> Result<(), String> {

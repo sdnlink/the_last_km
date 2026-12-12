@@ -3,7 +3,7 @@ import {installRoleDiscovery} from "./role-discovery.js";
 import {historyPanel} from "./history-ui.js";
 import {executionFields,configureExecutionFields,executionInput,executionCreation,diagnosticPanel} from "./execution-ui.js";
 import {browserPanel} from "./browser-ui.js";
-import { acceptanceEditor, acceptanceView } from "./acceptance-ui.js";
+import { acceptanceEditor, acceptanceView, planApproval } from "./acceptance-ui.js";
 import {resourceFields,configureResourceFields,resourceInput,resourceCreation,resourcePanel} from "./resource-ui.js";
 import { projectChecks } from "./project-checks-ui.js";
 export function automaticRecoveryPending(task) {
@@ -229,6 +229,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
 
 export function agentPanel(task, transport, refresh, report) {
   const acceptance=acceptanceView();
+  const approvals=planApproval(task.id,transport,refresh);
   const panel = document.createElement("section");
   panel.className = "agent-progress";
   panel.dataset.agentTaskId = task.id;
@@ -592,7 +593,7 @@ export function agentPanel(task, transport, refresh, report) {
   manifest.addEventListener("toggle",async()=>{if(!manifest.open)return;try{const value=await transport.taskOperation(task.id,"delivery-manifest");manifestBody.textContent=JSON.stringify(value,null,2);}catch(error){report(error);}});
   const resources=resourcePanel(task,transport),preview=browserPanel(task,transport);
   const metering=document.createElement("details"),meteringTitle=document.createElement("summary");meteringTitle.textContent="用量与预算";metering.dataset.settingsSection="usage";metering.append(meteringTitle,metrics,usage);
-  panel.append(progress,metering,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,manifest,requirements,operations,roleDetails,configuration,detail,composerPanel);
+  panel.append(progress,metering,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,manifest,requirements,approvals,operations,roleDetails,configuration,detail,composerPanel);
   panel.tick = next => {
     const workflow=next.workflow;if(!workflow)return;
     const accepted = workflow.deliveries.filter((row) => row.kind === "accepted");
@@ -630,7 +631,7 @@ export function agentPanel(task, transport, refresh, report) {
     resumeWithInput.hidden=!['Failed','Paused','Stopped','Interrupted'].includes(next.status)
       && !(next.status==='Pending'&&workflow.calls>0);
     resumeWithInput.disabled=composer.dataset.submitting==='true';
-    acceptance.update(workflow.acceptance);resources.update(workflow);preview.update(workflow);
+    acceptance.update(workflow.acceptance);approvals.update(workflow.plan_approval);resources.update(workflow);preview.update(workflow);
     const meter={...(workflow.provider_usage||{}),...(workflow.total_usage||{})};
     for(const [index,key,missing] of [[0,"tokens","unknown_token_turns"],[1,"cost_usd","unknown_cost_turns"]]){
       const known=meter[key],unknown=meter[missing]||0;

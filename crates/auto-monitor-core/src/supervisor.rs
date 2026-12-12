@@ -255,6 +255,18 @@ pub fn route_coverage(
     let outcome = match (stage, report.value()["action"].as_str()) {
         (ProtocolStage::Plan, Some("dispatch")) => {
             let proposal = prepare_proposal(directory, &state, report, criteria)?;
+            crate::agent_workflow::plan_approval::validate_proposed_checks(&state, &proposal.value()["plan"])
+                .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+            if crate::agent_workflow::phase_progress::awaiting_revised_plan(&state) {
+                let pending: Vec<_> = state.tasks.iter()
+                    .filter(|task| !state.accepted.contains(&task.id))
+                    .collect();
+                if proposal.value()["plan"] == serde_json::json!(pending) {
+                    return Err(RouteError::Protocol(ProtocolError::InvalidFormat(
+                        "裁判要求重排，但派单仍与上一轮相同。请按裁判要求改变实施步骤、验证方式或依赖，再提交计划".into()
+                    )));
+                }
+            }
             review_guard::finish_arbitration(&mut state)?;
             state
                 .receipts
@@ -320,9 +332,12 @@ pub fn route_coverage(
                     .map_err(RouteError::PlanningData)?;
                 state.tasks.retain(|task| state.accepted.contains(&task.id));
                 state.tasks.extend(tasks);
+                crate::agent_workflow::plan_approval::validate_order(&state)
+                    .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
                 crate::workflow_contract::freeze(&mut state, proposal.value())
                     .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
                 state.receipts.remove(crate::workflow_contract::WORK_PLAN);
+                crate::agent_workflow::phase_progress::accept_replan(&mut state);
                 state.phase = RunPhase::Execute;
                 state.receipts.remove(FEEDBACK);
                 review_guard::clear_planning_count(&mut state);
@@ -831,7 +846,7 @@ fn route(
         }
         "accept" => {
             state.accepted.push(task_id);
-            if state.next_pending().is_some() {
+            if state.tasks.iter().any(|task| !state.accepted.contains(&task.id)) {
                 RunPhase::Execute
             } else {
                 RunPhase::Done

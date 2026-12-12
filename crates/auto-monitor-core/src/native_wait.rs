@@ -40,6 +40,7 @@ pub(crate) enum WaitProbe {
     BudgetAvailable,
     StorageAvailable,
     SharedStorageAvailable,
+    SourceCheckoutReady { repository: String },
     SessionCleanup,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -167,6 +168,8 @@ fn read(directory: &Path) -> Result<Option<WaitRecord>, String> {
     }
     match record.probe {
         WaitProbe::TransportRetry { seconds: 0..=60 } if !record.role_wait => {}
+        WaitProbe::SourceCheckoutReady { ref repository }
+            if !record.role_wait && !repository.is_empty() && repository.len() <= 64 => {}
         WaitProbe::BudgetAvailable
         | WaitProbe::StorageAvailable
         | WaitProbe::SharedStorageAvailable
@@ -430,6 +433,11 @@ fn check(
         WaitProbe::SharedStorageAvailable => {
             let (reason, snapshot) = crate::native_quota::gate(directory, state)?;
             Ok((state.pending.is_some() || reason.is_none(), snapshot))
+        }
+        WaitProbe::SourceCheckoutReady { repository } => {
+            let repo = state.repository(repository)?;
+            let reason = agent_workflow::source_checkout_blocker(&repo.source_root, &repo.source_branch)?;
+            Ok((reason.is_none(),json!({"repository":repository,"branch":repo.source_branch,"reason":reason})))
         }
         WaitProbe::StorageAvailable => {
             let bytes = agent_workflow::directory_bytes(directory)?;

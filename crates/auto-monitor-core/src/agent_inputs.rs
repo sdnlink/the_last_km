@@ -187,12 +187,19 @@ pub(super) fn apply(directory: &Path, state: &mut WorkflowState) -> Result<bool,
         state.pending_phase = None;
         persist(directory, state)?;
     }
-    if state.pending.is_some() {
-        return Ok(false);
-    }
     let _lock = lock(directory)?;
     let mut inbox = read_inbox(directory)?;
     let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    if state.pending.is_some() {
+        let operator_revision = state.config.managed_plan
+            && plan_approval::status(state, &checkpoint, false)["status"] == "module_pending"
+            && inbox.messages.iter().any(|message| message.id > state.last_input_id && message.action == "directions");
+        if !operator_revision {
+            return Ok(false);
+        }
+        // Signoff had not happened. Keep the captured review and draft
+        // signoff in the old revision and route the operator's new input.
+    }
     let original_len = inbox.messages.len();
     let mut changed = false;
     let mut revised = false;

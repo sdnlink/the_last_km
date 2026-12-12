@@ -94,11 +94,32 @@ fn is_one_run(runs: &u16) -> bool {
     *runs == 1
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AcceptanceTest {
     pub(crate) id: String,
     pub(crate) source: String,
+    #[serde(default, skip_serializing_if = "AcceptanceShell::is_posix")]
+    pub(crate) shell: AcceptanceShell,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum AcceptanceShell {
+    #[default]
+    Posix,
+    #[serde(rename = "powershell")]
+    PowerShell,
+}
+
+impl AcceptanceShell {
+    fn is_posix(&self) -> bool {
+        *self == Self::Posix
+    }
+
+    pub(crate) fn native() -> Self {
+        if cfg!(windows) { Self::PowerShell } else { Self::Posix }
+    }
 }
 
 pub(crate) fn acceptance_tests(report: &Value) -> Result<Vec<AcceptanceTest>, String> {
@@ -156,9 +177,23 @@ struct Issue {
     severity: Severity,
     evidence: String,
     status: Status,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<FindingKind>,
+}
+
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum FindingKind {
+    Logic, Test, Spec, Security, Perf, Style, Other,
 }
 
 impl Issue {
+    fn same_finding(&self, other: &Self) -> bool {
+        self.file.is_some() && self.kind.is_some() && self.file == other.file
+            && self.kind == other.kind && self.ref_requirement == other.ref_requirement
+    }
     fn terminal(&self) -> bool {
         matches!(
             self.status,
@@ -297,6 +332,14 @@ pub(crate) fn enabled(state: &RunCheckpoint) -> bool {
         .receipts
         .get(SPEC)
         .is_some_and(|spec| spec["input_revision"] == state.binding.input_revision)
+}
+
+pub(crate) fn context_for_approval(state: &RunCheckpoint) -> Value {
+    json!({
+        "spec":state.receipts.get(SPEC),
+        "checks":state.receipts.get(CHECKS),
+        "coverage_collectors":state.receipts.get("/contract/coverage-collectors")
+    })
 }
 
 pub(crate) fn planning_spec(state: &RunCheckpoint) -> Option<&Value> {
@@ -528,11 +571,9 @@ pub(crate) fn revised_requirements(
             old.acceptance_tests
                 .iter()
                 .find(|row| row.id == test.id)
-                .map(|row| &row.source)
                 != tests
                     .iter()
                     .find(|row| row.id == test.id)
-                    .map(|row| &row.source)
         })
         .map(|test| test.id.as_str())
         .collect();
@@ -733,11 +774,11 @@ pub(crate) fn changed_requirements(
     let old_tests: BTreeMap<_, _> = previous
         .acceptance_tests
         .iter()
-        .map(|test| (test.id.as_str(), &test.source))
+        .map(|test| (test.id.as_str(), test))
         .collect();
     let new_tests: BTreeMap<_, _> = tests
         .iter()
-        .map(|test| (test.id.as_str(), &test.source))
+        .map(|test| (test.id.as_str(), test))
         .collect();
     let checks_for = |scope: bool| {
         previous
@@ -953,6 +994,8 @@ pub(crate) fn finish_verification(state: &mut RunCheckpoint, result: Value) -> R
                 severity: Severity::Blocker,
                 evidence,
                 status: Status::Open,
+                file: None,
+                kind: None,
             };
             let key = if ledger.issues.get(&id).is_some_and(Issue::terminal) {
                 format!("{id}:{}", ledger.rounds)
@@ -1044,11 +1087,34 @@ pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), St
         return Err("issues 最多 200 项".into());
     }
     let mut submitted = BTreeSet::new();
-    for issue in issues {
+    let managed = state.receipts.contains_key(crate::agent_workflow::plan_approval::REQUIRED);
+    let mut recurrent = BTreeSet::new();
+    for mut issue in issues {
         let related = issue
             .ref_requirement
             .as_ref()
             .is_some_and(|id| known.contains(id));
+        if managed {
+            if !related {
+                issue.ref_requirement = None;
+                issue.severity = Severity::Minor;
+            }
+            if issue.blocking()
+                && (issue.kind.is_none() || issue.file.as_deref().is_none_or(|file| !meaningful(file)))
+            {
+                return Err("阻塞问题须填写可复查的 file 及问题类型 kind".into());
+            }
+            if let Some(previous) = ledger.issues.values().find(|old| issue.same_finding(old)) {
+                if previous.terminal() {
+                    return Err(format!("问题 {} 已结案，不得重新提出", previous.id));
+                }
+                if previous.blocking() && issue.blocking() {
+                    recurrent.insert(previous.id.clone());
+                }
+                // Keep earlier identity even when a provider changes its wording or ID.
+                issue.id = previous.id.clone();
+            }
+        }
         if !is_numbered(&issue.id, "I-")
             || issue.status != Status::Open
             || !meaningful(&issue.evidence)
@@ -1065,6 +1131,7 @@ pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), St
             old.terminal()
                 || old.ref_requirement != issue.ref_requirement
                 || old.severity != issue.severity
+                || (managed && old.file.is_some() && !old.same_finding(&issue))
         }) || ledger.issues.values().any(|old| {
             old.id != issue.id
                 && old.ref_requirement == issue.ref_requirement
@@ -1124,6 +1191,12 @@ pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), St
         Some("accept") if blocking => return Err("仍有未解决的阻塞或重大问题，不能通过审查".into()),
         Some("revise") if !blocking => {
             return Err("只有存在未解决的阻塞或重大问题才能退回，次要问题可随通过结论记录".into());
+        }
+        Some("revise") if !recurrent.is_empty() => {
+            ledger.escalated = recurrent;
+            ledger.arbitration_return = Some(RunPhase::Review);
+            ledger.arbitration_checks.clear();
+            state.phase = RunPhase::Arbitrate;
         }
         Some("revise") => state.phase = RunPhase::Rebuttal,
         _ => {}
@@ -1334,6 +1407,9 @@ pub(crate) fn rule(state: &mut RunCheckpoint, report: &Value) -> Result<(), Stri
             .issues
             .get_mut(&ruling.id)
             .ok_or("裁决缺少对应问题")?;
+        if matches!(ruling.decision, RulingDecision::Wontfix) && issue.id.starts_with("gate:") {
+            return Err("实际命令检查失败不能通过裁决豁免".into());
+        }
         issue.status = match ruling.decision {
             RulingDecision::Fix => {
                 fix = true;

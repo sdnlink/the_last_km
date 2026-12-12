@@ -307,11 +307,17 @@ fn run() -> Result<(), String> {
     let app = builder
         .build(tauri::generate_context!())
         .map_err(|error| error.to_string())?;
-    if resume_interrupted {
-        let app_handle = app.handle().clone();
-        resume_session.resume_interrupted(move |event| {
-            let _ = app_handle.emit("module-update", event);
-        })?;
+    let resume_handle = app.handle().clone();
+    let emit = move |event| {
+        let _ = resume_handle.emit("module-update", event);
+    };
+    let resumed = if resume_interrupted {
+        resume_session.resume_interrupted(emit)
+    } else {
+        resume_session.resume_managed_interrupted(emit)
+    };
+    if let Err(error) = resumed {
+        eprintln!("部分中断任务未能恢复：{error}");
     }
     let app_handle = app.handle().clone();
     let _controls = resume_session.control_listener(move |event| {

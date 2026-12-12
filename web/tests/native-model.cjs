@@ -16,7 +16,9 @@ function agent(args) {
   const requirement=context.requirement||'';
   const structured=context.development_kind==='feature';
   const windows=process.platform==='win32';
-  const acceptanceCheck=structured?(windows?'check:2':'A-1'):'check:1';
+  const windowsScript=windows&&context.acceptance_script_shell==='powershell';
+  const registeredWindowsCheck=windows&&!windowsScript;
+  const acceptanceCheck=structured?(registeredWindowsCheck?'check:2':'A-1'):'check:1';
   assert.ok(args.prompt.includes('本轮输入：'));
   assert.ok(Array.isArray(context.skills));
   assert.equal(args.model,'native-acceptance-model');
@@ -36,13 +38,22 @@ function agent(args) {
     assert.equal(args.read_only,true);
     const quote=value=>"'"+value.replaceAll("'","'\\''")+"'";
     const assertion=`const fs=require('node:fs'),assert=require('node:assert/strict');assert.equal(fs.existsSync('app.txt')?fs.readFileSync('app.txt','utf8'):null,${JSON.stringify(contents)},'native-content-mismatch');`;
-    if(!windows)result.acceptance_tests=[{id:'A-1',source:`${quote(process.execPath)} -e ${quote(assertion)}\n`}];
+    if(windowsScript){
+      result.acceptance_tests=[{id:'A-1',shell:'powershell',source:[
+        "$ErrorActionPreference = 'Stop'",
+        "$target = Join-Path (Get-Location) 'app.txt'",
+        "if (!(Test-Path -LiteralPath $target -PathType Leaf) -or ([IO.File]::ReadAllText($target) -cne ('delivered by native MCP' + [char]10))) {",
+        "  [Console]::Error.WriteLine('native-content-mismatch'); exit 7",
+        "}",
+        "exit 0",
+      ].join('\n')}];
+    }else if(!windows)result.acceptance_tests=[{id:'A-1',source:`${quote(process.execPath)} -e ${quote(assertion)}\n`}];
     result.spec=['main:1','req:1:1'].map((criterion_id,index)=>({
       id:`R${index+1}`,criterion_id,requirement:'交付 app.txt 并保留可执行的内容验收',
       acceptance:'读取 app.txt，内容逐字等于 delivered by native MCP 加换行',check_ids:[acceptanceCheck],
-      precheck_ids:[windows?'check:1':'A-1:syntax'],
-      red_checks:[{check_id:acceptanceCheck,failure_marker:windows?'ENOENT':'native-content-mismatch'}],
-      ...(windows?{acceptance_paths:['tests/delivery.test.cjs']}:{})
+      precheck_ids:[registeredWindowsCheck?'check:1':'A-1:syntax'],
+      red_checks:[{check_id:acceptanceCheck,failure_marker:registeredWindowsCheck?'ENOENT':'native-content-mismatch'}],
+      ...(registeredWindowsCheck?{acceptance_paths:['tests/delivery.test.cjs']}:{})
     }));
     result.summary='冻结内容需求与先红后绿验收，交 Worker 拆解';
   } else if(context.stage==='plan'||context.stage==='plan_assignments') {

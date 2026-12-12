@@ -84,11 +84,17 @@ async fn run() -> Result<(), String> {
     let address = listener.local_addr().map_err(|error| error.to_string())?;
     println!("Listening on http://{address}");
     let (updates, _) = broadcast::channel(2048);
-    if resume_interrupted {
-        let sender = updates.clone();
-        session.resume_interrupted(move |event| {
-            let _ = sender.send(event);
-        })?;
+    let resume_sender = updates.clone();
+    let emit = move |event| {
+        let _ = resume_sender.send(event);
+    };
+    let resumed = if resume_interrupted {
+        session.resume_interrupted(emit)
+    } else {
+        session.resume_managed_interrupted(emit)
+    };
+    if let Err(error) = resumed {
+        eprintln!("部分中断任务未能恢复：{error}");
     }
     let sender = updates.clone();
     let _controls = session.control_listener(move |event| {

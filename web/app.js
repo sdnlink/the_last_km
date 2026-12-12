@@ -170,7 +170,16 @@ function addTask(task, transport) {
   if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
   const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));page.append(dashboard.statistics);
   const workspace=workspaceTabs(page,task);
-  views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, management, workspace, dashboard, task });
+  const confirmation=document.createElement("button");
+  confirmation.type="button";
+  confirmation.hidden=true;
+  confirmation.addEventListener("click",()=>{
+    workspace.choose("requirements");
+    const panel=page.querySelector(".plan-approval");
+    if(panel){panel.open=true;panel.querySelector("summary").focus();}
+  });
+  actions.prepend(confirmation);
+  views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, management, workspace, dashboard, task, confirmation });
 
   const button = document.createElement("button");
   button.type = "button";
@@ -290,9 +299,13 @@ function updateTask(task) {
   const active = ["Running", "Pausing", "Stopping"].includes(task.status);
   const autoWaiting=automaticRecoveryPending(task);
   const runnable = task.modules.some((module) => module.runnable);
+  const approval=task.workflow?.plan_approval?.status;
+  const needsApproval=["plan_pending","module_pending"].includes(approval);
+  view.confirmation.hidden=active||!needsApproval;
+  view.confirmation.textContent=approval==="module_pending"?"查看待签收模块":"查看待确认方案";
   setStatus(view.taskStatus, task.status);
-  view.controls.get("start").hidden = active || !runnable || task.status === "Succeeded" || ["Paused", "Stopped", "Interrupted"].includes(task.status);
-  view.controls.get("resume").hidden = active || !runnable || !["Paused", "Stopped", "Interrupted"].includes(task.status);
+  view.controls.get("start").hidden = active || needsApproval || !runnable || task.status === "Succeeded" || ["Paused", "Stopped", "Interrupted"].includes(task.status);
+  view.controls.get("resume").hidden = active || needsApproval || !runnable || !["Paused", "Stopped", "Interrupted"].includes(task.status);
   view.controls.get("pause").hidden = !(active||autoWaiting) || ["Pausing", "Stopping"].includes(task.status);
   view.controls.get("stop").hidden = !(active||autoWaiting) || task.status === "Stopping";
   view.controls.get("pause").textContent=autoWaiting?"暂停自动恢复":"在模块结束后暂停";

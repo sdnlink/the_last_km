@@ -2,6 +2,10 @@
 const lines=(text)=>text.split("\n").map((value)=>value.trim()).filter(Boolean);
 const ids=(text)=>text.split(/[,，\n]/).map((value)=>value.trim()).filter(Boolean);
 export function acceptanceEditor(root, discovery) {
+  const manageLabel=document.createElement("label"),manage=document.createElement("input");
+  manage.type="checkbox";
+  manageLabel.append(manage,"先确认方案，再逐模块验收");
+  root.append(manageLabel);
   const checkCatalog=document.createElement("div");checkCatalog.className="checks-catalog";checkCatalog.setAttribute("aria-label","已登记检查");root.append(checkCatalog);
   function updateChecks(){
     const checks=discovery.commands();checkCatalog.hidden=!checks.length;
@@ -27,16 +31,26 @@ export function acceptanceEditor(root, discovery) {
       if(name==="id"){input.maxLength=64;input.pattern="[A-Za-z0-9][A-Za-z0-9_.-]*";}
       label.append(input);row.append(label);
     }
+    if(kind==="modules"){
+      const label=document.createElement("label"),signoff=document.createElement("input");
+      signoff.type="checkbox";signoff.dataset.manualSignoff="";label.append(signoff,"验收后由我签收");
+      signoff.addEventListener("change",()=>{if(signoff.checked)manage.checked=true;});
+      row.append(label);
+    }
     const remove=document.createElement("button");remove.type="button";remove.textContent=kind==="modules"?"移除业务模块":"移除需求验收项";remove.className="remove-module";remove.addEventListener("click",()=>row.remove());row.append(remove);lists[kind].append(row);
     row.querySelector("input").focus();
   }
   return {
-    reset(){for(const list of Object.values(lists))list.replaceChildren();updateChecks();},
+    reset(){manage.checked=false;for(const list of Object.values(lists))list.replaceChildren();updateChecks();},
     input(){
       const value={};
       for(const [kind,list] of Object.entries(lists))value[kind]=[...list.children].map((row)=>Object.fromEntries([...row.querySelectorAll("[data-field]")].map((input)=>{
         const key=input.dataset.field;return [key,["id","title","text"].includes(key)?input.value.trim():["acceptance","files","evidence_paths"].includes(key)?lines(input.value):ids(input.value)];
       })));
+      value.managed_plan=manage.checked;
+      if(manage.checked)value.manual_module_acceptance=[...lists.modules.children]
+        .filter(row=>row.querySelector("[data-manual-signoff]").checked)
+        .map(row=>row.querySelector('[data-field="id"]').value.trim());
       return value;
     },
   };
@@ -61,11 +75,104 @@ export function acceptanceView(){
         for(const delivery of item.deliveries||[]){
           const evidence=document.createElement("details"),name=document.createElement("summary"),raw=document.createElement("pre");
           name.textContent=`${delivery.task_id} · ${new Date(delivery.accepted_at*1000).toLocaleString()}`;name.dataset.userContent="true";
-          raw.className="workflow-detail";raw.textContent=JSON.stringify({repository:delivery.repository,commit:delivery.commit,tree:delivery.tree,checks:delivery.checks,evidence:delivery.evidence},null,2);evidence.append(name,raw);row.append(evidence);
+          raw.className="workflow-detail";raw.textContent=JSON.stringify({repository:delivery.repository,commit:delivery.commit,tree:delivery.tree,conclusion:delivery.conclusion,approval:delivery.approval,checks:delivery.checks,evidence:delivery.evidence},null,2);evidence.append(name,raw);row.append(evidence);
         }
         list.append(row);
       }
       body.append(heading,list);
     }
   };section.hidden=true;return section;
+}
+
+export function planApproval(taskId,transport,refresh) {
+  const section=document.createElement("details"),title=document.createElement("summary"),
+    body=document.createElement("div"),message=document.createElement("p"),confirm=document.createElement("button");
+  title.textContent="开发方案与验收确认";
+  section.className="plan-approval";
+  section.dataset.settingsSection="requirements";
+  confirm.type="button";
+  message.setAttribute("role","status");
+  section.append(title,body,confirm,message);
+  let current=null,loaded="",shown=null,busy=false;
+  function show(value) {
+    const plan=value.plan;
+    if(value.status==="module_pending"){
+      const heading=document.createElement("p"),report=document.createElement("pre");
+      heading.textContent=`模块 ${value.signoff.module_id} · 候选 ${value.signoff.tree}`;
+      report.className="workflow-detail";
+      report.textContent=JSON.stringify({
+        conclusion:value.signoff.review.summary,evidence:value.signoff.review.evidence,
+        checks:value.signoff.execution_results,
+      },null,2);
+      body.replaceChildren(heading,report);
+      confirm.textContent="签收模块并继续";
+      confirm.hidden=false;
+      return;
+    }
+    confirm.hidden=value.status!=="plan_pending";
+    confirm.textContent=value.change?"确认新版方案并继续":"确认方案并继续";
+    if(!plan){body.textContent=value.reason||"正在准备开发方案";return;}
+    const version=document.createElement("p"),scope=document.createElement("p"),modules=document.createElement("ol");
+    version.textContent=`${value.status==="plan_pending"?"待确认版本":"已确认版本"} ${value.revision.slice(0,12)}`;
+    scope.textContent=plan.auto_merge?"模块验收后合回原分支":"交付至任务分支";
+    for(const module of plan.catalog.modules){
+      const item=document.createElement("li"),name=document.createElement("strong"),criteria=document.createElement("p");
+      name.textContent=`${module.id} · ${module.title}`;
+      criteria.textContent=module.acceptance.join("；");
+      item.append(name,criteria);
+      if(plan.manual_module_acceptance.includes(module.id))item.append("需要人工签收");
+      modules.append(item);
+    }
+    const assignments=document.createElement("ol");
+    for(const task of plan.tasks){
+      const item=document.createElement("li");
+      item.textContent=`${task.id} · ${task.module_id} · ${task.objective}（${task.criterion_ids?.join("、")||""}）`;
+      assignments.append(item);
+    }
+    body.replaceChildren(version,scope,modules,assignments);
+    if(value.reason){
+      const reason=document.createElement("p");reason.textContent=value.reason;version.after(reason);
+    }
+    const details=document.createElement("details"),label=document.createElement("summary"),raw=document.createElement("pre");
+    raw.className="workflow-detail";
+    if(value.previous){
+      label.textContent="查看变更内容";
+      const changes=Object.fromEntries(Object.entries(plan)
+        .filter(([key,after])=>JSON.stringify(value.previous[key])!==JSON.stringify(after))
+        .map(([key,after])=>[key,{"原方案":value.previous[key],"新版方案":after}]));
+      raw.textContent=JSON.stringify(changes,null,2);
+    }else{
+      label.textContent="查看完整方案";
+      raw.textContent=JSON.stringify(plan,null,2);
+    }
+    details.append(label,raw);body.append(details);
+  }
+  async function load(){
+    if(!section.open||!current||busy)return;
+    const key=JSON.stringify(current);
+    if(key===loaded)return;
+    busy=true;confirm.disabled=true;
+    try{
+      const value=await transport.taskOperation(taskId,"plan-approval");
+      if(key===JSON.stringify(current)){show(value);shown=value;loaded=key;}
+    }catch(error){message.textContent=error.message||String(error);}
+    finally{busy=false;confirm.disabled=!shown||shown.revision!==current?.revision;}
+  }
+  section.addEventListener("toggle",load);
+  section.update=value=>{
+    current=value;section.hidden=!value;
+    if(value)void load();
+  };
+  confirm.addEventListener("click",async()=>{
+    if(busy||!shown?.revision||shown.revision!==current?.revision||shown.status!==current.status)return;
+    busy=true;confirm.disabled=true;
+    try{
+      await transport.taskOperation(taskId,shown.status==="module_pending"?"approve-module":"approve-plan",{revision:shown.revision,resume:true});
+      message.textContent="确认和续跑请求已保存";
+    }catch(error){
+      message.textContent=error.message||String(error);
+    }finally{busy=false;confirm.disabled=false;await refresh();}
+  });
+  section.hidden=true;confirm.hidden=true;
+  return section;
 }

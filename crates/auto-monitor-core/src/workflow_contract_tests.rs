@@ -117,6 +117,8 @@ fn spec_change_migrates_issues_invalidates_acceptance_and_preserves_history_and_
             severity: Severity::Minor,
             evidence: "未受影响的记录".into(),
             status: Status::Open,
+            file: None,
+            kind: None,
         },
     );
     state.receipts.insert(key.clone(), json!(old));
@@ -255,4 +257,40 @@ fn user_revision_replans_after_arbitration_and_requires_new_verification() {
     freeze(&mut state, &json!({"spec":next})).unwrap();
     assert!(may_attempt(&state, 5).unwrap());
     assert!(!verified(&state));
+}
+
+#[test]
+fn managed_review_uses_finding_identity_and_does_not_block_on_out_of_scope_issues() {
+    let mut state = checkpoint();
+    state.receipts.insert(crate::agent_workflow::plan_approval::REQUIRED.into(), json!(true));
+    review(&mut state, &json!({"action":"accept","issues":[{
+        "id":"I-1","ref_requirement":"unknown","severity":"blocker","evidence":"额外的样式建议","status":"open"
+    }]})).unwrap();
+    assert_eq!(context(&state).unwrap()["issues"]["I-1"]["severity"], "minor");
+    for (id,evidence) in [("I-2","实际输出未满足验收项"),("I-3","换一种说法描述同一错误")] {
+        state.phase=RunPhase::Review;
+        review(&mut state, &json!({"action":"revise","issues":[{
+            "id":id,"ref_requirement":"R1","severity":"blocker","evidence":evidence,
+            "status":"open","file":"src/main.rs","kind":"logic"
+        }]})).unwrap();
+    }
+    assert_eq!(state.phase, RunPhase::Arbitrate);
+    assert_eq!(context(&state).unwrap()["disputes"][0]["issue"]["id"], "I-2");
+}
+
+#[test]
+fn acceptance_script_shell_preserves_old_receipts_and_binds_new_versions() {
+    let original=json!([{"id":"A-1","source":"exit 0"}]);
+    let posix=acceptance_tests(&json!({"acceptance_tests":original})).unwrap();
+    assert_eq!(json!(posix),original);
+    let windows=acceptance_tests(&json!({"acceptance_tests":[{"id":"A-1","source":"exit 0","shell":"powershell"}]})).unwrap();
+    assert_ne!(posix,windows);
+    let mut state = checkpoint();
+    let mut spec=requirements();
+    spec[0].check_ids.push("A-1".into());
+    // Build the original frozen revision with the legacy script shape.
+    state.receipts.remove(SPEC);
+    freeze_requirements(&mut state,spec.clone(),posix).unwrap();
+    state.binding.input_revision = "new-shell".into();
+    assert_eq!(revised_requirements(&state,&spec,&windows).unwrap().unwrap(),BTreeSet::from(["R1".into()]));
 }

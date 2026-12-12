@@ -274,30 +274,50 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - name: Check whether this version can be published
+        id: release-version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./crates/auto-monitor-desktop/tauri.conf.json').version")
+          tag="desktop-v$version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi
+          ref="refs/tags/$tag"
+          remote_sha=$(git ls-remote origin "$ref" "$ref^{}" | awk '
+            $2 ~ /\^\{\}$/ { peeled = $1; next }
+            { direct = $1 }
+            END { print (peeled ? peeled : direct) }
+          ')
+          if [ -n "$remote_sha" ] && [ "$remote_sha" != "$GITHUB_SHA" ]; then
+            if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ]; then
+              printf '### 安装包构建成功\n\n`%s` 已绑定到 `%s`。本次构建仅提供 Actions 下载产物。\n' "$tag" "$remote_sha" >> "$GITHUB_STEP_SUMMARY"
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Tag $tag already points to another commit" >&2
+            exit 1
+          fi
+          printf 'publish=true\nversion=%s\ntag=%s\n' "$version" "$tag" >> "$GITHUB_OUTPUT"
+          if [ -z "$remote_sha" ]; then echo "create_tag=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/download-artifact@v4
+        if: steps.release-version.outputs.publish == 'true'
         with:
           pattern: desktop-release-*
           path: release
           merge-multiple: true
       - name: Create version tag and publish packages
+        if: steps.release-version.outputs.publish == 'true'
         working-directory: release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          version: ${{ steps.release-version.outputs.version }}
+          tag: ${{ steps.release-version.outputs.tag }}
+          create_tag: ${{ steps.release-version.outputs.create_tag }}
         shell: bash
         run: |
           set -euo pipefail
           test "$(find . -maxdepth 1 -name 'AutoMonitor-*' -type f | wc -l)" -ge 12
-          version=$(node -p "require('../crates/auto-monitor-desktop/tauri.conf.json').version")
-          tag="desktop-v$version"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi
-          if [ "$GITHUB_REF_TYPE" = branch ]; then
-            remote_sha=$(git ls-remote origin "refs/tags/$tag" | cut -f1)
-            if [ -n "$remote_sha" ] && [ "$remote_sha" != "$GITHUB_SHA" ]; then
-              echo "Tag $tag already points to another commit" >&2; exit 1
-            fi
-            if [ -z "$remote_sha" ]; then git tag "$tag" "$GITHUB_SHA" && git push origin "refs/tags/$tag"; fi
-          fi
           for platform in windows macos linux; do
             for arch in x64 arm64; do
               case "$platform" in
@@ -322,6 +342,10 @@ jobs:
           在下方 Assets 选择与系统和处理器匹配的文件。Linux 原生程序需要目标系统提供兼容的 glibc 与 WebKitGTK。SHA256SUMS 可用于核对下载文件。
           EOF
           sha256sum AutoMonitor-* > SHA256SUMS
+          if [ "$create_tag" = true ]; then
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
           if ! gh release view "$tag" >/dev/null 2>&1; then
             gh release create "$tag" --verify-tag --draft --notes-file RELEASE_NOTES.md --title "Auto Monitor $tag"
           fi

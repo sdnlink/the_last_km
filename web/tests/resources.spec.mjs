@@ -19,7 +19,7 @@ for(const width of [1100,390])test(`shared resource quotas and preserved deliver
  const adapter=path.join(root,'role.cjs'),missing=path.join(root,'missing-cost');
  await writeFile(adapter,`#!${process.execPath}
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),args=process.argv.slice(2);
-const text=fs.readFileSync(0,'utf8'),context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length)),result=context.report_template;
+const text=fs.readFileSync(0,'utf8'),context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length).split(String.fromCharCode(10))[0]),result=context.report_template;
 const contract=(id,verify)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'交付实际内容',inputs:'原始需求',outputs:'app.txt',boundaries:['仅 app.txt'],verification:['Given 需求 | When 读取 | Then app.txt 是 delivered'],depends_on:verify?['BUILD']:[],delivery_scope:verify?'requirement':'function',criterion_ids:verify?['main:1','req:1:1']:['main:1'],check_ids:['check:1'],test_files:[],edit_files:verify?[]:['app.txt'],dispatch_requirements:verify?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verify?{kind:'verification',publication_source_task:null}:{})});
 if(context.stage==='plan')result.plan=[contract('BUILD',false),contract('VERIFY',true)];
 if(context.stage==='coverage')result.action='accept';
@@ -42,6 +42,7 @@ console.log(JSON.stringify(usage));console.log(JSON.stringify(usage));
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}});const pageErrors=[];page.on('pageerror',e=>pageErrors.push(String(e)));
  const workflow=()=>readFile(path.join(state,'native-runs/task-1/workflow.json'),'utf8').then(JSON.parse);
  await page.goto(url);await page.getByRole('button',{name:'新建任务',exact:true}).click();const create=page.locator('#create-dialog');await create.locator('[name="task-kind"]').selectOption('agent');await openAdvancedTaskOptions(page);
+ await page.getByLabel('交付类型',{exact:true}).selectOption('documentation');
  await create.getByLabel('任务名称',{exact:true}).fill('共享资源配额');await create.getByLabel('需求',{exact:true}).fill('交付 app.txt 并保留共享存储');await create.getByLabel('项目绝对路径',{exact:true}).fill(project);
  for(const role of ['worker','reviewer'])await create.locator(`[name="${role}-program"]`).fill(adapter);
  await create.getByText('进程与共享存储上限',{exact:true}).click();await create.getByLabel('单文件上限（MB，0 为不限）',{exact:true}).fill('64');await create.getByLabel('Git 历史上限（MB，0 为不限）',{exact:true}).fill('1');await create.getByLabel('共享编译缓存上限（MB，0 为不限）',{exact:true}).fill('8');

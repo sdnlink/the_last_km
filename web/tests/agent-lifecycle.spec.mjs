@@ -31,7 +31,7 @@ for (const width of [1100,390]) test(`native AI requirement to reviewed Git deli
   await writeFile(adapter,`#!${process.execPath}
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const args=process.argv.slice(2);const text=args[args.length-1]==='-'?fs.readFileSync(0,'utf8'):args[args.length-1];
-const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length));
+const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length).split(String.fromCharCode(10))[0]);
 assert.ok(Array.isArray(context.skills),'native CLI prompt must include selected skills');
 for(const skill of context.skills){assert.ok(skill.guidance.startsWith('#'));assert.equal(skill.sha256.length,64);}
 if(['plan','coverage'].includes(context.stage))assert.ok(context.skills.some((skill)=>skill.name==='task-decomposition'));
@@ -92,6 +92,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   await settings.getByRole("button",{name:"关闭",exact:true}).click();
   await page.getByRole("button",{name:"新建任务",exact:true}).click();
   await page.locator('[name="task-kind"]').selectOption("agent");await openAdvancedTaskOptions(page);
+  await page.getByLabel("交付类型",{exact:true}).selectOption("documentation");
   const workerProvider=page.locator('[name="worker-provider"]');
   await workerProvider.selectOption("paseo");
   await page.locator('[name="worker-backend"]').waitFor({state:"visible"});

@@ -233,12 +233,23 @@ fn user_revision_replans_after_arbitration_and_requires_new_verification() {
             "ruling":{"approved":true,"reason":"按原输入裁定"}
         }),
     );
-    // The revised spec is frozen before the new plan provides revalidation.
-    state.tasks[1] = task("VERIFY", &["BUILD"], &["req:1:1"]);
+    // The previous plan is complete when the operator adds the revision.
+    state.tasks.truncate(1);
     state.binding.input_revision = "operator-revision".into();
-    state.phase = RunPhase::SpecCheck;
     let mut next = requirements();
     next[0].requirement = "按用户补充的仲裁结果修正公开行为".into();
+
+    // Reviewer validates the draft before Worker can add any assignments.
+    let mut draft = state.clone();
+    draft.phase = RunPhase::Plan;
+    freeze_requirements(&mut draft, next.clone(), vec![]).unwrap();
+    assert_eq!(draft.accepted, vec!["BUILD"]);
+    assert_eq!(
+        draft.receipts["/contract/revalidation"]["pending"]["BUILD"],
+        json!(["main:1"])
+    );
+
+    state.phase = RunPhase::SpecCheck;
     freeze_requirements(&mut state, next.clone(), vec![]).unwrap();
     assert_eq!(state.accepted, vec!["BUILD"]);
     assert_eq!(state.budget.used["calls"], 7);
@@ -253,7 +264,9 @@ fn user_revision_replans_after_arbitration_and_requires_new_verification() {
         .contains_key(&format!("{CHANGE}/{}", version(&state).as_str().unwrap())));
     assert!(validate_revalidation_scope(&state).is_err());
     state.phase = RunPhase::Coverage;
-    state.tasks[1] = task("VERIFY", &["BUILD"], &["main:1", "req:1:1"]);
+    state
+        .tasks
+        .push(task("VERIFY", &["BUILD"], &["main:1", "req:1:1"]));
     freeze(&mut state, &json!({"spec":next})).unwrap();
     assert!(may_attempt(&state, 5).unwrap());
     assert!(!verified(&state));

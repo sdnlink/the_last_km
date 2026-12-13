@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from http.client import HTTPConnection
 from pathlib import Path
@@ -23,9 +24,21 @@ class AcceptanceGuideTests(unittest.TestCase):
   self.env=patch.dict(os.environ,{'AUTO_MONITER_STATE_DIR':str(self.root/'state')});self.env.start()
   self.store=TaskStore(self.root/'console',self.project)
  def tearDown(self):
-  for child in list(self.store._children.values()):
-   if child.poll() is None:child.terminate();child.wait(timeout=12)
-  self.env.stop();self.temp.cleanup()
+  try:
+   with self.store._lock:
+    children=list(self.store._children.values())
+   for child in children:
+    if child.poll() is None:child.terminate()
+   deadline=time.monotonic()+12
+   while True:
+    with self.store._lock:
+     if not self.store._children:break
+    if time.monotonic()>=deadline:
+     self.fail(f'等待任务退出记录保存超时：{self.root}')
+    time.sleep(.02)
+   self.temp.cleanup()
+  finally:
+   self.env.stop()
  def fixture(self):
   (self.project/'tests').mkdir(exist_ok=True)
   (self.project/'tests/test_api.py').write_text("import unittest\nclass Tests(unittest.TestCase):\n def test_ok(self):self.assertEqual(1,1)\n")
@@ -141,7 +154,7 @@ class AcceptanceGuideTests(unittest.TestCase):
   task=self.store.create({'title':'plan','requirement':'implement','verification_mode':'planning','checks':['false'],'acceptance_plan':self.plan()})
   self.assertEqual(task['checks'],[])
  def test_default_protocol_task_runs_selected_checks_in_worker_and_exposes_raw_artifacts(self):
-  import subprocess,time,textwrap
+  import subprocess,textwrap
   from auto_monitor.pipeline_protocol import empty
   from tests.support import task as assignment
   self.fixture();subprocess.run(['git','init','-q',str(self.project)],check=True)

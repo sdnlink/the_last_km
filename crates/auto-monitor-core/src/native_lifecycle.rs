@@ -331,6 +331,11 @@ mod tests {
                 .starts_with("HTTP/1.1 503 ")
         );
         drop(server);
-        assert!(TcpStream::connect(address).is_err());
+        // A concurrent subprocess may still hold the socket between fork and exec.
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        while TcpStream::connect_timeout(&address, Duration::from_millis(100)).is_ok() {
+            assert!(std::time::Instant::now() < deadline, "监听端口仍可连接");
+            thread::sleep(Duration::from_millis(10));
+        }
     }
 }

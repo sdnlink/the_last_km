@@ -2209,8 +2209,8 @@ fn native_session_runs_real_roles_publishes_and_reopens_without_python() {
             actual["skills"]
         );
         let prompt = fs::read_to_string(turn.join("prompt.md")).unwrap();
-        let input: Value =
-            serde_json::from_str(prompt.split_once("本轮输入：").unwrap().1).unwrap();
+        let (_, input) = prompt.split_once("本轮输入：").unwrap();
+        let input: Value = serde_json::from_str(input.lines().next().unwrap()).unwrap();
         assert_eq!(input["skills"], actual["skills"]);
     }
     assert_eq!(
@@ -2945,7 +2945,7 @@ fn paseo_daemon_child() {
         "run" => {
             let prompt = args.last().unwrap();
             let (_, context) = prompt.split_once("本轮输入：").unwrap();
-            let context: Value = serde_json::from_str(context).unwrap();
+            let context: Value = serde_json::from_str(context.lines().next().unwrap()).unwrap();
             let mut report = context["report_template"].clone();
             if context["stage"] == "plan" {
                 report["plan"] = json!([contract("BUILD", false), contract("VERIFY", true)]);

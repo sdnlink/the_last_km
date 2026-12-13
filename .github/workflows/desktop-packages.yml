@@ -103,7 +103,35 @@ jobs:
           for key in APPLE_CERTIFICATE APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             test -n "${!key}" || { echo "Missing Apple signing secret: $key" >&2; exit 1; }
           done
-      - if: inputs.sign
+      - name: Build and bundle macOS desktop
+        if: runner.os == 'macOS'
+        shell: bash
+        working-directory: crates/auto-monitor-desktop
+        env:
+          TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
+          APPLE_CERTIFICATE: ${{ inputs.sign && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ inputs.sign && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ inputs.sign && secrets.APPLE_SIGNING_IDENTITY || '' }}
+          APPLE_ID: ${{ inputs.sign && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ inputs.sign && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ inputs.sign && secrets.APPLE_TEAM_ID || '' }}
+        run: |
+          npm install -g @tauri-apps/cli@v2
+          config=../../artifacts/package-config.json
+          tauri build --no-bundle --config "$config"
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          for attempt in 1 2 3; do
+            if tauri bundle --bundles app,dmg --config "$config" 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            if [[ $attempt == 3 ]] || ! grep -Fq 'hdiutil: create failed - Resource busy' "$log"; then
+              exit 1
+            fi
+            echo "DMG 设备暂时忙碌，等待后重新打包（第 $attempt 次失败）"
+            sleep "$((attempt * 5))"
+          done
+      - if: runner.os != 'macOS' && inputs.sign
         uses: tauri-apps/tauri-action@v0
         env:
           APPLE_CERTIFICATE: ${{ inputs.sign && secrets.APPLE_CERTIFICATE || '' }}
@@ -115,7 +143,7 @@ jobs:
         with:
           projectPath: crates/auto-monitor-desktop
           args: --bundles ${{ matrix.bundles }} --config ../../artifacts/package-config.json
-      - if: ${{ !inputs.sign }}
+      - if: runner.os != 'macOS' && !inputs.sign
         uses: tauri-apps/tauri-action@v0
         with:
           projectPath: crates/auto-monitor-desktop

@@ -37,7 +37,7 @@ pub(crate) struct Requirement {
     pub(crate) acceptance_paths: Vec<String>,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DiffCoverage {
     pub(crate) check_id: String,
@@ -47,7 +47,44 @@ pub(crate) struct DiffCoverage {
 }
 
 fn default_coverage_threshold() -> u8 {
-    80
+    100
+}
+
+pub(crate) fn validate_new_coverage_rules(
+    state: &RunCheckpoint,
+    requirements: &[Requirement],
+) -> Result<(), String> {
+    let mut below_threshold = requirements
+        .iter()
+        .filter_map(|row| {
+            row.diff_coverage
+                .as_ref()
+                .filter(|coverage| coverage.minimum_percent < default_coverage_threshold())
+                .map(|coverage| (row, coverage))
+        })
+        .peekable();
+    if below_threshold.peek().is_none() {
+        return Ok(());
+    }
+    let previous = match state.receipts.get(SPEC) {
+        Some(spec) => serde_json::from_value::<FrozenSpec>(spec.clone())
+            .map_err(|error| error.to_string())?
+            .requirements,
+        None => Vec::new(),
+    };
+    for (row, coverage) in below_threshold {
+        if !previous.iter().any(|old| {
+            old.id == row.id
+                && old.criterion_id == row.criterion_id
+                && old.diff_coverage.as_ref() == Some(coverage)
+        }) {
+            return Err(format!(
+                "{} 新增或调整的增量行覆盖率须为 100%，请修订 diff_coverage.minimum_percent",
+                row.id
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Deserialize, Serialize)]

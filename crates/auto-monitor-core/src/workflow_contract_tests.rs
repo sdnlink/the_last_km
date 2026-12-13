@@ -48,6 +48,32 @@ fn raise(state: &mut RunCheckpoint) {
 }
 
 #[test]
+fn new_incremental_coverage_rules_require_all_changed_lines() {
+    let mut state = checkpoint();
+    state.receipts.remove(SPEC);
+    state.phase = RunPhase::Plan;
+    let mut report = json!({"spec":requirements()});
+    report["spec"][0]["diff_coverage"] = json!({"check_id":"behavior","paths":["src"]});
+    let proposed = draft(&report).unwrap().unwrap();
+    assert_eq!(
+        proposed[0].diff_coverage.as_ref().unwrap().minimum_percent,
+        100
+    );
+    validate_new_coverage_rules(&state, &proposed).unwrap();
+
+    report["spec"][0]["diff_coverage"]["minimum_percent"] = json!(80);
+    let historical = draft(&report).unwrap().unwrap();
+    assert!(validate_new_coverage_rules(&state, &historical)
+        .unwrap_err()
+        .contains("100%"));
+    freeze_requirements(&mut state, historical.clone(), vec![]).unwrap();
+    validate_new_coverage_rules(&state, &historical).unwrap();
+    report["spec"][0]["diff_coverage"]["paths"] = json!(["src/lib.rs"]);
+    let narrowed = draft(&report).unwrap().unwrap();
+    assert!(validate_new_coverage_rules(&state, &narrowed).is_err());
+}
+
+#[test]
 fn planned_fix_and_omitted_issue_never_close_without_verified_explicit_decision() {
     let mut state = checkpoint();
     raise(&mut state);

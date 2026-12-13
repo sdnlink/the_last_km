@@ -1,5 +1,7 @@
 # 质量要求与资源预算
 
+原生与 Python 兼容入口的代码任务共用 [开发任务工程规范](auto_monitor/engineering_standards.md)。规划将与改动相关的要求列入验收，Worker 保存实际测试、性能及覆盖证据，Reviewer 独立核对交付。
+
 quality_policy 保存任务批准的需求、验收资产和资源限制。需求及验收要求交给 Reviewer；Worker 实施并返回原始结果；Watcher 校验协议和累计预算，依 Reviewer 接收结论发布。
 
 已有测试断言应保留。测试准备、模拟逻辑或断言确有缺陷时，Reviewer 指定修复范围，Worker 修改并验证。Watcher 不改测试，不以启发式检查代替业务审核。

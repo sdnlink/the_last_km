@@ -8,6 +8,7 @@ from auto_monitor import candidate_checks, main_merge, pipeline_protocol
 from auto_monitor.protocol_execution import invoke
 from auto_monitor.storage import write_json
 from auto_monitor.supervisor_models import BudgetExceeded, SessionCleanupError
+from auto_monitor.task_types import guidance as task_guidance
 from auto_monitor.workspace import LockError, file_snapshot
 from auto_monitor.worker_artifacts import directory as worker_artifact_directory
 
@@ -185,6 +186,8 @@ def advance(host,state,records):
         '接收时在 execution_results 选取采用的最终通过记录，原样保留检查编号、命令、退出状态及 artifacts。'
         '说明失败与最终结果的对应关系；原失败记录继续保存在 Worker 报告中。'
         '不能将未执行或失败结果算作通过。仅修改报告时不得重复验证。')
+    if host.config.task_type == 'code':
+        rules += '\n' + task_guidance(host.config.task_type, phase)
     prompt=ROLE_CONTRACT+'\n'+rules+'\n本轮结构化输入：\n'+json.dumps(context,ensure_ascii=False)
     if stage == 'execute':
         prompt += ('\n合并验证源码只读。若失败需要修改源码或测试，返回 replan，提供失败证据与最小修复范围；'

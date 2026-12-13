@@ -33,6 +33,12 @@ pub(super) fn validate_draft(
     report: &Value,
 ) -> Result<(), String> {
     if let Some(spec) = workflow_contract::draft(report)? {
+        if state.config.task_type == "code"
+            && checkpoint.phase == RunPhase::Plan
+            && report["action"] == "dispatch"
+        {
+            workflow_contract::validate_new_coverage_rules(checkpoint, &spec)?;
+        }
         let commands = spec_commands(state, checkpoint)?;
         let repetitions = planned_repetitions(&spec);
         if repetitions

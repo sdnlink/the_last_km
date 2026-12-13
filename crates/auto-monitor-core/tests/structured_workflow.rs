@@ -275,11 +275,19 @@ fn role_artifact() {
                         "delivered\n"
                     } else if model=="coverage-native" {
                         let repaired=workflow["verification"]["passed"]==false;
+                        if repaired {
+                            let gate = workflow["verification"]["checks"].as_array().unwrap().iter()
+                                .find(|check| check["check_id"] == "diff-coverage:R1").unwrap();
+                            assert_eq!(gate["minimum_percent"], 100);
+                            assert_eq!(gate["changed_executable_lines"], 5);
+                            assert_eq!(gate["covered_lines"], 4);
+                        }
                         fs::create_dir_all(workspace.join("src with spaces")).unwrap();
                         fs::write(workspace.join("src with spaces/extra.txt"),"covered\n").unwrap();
-                        fs::write(workspace.join("src with spaces/main.c"),if repaired {
-                            "int extra(void) { return 0; }\nint main(void) { return extra(); }\n"
-                        } else {"int extra(void) { return 0; }\nint main(void) { return 0; }\n"}).unwrap();
+                        let extra_call = if repaired { " + extra()" } else { "" };
+                        fs::write(workspace.join("src with spaces/main.c"),format!(
+                            "int extra(void) {{ return 0; }}\nint one(void) {{ return 0; }}\nint two(void) {{ return 0; }}\nint three(void) {{ return 0; }}\nint main(void) {{ return one() + two() + three(){extra_call}; }}\n"
+                        )).unwrap();
                         "delivered\n"
                     } else if coverage && model=="coverage-forged" {
                         fs::create_dir_all(workspace.join("src with spaces")).unwrap();
@@ -295,7 +303,7 @@ fn role_artifact() {
                                 .find(|row| row["check_id"] == "diff-coverage:R1")
                                 .unwrap();
                             assert_eq!(gate["passed"], false);
-                            assert_eq!(gate["minimum_percent"], 80);
+                            assert_eq!(gate["minimum_percent"], 100);
                             assert_eq!(
                                 workflow["issues"]["gate:diff-coverage:R1"]["severity"],
                                 "blocker"
@@ -371,8 +379,9 @@ fn role_artifact() {
                     .iter()
                     .find(|row| row["check_id"] == "diff-coverage:R1")
                     .unwrap();
-                assert_eq!(gate["covered_lines"], 2);
-                assert_eq!(gate["changed_executable_lines"], 2);
+                let expected_lines = if model == "coverage-native" { 5 } else { 2 };
+                assert_eq!(gate["covered_lines"], expected_lines);
+                assert_eq!(gate["changed_executable_lines"], expected_lines);
                 assert!(Path::new(gate["lcov_stdout"].as_str().unwrap()).is_file());
             }
             if flaky {
@@ -1026,6 +1035,14 @@ esac
     }
     assert_eq!(status["status"], "Succeeded", "{status}");
     if model == "coverage-native" {
+        for phase in ["plan", "plan_assignments", "coverage", "execute", "review"] {
+            assert!(fs::read_dir(run.join("turns")).unwrap().any(|turn| {
+                let turn = turn.unwrap().path();
+                let context: Value = serde_json::from_slice(&fs::read(turn.join("context.json")).unwrap()).unwrap();
+                context["stage"] == phase
+                    && fs::read_to_string(turn.join("prompt.md")).unwrap().contains("# 开发任务工程规范")
+            }), "{phase} 未收到工程规范");
+        }
         let mut actual_coverage = false;
         for call in fs::read_dir(run.join("verification")).unwrap() {
             for attempt in fs::read_dir(call.unwrap().path()).unwrap() {
@@ -1038,7 +1055,7 @@ esac
                 if checks.iter().any(|check| {
                     check["check_id"] == "diff-coverage:R1"
                         && check["passed"] == true
-                        && check["covered_lines"] == 2
+                        && check["covered_lines"] == 5
                 }) {
                     let source = checks
                         .iter()
@@ -1057,7 +1074,7 @@ esac
                 }
             }
         }
-        assert!(actual_coverage, "真实 LLVM 插桩须报告候选两行代码均已覆盖");
+        assert!(actual_coverage, "真实 LLVM 插桩须报告候选五行代码均已覆盖");
         return;
     }
     if flaky {

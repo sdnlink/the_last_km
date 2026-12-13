@@ -109,6 +109,7 @@ jobs:
         working-directory: crates/auto-monitor-desktop
         env:
           TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
+          AUTO_MONITOR_SIGN_MACOS: ${{ inputs.sign == true }}
           APPLE_CERTIFICATE: ${{ inputs.sign && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ${{ inputs.sign && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
           APPLE_SIGNING_IDENTITY: ${{ inputs.sign && secrets.APPLE_SIGNING_IDENTITY || '' }}
@@ -116,6 +117,11 @@ jobs:
           APPLE_PASSWORD: ${{ inputs.sign && secrets.APPLE_PASSWORD || '' }}
           APPLE_TEAM_ID: ${{ inputs.sign && secrets.APPLE_TEAM_ID || '' }}
         run: |
+          if [[ "$AUTO_MONITOR_SIGN_MACOS" != true ]]; then
+            # Tauri attempts certificate import when both variables exist, even if empty.
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY
+            unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
           npm install -g @tauri-apps/cli@v2
           config=../../artifacts/package-config.json
           tauri build --no-bundle --config "$config"

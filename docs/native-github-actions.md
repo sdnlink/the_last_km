@@ -17,7 +17,7 @@
 | Windows | `WINDOWS_CERTIFICATE`（PFX 的 Base64）、`WINDOWS_CERTIFICATE_PASSWORD` |
 | macOS | `APPLE_CERTIFICATE`、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD`、`APPLE_TEAM_ID` |
 
-Windows 临时导入证书，使用 SHA-256 和时间戳签名，完成后删除导入证书；macOS 由 Tauri action 使用 Developer ID 签名和公证。未提供证书时不能宣称签名发行已完成。Actions 中安装流程与桌面业务流程分开保留各自证据，不把 doctor 输出当作图形界面验收。
+Windows 临时导入证书，使用 SHA-256 和时间戳签名，完成后删除导入证书。macOS 默认打包时清除 Apple 签名与公证变量。手动开启 sign 时，Tauri 使用 Developer ID 签名并公证。`APPLE_CERTIFICATE` 保存含私钥的 PKCS#12 文件的 Base64 编码，`APPLE_CERTIFICATE_PASSWORD` 使用该文件的导出密码。Actions 分别保留安装流程和桌面业务验收的证据。
 
 本机 Linux 在 glibc 2.28 上的便携发行继续使用 `tools/build-desktop-portable.sh` 的私有运行库，不依赖 GitHub Ubuntu 的 glibc 版本，不替换宿主机 glibc。Windows/macOS 真实结果以相应 GitHub Actions run 为准。
 

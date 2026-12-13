@@ -71,6 +71,7 @@ pub fn isolate_role(
         read_only,
         protected_paths,
         false,
+        None,
     )
 }
 
@@ -85,7 +86,19 @@ pub(crate) fn isolate_check(
     // candidate redirect the parent's later log writes with a symlink.
     let scratch = execution_root.join("scratch");
     std::fs::create_dir_all(&scratch).map_err(|error| error.to_string())?;
-    isolate(request, &scratch, cache, false, protected_paths, true)
+    isolate(request, &scratch, cache, false, protected_paths, true, None)
+}
+
+pub(crate) fn isolate_design_role(
+    request: &mut ExecutionRequest,
+    execution_root: &Path,
+    writable_design: Option<&Path>,
+    protected_paths: &[String],
+) -> Result<IsolationGuard, String> {
+    if !cfg!(any(target_os = "linux", target_os = "macos")) {
+        return Err("界面设计需要能够限制源码写入范围的角色隔离".into());
+    }
+    isolate(request, execution_root, None, true, protected_paths, false, writable_design)
 }
 
 fn isolate(
@@ -95,9 +108,10 @@ fn isolate(
     read_only: bool,
     protected_paths: &[String],
     offline: bool,
+    writable_design: Option<&Path>,
 ) -> Result<IsolationGuard, String> {
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let _ = offline;
+    let _ = (offline, writable_design);
     #[cfg(windows)]
     {
         let _ = (execution_root, cache);
@@ -111,6 +125,9 @@ fn isolate(
         }
         if !read_only {
             roots.insert(canonical(&request.cwd)?);
+        }
+        if let Some(design) = writable_design {
+            roots.insert(canonical(design)?);
         }
         if let Some(home) = std::env::home_dir() {
             for name in [".codex", ".claude"].into_iter().filter(|_| !offline) {
@@ -188,16 +205,26 @@ fn canonical(path: &Path) -> Result<PathBuf, String> {
 }
 
 #[cfg(target_os = "linux")]
+pub(crate) fn bubblewrap() -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let system = PathBuf::from("/usr/bin/bwrap");
+    let bundled = std::env::var_os("AUTO_MONITOR_PRIVATE_BWRAP").map(PathBuf::from);
+    std::iter::once(system).chain(bundled).find(|path| {
+        path.is_absolute()
+            && path.metadata().is_ok_and(|metadata| {
+                metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+            })
+    })
+}
+
+#[cfg(target_os = "linux")]
 fn linux(
     request: &mut ExecutionRequest,
     writable: &BTreeSet<PathBuf>,
     protected: &BTreeSet<PathBuf>,
     offline: bool,
 ) -> Result<(), String> {
-    let program = Path::new("/usr/bin/bwrap");
-    if !program.is_file() {
-        return Err("原生角色隔离需要 Bubblewrap；请准备后恢复".into());
-    }
+    let program = bubblewrap().ok_or("原生角色隔离需要 Bubblewrap，请准备后恢复")?;
     let mut args: Vec<OsString> = [
         "--die-with-parent",
         "--unshare-pid",

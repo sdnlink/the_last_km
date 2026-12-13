@@ -76,6 +76,8 @@ pub struct AgentTask {
     #[serde(default = "code_task")]
     pub task_type: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub design_brief: Option<design::Brief>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub development_kind: Option<DevelopmentKind>,
     pub cwd: PathBuf,
     #[serde(default)]
@@ -188,7 +190,7 @@ impl AgentTask {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if !["code", "documentation", "service", "deployment", "other"]
+        if !["code", "documentation", "service", "deployment", "design", "other"]
             .contains(&self.task_type.as_str())
         {
             return Err("未知任务类型".into());
@@ -196,6 +198,7 @@ impl AgentTask {
         if self.development_kind.is_some() && self.task_type != "code" {
             return Err("新功能、Bug 修复或重构仅适用于代码交付".into());
         }
+        design::validate_task(self)?;
         if self.requirement.trim().is_empty() || self.requirement.len() > 128 * 1024 {
             return Err("需求不能为空且不能超过 128 KiB".into());
         }
@@ -591,7 +594,7 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
             })
         });
     Ok(
-        json!({"input_reviews":input_review::status(directory)?,"input_review_usage":input_review::ledger(state.input_review_ledger.as_deref())?,"total_usage":state.used_budget(),"directory_project":state.directory_project.as_ref().map(|p|&p.path),"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":recovery_wait,"recovery_followup":crate::native_followup::status(directory),"execution_blocker":execution_blocker,"plan_approval":plan_approval::status(&state,&checkpoint,false)}),
+        json!({"input_reviews":input_review::status(directory)?,"input_review_usage":input_review::ledger(state.input_review_ledger.as_deref())?,"total_usage":state.used_budget(),"task_type":state.config.task_type,"directory_project":state.directory_project.as_ref().map(|p|&p.path),"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":recovery_wait,"recovery_followup":crate::native_followup::status(directory),"execution_blocker":execution_blocker,"recovery_replan_revision":report_correction::replan_revision(&state,&checkpoint),"plan_approval":plan_approval::status(&state,&checkpoint,false)}),
     )
 }
 pub fn inherit_legacy(directory: &Path, legacy: Value) -> Result<(), String> {
@@ -692,6 +695,7 @@ fn persist(directory: &Path, state: &mut WorkflowState) -> Result<(), String> {
     save_json(&directory.join("workflow.json"), state).map_err(err)
 }
 pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(), String> {
+    design::configure(&mut config);
     config.validate()?;
     config.validate_service_limits(
         directory
@@ -844,6 +848,10 @@ pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(
     if config.managed_plan {
         checkpoint.receipts.insert(plan_approval::REQUIRED.into(), json!(true));
     }
+    if config.task_type == "design" {
+        checkpoint.receipts.insert(design::REQUIRED.into(), json!(true));
+        checkpoint.receipts.insert(design::MILESTONE_REVIEW.into(), json!(true));
+    }
     create_run(directory, &checkpoint).map_err(err)?;
     let mut config = config;
     let inputs = directory.join("inputs");
@@ -901,6 +909,8 @@ pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(
 
 #[path = "directory_project.rs"]
 pub(crate) mod directory_project;
+#[path = "agent_design.rs"]
+pub(crate) mod design;
 #[path = "agent_execution_policy.rs"]
 mod execution_policy;
 #[path = "agent_phase_progress.rs"]
@@ -1202,6 +1212,28 @@ pub fn run(
         } else {
             None
         };
+        if state.pending.is_none() && state.invalid_report.is_none() && staged_review.is_none() {
+            if let Some(check) = design::automatic_check(&checkpoint)? {
+                crate::supervisor::publication_gate(&journal, &state.binding, &state.binding.input_revision, &Value::Null)
+                    .map_err(turn::routing_error)?;
+                let mut accepted = checkpoint.clone();
+                accepted.phase = crate::supervisor::accept_current_assignment(&mut accepted)
+                    .map_err(turn::routing_error)?;
+                let report = json!({
+                    "task_id":check["task_id"], "summary":"界面设计客观检查通过",
+                    "evidence":check["checks"].as_array().into_iter().flatten()
+                        .flat_map(|row| row["artifact_paths"].as_array().into_iter().flatten())
+                        .collect::<Vec<_>>()
+                });
+                if publish(directory, &mut state, &report, Some(check))? != delivery::Publication::Published {
+                    return Err("界面设计客观验收未能保存，请核对当前候选和检查回执".into());
+                }
+                accepted.receipts.remove("/worker/input-tree");
+                save_run(&journal, &accepted).map_err(err)?;
+                emit("stdout", format!("派单 {} 的界面设计客观检查已通过并保存。\n", check["task_id"]).as_bytes());
+                continue;
+            }
+        }
         if let Some(reason) = state.budget_block_reason().filter(|_| {
             state.pending.is_none()
                 && staged_review.is_none()
@@ -1447,7 +1479,9 @@ pub fn run(
                     persist(directory, &mut state)?;
                     emit(
                         "stdout",
-                        if passed {
+                        if passed && design::automatic_check(&checkpoint)?.is_some() {
+                            "客观检查通过，准备保存界面设计检查结论。\n".to_owned()
+                        } else if passed {
                             "客观检查通过，候选交给 Reviewer。\n".to_owned()
                         } else if state.config.managed_plan && readonly_assignment(&checkpoint) {
                             format!("{}。\n", state.last_error)
@@ -1739,6 +1773,11 @@ pub fn run(
                         let mut updated = checkpoint.clone();
                         verification::freeze_draft(&state, &mut updated, &report)
                             .map_err(|error| format!("report-format: {error}"))?;
+                        if state.config.task_type == "design" {
+                            checkpoint.receipts.insert(design::PROJECT_REVIEW.into(), json!({
+                                "summary":report["summary"],"requests":report["requests"]
+                            }));
+                        }
                         checkpoint
                             .receipts
                             .insert(crate::workflow_contract::PROPOSAL.into(), report.clone());
@@ -1812,6 +1851,10 @@ pub fn run(
                             .and_then(Value::as_str)
                             .unwrap_or(&state.binding.candidate_id);
                         let changed = validate_scope(&state.workspace, baseline, &tree, task)?;
+                        if state.config.task_type == "design" {
+                            design::validate_changes(&state.workspace, &changed)
+                                .map_err(|error| format!("report-format: {error}"))?;
+                        }
                         let task_id = task.id.clone();
                         let protected_paths = verification::protected_paths(&state, &checkpoint)?;
                         for file in &changed {
@@ -1914,7 +1957,7 @@ pub fn run(
                                 return Ok(());
                             }
                         }
-                        match publish(directory, &mut state, &report)? {
+                        match publish(directory, &mut state, &report, None)? {
                             delivery::Publication::Published => {}
                             delivery::Publication::Deferred => {
                                 publication_deferred = true;
@@ -2366,8 +2409,9 @@ fn execution_observation(
 }
 
 fn build_cache(state: &WorkflowState) -> Result<Option<PathBuf>, String> {
-    if !state.workspace.join("Cargo.toml").is_file()
-        && !state.workspace.join("src-tauri/Cargo.toml").is_file()
+    if state.config.task_type == "design"
+        || (!state.workspace.join("Cargo.toml").is_file()
+            && !state.workspace.join("src-tauri/Cargo.toml").is_file())
     {
         return Ok(None);
     }

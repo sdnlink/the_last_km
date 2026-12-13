@@ -108,6 +108,7 @@ pub(super) fn publish(
     directory: &Path,
     state: &mut WorkflowState,
     report: &Value,
+    automatic_check: Option<&Value>,
 ) -> Result<Publication, String> {
     source_publication::recover(directory, state.source_root(), &state.source_branch)?;
     if state
@@ -131,6 +132,9 @@ pub(super) fn publish(
         .ok_or("缺少已审查候选")?;
     if captured != tree {
         return Err("审查期间源码变化；已保留审核，不提交不同候选".into());
+    }
+    if automatic_check.is_some_and(|check| check["tree"] != tree) {
+        return Err("界面设计客观检查与当前候选树不同".into());
     }
     let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
     let task = checkpoint.next_pending().ok_or("缺少被接收派单")?;
@@ -270,7 +274,11 @@ pub(super) fn publish(
     }
     let mut merged = false;
     let mut integration_result = None;
-    let module_boundary = matches!(task.contract.get("delivery_scope").and_then(Value::as_str), Some("module" | "requirement"));
+    let scope = task.contract.get("delivery_scope").and_then(Value::as_str);
+    let module_boundary = match state.config.task_type.as_str() {
+        "design" => scope == Some("requirement"),
+        _ => matches!(scope, Some("module" | "requirement")),
+    };
     if state.config.auto_merge && !state.deferred_merge && (!state.config.managed_plan || module_boundary) {
         if let Some(reason) = source_checkout_blocker(state.source_root(), &state.source_branch)? {
             if state.config.managed_plan {
@@ -347,6 +355,9 @@ pub(super) fn publish(
         delivery["approval"] = plan_approval::delivery_receipt(&checkpoint, &report["task_id"]);
         delivery["conclusion"] = json!({"verdict":"passed","summary":report["summary"],
             "attempts":managed_limits::attempt_count(&checkpoint)});
+        if automatic_check.is_some() {
+            delivery["conclusion"]["reviewed_by"] = json!("automatic_check");
+        }
     }
     if let Some(result) = integration_result {
         delivery["integration"] = result;
@@ -358,9 +369,9 @@ pub(super) fn publish(
     {
         delivery["directory_project"] = json!(project.path);
         delivery["merged"] = json!(false);
-        delivery["written_to_directory"] = json!(true);
+        delivery["written_to_directory"] = json!(!state.config.managed_plan || module_boundary);
     }
-    history::record(directory, state, &checkpoint, report, &mut delivery)?;
+    history::record(directory, state, &checkpoint, report, automatic_check, &mut delivery)?;
     state.deliveries.push(delivery);
     state.merge_verification = None;
     state.integration_parent = None;

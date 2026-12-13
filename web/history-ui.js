@@ -31,3 +31,50 @@ export function historyPanel(task,transport){
  apply.addEventListener('click',async()=>{if(!plan)return;mutating=true;controls();error.hidden=true;try{const result=await transport.taskOperation(task.id,'audit-history',{operation:operation.value,apply:true,revision:plan.revision});receipt.replaceChildren(document.createTextNode(result.errors.length?result.errors.map(row=>`${row.repository}：${row.error}`).join('；'):`已处理 ${result.changed_repositories.length} 个仓库`),timestamp(result.at));plan=null;await load();}catch(reason){fail(reason);plan=null;}finally{mutating=false;controls();}});
  panel.update=next=>{status=next.status;const workflow=next.workflow||{};desiredSignature=JSON.stringify([workflow.phase,workflow.calls,workflow.accepted,workflow.deliveries,workflow.binding]);controls();if(panel.open&&desiredSignature!==loadedSignature&&!dialog.open&&!body.contains(document.activeElement)&&!auditPanel.contains(document.activeElement)&&document.activeElement!==filter)void load();};return panel;
 }
+export function ordinaryProjectHistory(path, transport) {
+  const panel = document.createElement("details");
+  const title = document.createElement("summary");
+  const list = document.createElement("ol");
+  const notice = document.createElement("p");
+  title.textContent = "项目版本记录";
+  notice.setAttribute("role", "status");
+  panel.append(title, notice, list);
+  let stamp = "";
+  let loaded;
+  let busy = false;
+  async function load() {
+    if (!panel.open || busy || loaded === stamp) return;
+    busy = true;
+    const current = stamp;
+    try {
+      const {versions} = await transport.serviceOperation("project-history", {path});
+      list.replaceChildren(...versions.map((version) => {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = "恢复为独立工作副本";
+        const text = document.createElement("p");
+        text.textContent = `${version.commit.slice(0, 12)} · ${version.summary} · ${new Date(version.at).toLocaleString()}`;
+        button.addEventListener("click", async () => {
+          button.disabled = true;
+          try {
+            const result = await transport.serviceOperation("project-history", {path, action:"restore", commit:version.commit});
+            notice.textContent = result.workspace;
+          } catch (error) { notice.textContent = error.message || String(error); }
+          finally { button.disabled = false; }
+        });
+        item.append(text, button);
+        return item;
+      }));
+      notice.textContent = versions.length ? "" : "暂无已验收版本";
+      loaded = current;
+    } catch (error) { notice.textContent = error.message || String(error); }
+    finally { busy = false; }
+  }
+  panel.addEventListener("toggle", () => { if (panel.open) loaded = undefined; void load(); });
+  panel.update = (deliveries) => {
+    stamp = deliveries.filter(item => item.kind === "accepted").map(item => item.commit).join("/");
+    void load();
+  };
+  return panel;
+}

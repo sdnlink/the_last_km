@@ -82,6 +82,11 @@ int main(int argc, char **argv) {
     if (snprintf(program, sizeof(program), "%s.real", self) >= (int)sizeof(program)) return 1;
 #else
     path(program, sizeof(program), root, "libexec/auto-monitor-desktop-core");
+    char git[PATH_MAX], isolation[PATH_MAX];
+    path(git, sizeof(git), root, "libexec/git");
+    if (!access(git, X_OK)) setenv("AUTO_MONITOR_PRIVATE_GIT", git, 1);
+    path(isolation, sizeof(isolation), root, "runtime/bin/bwrap");
+    if (!access(isolation, X_OK)) setenv("AUTO_MONITOR_PRIVATE_BWRAP", isolation, 1);
     /* Avoid the DMA-BUF path on older Linux graphics stacks. Keep an explicit
      * user choice, and leave the WebKit process sandbox enabled. */
     remember("WEBKIT_DISABLE_DMABUF_RENDERER");

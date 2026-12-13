@@ -67,6 +67,119 @@ function report(error) {
   notice.hidden = false;
 }
 
+const taskDirectoryDialog = document.createElement("dialog");
+taskDirectoryDialog.className = "directory-picker task-directories";
+taskDirectoryDialog.setAttribute("aria-label", "任务目录");
+document.body.append(taskDirectoryDialog);
+
+async function showTaskDirectories(taskId, trigger) {
+  if (taskDirectoryDialog.open) return;
+  const content = document.createElement("div");
+  content.setAttribute("aria-live", "polite");
+  content.textContent = "正在读取任务目录";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "关闭";
+  close.addEventListener("click", () => taskDirectoryDialog.close());
+  taskDirectoryDialog.replaceChildren(content, close);
+  taskDirectoryDialog.showModal();
+  taskDirectoryDialog.addEventListener("close", () => trigger.focus(), { once: true });
+  try {
+    const directories = await transport.taskOperation(taskId, "task-directory");
+    content.replaceChildren();
+    for (const [key, label] of [["project", "项目目录"], ["workspace", "任务工作副本"]]) {
+      if (!directories[key]) continue;
+      const row = document.createElement("div");
+      const path = document.createElement("p");
+      path.dataset.userContent = "";
+      path.textContent = directories[key];
+      const open = document.createElement("button");
+      open.type = "button";
+      open.textContent = "打开" + label;
+      const error = document.createElement("p");
+      error.setAttribute("role", "alert");
+      error.hidden = true;
+      open.addEventListener("click", async () => {
+        open.disabled = true;
+        error.hidden = true;
+        try {
+          await transport.taskOperation(taskId, "task-directory", { open: key });
+          if (content.isConnected) taskDirectoryDialog.close();
+        } catch (reason) {
+          error.textContent = reason.message;
+          error.hidden = false;
+        } finally { open.disabled = false; }
+      });
+      row.append(open, path, error);
+      content.append(row);
+    }
+    if (!content.children.length) content.textContent = "当前任务没有唯一的项目目录";
+  } catch (error) {
+    content.textContent = error.message;
+  }
+}
+
+function recoveryReplanButton(taskId) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "重新规划并继续";
+  button.hidden = true;
+  button.addEventListener("click", () => {
+    const revision = views.get(taskId)?.task.workflow?.recovery_replan_revision;
+    if (!revision) return;
+    const dialog = document.createElement("dialog");
+    dialog.className = "directory-picker replan-dialog";
+    dialog.setAttribute("aria-label", "重新规划并继续");
+    const form = document.createElement("form");
+    const label = document.createElement("label");
+    label.textContent = "给 Reviewer 的规划修正要求";
+    const request = document.createElement("textarea");
+    request.required = true;
+    request.maxLength = 16000;
+    label.append(request);
+    const error = document.createElement("p");
+    error.setAttribute("role", "alert");
+    error.hidden = true;
+    const actions = document.createElement("div");
+    actions.className = "directory-actions";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "取消";
+    cancel.addEventListener("click", () => dialog.close());
+    const submit = document.createElement("button");
+    submit.textContent = "保存并继续";
+    actions.append(cancel, submit);
+    form.append(label, error, actions);
+    dialog.append(form);
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!request.value.trim()) {
+        error.textContent = "请输入具体的规划修正要求";
+        error.hidden = false;
+        return;
+      }
+      request.disabled = submit.disabled = true;
+      error.hidden = true;
+      try {
+        await transport.taskOperation(taskId, "replan-recovery", { revision, request: request.value });
+      } catch (reason) {
+        error.textContent = reason.message;
+        error.hidden = false;
+        request.disabled = submit.disabled = false;
+        return;
+      }
+      dialog.close();
+      try { await transport.taskAction(taskId, "resume"); }
+      catch (reason) { report("规划修正已保存。启动任务失败：" + reason.message); }
+      await refreshTasks().catch(report);
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  return button;
+}
+
 function logStreams(panel) {
   return Object.fromEntries(["stdout", "stderr"].map((name) => [
     name, { node: panel.querySelector("." + name), decoder: new TextDecoder() },
@@ -181,7 +294,9 @@ function addTask(task, transport) {
     if(panel){panel.open=true;panel.querySelector("summary").focus();}
   });
   actions.prepend(confirmation);
-  views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, followup, management, workspace, dashboard, task, confirmation });
+  const replan = recoveryReplanButton(task.id);
+  actions.prepend(replan);
+  views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, followup, management, workspace, dashboard, task, confirmation, replan });
 
   const button = document.createElement("button");
   button.type = "button";
@@ -204,6 +319,16 @@ function addTask(task, transport) {
   const stateText=document.createElement("span");stateText.className="task-state-text";stateText.textContent=statuses[task.status]??task.status;
   const phase=taskPhase(task);views.get(task.id).phase=phase;
   itemBody.append(name,stateText,phase.node);button.append(itemBody,status);
+  button.addEventListener("contextmenu", event => {
+    event.preventDefault();
+    void showTaskDirectories(task.id, button);
+  });
+  button.addEventListener("keydown", event => {
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      void showTaskDirectories(task.id, button);
+    }
+  });
   button.addEventListener("click", () => {
     for (const item of taskButtons) item.setAttribute("aria-pressed", String(item === button));
     const view = views.get(task.id);
@@ -304,6 +429,7 @@ function updateTask(task) {
   const approval=task.workflow?.plan_approval?.status;
   const needsApproval=["plan_pending","module_pending"].includes(approval);
   view.confirmation.hidden=active||!needsApproval;
+  view.replan.hidden=active||!task.workflow?.recovery_replan_revision;
   view.confirmation.textContent=approval==="module_pending"?"查看待签收模块":"查看待确认方案";
   setStatus(view.taskStatus, task.status);
   view.controls.get("start").hidden = active || needsApproval || !runnable || task.status === "Succeeded" || ["Paused", "Stopped", "Interrupted"].includes(task.status);

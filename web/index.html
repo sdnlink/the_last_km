@@ -39,12 +39,19 @@
       <label>任务名称<input name="name" maxlength="1000"></label>
       <label>任务类型<select name="task-kind"><option value="command">命令任务</option><option value="agent" selected>AI 开发任务</option></select></label>
       <div id="agent-fields" hidden>
-        <label>交付类型<select name="delivery-type" aria-label="交付类型" disabled><option value="code">代码</option><option value="documentation">文档</option><option value="service">服务</option><option value="deployment">部署</option><option value="other">其他</option></select></label>
+        <label>交付类型<select name="delivery-type" aria-label="交付类型" disabled><option value="code">代码</option><option value="design">界面设计</option><option value="documentation">文档</option><option value="service">服务</option><option value="deployment">部署</option><option value="other">其他</option></select></label>
         <label>需求<textarea name="requirement" rows="6" required disabled></textarea></label>
+        <fieldset id="design-brief" hidden disabled>
+          <legend>设计简述</legend>
+          <label>目标用户<input name="design-audience" maxlength="1500"></label>
+          <label>使用场景<input name="design-scenarios" maxlength="1500"></label>
+          <label>设备与分辨率<input name="design-devices" maxlength="1500"></label>
+          <label>品牌风格<input name="design-brand" maxlength="1500"></label>
+        </fieldset>
         <label>开发任务类型<select name="development-kind" aria-label="开发任务类型" disabled><option value="feature">新功能</option><option value="bugfix">Bug 修复</option><option value="refactor">重构</option></select></label>
         <label>图片或文档<input name="requirement-files" type="file" multiple accept=".txt,.md,.json,.csv,.log,.pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.webp" disabled></label>
         <label>项目绝对路径<input name="project-cwd" required disabled></label>
-        <details><summary>附加仓库</summary><label>仓库绑定<textarea name="repositories" rows="3" placeholder="api=/absolute/api-project" disabled></textarea></label></details>
+        <details id="create-repositories"><summary>附加仓库</summary><label>仓库绑定<textarea name="repositories" rows="3" placeholder="api=/absolute/api-project" disabled></textarea></label></details>
         <div id="role-fields"></div>
         <details id="create-runtime-options"><summary>运行设置</summary>
         <label>累计运行时间上限（分钟）<input name="max-minutes" type="number" min="1" value="600" required disabled></label>

@@ -11,6 +11,8 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
         "resource-usage",
         "report-draft",
         "plan-approval",
+        "design-artifacts",
+        "design-preview",
         "business-progress",
         "git-record",
         "audit-history",
@@ -25,6 +27,11 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
     }
     let mut state = read(directory)?;
     match action {
+        "design-artifacts" => return design::delivered(&state),
+        "design-preview" => {
+            let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+            return design::preview(&state, &checkpoint, payload);
+        }
         "plan-approval" | "approve-plan" | "approve-module" => {
             let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
             if action == "plan-approval" {
@@ -239,6 +246,9 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             state.requirement_queue.insert(to, row);
         }
         "checks" => {
+            if state.config.task_type == "design" {
+                return Err("界面设计使用内置图纸验收".into());
+            }
             if state.pending.is_some() {
                 return Err("存在未接收报告，请先处理报告后调整检查".into());
             }
@@ -281,6 +291,7 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
         }
         "report-draft" => return report_correction::draft(directory, &state),
         "retry-report" => return report_correction::correct(directory, &mut state, payload),
+        "replan-recovery" => return report_correction::replan(directory, &mut state, payload),
         "resume-wait" => {
             let mut checkpoint =
                 open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;

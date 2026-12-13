@@ -652,6 +652,8 @@ impl Session {
             return self.archive_operation(action, &payload);
         }
         match action {
+            "project-history" => crate::native_project_history::operate(directory, &payload),
+            "project-directory-search" => crate::project_directories::search(&payload),
             "project-directories" => {
                 let path = payload["path"]
                     .as_str()
@@ -907,6 +909,34 @@ impl Session {
             .as_ref()
             .ok_or("此操作需要持久化数据目录")?;
         let run = directory.join("native-runs").join(task_id);
+        if action == "task-directory" {
+            let record = &state.records[index];
+            let (project, workspace) = if record.agent.is_some() && !record.legacy {
+                let workflow = crate::agent_workflow::read(&run)?;
+                let repo = workflow.repository("main")?;
+                let project = workflow
+                    .directory_project
+                    .map(|project| project.path)
+                    .unwrap_or(repo.source_root);
+                (Some(project), repo.workspace.is_dir().then_some(repo.workspace))
+            } else {
+                let mut directories = record.commands.iter().map(|command| &command.cwd);
+                let first = directories.next();
+                (first.filter(|first| directories.all(|cwd| cwd == *first)).cloned(), None)
+            };
+            if let Some(which) = payload.get("open") {
+                let path = match which.as_str() {
+                    Some("project") => project.as_deref(),
+                    Some("workspace") => workspace.as_deref(),
+                    _ => return Err("目录类型须为 project 或 workspace".into()),
+                };
+                crate::project_directories::open(path.ok_or("当前任务没有可打开的对应目录")?)?;
+            }
+            return Ok(json!({
+                "project":project.as_deref().map(crate::paths::external_path),
+                "workspace":workspace.as_deref().map(crate::paths::external_path),
+            }));
+        }
         if action == "recovery-followup" {
             if state.records[index].agent.is_none() || state.records[index].legacy {
                 return Err("持续跟踪适用于原生 AI 任务".into());
@@ -920,6 +950,7 @@ impl Session {
             "workspace-cleanup",
             "roles",
             "budget",
+            "replan-recovery",
         ]
         .contains(&action)
             && self.0.input_reviews.lock().unwrap().contains_key(task_id)
@@ -1077,6 +1108,8 @@ impl Session {
             "resource-usage",
             "report-draft",
             "plan-approval",
+            "design-artifacts",
+            "design-preview",
             "business-progress",
             "git-record",
         ]
@@ -1650,7 +1683,8 @@ impl Session {
             old["continuation"] =
                 crate::legacy_import::prepare_task(old, self.0.directory.as_ref().unwrap(), agent)?;
         }
-        if let Some(agent) = &input.agent {
+        if let Some(agent) = &mut input.agent {
+            crate::agent_workflow::design::configure(agent);
             agent.validate()?;
             agent.validate_service_limits(self.0.directory.as_ref().unwrap())?;
         }

@@ -1030,7 +1030,7 @@ fn codex_verification_starts_in_the_execution_directory_with_readonly_source() {
         r#"#!/usr/bin/python3
 import json, pathlib, subprocess, sys
 prompt=sys.stdin.read()
-context=json.loads(prompt.split('本轮输入：',1)[1])
+context=json.loads(prompt.split('本轮输入：',1)[1].splitlines()[0])
 root=pathlib.Path(context['execution_root'])
 args=sys.argv[1:]
 if sys.platform == 'linux':
@@ -1077,13 +1077,12 @@ subprocess.run([{binary},'--ignored','--exact','role_child','--nocapture','--qui
         .unwrap();
     let id = task["id"].as_str().unwrap();
     session.start_task(id, |_| {}).unwrap().join().unwrap();
-    assert_eq!(
-        session.list_tasks()[0]["status"],
-        "Succeeded",
-        "{}",
-        session.list_tasks()[0]
-    );
-    let state = agent_workflow::read(&data.join("native-runs").join(id)).unwrap();
+    let run = data.join("native-runs").join(id);
+    let state = agent_workflow::read(&run).unwrap();
+    let task = &session.list_tasks()[0];
+    let stderr = || fs::read_to_string(run.join(format!("turns/{:06}/stderr.log", state.calls)))
+        .unwrap_or_default();
+    assert_eq!(task["status"], "Succeeded", "{task}\n{}", stderr());
     assert_eq!(state.calls, 6);
     assert_eq!(
         fs::read_to_string(project.join("app.txt")).unwrap(),

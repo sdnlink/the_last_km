@@ -583,10 +583,13 @@ pub(super) fn invoke(
         None
     };
     let report = call.join("report.json");
-    // A verification Worker may write evidence but its source is mounted
-    // read-only. Codex initializes protected .agents/.codex mount targets in
-    // its writable working root, so use the execution directory for that case.
-    let command_directory = if role.provider == "codex" && writable_execution && read_only {
+    let design_task = state.config.task_type == "design";
+    let writable_design = (design_task && !read_only)
+        .then(|| super::design::writable_directory(&state.workspace))
+        .transpose()?;
+    // Codex initializes protected mount targets in its writable working root.
+    // Design and verification keep that writable root in the execution directory.
+    let command_directory = if role.provider == "codex" && writable_execution && (read_only || design_task) {
         &call
     } else {
         &state.workspace
@@ -603,6 +606,8 @@ pub(super) fn invoke(
                 || key.as_str() == format!("/review/{task_id}")
                 || key.as_str() == "/execution/replan"
                 || key.as_str() == "/recovery/referee"
+                || key.as_str() == super::report_correction::OPERATOR_REPLAN
+                    && receipt["binding"]["input_revision"] == state.binding.input_revision
                 || key.as_str() == "/recovery/observation"
                     && receipt["binding"] == json!(state.binding)
                 || key.as_str() == "/recovery/wait-source"
@@ -701,7 +706,9 @@ pub(super) fn invoke(
     // Read-only discovery is context for the roles, never an extra user gate or
     // a claim that a check ran. Scan the current candidate, including tests
     // created by Worker, rather than freezing a list at task creation.
-    context["project_check_discovery"] = match crate::project_checks::scan(
+    context["project_check_discovery"] = if state.config.task_type == "design" {
+        json!({"executed":false,"checks":[],"note":"界面设计只适用内置图纸验收"})
+    } else { match crate::project_checks::scan(
         &crate::project_checks::ScanRequest {
             cwd: state.workspace.clone(),
             task_type: state.config.task_type.clone(),
@@ -717,10 +724,15 @@ pub(super) fn invoke(
         Err(error) => {
             json!({"executed":false,"checks":[],"error":error,"fallback":"Reviewer 读取当前项目并设计验证，Worker 准备环境和实际执行"})
         }
-    };
+    } };
     let protected_paths = super::verification::protected_paths(state, checkpoint)?;
     context["protected_paths"] = json!(protected_paths);
     context["read_only"] = json!(read_only);
+    if design_task {
+        context["design_brief"] = json!(state.config.design_brief);
+        context["design_selection"] = checkpoint.receipts.get(super::design::SELECTION).cloned().unwrap_or(Value::Null);
+        context["writable_project_path"] = if read_only { Value::Null } else { json!("design/") };
+    }
     if let Some(request) = checkpoint.receipts.get("/input/queue-analysis") {
         context["input_analysis"] = request.clone();
     }
@@ -814,6 +826,13 @@ pub(super) fn invoke(
     context["skills"] = json!(crate::agent_skills::for_turn(&context));
     save_json(&call.join("context.json"), &context).map_err(err)?;
     let mut instruction = prompt(&context, &report);
+    if design_task {
+        instruction.push('\n');
+        instruction.push_str(super::design::INSTRUCTIONS);
+        if super::design::uses_milestone_review(checkpoint) {
+            instruction.push_str("\n方案选择前审查用户流程、备选方案与取舍。最终逐条需求验收集中审查所选方案的视觉稿、现有界面一致性、可访问性、交互状态和规范。仅对当前候选中实际核对到的问题提出反馈，复用已绑定到候选的客观图纸检查。");
+        }
+    }
     if state.config.task_type == "code"
         && context.get("input_analysis").is_none()
         && matches!(
@@ -881,7 +900,10 @@ pub(super) fn invoke(
     }
     if matches!(stage, RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Execute) {
         let decision = &context["receipts"]["/recovery/referee"];
-        if decision["action"] == "replan"
+        let operator = &context["receipts"][super::report_correction::OPERATOR_REPLAN];
+        if stage != RunPhase::Execute && operator["request"].is_string() {
+            instruction.push_str("\n按 receipts 中 /recovery/operator-replan 的 request 和原阻塞原因修订规划。遵守当前阶段的报告格式，保留已有独立验收。需求阶段只做只读需求整理；后续派单须说明改动边界、依赖和独立只读验证安排。");
+        } else if decision["action"] == "replan"
             && decision["input_revision"] == state.binding.input_revision
         {
             if stage == RunPhase::Execute {
@@ -1026,6 +1048,9 @@ pub(super) fn invoke(
             }
             if writable_execution {
                 args.extend(["--add-dir".into(), call.to_string_lossy().into()]);
+                if let Some(path) = &writable_design {
+                    args.extend(["--add-dir".into(), path.to_string_lossy().into()]);
+                }
                 if let Some(cache) = &cache {
                     args.extend(["--add-dir".into(), cache.to_string_lossy().into()]);
                 }
@@ -1256,7 +1281,12 @@ pub(super) fn invoke(
             request.environment.push(("PATH".into(), path));
         }
     }
-    let isolation_guard = if mcp_server
+    let isolation_guard = if design_task {
+        if role.provider == "paseo" || mcp_server.as_ref().is_some_and(|server| server.transport != "stdio") {
+            return Err("界面设计执行器须支持本机强制文件隔离".into());
+        }
+        Some(crate::native_isolation::isolate_design_role(&mut request, &call, writable_design.as_deref(), &protected_paths)?)
+    } else if mcp_server
         .as_ref()
         .is_none_or(|server| server.transport == "stdio")
     {

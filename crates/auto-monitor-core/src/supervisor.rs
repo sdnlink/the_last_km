@@ -742,6 +742,17 @@ fn bound_submission<'a>(state: &'a RunCheckpoint, task_id: &str) -> Result<&'a V
         .ok_or(RouteError::NoBoundSubmission)
 }
 
+pub(crate) fn accept_current_assignment(state: &mut RunCheckpoint) -> Result<RunPhase, RouteError> {
+    let task_id = state.next_pending().ok_or(RouteError::NoPendingTask)?.id.clone();
+    bound_submission(state, &task_id)?;
+    state.accepted.push(task_id);
+    Ok(if state.tasks.iter().any(|task| !state.accepted.contains(&task.id)) {
+        RunPhase::Execute
+    } else {
+        RunPhase::Done
+    })
+}
+
 /// Apply a bound Reviewer revision and return the input for the original
 /// Worker. The caller uses its existing Worker assignment to deliver it.
 pub fn route_revision(
@@ -844,14 +855,7 @@ fn route(
                 RunPhase::Review
             }
         }
-        "accept" => {
-            state.accepted.push(task_id);
-            if state.tasks.iter().any(|task| !state.accepted.contains(&task.id)) {
-                RunPhase::Execute
-            } else {
-                RunPhase::Done
-            }
-        }
+        "accept" => accept_current_assignment(&mut state)?,
         "request_change" if structured => {
             crate::workflow_contract::request_change(&mut state, report.value())
                 .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;

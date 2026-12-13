@@ -114,6 +114,17 @@ pub(crate) fn begin_replan(checkpoint: &mut RunCheckpoint) {
     }
 }
 
+pub(super) fn begin_operator_replan(checkpoint: &mut RunCheckpoint) {
+    let progress = Progress {
+        input_revision: checkpoint.binding.input_revision.clone(),
+        accepted: checkpoint.accepted.len(),
+        arbitrated: true,
+        awaiting_revised_plan: true,
+        ..Progress::default()
+    };
+    checkpoint.receipts.insert(RECEIPT.into(), json!(progress));
+}
+
 pub(crate) fn awaiting_revised_plan(checkpoint: &RunCheckpoint) -> bool {
     checkpoint.receipts.get(RECEIPT).is_some_and(|progress| {
         progress["input_revision"] == checkpoint.binding.input_revision

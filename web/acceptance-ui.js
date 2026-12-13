@@ -84,6 +84,80 @@ export function acceptanceView(){
   };section.hidden=true;return section;
 }
 
+function drawingViewer(taskId, transport, revision, paths) {
+  const view = document.createElement("div");
+  view.className = "drawing-viewer";
+  const label = document.createElement("label");
+  label.textContent = "图纸或说明";
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", label.textContent);
+  label.append(select);
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "选择产物";
+  select.append(placeholder);
+  for (const path of paths) {
+    const option = document.createElement("option");
+    option.value = path;
+    option.textContent = path;
+    select.append(option);
+  }
+  const preview = document.createElement("div");
+  preview.setAttribute("aria-live", "polite");
+  select.addEventListener("change", async () => {
+    const path = select.value;
+    preview.replaceChildren();
+    if (!path) return;
+    try {
+      const file = await transport.taskOperation(taskId, "design-preview", {revision,path});
+      if (select.value !== path) return;
+      if (["svg","png"].includes(file.format)) {
+        const image = document.createElement("img");
+        image.src = `data:image/${file.format === "svg" ? "svg+xml" : "png"};base64,${file.base64}`;
+        image.alt = path;
+        preview.append(image);
+      } else {
+        const text = document.createElement("pre");
+        text.className = "workflow-detail";
+        text.textContent = new TextDecoder().decode(Uint8Array.from(atob(file.base64), byte => byte.charCodeAt(0)));
+        preview.append(text);
+      }
+    } catch (error) {
+      if (select.value === path) preview.textContent = error.message || String(error);
+    }
+  });
+  view.append(label, preview);
+  return view;
+}
+
+export function designDelivery(taskId, transport) {
+  const panel = document.createElement("details");
+  const title = document.createElement("summary");
+  const body = document.createElement("div");
+  title.textContent = "设计图纸";
+  panel.append(title, body);
+  let revision;
+  let loaded;
+  async function load() {
+    if (!panel.open || loaded === revision) return;
+    const current = revision;
+    try {
+      const value = await transport.taskOperation(taskId, "design-artifacts");
+      if (revision !== current) return;
+      const paths = value.artifacts || [];
+      if (paths.length) body.replaceChildren(drawingViewer(taskId, transport, value.revision, paths));
+      else body.textContent = "待签收设计交付";
+      loaded = current;
+    } catch (error) { body.textContent = error.message || String(error); }
+  }
+  panel.addEventListener("toggle", () => void load());
+  panel.update = (deliveries) => {
+    revision = [...deliveries].reverse().find(row=>row.kind==="accepted" && row.delivery_scope==="requirement")?.tree || "pending";
+    void load();
+  };
+  return panel;
+}
+
 export function planApproval(taskId,transport,refresh) {
   const section=document.createElement("details"),title=document.createElement("summary"),
     body=document.createElement("div"),message=document.createElement("p"),confirm=document.createElement("button");
@@ -94,7 +168,9 @@ export function planApproval(taskId,transport,refresh) {
   message.setAttribute("role","status");
   section.append(title,body,confirm,message);
   let current=null,loaded="",shown=null,busy=false;
+  let designOption = null;
   function show(value) {
+    designOption = null;
     const plan=value.plan;
     if(value.status==="module_pending"){
       const heading=document.createElement("p"),report=document.createElement("pre");
@@ -106,6 +182,30 @@ export function planApproval(taskId,transport,refresh) {
       },null,2);
       body.replaceChildren(heading,report);
       confirm.textContent="签收模块并继续";
+      if (value.signoff.design) {
+        body.append(drawingViewer(taskId, transport, value.revision, value.signoff.design.artifacts));
+        if (value.signoff.module_id === "concept") {
+          const label = document.createElement("label");
+          label.textContent = "选择设计方案";
+          designOption = document.createElement("select");
+          designOption.setAttribute("aria-label", label.textContent);
+          const prompt = document.createElement("option");
+          prompt.value = "";
+          prompt.textContent = "请选择方案";
+          designOption.append(prompt);
+          for (const choice of value.signoff.design.options) {
+            const option = document.createElement("option");
+            option.value = choice;
+            option.textContent = choice;
+            designOption.append(option);
+          }
+          label.append(designOption);
+          body.append(label);
+          confirm.textContent = "确认设计方案并继续";
+        } else {
+          confirm.textContent = "签收图纸并交付";
+        }
+      }
       confirm.hidden=false;
       return;
     }
@@ -114,7 +214,7 @@ export function planApproval(taskId,transport,refresh) {
     if(!plan){body.textContent=value.reason||"正在准备开发方案";return;}
     const version=document.createElement("p"),scope=document.createElement("p"),modules=document.createElement("ol");
     version.textContent=`${value.status==="plan_pending"?"待确认版本":"已确认版本"} ${value.revision.slice(0,12)}`;
-    scope.textContent=plan.auto_merge?"模块验收后合回原分支":"交付至任务分支";
+    scope.textContent=plan.design_brief?"签收图纸后写回设计目录":plan.auto_merge?"模块验收后合回原分支":"交付至任务分支";
     for(const module of plan.catalog.modules){
       const item=document.createElement("li"),name=document.createElement("strong"),criteria=document.createElement("p");
       name.textContent=`${module.id} · ${module.title}`;
@@ -130,6 +230,18 @@ export function planApproval(taskId,transport,refresh) {
       assignments.append(item);
     }
     body.replaceChildren(version,scope,modules,assignments);
+    if (plan.design_project_review?.summary) {
+      const summary = document.createElement("p");
+      summary.textContent = plan.design_project_review.summary;
+      const questions = document.createElement("ul");
+      for (const question of plan.design_project_review.requests || []) {
+        const item = document.createElement("li");
+        item.textContent = question;
+        questions.append(item);
+      }
+      version.after(summary);
+      if (questions.children.length) summary.after(questions);
+    }
     if(value.reason){
       const reason=document.createElement("p");reason.textContent=value.reason;version.after(reason);
     }
@@ -165,9 +277,14 @@ export function planApproval(taskId,transport,refresh) {
   };
   confirm.addEventListener("click",async()=>{
     if(busy||!shown?.revision||shown.revision!==current?.revision||shown.status!==current.status)return;
+    if (designOption && !designOption.value) {
+      message.textContent = "请先选择设计方案";
+      designOption.focus();
+      return;
+    }
     busy=true;confirm.disabled=true;
     try{
-      await transport.taskOperation(taskId,shown.status==="module_pending"?"approve-module":"approve-plan",{revision:shown.revision,resume:true});
+      await transport.taskOperation(taskId,shown.status==="module_pending"?"approve-module":"approve-plan",{revision:shown.revision,resume:true,...(designOption?{design_option:designOption.value}:{})});
       message.textContent="确认和续跑请求已保存";
     }catch(error){
       message.textContent=error.message||String(error);

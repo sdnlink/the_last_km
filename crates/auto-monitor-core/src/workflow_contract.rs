@@ -965,6 +965,10 @@ pub(crate) fn may_attempt(state: &RunCheckpoint, round_limit: u8) -> Result<bool
     Ok(ledger.rounds < round_limit && ledger.repeated_gate_failures < 3)
 }
 
+pub(crate) fn has_blocking_issues(state: &RunCheckpoint) -> Result<bool, String> {
+    Ok(ledger(state)?.issues.values().any(Issue::blocking))
+}
+
 pub(crate) fn finish_verification(state: &mut RunCheckpoint, result: Value) -> Result<(), String> {
     let key = ledger_key(state)?;
     let mut ledger = ledger(state)?;

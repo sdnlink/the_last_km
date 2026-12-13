@@ -73,6 +73,7 @@ fn main() {
     let path_copilot = install(&fixture, &path_dir, "copilot");
     let path_antigravity = install(&fixture, &path_dir, "antigravity");
     let home_grok = install(&fixture, &home.join(".grok/bin"), "grok");
+    let home_codebuddy = install(&fixture, &home.join("AppData/Local/codebuddy/bin"), "codebuddy");
     let path_gemini = install(&fixture, &path_dir, "gemini");
     fs::write(
         &settings,
@@ -95,6 +96,7 @@ fn main() {
     assert_eq!(found["copilot"], Available(private_copilot.clone()));
     assert_eq!(found["antigravity"], Available(path_antigravity.clone()));
     assert_eq!(found["grok"], Available(home_grok.clone()));
+    assert_eq!(found["codebuddy"], Available(home_codebuddy.clone()));
     assert_eq!(found["cursor"], Missing);
     assert_eq!(found["gemini"], Missing);
     let fixtures = [
@@ -105,6 +107,7 @@ fn main() {
         &path_copilot,
         &path_antigravity,
         &home_grok,
+        &home_codebuddy,
         &path_gemini,
     ];
     for path in fixtures {

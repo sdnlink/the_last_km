@@ -50,7 +50,7 @@ export function workspaceTabs(page,task){
      else if(part.dataset.settingsSection==='requirements')panes.get('requirements').append(part);
      else if(part.dataset.settingsSection==='usage'){part.open=true;panes.get('statistics').append(part);}
      else if(part.dataset.settingsSection)settings.append(part);
-     else panes.get(['业务交付','交付版本','需求与验收','模块与逐条需求验收'].includes(name)?'delivery':name==='项目预览'?'browser':'settings').append(part);
+     else panes.get(['业务交付','交付版本','需求与验收','模块与逐条需求验收','设计图纸','项目版本记录'].includes(name)?'delivery':name==='项目预览'?'browser':'settings').append(part);
     }else if(part.tagName==='P'&&part.getAttribute('role')==='status'){part.classList.add('execution-summary');rawBody.prepend(part);}
     else if(part.classList.contains('browser-panel'))panes.get('browser').append(part);
     else if(part.classList.contains('requirement-overview'))panes.get('requirements').append(part);

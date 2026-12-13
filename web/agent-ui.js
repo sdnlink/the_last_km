@@ -1,9 +1,9 @@
 import {installRoleDiscovery} from "./role-discovery.js";
 // Shared task inputs and operations for HTTP and Tauri.
-import {historyPanel} from "./history-ui.js";
+import {historyPanel, ordinaryProjectHistory} from "./history-ui.js";
 import {executionFields,configureExecutionFields,executionInput,executionCreation,diagnosticPanel} from "./execution-ui.js";
 import {browserPanel} from "./browser-ui.js";
-import { acceptanceEditor, acceptanceView, planApproval } from "./acceptance-ui.js";
+import { acceptanceEditor, acceptanceView, designDelivery, planApproval } from "./acceptance-ui.js";
 import {resourceFields,configureResourceFields,resourceInput,resourceCreation,resourcePanel} from "./resource-ui.js";
 import { projectChecks } from "./project-checks-ui.js";
 export function automaticRecoveryPending(task) {
@@ -156,10 +156,80 @@ export function setupAgentCreation(form, fields, addModule, transport) {
   const heading=document.createElement('h2'),location=document.createElement('input'),open=document.createElement('button'),up=document.createElement('button'),list=document.createElement('div'),select=document.createElement('button'),cancel=document.createElement('button'),error=document.createElement('p');
   heading.textContent='选择项目目录';location.setAttribute('aria-label','目录路径');open.textContent='打开';up.textContent='上一级';select.textContent='使用此目录';cancel.textContent='取消';error.setAttribute('role','alert');error.hidden=true;list.className='directory-list';
   const navigation=document.createElement('div'),actions=document.createElement('div');navigation.className='directory-navigation';actions.className='directory-actions';navigation.append(location,open,up);actions.append(cancel,select);picker.append(heading,navigation,error,list,actions);document.body.append(picker);
-  let current='',parent=null,directoryRequest=0,currentGit=false;
-  async function load(path){const request=++directoryRequest;error.hidden=true;select.disabled=true;try{const result=await transport.serviceOperation('project-directories',{path});if(request!==directoryRequest)return;current=result.path;parent=result.parent;currentGit=result.git;location.value=current;up.disabled=!parent;list.replaceChildren(...result.directories.map(row=>{const button=document.createElement('button');button.type='button';button.textContent=row.name;button.dataset.userContent='';button.addEventListener('click',()=>load(row.path));return button;}));select.disabled=false;}catch(reason){if(request!==directoryRequest)return;error.textContent=reason.message||String(reason);error.hidden=false;}}
-  form.addEventListener('reset',()=>{form.elements.namedItem('auto-merge').closest('label').hidden=false;});
-  chooseDirectory.addEventListener('click',()=>{picker.showModal();void load(projectPath.value);});open.addEventListener('click',()=>load(location.value));location.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();void load(location.value);}});up.addEventListener('click',()=>load(parent));cancel.addEventListener('click',()=>picker.close());select.addEventListener('click',()=>{projectPath.value=current;const merge=form.elements.namedItem('auto-merge');merge.closest('label').hidden=!currentGit;if(!currentGit)merge.checked=false;projectPath.dispatchEvent(new Event('input',{bubbles:true}));picker.close();});
+  let current='',parent=null,directoryRequest=0,currentGit=null,selectedGit=null;
+  const searchBox=document.createElement('input');
+  searchBox.type='search';
+  searchBox.placeholder='搜索当前目录下的路径';
+  searchBox.setAttribute('aria-label',searchBox.placeholder);
+  const refreshIndex=document.createElement('button');
+  refreshIndex.type='button';
+  refreshIndex.textContent='刷新索引';
+  refreshIndex.hidden=true;
+  const searchControls=document.createElement('div'),searchStatus=document.createElement('p');
+  searchControls.className='directory-navigation directory-search';
+  searchControls.append(searchBox,refreshIndex);
+  searchStatus.setAttribute('role','status');
+  searchStatus.hidden=true;
+  navigation.after(searchControls,searchStatus);
+  let timer, rows=[], resultKey;
+  function render(entries,matching=false) {
+    const key=JSON.stringify([entries,matching]);
+    if(key===resultKey)return;
+    resultKey=key;
+    const focused=document.activeElement?.dataset.directoryPath;
+    list.replaceChildren(...entries.map(row=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=matching?row.path:row.name;
+      button.dataset.userContent='';
+      button.dataset.directoryPath=row.path;
+      button.addEventListener('click',()=>load(row.path));
+      return button;
+    }));
+    if(focused)Array.from(list.children).find(button=>button.dataset.directoryPath===focused)?.focus();
+  }
+  function showError(reason){error.textContent=reason.message||String(reason);error.hidden=false;}
+  async function load(path){
+    clearTimeout(timer);
+    const request=++directoryRequest;
+    searchBox.value='';
+    refreshIndex.hidden=searchStatus.hidden=error.hidden=true;
+    searchBox.disabled=select.disabled=true;
+    render([]);
+    try{
+      const result=await transport.serviceOperation('project-directories',{path});
+      if(request!==directoryRequest)return;
+      current=result.path;parent=result.parent;currentGit=result.git;rows=result.directories;
+      location.value=current;up.disabled=!parent;
+      render(rows);
+      searchBox.disabled=select.disabled=false;
+    }catch(reason){if(request===directoryRequest)showError(reason);}
+  }
+  function searchPaths(refresh=false){
+    clearTimeout(timer);
+    const request=++directoryRequest,query=searchBox.value.trim();
+    error.hidden=true;
+    refreshIndex.hidden=searchStatus.hidden=!query;
+    if(!query){render(rows);return;}
+    render([],true);
+    searchStatus.textContent='正在搜索目录';
+    async function find(reset){
+      try{
+        const result=await transport.serviceOperation('project-directory-search',{path:current,query,refresh:reset});
+        if(request!==directoryRequest||!picker.open)return;
+        render(result.directories,true);
+        const label=result.directories.length?'显示 '+result.directories.length+' 个匹配目录':'没有匹配目录';
+        searchStatus.textContent=result.indexing?'正在索引 · '+label:result.limited?label+' · 已达索引上限':label;
+        if(result.indexing)timer=setTimeout(()=>find(false),150);
+      }catch(reason){if(request===directoryRequest){searchStatus.hidden=true;showError(reason);}}
+    }
+    timer=setTimeout(()=>find(refresh),refresh?0:180);
+  }
+  searchBox.addEventListener('input',()=>searchPaths());
+  refreshIndex.addEventListener('click',()=>searchPaths(true));
+  picker.addEventListener('close',()=>{clearTimeout(timer);directoryRequest++;});
+  form.addEventListener('reset',()=>{selectedGit=null;form.elements.namedItem('auto-merge').closest('label').hidden=false;});
+  chooseDirectory.addEventListener('click',()=>{picker.showModal();void load(projectPath.value);});open.addEventListener('click',()=>load(location.value));location.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();void load(location.value);}});up.addEventListener('click',()=>load(parent));cancel.addEventListener('click',()=>picker.close());select.addEventListener('click',()=>{projectPath.value=current;selectedGit=currentGit;const merge=form.elements.namedItem('auto-merge');if(!selectedGit)merge.checked=false;projectPath.dispatchEvent(new Event('input',{bubbles:true}));update();picker.close();});
   resourceCreation(form.querySelector("#resource-fields"));
   executionCreation(form.querySelector("#execution-fields"));
   const roleRoot=form.querySelector("#role-fields");installRoleDiscovery(roleRoot,transport);
@@ -183,6 +253,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
   developmentKind.addEventListener('change',()=>specifiedKind=true);
   function update() {
     const enabled = mode.value === "agent";
+    const design = enabled && deliveryType.value === "design";
     form.elements.namedItem('name').required=!enabled;
     agent.hidden = !enabled;
     for (const input of agent.querySelectorAll("input,textarea,select,button")) input.disabled = !enabled;
@@ -193,7 +264,12 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     addModule.hidden = enabled;
     for(const role of ["worker","reviewer","referee"])syncMcpRole(form,role);
     discovery.update();
-    form.querySelector("#create-title").textContent = enabled ? "新建开发任务" : "新建命令任务";
+    form.querySelector("#design-brief").disabled = !design;
+    form.querySelector("#design-brief").hidden = !design;
+    form.querySelector("#create-repositories").hidden = design;
+    form.querySelector("#create-check-options").hidden = design;
+    form.elements.namedItem("auto-merge").closest("label").hidden = design || selectedGit === false;
+    form.querySelector("#create-title").textContent = design ? "新建界面设计任务" : enabled ? "新建开发任务" : "新建命令任务";
   }
   mode.addEventListener("change", update);
   deliveryType.addEventListener('change',update);
@@ -217,6 +293,14 @@ export function setupAgentCreation(form, fields, addModule, transport) {
       const plan = discovery.selection();
       const value = (name) => form.elements.namedItem(name).value;
       const role = (name) => readRole(form,name);
+      if (deliveryType.value === "design") {
+        const design_brief = Object.fromEntries(["audience", "scenarios", "devices", "brand"].map(key => [key, value(`design-${key}`)]));
+        return {task_type:"design",design_brief,requirement:value("requirement"),cwd:value("project-cwd"),
+          worker:role("worker"),reviewer:role("reviewer"),referee:role("referee"),
+          max_agent_calls:Number(value("max-calls")),max_runtime_seconds:Number(value("max-minutes"))*60,
+          max_tokens:Number(value("max-tokens")),max_cost_usd:Number(value("max-cost-usd")),
+          max_storage_mb:Number(value("max-storage-mb")),...resourceInput(form),...executionInput(form)};
+      }
       return { requirement: value("requirement"), task_type: value("delivery-type"), ...(!developmentKind.disabled?{development_kind:developmentKind.value}:{}), cwd: value("project-cwd"), repositories:parseRepositories(value("repositories")), worker: role("worker"), reviewer: role("reviewer"),
         referee: role("referee"),
         max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
@@ -236,6 +320,8 @@ export function agentPanel(task, transport, refresh, report) {
   const progress = document.createElement("p");
   progress.setAttribute("role", "status");
   const deliveries = historyPanel(task,transport);
+  const drawings = task.workflow?.task_type === "design" ? designDelivery(task.id,transport) : null;
+  const versions = task.workflow?.directory_project ? ordinaryProjectHistory(task.workflow.directory_project,transport) : null;
   const metrics=document.createElement("div");metrics.className="agent-metrics";
   const metricValues=[];
   for(const label of ["已验收交付","模型调用","运行时长","后续需求"]){const card=document.createElement("dl"),title=document.createElement("dt"),value=document.createElement("dd");card.className="metric";title.textContent=label;card.append(title,value);metricValues.push(value);metrics.append(card);}
@@ -594,6 +680,8 @@ export function agentPanel(task, transport, refresh, report) {
   const resources=resourcePanel(task,transport),preview=browserPanel(task,transport);
   const metering=document.createElement("details"),meteringTitle=document.createElement("summary");meteringTitle.textContent="用量与预算";metering.dataset.settingsSection="usage";metering.append(meteringTitle,metrics,usage);
   panel.append(progress,metering,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,manifest,requirements,approvals,operations,roleDetails,configuration,detail,composerPanel);
+  if (drawings) panel.append(drawings);
+  if (versions) panel.append(versions);
   panel.tick = next => {
     const workflow=next.workflow;if(!workflow)return;
     const accepted = workflow.deliveries.filter((row) => row.kind === "accepted");
@@ -644,6 +732,8 @@ export function agentPanel(task, transport, refresh, report) {
     }
     panel.tick(next);
     deliveries.update(next);
+    drawings?.update(workflow.deliveries);
+    versions?.update(workflow.deliveries);
     pending.replaceChildren(...(workflow.pending_inputs||[]).map(row=>{const item=document.createElement("li"),text=document.createElement("span"),time=document.createElement("time");item.dataset.inputId=String(row.id);text.dataset.userContent="";text.textContent=row.text;const date=new Date(row.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);item.append(row.action==="queue"?"待加入后续队列：":"待应用：",text,time);return item;}));pending.hidden=!pending.childElementCount;
     queue.replaceChildren(...(workflow.requirement_queue||[]).map((row,index,rows)=>{
       const item=document.createElement("li"); const text=document.createElement("span"); text.dataset.userContent="";text.textContent=row.review?.summary||row.text; item.append(text);

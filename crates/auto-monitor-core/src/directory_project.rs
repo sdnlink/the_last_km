@@ -121,8 +121,13 @@ fn create_snapshot(
     git(&source, &["config", "--local", "core.longpaths", "true"])?;
     git(&source, &["config", "user.name", "Auto Monitor"])?;
     git(&source, &["config", "user.email", "auto-monitor@localhost"])?;
+    let data = directory.parent().and_then(Path::parent).ok_or("任务数据目录无效")?;
+    let seeded = crate::native_project_history::seed(data, original, &source)?;
     // Include ignored source files in the private snapshot as well.
     git(&source, &["add", "--all", "--force"])?;
+    if seeded && git(&source, &["diff", "--cached", "--name-only"])?.is_empty() {
+        return Ok(source);
+    }
     git(
         &source,
         &[
@@ -173,6 +178,8 @@ pub(super) fn publish(directory: &Path, state: &mut WorkflowState) -> Result<(),
     if project.path.canonicalize().map_err(err)? != project.path {
         return Err("项目目录位置已变化，保留候选等待恢复".into());
     }
+    let data = directory.parent().and_then(Path::parent).ok_or("任务数据目录无效")?;
+    let history = crate::native_project_history::publication(data, &project.path)?;
     let mut next = BTreeMap::new();
     let mut limit = state.config.max_storage_mb.saturating_mul(1024 * 1024);
     inventory(state.source_root(), Path::new(""), &mut next, &mut limit)?;
@@ -214,6 +221,7 @@ pub(super) fn publish(directory: &Path, state: &mut WorkflowState) -> Result<(),
             fs::remove_file(target).map_err(err)?;
         }
     }
+    history.record(state.source_root())?;
     state.directory_project.as_mut().unwrap().baseline = next;
     persist(directory, state)
 }

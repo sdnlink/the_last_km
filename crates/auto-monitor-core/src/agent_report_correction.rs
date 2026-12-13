@@ -1,5 +1,78 @@
 //! User-requested correction of a captured report, with optimistic binding and an audit record.
 use super::*;
+pub(super) const OPERATOR_REPLAN: &str = "/recovery/operator-replan";
+
+pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Option<String> {
+    let in_recovery = checkpoint.phase == RunPhase::Recover
+        || checkpoint.phase == RunPhase::Waiting
+            && checkpoint
+                .receipts
+                .get("/recovery/wait-source")
+                .is_some_and(|source| {
+                    source["phase"] == "recover"
+                        && source["report"]["input_revision"] == state.binding.input_revision
+                        && source["report"]["candidate_id"] == state.binding.candidate_id
+                });
+    let blocked_plan = matches!(
+        checkpoint.phase,
+        RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage
+    ) && phase_progress::awaiting_revised_plan(checkpoint)
+        && managed_limits::reason(checkpoint).is_some();
+    ((in_recovery || blocked_plan) && state.active_since.is_none())
+        .then(|| revision(state, checkpoint.phase, &json!(state.last_error)))
+}
+
+pub(super) fn replan(
+    directory: &Path,
+    state: &mut WorkflowState,
+    payload: &Value,
+) -> Result<Value, String> {
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    let request = payload["request"]
+        .as_str()
+        .map(str::trim)
+        .filter(|text| !text.is_empty() && text.len() <= 16_384)
+        .ok_or("请填写具体的规划修正要求，最多 16 KiB")?;
+    let revision = replan_revision(state, &checkpoint).ok_or("当前任务没有可重新规划的仲裁阻塞")?;
+    if payload["revision"] != revision {
+        return Err("任务现场已变化，请刷新后重新核对规划修正要求".into());
+    }
+    if checkpoint
+        .receipts
+        .get(OPERATOR_REPLAN)
+        .is_some_and(|previous| {
+            previous["binding"] == json!(state.binding) && previous["request"] == request
+        })
+    {
+        return Err("同一候选已尝试该规划修正要求，请补充新的可执行条件".into());
+    }
+    let audit = json!({
+        "operator":"user","operation":"replan","binding":state.binding,"call":state.calls,
+        "stage":checkpoint.phase,"failed_stage":state.failed_stage,"reason":state.last_error,
+        "original":state.pending.as_ref().or(state.invalid_report.as_ref()),
+        "request":request,"at":now()
+    });
+    checkpoint.receipts.insert(
+        OPERATOR_REPLAN.into(),
+        json!({
+            "binding":state.binding,"request":request,"reason":state.last_error,"at":audit["at"]
+        }),
+    );
+    checkpoint.phase = RunPhase::Plan;
+    managed_limits::clear_escalation(&mut checkpoint);
+    phase_progress::begin_operator_replan(&mut checkpoint);
+    state.pending = None;
+    state.pending_phase = None;
+    state.invalid_report = None;
+    state.report_repairs = 0;
+    state.last_error.clear();
+    let name = format!("{}-{revision}-replan.json", state.calls);
+    commit(directory, state, &checkpoint, audit, &name)?;
+    Ok(
+        json!({"saved":true,"phase":"plan","audit":format!("report-corrections/{name}"),"calls":state.calls}),
+    )
+}
+
 fn selected(
     directory: &Path,
     state: &WorkflowState,
@@ -96,15 +169,25 @@ pub(super) fn correct(
     state.last_error.clear();
     checkpoint.phase = phase;
     let name = format!("{}-{current}.json", state.calls);
+    commit(directory, state, &checkpoint, audit, &name)?;
+    Ok(
+        json!({"saved":true,"at":at,"audit":format!("report-corrections/{name}"),"calls":state.calls}),
+    )
+}
+
+fn commit(
+    directory: &Path,
+    state: &WorkflowState,
+    checkpoint: &RunCheckpoint,
+    audit: Value,
+    name: &str,
+) -> Result<(), String> {
     save_json(
         &directory.join("report-update.json"),
         &json!({"workflow":state,"checkpoint":checkpoint,"audit":audit,"name":name}),
     )
     .map_err(err)?;
-    recover(directory)?;
-    Ok(
-        json!({"saved":true,"at":at,"audit":format!("report-corrections/{name}"),"calls":state.calls}),
-    )
+    recover(directory)
 }
 pub(super) fn recover(directory: &Path) -> Result<(), String> {
     let path = directory.join("report-update.json");

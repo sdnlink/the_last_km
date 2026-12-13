@@ -10,12 +10,14 @@ Rust 核心、CLI、HTTP 服务和 Tauri 桌面位于 `crates/`，共享前端�
 
 图形程序采用宿主机原生构建。Linux 可先运行 `tools/prepare-desktop-runtime.sh` 准备项目内的私有运行库，再运行 `tools/build-desktop-portable.sh`，直接启动 `dist/native/linux-x86_64/AutoMonitor-x86_64.run`。已在本机 glibc 2.28 上验证，不使用 Docker、不替换系统 glibc，运行时不需要 Python 或 Conda。默认 `cargo build` 不包含桌面程序。
 
+新建 AI 任务可选择「界面设计」。原生便携包带应用私有 Git，普通目录的交付版本可以恢复到独立工作副本。任务列表可右键查看所属项目及工作副本。[界面设计与项目历史](docs/native-interface-design.md)
+
 ## 环境要求
 
 | 组件 | 使用条件 |
 | --- | --- |
 | Linux、Bash、带 `venv` 的 Python 3.11+ | 源码安装必需。安装脚本会创建项目虚拟环境，并用 pip 安装本项目。 |
-| Git | 本地代码提交和并行任务工作副本需要；启动前配置提交作者。 |
+| Git | 源码安装及普通 CLI 构建使用系统 Git。Linux x86_64 便携包自带 Git。 |
 | Agent CLI | 启动任务前安装并认证所选执行器和审查器，确保两者均可独立运行。 |
 | Node.js 和 npm | 安装通过 npm 分发的 Agent 时需要。JavaScript 和 HTML 内联 JavaScript 的函数范围检查需要 Node.js 22。 |
 | Bubblewrap（`bwrap`） | `strict` 隔离需要，Web 控制台的审查器默认使用该模式。 |

@@ -59,6 +59,7 @@ pub mod native_guardian;
 pub mod native_isolation;
 pub mod native_lifecycle;
 pub mod native_preview;
+mod native_project_history;
 pub mod native_quota;
 pub mod native_resources;
 pub mod native_service_upgrade;
@@ -66,6 +67,7 @@ pub mod native_supervision;
 mod native_wait;
 pub mod paths;
 pub mod project_checks;
+mod project_directories;
 
 pub mod native_doctor;
 

@@ -265,6 +265,7 @@ pub(super) fn record(
     state: &WorkflowState,
     checkpoint: &RunCheckpoint,
     review: &Value,
+    automatic_check: Option<&Value>,
     delivery: &mut Value,
 ) -> Result<(), String> {
     recover(directory, state)?;
@@ -272,11 +273,13 @@ pub(super) fn record(
     let name = &state.active_repository;
     let root = state.repository(name)?.source_root;
     let id = delivery_id(delivery);
+    let reviewer = if automatic_check.is_some() { &Value::Null } else { review };
     if let Some(repo) = before.repositories.get(name) {
         if let Some(saved) = repo.records.iter().find(|r| r.id == id) {
             let saved = payload(&root, saved)?;
             if saved["binding"] != json!(state.binding)
-                || saved["reviewer"] != *review
+                || saved["reviewer"] != *reviewer
+                || automatic_check.is_some_and(|check| saved["automatic_check"] != *check)
                 || saved["delivery"]["commit"] != delivery["commit"]
                 || saved["delivery"]["tree"] != delivery["tree"]
             {
@@ -294,7 +297,10 @@ pub(super) fn record(
     if ref_head(&root, &reference)?.as_deref() != previous.map(|p| p.head.as_str()) {
         return Err("审计引用已被外部修改，保留候选".into());
     }
-    let value = json!({"version":1,"id":id,"binding":state.binding,"repository":name,"call":state.calls,"delivery":delivery,"assignment":checkpoint.next_pending(),"worker":checkpoint.receipts.get(delivery["task_id"].as_str().unwrap_or("")),"reviewer":review,"evidence_hashes":state.execution_receipts.iter().filter(|r|r.repository_id==*name&&r.source_tree==delivery["tree"].as_str().unwrap_or("")&&delivery["checks"].as_array().is_some_and(|checks|checks.contains(&r.original))).collect::<Vec<_>>()});
+    let mut value = json!({"version":1,"id":id,"binding":state.binding,"repository":name,"call":state.calls,"delivery":delivery,"assignment":checkpoint.next_pending(),"worker":checkpoint.receipts.get(delivery["task_id"].as_str().unwrap_or("")),"reviewer":reviewer,"evidence_hashes":state.execution_receipts.iter().filter(|r|r.repository_id==*name&&r.source_tree==delivery["tree"].as_str().unwrap_or("")&&delivery["checks"].as_array().is_some_and(|checks|checks.contains(&r.original))).collect::<Vec<_>>()});
+    if let Some(check) = automatic_check {
+        value["automatic_check"] = check.clone();
+    }
     let bytes = serde_json::to_vec(&value).map_err(err)?;
     if bytes.len() > 2 * 1024 * 1024 {
         return Err("单条审查结论超过 2 MiB，保留候选".into());
@@ -309,10 +315,12 @@ pub(super) fn record(
     if let Some(prior) = previous {
         args.extend(["-p", &prior.head]);
     }
-    let title = format!(
-        "保存原生审查结论：{}",
-        delivery["task_id"].as_str().unwrap_or("")
-    );
+    let assignment = delivery["task_id"].as_str().unwrap_or("");
+    let title = if automatic_check.is_some() {
+        format!("保存界面设计检查结论 {assignment}")
+    } else {
+        format!("保存原生审查结论：{assignment}")
+    };
     args.extend(["-m", &title]);
     let commit = output(&root, &args, None)?;
     let mut after = before.clone();

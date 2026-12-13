@@ -6,6 +6,17 @@
 
 安装与角色配置见 [README](../README.zh-CN.md)，完整语义见 [流水线](protocol-pipeline.md)。以下参数直接由当前 CLI 生成。
 
+## 原生任务的异常仲裁恢复
+
+用 `auto-monitor-cli tasks list --data-dir <数据目录>` 读取原任务的 `workflow.recovery_replan_revision`。将该值和规划修正要求分别写入 JSON 的 `revision`、`request` 字段。执行以下两条命令。
+
+```sh
+auto-monitor-cli tasks replan-recovery --data-dir <数据目录> --task <任务编号> --file <请求.json>
+auto-monitor-cli tasks run --data-dir <数据目录> --task <任务编号>
+```
+
+第一条命令返回 `phase: plan`、累计角色调用次数和恢复记录相对于任务运行目录的路径。第二条命令启动原任务。修正内容随当前候选和需求版本保存，并在 Reviewer 下一次需求规划调用中提供。见 [Referee 恢复路径](referee-recovery.md)。
+
 ## run
 
 ```text

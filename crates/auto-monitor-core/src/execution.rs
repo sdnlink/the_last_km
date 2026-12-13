@@ -154,14 +154,24 @@ fn visit_json_strings(json: &str, mut offset: usize, visit: &mut impl FnMut(usiz
 
 /// Internal commands keep their redirected streams without opening a console on Windows.
 pub(crate) fn background_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    #[allow(unused_mut)]
-    let mut command = Command::new(program);
+    let program = program.as_ref();
+    let private = (program == "git").then(private_git).flatten();
+    let mut command = Command::new(private.as_deref().map_or(program, std::path::Path::as_os_str));
+    if let Some(directory) = private.as_deref().and_then(std::path::Path::parent) {
+        command.env("GIT_EXEC_PATH", directory);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
     }
     command
+}
+
+pub(crate) fn private_git() -> Option<std::path::PathBuf> {
+    std::env::var_os("AUTO_MONITOR_PRIVATE_GIT")
+        .map(std::path::PathBuf::from)
+        .filter(|path| path.is_absolute() && path.is_file())
 }
 
 fn command(request: &ExecutionRequest, scope: &ScopedEnvironment) -> Command {

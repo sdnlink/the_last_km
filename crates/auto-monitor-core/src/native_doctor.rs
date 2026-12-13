@@ -78,7 +78,7 @@ pub fn inspect(directory: &Path, payload: &Value) -> Result<Value, String> {
     let mut add = |id: &str, title: &str, status: &str, detail: String| {
         checks.push(json!({"id":id,"title":title,"status":status,"detail":detail}))
     };
-    let git = locate("git", &options.path_entries);
+    let git = crate::execution::private_git().or_else(|| locate("git", &options.path_entries));
     add(
         "git",
         "Git",
@@ -176,16 +176,18 @@ pub fn inspect(directory: &Path, payload: &Value) -> Result<Value, String> {
         directory.display().to_string(),
     );
     #[cfg(target_os = "linux")]
-    add(
-        "isolation",
-        "角色文件隔离",
-        if executable(Path::new("/usr/bin/bwrap")) {
-            "not_checked"
-        } else {
-            "missing"
-        },
-        "需要 /usr/bin/bwrap；存在性不代表内核允许命名空间，实际只读边界须由角色运行验证".into(),
-    );
+    {
+        let bubblewrap = crate::native_isolation::bubblewrap();
+        add(
+            "isolation",
+            "角色文件隔离",
+            if bubblewrap.is_some() { "not_checked" } else { "missing" },
+            bubblewrap.map_or_else(
+                || "未发现 Bubblewrap，请准备后恢复".into(),
+                |path| format!("{}；存在性不代表内核允许命名空间，实际只读边界须由角色运行验证", path.display()),
+            ),
+        );
+    }
     #[cfg(target_os = "macos")]
     add(
         "isolation",

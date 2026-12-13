@@ -36,6 +36,10 @@ pub(crate) fn escalate(checkpoint: &mut RunCheckpoint, reason: &str) {
     );
 }
 
+pub(super) fn clear_escalation(checkpoint: &mut RunCheckpoint) {
+    checkpoint.receipts.remove(ESCALATED);
+}
+
 pub(super) fn record_attempt(checkpoint: &mut RunCheckpoint) {
     if enabled(checkpoint) && checkpoint.phase == RunPhase::Execute {
         let row = checkpoint

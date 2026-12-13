@@ -451,6 +451,7 @@ fn home_install_paths(home: &Path) -> Vec<PathBuf> {
         "AppData/Roaming/npm",
         "AppData/Local/pnpm",
         "AppData/Local/agy/bin",
+        "AppData/Local/codebuddy/bin",
         "AppData/Local/hermes/bin",
     ]
     .iter()
@@ -459,7 +460,11 @@ fn home_install_paths(home: &Path) -> Vec<PathBuf> {
     #[cfg(windows)]
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
         let local = PathBuf::from(local);
-        paths.extend([local.join("agy/bin"), local.join("hermes/bin")]);
+        paths.extend([
+            local.join("agy/bin"),
+            local.join("codebuddy/bin"),
+            local.join("hermes/bin"),
+        ]);
     }
     // Desktop launches do not source a shell profile. Read only bounded Node
     // installation directories; do not execute nvm, shell files or version probes.

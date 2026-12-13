@@ -32,6 +32,11 @@ pub(super) fn validate_draft(
     checkpoint: &RunCheckpoint,
     report: &Value,
 ) -> Result<(), String> {
+    if state.config.task_type == "design"
+        && report["acceptance_tests"].as_array().is_some_and(|items| !items.is_empty())
+    {
+        return Err("界面设计使用内置图纸验收，不生成或执行验收脚本".into());
+    }
     if let Some(spec) = workflow_contract::draft(report)? {
         if state.config.task_type == "code"
             && checkpoint.phase == RunPhase::Plan
@@ -89,12 +94,14 @@ pub(super) fn validate_draft(
         {
             return Err("Bug 修复须提供 bug.observed、expected、reproduction、environment 和 evidence；缺少信息时返回 wait".into());
         }
-        for id in spec
-            .iter()
-            .flat_map(|row| row.check_ids.iter().chain(&row.precheck_ids))
-        {
-            if !commands.contains_key(id) && !known.contains(id) {
-                return Err(format!("冻结需求引用了未登记的检查：{id}"));
+        for row in &spec {
+            let checks = row.check_ids.iter().filter(|id| {
+                state.config.task_type != "design" || *id != design::CHECK
+            });
+            for id in checks.chain(&row.precheck_ids) {
+                if !commands.contains_key(id) && !known.contains(id) {
+                    return Err(format!("冻结需求引用了未登记的检查：{id}"));
+                }
             }
         }
         for row in &spec {
@@ -480,6 +487,9 @@ pub(super) fn run(
         ids.extend(configured.keys().cloned());
     }
     let mut results = vec![];
+    if state.config.task_type == "design" {
+        ids.remove(design::CHECK);
+    }
     let diff = crate::execution::background_command("git")
         .current_dir(&state.workspace)
         .args(["diff", "--no-ext-diff", "--check", &base, &captured, "--"])
@@ -635,6 +645,35 @@ pub(super) fn run(
     }
     let comparisons = baseline::compare(checkpoint, &state.active_repository, &checks, &results);
     results.extend(comparisons);
+    if state.config.task_type == "design" {
+        let module = if task.contract.get("delivery_scope").is_some_and(|scope| scope == "requirement") {
+            design::DELIVERY
+        } else {
+            task.contract.get("module_id").and_then(Value::as_str).ok_or("缺少设计模块编号")?
+        };
+        let selected = checkpoint.receipts.get(design::SELECTION).and_then(|item| item["option"].as_str());
+        let checked = if task.contract.get("kind").is_some_and(|kind| kind == "verification") {
+            design::evidence(&state.workspace, &captured, module, selected)
+        } else {
+            validate_scope(&state.workspace, &base, &captured, task).and_then(|paths| {
+                design::validate_changes(&state.workspace, &paths)?;
+                Ok(json!({"changed_artifacts":paths}))
+            })
+        };
+        results.push(match checked {
+            Ok(evidence) => {
+                let artifact = root.join("design-artifacts.json");
+                save_json(&artifact, &json!({
+                    "binding":state.binding,"tree":captured,"task_id":task.id,"module":module,
+                    "selected":selected,"design":evidence
+                })).map_err(err)?;
+                json!({"check_id":design::CHECK,"passed":true,"design":evidence,
+                    "command":"Auto Monitor design:artifacts","exit_code":0,
+                    "stdout":"","stderr":"","artifact_paths":[artifact]})
+            }
+            Err(reason) => json!({"check_id":design::CHECK,"passed":false,"detail":reason}),
+        });
+    }
     let passed = results.iter().all(|result| result["passed"] == true);
     let result = json!({"binding":state.binding,"spec_version":workflow_contract::version(checkpoint),"repository":state.active_repository,"task_id":task.id,
         "tree":captured,"patch":patch,"passed":passed,"checks":results});

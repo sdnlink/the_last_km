@@ -13,7 +13,7 @@ fn approved_plan(checkpoint: &RunCheckpoint) -> &Value {
 
 fn snapshot(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Value {
     let contract = crate::workflow_contract::context_for_approval(checkpoint);
-    json!({
+    let mut value = json!({
         "input_revision":state.binding.input_revision,"requirement":state.config.requirement,
         "attachments":state.config.attachments,"catalog":acceptance::catalog(&state.config),
         "tasks":checkpoint.tasks,"contract":contract,"checks":state.config.checks,
@@ -23,7 +23,13 @@ fn snapshot(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Value {
         "auto_merge":state.config.auto_merge,"repositories":state.config.repositories,
         "source":state.repository_workspaces.iter().map(|(id,repo)|(id,&repo.source_branch)).collect::<BTreeMap<_,_>>(),
         "manual_module_acceptance":state.config.manual_module_acceptance
-    })
+    });
+    if state.config.task_type == "design" {
+        value["design_brief"] = json!(state.config.design_brief);
+        value["design_project_review"] = checkpoint.receipts.get(design::PROJECT_REVIEW)
+            .cloned().unwrap_or(Value::Null);
+    }
+    value
 }
 
 fn version(value: &Value) -> String {
@@ -111,6 +117,16 @@ pub(super) fn approve(
             .insert(format!("{APPROVED}/{revision}"), record.clone());
         checkpoint.receipts.insert(APPROVED.into(), record);
     } else {
+        if state.config.task_type == "design" && current["signoff"]["module_id"] == design::CONCEPT {
+            let options = current["signoff"]["design"]["options"].as_array().ok_or("缺少已验收的设计方案")?;
+            let choice = payload["design_option"].as_str().ok_or("请先选择设计方案")?;
+            if !options.iter().any(|option| option == choice) {
+                return Err("所选方案不在已独立验收的备选图纸中".into());
+            }
+            checkpoint.receipts.insert(design::SELECTION.into(), json!({
+                "option":choice,"revision":revision,"binding":state.binding,"approved_at":at,
+            }));
+        }
         checkpoint
             .receipts
             .get_mut(SIGNOFF)
@@ -156,9 +172,15 @@ pub(super) fn requires_signoff(
     let Some(task) = checkpoint.next_pending() else {
         return false;
     };
-    let module = task.contract.get("module_id").and_then(Value::as_str);
-    if task.contract.get("delivery_scope").and_then(Value::as_str) != Some("module")
-        || !module.is_some_and(|id| {
+    let scope = task.contract.get("delivery_scope").and_then(Value::as_str);
+    let mut module = task.contract.get("module_id").and_then(Value::as_str);
+    if design::uses_milestone_review(checkpoint) {
+        match (scope, module) {
+            (Some("requirement"), _) => module = Some(design::DELIVERY),
+            (Some("module"), Some(design::CONCEPT)) => {}
+            _ => return false,
+        }
+    } else if scope != Some("module") || !module.is_some_and(|id| {
             state
                 .config
                 .manual_module_acceptance
@@ -181,6 +203,16 @@ pub(super) fn requires_signoff(
         return saved["approved_at"].is_null();
     }
     let mut entry = payload;
+    if state.config.task_type == "design" {
+        if let Some(evidence) = checkpoint.receipts
+            .get(crate::workflow_contract::GATE)
+            .filter(|gate| gate["tree"] == tree && gate["passed"] == true)
+            .and_then(|gate| gate["checks"].as_array())
+            .and_then(|checks| checks.iter().find(|check| check["check_id"] == design::CHECK))
+        {
+            entry["design"] = evidence["design"].clone();
+        }
+    }
     entry["revision"] = json!(revision);
     checkpoint.receipts.insert(SIGNOFF.into(), entry);
     true
@@ -266,6 +298,9 @@ pub(crate) fn validate_proposed_checks(
     for test in acceptance_tests(&json!({"acceptance_tests":checkpoint.receipts.get(TESTS)}))? {
         known.insert(format!("{}:syntax", test.id));
         known.insert(test.id);
+    }
+    if checkpoint.receipts.contains_key(design::REQUIRED) {
+        known.insert(design::CHECK.into());
     }
     for assignment in plan.as_array().into_iter().flatten() {
         for field in ["check_ids", "publication_check_ids"] {

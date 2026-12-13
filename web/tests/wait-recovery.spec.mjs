@@ -1,4 +1,4 @@
-import {openWorkspaceSection,openAdvancedTaskOptions,selectContentCheck} from "./form-options.mjs";
+import {openWorkspacePanel,openWorkspaceSection,openAdvancedTaskOptions,selectContentCheck} from "./form-options.mjs";
 // Actual Chrome/HTTP/CLI readiness flow; controlled roles, no remote model calls.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -14,14 +14,20 @@ async function waitSaved(file,predicate){
   while(Date.now()<until){try{const value=JSON.parse(await readFile(file,'utf8'));if(predicate(value))return value;}catch(error){if(error.code!=='ENOENT')throw error;}await new Promise((resolve)=>setTimeout(resolve,20));}
   throw new Error('等待恢复检查点未保存预期状态');
 }
-for(const [width,resumeWithRuling] of [[1100,false],[390,false],[390,true]])test(
-  resumeWithRuling?'resume a stopped task with the Referee ruling':`waiting task controls and automatic configuration recovery at ${width}px`,
-  {timeout:60000},async(t)=>{
+for(const [width,scenario] of [[1100,"settings"],[390,"settings"],[390,"ruling"],[1100,"followup"],[390,"followup"]])test(
+  scenario==="ruling"?'resume a stopped task with the Referee ruling':`${scenario} automatic recovery at ${width}px`,
+  {timeout:90000},async(t)=>{
+  const resumeWithRuling=scenario==="ruling", followup=scenario==="followup";
   const root=await mkdtemp(path.join(tmpdir(),'native-wait-browser-')), project=path.join(root,'project'), data=path.join(root,'state');
   await mkdir(project);
   const git=(...args)=>execFileSync('git',['-C',project,...args],{encoding:'utf8',stdio:'pipe'});
   git('init','-b','main');git('config','user.name','等待恢复测试');git('config','user.email','test@localhost');
   await writeFile(path.join(project,'README.md'),'original');git('add','.');git('commit','-m','初始化等待恢复测试');
+  if (followup) {
+    await writeFile(path.join(project,'runner.example.json'),'{}\n');
+    await writeFile(path.join(project,'.gitignore'),'/runner.local.json\n');
+    git('add','runner.example.json','.gitignore');git('commit','-m','登记本地验收配置');
+  }
   const program=path.join(root,'role.cjs');
   await writeFile(program,`#!${process.execPath}
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
@@ -47,7 +53,17 @@ if(context.stage==='execute'){
  const log=path.join(context.execution_root,'actual.log');fs.writeFileSync(log,check.stdout);
  report.execution_results=[{check_id:'check:1',command:'node --test tests/delivery.test.cjs',status:'passed',exit_code:check.status,stdout:log,stderr:'',artifacts:[log]}];report.evidence=[log];
 }
-if(context.stage==='review'){assert.equal(fs.readFileSync(path.join(context.workspace,'app.txt'),'utf8'),'delivered');report.evidence=context.receipts[context.task.id].evidence;}
+if(context.stage==='review'){
+ assert.equal(fs.readFileSync(path.join(context.workspace,'app.txt'),'utf8'),'delivered');
+ report.evidence=context.receipts[context.task.id].evidence;
+ if(context.task.id==='BUILD'&&context.agent.model==='followup'){
+  const source=context.repositories.main.source_root,config=path.join(source,'runner.local.json');
+  if(!fs.existsSync(config)){
+   report.action='wait';report.blockers=['缺少本地验收配置'];report.wait_condition='等待本地验收配置';
+   report.wait_probe={kind:'path_exists',repository:'main',location:'source',path:'runner.local.json'};
+  }else assert.equal(fs.readFileSync(config,'utf8'),fs.readFileSync(path.join(source,'runner.example.json'),'utf8'));
+ }
+}
 if(context.stage==='recover'){
  report.action='wait';
  report.summary=ruling;
@@ -67,9 +83,35 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
   await page.getByLabel('任务名称',{exact:true}).fill('等待恢复闭环');await page.getByLabel('需求',{exact:true}).fill('恢复后交付 app.txt');
   await page.getByLabel('项目绝对路径',{exact:true}).fill(project);
   await selectContentCheck(page,project);
-  for(const role of ['worker','reviewer','referee']){await page.locator('[name="'+role+'-program"]').fill(program);await page.locator('[name="'+role+'-model"]').fill(resumeWithRuling?'waiting-for-ruling':'before-wait');}
+  for(const role of ['worker','reviewer','referee']){await page.locator('[name="'+role+'-program"]').fill(program);await page.locator('[name="'+role+'-model"]').fill(followup?'followup':resumeWithRuling?'waiting-for-ruling':'before-wait');}
   await page.getByLabel('每项验收后合回原分支').check();
-  await page.getByRole('button',{name:'创建',exact:true}).click();await page.getByRole('button',{name:'运行任务',exact:true}).click();
+  await page.getByRole('button',{name:'创建',exact:true}).click();
+  if (followup) {
+    const panel = page.getByRole('region',{name:'持续跟踪与恢复',exact:true});
+    await openWorkspacePanel(page,page.locator('.recovery-followup'));
+    await panel.getByRole('status').getByText('自动修复已关闭',{exact:true}).waitFor();
+    await panel.getByLabel('模板文件',{exact:true}).fill('runner.example.json');
+    await panel.getByLabel('目标配置',{exact:true}).fill('not-ignored.json');
+    await panel.getByRole('button',{name:'保存并启用',exact:true}).click();
+    await panel.getByRole('alert').getByText(/Git 已忽略/).waitFor();
+    await panel.getByLabel('目标配置',{exact:true}).fill('runner.local.json');
+    await panel.getByRole('button',{name:'保存并启用',exact:true}).click();
+    await panel.getByRole('status').getByText('自动修复已启用',{exact:true}).waitFor();
+    await page.reload();
+    await page.locator('#task-list [data-task-id="task-1"]').click();
+    await openWorkspacePanel(page,page.locator('.recovery-followup'));
+    assert.equal(await panel.getByLabel('目标配置',{exact:true}).inputValue(),'runner.local.json');
+    await page.getByRole('button',{name:'运行任务',exact:true}).click();
+    await page.locator('.task-button[aria-pressed="true"][data-task-state="Succeeded"]').waitFor({timeout:45000});
+    await panel.getByText(/配置已补齐.*runner.local.json/).waitFor();
+    await panel.getByText('等待本地验收配置',{exact:true}).waitFor();
+    assert.equal(await readFile(path.join(project,'runner.local.json'),'utf8'),'{}\n');
+    assert.equal(await readFile(path.join(project,'app.txt'),'utf8'),'delivered');
+    await panel.getByRole('button',{name:'关闭自动修复',exact:true}).click();
+    await panel.getByRole('status').getByText('自动修复已关闭',{exact:true}).waitFor();
+    return;
+  }
+  await page.getByRole('button',{name:'运行任务',exact:true}).click();
   const workflowFile=path.join(data,'native-runs/task-1/workflow.json');
   if(resumeWithRuling){
     const ruling='裁判结论：修订输出要求，交付 app.txt';

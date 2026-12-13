@@ -907,6 +907,12 @@ impl Session {
             .as_ref()
             .ok_or("此操作需要持久化数据目录")?;
         let run = directory.join("native-runs").join(task_id);
+        if action == "recovery-followup" {
+            if state.records[index].agent.is_none() || state.records[index].legacy {
+                return Err("持续跟踪适用于原生 AI 任务".into());
+            }
+            return crate::native_followup::operate(&run, &payload);
+        }
         if [
             "delete",
             "cleanup",

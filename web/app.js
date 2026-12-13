@@ -4,7 +4,7 @@ import {retentionCreation,retentionPanel} from "./retention-ui.js";
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
 import { createTransport, createRefreshQueue, createTaskPoller } from "./transport.js";
 import { initializeLayout, initializeTheme } from "./layout.js";
-import {supervisionPanel,supervisionCreation} from "./supervision-ui.js";
+import {supervisionPanel,supervisionCreation,recoveryFollowupPanel} from "./supervision-ui.js";
 import { initializeOverview, legacyPanel } from "./overview-ui.js";
 import { moduleHistory } from "./log-ui.js";
 import {taskManagement,initializeArchives} from "./task-management-ui.js";
@@ -137,6 +137,8 @@ function addTask(task, transport) {
   if (agent) {page.dataset.agentTaskId=task.id;agent.removeAttribute("data-agent-task-id");page.append(agent);}
   if (task.kind === "legacy") page.append(legacyPanel(task,transport,report));
   const supervision=supervisionPanel(transport,task.id),retention=retentionPanel(transport,task.id);page.append(supervision,retention);
+  const followup = agent && !task.workflow?.directory_project ? recoveryFollowupPanel(task, transport, refreshTasks) : null;
+  if (followup) page.append(followup);
   const modules = new Map();
   for (const module of task.modules) {
     const panel = template.content.firstElementChild.cloneNode(true);
@@ -179,7 +181,7 @@ function addTask(task, transport) {
     if(panel){panel.open=true;panel.querySelector("summary").focus();}
   });
   actions.prepend(confirmation);
-  views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, management, workspace, dashboard, task, confirmation });
+  views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, followup, management, workspace, dashboard, task, confirmation });
 
   const button = document.createElement("button");
   button.type = "button";
@@ -295,7 +297,7 @@ function updateTask(task) {
     if (activeStates.has(task.status)) { view.agent?.tick(task); view.dashboard.tick(task); }
     return;
   }
-  view.agent?.update(task);view.management?.update(task);view.dashboard?.update(task);
+  view.agent?.update(task);view.management?.update(task);view.dashboard?.update(task);view.followup?.update(task);
   const active = ["Running", "Pausing", "Stopping"].includes(task.status);
   const autoWaiting=automaticRecoveryPending(task);
   const runnable = task.modules.some((module) => module.runnable);

@@ -3433,6 +3433,53 @@ fn waiting_review_respects_pause_stop_and_manual_resume_keeps_the_saved_submissi
     }
 }
 #[test]
+fn native_followup_restores_only_the_approved_file_and_resumes_the_saved_review() {
+    let (fixture, project, mut input) = setup();
+    fs::write(project.join(".git/info/exclude"), "ready\n").unwrap();
+    fs::write(project.join("ready.example"), "committed configuration\n").unwrap();
+    git(&project, &["add", "-f", "ready.example"]);
+    git(&project, &["commit", "-m", "登记本地配置模板"]);
+    input["agent"]["requirement"] = json!("wait-review-source");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let rule = json!({"action":"save","template":"ready.example","target":"ready"});
+    for target in ["../ready", "not-ignored"] {
+        assert!(session.task_operation(id, "recovery-followup", json!({"action":"save","template":"ready.example","target":target})).is_err());
+    }
+    session.task_operation(id, "recovery-followup", rule.clone()).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let before = agent_workflow::read(&run).unwrap();
+    assert_eq!(before.calls, 4);
+    assert!(!project.join("ready").exists());
+    drop(session);
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    assert_eq!(session.task_operation(id, "recovery-followup", json!({})).unwrap()["enabled"], true);
+    session.task_operation(id, "recovery-followup", json!({"action":"disable"})).unwrap();
+    let _listener = session.control_listener(|_| {});
+    probe_now(&run);
+    wait_for_native(&session, id, |task| task["workflow"]["recovery_wait"]["probes"] == 1);
+    assert!(!project.join("ready").exists());
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, before.calls);
+    session.task_operation(id, "recovery-followup", rule).unwrap();
+    probe_now(&run);
+    wait_for_native(&session, id, |task| task["status"] == "Succeeded");
+    assert_eq!(fs::read_to_string(project.join("ready")).unwrap(), "committed configuration\n");
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(after.calls, 7);
+    assert_eq!(after.binding.input_revision, before.binding.input_revision);
+    let receipt = &session.list_tasks()[0]["workflow"]["recovery_followup"]["last_intervention"];
+    assert_eq!(receipt["status"], "restored");
+    assert_eq!(receipt["binding"], json!(before.binding));
+    assert_eq!(receipt["call"], 4);
+    let context: Value = serde_json::from_slice(&fs::read(run.join("turns/000005/context.json")).unwrap()).unwrap();
+    assert_eq!(context["stage"], "review");
+    assert_eq!(context["receipts"]["BUILD"]["action"], "submit");
+    assert_eq!(context["receipts"]["/recovery/observation"]["acceptance"], false);
+}
+#[test]
 fn increasing_budget_automatically_resumes_the_saved_candidate_without_reexecution() {
     let (fixture, project, mut input) = setup();
     input["agent"]["max_agent_calls"] = json!(3);

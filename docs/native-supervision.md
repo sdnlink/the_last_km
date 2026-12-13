@@ -28,6 +28,21 @@ Windows 使用安装目录下的 `auto-monitor-desktop.exe watch --data-dir <数
 
 Cron 支持数字、`*`、列表、范围和步长，星期中的 0 和 7 均表示周日。配置检查包括字段范围和有效时区；时区转换包含夏令时。保存已有日程保留暂停状态和最近报告。旧数据中的 `provider` 字段仍可读取，但原生巡检不会使用它；已保存的活动旧日程在程序启动后由原生线程执行一次并重新计算下次时间。此前通过 Paseo 创建的外部日程不会由本地迁移逻辑删除，如仍存在，应在原 Paseo 服务中单独清理，避免重复巡检。
 
+## 持续跟踪与恢复
+
+在原生 AI 任务的「任务配置 → 持续跟踪与恢复」登记一条本地配置规则。模板和目标分别填写主 Git 仓库根目录下的文件名，例如 `runner.example.json` 和 `runner.local.json`。模板须为已提交的普通文件，目标须为 Git 忽略且未跟踪的文件。保存时绑定当前模板版本。Web 常驻进程和桌面程序共用此能力。
+
+当角色在当前候选上报告 `path_exists`，且探测确认原项目中登记的目标缺失时，Auto Monitor 从绑定的 Git 模板原样恢复文件，不覆盖现有文件。随后重新探测，并沿原任务、候选和累计预算恢复角色。任务停止、暂停或预算不足时不会介入。同一条规则对同一等待只尝试一次，最近一次介入的原绑定、原因与结果可从页面或 `watch` 查看。模板版本变化时需重新保存规则。文件就绪后仍由原工作流完成验收。
+
+CLI 查看和修改示例：
+
+```sh
+auto-monitor-cli tasks recovery-followup --data-dir /absolute/state --task task-1
+auto-monitor-cli tasks recovery-followup --data-dir /absolute/state --task task-1 --file rule.json
+```
+
+`rule.json` 使用 `{"action":"save","template":"runner.example.json","target":"runner.local.json"}` 启用，或用 `{"action":"disable"}` 关闭。控制台持有写锁期间，通过任务页面更新，CLI 仍可只读查看。配置恢复以外的代码问题继续由原有 Worker、Reviewer 和 Referee 流程处理。
+
 ## 验证范围
 
 core 集成测试覆盖不安装 Paseo 时的配置、定时触发、重复触发去重、暂停、重启、单任务删除、输入校验及任务文件只读性。真实 Chrome 宽窄屏测试覆盖配置和页面刷新，宽屏测试实际等待原生服务线程执行到期巡检。Linux 使用项目私有 GTK/WebKit 运行库成功构建原生 Tauri 桌面程序，并通过真实虚拟窗口验收；本机宿主 glibc 2.28，程序入口最高要求 GLIBC_2.2.5。当前机器没有 Windows MinGW 编译器；Windows 桌面运行及安装程序仍需在 Windows runner 验收。

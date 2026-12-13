@@ -42,3 +42,81 @@ export function supervisionCreation(form){
   const update=()=>{for(const input of group.querySelectorAll("input"))input.disabled=!toggle.checked;};toggle.addEventListener("change",update);
   return {reset:update,input(){if(!toggle.checked)return null;return Object.fromEntries([...group.querySelectorAll("input")].map(input=>[input.name,input.value]));}};
 }
+
+export function recoveryFollowupPanel(task, transport, refreshTasks) {
+  const panel = document.createElement("details");
+  panel.className = "supervision-panel recovery-followup";
+  panel.dataset.settingsSection = "recovery-followup";
+  panel.innerHTML = `<summary>持续跟踪与恢复</summary>
+    <p>等待目标配置时，从主项目根目录的已提交模板生成文件。目标须被 Git 忽略。</p>
+    <form>
+      <label>模板文件<input name="template" placeholder="runner.example.json" required maxlength="128"></label>
+      <label>目标配置<input name="target" placeholder="runner.local.json" required maxlength="128"></label>
+      <div class="form-actions"><button type="submit">保存并启用</button><button type="button" data-disable>关闭自动修复</button></div>
+    </form>
+    <p role="status"></p><p data-intervention aria-live="polite" hidden></p><p data-blocker hidden></p><p role="alert" hidden></p>`;
+  const form = panel.querySelector("form");
+  const status = panel.querySelector('[role="status"]');
+  const error = panel.querySelector('[role="alert"]');
+  const intervention = panel.querySelector("[data-intervention]");
+  const blocker = panel.querySelector("[data-blocker]");
+  const disable = form.querySelector("[data-disable]");
+  let current = task.workflow?.recovery_followup;
+  let dirty = false;
+  let busy = false;
+
+  function render() {
+    status.textContent = current?.enabled ? "自动修复已启用" : "自动修复已关闭";
+    disable.hidden = !current?.enabled;
+    if (!dirty) {
+      form.elements.namedItem("template").value = current?.rule?.template || "";
+      form.elements.namedItem("target").value = current?.rule?.target || "";
+    }
+    const last = current?.last_intervention;
+    intervention.hidden = !last;
+    blocker.hidden = !last?.condition;
+    if (last) {
+      const labels = {applying: "正在恢复配置", restored: "配置已补齐", failed: "配置恢复失败"};
+      intervention.textContent = `${labels[last.status]} · ${last.target} · ${new Date(last.at).toLocaleString()}${last.error ? ` · ${last.error}` : ""}`;
+      blocker.textContent = last.condition;
+    }
+  }
+
+  async function change(payload) {
+    if (busy) return;
+    busy = true;
+    form.setAttribute("aria-busy", "true");
+    for (const control of form.elements) control.disabled = true;
+    error.hidden = true;
+    try {
+      current = await transport.taskOperation(task.id, "recovery-followup", payload);
+      dirty = false;
+      render();
+      await refreshTasks();
+    } catch (reason) {
+      error.textContent = reason.message || String(reason);
+      error.hidden = false;
+    } finally {
+      form.removeAttribute("aria-busy");
+      for (const control of form.elements) control.disabled = false;
+      busy = false;
+    }
+  }
+
+  form.addEventListener("input", () => { dirty = true; });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void change({action: "save", ...Object.fromEntries(new FormData(form))});
+  });
+  disable.addEventListener("click", () => void change({action: "disable"}));
+  panel.update = (updated) => {
+    current = updated.workflow?.recovery_followup;
+    if (current?.error) {
+      error.textContent = current.error;
+      error.hidden = false;
+    }
+    render();
+  };
+  panel.update(task);
+  return panel;
+}

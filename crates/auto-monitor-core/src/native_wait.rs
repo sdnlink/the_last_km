@@ -563,6 +563,33 @@ pub(crate) fn apply(directory: &Path, mut observed: Observation) -> Result<bool,
     if config_digest(directory, &state)? != observed.config {
         return Ok(false);
     }
+    if observed.record.status == Status::Waiting
+        && observed.record.role_wait
+        && observed.record.attempts < MAX_RESUMES
+        && observed.record.last_error.is_empty()
+        && state.budget_block_reason().is_none()
+    {
+        if let WaitProbe::PathExists {
+            repository,
+            location: Location::Source,
+            path,
+        } = &observed.record.probe
+        {
+            if repository == "main"
+                && crate::native_followup::on_path_wait(
+                    directory,
+                    &state,
+                    path,
+                    &observed.record.key,
+                    &observed.record.condition,
+                    observed.value["exists"] == false,
+                )?
+            {
+                (observed.ready, observed.value) =
+                    check(directory, &state, &observed.record, &observed.config)?;
+            }
+        }
+    }
     if observed.ready
         && !matches!(observed.record.probe, WaitProbe::SessionCleanup)
         && state.pending.is_none()

@@ -54,6 +54,7 @@ pub mod mcp;
 pub mod native_activation;
 pub mod native_cache;
 pub mod native_evolution;
+mod native_followup;
 pub mod native_guardian;
 pub mod native_isolation;
 pub mod native_lifecycle;

@@ -22,6 +22,7 @@ const EVIDENCE: Skill = skill!("review-evidence");
 const RECOVERY: Skill = skill!("task-recovery");
 const INTERFACE: Skill = skill!("interface-clarity");
 const BROWSER: Skill = skill!("browser-acceptance");
+const ENGINEERING: Skill = skill!("software-engineering");
 
 fn entry(skill: &Skill) -> Value {
     let normalized = skill.document.replace("\r\n", "\n");
@@ -77,6 +78,9 @@ pub(crate) fn for_turn(context: &Value) -> Vec<Value> {
     let reviewing = matches!(stage, "review" | "merge_review");
     let feedback = relevant_feedback(context);
     let mut selected = Vec::new();
+    if context["task_type"] == "code" && (planning || executing || reviewing) {
+        selected.push(entry(&ENGINEERING));
+    }
     if planning {
         selected.push(entry(&DECOMPOSITION));
     }
@@ -238,7 +242,9 @@ mod tests {
 
     #[test]
     fn embedded_guidance_has_source_identity_and_preserves_the_user_interface_rule() {
-        for skill in [&DECOMPOSITION, &EVIDENCE, &RECOVERY, &INTERFACE, &BROWSER] {
+        for skill in [&DECOMPOSITION, &EVIDENCE, &RECOVERY, &INTERFACE, &BROWSER,
+            &ENGINEERING,
+        ] {
             let entry = entry(skill);
             let body = entry["guidance"].as_str().unwrap();
             assert!(body.starts_with('#'));
@@ -267,5 +273,32 @@ mod tests {
             entry(&windows_document)["guidance"],
             "# Guidance\nApply current scope."
         );
+    }
+
+    #[test]
+    fn engineering_guidance_follows_code_tasks_and_does_not_expand_report_repairs() {
+        for stage in [
+            "plan",
+            "plan_assignments",
+            "coverage",
+            "execute",
+            "review",
+            "merge_execute",
+            "merge_review",
+        ] {
+            let context = json!({"stage":stage,"task_type":"code"});
+            assert!(names(context.clone()).contains(&"software-engineering".into()));
+            let mut repair = context;
+            repair["repair_only"] = json!(true);
+            assert!(names(repair).is_empty());
+        }
+        for task_type in ["documentation", "design", "deployment", "other"] {
+            assert!(!names(json!({"stage":"execute","task_type":task_type}))
+                .contains(&"software-engineering".into()));
+        }
+        for stage in ["recover", "arbitrate", "waiting"] {
+            assert!(!names(json!({"stage":stage,"task_type":"code"}))
+                .contains(&"software-engineering".into()));
+        }
     }
 }

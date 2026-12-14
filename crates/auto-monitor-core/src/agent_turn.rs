@@ -368,6 +368,9 @@ pub(super) fn template(
             RunPhase::Review => {
                 template["issues"] = json!([]);
                 template["issue_closures"] = json!([]);
+                if !state.project_policies.is_empty() {
+                    template["acceptance_evidence"] = json!([]);
+                }
             }
             RunPhase::Rebuttal => template["responses"] = json!([]),
             RunPhase::Arbitrate => template["rulings"] = json!([]),
@@ -506,10 +509,10 @@ fn prompt(context: &Value, report: &Path) -> String {
     文档任务以报告、文档和原文引用为交付；明确区分原文证据、推断和实际观察，不把范围外的产品修复作为文档验收前提。部署任务按已授权范围执行预检、构建、发布及运行验证，保存实际版本、目标状态和产物摘要；本地构建不能证明远程部署成功，恢复先核对现场避免重复发布。\n\
     project_check_discovery 是系统自动只读识别的当前工作副本检查入口，executed=false 不代表已验证。用户只需提供需求与模型，不要求用户扫描、勾选检查、配置验收命令或准备可由 Worker 处理的环境。Reviewer 根据需求和当前代码选择相关检查，为 check_ids 定义明确操作、命令与断言，不把所有扫描项强制列为验收前提；用户显式配置的 checks 继续遵守。没有现成测试或扫描失败时，Reviewer 自行核对项目并设计验证，交 Worker 编写定向测试、准备依赖和运行，返回真实 execution_results 与证据。不得因未手工扫描而 wait，也不得把空检查当作验收通过。\n\
     project_mode=directory 表示普通目录任务，workspace 是系统维护的隔离快照，Git 仅是内部快照实现。只在 workspace 完成工作，不要求用户初始化 Git 或准备分支；系统在 Reviewer 接收后写回原目录。仍需实际检查与独立审查。\n\
-    merge_execute/merge_review 表示原分支更新后的合并候选，只读取证；需要修改请 Reviewer 返回 dispatch，重新规划后由可写 Worker 修复。\n\
+    merge_execute/merge_review 表示原分支更新后的合并候选，只读取证；发现需修复的内容时，Reviewer 按本轮协议报告问题，交由可写 Worker 修复。\n\
     revise/replan 的 requests 必须包含至少一条具体修改要求或重新规划指令；即使已给出 summary 或完整 plan，也不能省略 requests。报告格式错误由原角色在只读模式修正，不能要求用户填写角色协议字段。\n\
     wait 必须说明不可替代的外部条件和责任方。wait_probe 为可选对象，以 kind 区分：path_exists（repository=main，location=source 或 workspace，path=项目相对路径）、tcp_ready（address=数字 IP:端口）、retry_after（seconds=15，允许 15–3600 秒）或 configuration_changed。retry_after 仅用于暂时不可用；同一等待最多自动续跑 3 次。未提供探测条件时仅观察执行配置变化。探测只触发原角色续跑，不证明业务成功；不能用文字猜测恢复、执行任意探测命令或要求 Watcher 做正式检查。\n\
-    execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回，包括空字符串。Plan/Coverage 尚未派单，task_id 和 candidate_id 都为空；Recover 无当前派单时 task_id 为空。不要用 binding.run_id 替代派单 task_id，也不要把规划报告中的空 candidate_id 替换为 binding.candidate_id。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过；只读阶段需修复则返回 dispatch 交规划。\n\
+    execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回，包括空字符串。Plan/Coverage 尚未派单，task_id 和 candidate_id 都为空；Recover 无当前派单时 task_id 为空。不要用 binding.run_id 替代派单 task_id，也不要把规划报告中的空 candidate_id 替换为 binding.candidate_id。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过。未启用冻结需求的 Reviewer 可用 dispatch 重新规划。\n\
     protected_paths 是各仓库内禁止修改的相对文件或目录，read_only 表示本轮源码整体只读；执行目录和缓存仍可用于报告与取证。command_directory 是命令的默认目录，可能与 workspace 不同。先读取 workspace 下适用的 AGENTS.md 和相关子目录指引；核对项目时显式指定 workspace 路径，报告、脚本和证据写到 execution_root，不在源码目录初始化执行器配置。filesystem_receipt 记录本轮实际文件保护范围，能力受限不扩大派单权限或允许只读角色修改源码。Reviewer 不得将保护路径列入可修改范围，需要变更权限时明确反馈给用户。严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
     worker_local_tcp 为 isolated_loopback 时，Linux Codex Worker 使用带回环网络的命令沙箱。将监听本机端口的服务、客户端测试和服务退出处理放在同一条 Shell 命令中，使它们共享一个网络命名空间。若旧回执中的 TCP 检查因套接字权限失败，Reviewer 可把该项复验交回 Worker，沿当前候选保留其他证据。只有 Worker 实测才能确认能力和检查结果。\n\
     规划时用 spec 冻结结构化需求，每条填写 id（R1、R2 等）、criterion_id（派单已有验收标准编号）、requirement、acceptance、check_ids（已登记检查编号，暂无机器检查时可为空并写明客观验收操作）。覆盖审查接受后才允许实施。冻结后保持 spec_version，实施提交在 claims 逐条填写 ref_requirement、implementation、verification。review 在 issues 填写 id（I-1 等）、ref_requirement（R 编号，范围外的 minor 可用 null）、severity（blocker/major/minor）、evidence（文件行或失败测试）与 status（open）。保留已有问题编号，已结案问题不得再提出。Reviewer 审查、Worker 实施和问题回应阶段如需修改冻结需求，可返回 action=request_change 及 change_request={{ref_requirements,change,reason}}。ref_requirements 使用本派单的需求编号，说明变更及理由，Worker 在改动源码之前提出。rebuttal 只读且 action 为 respond，responses 逐条填写 id、decision（fix/dispute）和 evidence。fix 只记录待修复意图，execution_status 省略或填 planned，实际修复须返回可写 execute。Reviewer 对已通过客观门的修复须在 issue_closures 逐条填写 {{id,evidence,candidate_tree}} 明确关闭；未重新列出问题不会自动结案。已裁决事项必须按裁决处理。\n\n    本轮输入：{}",report.display(),context)
@@ -524,7 +527,12 @@ pub(super) fn invoke(
 ) -> Result<Value, String> {
     let stage = checkpoint.phase;
     let writable_execution = stage == RunPhase::Execute && state.report_repairs == 0;
+    let publication_evidence = (stage == RunPhase::Execute)
+        .then(|| super::delivery::check_gate(state, checkpoint))
+        .flatten()
+        .filter(|gate| gate["repairing"] == true);
     let read_only = state.merge_verification.is_some()
+        || publication_evidence.is_some()
         || state.report_repairs > 0
         || stage != RunPhase::Execute
         || checkpoint.next_pending().is_some_and(|task| {
@@ -695,6 +703,12 @@ pub(super) fn invoke(
     context["development_kind"] = json!(state.config.development_kind);
     context["acceptance_script_shell"] = json!(crate::workflow_contract::AcceptanceShell::native());
     context["coverage_collectors"] = json!(state.config.coverage_collectors);
+    if !state.project_policies.is_empty() {
+        context["project_pipeline"] = json!(state.project_policies);
+    }
+    if let Some(gate) = publication_evidence {
+        context["publication_evidence"] = gate.clone();
+    }
     if stage == RunPhase::Recover {
         if let Some(trace) = super::phase_progress::arbitration_trace(checkpoint) {
             context["phase_loop"] = trace.clone();
@@ -718,8 +732,7 @@ pub(super) fn invoke(
                 .as_ref()
                 .map(|p| p.python.clone())
                 .unwrap_or_default(),
-        },
-    ) {
+        }) {
         Ok(scan) => serde_json::to_value(scan).map_err(err)?,
         Err(error) => {
             json!({"executed":false,"checks":[],"error":error,"fallback":"Reviewer 读取当前项目并设计验证，Worker 准备环境和实际执行"})
@@ -817,15 +830,24 @@ pub(super) fn invoke(
         context["attempt_history"] = json!(state.deliveries.iter()
             .filter(|row| row["task_id"] == task_id)
             .rev().take(8).collect::<Vec<_>>());
-        if let Some(gate) = checkpoint.receipts.get(crate::workflow_contract::GATE).filter(|gate|
-            gate["binding"] == json!(state.binding) && gate["task_id"] == task_id && gate["passed"] == false
-        ) {
+        if let Some(gate) = checkpoint.receipts.get(crate::workflow_contract::GATE).filter(|gate| {
+                gate["binding"] == json!(state.binding) && gate["task_id"] == task_id && gate["passed"] == false
+            }) {
             context["failed_verification"] = gate.clone();
         }
     }
     context["skills"] = json!(crate::agent_skills::for_turn(&context));
     save_json(&call.join("context.json"), &context).map_err(err)?;
     let mut instruction = prompt(&context, &report);
+    if !state.project_policies.is_empty() && state.report_repairs == 0 {
+        instruction.push_str("\n项目启用了严格流水线。每条验收项都须关联实际检查。在 review 返回 accept 时，在 acceptance_evidence 为每条需求填写 {ref_requirement,check_id}，check_id 取自当前派单已通过的客观检查并与该需求关联。project_pipeline 中的覆盖范围和必验检查由程序执行。");
+    }
+    if publication_evidence.is_some() && state.report_repairs == 0 {
+        instruction.push_str("\n本轮只为 publication_evidence.current_tree 补齐原始检查证据。核对 required_checks，实际运行有关检查，在 execution_root 保存日志和产物，提交 exit_code、stdout、stderr 和 artifacts。项目源码只读。需要修改项目文件才能完成时，返回 wait，写明缺少的文件和需要的派单调整。");
+    }
+    if stage == RunPhase::Review && crate::workflow_contract::enabled(checkpoint) {
+        instruction.push_str("\n当前候选采用冻结需求审查协议。发现缺陷用 revise 并在 issues 记录证据，需要改变冻结需求时用 request_change。dispatch 仅适用于未启用冻结需求的审查。");
+    }
     if design_task {
         instruction.push('\n');
         instruction.push_str(super::design::INSTRUCTIONS);
@@ -894,7 +916,7 @@ pub(super) fn invoke(
     if context.get("phase_loop").is_some() {
         instruction.push_str("\nphase_loop 是近期未取得独立验收的阶段记录。结合当前候选和原始回执，返回 replan，指出须改变的派单、操作和验证方法。缺少无法替代的外部条件时返回 wait，说明责任方及恢复条件。禁止重试原动作、实施或运行检查。");
     } else if stage == RunPhase::Recover && state.last_error == super::REPEATED_RECOVERY {
-        instruction.push_str("\n上次仲裁动作已被拒绝。只根据 invalid_report 和已有证据修订仲裁决定，禁止重新实施或取证。给 Reviewer 具体的重新规划要求；若该路线也已尝试且仍缺少外部条件，返回 wait 并说明责任方和可核对的恢复条件。");
+        instruction.push_str("\n上次仲裁动作已被拒绝。只根据 invalid_report 和已有证据修订仲裁决定。返回 replan 时，给 Reviewer 实质不同的派单调整、执行步骤或验证方式。需要外部条件时返回 wait，说明责任方和可核对的恢复条件。");
     } else if state.report_repairs > 0 {
         instruction.push_str("\n本轮仅修正上轮报告格式或规划合同。禁止重新实施、运行检查或采集证据；原始输出仍在上轮 turns 目录。保持已有代码和操作事实，只返回修正后的报告。");
     }
@@ -1285,7 +1307,8 @@ pub(super) fn invoke(
         if role.provider == "paseo" || mcp_server.as_ref().is_some_and(|server| server.transport != "stdio") {
             return Err("界面设计执行器须支持本机强制文件隔离".into());
         }
-        Some(crate::native_isolation::isolate_design_role(&mut request, &call, writable_design.as_deref(), &protected_paths)?)
+        Some(crate::native_isolation::isolate_design_role(&mut request, &call, writable_design.as_deref(), &protected_paths,
+        )?)
     } else if mcp_server
         .as_ref()
         .is_none_or(|server| server.transport == "stdio")

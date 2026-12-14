@@ -134,12 +134,14 @@ fn role_child() {
         .unwrap()
         .contains("review-revision-once");
     let has_feedback = context["receipts"]["/review/BUILD"]["action"] == "revise";
+    let evidence_repair = context["publication_evidence"].is_object();
     let missing_proof = context["requirement"]
         .as_str()
         .unwrap()
         .contains("publication-proof-once")
         && context["task"]["id"] == "BUILD"
-        && !has_feedback;
+        && !evidence_repair
+        && context["receipts"]["/publication/check-gate"]["repairing"] != false;
     let expected = if needs_revision && (has_feedback || context["task"]["id"] == "VERIFY") {
         "delivered-v2"
     } else {
@@ -170,6 +172,31 @@ fn role_child() {
             let report = &context["invalid_report"];
             assert_eq!(report["action"], "retry_worker");
             fs::write(report_path, serde_json::to_vec(report).unwrap()).unwrap();
+            return;
+        }
+        if context["requirement"]
+            .as_str()
+            .unwrap()
+            .contains("distinct-replans")
+        {
+            assert_eq!(context["stage"], "recover");
+            assert_eq!(context["read_only"], true);
+            if context["invalid_report"]["action"] == "retry_reviewer" {
+                assert!(context["report_error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("没有可重新审查的 Worker 提交"));
+                report["action"] = json!("replan");
+                report["requests"] = json!(["重新核对交付路径", "改用 原始日志"]);
+            } else {
+                assert!(context["report_error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("已尝试相同恢复路径"));
+                report["action"] = json!("replan");
+                report["requests"] = json!(["改用独立的目录检查并保存退出码"]);
+            }
+            fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
             return;
         }
         if context["requirement"]
@@ -442,6 +469,24 @@ fn role_child() {
             report["action"] = json!("accept");
         }
         "execute" | "merge_execute" => {
+            if requirement.contains("distinct-replans")
+                && context["receipts"]["/recovery/referee"]["requests"]
+                    != json!(["改用独立的目录检查并保存退出码"])
+            {
+                std::process::exit(7);
+            }
+            if evidence_repair {
+                assert_eq!(context["read_only"], true);
+                assert!(fs::write(root.join("app.txt"), "unauthorized").is_err());
+                assert_eq!(
+                    context["publication_evidence"]["current_tree"],
+                    context["submitted_tree"]
+                );
+                assert_eq!(
+                    context["publication_evidence"]["review"]["action"],
+                    "accept"
+                );
+            }
             if requirement.contains("repeat-referee-retry")
                 && !requirement.contains("裁判补充：采用已确认的替代方案")
             {
@@ -511,6 +556,7 @@ fn role_child() {
             }
             if (context["task"]["id"] == "BUILD" || context["task"]["id"] == "API")
                 && context["task"]["kind"] != "verification"
+                && !evidence_repair
             {
                 fs::write(root.join("app.txt"), expected).unwrap();
                 if requirement.contains("unicode-files") {
@@ -737,14 +783,18 @@ fn role_child() {
                     report_path.parent().unwrap().file_name().unwrap().to_string_lossy()
                 )]);
             }
-            if missing_proof
-                && context["receipts"]["/publication/check-gate"]["status"] == "not_ready"
-            {
-                report["action"] = json!("revise");
-                report["requests"] = json!(["补交真实检查的原始日志，再申请合并"]);
-            }
         }
         "recover" => {
+            if requirement.contains("distinct-replans") {
+                if context["receipts"]["/recovery/referee"].is_null() {
+                report["action"] = json!("retry_reviewer");
+                } else {
+                    report["action"] = json!("replan");
+                report["requests"] = json!([" 改用   原始日志 ", "重新核对交付路径"]);
+            }
+                fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
+                return;
+            }
             if context["phase_loop"].is_array() {
                 assert_eq!(context["read_only"], true);
                 assert_eq!(context["failed_stage"], "plan");
@@ -1080,8 +1130,10 @@ subprocess.run([{binary},'--ignored','--exact','role_child','--nocapture','--qui
     let run = data.join("native-runs").join(id);
     let state = agent_workflow::read(&run).unwrap();
     let task = &session.list_tasks()[0];
-    let stderr = || fs::read_to_string(run.join(format!("turns/{:06}/stderr.log", state.calls)))
-        .unwrap_or_default();
+    let stderr = || {
+        fs::read_to_string(run.join(format!("turns/{:06}/stderr.log", state.calls)))
+        .unwrap_or_default()
+    };
     assert_eq!(task["status"], "Succeeded", "{task}\n{}", stderr());
     assert_eq!(state.calls, 6);
     assert_eq!(
@@ -1681,6 +1733,8 @@ fn cleanup_archives_declared_workspace_binaries_and_activation_uses_the_verified
     let archived = PathBuf::from(entry["path"].as_str().unwrap());
     assert!(archived.is_file());
     assert_eq!(rows.len(), 1, "unchanged binary should be archived once");
+    let evaluation = session.task_operation(id, "history-evaluate", json!({})).unwrap();
+    assert!(evaluation["deliveries"].as_array().unwrap().iter().flat_map(|row| row["checks"].as_array().unwrap()).any(|row| row["original_intact"] == false && row["evidence_intact"] == true), "历史评测须复用已核对摘要的封存副本");
     let destination = fixture.0.join("installed-program");
     fs::write(&destination, "previous program").unwrap();
     let activated = session
@@ -1817,6 +1871,210 @@ fn only_accepted_native_artifacts_can_activate_and_rollback_preserves_original()
 }
 
 #[test]
+fn deployment_approval_binds_the_release_recovers_installation_and_preserves_rollback() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("activation-artifact：交付并核对原生产物");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap().to_owned();
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(&id);
+    let source = run.join("turns/000003/native-artifact");
+    let destination = fixture.0.join("approved-program");
+    fs::write(&destination, "previous program").unwrap();
+    let payload = json!({"source":source,"destination":destination,"target":"production-local-test"});
+    assert_eq!(session.task_operation(&id, "deployment-status", json!({})).unwrap()["status"], "unconfigured");
+    let requested = session.task_operation(&id, "deployment-request", payload.clone()).unwrap();
+    assert_eq!(requested["status"], "pending");
+    assert_eq!(session.task_operation(&id, "deployment-request", payload.clone()).unwrap(), requested);
+    assert!(session.task_operation(&id, "activate", payload.clone()).is_err());
+    let apply = json!({"request_id":requested["id"]});
+    assert!(session.task_operation(&id, "deployment-apply", apply.clone()).is_err());
+    assert!(session.task_operation(&id, "deployment-decide", json!({"request_id":"stale","decision":"approve","actor":"reviewer"})).is_err());
+    session.task_operation(&id, "deployment-decide", json!({"request_id":requested["id"],"decision":"approve","actor":"release-reviewer"})).unwrap();
+    drop(session);
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    assert_eq!(session.task_operation(&id, "deployment-status", json!({})).unwrap()["status"], "approved");
+    fs::write(&destination, "concurrent edit").unwrap();
+    assert!(session.task_operation(&id, "deployment-apply", apply.clone()).unwrap_err().contains("审批后发生变化"));
+    let mut not_started = session.task_operation(&id, "deployment-status", json!({})).unwrap();
+    not_started["status"] = json!("deploying");
+    fs::write(run.join("deployment-approval.json"), serde_json::to_vec(&not_started).unwrap()).unwrap();
+    assert!(session.task_operation(&id, "deployment-apply", apply.clone()).unwrap_err().contains("外部修改"));
+    assert_eq!(fs::read_to_string(&destination).unwrap(), "concurrent edit");
+    assert!(!run.join("activation.json").exists());
+    fs::write(&destination, "previous program").unwrap();
+    let installed = session.task_operation(&id, "deployment-apply", apply.clone()).unwrap();
+    assert_eq!(installed["status"], "deployed");
+    assert_eq!(session.task_operation(&id, "deployment-apply", apply.clone()).unwrap(), installed);
+    assert_eq!(session.task_operation(&id, "deployment-request", payload).unwrap(), installed);
+    // Simulate replacement-before-approval-journal interruption; the native
+    // activation receipt must reconcile without replacing the original backup.
+    let mut interrupted = installed.clone();
+    interrupted["status"] = json!("deploying");
+    fs::write(run.join("deployment-approval.json"), serde_json::to_vec(&interrupted).unwrap()).unwrap();
+    assert_eq!(session.task_operation(&id, "deployment-apply", apply.clone()).unwrap()["status"], "deployed");
+    assert_eq!(session.task_operation(&id, "deployment-rollback", apply.clone()).unwrap()["status"], "rolled_back");
+    assert_eq!(fs::read_to_string(&destination).unwrap(), "previous program");
+    assert_eq!(session.task_operation(&id, "deployment-rollback", apply).unwrap()["status"], "rolled_back");
+    let audit = session.task_operation(&id, "history-evaluate", json!({})).unwrap();
+    assert_eq!(audit["fresh_execution"], false);
+    assert_eq!(audit["invalid_reports"], 0);
+    assert_eq!(audit["measured_turns"], agent_workflow::read(&run).unwrap().calls);
+    assert!(audit["deliveries"].as_array().unwrap().iter().all(|row| row["commit_tree_matches"] == true && row["in_source_branch"] == true));
+    let context = run.join("turns/000003/context.json");
+    let report = run.join("turns/000003/report.json");
+    let original = fs::read(&report).unwrap();
+    fs::write(&report, "invalid").unwrap();
+    assert_eq!(session.task_operation(&id, "history-evaluate", json!({})).unwrap()["invalid_reports"], 1);
+    assert_eq!(fs::read(&report).unwrap(), b"invalid", "评测不能修正或执行历史报告");
+    fs::write(&report, original).unwrap();
+    fs::remove_file(context).unwrap();
+    assert_eq!(session.task_operation(&id, "history-evaluate", json!({})).unwrap()["unmeasured_turns"], 1);
+    fs::write(run.join("turns/ordinary-file"), "not a turn").unwrap();
+    let unknown = run.join("turns/unsupported");
+    fs::create_dir(&unknown).unwrap();
+    fs::write(unknown.join("context.json"), r#"{"stage":"future-stage"}"#).unwrap();
+    fs::write(unknown.join("report.json"), "{}").unwrap();
+    assert_eq!(session.task_operation(&id, "history-evaluate", json!({})).unwrap()["unmeasured_turns"], 2);
+}
+
+#[test]
+fn cancelled_deployment_requires_a_new_approval_and_detects_artifact_and_candidate_changes() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("activation-artifact：交付并核对原生产物");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let source = run.join("turns/000003/native-artifact");
+    let destination = fixture.0.join("program");
+    let payload = json!({"source":source,"destination":destination,"target":"local-test"});
+    let first = session.task_operation(id, "deployment-request", payload.clone()).unwrap();
+    session.task_operation(id, "deployment-decide", json!({"request_id":first["id"],"decision":"cancel","actor":"user"})).unwrap();
+    assert!(session.task_operation(id, "deployment-apply", json!({"request_id":first["id"]})).is_err());
+    let second = session.task_operation(id, "deployment-request", payload).unwrap();
+    assert_ne!(first["id"], second["id"]);
+    assert!(run.join("deployment-history").join(format!("{}.json",first["id"].as_str().unwrap())).is_file());
+    let artifact = fs::read(&source).unwrap();
+    fs::write(&source, "tampered").unwrap();
+    let approval = json!({"request_id":second["id"],"decision":"approve","actor":"reviewer"});
+    assert!(session.task_operation(id, "deployment-decide", approval.clone()).unwrap_err().contains("部署产物已变化"));
+    fs::write(&source, artifact).unwrap();
+    let mut state = agent_workflow::read(&run).unwrap();
+    state.binding.input_revision.push_str("changed");
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+    assert!(session.task_operation(id, "deployment-decide", approval.clone()).unwrap_err().contains("部署候选或验收记录已变化"));
+    state.binding.input_revision.truncate(state.binding.input_revision.len()-"changed".len());
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+    fs::write(state.config.cwd.join(".auto-monitor-pipeline.json"), r#"{"version":1,"required_checks":["tests"]}"#).unwrap();
+    assert!(session.task_operation(id, "deployment-decide", approval).unwrap_err().contains("流水线策略已新增"));
+    assert!(!destination.exists());
+}
+
+#[test]
+fn legacy_activation_backup_cannot_be_claimed_by_a_new_deployment_approval() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("activation-artifact：交付并核对原生产物");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    assert!(session.task_operation(id, "publication-queue", json!({})).unwrap()["position"].is_null());
+    assert!(session.task_operation(id, "deployment-request", json!({})).unwrap_err().contains("已完成独立验收"));
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let source = run.join("turns/000003/native-artifact");
+    let destination = fixture.0.join("program");
+    fs::write(&destination, "original before legacy activation").unwrap();
+    let release = json!({"source":source,"destination":destination,"target":"local-production"});
+    let state = agent_workflow::read(&run).unwrap();
+    let completed = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    let mut interrupted_checkpoint = completed.clone();
+    interrupted_checkpoint.phase = RunPhase::Review;
+    save_run(&state.checkpoint_directory, &interrupted_checkpoint).unwrap();
+    assert!(session.task_operation(id, "deployment-request", release.clone()).unwrap_err().contains("等待任务完成全部验收"));
+    save_run(&state.checkpoint_directory, &completed).unwrap();
+    session.task_operation(id, "activate", release.clone()).unwrap();
+    let request = session.task_operation(id, "deployment-request", release.clone()).unwrap();
+    let decide = |request: &Value| json!({"request_id":request["id"],"decision":"approve","actor":"reviewer"});
+    session.task_operation(id, "deployment-decide", decide(&request)).unwrap();
+    let apply = json!({"request_id":request["id"]});
+    assert!(session.task_operation(id, "deployment-apply", apply.clone()).unwrap_err().contains("备份不属于本次审批"));
+    assert_eq!(fs::read(&destination).unwrap(), fs::read(&source).unwrap());
+    assert_eq!(session.task_operation(id, "deployment-status", json!({})).unwrap()["status"], "deploying");
+    let mut another = release.clone();
+    another["target"] = json!("another-production");
+    assert!(session.task_operation(id, "deployment-request", another).unwrap_err().contains("原部署尚待恢复"));
+    session.task_operation(id, "deployment-rollback", apply).unwrap();
+    assert_eq!(fs::read_to_string(&destination).unwrap(), "original before legacy activation");
+    let retry = session.task_operation(id, "deployment-request", release).unwrap();
+    assert_ne!(request["id"], retry["id"]);
+    session.task_operation(id, "deployment-decide", decide(&retry)).unwrap();
+    assert_eq!(session.task_operation(id, "deployment-apply", json!({"request_id":retry["id"]})).unwrap()["status"], "deployed");
+    let context = run.join("turns/000001/context.json");
+    let context_bytes = fs::read(&context).unwrap();
+    fs::write(&context, "invalid context").unwrap();
+    assert!(session.task_operation(id, "history-evaluate", json!({})).is_err());
+    fs::write(&context, context_bytes).unwrap();
+    let wrappers = fixture.0.join("git-wrapper");
+    fs::create_dir(&wrappers).unwrap();
+    let wrapper = wrappers.join("git");
+    fs::write(&wrapper, "#!/bin/sh\nprintf ' ' >> \"$AM_EVALUATION_WORKFLOW\"\nexec /usr/bin/git \"$@\"\n").unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    let original = fs::read(run.join("workflow.json")).unwrap();
+    let observed = Command::new(std::env::current_exe().unwrap()).args(["--ignored","--exact","history_evaluation_child","--nocapture","--"]).arg(&run).env("PATH",format!("{}:/usr/bin:/bin",wrappers.display())).env("AM_EVALUATION_WORKFLOW",run.join("workflow.json")).output().unwrap();
+    assert!(observed.status.success(), "{}\n{}",String::from_utf8_lossy(&observed.stdout),String::from_utf8_lossy(&observed.stderr));
+    assert_ne!(fs::read(run.join("workflow.json")).unwrap(), original);
+    fs::write(run.join("workflow.json"), original).unwrap();
+}
+
+#[test]
+#[ignore = "由父测试驱动只读历史评测子进程"]
+fn history_evaluation_child() {
+    let run = std::env::args_os().last().unwrap();
+    assert!(auto_monitor_core::history_evaluation::evaluate(Path::new(&run)).unwrap_err().contains("工作流在历史评测期间发生变化"));
+}
+
+#[test]
+fn queued_publication_reopens_without_repeating_the_accepted_assignment() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = created["id"].as_str().unwrap().to_owned();
+    let before = git(&project, &["rev-parse","HEAD"]);
+    let lock = fs::OpenOptions::new().write(true).create(true).truncate(false).open(project.join(".git/auto-monitor-publication.lock")).unwrap();
+    lock.lock().unwrap();
+    session.start_task(&id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(&id);
+    let waiting = agent_workflow::read(&run).unwrap();
+    assert_eq!(waiting.pending.as_ref().unwrap()["action"], "accept");
+    assert_eq!(waiting.pending_phase, Some(RunPhase::Review));
+    assert_eq!(session.task_operation(&id,"publication-queue",json!({})).unwrap()["position"],1);
+    assert_eq!(git(&project, &["rev-parse","HEAD"]), before);
+    assert!(!project.join("app.txt").exists());
+    drop(session);
+    lock.unlock().unwrap();
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    reopened.start_task(&id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(reopened.list_tasks()[0]["status"], "Succeeded");
+    let completed = agent_workflow::read(&run).unwrap();
+    let following: Vec<_> = (waiting.calls+1..=completed.calls).map(|call| {
+        let context: Value = serde_json::from_slice(&fs::read(run.join("turns").join(format!("{call:06}/context.json"))).unwrap()).unwrap();
+        (context["stage"].as_str().unwrap().to_owned(),context["task"]["id"].as_str().unwrap().to_owned())
+    }).collect();
+    assert_eq!(following, [("execute".to_owned(),"VERIFY".to_owned()),("review".to_owned(),"VERIFY".to_owned())], "续接只执行尚未完成的最终验收，不重做 BUILD 的 Worker 或 Reviewer");
+    assert_eq!(completed.deliveries.iter().filter(|row| row["kind"]=="accepted" && row["task_id"]=="BUILD").count(),1);
+    assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(), "delivered");
+    assert!(reopened.task_operation(&id,"publication-queue",json!({})).unwrap()["position"].is_null());
+}
+
+#[test]
 fn rust_cache_reuse_does_not_dirty_projects_without_target_ignore_rules() {
     let (fixture, project, input) = setup();
     fs::write(
@@ -1950,9 +2208,22 @@ fn reviewer_acceptance_without_original_check_evidence_does_not_merge_source() {
     assert!(state.deliveries.iter().all(|row| row["kind"] != "accepted"));
     let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
     assert_eq!(
+        checkpoint.phase, RunPhase::Execute);
+    assert_eq!(
         checkpoint.receipts["/publication/check-gate"]["artifacts_intact"],
         false
     );
+    // 模拟发布门禁已保存、工作流尚未来得及消费 Reviewer 报告的重启现场。
+    let mut interrupted = state;
+    interrupted.pending = Some(checkpoint.receipts["/publication/check-gate"]["review"].clone());
+    interrupted.pending_phase = Some(RunPhase::Review);
+    fs::write(
+        run.join("workflow.json"),
+        serde_json::to_vec(&interrupted).unwrap(),
+    )
+    .unwrap();
+    drop(session);
+    let session = Session::open(&data, &[], vec![]).unwrap();
     session
         .task_operation(id, "budget", json!({"max_agent_calls":20}))
         .unwrap();
@@ -1963,7 +2234,19 @@ fn reviewer_acceptance_without_original_check_evidence_does_not_merge_source() {
         "{}",
         session.list_tasks()[0]
     );
-    assert_eq!(agent_workflow::read(&run).unwrap().calls, 9);
+    let completed = agent_workflow::read(&run).unwrap();
+    assert_eq!(completed.calls, 8);
+    let repair: Value =
+        serde_json::from_slice(&fs::read(run.join("turns/000005/context.json")).unwrap()).unwrap();
+    assert_eq!(repair["stage"], "execute");
+    assert_eq!(repair["read_only"], true);
+    let builds: Vec<_> = completed
+        .deliveries
+        .iter()
+        .filter(|row| row["kind"] == "candidate" && row["task_id"] == "BUILD")
+        .collect();
+    assert_eq!(builds.len(), 2);
+    assert_eq!(builds[0]["tree"], builds[1]["tree"]);
     assert_eq!(
         fs::read_to_string(project.join("app.txt")).unwrap(),
         "delivered"
@@ -2377,7 +2660,8 @@ fn repeated_referee_retry_releases_pending_requirements_after_bounded_correction
     blocked.pending = blocked.invalid_report.take();
     blocked.pending_phase = Some(RunPhase::Recover);
     blocked.report_repairs = 0;
-    fs::write(run.join("workflow.json"), serde_json::to_vec(&blocked).unwrap()).unwrap();
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&blocked).unwrap(),
+    ).unwrap();
     let session = Session::open(&data, &[], vec![]).unwrap();
     let ruling = "裁判补充：采用已确认的替代方案";
     let result = session
@@ -2393,10 +2677,42 @@ fn repeated_referee_retry_releases_pending_requirements_after_bounded_correction
     let task = session.list_tasks().pop().unwrap();
     assert_eq!(task["status"], "Succeeded", "{task}");
     let next: Value = serde_json::from_slice(
-        &fs::read(run.join("turns/000009/context.json")).unwrap(),
-    ).unwrap();
+        &fs::read(run.join("turns/000009/context.json")).unwrap()).unwrap();
     assert_eq!(next["stage"], "plan");
-    assert_eq!(next["requirement"].as_str().unwrap().matches(ruling).count(), 1);
+    assert_eq!(next["requirement"].as_str().unwrap().matches(ruling).count(), 1
+    );
+    assert_eq!(
+        fs::read_to_string(project.join("app.txt")).unwrap(),
+        "delivered"
+    );
+}
+
+#[test]
+fn referee_deduplicates_equivalent_replans_and_routes_a_different_request() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("distinct-replans 交付 app.txt");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session
+        .create_task(serde_json::from_value(input).unwrap())
+        .unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let task = session.list_tasks().pop().unwrap();
+    assert_eq!(task["status"], "Succeeded", "{task}");
+    let run = data.join("native-runs").join(id);
+    let journal: Value =
+        serde_json::from_slice(&fs::read(run.join("adaptive-recovery.json")).unwrap()).unwrap();
+    let episodes = journal["episodes"].as_array().unwrap();
+    assert_eq!(episodes.len(), 1);
+    let reasons = episodes[0]["reasons"].as_array().unwrap();
+    assert_eq!(reasons.len(), 2, "无效动作和等价请求不能占用恢复额度");
+    assert!(reasons.iter().all(|reason| {
+        reason
+            .as_str()
+            .unwrap()
+            .starts_with("Some(Execute):replan:")
+    }));
     assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(), "delivered");
 }
 
@@ -3459,7 +3775,9 @@ fn native_followup_restores_only_the_approved_file_and_resumes_the_saved_review(
     session.task_operation(id, "recovery-followup", json!({"action":"disable"})).unwrap();
     let _listener = session.control_listener(|_| {});
     probe_now(&run);
-    wait_for_native(&session, id, |task| task["workflow"]["recovery_wait"]["probes"] == 1);
+    wait_for_native(&session, id, |task| {
+        task["workflow"]["recovery_wait"]["probes"] == 1
+    });
     assert!(!project.join("ready").exists());
     assert_eq!(agent_workflow::read(&run).unwrap().calls, before.calls);
     session.task_operation(id, "recovery-followup", rule).unwrap();
@@ -3802,7 +4120,7 @@ fn missing_configured_evidence_is_not_accepted_even_without_auto_merge() {
     configure_modules(&mut input);
     input["agent"]["requirement"] = json!("multi-module missing-module-evidence");
     input["agent"]["auto_merge"] = json!(false);
-    input["agent"]["max_agent_calls"] = json!(8);
+    input["agent"]["max_agent_calls"] = json!(10);
     let data = fixture.0.join("data");
     let session = Session::open(&data, &[], vec![]).unwrap();
     let created = session
@@ -3819,6 +4137,15 @@ fn missing_configured_evidence_is_not_accepted_even_without_auto_merge() {
     assert_eq!(progress["accepted"], json!(["API", "BUILD"]));
     let state = agent_workflow::read(&run).unwrap();
     let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(checkpoint.phase, RunPhase::Recover);
+    assert_eq!(
+        checkpoint.receipts["/publication/check-gate"]["attempts"],
+        2
+    );
+    assert_eq!(
+        checkpoint.receipts["/publication/check-gate"]["repairing"],
+        false
+    );
     assert_eq!(
         checkpoint.receipts["/publication/check-gate"]["artifacts_intact"],
         false

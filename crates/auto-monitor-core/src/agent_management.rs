@@ -11,6 +11,8 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
         "resource-usage",
         "report-draft",
         "plan-approval",
+        "publication-queue",
+        "history-evaluate",
         "design-artifacts",
         "design-preview",
         "business-progress",
@@ -27,6 +29,8 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
     }
     let mut state = read(directory)?;
     match action {
+        "history-evaluate" => return crate::history_evaluation::evaluate(directory),
+        "publication-queue" => return delivery::publication_queue(&state, directory),
         "design-artifacts" => return design::delivered(&state),
         "design-preview" => {
             let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
@@ -281,6 +285,7 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             }
             next.acceptance_plan = None;
             acceptance::validate(&next)?;
+            project_pipeline::validate(&next, &state.project_policies)?;
             state.config = next;
             state.config.requirement.push_str(&format!(
                 "\n\n[检查配置调整 {}]\n{}",
@@ -328,7 +333,7 @@ pub(super) fn update_input(
     let spec_check = crate::workflow_contract::SPEC_CHECK;
     if let Some((version, receipt)) = crate::workflow_contract::version(checkpoint)
         .as_str()
-        .and_then(|version| checkpoint.receipts.get(spec_check).map(|r| (version, r)))
+        .zip(checkpoint.receipts.get(spec_check))
         .filter(|(version, receipt)| {
             receipt["passed"] == true && receipt["spec_version"] == *version
         })

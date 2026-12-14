@@ -72,6 +72,10 @@ class ProtocolPipelineTests(unittest.TestCase):
         report = monitor.run()
         self.assertEqual(report.status, 'done', report.summary)
         self.assertEqual(len(worker.calls), 1)
+        from auto_monitor.skills import guidance
+        engineering = guidance('software-engineering')
+        for call in [*worker.calls, *reviewer.calls]:
+            self.assertIn(engineering, call['prompt'])
         self.assertTrue(report.records[-1].watcher_result['protocol']['action'] == 'accept')
         state = json.loads((self.run/'state.json').read_text())
         self.assertEqual(state['pipeline_mode'], 'protocol')

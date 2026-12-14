@@ -13,6 +13,7 @@ use std::{
 
 pub(crate) fn preflight(run: &Path, payload: &Value) -> Result<Value, String> {
     let state = crate::agent_workflow::read(run)?;
+    crate::agent_workflow::project_pipeline::verify_current(&state)?;
     let requested_source = PathBuf::from(payload["source"].as_str().ok_or("缺少已验收程序路径")?);
     let destination = PathBuf::from(payload["destination"].as_str().ok_or("缺少激活目标路径")?);
     validate_path(&requested_source)?;
@@ -112,6 +113,7 @@ pub(crate) fn activate_expected(
     expected: Option<&str>,
 ) -> Result<Value, String> {
     let _lock = activation_lock(run)?;
+    crate::deployment_approval::guard_activation(run, payload)?;
     let mut record = preflight(run, payload)?;
     let source = PathBuf::from(record["artifact_source"].as_str().unwrap());
     let destination = PathBuf::from(record["destination"].as_str().unwrap());
@@ -209,13 +211,13 @@ pub fn rollback(run: &Path) -> Result<Value, String> {
     save_json(&path, &record).map_err(|e| e.to_string())?;
     Ok(record)
 }
-struct ActivationLock(fs::File);
+pub(crate) struct ActivationLock(fs::File);
 impl Drop for ActivationLock {
     fn drop(&mut self) {
         let _ = self.0.unlock();
     }
 }
-fn activation_lock(run: &Path) -> Result<ActivationLock, String> {
+pub(crate) fn activation_lock(run: &Path) -> Result<ActivationLock, String> {
     let file = fs::OpenOptions::new()
         .write(true)
         .create(true)

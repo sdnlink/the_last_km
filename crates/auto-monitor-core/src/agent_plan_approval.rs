@@ -24,6 +24,9 @@ fn snapshot(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Value {
         "source":state.repository_workspaces.iter().map(|(id,repo)|(id,&repo.source_branch)).collect::<BTreeMap<_,_>>(),
         "manual_module_acceptance":state.config.manual_module_acceptance
     });
+    if !state.project_policies.is_empty() {
+        value["project_policies"] = json!(state.project_policies);
+    }
     if state.config.task_type == "design" {
         value["design_brief"] = json!(state.config.design_brief);
         value["design_project_review"] = checkpoint.receipts.get(design::PROJECT_REVIEW)

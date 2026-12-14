@@ -17,7 +17,7 @@ use std::{
 const FILE: &str = "recovery-wait.json";
 const SOURCE: &str = "/recovery/wait-source";
 const OBSERVATION: &str = "/recovery/observation";
-const MAX_RESUMES: u32 = 3;
+pub(crate) const MAX_RESUMES: u32 = 3;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -40,7 +40,8 @@ pub(crate) enum WaitProbe {
     BudgetAvailable,
     StorageAvailable,
     SharedStorageAvailable,
-    SourceCheckoutReady { repository: String },
+    SourceCheckoutReady { repository: String,
+    },
     SessionCleanup,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -437,7 +438,10 @@ fn check(
         WaitProbe::SourceCheckoutReady { repository } => {
             let repo = state.repository(repository)?;
             let reason = agent_workflow::source_checkout_blocker(&repo.source_root, &repo.source_branch)?;
-            Ok((reason.is_none(),json!({"repository":repository,"branch":repo.source_branch,"reason":reason})))
+            let ready = reason.is_none() && agent_workflow::publication_ready(&repo.source_root, directory)?;
+            Ok((
+                ready,json!({"repository":repository,"branch":repo.source_branch,"reason":reason,"publication_ready":ready}),
+            ))
         }
         WaitProbe::StorageAvailable => {
             let bytes = agent_workflow::directory_bytes(directory)?;

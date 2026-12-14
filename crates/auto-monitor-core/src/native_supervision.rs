@@ -85,6 +85,7 @@ fn locked<T>(directory: &Path, f: impl FnOnce(&Path) -> Result<T, String>) -> Re
     let directory = directory.canonicalize().map_err(|e| e.to_string())?;
     let lock = OpenOptions::new()
         .create(true)
+        .truncate(false)
         .write(true)
         .open(directory.join("supervision.lock"))
         .map_err(|e| e.to_string())?;

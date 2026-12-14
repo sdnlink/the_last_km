@@ -194,6 +194,7 @@ pub fn parse_report(
                 "claims",
                 "issues",
                 "issue_closures",
+                "acceptance_evidence",
                 "responses",
                 "rulings",
                 "change_request",

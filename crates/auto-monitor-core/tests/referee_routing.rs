@@ -137,6 +137,16 @@ impl Roles {
 }
 
 #[test]
+fn human_escalation_is_left_to_the_task_controller_without_rewriting_the_checkpoint() {
+    let run = Run::new(true);
+    run.enter_recovery();
+    let before = run.disk_state();
+    let decision = run.report("escalate", &["请由任务控制器转交人工处理"]);
+    assert!(matches!(run.recover(FailedStage::Review, &decision), Err(RouteError::Protocol(ProtocolError::InvalidFormat(message))) if message.contains("human escalation")));
+    assert_eq!(run.disk_state(), before);
+}
+
+#[test]
 fn retry_worker_delivers_the_verbatim_database_request_to_the_original_worker() {
     let run = Run::new(true);
     let mut roles = Roles::default();

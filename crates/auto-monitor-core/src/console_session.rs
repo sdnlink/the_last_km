@@ -346,7 +346,10 @@ impl Session {
                         && record.task.status != RunStatus::Succeeded
                         && !state.running.contains_key(&record.task.id)
                 })
-                .map(|record| (record.task.id.clone(), record.agent.as_ref().is_some_and(|agent| agent.managed_plan)))
+                .map(|record| {
+                    (record.task.id.clone(), record.agent.as_ref().is_some_and(|agent| agent.managed_plan),
+                    )
+                })
                 .collect()
         };
         let mut errors = Vec::new();
@@ -918,11 +921,13 @@ impl Session {
                     .directory_project
                     .map(|project| project.path)
                     .unwrap_or(repo.source_root);
-                (Some(project), repo.workspace.is_dir().then_some(repo.workspace))
+                (Some(project), repo.workspace.is_dir().then_some(repo.workspace),
+                )
             } else {
                 let mut directories = record.commands.iter().map(|command| &command.cwd);
                 let first = directories.next();
-                (first.filter(|first| directories.all(|cwd| cwd == *first)).cloned(), None)
+                (first.filter(|first| directories.all(|cwd| cwd == *first)).cloned(), None,
+                )
             };
             if let Some(which) = payload.get("open") {
                 let path = match which.as_str() {
@@ -1108,6 +1113,8 @@ impl Session {
             "resource-usage",
             "report-draft",
             "plan-approval",
+            "publication-queue",
+            "history-evaluate",
             "design-artifacts",
             "design-preview",
             "business-progress",
@@ -1192,8 +1199,17 @@ impl Session {
             return retention::read_log(&path, &payload);
         }
         let live_input = ["directions", "queue"].contains(&action);
+        if action == "deployment-status" {
+            return crate::deployment_approval::operation(&run, action, &payload);
+        }
         if state.running.contains_key(task_id) && !live_input {
             return Err("请先暂停或停止任务，再修改执行配置".into());
+        }
+        if action.starts_with("deployment-") {
+            if state.records[index].agent.is_none() || state.records[index].task.status != RunStatus::Succeeded {
+                return Err("部署审批仅适用于已完成独立验收的原生任务".into());
+            }
+            return crate::deployment_approval::operation(&run, action, &payload);
         }
         if action == "activate" || action == "rollback" {
             if state.records[index].agent.is_none()
@@ -1311,8 +1327,10 @@ impl Session {
             state
                 .records
                 .iter()
-                .filter(|row| row.task.status == RunStatus::Interrupted
-                    && row.agent.as_ref().is_some_and(|config| include_unmanaged || config.managed_plan))
+                .filter(|row| {
+                    row.task.status == RunStatus::Interrupted
+                    && row.agent.as_ref().is_some_and(|config| include_unmanaged || config.managed_plan)
+                })
                 .map(|row| row.task.id.clone())
                 .collect()
         };
@@ -1666,6 +1684,9 @@ impl Session {
         if let Some(preferences) = &input.supervision {
             preferences.validate()?;
         }
+        for module in &input.modules {
+            crate::agent_workflow::project_pipeline::guard_command(&module.cwd)?;
+        }
         if !input.attachments.is_empty() {
             let agent = input.agent.as_mut().ok_or("附件需求须选择 AI 开发任务")?;
             for id in &input.attachments {
@@ -1685,6 +1706,7 @@ impl Session {
         }
         if let Some(agent) = &mut input.agent {
             crate::agent_workflow::design::configure(agent);
+            crate::agent_workflow::project_pipeline::configure(agent)?;
             agent.validate()?;
             agent.validate_service_limits(self.0.directory.as_ref().unwrap())?;
         }
@@ -1942,6 +1964,11 @@ impl Session {
                     .ok_or_else(|| format!("module has no registered command: {task_id} / {id}"))
             })
             .collect::<Result<_, _>>()?;
+        if record.agent.is_none() {
+            for command in &commands {
+                crate::agent_workflow::project_pipeline::guard_command(&command.cwd)?;
+            }
+        }
         if state.running.contains_key(task_id) {
             return Err(format!(
                 "module already running: {task_id} / {}",

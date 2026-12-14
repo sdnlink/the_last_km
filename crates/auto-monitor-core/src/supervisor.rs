@@ -255,7 +255,8 @@ pub fn route_coverage(
     let outcome = match (stage, report.value()["action"].as_str()) {
         (ProtocolStage::Plan, Some("dispatch")) => {
             let proposal = prepare_proposal(directory, &state, report, criteria)?;
-            crate::agent_workflow::plan_approval::validate_proposed_checks(&state, &proposal.value()["plan"])
+            crate::agent_workflow::plan_approval::validate_proposed_checks(&state, &proposal.value()["plan"],
+            )
                 .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
             if crate::agent_workflow::phase_progress::awaiting_revised_plan(&state) {
                 let pending: Vec<_> = state.tasks.iter()
@@ -336,8 +337,15 @@ pub fn route_coverage(
                     .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
                 crate::workflow_contract::freeze(&mut state, proposal.value())
                     .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+                if let Some(gate) = state
+                    .receipts
+                    .get_mut(crate::agent_workflow::PUBLICATION_CHECK_GATE)
+                {
+                    gate["repairing"] = Value::Bool(false);
+                }
                 state.receipts.remove(crate::workflow_contract::WORK_PLAN);
                 crate::agent_workflow::phase_progress::accept_replan(&mut state);
+                crate::agent_workflow::managed_limits::accept_replan(&mut state);
                 state.phase = RunPhase::Execute;
                 state.receipts.remove(FEEDBACK);
                 review_guard::clear_planning_count(&mut state);
@@ -750,7 +758,8 @@ pub(crate) fn accept_current_assignment(state: &mut RunCheckpoint) -> Result<Run
         RunPhase::Execute
     } else {
         RunPhase::Done
-    })
+    },
+    )
 }
 
 /// Apply a bound Reviewer revision and return the input for the original
@@ -844,6 +853,14 @@ fn route(
     }
     state.phase = match action {
         "submit" => {
+            if let Some(gate) = state
+                .receipts
+                .get_mut(crate::agent_workflow::PUBLICATION_CHECK_GATE)
+            {
+                if gate["task_id"] == task_id && gate["binding"] == serde_json::json!(binding) {
+                    gate["repairing"] = Value::Bool(false);
+                }
+            }
             state.receipts.insert(
                 raw_submission_key(&task_id),
                 Value::String(raw_report.into()),

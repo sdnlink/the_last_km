@@ -52,6 +52,8 @@ pub mod legacy_import;
 pub mod managed_preview;
 pub mod mcp;
 pub mod native_activation;
+pub mod deployment_approval;
+pub mod history_evaluation;
 pub mod native_cache;
 pub mod native_evolution;
 mod native_followup;

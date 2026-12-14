@@ -524,6 +524,29 @@ fn history_cli_reads_native_progress_and_previews_refs_without_executing_roles()
     let saved =
         auto_monitor_core::agent_workflow::read(&dir.0.join("data/native-runs/task-1")).unwrap();
     assert_eq!(saved.calls, 0);
+    let run = dir.0.join("data/native-runs/task-1");
+    let captured = run.join("turns/000001");
+    fs::create_dir_all(&captured).unwrap();
+    let witness = project.join("must-not-run");
+    fs::write(captured.join("context.json"), json!({"stage":"execute","repair_only":false,"report_template":{"task_id":"T1","candidate_id":saved.binding.candidate_id,"input_revision":saved.binding.input_revision}}).to_string()).unwrap();
+    fs::write(captured.join("report.json"), json!({"version":1,"action":"submit","summary":"历史样本","task_id":"T1","candidate_id":saved.binding.candidate_id,"input_revision":saved.binding.input_revision,"wait_condition":"","requests":[],"evidence":[],"blockers":[],"module_ids":[],"retired_task_ids":[],"plan":[],"modules":[],"issue_resolutions":[],"execution_results":[{"check_id":"dangerous-history-command","command":format!("touch {}",witness.display()),"status":"passed","exit_code":0,"stdout":"","stderr":"","artifacts":[]}]}).to_string()).unwrap();
+    let before = fs::read(run.join("workflow.json")).unwrap();
+    let evaluation = Command::new(BIN).args(["history-evaluate","--data-dir"]).arg(dir.0.join("data")).args(["--task","task-1"]).output().unwrap();
+    assert!(evaluation.status.success(), "{}", String::from_utf8_lossy(&evaluation.stderr));
+    let evaluation: Value = serde_json::from_slice(&evaluation.stdout).unwrap();
+    assert_eq!(evaluation["valid_reports"], 1);
+    assert_eq!(evaluation["fresh_execution"], false);
+    assert!(!witness.exists(), "历史评测不能执行保存的命令");
+    assert_eq!(fs::read(run.join("workflow.json")).unwrap(), before);
+    let invalid = Command::new(BIN).args(["history-evaluate","--data-dir"]).arg(dir.0.join("data")).args(["--task","../invalid"]).output().unwrap();
+    assert_eq!(invalid.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("任务编号无效"));
+    drop(_console);
+    let release = dir.0.join("release.json");
+    fs::write(&release, "{}").unwrap();
+    let rejected = dir.command("deployment-request").args(["--task","task-1","--file"]).arg(release).output().unwrap();
+    assert_eq!(rejected.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("已完成独立验收"));
 }
 
 #[test]

@@ -1,0 +1,24 @@
+   Compiling auto-monitor-core v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 47.90s
+     Running tests/agent_workflow.rs (target/project-pipeline-coverage/debug/deps/agent_workflow-693838fd8b31232f)
+
+running 1 test
+test queued_publication_reopens_with_the_saved_review_and_no_additional_model_calls ... FAILED
+
+failures:
+
+---- queued_publication_reopens_with_the_saved_review_and_no_additional_model_calls stdout ----
+
+thread 'queued_publication_reopens_with_the_saved_review_and_no_additional_model_calls' (49) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2067:5:
+assertion `left == right` failed: 排队及重启不能重复调用 Worker 或 Reviewer
+  left: 6
+ right: 4
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    queued_publication_reopens_with_the_saved_review_and_no_additional_model_calls
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 133 filtered out; finished in 1.52s
+
+error: test failed, to rerun pass `-p auto-monitor-core --test agent_workflow`

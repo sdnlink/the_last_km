@@ -1,0 +1,565 @@
+{
+  "actions": {
+    "accept": 5,
+    "dispatch": 16,
+    "replan": 2,
+    "respond": 1,
+    "revise": 1,
+    "submit": 5,
+    "wait": 1
+  },
+  "deliveries": [
+    {
+      "checks": [
+        {
+          "candidate_receipt": true,
+          "check_id": "A-1",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-1:syntax",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-2",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-2:syntax",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-3",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-3:syntax",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        }
+      ],
+      "commit": "71e0aec6a60439c39175149c6dc42650c2b6e35d",
+      "commit_tree_matches": true,
+      "in_source_branch": false,
+      "recorded_available": true,
+      "recorded_merged": false,
+      "repository": "main",
+      "task_id": "T1",
+      "tree": "1ca8ca73cd01ee2288b3ab2d20fdaadca5c75cef"
+    },
+    {
+      "checks": [
+        {
+          "candidate_receipt": true,
+          "check_id": "A-1",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-1:syntax",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-2",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-2:syntax",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-3",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-3:syntax",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        }
+      ],
+      "commit": "71e0aec6a60439c39175149c6dc42650c2b6e35d",
+      "commit_tree_matches": true,
+      "in_source_branch": false,
+      "recorded_available": true,
+      "recorded_merged": false,
+      "repository": "main",
+      "task_id": "T2",
+      "tree": "1ca8ca73cd01ee2288b3ab2d20fdaadca5c75cef"
+    },
+    {
+      "checks": [
+        {
+          "candidate_receipt": true,
+          "check_id": "evidence-check",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "delivery-check",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-1",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-1:syntax",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-2",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-2:syntax",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-3",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-3:syntax",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-4",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        },
+        {
+          "candidate_receipt": true,
+          "check_id": "A-4:syntax",
+          "evidence_intact": true,
+          "original_intact": true,
+          "reported_passed": true
+        }
+      ],
+      "commit": "71e0aec6a60439c39175149c6dc42650c2b6e35d",
+      "commit_tree_matches": true,
+      "in_source_branch": false,
+      "recorded_available": true,
+      "recorded_merged": false,
+      "repository": "main",
+      "task_id": "T3",
+      "tree": "1ca8ca73cd01ee2288b3ab2d20fdaadca5c75cef"
+    }
+  ],
+  "fresh_execution": false,
+  "input_revision": "0f6a845e93a2f8fa04ceaa850a8c676f46a3cf8e4276fddf3f7866e28d0455c6",
+  "invalid_reports": 4,
+  "measured_turns": 35,
+  "mode": "offline_history_evaluation",
+  "run_id": "task-2",
+  "turns": [
+    {
+      "action": null,
+      "context_sha256": "26e4861c20a59125cd4326109eca2823ca08df372705781149008b93622feb12",
+      "protocol_error": "invalid JSON: EOF while parsing a value at line 1 column 0",
+      "repair_only": false,
+      "report_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stage": "plan",
+      "status": "invalid",
+      "turn": "000001"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "951b91979df710470ecabe06bbb82dce4f1463aed4478795b85a47df4842372f",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "f8d07a0e9d1f625e89d4eed159c58814cdae8c9f0255c85053ccf1ca55ea4c3b",
+      "stage": "plan",
+      "status": "valid",
+      "turn": "000002"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "59c5f744d3196c1018e98333028e504f2d96e551011be782177f2b8d36d9fbea",
+      "protocol_error": null,
+      "repair_only": true,
+      "report_sha256": "3254f4def3dfbcbe00b68a8ab80e2c27aee6f83d2d7d5254a2acb52a1f1b6845",
+      "stage": "plan",
+      "status": "valid",
+      "turn": "000003"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "0e5b06fce45c769f6d66a8dd618ae8c9078f797300971fbbf930dd0a10660617",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "0d829cd05611e5b7e423791e7e65c794e08cfdc15fe53c2e20fe7f2b5515bac1",
+      "stage": "plan_assignments",
+      "status": "valid",
+      "turn": "000004"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "145ab9c364034bbf3419445917ff2488429d28ad44eef682e91acb06ab512786",
+      "protocol_error": null,
+      "repair_only": true,
+      "report_sha256": "85dc545f9f4aedf89c35431fa20425519e990f3db500f18e06060654075370c3",
+      "stage": "plan_assignments",
+      "status": "valid",
+      "turn": "000005"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "c228d308ce7285ae10abed696f5422522c2a389c4e0fca97c18415d447f3811a",
+      "protocol_error": null,
+      "repair_only": true,
+      "report_sha256": "d9dec199c84f3159b71ed0672dedc6361950a741a469edf9d5e9a5f1e792b11e",
+      "stage": "plan_assignments",
+      "status": "valid",
+      "turn": "000006"
+    },
+    {
+      "action": "replan",
+      "context_sha256": "0f89657469348f877868ce0e50318250743efd33a3b4064ce8cc6552a249e0dd",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "693003e09e888b23820a755848ed5cfa67a4f1c4ff8afa5329efdd73c54e85d4",
+      "stage": "recover",
+      "status": "valid",
+      "turn": "000007"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "004f453014cef78016b780dd99aef1ea001cb0503e3edf0c34f179203f5b9547",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "215954ebde0a2b66920aa32214fb13af46446df7c29ae94fa2749da8f99c42e0",
+      "stage": "plan",
+      "status": "valid",
+      "turn": "000008"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "6c46ad9cae282d25f7a05783a78ea3d17ed6a7f392b24b5594e41038288e1519",
+      "protocol_error": null,
+      "repair_only": true,
+      "report_sha256": "490e36055a883ae7925c9533f51ffd76db695aaa2f3ef5742461bc0e67ba9ed2",
+      "stage": "plan",
+      "status": "valid",
+      "turn": "000009"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "279dc9913a9d98228e5d1a5cddf9bb41cd338c10bfe903cd918b5994eb2ae165",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "bb1a95a26afa29e2828c63ad1fdae0b8c2764ef42c1de7d585cd2b8b0834f416",
+      "stage": "plan_assignments",
+      "status": "valid",
+      "turn": "000010"
+    },
+    {
+      "action": "accept",
+      "context_sha256": "400fc7de6ab66d70a39c52c545640f2b2f4c3da00f21a849199194fee78a0c0b",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "7f46897ed49f97ddabafcb688851166f1eb3450889e61843401a5bc9125da44b",
+      "stage": "coverage",
+      "status": "valid",
+      "turn": "000011"
+    },
+    {
+      "action": null,
+      "context_sha256": "45f90bdc0b481119ad0b422529eef300b5b1fbe668e84003a4474a8606ab536e",
+      "protocol_error": "invalid JSON: EOF while parsing a value at line 1 column 0",
+      "repair_only": false,
+      "report_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stage": "execute",
+      "status": "invalid",
+      "turn": "000012"
+    },
+    {
+      "action": null,
+      "context_sha256": "49172b7a412dc25790ad9dd8ca7922adcaf6ae8f8a35d32f36291223182aa2c9",
+      "protocol_error": "invalid JSON: EOF while parsing a value at line 1 column 0",
+      "repair_only": false,
+      "report_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stage": "execute",
+      "status": "invalid",
+      "turn": "000013"
+    },
+    {
+      "action": null,
+      "context_sha256": "b1505ddc2ed21f8e4fc8b2394109f5176dd9ddf61b97a2a457a29445618976fc",
+      "protocol_error": "invalid JSON: EOF while parsing a value at line 1 column 0",
+      "repair_only": false,
+      "report_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stage": "execute",
+      "status": "invalid",
+      "turn": "000014"
+    },
+    {
+      "action": "submit",
+      "context_sha256": "7e1df2114fb641e61231a6a2e803ff53c0061319b8b0b0744799f8327f6739f8",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "3ca1a62648df4babd800d7fcbbe53c34b765337e43215292e4af810d2cd7dde2",
+      "stage": "execute",
+      "status": "valid",
+      "turn": "000015"
+    },
+    {
+      "action": "accept",
+      "context_sha256": "45e916aaf1350c6c8036d895aacab5626cd044f06fcd94bbb2134f3a5feb235f",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "f821b0c6bb501c5a339ee397148f03b45d8370edd335139f674985d8b1c4081a",
+      "stage": "review",
+      "status": "valid",
+      "turn": "000016"
+    },
+    {
+      "action": "submit",
+      "context_sha256": "bcfbf83344aa9a21dec93dbbae51370724260a583613532c993686391fc5a74a",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "fbca8e2551a2921ea2f3a3d39b55bfb123ba96b0f047134a4f10a343d0dff100",
+      "stage": "execute",
+      "status": "valid",
+      "turn": "000017"
+    },
+    {
+      "action": "submit",
+      "context_sha256": "678ae9ee1f93eff90eb7da9b1551a691414cb08f510fa7afaefc601adf35c152",
+      "protocol_error": null,
+      "repair_only": true,
+      "report_sha256": "c7d6d3a44f581634f4bde868ffa19443abc76c71038c499751c2c34adef2796a",
+      "stage": "execute",
+      "status": "valid",
+      "turn": "000018"
+    },
+    {
+      "action": "accept",
+      "context_sha256": "4123656cfa22cd6ee5b359c5cfcb539cf07459dfab769bbaf0b2721f01a67217",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "859e69fe37f1b592eeaf7eadc02fa66b1859acfd5dcb53a34e39d7a4b2a0d58a",
+      "stage": "review",
+      "status": "valid",
+      "turn": "000019"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "8120f3e9d3500287c4a003566bb12f0612ffe6f3918267769ad29ca56872f7d2",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "c939dc4e9ace11c398cfc18676d2b73233f012323f4247342d99fb96a5fe51fd",
+      "stage": "plan",
+      "status": "valid",
+      "turn": "000020"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "97e128ba9425d5801b3934536d2b85f008a6eb5b194fdc4e0dd8edf1ba723634",
+      "protocol_error": null,
+      "repair_only": true,
+      "report_sha256": "8574aa7bd25a2e71abd335924dbba77b3b8de03a1f4853e3727da4d787893289",
+      "stage": "plan",
+      "status": "valid",
+      "turn": "000021"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "928f1dd8b0bfd8bd38d1bd5fc08c3f0be92d99402bfa0dd7b5226c7a59f1cd5b",
+      "protocol_error": null,
+      "repair_only": true,
+      "report_sha256": "e2cc0ff85ab6a9d62ca3f3db8f6f5d8c5c57db63eac8d5a5f60f160db192ea96",
+      "stage": "plan",
+      "status": "valid",
+      "turn": "000022"
+    },
+    {
+      "action": "replan",
+      "context_sha256": "bfbc53abadae75775565182a74aa8101fc45257002c614e019bbf2c17bcc4f1c",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "8b64eecfe889673615fe063c44a1ba4411ec8853c616c09a02e706b24ef9dc58",
+      "stage": "recover",
+      "status": "valid",
+      "turn": "000023"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "97f22aa49d95b2d5ba1d23a4dc92b5ac2fc79cc17a596a6ae2daaedc39bad3da",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "4ed89ef64d1bc27042c40af50c4781498913412b9abd3f554d83ed9af937c85e",
+      "stage": "plan",
+      "status": "valid",
+      "turn": "000024"
+    },
+    {
+      "action": "wait",
+      "context_sha256": "723f44978cf1fe077aa8d4c709e3fc71bccd88337e2115f62e8b3c6a3f87ac85",
+      "protocol_error": null,
+      "repair_only": true,
+      "report_sha256": "35a5beae5589cec0d974fd251af7c07af3589c56355625db105e5b67f1995c96",
+      "stage": "plan",
+      "status": "valid",
+      "turn": "000025"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "aeb6516e6fa66ced4a33f81a93cafb9dafd266cc2ea0b02db08e92c98098fe63",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "06092bf42e5c277243568c0942d10fb6fe5d8c0bffd1b291bc02e07050154e6d",
+      "stage": "plan",
+      "status": "valid",
+      "turn": "000026"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "b9f7182ec940ed30ea0df993a36568fe4697c2b145157b5c9036f53a9fe78e2b",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "ae75a23708a8e5ce53752eee8adbb8c7d9eb18e5ccf4c6884bc1bdc4a610123b",
+      "stage": "plan_assignments",
+      "status": "valid",
+      "turn": "000027"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "6ac16928d187c826a440bf5703301bacdefc36f2bdf70629c20c51959d612691",
+      "protocol_error": null,
+      "repair_only": true,
+      "report_sha256": "475cb19fe67ec7dd6f0e1cdab009d56259c247d2b158b0fc706c9c9d19457414",
+      "stage": "plan_assignments",
+      "status": "valid",
+      "turn": "000028"
+    },
+    {
+      "action": "accept",
+      "context_sha256": "4964ce01452a721f90687047674ef2169fd46eedf87309a87ef62ed4cd7ba6fd",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "ffa5a435e0c6479fd1d123e47242d1223c0641e905503562ff13bc38f53e8290",
+      "stage": "coverage",
+      "status": "valid",
+      "turn": "000029"
+    },
+    {
+      "action": "submit",
+      "context_sha256": "fea0f12ffda7a232ca77d35f60433643d5096eab357b817ede4a07ed2c6083f8",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "9fcc0b438696533841b05afc5a86df1515711f51cd60bb2a113e5a32a141ac2d",
+      "stage": "execute",
+      "status": "valid",
+      "turn": "000030"
+    },
+    {
+      "action": "dispatch",
+      "context_sha256": "faf50c19501f25cef35275b52dbf8e9898f0977930163cf66ac0c6293041277c",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "c801f2b9fd09621d0f68137119dd30a595ecaee7e5bad9f08aa712a44f59aac8",
+      "stage": "review",
+      "status": "valid",
+      "turn": "000031"
+    },
+    {
+      "action": "revise",
+      "context_sha256": "2ed7eecde5d987b31ebc1e94bd4a7f60e70dc62497fa5be0709fde10b7e7a68e",
+      "protocol_error": null,
+      "repair_only": true,
+      "report_sha256": "3e0d6d538c020640bd60e35c1d0bb03c12a14835489a994056bb46e73a79d262",
+      "stage": "review",
+      "status": "valid",
+      "turn": "000032"
+    },
+    {
+      "action": "respond",
+      "context_sha256": "f2eb0dde16b73eb78a0c34872930284503511e80932a60144eb1cbff248c2441",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "cb8efe5e4848585b4b7fc52cf36320b8e0651c1309363b94cb1b45935326dd32",
+      "stage": "rebuttal",
+      "status": "valid",
+      "turn": "000033"
+    },
+    {
+      "action": "submit",
+      "context_sha256": "c2fabe6c6f85d60bb04805c8bed0a23e408c2e453ef828347e672f5bf373dc1c",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "fdc7b18ffba460eb6b647fda2a92d314e31f46ec6bee3bf3ed449ad66fdb9ee5",
+      "stage": "execute",
+      "status": "valid",
+      "turn": "000034"
+    },
+    {
+      "action": "accept",
+      "context_sha256": "ae28087fbdde39cf1e845c8b625f3be93650416f4df691eff3a5fffa26c984ba",
+      "protocol_error": null,
+      "repair_only": false,
+      "report_sha256": "ef51b46111204989e9e7024596d4598a9bdea82fd476129d5fbe44ba33cf6f56",
+      "stage": "review",
+      "status": "valid",
+      "turn": "000035"
+    }
+  ],
+  "unmeasured_turns": 0,
+  "valid_reports": 31,
+  "version": 1,
+  "workflow_sha256": "92f99013acbb3955c7f23d04237e3a298eddb4b37f6a79e2139716677daf9428"
+}

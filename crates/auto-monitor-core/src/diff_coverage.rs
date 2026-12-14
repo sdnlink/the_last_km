@@ -19,11 +19,13 @@ pub(super) fn changed_lines(
     base: &str,
     candidate: &str,
     requirements: &[Requirement],
+    additional_paths: &[String],
 ) -> Result<ChangedLines, String> {
     let paths: BTreeSet<&str> = requirements
         .iter()
         .filter_map(|row| row.diff_coverage.as_ref())
         .flat_map(|rule| rule.paths.iter().map(String::as_str))
+        .chain(additional_paths.iter().map(String::as_str))
         .collect();
     if paths.is_empty() {
         return Ok(BTreeMap::new());
@@ -204,15 +206,15 @@ fn parse_report(report: &str, checkout: &Path, changed: &ChangedLines) -> Result
 }
 
 pub(super) fn evaluate(
-    requirement: &Requirement,
+    requirement_id: &str,
     rule: &DiffCoverage,
     changed: &ChangedLines,
     report: &Result<LineHits, String>,
     stdout: &Value,
 ) -> Value {
     let mut result = json!({
-        "check_id": format!("diff-coverage:{}", requirement.id),
-        "ref_requirement": requirement.id,
+        "check_id": format!("diff-coverage:{requirement_id}"),
+        "ref_requirement": requirement_id,
         "coverage_check_id": rule.check_id,
         "minimum_percent": rule.minimum_percent,
         "lcov_stdout": stdout,

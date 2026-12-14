@@ -309,7 +309,13 @@ export function executionDashboard(task){
  }
  function update(next){
   const w=next.workflow,active=['Running','Pausing','Stopping'].includes(next.status),phase=w?.phase;
-  panel.dataset.active=String(active);signal.textContent=active?'运行中':next.status==='Succeeded'?'已完成':next.status==='Pending'?'待运行':next.status==='Failed'?'执行受阻':next.status==='Paused'?'已暂停':next.status==='Stopped'?'已停止':'未运行';
+  const intervention=w?.intervention;
+  const interventionLabel={
+   plan_confirmation:'等待方案确认',module_signoff:'等待模块签收',budget:'等待补充预算',
+   external_wait:'等待恢复条件',manual_recovery:'等待人工处理',arbitration:'等待异常仲裁',
+   execution_failure:'执行受阻'
+  }[intervention?.kind];
+  panel.dataset.active=String(active);signal.textContent=active?'运行中':next.status==='Succeeded'?'已完成':next.status==='Pending'?'待运行':next.status==='Failed'?(interventionLabel||'执行受阻'):next.status==='Paused'?'已暂停':next.status==='Stopped'?'已停止':'未运行';
   const failedModule=next.modules.find(module=>['Failed','Interrupted'].includes(module.status));
   const cause=w?.error||failedModule?.detail||'';
   const failure=w?.execution_blocker;
@@ -320,7 +326,7 @@ export function executionDashboard(task){
    const failedPhase=failure?.phase||w?.recovery_wait?.resume_phase||phase;
    const step=phaseNames[failedPhase]||failedModule?.name||'执行受阻';
    const assignment=failure?.task_id||w?.assignment?.id;
-   const failureText=failure?.reason||cause||'请查看原始日志中的错误输出';
+   const failureText=failure?.reason||intervention?.reason||cause||'请查看原始日志中的错误输出';
    const nextStep=failure?.wait_condition||w?.recovery_wait?.condition;
    const content=[
     [failedStep,assignment?`${step} · ${assignment}`:step],

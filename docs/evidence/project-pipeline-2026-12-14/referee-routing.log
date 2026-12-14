@@ -1,0 +1,16 @@
+   Compiling auto-monitor-core v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 1.20s
+     Running tests/referee_routing.rs (target/project-pipeline-coverage/debug/deps/referee_routing-36313435decffe6e)
+
+running 8 tests
+test explicit_wait_preserves_the_condition_and_the_original_decision ... ok
+test human_escalation_is_left_to_the_task_controller_without_rewriting_the_checkpoint ... ok
+test missing_assignment_requires_a_replan_and_delivers_the_original_requests ... ok
+test retry_worker_delivers_the_verbatim_database_request_to_the_original_worker ... ok
+test retry_reviewer_delivers_one_bound_continuation_and_never_reruns_worker ... ok
+test failed_worker_retry_cannot_reuse_the_previous_round_submission ... ok
+test failed_planning_and_coverage_cannot_retry_either_role_with_an_old_submission ... ok
+test retry_reviewer_requires_a_current_valid_worker_submission_and_referee_binding ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+

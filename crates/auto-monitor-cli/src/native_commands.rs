@@ -90,6 +90,13 @@ pub fn run(args: &[OsString]) -> Result<i32, String> {
         Ok(tasks)
     };
     let result = match action {
+        "history-evaluate" => {
+            let id = task()?;
+            if id.is_empty() || id.len() > 64 || !id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte)) {
+                return Err("任务编号无效".into());
+            }
+            auto_monitor_core::history_evaluation::evaluate(&directory.join("native-runs").join(id))?
+        }
         "agents-installations" => {
             auto_monitor_core::agent_installation::inspect(&directory, &payload()?)?
         }

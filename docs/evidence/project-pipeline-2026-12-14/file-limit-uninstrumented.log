@@ -1,0 +1,6 @@
+
+running 1 test
+test a_native_file_limit_failure_waits_for_configuration_instead_of_spending_referee_calls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 130 filtered out; finished in 4.82s
+

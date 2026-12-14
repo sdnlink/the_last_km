@@ -44,6 +44,9 @@ pub(super) fn validate_draft(
         {
             workflow_contract::validate_new_coverage_rules(checkpoint, &spec)?;
         }
+        if !state.project_policies.is_empty() && spec.iter().any(|row| row.check_ids.is_empty()) {
+            return Err("严格流水线要求每条验收项至少关联一个客观检查".into());
+        }
         let commands = spec_commands(state, checkpoint)?;
         let repetitions = planned_repetitions(&spec);
         if repetitions
@@ -95,9 +98,7 @@ pub(super) fn validate_draft(
             return Err("Bug 修复须提供 bug.observed、expected、reproduction、environment 和 evidence；缺少信息时返回 wait".into());
         }
         for row in &spec {
-            let checks = row.check_ids.iter().filter(|id| {
-                state.config.task_type != "design" || *id != design::CHECK
-            });
+            let checks = row.check_ids.iter().filter(|id| state.config.task_type != "design" || *id != design::CHECK);
             for id in checks.chain(&row.precheck_ids) {
                 if !commands.contains_key(id) && !known.contains(id) {
                     return Err(format!("冻结需求引用了未登记的检查：{id}"));
@@ -186,6 +187,10 @@ pub(super) fn protected_paths(
 ) -> Result<Vec<String>, String> {
     let mut paths: BTreeSet<_> = state.config.protected_paths.iter().cloned().collect();
     paths.extend(workflow_contract::acceptance_paths(checkpoint));
+    if let Some(policy) = state.project_policies.get(&state.active_repository) {
+        paths.insert(project_pipeline::FILE.into());
+        paths.extend(policy.protected_paths.iter().cloned());
+    }
     if state.config.development_kind.is_some() && workflow_contract::enabled(checkpoint) {
         let tracked = git_output(
             &state.workspace,
@@ -398,6 +403,54 @@ fn spec_commands(
     Ok(commands)
 }
 
+fn attach_coverage(
+    checkpoint: &RunCheckpoint,
+    runner: &mut CheckRunner<'_>,
+    id: &str,
+    result: &mut Value,
+) {
+    let collector = checkpoint
+        .receipts
+        .get(COLLECTORS)
+        .and_then(|collectors| collectors.get(id))
+        .cloned()
+        .ok_or_else(|| "缺少受控覆盖率采集配置；不能信任检查 stdout 自报的 LCOV".to_owned())
+        .and_then(|value| {
+            serde_json::from_value::<crate::coverage_collection::FrozenCollector>(value)
+                .map_err(err)
+        });
+    let captured = collector.and_then(|collector| runner.collect_coverage(&collector, result));
+    match captured {
+        Ok(provenance) => {
+            let artifacts = result["artifact_paths"].as_array_mut().unwrap();
+            for category in ["binaries", "profiles"] {
+                artifacts.extend(
+                    provenance[category]
+                        .as_object()
+                        .into_iter()
+                        .flat_map(|paths| paths.keys())
+                        .map(|path| json!(path)),
+                );
+            }
+            for execution in provenance["collector_checks"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                artifacts.extend(
+                    execution["artifact_paths"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .cloned(),
+                );
+            }
+            result["coverage_provenance"] = provenance;
+        }
+        Err(reason) => result["coverage_error"] = json!(reason),
+    }
+}
+
 pub(super) fn run(
     directory: &Path,
     state: &mut WorkflowState,
@@ -452,8 +505,12 @@ pub(super) fn run(
     )?;
     add_frozen_tests(&root, &tests, &mut configured)?;
     let checks = workflow_contract::requirements_for(checkpoint, task)?;
-    let changed = diff_coverage::changed_lines(&state.workspace, &base, &captured, &checks)?;
-    let coverage_commands: BTreeSet<_> = checks
+    let project_coverage = project_pipeline::coverage_rule(state);
+    let project_paths = project_coverage
+        .as_ref()
+        .map_or(&[][..], |rule| rule.paths.as_slice());
+    let changed = diff_coverage::changed_lines(&state.workspace, &base, &captured, &checks, project_paths)?;
+    let mut coverage_commands: BTreeSet<_> = checks
         .iter()
         .filter_map(|requirement| {
             requirement
@@ -487,8 +544,25 @@ pub(super) fn run(
         ids.extend(configured.keys().cloned());
     }
     let mut results = vec![];
+    if let Some(scope) = project_pipeline::candidate_scope(state, &base, &captured)? {
+        results.push(scope);
+    }
+    if let Some(rule) = &project_coverage {
+        if changed.keys().any(|file| {
+            rule.paths
+                .iter()
+                .any(|path| project_pipeline::includes(file, path))
+        }) {
+            ids.insert(rule.check_id.clone());
+            coverage_commands.insert(&rule.check_id);
+        }
+    }
     if state.config.task_type == "design" {
         ids.remove(design::CHECK);
+    } else if let Some(policy) = state.project_policies.get(&state.active_repository) {
+        if task.contract.get("delivery_scope").and_then(Value::as_str) == Some("requirement") {
+            ids.extend(policy.required_checks.iter().cloned());
+        }
     }
     let diff = crate::execution::background_command("git")
         .current_dir(&state.workspace)
@@ -565,49 +639,7 @@ pub(super) fn run(
                 return Ok(None);
             };
             if coverage_commands.contains(id.as_str()) {
-                let collector = checkpoint
-                    .receipts
-                    .get(COLLECTORS)
-                    .and_then(|collectors| collectors.get(id))
-                    .cloned()
-                    .ok_or_else(|| {
-                        "缺少受控覆盖率采集配置；不能信任检查 stdout 自报的 LCOV".to_owned()
-                    })
-                    .and_then(|value| {
-                        serde_json::from_value::<crate::coverage_collection::FrozenCollector>(value)
-                            .map_err(err)
-                    });
-                let captured =
-                    collector.and_then(|collector| runner.collect_coverage(&collector, &result));
-                match captured {
-                    Ok(provenance) => {
-                        let artifacts = result["artifact_paths"].as_array_mut().unwrap();
-                        for category in ["binaries", "profiles"] {
-                            artifacts.extend(
-                                provenance[category]
-                                    .as_object()
-                                    .into_iter()
-                                    .flat_map(|paths| paths.keys())
-                                    .map(|path| json!(path)),
-                            );
-                        }
-                        for execution in provenance["collector_checks"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                        {
-                            artifacts.extend(
-                                execution["artifact_paths"]
-                                    .as_array()
-                                    .into_iter()
-                                    .flatten()
-                                    .cloned(),
-                            );
-                        }
-                        result["coverage_provenance"] = provenance;
-                    }
-                    Err(reason) => result["coverage_error"] = json!(reason),
-                }
+                attach_coverage(checkpoint, &mut runner, id, &mut result);
                 let report = diff_coverage::read_report(
                     &result,
                     &worktree.path,
@@ -621,7 +653,7 @@ pub(super) fn run(
                         .filter(|rule| rule.check_id == *id)
                     {
                         results.push(diff_coverage::evaluate(
-                            requirement,
+                            &requirement.id,
                             rule,
                             &changed,
                             &report,
@@ -630,6 +662,18 @@ pub(super) fn run(
                                 .unwrap_or(&result["stdout"]),
                         ));
                     }
+                }
+                if let Some(rule) = project_coverage
+                    .as_ref()
+                    .filter(|rule| rule.check_id == *id)
+                {
+                    results.push(diff_coverage::evaluate(
+                        "project-policy",
+                        rule,
+                        &changed,
+                        &report,
+                        &result["coverage_provenance"]["report"],
+                    ));
                 }
             }
             results.push(result);
@@ -666,7 +710,8 @@ pub(super) fn run(
                 save_json(&artifact, &json!({
                     "binding":state.binding,"tree":captured,"task_id":task.id,"module":module,
                     "selected":selected,"design":evidence
-                })).map_err(err)?;
+                }),
+                ).map_err(err)?;
                 json!({"check_id":design::CHECK,"passed":true,"design":evidence,
                     "command":"Auto Monitor design:artifacts","exit_code":0,
                     "stdout":"","stderr":"","artifact_paths":[artifact]})
@@ -705,6 +750,18 @@ pub(super) fn integration_check(
         .map(|commands| serde_json::from_value(commands.clone()).map_err(err))
         .transpose()?
         .unwrap_or_else(|| state.config.checks.clone());
+    let project_commands = commands.clone();
+    let project_coverage = project_pipeline::coverage_rule(state);
+    let changed = match &project_coverage {
+        Some(rule) => diff_coverage::changed_lines(
+            &state.workspace,
+            &staged.source,
+            &staged.tree,
+            &[],
+            &rule.paths,
+        )?,
+        None => Default::default(),
+    };
     let mut tests = workflow_contract::acceptance_tests(
         &json!({"acceptance_tests":checkpoint.receipts.get(workflow_contract::TESTS)}),
     )?;
@@ -729,7 +786,8 @@ pub(super) fn integration_check(
                 for field in ["check_ids", "publication_check_ids"] {
                     applicable_tests.extend(assignment.contract.get(field)
                         .and_then(Value::as_array).into_iter().flatten()
-                        .filter_map(Value::as_str).map(str::to_owned));
+                        .filter_map(Value::as_str).map(str::to_owned),
+                    );
                 }
             }
         }
@@ -738,6 +796,29 @@ pub(super) fn integration_check(
         && task.contract.get("delivery_scope").and_then(Value::as_str) != Some("requirement")
     {
         commands.retain(|id, _| applicable_tests.contains(id));
+    }
+    if let Some(policy) = state
+        .project_policies
+        .get(&state.active_repository)
+        .filter(|_| state.config.task_type != "design")
+    {
+        let mut required: BTreeSet<_> = policy
+            .required_checks
+            .iter()
+            .filter(|id| {
+                task.contract.get("delivery_scope").and_then(Value::as_str) == Some("requirement")
+                    || applicable_tests.contains(id.as_str())
+            })
+            .collect();
+        if let Some(rule) = project_coverage.as_ref().filter(|_| !changed.is_empty()) {
+            required.insert(&rule.check_id);
+        }
+        for id in required {
+            let command = project_commands
+                .get(id)
+                .ok_or_else(|| format!("合入缺少冻结的项目检查 {id}"))?;
+            commands.insert(id.clone(), command.clone());
+        }
     }
     tests.retain(|test| applicable_tests.contains(&test.id));
     add_frozen_tests(&root, &tests, &mut commands)?;
@@ -761,11 +842,33 @@ pub(super) fn integration_check(
         cache.as_deref(),
     );
     let mut results = vec![];
+    if let Some(scope) = project_pipeline::candidate_scope(state, &staged.source, &staged.tree)? {
+        results.push(scope);
+    }
     for (id, command) in commands {
         let count = repetitions.get(id.as_str()).copied().unwrap_or(1);
-        let Some(result) = runner.run(&id, &command, count)? else {
+        let Some(mut result) = runner.run(&id, &command, count)? else {
             return Ok(None);
         };
+        if let Some(rule) = project_coverage
+            .as_ref()
+            .filter(|rule| rule.check_id == id && !changed.is_empty())
+        {
+            attach_coverage(checkpoint, &mut runner, &id, &mut result);
+            let report = diff_coverage::read_report(
+                &result,
+                &worktree.path,
+                &changed,
+                state.config.max_output_bytes,
+            );
+            results.push(diff_coverage::evaluate(
+                "project-policy",
+                rule,
+                &changed,
+                &report,
+                &result["coverage_provenance"]["report"],
+            ));
+        }
         results.push(result);
     }
     if candidate_tree(&worktree.path, &root.join("integration-index"))? != staged.tree {
@@ -892,7 +995,8 @@ fn add_frozen_tests(
     Ok(())
 }
 
-pub(super) fn validate_test_shells(tests: &[workflow_contract::AcceptanceTest]) -> Result<(), String> {
+pub(super) fn validate_test_shells(tests: &[workflow_contract::AcceptanceTest],
+) -> Result<(), String> {
     use workflow_contract::AcceptanceShell;
     if let Some(test) = tests.iter().find(|test| test.shell != AcceptanceShell::native()) {
         let expected = if cfg!(windows) { "powershell" } else { "posix" };
@@ -921,13 +1025,13 @@ fn materialize_test(
             fs::write(&path, source).map_err(err)?;
             // The path is data, including any quotes or PowerShell metacharacters.
             let encoded = base64::engine::general_purpose::STANDARD.encode(
-                crate::paths::external_path(&path).to_str().ok_or("验收脚本路径无效")?
+                crate::paths::external_path(&path).to_str().ok_or("验收脚本路径无效")?,
             );
             let target = format!("$ErrorActionPreference = 'Stop'; $scriptPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}'));");
             let utf8 = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding;";
             let run = format!("{target} {utf8} & $scriptPath; $succeeded = $?; if ($null -ne $LASTEXITCODE) {{ exit $LASTEXITCODE }}; if ($succeeded) {{ exit 0 }} else {{ exit 1 }}");
             let encoded_command = base64::engine::general_purpose::STANDARD.encode(
-                run.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>()
+                run.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>(),
             );
             Ok((
                 format!("& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand '{encoded_command}'; exit $LASTEXITCODE"),
@@ -1234,6 +1338,21 @@ impl<'a> CheckRunner<'a> {
             ("/bin/sh", &["-c", command])
         };
         let mut environment: BTreeMap<_, _> = state.config.build_environment.clone();
+        let test_report = state
+            .project_policies
+            .get(&state.active_repository)
+            .and_then(|policy| policy.test_reports.get(id));
+        let report_directory = root.join("scratch").join(format!("test-report-{index}"));
+        let report_path = report_directory.join("result.json");
+        if test_report.is_some() {
+            // Each invocation must produce its own report. The runner can read
+            // and write scratch, but cannot replace verified receipts in root.
+            fs::create_dir(&report_directory).map_err(err)?;
+            environment.insert(
+                "AUTO_MONITOR_TEST_REPORT".into(),
+                report_path.to_string_lossy().into_owned(),
+            );
+        }
         let profiles = root.join("scratch").join(format!("profiles-{index}"));
         if state.config.coverage_collectors.contains_key(id) {
             fs::create_dir(&profiles).map_err(err)?;
@@ -1312,10 +1431,24 @@ impl<'a> CheckRunner<'a> {
                 return Err("检查日志与实际捕获输出不一致，拒绝回执".into());
             }
         }
-        let passed = result.status.success() && result.interruption.is_none();
+        let mut passed = result.status.success() && result.interruption.is_none();
+        let mut artifacts = vec![stdout.clone(), stderr.clone()];
+        let mut report_error = None;
+        if let Some(rule) = test_report.filter(|_| passed) {
+            let receipt = root.join(format!("{index}-test-report.json"));
+            if let Err(reason) = rule.verify(&report_path, &receipt) {
+                report_error = Some(reason);
+                passed = false;
+            }
+            if receipt.is_file() {
+                artifacts.push(receipt);
+            }
+        }
         let observation = baseline::observe(&result.stdout);
         let failure_digest = (!passed).then(|| {
-            crate::execution_evidence::digest(if result.stderr.is_empty() {
+            crate::execution_evidence::digest(if let Some(reason) = &report_error {
+                reason.as_bytes()
+            } else if result.stderr.is_empty() {
                 &result.stdout
             } else {
                 &result.stderr
@@ -1323,8 +1456,8 @@ impl<'a> CheckRunner<'a> {
         });
         Ok(
             json!({"check_id":id,"command":command,"exit_code":result.status.code(),"passed":passed,
-        "stdout":stdout,"stderr":stderr,"artifact_paths":[stdout,stderr],"interruption":result.interruption,
-        "failure_digest":failure_digest,"stdout_observation":observation,
+        "stdout":stdout,"stderr":stderr,"artifact_paths":artifacts,"interruption":result.interruption,
+        "failure_digest":failure_digest,"stdout_observation":observation,"detail":report_error,
         "coverage_profiles":state.config.coverage_collectors.contains_key(id).then_some(profiles)}),
         )
     }

@@ -293,6 +293,13 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
             id
         };
         let run = directory.join("native-runs").join(&id);
+        let mut workflow = agent_workflow::read(&run)?;
+        if let Err(reason) = agent_workflow::project_pipeline::verify_current(&workflow) {
+            state["status"] = json!("waiting");
+            state["reason"] = json!(reason);
+            save_json(&journal, &state).map_err(|e| e.to_string())?;
+            return Ok(state);
+        }
         let promoted = activation.is_some() && state["current"]["promotion"]["status"] == "merged";
         if let Some(verification) = verification.as_ref().filter(|_| !promoted) {
             let bases = crate::evolution_promotion::baselines(&state)?;
@@ -302,7 +309,6 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
                 return Ok(state);
             }
         }
-        let mut workflow = agent_workflow::read(&run)?;
         if verification.is_some() && !promoted && !workflow.deferred_merge {
             workflow.deferred_merge = true;
             save_json(&run.join("workflow.json"), &workflow).map_err(|e| e.to_string())?;
@@ -390,6 +396,7 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
                 save_json(&journal, &state).map_err(|e| e.to_string())?;
                 return Ok(state);
             }
+            agent_workflow::project_pipeline::verify_current(&workflow)?;
             if !crate::evolution_promotion::promote(
                 &journal,
                 &run,
@@ -405,6 +412,7 @@ pub fn run(directory: &Path, input: Value, cycles: u64) -> Result<Value, String>
                 .as_object()
                 .is_some_and(|rows| rows.values().any(|row| row["base"] != row["candidate"]));
             if changed {
+                agent_workflow::project_pipeline::verify_current(&workflow)?;
                 match activation.finish(
                     &journal,
                     &run,

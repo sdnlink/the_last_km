@@ -4,6 +4,14 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 
 const JOURNAL: &str = "source-publication.json";
+const BUSY: &str = "同仓库正在发布其他候选，已保留审核等待发布";
+#[path = "publication_queue.rs"]
+mod queue;
+
+pub(super) enum Outcome {
+    Published,
+    Waiting(&'static str),
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -89,7 +97,7 @@ impl Drop for RefTransaction {
     }
 }
 
-fn lock(root: &Path) -> Result<fs::File, String> {
+fn lock(root: &Path) -> Result<Option<fs::File>, String> {
     let common = git(root, &["rev-parse", "--git-common-dir"])?;
     let path = Path::new(&common);
     let path = if path.is_absolute() {
@@ -103,9 +111,19 @@ fn lock(root: &Path) -> Result<fs::File, String> {
         .write(true)
         .open(path.join("auto-monitor-publication.lock"))
         .map_err(err)?;
-    file.try_lock()
-        .map_err(|_| "同仓库正在发布其他候选，请保留当前审核后重试".to_owned())?;
-    Ok(file)
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(error)) => Err(err(error)),
+    }
+}
+
+pub(super) fn ready(root: &Path, run: &Path) -> Result<bool, String> {
+    Ok(queue::ready(root, run)? && lock(root)?.is_some())
+}
+
+pub(super) fn queue_status(root: &Path, run: &Path) -> Result<Value, String> {
+    queue::status(root, run)
 }
 
 fn clean_checkout(root: &Path) -> Result<bool, String> {
@@ -153,10 +171,18 @@ pub(super) fn publish(
     branch: &str,
     before: &str,
     after: &str,
-) -> Result<(), String> {
-    let _lock = lock(root)?;
+) -> Result<Outcome, String> {
+    if !queue::enter(root, directory, branch, after)? {
+        return Ok(Outcome::Waiting(
+            "同仓库已有候选先进入发布队列，已保留审核等待",
+        ));
+    }
+    let Some(_lock) = lock(root)? else {
+        return Ok(Outcome::Waiting(BUSY));
+    };
     if before == after {
-        return Ok(());
+        queue::leave(root, directory)?;
+        return Ok(Outcome::Published);
     }
     if directory.join(JOURNAL).exists() {
         return Err("存在尚未核对的原分支发布事务".into());
@@ -174,10 +200,13 @@ pub(super) fn publish(
         return Err("原分支名称不适用于引用事务".into());
     }
     if git(root, &["rev-parse", &intent.branch])? != before {
-        return Err("原分支已变化，需重新准备并审核合并候选".into());
+        queue::leave(root, directory)?;
+        return Ok(Outcome::Waiting("原分支已变化，等待重新准备并审核合并候选"));
     }
     save_json(&directory.join(JOURNAL), &intent).map_err(err)?;
-    finish(directory, &intent)
+    finish(directory, &intent)?;
+    queue::leave(root, directory)?;
+    Ok(Outcome::Published)
 }
 
 pub(super) fn recover(directory: &Path, root: &Path, branch: &str) -> Result<(), String> {
@@ -189,8 +218,9 @@ pub(super) fn recover(directory: &Path, root: &Path, branch: &str) -> Result<(),
     if intent.root != root || intent.branch != format!("refs/heads/{branch}") {
         return Err("发布事务不属于当前原分支，拒绝恢复".into());
     }
-    let _lock = lock(root)?;
-    finish(directory, &intent)
+    let _lock = lock(root)?.ok_or(BUSY)?;
+    finish(directory, &intent)?;
+    queue::leave(root, directory)
 }
 
 #[cfg(test)]
@@ -235,7 +265,10 @@ mod tests {
         git(&repo.0, &["add", "."]).unwrap();
         git(&repo.0, &["commit", "-m", "保留用户提交"]).unwrap();
         let user = git(&repo.0, &["rev-parse", "HEAD"]).unwrap();
-        assert!(publish(&journal, &repo.0, "main", &before, &after).is_err());
+        assert!(matches!(
+            publish(&journal, &repo.0, "main", &before, &after).unwrap(),
+            Outcome::Waiting(_)
+        ));
         assert_eq!(git(&repo.0, &["rev-parse", "HEAD"]).unwrap(), user);
         assert_eq!(fs::read_to_string(repo.0.join("file")).unwrap(), "user\n");
         assert!(!journal.join(JOURNAL).exists());
@@ -267,5 +300,122 @@ mod tests {
         assert_eq!(git(&repo.0, &["rev-parse", "HEAD"]).unwrap(), after);
         assert!(git(&repo.0, &["status", "--porcelain"]).unwrap().is_empty());
         recover(&journal, &repo.0, "main").unwrap();
+    }
+
+    #[test]
+    fn concurrent_publication_waits_without_creating_a_second_intent() {
+        let (repo, before, after) = repo();
+        let journal = repo.0.join(".git/receipts");
+        fs::create_dir(&journal).unwrap();
+        let held = lock(&repo.0).unwrap().unwrap();
+        assert!(!ready(&repo.0, &journal).unwrap());
+        assert!(matches!(
+            publish(&journal, &repo.0, "main", &before, &after).unwrap(),
+            Outcome::Waiting(BUSY)
+        ));
+        assert!(!journal.join(JOURNAL).exists());
+        assert_eq!(git(&repo.0, &["rev-parse", "HEAD"]).unwrap(), before);
+        drop(held);
+        assert!(ready(&repo.0, &journal).unwrap());
+        assert!(matches!(
+            publish(&journal, &repo.0, "main", &before, &after).unwrap(),
+            Outcome::Published
+        ));
+        assert_eq!(git(&repo.0, &["rev-parse", "HEAD"]).unwrap(), after);
+    }
+
+    #[test]
+    fn publication_queue_retains_order_across_reopen_and_reclaims_cancelled_or_published_entries() {
+        let (repo, before, after) = repo();
+        let first = repo.0.join(".git/first");
+        let second = repo.0.join(".git/second");
+        fs::create_dir(&first).unwrap();
+        fs::create_dir(&second).unwrap();
+        let held = lock(&repo.0).unwrap().unwrap();
+        assert!(matches!(
+            publish(&first, &repo.0, "main", &before, &after).unwrap(),
+            Outcome::Waiting(_)
+        ));
+        assert!(matches!(
+            publish(&second, &repo.0, "main", &before, &after).unwrap(),
+            Outcome::Waiting(_)
+        ));
+        assert_eq!(queue_status(&repo.0, &first).unwrap()["position"], 1);
+        assert_eq!(queue_status(&repo.0, &second).unwrap()["position"], 2);
+        assert!(!queue::ready(&repo.0, &second).unwrap());
+        assert!(queue::enter(&repo.0, &first, "main", &after).unwrap());
+        assert_eq!(
+            queue_status(&repo.0, &first).unwrap()["entries"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        drop(held);
+        publish(&first, &repo.0, "main", &before, &after).unwrap();
+        assert!(ready(&repo.0, &second).unwrap());
+        // The second row names an already-published candidate and is reclaimed.
+        assert!(queue_status(&repo.0, &second).unwrap()["entries"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        git(&repo.0, &["reset", "--hard", &before]).unwrap();
+        queue::enter(&repo.0, &first, "main", &after).unwrap();
+        queue::enter(&repo.0, &second, "main", &after).unwrap();
+        fs::remove_dir(&first).unwrap();
+        assert!(queue::ready(&repo.0, &second).unwrap());
+        assert_eq!(queue_status(&repo.0, &second).unwrap()["position"], 1);
+        fs::write(
+            repo.0.join(".git/auto-monitor-publication-queue.json"),
+            "invalid",
+        )
+        .unwrap();
+        assert!(ready(&repo.0, &second).is_err());
+        assert_eq!(git(&repo.0, &["rev-parse", "HEAD"]).unwrap(), before);
+    }
+
+    #[test]
+    fn stopped_queue_owner_releases_its_slot_but_an_unfinished_checkout_keeps_it() {
+        let (repo, _, after) = repo();
+        let first = repo.0.join(".git/data/native-runs/task-1");
+        let second = repo.0.join(".git/data/native-runs/task-2");
+        let controls = repo.0.join(".git/data/native-control");
+        fs::create_dir_all(&first).unwrap();
+        fs::create_dir_all(&second).unwrap();
+        fs::create_dir_all(&controls).unwrap();
+        assert!(queue::enter(&repo.0, &first, "main", &after).unwrap());
+        assert!(!queue::enter(&repo.0, &second, "main", &after).unwrap());
+        fs::write(first.join(JOURNAL), "pending intent").unwrap();
+        save_json(&controls.join("task-1.json"), &json!({"action":"stop"})).unwrap();
+        assert!(!queue::ready(&repo.0, &second).unwrap());
+        fs::remove_file(first.join(JOURNAL)).unwrap();
+        assert!(queue::ready(&repo.0, &second).unwrap());
+        assert_eq!(queue_status(&repo.0, &second).unwrap()["position"], 1);
+    }
+
+    #[test]
+    fn worktrees_share_a_bounded_queue_and_io_failures_keep_existing_entries() {
+        let (repo, before, after) = repo();
+        let peer = repo.0.join(".git/peer-checkout");
+        git(&repo.0, &["worktree", "add", "-b", "peer", peer.to_str().unwrap(), &before]).unwrap();
+        let runs = repo.0.join(".git/queued");
+        fs::create_dir(&runs).unwrap();
+        let mut entries = Vec::new();
+        for index in 0..256 {
+            let run = runs.join(index.to_string());
+            fs::create_dir(&run).unwrap();
+            entries.push(json!({"run":run,"branch":"main","candidate":after}));
+        }
+        let path = repo.0.join(".git/auto-monitor-publication-queue.json");
+        save_json(&path, &entries).unwrap();
+        assert_eq!(queue_status(&peer, &runs.join("0")).unwrap()["position"], 1);
+        let new_run = runs.join("new");
+        fs::create_dir(&new_run).unwrap();
+        let original = fs::read(&path).unwrap();
+        assert!(queue::enter(&peer, &new_run, "main", &after).unwrap_err().contains("已满"));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(queue_status(&repo.0, &new_run).is_err());
     }
 }

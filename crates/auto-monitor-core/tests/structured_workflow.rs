@@ -491,6 +491,12 @@ fn managed_role(context: &Value, report: &mut Value, stalled: bool) {
     let workspace = Path::new(context["workspace"].as_str().unwrap());
     let workflow = &context["workflow_contract"];
     let milestone = context["agent"]["model"] == "managed-milestone";
+    let project_coverage = context["agent"]["model"] == "managed-coverage";
+    let (file_a, file_b) = if project_coverage {
+        ("a.c", "b.c")
+    } else {
+        ("a.txt", "b.txt")
+    };
     match context["stage"].as_str().unwrap() {
         "plan" => {
             assert_eq!(context["read_only"], true);
@@ -499,6 +505,19 @@ fn managed_role(context: &Value, report: &mut Value, stalled: bool) {
                 {"id":"R2","criterion_id":"b:1","requirement":"交付 B","acceptance":"读取 b.txt 得到 ready","check_ids":["b"]},
                 {"id":"R3","criterion_id":"req:feature:1","requirement":"组合交付","acceptance":"两个文件均为 ready","check_ids":["a","b"]}
             ]);
+            if project_coverage {
+                for (row, check) in report["spec"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .zip(["a", "b", "a"])
+                {
+                    row["precheck_ids"] = json!(["syntax"]);
+                    row["red_checks"] =
+                        json!([{"check_id":check,"failure_marker":"MISSING_FEATURE"}]);
+                    row["acceptance_paths"] = json!(["driver.c"]);
+                }
+            }
         }
         "plan_assignments" => {
             let item = |id, module, file, scope, deps, criteria, checks| {
@@ -521,13 +540,21 @@ fn managed_role(context: &Value, report: &mut Value, stalled: bool) {
                 task
             };
             report["plan"]=json!([
-                item("BUILD-A","a","a.txt","function",json!([]),json!(["a:1"]),json!(["a"])),
-                item("ACCEPT-A","a","a.txt","module",json!(["BUILD-A"]),json!(["a:1"]),json!(["a"])),
-                item("BUILD-B","b","b.txt","function",json!(["ACCEPT-A"]),json!(["b:1"]),json!(["b"])),
-                item("ACCEPT-B","b","b.txt","module",json!(["BUILD-B","ACCEPT-A"]),json!(["b:1"]),json!(["b"])),
-                item("FINAL","b","b.txt","requirement",json!(["ACCEPT-A","ACCEPT-B"]),json!(["b:1","req:feature:1"]),json!(["a","b"]))
+                item("BUILD-A","a",
+                    file_a,"function",json!([]),json!(["a:1"]),json!(["a"])),
+                item("ACCEPT-A","a",
+                    file_a,"module",json!(["BUILD-A"]),json!(["a:1"]),json!(["a"])),
+                item("BUILD-B","b",
+                    file_b,"function",json!(["ACCEPT-A"]),json!(["b:1"]),json!(["b"])),
+                item("ACCEPT-B","b",
+                    file_b,"module",json!(["BUILD-B","ACCEPT-A"]),json!(["b:1"]),json!(["b"])),
+                item("FINAL","b",
+                    file_b,"requirement",json!(["ACCEPT-A","ACCEPT-B"]),json!(["b:1","req:feature:1"]),json!(["a","b"]))
             ]);
-            if milestone {
+            if project_coverage {
+                report["design"] = json!("按 A、B 模块顺序提供 C 函数，使用独立驱动运行插桩验收");
+                report["plan"][0]["edit_files"] = json!([file_a, "unclassified.c", "binary.c"]);
+            } else if milestone {
                 report["plan"][1]["check_ids"]=json!(["a", "a-composite"]);
             } else if !stalled && context["repair_only"] != true {
                 report["plan"][1]["check_ids"]=json!(["a", "a-typo"]);
@@ -538,9 +565,28 @@ fn managed_role(context: &Value, report: &mut Value, stalled: bool) {
         "coverage" => {}
         "execute" => {
             match report["task_id"].as_str().unwrap() {
+                "BUILD-A" if project_coverage => {
+                    let path = workspace.join(file_a);
+                    let extra = workspace.join("unclassified.c");
+                    let binary = workspace.join("binary.c");
+                    let source = if path.exists() {
+                        fs::remove_file(extra).unwrap();
+                        fs::remove_file(binary).unwrap();
+                        "int a(void) { return 1; }\n"
+                    } else {
+                        fs::write(extra, "int unrelated;\n").unwrap();
+                        fs::write(binary, b"\0\x01").unwrap();
+                        "int a(void) { return 1; }\nint unused(void) { return 2; }\n"
+                    };
+                    fs::write(path, source).unwrap();
+                }
+                "BUILD-B" if project_coverage => {
+                    fs::write(workspace.join(file_b), "int b(void) { return 1; }\n").unwrap();
+                }
                 "BUILD-A" => {
                     let first = !workspace.join("a.txt").is_file();
-                    fs::write(workspace.join("a.txt"), if first || stalled { "wrong" } else { "ready" }).unwrap();
+                    fs::write(workspace.join("a.txt"), if first || stalled { "wrong" } else { "ready" },
+                    ).unwrap();
                 }
                 "BUILD-B" => {
                     assert_eq!(fs::read_to_string(workspace.join("a.txt")).unwrap(),"ready");
@@ -554,6 +600,24 @@ fn managed_role(context: &Value, report: &mut Value, stalled: bool) {
         }
         "review" => {
             assert_eq!(workflow["verification"]["passed"],true);
+            if context["project_pipeline"].is_object() {
+                let malformed = report["task_id"] == "BUILD-A" && context["repair_only"] != true;
+                if !malformed {
+                    if context["repair_only"] == true {
+                        let error = context["report_error"].as_str().unwrap();
+                        assert!(error.contains("验收证据") || error.contains("关联到该需求"));
+                    }
+                    report["acceptance_evidence"] = json!(workflow["requirements"].as_array().unwrap()
+                        .iter().map(|row| json!({"ref_requirement":row["id"],"check_id":row["check_ids"][0]}))
+                        .collect::<Vec<_>>());
+                    if context["agent"]["model"] == "managed-strict"
+                        && report["task_id"] == "BUILD-B"
+                        && context["repair_only"] != true
+                    {
+                        report["acceptance_evidence"][0]["check_id"] = json!("a");
+                    }
+                }
+            }
         }
         "recover" if stalled => {
             report["action"]=json!("retry_worker");
@@ -574,9 +638,12 @@ fn managed_role(context: &Value, report: &mut Value, stalled: bool) {
 
 #[test]
 fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
-    for model in ["managed-plan", "managed-stalled", "managed-milestone"] {
+    for model in ["managed-plan", "managed-stalled", "managed-milestone",
+        "managed-strict",
+    ] {
         let stalled = model == "managed-stalled";
         let milestone = model == "managed-milestone";
+        let strict = model == "managed-strict";
         let fixture = Fixture(std::env::temp_dir().join(format!(
             "managed-plan-{}-{}-{model}",std::process::id(),
             SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
@@ -587,7 +654,15 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
         git(&project,&["config","user.name","方案测试"]);
         git(&project,&["config","user.email","test@example.com"]);
         for file in ["a","b"] {
-            fs::write(project.join(format!("{file}.sh")),format!("test \"$(cat {file}.txt)\" = ready\n")).unwrap();
+            fs::write(project.join(format!("{file}.sh")),format!("test \"$(cat {file}.txt)\" = ready\n"),
+            )
+            .unwrap();
+        }
+        let policy_path = project.join(".auto-monitor-pipeline.json");
+        let policy = json!({"version":1,"required_checks":["a","b"],
+            "test_reports":{"a":{"minimum_executed":1,"maximum_skipped":0}}});
+        if strict {
+            fs::write(&policy_path, policy.to_string()).unwrap();
         }
         git(&project,&["add","."]);
         git(&project,&["commit","-m","记录模块检查基线"]);
@@ -595,6 +670,15 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
             "args":["--ignored","--exact","role_artifact","--nocapture","--quiet","--","{context}","{report}"]});
         let data=fixture.0.join("data");
         let session=Session::open(&data,&[],vec![]).unwrap();
+        if strict {
+            let command = json!({"name":"严格项目里的裸命令","modules":[
+                {"name":"执行检查","program":"/bin/true","cwd":project}
+            ]});
+            assert!(session
+                .create_task(serde_json::from_value(command).unwrap())
+                .unwrap_err()
+                .contains("严格流水线"));
+        }
         let damaged_task = if model == "managed-plan" {
             let damaged = session.create_task(serde_json::from_value(json!({
                 "name":"带损坏续跑记录的无关任务","modules":[{"name":"无关命令","program":"/bin/true","cwd":project}]
@@ -614,17 +698,44 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
         if milestone {
             input["agent"]["checks"]["a-composite"] = json!("exit 9");
         }
+        if strict {
+            input["agent"]["task_type"] = json!("documentation");
+            input["agent"]["managed_plan"] = json!(false);
+            input["agent"]["checks"]["a"] = json!(
+                r#"sh a.sh && printf '%s\n' '{"passed":1,"failed":0,"skipped":0}' > "$AUTO_MONITOR_TEST_REPORT""#
+            );
+        }
         let task=session.create_task(serde_json::from_value::<CreateTask>(input).unwrap()).unwrap();
         let id=task["id"].as_str().unwrap();
         let run=data.join("native-runs").join(id);
-        let task_view=|session:&Session| session.list_tasks().into_iter().find(|row|row["id"]==id).unwrap();
+        let task_view=|session:&Session| {
+            session.list_tasks().into_iter().find(|row|row["id"]==id).unwrap()
+        };
         let launch=|session:&Session| session.start_task(id, |_| {}).unwrap().join().unwrap();
-        let approval=|session:&Session| session.task_operation(id,"plan-approval",json!({})).unwrap();
+        let approval=|session:&Session| {
+            session.task_operation(id,"plan-approval",json!({})).unwrap()
+        };
         launch(&session);
         let draft=approval(&session);
         assert_eq!(draft["status"],"plan_pending","{}",task_view(&session));
         let before=agent_workflow::read(&run).unwrap();
         assert!(!before.workspace.join("a.txt").exists());
+        if strict {
+            assert_eq!(
+                task_view(&session)["workflow"]["intervention"]["kind"],
+                "plan_confirmation"
+            );
+            fs::write(
+                &policy_path,
+                json!({"version":1,"required_checks":["a"]}).to_string(),
+            )
+            .unwrap();
+            launch(&session);
+            let blocked = agent_workflow::read(&run).unwrap();
+            assert!(blocked.last_error.contains("策略已新增、移除或变更"));
+            assert_eq!(blocked.calls, before.calls);
+            fs::write(&policy_path, policy.to_string()).unwrap();
+        }
         launch(&session);
         assert_eq!(agent_workflow::read(&run).unwrap().calls,before.calls);
 
@@ -633,7 +744,8 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
             launch(&session);
             assert!(session.task_operation(id,"approve-plan",json!({"revision":draft["revision"]})).is_err());
         }
-        session.task_operation(id,"approve-plan",json!({"revision":approval(&session)["revision"]})).unwrap();
+        session.task_operation(id,"approve-plan",json!({"revision":approval(&session)["revision"]}),
+            ).unwrap();
         let session = if model == "managed-plan" {
             let observer = session.clone();
             let (sender,receiver)=std::sync::mpsc::sync_channel(1);
@@ -709,7 +821,8 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
         launch(&session);
         assert_eq!(agent_workflow::read(&run).unwrap().calls,calls);
         assert_eq!(approval(&session)["revision"],module["revision"]);
-        session.task_operation(id,"approve-module",json!({"revision":module["revision"], "resume":true})).unwrap();
+        session.task_operation(id,"approve-module",json!({"revision":module["revision"], "resume":true}),
+            ).unwrap();
         drop(session);
         let session=Session::open(&data,&[],vec![]).unwrap();
         if let Some(damaged) = damaged_task {
@@ -758,7 +871,127 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
         let module_a = deliveries.iter().find(|row| row["kind"] == "accepted" && row["task_id"] == "ACCEPT-A").unwrap();
         assert_eq!(module_a["conclusion"]["verdict"], "passed");
         assert!(module_a["approval"]["manual_approved_at"].is_u64());
+        if strict {
+            let strict_reviews = fs::read_dir(run.join("turns"))
+                .unwrap()
+                .filter_map(|entry| {
+                    let context = fs::read(entry.unwrap().path().join("context.json")).ok()?;
+                    serde_json::from_slice::<Value>(&context).ok()
+                })
+                .filter(|context| {
+                    context["stage"] == "review" && context["task"]["id"] == "BUILD-A"
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(strict_reviews.len(), 2);
+            assert!(strict_reviews
+                .iter()
+                .any(|context| context["repair_only"] == true));
+        }
     }
+}
+
+#[test]
+#[ignore = "requires LLVM 13 compiler and profile runtime; run explicitly on the native acceptance host"]
+fn project_policy_measures_changed_code_without_a_reviewer_coverage_rule() {
+    let fixture = Fixture(std::env::temp_dir().join(format!(
+        "strict-coverage-{}-{}", std::process::id(),
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+    )));
+    let project = fixture.0.join("project");
+    fs::create_dir_all(&project).unwrap();
+    git(&project, &["init", "-b", "main"]);
+    git(&project, &["config", "user.name", "覆盖率验收"]);
+    git(&project, &["config", "user.email", "test@example.com"]);
+    fs::write(
+        project.join("driver.c"),
+        r#"
+#if __has_include("a.c")
+#include "a.c"
+#else
+int a(void) { return 0; }
+#endif
+#if __has_include("b.c")
+#include "b.c"
+#else
+int b(void) { return 0; }
+#endif
+int main(void) { return a() + b() == 1 || a() + b() == 2 ? 0 : 1; }
+"#,
+    )
+    .unwrap();
+    fs::write(
+        project.join(".auto-monitor-pipeline.json"),
+        json!({
+            "version":1,"required_checks":["a","b"],"protected_paths":["driver.c"],
+            "coverage":{"check_id":"coverage","source_paths":["a.c","b.c","binary.c"]}
+        })
+        .to_string(),
+    )
+    .unwrap();
+    git(&project, &["add", "."]);
+    git(&project, &["commit", "-m", "记录真实插桩验收基线"]);
+    let role = json!({"program":std::env::current_exe().unwrap(),"provider":"adapter","model":"managed-coverage",
+        "args":["--ignored","--exact","role_artifact","--nocapture","--quiet","--","{context}","{report}"]});
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(json!({
+        "name":"受控实测代码覆盖率","agent":{
+            "requirement":"实现 A 和 B 的 C 函数并实测","cwd":project,
+            "development_kind":"feature","worker":role,"reviewer":role,"auto_merge":true,
+            "modules":[{"id":"a","title":"模块 A","acceptance":["a 得到 1"],"checks":["a"]},
+                {"id":"b","title":"模块 B","acceptance":["b 得到 1"],"checks":["b"],"depends_on":["a"]}],
+            "requirements":[{"id":"feature","text":"两个模块均可用","module_ids":["a","b"],"checks":["a","b"]}],
+            "checks":{"syntax":"clang-13 -fsyntax-only driver.c",
+                "a":"grep -Fq 'int a(void) { return 1; }' a.c 2>/dev/null || { echo MISSING_FEATURE; exit 7; }",
+                "b":"grep -Fq 'int b(void) { return 1; }' b.c 2>/dev/null || { echo MISSING_FEATURE; exit 7; }",
+                "coverage":"clang-13 -fprofile-instr-generate -fcoverage-mapping driver.c -o \"$AUTO_MONITOR_EXECUTION_ROOT/app\" && \"$AUTO_MONITOR_EXECUTION_ROOT/app\""},
+            "coverage_collectors":{"coverage":{"profdata":"/usr/bin/llvm-profdata-13","cov":"/usr/bin/llvm-cov-13","binaries":["app"]}}
+        }
+    })).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let draft = session
+        .task_operation(id, "plan-approval", json!({}))
+        .unwrap();
+    assert_eq!(
+        draft["status"],
+        "plan_pending",
+        "{}",
+        session.list_tasks()[0]
+    );
+    session
+        .task_operation(id, "approve-plan", json!({"revision":draft["revision"]}))
+        .unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let task = &session.list_tasks()[0];
+    assert_eq!(task["status"], "Succeeded", "{task}");
+    let verify = |directory: &str| {
+        fs::read_dir(run.join(directory))
+            .unwrap()
+            .flat_map(|call| fs::read_dir(call.unwrap().path()).unwrap())
+            .filter_map(|attempt| fs::read(attempt.ok()?.path().join("result.json")).ok())
+            .filter_map(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .collect::<Vec<_>>()
+    };
+    let gates = verify("verification");
+    assert!(gates
+        .iter()
+        .flat_map(|gate| gate["checks"].as_array().unwrap())
+        .any(|row| row["check_id"] == "diff-coverage:project-policy" && row["passed"] == false));
+    assert!(gates
+        .iter()
+        .flat_map(|gate| gate["checks"].as_array().unwrap())
+        .any(|row| row["check_id"] == "project-pipeline:scope"
+            && row["paths"] == json!(["unclassified.c", "binary.c"])));
+    assert!(verify("integration")
+        .iter()
+        .flat_map(|gate| gate["checks"].as_array().unwrap())
+        .any(|row| row["check_id"] == "diff-coverage:project-policy" && row["passed"] == true));
+    assert_eq!(
+        fs::read_to_string(project.join("a.c")).unwrap(),
+        "int a(void) { return 1; }\n"
+    );
 }
 
 fn run_workflow(kind: Option<&str>, bad_baseline: bool, model: &str) {
@@ -809,7 +1042,10 @@ esac
     if coverage {
         fs::write(project.join("coverage.sh"),r#"set -e
 printf 'instrumented binary\n' > "$AUTO_MONITOR_EXECUTION_ROOT/coverage-app"
-if [ -n "${LLVM_PROFILE_FILE:-}" ]; then printf 'instrumented profile\n' > "$LLVM_PROFILE_FILE"; fi
+case "${LLVM_PROFILE_FILE:-}" in
+  "$AUTO_MONITOR_EXECUTION_ROOT"/profiles-*/*.profraw)
+    printf 'instrumented profile\n' > "$LLVM_PROFILE_FILE" ;;
+esac
 printf 'TN:\nSF:app.txt\nDA:1,100\nend_of_record\nSF:src with spaces/extra.txt\nDA:1,100\nend_of_record\n'
 "#).unwrap();
     }

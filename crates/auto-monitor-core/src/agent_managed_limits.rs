@@ -4,6 +4,7 @@ use super::*;
 const ATTEMPTS: u64 = 3;
 const REPLANS: u64 = 3;
 const REPLAN_KEY: &str = "/managed/replans";
+const PENDING_REPLAN: &str = "/managed/pending-replan";
 const ESCALATED: &str = "/managed/escalated";
 
 fn key(checkpoint: &RunCheckpoint) -> String {
@@ -59,9 +60,10 @@ pub(super) fn attempt_limit(checkpoint: &RunCheckpoint) -> Option<&'static str> 
         .get(&key(checkpoint))
         .unwrap_or(&Value::Null);
     let ruled = row["ruled"] == true;
+    let allowance = row["replan_attempts"].as_u64().unwrap_or(0).min(REPLANS);
     match checkpoint.phase {
         RunPhase::Execute
-            if row["attempts"].as_u64().unwrap_or(0) >= ATTEMPTS + u64::from(ruled) =>
+            if row["attempts"].as_u64().unwrap_or(0) >= ATTEMPTS + allowance + u64::from(ruled) =>
         {
             Some("当前派单的实施尝试已达到上限")
         }
@@ -74,14 +76,9 @@ pub(super) fn attempt_limit(checkpoint: &RunCheckpoint) -> Option<&'static str> 
 
 pub(crate) fn record_ruling(checkpoint: &mut RunCheckpoint, replan: bool) -> Result<(), String> {
     if enabled(checkpoint) {
-        let row = checkpoint
-            .receipts
-            .entry(key(checkpoint))
-            .or_insert_with(|| json!({}));
-        if row["ruled"] == true {
+        if ruled(checkpoint) {
             return Err("当前派单已作终局裁决".into());
         }
-        row["ruled"] = json!(true);
         if replan {
             let count = checkpoint
                 .receipts
@@ -94,9 +91,45 @@ pub(crate) fn record_ruling(checkpoint: &mut RunCheckpoint, replan: bool) -> Res
             checkpoint
                 .receipts
                 .insert(REPLAN_KEY.into(), json!(count + 1));
+            checkpoint.receipts.insert(
+                PENDING_REPLAN.into(),
+                json!({
+                    "key":key(checkpoint), "task":checkpoint.next_pending(),
+                    "spec_version":crate::workflow_contract::version(checkpoint)
+                }),
+            );
+        } else {
+            let key = key(checkpoint);
+            checkpoint.receipts.entry(key).or_insert_with(|| json!({}))["ruled"] = json!(true);
         }
     }
     Ok(())
+}
+
+pub(crate) fn accept_replan(checkpoint: &mut RunCheckpoint) {
+    let Some(previous) = checkpoint.receipts.remove(PENDING_REPLAN) else {
+        return;
+    };
+    let key = key(checkpoint);
+    if previous["key"] != key
+        || (previous["task"] == json!(checkpoint.next_pending())
+            && previous["spec_version"] == *crate::workflow_contract::version(checkpoint))
+    {
+        return;
+    }
+    if let Some(fields) = checkpoint
+        .receipts
+        .get_mut(&key)
+        .and_then(Value::as_object_mut)
+    {
+        let allowance = fields
+            .get("replan_attempts")
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        fields.insert("replan_attempts".into(), json!(allowance + 1));
+        fields.remove("tree");
+        fields.remove("call");
+    }
 }
 
 pub(super) fn record_tree(checkpoint: &mut RunCheckpoint, tree: &str, call: u64) -> bool {
@@ -123,4 +156,52 @@ pub(super) fn attempt_count(checkpoint: &RunCheckpoint) -> u64 {
         .get(&key(checkpoint))
         .and_then(|row| row["attempts"].as_u64())
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_changed_managed_plan_can_run_without_resetting_attempts() {
+        let mut checkpoint = RunCheckpoint {
+            binding: RunBinding {
+                run_id: "run".into(),
+                candidate_id: "candidate".into(),
+                input_revision: "request".into(),
+            },
+            phase: RunPhase::Execute,
+            tasks: serde_json::from_value(json!([{
+                "id":"BUILD", "depends_on":[], "verification":["原检查"]
+            }]))
+            .unwrap(),
+            accepted: Vec::new(),
+            budget: RunBudget {
+                authorized: Default::default(),
+                used: Default::default(),
+            },
+            receipts: BTreeMap::from([(plan_approval::REQUIRED.into(), json!(true))]),
+        };
+        for _ in 0..ATTEMPTS {
+            record_attempt(&mut checkpoint);
+        }
+        assert!(attempt_limit(&checkpoint).is_some());
+
+        record_ruling(&mut checkpoint, true).unwrap();
+        accept_replan(&mut checkpoint);
+        assert!(attempt_limit(&checkpoint).is_some());
+
+        record_ruling(&mut checkpoint, true).unwrap();
+        checkpoint.tasks[0].contract["verification"] = json!(["重跑独立检查并保存退出码"]);
+        accept_replan(&mut checkpoint);
+        assert!(!ruled(&checkpoint));
+        assert!(attempt_limit(&checkpoint).is_none());
+        assert_eq!(attempt_count(&checkpoint), ATTEMPTS);
+        record_attempt(&mut checkpoint);
+        assert!(attempt_limit(&checkpoint).is_some());
+
+        record_ruling(&mut checkpoint, true).unwrap();
+        assert!(record_ruling(&mut checkpoint, true).is_err());
+        assert_eq!(checkpoint.receipts[REPLAN_KEY], REPLANS);
+    }
 }

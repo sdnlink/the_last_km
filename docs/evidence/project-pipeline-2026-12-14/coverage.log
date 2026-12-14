@@ -1,0 +1,14 @@
+warning: /tmp/am-release-source-profiles/14202938363373109290_0-10952.profraw: invalid instrumentation profile data (file header is corrupt)
+Rust 1423 1494
+crates/auto-monitor-core/src/agent_delivery.rs 60 62 [395, 428]
+crates/auto-monitor-core/src/agent_management.rs 5 6 [288]
+crates/auto-monitor-core/src/agent_turn.rs 27 29 [1310, 1311]
+crates/auto-monitor-core/src/agent_verification.rs 172 181 [48, 713, 714, 762, 1028, 1034, 1440, 1441, 1450]
+crates/auto-monitor-core/src/agent_workflow.rs 121 155 [632, 1203, 1204, 1205, 1206, 1207, 1317, 1329, 1330, 1331, 1332, 1333, 1338, 1339, 1888, 1889, 1961, 2070, 2141, 2142, 2143, 2146, 2147, 2148, 2149, 2176, 2178, 2180, 2181, 2186, 2188, 2195, 2237, 2240]
+crates/auto-monitor-core/src/console_session.rs 25 28 [924, 925, 929]
+crates/auto-monitor-core/src/native_evolution.rs 4 9 [298, 299, 300, 301, 415]
+crates/auto-monitor-core/src/project_pipeline.rs 370 382 [72, 150, 326, 336, 346, 347, 348, 349, 350, 383, 446, 449]
+crates/auto-monitor-core/src/source_publication.rs 28 29 [117]
+crates/auto-monitor-core/src/supervisor.rs 13 15 [343, 344]
+Python {'source': 'auto_monitor/task_types.py', 'measured': 3, 'hit': 3, 'missing': []}
+JavaScript {'source': 'web/workspace-ui.js', 'measured': 8, 'hit': 8, 'missing': [], 'captures': 3}

@@ -1,0 +1,759 @@
+   Compiling auto-monitor-core v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 2m 12s
+     Running unittests src/lib.rs (target/project-pipeline-coverage/debug/deps/auto_monitor_core-409283da3fd9e96e)
+
+running 71 tests
+test agent_installation::tests::installer_child ... ignored, 由父测试派生真实安装子进程
+test agent_installation::tests::repeated_targets_share_jobs_and_global_concurrency_is_bounded ... ok
+test agent_installation::tests::known_install_methods_do_not_accept_arbitrary_urls_or_commands ... ok
+test agent_installation::tests::damaged_installation_ids_are_rejected_without_overwriting_receipts_or_starting_work ... ok
+test agent_skills::tests::current_task_and_its_requests_control_optional_guidance ... ok
+test agent_skills::tests::embedded_guidance_has_source_identity_and_preserves_the_user_interface_rule ... ok
+test agent_skills::tests::engineering_guidance_follows_code_tasks_and_does_not_expand_report_repairs ... ok
+test agent_installation::tests::unregistered_diagnostic_credentials_are_masked_before_display_and_storage ... ok
+test agent_skills::tests::role_guidance_preserves_review_and_readonly_execution_responsibilities ... ok
+test agent_installation::tests::official_script_arguments_run_locally_without_interactive_input ... ok
+test agent_installation::tests::restart_marks_abandoned_installations_without_replaying_them ... ok
+test agent_installation::tests::old_receipts_are_scrubbed_on_read_and_owner_updates_without_replaying_installations ... ok
+test agent_installation::tests::existing_installation_is_preserved_and_finished_history_is_bounded ... ok
+test agent_workflow::execution_policy::tests::chunked_errors_stderr_and_start_events_do_not_hide_retry_exhaustion ... ok
+test agent_workflow::execution_policy::tests::authentication_and_business_errors_are_not_transport_retries ... ok
+test agent_workflow::managed_limits::tests::a_changed_managed_plan_can_run_without_resetting_attempts ... ok
+test agent_workflow::execution_policy::tests::bounded_lines_and_unterminated_error_preserve_transport_detection ... ok
+test agent_workflow::project_pipeline::tests::policy_validation_rejects_unknown_versions_and_unbound_project_checks ... ok
+test agent_workflow::project_pipeline::tests::test_counts_require_a_report_with_enough_passed_tests_and_bounded_skips ... ok
+test console_session::delete::tests::deletion_journal_cannot_target_another_task_or_a_parent_directory ... ok
+test console_session::delete::tests::command_preview_cleanup_normalizes_the_project_parent_alias ... ok
+test console_session::delete::tests::interrupted_deletion_finishes_without_creating_an_archive_or_leaving_a_journal ... ok
+test agent_workflow::delivery::source_publication::tests::concurrent_publication_waits_without_creating_a_second_intent ... ok
+test agent_workflow::delivery::source_publication::tests::expected_ref_publication_updates_checkout_and_rejects_stale_approval ... ok
+test agent_installation::tests::actual_output_is_redacted_bounded_and_failures_are_not_success ... ok
+test console_session::retention::apply::tests::interrupted_cleanup_restores_original_bytes_and_discard_count ... ok
+test diagnostic_redaction::tests::direct_roles_without_an_explicit_key_receive_the_generic_diagnostic_filter ... ok
+test agent_installation::tests::shutdown_stops_actual_child_and_keeps_partial_output ... ok
+test evolution_evidence::tests::accepted_faults_are_not_reissued_and_proactive_review_is_bound_to_all_source_heads ... ok
+test evolution_evidence::tests::collects_only_fault_leads_redacts_them_and_preserves_the_evidence ... ok
+test evolution_evidence::tests::imports_typed_legacy_incidents_and_native_checkpoint_faults_without_business_rejections ... ok
+test evolution_evidence::tests::live_locks_bad_json_and_links_cannot_supply_a_fault_lead ... ok
+test evolution_evidence::tests::malformed_roots_and_oversized_files_are_bounded_without_creating_state ... ok
+test evolution_evidence::tests::system_parent_aliases_are_resolved_but_evidence_symlinks_are_rejected ... ok
+test legacy_audit::tests::a_rejected_legacy_audit_update_is_not_presented_as_an_accepted_closure ... ok
+test console_session::delete::tests::detached_checkout_deletion_recovers_from_saved_journal ... ok
+test mcp::settings::diagnostic_tests::diagnostic_copies_mask_unregistered_credentials_without_changing_numeric_fields ... ok
+test native_activation::tests::completed_operation_unlocks_even_with_an_inherited_file_description ... ok
+test agent_workflow::delivery::source_publication::tests::prepared_git_ref_is_locked_and_interrupted_checkout_recovers ... ok
+test console_session::delete::tests::preview_and_journal_refuse_checkout_on_another_named_branch ... ok
+test native_isolation::tests::protected_scope_matches_components_and_project_root ... ok
+test native_activation::tests::interrupted_restore_is_reconciled_and_foreign_change_is_preserved ... ok
+test native_activation::tests::interrupted_first_install_removal_can_be_completed_twice ... ok
+test native_activation::tests::tampered_backup_never_replaces_the_candidate ... ok
+test native_isolation::tests::seatbelt_paths_are_parameters_and_protected_roots_are_explicit ... ok
+test native_service_upgrade::tests::health_response_from_another_instance_or_pid_is_not_readiness ... ok
+test console_session::delete::tests::preview_and_journal_refuse_checkout_replaced_with_foreign_repository ... ok
+test native_supervision::tests::cron_uses_local_time_and_skips_missing_dst_hour ... ok
+test native_lifecycle::tests::handoff_rejects_an_old_process_and_requires_an_acknowledgement_for_this_action ... ok
+test provider_usage::tests::identical_physical_requests_are_both_charged_and_recovery_does_not_charge_twice ... ok
+test providers::windows_codex::tests::cached_cli_is_discovered_without_path_and_staging_copies_are_ignored ... ok
+test providers::windows_codex::tests::store_desktop_executable_resolves_to_the_bundled_cli_and_never_to_an_app_alias ... ok
+test recovery::tests::restarting_a_saved_referee_call_reuses_its_retry_admission ... ok
+test workflow_contract::tests::acceptance_script_shell_preserves_old_receipts_and_binds_new_versions ... ok
+test native_wait::tests::a_configuration_update_invalidates_a_readiness_observation_before_mutation ... ok
+test workflow_contract::tests::new_incremental_coverage_rules_require_all_changed_lines ... ok
+test workflow_contract::tests::managed_review_uses_finding_identity_and_does_not_block_on_out_of_scope_issues ... ok
+test workflow_contract::tests::new_input_carries_unresolved_issues_and_consumed_rounds_without_resetting_history ... ok
+test workflow_contract::tests::planned_fix_and_omitted_issue_never_close_without_verified_explicit_decision ... ok
+test workflow_contract::tests::referee_order_to_fix_is_not_a_completed_repair ... ok
+test workflow_contract::tests::replanning_cannot_retire_required_revalidation ... ok
+test workflow_contract::tests::spec_migration_failure_is_atomic_when_revalidation_has_no_owner ... ok
+test workflow_contract::tests::spec_change_migrates_issues_invalidates_acceptance_and_preserves_history_and_budget ... ok
+test workflow_contract::tests::stale_acceptance_blocks_unrelated_dependents_until_covering_revalidation ... ok
+test workflow_contract::tests::user_revision_replans_after_arbitration_and_requires_new_verification ... ok
+test console_session::delete::tests::deletes_task_checkout_on_its_branch_or_detached_after_branch_cleanup ... ok
+test native_preview::tests::accepted_nonblocking_socket_receives_fragmented_headers ... ok
+test native_lifecycle::tests::desktop_listening_is_not_ready_until_the_webview_reports_initialization ... ok
+test native_wait::tests::long_retry_delay_and_a_reserved_last_resume_survive_an_incomplete_transition ... ok
+test evolution_activation::tests::any_user_change_prevents_all_source_rollbacks ... ok
+test evolution_activation::tests::multi_repository_rollback_retains_history_and_recovers_partial_merge ... ok
+
+test result: ok. 70 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.77s
+
+     Running tests/agent_workflow.rs (target/project-pipeline-coverage/debug/deps/agent_workflow-693838fd8b31232f)
+
+running 129 tests
+test a_native_file_limit_failure_waits_for_configuration_instead_of_spending_referee_calls ... FAILED
+test a_saved_audit_transaction_finishes_without_repeating_roles_or_changing_business_head ... ok
+test an_invalid_scheduler_record_does_not_block_explicit_resume_of_the_saved_candidate ... ok
+test archiving_stops_preview_and_restore_preserves_pending_inputs_without_auto_run ... ok
+test a_wait_without_a_probe_resumes_only_after_real_configuration_changes ... ok
+test audit_archival_and_restore_verify_the_bundle_preserve_code_and_refuse_stale_or_tampered_inputs ... ok
+test an_invalid_planning_report_can_be_corrected_from_its_saved_waiting_stage ... ok
+test authentication_failures_are_not_automatically_retried_as_transient_network_errors ... ok
+test actual_merge_conflicts_return_to_planning_and_writable_worker ... ok
+test audit_ref_migration_preserves_checked_out_branches_and_repeats_an_interrupted_migration ... ok
+test automatic_check_discovery_needs_no_user_selection_and_never_executes_project_code ... ok
+test business_progress_and_immutable_git_conclusions_survive_worktree_cleanup_and_report_edits ... ok
+test automatic_turn_retention_preserves_delivery_evidence_and_resume_state ... ok
+test budget_stop_keeps_saved_submission_and_resume_never_reexecutes_worker ... ok
+test concurrent_inputs_reserve_attachment_capacity_and_failed_copies_leave_no_message ... ok
+test bounded_transport_recovery_retries_the_reviewer_without_reexecuting_the_worker ... ok
+test cleanup_archives_declared_workspace_binaries_and_activation_uses_the_verified_copy ... ok
+test cleanup_retains_original_evidence_and_archive_keeps_the_run ... ok
+test corrected_report_keeps_original_output_requires_current_binding_and_resumes_the_candidate ... ok
+test codex_verification_starts_in_the_execution_directory_with_readonly_source ... ok
+test evolution_check_child ... ignored, native independent verification subprocess
+test current_run_bindings_in_planning_reports_advance_without_repeated_model_calls ... ok
+test diverged_source_is_merged_and_independently_reverified_before_publication ... ok
+test an_active_worker_stops_for_shared_growth_and_resumes_after_space_is_released ... ok
+test evolution_counts_changes_in_additional_repositories_before_stopping ... ok
+test evolution_baseline_failure_starts_no_models_and_keeps_the_source ... ok
+test automatic_activation_checks_accepted_native_artifacts_before_merging_source has been running for over 60 seconds
+test evolution_all_repositories_pass_before_any_source_is_merged has been running for over 60 seconds
+test evolution_candidate_gate_retries_only_verification_and_merges_once has been running for over 60 seconds
+test evolution_keeps_the_selected_fault_across_budget_resume_and_moves_to_new_evidence ... ok
+test evolution_checks_all_source_workspaces_before_promoting_any_repository has been running for over 60 seconds
+test evolution_deferred_merge_preserves_the_original_publication_evidence_gate has been running for over 60 seconds
+test evolution_does_not_promote_a_check_that_mutates_tracked_source has been running for over 60 seconds
+test evolution_keeps_usage_across_cycles_and_uses_the_same_journal_after_raising_caps ... ok
+test evolution_independent_preparation_and_checks_share_the_cumulative_time_budget has been running for over 60 seconds
+test evolution_does_not_promote_a_check_that_mutates_tracked_source ... ok
+test evolution_plan_is_read_only_and_validates_the_explicit_gate ... ok
+test evolution_plan_reports_a_dirty_additional_repository_and_starts_no_models ... ok
+test evolution_pause_before_promotion_resumes_the_same_candidate has been running for over 60 seconds
+test evolution_deferred_merge_preserves_the_original_publication_evidence_gate ... ok
+test automatic_activation_checks_accepted_native_artifacts_before_merging_source ... ok
+test evolution_preserves_concurrent_user_edits_and_reuses_valid_receipts has been running for over 60 seconds
+test evolution_independent_preparation_and_checks_share_the_cumulative_time_budget ... ok
+test evolution_requires_an_explicit_check_for_every_registered_repository ... FAILED
+test evolution_resumes_a_partial_multi_repository_promotion_without_repeating_models_or_merges ... FAILED
+test evolution_reuses_its_checkpoint_and_cumulative_budget_across_cycles ... FAILED
+test evolution_verification_obeys_storage_budget_before_any_model_call ... FAILED
+test evolution_verifies_peer_changes_when_the_main_repository_commit_does_not_change ... FAILED
+test execution_settings_reach_roles_stop_idle_or_excess_output_and_resume_without_resetting_budget ... FAILED
+test explicit_archive_preserves_evidence_and_restores_without_starting_work ... FAILED
+test failed_additional_repository_setup_removes_only_its_new_pristine_primary_worktree ... ok
+test final_delivery_manifest_rejects_a_peer_repository_changed_after_review ... FAILED
+test http_reviewer_stop_cancels_remote_request_and_resume_keeps_worker_candidate_and_budget ... FAILED
+test increasing_budget_automatically_resumes_the_saved_candidate_without_reexecution ... FAILED
+test input_submitted_at_completion_is_processed_before_the_task_leaves_running_state ... FAILED
+test interrupted_plan_recovers_terminal_usage_and_captured_report_once_before_next_call ... FAILED
+test invalid_acceptance_configuration_creates_no_worktree ... ok
+test invalid_execution_settings_do_not_create_worktrees_or_change_saved_configuration ... FAILED
+test invalid_module_dependencies_and_missing_requirement_coverage_do_not_reach_worker ... FAILED
+test invalid_nested_plan_field_is_repaired_by_the_original_reviewer ... FAILED
+test legacy_continuation_counts_new_uploads_with_inherited_queued_attachments ... ok
+test legacy_continuation_exposes_imported_protocol_evidence_to_roles ... FAILED
+test legacy_continuation_inherits_module_and_requirement_definitions_without_claiming_acceptance ... FAILED
+test legacy_continuation_preserves_user_inputs_queue_order_and_attachments_after_source_removal ... FAILED
+test legacy_continuation_validates_missing_and_changed_inputs_before_creating_a_worktree ... FAILED
+test malformed_archives_are_visible_and_cannot_overwrite_an_active_task ... FAILED
+test malformed_worker_report_is_repaired_readonly_without_repeating_implementation ... FAILED
+test mcp_roles_complete_planning_implementation_review_and_git_delivery ... FAILED
+test metered_budgets_recover_captured_usage_and_preserve_the_candidate_without_replanning ... FAILED
+test missing_configured_evidence_is_not_accepted_even_without_auto_merge ... FAILED
+test missing_cost_waits_only_when_its_limit_is_enabled_and_disabling_it_keeps_unknown_usage ... FAILED
+test multi_evolution_check_child ... ignored, independent multi-repository check subprocess
+test multi_module_acceptance_resumes_and_preserves_accepted_evidence_on_new_requirements ... FAILED
+test multiple_repositories_preserve_dependencies_budget_and_source_branches_on_resume ... FAILED
+test native_followup_restores_only_the_approved_file_and_resumes_the_saved_review ... FAILED
+test native_session_runs_real_roles_publishes_and_reopens_without_python ... FAILED
+test no_existing_checks_still_delivers_with_role_defined_verification ... FAILED
+test only_a_genuinely_empty_repository_gets_an_initial_parallel_task_baseline ... FAILED
+test only_accepted_native_artifacts_can_activate_and_rollback_preserves_original ... FAILED
+test ordinary_directory_delivers_without_creating_a_git_repository ... FAILED
+test ordinary_directory_preserves_external_edits ... FAILED
+test paseo_cleanup_waits_without_spending_calls_and_preserves_pending_report ... FAILED
+test paseo_completed_report_survives_archive_failure_without_repeating_planning ... FAILED
+test paseo_daemon_child ... ignored, controlled Paseo CLI child, invoked by daemon recovery test
+test pause_after_captured_worker_result_defers_review_without_reexecuting_worker ... FAILED
+test permanent_deletion_discards_only_its_unmerged_worktree_and_preserves_shared_attachment_inputs ... FAILED
+test permanent_deletion_removes_task_evidence_branches_and_archives_but_preserves_delivered_source ... FAILED
+test planned_restart_retains_the_captured_candidate_and_automatically_resumes_only_active_ai_work ... FAILED
+test evolution_all_repositories_pass_before_any_source_is_merged ... ok
+test planning_binding_aliases_never_accept_unrelated_tasks_candidates_or_old_input ... FAILED
+test pre_repository_checkpoints_resume_without_resetting_calls_or_recreating_tasks ... FAILED
+test evolution_checks_all_source_workspaces_before_promoting_any_repository ... ok
+test process_limits_are_validated_without_charging_an_external_daemon_or_creating_a_worktree ... ok
+test protected_files_remain_read_only_during_real_worker_delivery ... FAILED
+test readiness_survives_restart_and_preserves_referees_original_failed_stage ... FAILED
+test readonly_report_is_rejected_if_an_external_executor_changes_the_candidate ... FAILED
+test evolution_candidate_gate_retries_only_verification_and_merges_once ... ok
+test referee_deduplicates_equivalent_replans_and_routes_a_different_request ... FAILED
+test real_execution_failure_is_forwarded_to_referee_before_retrying_the_worker ... FAILED
+test rejected_referee_reports_resume_with_a_new_readonly_repair_instead_of_replaying ... FAILED
+test referee_service_failures_retry_readonly_with_a_limit_and_resume_after_configuration_repair ... FAILED
+test repeated_cross_phase_cycle_can_finish_after_referee_replans ... FAILED
+test repeated_cross_phase_cycle_arbitrates_once_and_survives_restart ... FAILED
+test repeated_referee_retry_releases_pending_requirements_after_bounded_corrections ... FAILED
+test repeated_timer_waits_keep_their_limit_and_backoff_across_restart ... FAILED
+test report_correction_transaction_recovers_after_audit_write_failure ... FAILED
+test requirement_changes_keep_accepted_work_and_change_input_binding ... FAILED
+test reviewer_acceptance_without_original_check_evidence_does_not_merge_source ... FAILED
+test reviewer_intake_analyzes_before_enqueue_preserves_original_and_is_idempotent ... FAILED
+test reviewer_intake_accepts_current_run_binding_without_repeating_analysis ... FAILED
+test reviewer_intake_runs_while_worker_is_active_without_changing_its_binding ... FAILED
+test reviewer_intake_can_be_cancelled_without_enqueueing_or_modifying_source ... FAILED
+test role_child ... ignored, real role subprocess, invoked by lifecycle tests
+test reviewer_intake_rejects_reused_request_ids_when_attachments_change ... FAILED
+test reviewer_intake_failure_and_budget_are_recoverable_without_enqueueing_raw_text ... FAILED
+test reviewer_revision_reaches_worker_with_its_original_request_and_candidate ... FAILED
+test save_and_pause_retains_the_captured_report_then_resumes_and_acknowledges_once ... FAILED
+test running_inputs_keep_the_active_binding_and_apply_in_order_with_durable_attachments ... FAILED
+test saved_input_is_acknowledged_even_when_worktree_preparation_needs_repair ... FAILED
+test rust_cache_reuse_does_not_dirty_projects_without_target_ignore_rules ... FAILED
+test saved_referee_run_binding_without_an_assignment_reuses_the_report_on_resume ... FAILED
+test saved_plan_prose_types_resume_without_repeating_planning_or_changing_authority ... FAILED
+test shared_history_quota_waits_without_spending_calls_and_resumes_after_the_cap_changes ... FAILED
+test shared_build_cache_quota_keeps_unknown_cache_data_and_explicit_disable_preserves_usage ... FAILED
+test selected_project_checks_survive_budget_resume_and_missing_dependencies_do_not_block_worker ... FAILED
+test stale_or_forged_project_check_selection_is_rejected_before_creating_worktrees ... FAILED
+test tcp_availability_only_triggers_referee_and_still_requires_real_worker_delivery ... FAILED
+test transport_retry_limit_survives_reopening_and_pause_blocks_automatic_recovery ... FAILED
+test unfinished_clean_merge_transaction_is_recovered_before_applying_new_budget ... FAILED
+test unicode_and_quoted_filenames_complete_authorized_delivery ... FAILED
+test unfinished_deliveries_keep_their_audit_ref_and_missing_checks_do_not_become_available ... FAILED
+test uploads_are_content_addressed_and_detect_tampering ... ok
+test waiting_review_respects_pause_stop_and_manual_resume_keeps_the_saved_submission ... FAILED
+test unicode_filenames_outside_dispatch_are_rejected_before_publication ... FAILED
+test evolution_rechecks_corrupt_receipts_after_a_merge_checkpoint_interruption ... FAILED
+test evolution_pause_before_promotion_resumes_the_same_candidate ... FAILED
+test evolution_rejects_an_integration_check_that_modifies_another_repository ... FAILED
+test evolution_preserves_concurrent_user_edits_and_reuses_valid_receipts ... FAILED
+
+failures:
+
+---- a_native_file_limit_failure_waits_for_configuration_instead_of_spending_referee_calls stdout ----
+
+thread 'a_native_file_limit_failure_waits_for_configuration_instead_of_spending_referee_calls' (667) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4600:69:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- evolution_requires_an_explicit_check_for_every_registered_repository stdout ----
+
+thread 'evolution_requires_an_explicit_check_for_every_registered_repository' (10208) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6556:5:
+assertion failed: auto_monitor_core::native_evolution::plan(&data, input.clone(),
+            1).unwrap_err().contains("每个登记仓库")
+
+---- evolution_resumes_a_partial_multi_repository_promotion_without_repeating_models_or_merges stdout ----
+
+thread 'evolution_resumes_a_partial_multi_repository_promotion_without_repeating_models_or_merges' (10226) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6474:88:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- evolution_reuses_its_checkpoint_and_cumulative_budget_across_cycles stdout ----
+
+thread 'evolution_reuses_its_checkpoint_and_cumulative_budget_across_cycles' (10246) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1930:84:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- evolution_verification_obeys_storage_budget_before_any_model_call stdout ----
+
+thread 'evolution_verification_obeys_storage_budget_before_any_model_call' (10254) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6203:84:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- evolution_verifies_peer_changes_when_the_main_repository_commit_does_not_change stdout ----
+
+thread 'evolution_verifies_peer_changes_when_the_main_repository_commit_does_not_change' (10263) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6585:85:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- execution_settings_reach_roles_stop_idle_or_excess_output_and_resume_without_resetting_budget stdout ----
+
+thread 'execution_settings_reach_roles_stop_idle_or_excess_output_and_resume_without_resetting_budget' (10287) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4948:14:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- explicit_archive_preserves_evidence_and_restores_without_starting_work stdout ----
+
+thread 'explicit_archive_preserves_evidence_and_restores_without_starting_work' (10295) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4630:14:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- final_delivery_manifest_rejects_a_peer_repository_changed_after_review stdout ----
+
+thread 'final_delivery_manifest_rejects_a_peer_repository_changed_after_review' (10326) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1632:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- http_reviewer_stop_cancels_remote_request_and_resume_keeps_worker_candidate_and_budget stdout ----
+
+thread 'http_reviewer_stop_cancels_remote_request_and_resume_keeps_worker_candidate_and_budget' (10344) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:5879:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- increasing_budget_automatically_resumes_the_saved_candidate_without_reexecution stdout ----
+
+thread 'increasing_budget_automatically_resumes_the_saved_candidate_without_reexecution' (10353) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3661:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- input_submitted_at_completion_is_processed_before_the_task_leaves_running_state stdout ----
+
+thread 'input_submitted_at_completion_is_processed_before_the_task_leaves_running_state' (10361) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2758:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- interrupted_plan_recovers_terminal_usage_and_captured_report_once_before_next_call stdout ----
+
+thread 'interrupted_plan_recovers_terminal_usage_and_captured_report_once_before_next_call' (10369) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4353:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- invalid_execution_settings_do_not_create_worktrees_or_change_saved_configuration stdout ----
+
+thread 'invalid_execution_settings_do_not_create_worktrees_or_change_saved_configuration' (10390) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:5087:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- invalid_module_dependencies_and_missing_requirement_coverage_do_not_reach_worker stdout ----
+
+thread 'invalid_module_dependencies_and_missing_requirement_coverage_do_not_reach_worker' (10403) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3960:14:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- invalid_nested_plan_field_is_repaired_by_the_original_reviewer stdout ----
+
+thread 'invalid_nested_plan_field_is_repaired_by_the_original_reviewer' (10411) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1244:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- legacy_continuation_exposes_imported_protocol_evidence_to_roles stdout ----
+
+thread 'legacy_continuation_exposes_imported_protocol_evidence_to_roles' (10429) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3047:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- legacy_continuation_inherits_module_and_requirement_definitions_without_claiming_acceptance stdout ----
+
+thread 'legacy_continuation_inherits_module_and_requirement_definitions_without_claiming_acceptance' (10437) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4025:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- legacy_continuation_preserves_user_inputs_queue_order_and_attachments_after_source_removal stdout ----
+
+thread 'legacy_continuation_preserves_user_inputs_queue_order_and_attachments_after_source_removal' (10445) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3257:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- legacy_continuation_validates_missing_and_changed_inputs_before_creating_a_worktree stdout ----
+
+thread 'legacy_continuation_validates_missing_and_changed_inputs_before_creating_a_worktree' (10453) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3439:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- malformed_archives_are_visible_and_cannot_overwrite_an_active_task stdout ----
+
+thread 'malformed_archives_are_visible_and_cannot_overwrite_an_active_task' (10463) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4738:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- malformed_worker_report_is_repaired_readonly_without_repeating_implementation stdout ----
+
+thread 'malformed_worker_report_is_repaired_readonly_without_repeating_implementation' (10471) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2230:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- mcp_roles_complete_planning_implementation_review_and_git_delivery stdout ----
+/tmp/native-agent-666-64/data/native-runs/task-1/turns/000002: 
+thread 'main' (2) panicked at /home/skn/code/auto_moniter/crates/auto-monitor-core/tests/support/mcp_server.rs:24:58:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+/tmp/native-agent-666-64/data/native-runs/task-1/turns/000001: 
+thread 'main' (2) panicked at /home/skn/code/auto_moniter/crates/auto-monitor-core/tests/support/mcp_server.rs:24:58:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+thread 'mcp_roles_complete_planning_implementation_review_and_git_delivery' (10479) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:5587:5:
+assertion `left == right` failed: {"id":"task-1","kind":"agent","modules":[{"attempt":1,"detail":"MCP 服务在回应完成前退出：exit status: 101","id":"agent","name":"需求开发与独立验收","persistent":true,"runnable":true,"status":"Failed"}],"name":"完整原生开发闭环","status":"Failed","workflow":{"acceptance":{"configured":false,"modules":[],"requirements":[]},"accepted":[],"active_since":null,"assignment":null,"calls":2,"deliveries":[],"directory_project":null,"elapsed_seconds":0.497128494,"error":"MCP 服务在回应完成前退出：exit status: 101","execution_blocker":null,"execution_policy":{"idle_timeout_seconds":900,"max_output_bytes":8388608,"network_retry_seconds":120,"retry_delay_seconds":5,"turn_timeout_seconds":1800},"file_size_mb":0,"input_review_usage":{"calls":0,"seconds":0.0,"usage":{"accounted_calls":0,"cost_usd":0.0,"reported_turns":0,"tokens":0,"unknown_cost_turns":0,"unknown_token_turns":0,"unreported_turns":0}},"input_reviews":[],"intervention":{"binding":{"candidate_id":"d9ba7a86cdc4f98d2e89618b458ab74c64423c85","input_revision":"1797212438-task-1","run_id":"task-1"},"call":2,"kind":"external_wait","next_action":"check_wait_condition","phase":"recover","reason":"MCP 服务在回应完成前退出：exit status: 101","responsible":"environment","task_id":null},"max_agent_calls":30,"max_agent_state_mb":0,"max_cost_usd":0.0,"max_history_mb":0,"max_runtime_seconds":36000,"max_shared_cache_mb":0,"max_storage_mb":20480,"max_tokens":0,"memory_mb":0,"paseo_sessions":[],"pending_inputs":[],"phase":"recover","plan_approval":null,"project_pipeline":{},"provider_usage":{"accounted_calls":2,"cost_usd":0.0,"reported_turns":0,"tokens":0,"unknown_cost_turns":2,"unknown_token_turns":2,"unreported_turns":2},"recovery_followup":{"enabled":false,"last_intervention":null,"rule":null},"recovery_replan_revision":"9e334cc87568ce7ded7e42208d6aada7f951fc2c9f8cefba850f0f17268446eb","recovery_wait":{"attempts":0,"binding":{"candidate_id":"d9ba7a86cdc4f98d2e89618b458ab74c64423c85","input_revision":"1797212438-task-1","run_id":"task-1"},"condition":"MCP 服务在回应完成前退出：exit status: 101","config_digest":"970ee96909cf99bc3cedf86372bc6ccce2a23555aa457d4a501a40654aad8740","expected_calls":2,"key":"e81292d8fca59a671518474203a5c40f1828e1f3476cfac0503c94795f0596d5","last_error":"","last_observation":null,"last_probe_at":null,"next_probe_at":1797212454,"probe":{"kind":"retry_after","seconds":15},"probes":0,"resume_phase":"recover","role_wait":false,"status":"waiting","version":1},"repositories":{"main":{"source_branch":"main","source_root":"/tmp/native-agent-666-64/project","task_branch":"auto-monitor/684b12e85cb1b61f-task-1","workspace":"/tmp/native-agent-666-64/data/native-runs/task-1/checkout"}},"repository":"main","requirement_queue":[],"resource_usage":null,"task_type":"code","total_usage":{"calls":2,"cost_usd":0.0,"seconds":0.497128494,"tokens":0,"unknown_cost_turns":2,"unknown_token_turns":2},"updated_at":1797212439,"usage_reports":[]}}
+  left: String("Failed")
+ right: "Succeeded"
+
+---- metered_budgets_recover_captured_usage_and_preserve_the_candidate_without_replanning stdout ----
+
+thread 'metered_budgets_recover_captured_usage_and_preserve_the_candidate_without_replanning' (10550) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4200:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- missing_configured_evidence_is_not_accepted_even_without_auto_merge stdout ----
+
+thread 'missing_configured_evidence_is_not_accepted_even_without_auto_merge' (10558) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3982:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- missing_cost_waits_only_when_its_limit_is_enabled_and_disabling_it_keeps_unknown_usage stdout ----
+
+thread 'missing_cost_waits_only_when_its_limit_is_enabled_and_disabling_it_keeps_unknown_usage' (10566) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4297:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- multi_module_acceptance_resumes_and_preserves_accepted_evidence_on_new_requirements stdout ----
+
+thread 'multi_module_acceptance_resumes_and_preserves_accepted_evidence_on_new_requirements' (10574) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3839:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- multiple_repositories_preserve_dependencies_budget_and_source_branches_on_resume stdout ----
+
+thread 'multiple_repositories_preserve_dependencies_budget_and_source_branches_on_resume' (10582) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1445:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- native_followup_restores_only_the_approved_file_and_resumes_the_saved_review stdout ----
+
+thread 'native_followup_restores_only_the_approved_file_and_resumes_the_saved_review' (10600) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3590:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- native_session_runs_real_roles_publishes_and_reopens_without_python stdout ----
+
+thread 'native_session_runs_real_roles_publishes_and_reopens_without_python' (10612) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2267:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- no_existing_checks_still_delivers_with_role_defined_verification stdout ----
+
+thread 'no_existing_checks_still_delivers_with_role_defined_verification' (10620) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6986:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- only_a_genuinely_empty_repository_gets_an_initial_parallel_task_baseline stdout ----
+
+thread 'only_a_genuinely_empty_repository_gets_an_initial_parallel_task_baseline' (10628) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1967:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- only_accepted_native_artifacts_can_activate_and_rollback_preserves_original stdout ----
+
+thread 'only_accepted_native_artifacts_can_activate_and_rollback_preserves_original' (10639) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1837:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- ordinary_directory_delivers_without_creating_a_git_repository stdout ----
+
+thread 'ordinary_directory_delivers_without_creating_a_git_repository' (10647) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6869:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- ordinary_directory_preserves_external_edits stdout ----
+
+thread 'ordinary_directory_preserves_external_edits' (10664) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6925:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- paseo_cleanup_waits_without_spending_calls_and_preserves_pending_report stdout ----
+
+thread 'paseo_cleanup_waits_without_spending_calls_and_preserves_pending_report' (10681) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2986:6:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- paseo_completed_report_survives_archive_failure_without_repeating_planning stdout ----
+
+thread 'paseo_completed_report_survives_archive_failure_without_repeating_planning' (10704) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3144:6:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- pause_after_captured_worker_result_defers_review_without_reexecuting_worker stdout ----
+
+thread 'pause_after_captured_worker_result_defers_review_without_reexecuting_worker' (10722) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2158:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- permanent_deletion_discards_only_its_unmerged_worktree_and_preserves_shared_attachment_inputs stdout ----
+
+thread 'permanent_deletion_discards_only_its_unmerged_worktree_and_preserves_shared_attachment_inputs' (10746) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6834:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- permanent_deletion_removes_task_evidence_branches_and_archives_but_preserves_delivered_source stdout ----
+
+thread 'permanent_deletion_removes_task_evidence_branches_and_archives_but_preserves_delivered_source' (10769) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6751:14:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- planned_restart_retains_the_captured_candidate_and_automatically_resumes_only_active_ai_work stdout ----
+
+thread 'planned_restart_retains_the_captured_candidate_and_automatically_resumes_only_active_ai_work' (10797) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6668:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- planning_binding_aliases_never_accept_unrelated_tasks_candidates_or_old_input stdout ----
+
+thread 'planning_binding_aliases_never_accept_unrelated_tasks_candidates_or_old_input' (10821) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:958:14:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- pre_repository_checkpoints_resume_without_resetting_calls_or_recreating_tasks stdout ----
+
+thread 'pre_repository_checkpoints_resume_without_resetting_calls_or_recreating_tasks' (10829) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1674:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- protected_files_remain_read_only_during_real_worker_delivery stdout ----
+
+thread 'protected_files_remain_read_only_during_real_worker_delivery' (10857) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:5612:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- readiness_survives_restart_and_preserves_referees_original_failed_stage stdout ----
+
+thread 'readiness_survives_restart_and_preserves_referees_original_failed_stage' (10863) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3489:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- readonly_report_is_rejected_if_an_external_executor_changes_the_candidate stdout ----
+
+thread 'readonly_report_is_rejected_if_an_external_executor_changes_the_candidate' (10874) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:5699:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- referee_deduplicates_equivalent_replans_and_routes_a_different_request stdout ----
+
+thread 'referee_deduplicates_equivalent_replans_and_routes_a_different_request' (10886) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2523:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- real_execution_failure_is_forwarded_to_referee_before_retrying_the_worker stdout ----
+
+thread 'real_execution_failure_is_forwarded_to_referee_before_retrying_the_worker' (10883) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2195:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- rejected_referee_reports_resume_with_a_new_readonly_repair_instead_of_replaying stdout ----
+
+thread 'rejected_referee_reports_resume_with_a_new_readonly_repair_instead_of_replaying' (10902) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1289:14:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- referee_service_failures_retry_readonly_with_a_limit_and_resume_after_configuration_repair stdout ----
+
+thread 'referee_service_failures_retry_readonly_with_a_limit_and_resume_after_configuration_repair' (10901) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3489:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- repeated_cross_phase_cycle_can_finish_after_referee_replans stdout ----
+
+thread 'repeated_cross_phase_cycle_can_finish_after_referee_replans' (10913) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2376:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- repeated_cross_phase_cycle_arbitrates_once_and_survives_restart stdout ----
+
+thread 'repeated_cross_phase_cycle_arbitrates_once_and_survives_restart' (10911) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2401:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- repeated_referee_retry_releases_pending_requirements_after_bounded_corrections stdout ----
+
+thread 'repeated_referee_retry_releases_pending_requirements_after_bounded_corrections' (10928) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2453:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- repeated_timer_waits_keep_their_limit_and_backoff_across_restart stdout ----
+
+thread 'repeated_timer_waits_keep_their_limit_and_backoff_across_restart' (10939) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3489:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- report_correction_transaction_recovers_after_audit_write_failure stdout ----
+
+thread 'report_correction_transaction_recovers_after_audit_write_failure' (10946) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4848:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- requirement_changes_keep_accepted_work_and_change_input_binding stdout ----
+
+thread 'requirement_changes_keep_accepted_work_and_change_input_binding' (10952) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2554:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- reviewer_acceptance_without_original_check_evidence_does_not_merge_source stdout ----
+
+thread 'reviewer_acceptance_without_original_check_evidence_does_not_merge_source' (10956) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2009:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- reviewer_intake_analyzes_before_enqueue_preserves_original_and_is_idempotent stdout ----
+
+thread 'reviewer_intake_analyzes_before_enqueue_preserves_original_and_is_idempotent' (10974) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:7036:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- reviewer_intake_accepts_current_run_binding_without_repeating_analysis stdout ----
+
+thread 'reviewer_intake_accepts_current_run_binding_without_repeating_analysis' (10970) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:982:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- reviewer_intake_runs_while_worker_is_active_without_changing_its_binding stdout ----
+
+thread 'reviewer_intake_runs_while_worker_is_active_without_changing_its_binding' (11002) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:7212:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- reviewer_intake_can_be_cancelled_without_enqueueing_or_modifying_source stdout ----
+
+thread 'reviewer_intake_can_be_cancelled_without_enqueueing_or_modifying_source' (10988) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:7261:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- reviewer_intake_rejects_reused_request_ids_when_attachments_change stdout ----
+
+thread 'reviewer_intake_rejects_reused_request_ids_when_attachments_change' (11000) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:7104:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- reviewer_intake_failure_and_budget_are_recoverable_without_enqueueing_raw_text stdout ----
+
+thread 'reviewer_intake_failure_and_budget_are_recoverable_without_enqueueing_raw_text' (10995) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:7155:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- reviewer_revision_reaches_worker_with_its_original_request_and_candidate stdout ----
+
+thread 'reviewer_revision_reaches_worker_with_its_original_request_and_candidate' (11018) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2119:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- save_and_pause_retains_the_captured_report_then_resumes_and_acknowledges_once stdout ----
+
+thread 'save_and_pause_retains_the_captured_report_then_resumes_and_acknowledges_once' (11033) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2685:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- running_inputs_keep_the_active_binding_and_apply_in_order_with_durable_attachments stdout ----
+
+thread 'running_inputs_keep_the_active_binding_and_apply_in_order_with_durable_attachments' (11028) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2593:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- saved_input_is_acknowledged_even_when_worktree_preparation_needs_repair stdout ----
+
+thread 'saved_input_is_acknowledged_even_when_worktree_preparation_needs_repair' (11050) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2812:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- rust_cache_reuse_does_not_dirty_projects_without_target_ignore_rules stdout ----
+
+thread 'rust_cache_reuse_does_not_dirty_projects_without_target_ignore_rules' (11032) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1901:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- saved_referee_run_binding_without_an_assignment_reuses_the_report_on_resume stdout ----
+
+thread 'saved_referee_run_binding_without_an_assignment_reuses_the_report_on_resume' (11070) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1024:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- saved_plan_prose_types_resume_without_repeating_planning_or_changing_authority stdout ----
+
+thread 'saved_plan_prose_types_resume_without_repeating_planning_or_changing_authority' (11066) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1169:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- shared_history_quota_waits_without_spending_calls_and_resumes_after_the_cap_changes stdout ----
+
+thread 'shared_history_quota_waits_without_spending_calls_and_resumes_after_the_cap_changes' (11099) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4411:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- shared_build_cache_quota_keeps_unknown_cache_data_and_explicit_disable_preserves_usage stdout ----
+
+thread 'shared_build_cache_quota_keeps_unknown_cache_data_and_explicit_disable_preserves_usage' (11086) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4483:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- selected_project_checks_survive_budget_resume_and_missing_dependencies_do_not_block_worker stdout ----
+
+thread 'selected_project_checks_survive_budget_resume_and_missing_dependencies_do_not_block_worker' (11085) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4078:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- stale_or_forged_project_check_selection_is_rejected_before_creating_worktrees stdout ----
+
+thread 'stale_or_forged_project_check_selection_is_rejected_before_creating_worktrees' (11101) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:4144:5:
+assertion failed: session.create_task(serde_json::from_value(forged).unwrap()).unwrap_err().contains("验收命令不一致")
+
+---- tcp_availability_only_triggers_referee_and_still_requires_real_worker_delivery stdout ----
+
+thread 'tcp_availability_only_triggers_referee_and_still_requires_real_worker_delivery' (11121) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3489:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- transport_retry_limit_survives_reopening_and_pause_blocks_automatic_recovery stdout ----
+
+thread 'transport_retry_limit_survives_reopening_and_pause_blocks_automatic_recovery' (11134) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:5113:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- unfinished_clean_merge_transaction_is_recovered_before_applying_new_budget stdout ----
+
+thread 'unfinished_clean_merge_transaction_is_recovered_before_applying_new_budget' (11138) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2072:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- unicode_and_quoted_filenames_complete_authorized_delivery stdout ----
+
+thread 'unicode_and_quoted_filenames_complete_authorized_delivery' (11152) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:5643:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- unfinished_deliveries_keep_their_audit_ref_and_missing_checks_do_not_become_available stdout ----
+
+thread 'unfinished_deliveries_keep_their_audit_ref_and_missing_checks_do_not_become_available' (11147) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:5411:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- waiting_review_respects_pause_stop_and_manual_resume_keeps_the_saved_submission stdout ----
+
+thread 'waiting_review_respects_pause_stop_and_manual_resume_keeps_the_saved_submission' (11179) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:3489:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- unicode_filenames_outside_dispatch_are_rejected_before_publication stdout ----
+
+thread 'unicode_filenames_outside_dispatch_are_rejected_before_publication' (11166) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:5678:10:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+
+---- evolution_rechecks_corrupt_receipts_after_a_merge_checkpoint_interruption stdout ----
+
+thread 'evolution_rechecks_corrupt_receipts_after_a_merge_checkpoint_interruption' (9917) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6163:10:
+called `Option::unwrap()` on a `None` value
+
+---- evolution_pause_before_promotion_resumes_the_same_candidate stdout ----
+
+thread 'evolution_pause_before_promotion_resumes_the_same_candidate' (8129) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6145:5:
+assertion `left == right` failed
+  left: String("waiting")
+ right: "completed"
+
+---- evolution_rejects_an_integration_check_that_modifies_another_repository stdout ----
+
+thread 'evolution_rejects_an_integration_check_that_modifies_another_repository' (9935) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6459:5:
+assertion `left == right` failed
+  left: Null
+ right: 0
+
+---- evolution_preserves_concurrent_user_edits_and_reuses_valid_receipts stdout ----
+
+thread 'evolution_preserves_concurrent_user_edits_and_reuses_valid_receipts' (9328) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6126:5:
+assertion `left == right` failed
+  left: 3
+ right: 2
+
+
+failures:
+    a_native_file_limit_failure_waits_for_configuration_instead_of_spending_referee_calls
+    evolution_pause_before_promotion_resumes_the_same_candidate
+    evolution_preserves_concurrent_user_edits_and_reuses_valid_receipts
+    evolution_rechecks_corrupt_receipts_after_a_merge_checkpoint_interruption
+    evolution_rejects_an_integration_check_that_modifies_another_repository
+    evolution_requires_an_explicit_check_for_every_registered_repository
+    evolution_resumes_a_partial_multi_repository_promotion_without_repeating_models_or_merges
+    evolution_reuses_its_checkpoint_and_cumulative_budget_across_cycles
+    evolution_verification_obeys_storage_budget_before_any_model_call
+    evolution_verifies_peer_changes_when_the_main_repository_commit_does_not_change
+    execution_settings_reach_roles_stop_idle_or_excess_output_and_resume_without_resetting_budget
+    explicit_archive_preserves_evidence_and_restores_without_starting_work
+    final_delivery_manifest_rejects_a_peer_repository_changed_after_review
+    http_reviewer_stop_cancels_remote_request_and_resume_keeps_worker_candidate_and_budget
+    increasing_budget_automatically_resumes_the_saved_candidate_without_reexecution
+    input_submitted_at_completion_is_processed_before_the_task_leaves_running_state
+    interrupted_plan_recovers_terminal_usage_and_captured_report_once_before_next_call
+    invalid_execution_settings_do_not_create_worktrees_or_change_saved_configuration
+    invalid_module_dependencies_and_missing_requirement_coverage_do_not_reach_worker
+    invalid_nested_plan_field_is_repaired_by_the_original_reviewer
+    legacy_continuation_exposes_imported_protocol_evidence_to_roles
+    legacy_continuation_inherits_module_and_requirement_definitions_without_claiming_acceptance
+    legacy_continuation_preserves_user_inputs_queue_order_and_attachments_after_source_removal
+    legacy_continuation_validates_missing_and_changed_inputs_before_creating_a_worktree
+    malformed_archives_are_visible_and_cannot_overwrite_an_active_task
+    malformed_worker_report_is_repaired_readonly_without_repeating_implementation
+    mcp_roles_complete_planning_implementation_review_and_git_delivery
+    metered_budgets_recover_captured_usage_and_preserve_the_candidate_without_replanning
+    missing_configured_evidence_is_not_accepted_even_without_auto_merge
+    missing_cost_waits_only_when_its_limit_is_enabled_and_disabling_it_keeps_unknown_usage
+    multi_module_acceptance_resumes_and_preserves_accepted_evidence_on_new_requirements
+    multiple_repositories_preserve_dependencies_budget_and_source_branches_on_resume
+    native_followup_restores_only_the_approved_file_and_resumes_the_saved_review
+    native_session_runs_real_roles_publishes_and_reopens_without_python
+    no_existing_checks_still_delivers_with_role_defined_verification
+    only_a_genuinely_empty_repository_gets_an_initial_parallel_task_baseline
+    only_accepted_native_artifacts_can_activate_and_rollback_preserves_original
+    ordinary_directory_delivers_without_creating_a_git_repository
+    ordinary_directory_preserves_external_edits
+    paseo_cleanup_waits_without_spending_calls_and_preserves_pending_report
+    paseo_completed_report_survives_archive_failure_without_repeating_planning
+    pause_after_captured_worker_result_defers_review_without_reexecuting_worker
+    permanent_deletion_discards_only_its_unmerged_worktree_and_preserves_shared_attachment_inputs
+    permanent_deletion_removes_task_evidence_branches_and_archives_but_preserves_delivered_source
+    planned_restart_retains_the_captured_candidate_and_automatically_resumes_only_active_ai_work
+    planning_binding_aliases_never_accept_unrelated_tasks_candidates_or_old_input
+    pre_repository_checkpoints_resume_without_resetting_calls_or_recreating_tasks
+    protected_files_remain_read_only_during_real_worker_delivery
+    readiness_survives_restart_and_preserves_referees_original_failed_stage
+    readonly_report_is_rejected_if_an_external_executor_changes_the_candidate
+    real_execution_failure_is_forwarded_to_referee_before_retrying_the_worker
+    referee_deduplicates_equivalent_replans_and_routes_a_different_request
+    referee_service_failures_retry_readonly_with_a_limit_and_resume_after_configuration_repair
+    rejected_referee_reports_resume_with_a_new_readonly_repair_instead_of_replaying
+    repeated_cross_phase_cycle_arbitrates_once_and_survives_restart
+    repeated_cross_phase_cycle_can_finish_after_referee_replans
+    repeated_referee_retry_releases_pending_requirements_after_bounded_corrections
+    repeated_timer_waits_keep_their_limit_and_backoff_across_restart
+    report_correction_transaction_recovers_after_audit_write_failure
+    requirement_changes_keep_accepted_work_and_change_input_binding
+    reviewer_acceptance_without_original_check_evidence_does_not_merge_source
+    reviewer_intake_accepts_current_run_binding_without_repeating_analysis
+    reviewer_intake_analyzes_before_enqueue_preserves_original_and_is_idempotent
+    reviewer_intake_can_be_cancelled_without_enqueueing_or_modifying_source
+    reviewer_intake_failure_and_budget_are_recoverable_without_enqueueing_raw_text
+    reviewer_intake_rejects_reused_request_ids_when_attachments_change
+    reviewer_intake_runs_while_worker_is_active_without_changing_its_binding
+    reviewer_revision_reaches_worker_with_its_original_request_and_candidate
+    running_inputs_keep_the_active_binding_and_apply_in_order_with_durable_attachments
+    rust_cache_reuse_does_not_dirty_projects_without_target_ignore_rules
+    save_and_pause_retains_the_captured_report_then_resumes_and_acknowledges_once
+    saved_input_is_acknowledged_even_when_worktree_preparation_needs_repair
+    saved_plan_prose_types_resume_without_repeating_planning_or_changing_authority
+    saved_referee_run_binding_without_an_assignment_reuses_the_report_on_resume
+    selected_project_checks_survive_budget_resume_and_missing_dependencies_do_not_block_worker
+    shared_build_cache_quota_keeps_unknown_cache_data_and_explicit_disable_preserves_usage
+    shared_history_quota_waits_without_spending_calls_and_resumes_after_the_cap_changes
+    stale_or_forged_project_check_selection_is_rejected_before_creating_worktrees
+    tcp_availability_only_triggers_referee_and_still_requires_real_worker_delivery
+    transport_retry_limit_survives_reopening_and_pause_blocks_automatic_recovery
+    unfinished_clean_merge_transaction_is_recovered_before_applying_new_budget
+    unfinished_deliveries_keep_their_audit_ref_and_missing_checks_do_not_become_available
+    unicode_and_quoted_filenames_complete_authorized_delivery
+    unicode_filenames_outside_dispatch_are_rejected_before_publication
+    waiting_review_respects_pause_stop_and_manual_resume_keeps_the_saved_submission
+
+test result: FAILED. 40 passed; 85 failed; 4 ignored; 0 measured; 0 filtered out; finished in 321.38s
+
+error: test failed, to rerun pass `-p auto-monitor-core --test agent_workflow`

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+binary=$(realpath "$1")
+project_smoke=$(mktemp -d /tmp/am-project-pipeline-native-XXXXXX)
+export AM_PIPELINE_SMOKE_BINARY="$binary" AM_PIPELINE_SMOKE_DIR="$project_smoke"
+mkdir -m 700 "$project_smoke/xdg"
+export XDG_RUNTIME_DIR="$project_smoke/xdg" GSETTINGS_BACKEND=memory GTK_USE_PORTAL=0 GIO_USE_VFS=local
+dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' bash -c '
+  "$AM_PIPELINE_SMOKE_BINARY" --data-dir "$AM_PIPELINE_SMOKE_DIR/state" > "$AM_PIPELINE_SMOKE_DIR/app.log" 2>&1 &
+  app_pid=$!
+  trap "kill $app_pid 2>/dev/null || true; wait $app_pid 2>/dev/null || true" EXIT
+  window=$(timeout 40 xdotool search --sync --onlyvisible --name "^Auto Monitor$" | head -n 1)
+  xdotool getwindowname "$window"
+  xdotool getwindowgeometry "$window"
+  cat "/proc/$app_pid/maps" > "$AM_PIPELINE_SMOKE_DIR/maps.log"
+  readlink "/proc/$app_pid/exe"
+  if grep -E "/home/skn/code/auto_moniter/target/|/home/skn/anaconda3/|libpython" "$AM_PIPELINE_SMOKE_DIR/maps.log"; then exit 1; fi
+  grep -m 1 "libgtk-3" "/proc/$app_pid/maps"
+  grep -m 1 "libwebkit2gtk" "/proc/$app_pid/maps"
+  grep -m 1 "/libc.so.6" "/proc/$app_pid/maps"
+' > "$project_smoke/window.log" 2>&1
+cat "$project_smoke/window.log"
+getconf GNU_LIBC_VERSION
+for object in "$binary" "$AM_PIPELINE_SMOKE_CORE"; do
+    readelf --version-info "$object" | sed -n 's/.*Name: GLIBC_\([0-9.]*\).*/\1/p' | sort -Vu | tail -n 1
+done
+sha256sum "$binary" "$AM_PIPELINE_SMOKE_CORE"
+printf 'Smoke log: %s\n' "$project_smoke/window.log"

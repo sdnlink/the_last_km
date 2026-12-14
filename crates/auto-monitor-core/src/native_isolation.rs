@@ -276,7 +276,7 @@ fn linux(
         request.program.as_os_str().into(),
     ]);
     args.append(&mut request.args);
-    request.program = program.into();
+    request.program = program;
     request.args = args;
     Ok(())
 }

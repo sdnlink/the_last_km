@@ -12,6 +12,7 @@
 
 ## 项目技能
 
+- 规划、实施和审查代码任务及工程质量改进时，使用 `auto_monitor/skills/software-engineering/SKILL.md`，将需求、实现、验证、交付和恢复连接到实际证据。
 - 巡检任务、核对停滞和交付时，使用 `skills/paseo-watch/SKILL.md`。
 - 排查停止、恢复受阻、只读执行和现场回执时，使用 `auto_monitor/skills/task-recovery/SKILL.md`。执行已有授权范围内的修复并核对恢复后的实际状态。
 - 拆分或调整派单时，使用 `auto_monitor/skills/task-decomposition/SKILL.md`。

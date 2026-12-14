@@ -1,0 +1,9 @@
+   Compiling auto-monitor-cli v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-cli)
+    Finished `test` profile [unoptimized] target(s) in 2.09s
+     Running tests/native_tasks.rs (target/project-pipeline-coverage/debug/deps/native_tasks-af86feacb4b8e439)
+
+running 1 test
+test history_cli_reads_native_progress_and_previews_refs_without_executing_roles ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.22s
+

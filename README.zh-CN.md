@@ -12,6 +12,8 @@ Rust 核心、CLI、HTTP 服务和 Tauri 桌面位于 `crates/`，共享前端�
 
 新建 AI 任务可选择「界面设计」。原生便携包带应用私有 Git，普通目录的交付版本可以恢复到独立工作副本。任务列表可右键查看所属项目及工作副本。[界面设计与项目历史](docs/native-interface-design.md)
 
+项目可以通过 `.auto-monitor-pipeline.json` 启用严格流水线，要求方案确认、逐项验收证据和项目必验检查。[项目严格流水线](docs/project-pipeline.md)
+
 ## 环境要求
 
 | 组件 | 使用条件 |
@@ -125,3 +127,5 @@ Web 创建、日志查看与恢复见 [控制台](console/README.md)。CLI 参�
 使用原运行目录和 `--resume` 恢复，保留当前候选、已接收成果、原始证据及累计预算。已捕获结果优先接收；Git 提交保留为本地，不自动推送。
 
 旧执行引擎和 legacy 运行开关已移除。有独立 Reviewer 的历史任务恢复时迁到当前协议，已完成任务保持可读。运维、资源与权限边界见 [运维说明](OPERATIONS.md)。
+
+项目交付支持[严格流水线与发布队列](docs/project-pipeline.md)、[本地部署审批](docs/local-deployment-approval.md)及[历史任务评测](docs/history-evaluation.md)。代码任务自动应用[高质量软件工程 skill](auto_monitor/skills/software-engineering/SKILL.md)。

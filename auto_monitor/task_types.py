@@ -1,6 +1,7 @@
 """Task categories shared by the console and runner."""
 
 from pathlib import Path
+from auto_monitor.skills import guidance as skill_guidance
 
 TASK_TYPES = ('code', 'documentation', 'service', 'deployment', 'other')
 
@@ -10,7 +11,8 @@ NON_FUNCTION_TASK_TYPES = ('documentation', 'deployment')
 def guidance(task_type, stage):
     """Describe deliverables without introducing a separate acceptance engine."""
     if task_type == 'code' and stage in ('plan', 'coverage', 'execute', 'review', 'merge_execute', 'merge_review'):
-        return Path(__file__).with_name('engineering_standards.md').read_text(encoding='utf-8')
+        return (Path(__file__).with_name('engineering_standards.md').read_text(encoding='utf-8')
+                + '\n' + skill_guidance('software-engineering'))
     if task_type == 'documentation':
         return ('文档任务以用户要求的分析报告或文档修改为交付物。保留原始材料，区分原文证据、推断和实际产品行为。'
                 '报告准确记录的产品缺陷和未验证范围可以作为文档结论；不要把原范围外的产品修复作为文档验收前提。'

@@ -13,6 +13,14 @@ pub(super) fn recover_source_publication(directory: &Path) -> Result<(), String>
     source_publication::recover(directory, state.source_root(), &state.source_branch)
 }
 
+pub(crate) fn publication_ready(root: &Path, run: &Path) -> Result<bool, String> {
+    source_publication::ready(root, run)
+}
+
+pub(super) fn publication_queue(state: &WorkflowState, run: &Path) -> Result<Value, String> {
+    source_publication::queue_status(state.source_root(), run)
+}
+
 pub(super) const INTEGRATION: &str = "/publication/integration";
 
 #[derive(Deserialize, Serialize)]
@@ -104,12 +112,29 @@ pub(super) enum Publication {
     SourceBlocked(String),
 }
 
+pub(super) fn check_gate<'a>(
+    state: &WorkflowState,
+    checkpoint: &'a RunCheckpoint,
+) -> Option<&'a Value> {
+    let task = checkpoint.next_pending()?;
+    checkpoint
+        .receipts
+        .get(PUBLICATION_CHECK_GATE)
+        .filter(|gate| {
+            gate["binding"] == json!(state.binding)
+                && gate["repository"] == state.active_repository
+                && gate["task_id"] == task.id
+                && gate["spec_version"] == *crate::workflow_contract::version(checkpoint)
+        })
+}
+
 pub(super) fn publish(
     directory: &Path,
     state: &mut WorkflowState,
     report: &Value,
     automatic_check: Option<&Value>,
 ) -> Result<Publication, String> {
+    project_pipeline::verify_current(state)?;
     source_publication::recover(directory, state.source_root(), &state.source_branch)?;
     if state
         .deliveries
@@ -137,6 +162,13 @@ pub(super) fn publish(
         return Err("界面设计客观检查与当前候选树不同".into());
     }
     let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    project_pipeline::verify_acceptance(
+        state,
+        &checkpoint,
+        report,
+        &tree,
+        automatic_check.is_some(),
+    )?;
     let task = checkpoint.next_pending().ok_or("缺少被接收派单")?;
     let results = checkpoint
         .receipts
@@ -226,22 +258,38 @@ pub(super) fn publish(
     let intact = intact && paths_intact;
     if (state.config.auto_merge || acceptance::custom(&state.config)) && !(complete && intact) {
         let mut checkpoint = checkpoint;
-        let attempts = checkpoint
-            .receipts
-            .get("/publication/check-gate")
+        let previous = check_gate(state, &checkpoint).filter(|row| row["current_tree"] == tree);
+        let attempts = previous
             .and_then(|row| row["attempts"].as_u64())
             .unwrap_or(0)
             + 1;
-        checkpoint.receipts.insert("/publication/check-gate".into(),json!({"status":"not_ready","required_checks":required,"execution_results":results,"current_tree":tree,"checks_complete":complete,"artifacts_intact":intact,"attempts":attempts,"at":now()}));
-        if attempts >= 10 {
+        let original_review = previous
+            .map(|row| row["review"].clone())
+            .unwrap_or_else(|| report.clone());
+        let repair = attempts == 1;
+        checkpoint.receipts.insert(PUBLICATION_CHECK_GATE.into(),json!({"status":"not_ready", "binding":state.binding, "repository":state.active_repository,
+            "task_id":report["task_id"], "spec_version":crate::workflow_contract::version(&checkpoint),"required_checks":required,"execution_results":results,"current_tree":tree,"checks_complete":complete,"artifacts_intact":intact,"attempts":attempts,
+            "repairing":repair, "review":original_review, "latest_review":report, "at":now()}));
+        checkpoint.receipts.remove(INTEGRATION);
+        if repair {
+            checkpoint
+                .receipts
+                .entry("/worker/input-tree".into())
+                .or_insert_with(|| json!(tree));
+            checkpoint.phase = RunPhase::Execute;
+            state.last_error = "交付缺少与当前候选匹配的原始检查证据，已交给 Worker 补证".into();
+        } else {
             checkpoint.phase = RunPhase::Recover;
             state.failed_stage = Some(RunPhase::Review);
+            state.last_error =
+                "Worker 补证后仍缺少与当前候选匹配的原始检查证据，需要重新规划检查和取证方式"
+                    .into();
         }
-        state.last_error =
-            "交付缺少匹配当前候选的检查结果或配置证据，已将实际状态交回 Reviewer".into();
+        state.report_repairs = 0;
+        state.invalid_report = None;
+        save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
         state.pending = None;
         state.pending_phase = None;
-        save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
         persist(directory, state)?;
         return Ok(Publication::Deferred);
     }
@@ -338,13 +386,15 @@ pub(super) fn publish(
                 return Ok(Publication::Deferred);
             }
         }
-        source_publication::publish(
+        if let source_publication::Outcome::Waiting(reason) = source_publication::publish(
             directory,
             state.source_root(),
             &state.source_branch,
             &source,
             &commit,
-        )?;
+        )? {
+            return Ok(Publication::SourceBlocked(reason.into()));
+        }
         merged = true;
     }
     if !state.config.managed_plan || module_boundary {
@@ -362,6 +412,9 @@ pub(super) fn publish(
     if let Some(result) = integration_result {
         delivery["integration"] = result;
     }
+    if let Some(links) = report.get("acceptance_evidence") {
+        delivery["acceptance_evidence"] = links.clone();
+    }
     if let Some(project) = state
         .directory_project
         .as_ref()
@@ -371,7 +424,8 @@ pub(super) fn publish(
         delivery["merged"] = json!(false);
         delivery["written_to_directory"] = json!(!state.config.managed_plan || module_boundary);
     }
-    history::record(directory, state, &checkpoint, report, automatic_check, &mut delivery)?;
+    history::record(directory, state, &checkpoint, report, automatic_check, &mut delivery,
+    )?;
     state.deliveries.push(delivery);
     state.merge_verification = None;
     state.integration_parent = None;

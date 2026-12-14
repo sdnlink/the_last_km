@@ -1,0 +1,157 @@
+//! Controller-owned role identity and structured handoff; no model-selected roles.
+use crate::protocol::ProtocolStage;
+use serde_json::{json, Value};
+use std::sync::OnceLock;
+
+fn definitions() -> &'static Value {
+    static RULES: OnceLock<Value> = OnceLock::new();
+    RULES.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../auto_monitor/role_handoff.json"))
+            .expect("内置角色交接 JSON 必须有效")
+    })
+}
+
+pub(crate) fn identity(stage: &str) -> Result<(&'static str, &'static Value), String> {
+    let definition = definitions()["stages"]
+        .get(stage)
+        .ok_or("交接阶段没有对应角色定义")?;
+    Ok((
+        definition["role"].as_str().expect("内置阶段必须定义角色"),
+        definition,
+    ))
+}
+
+pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, String> {
+    let definitions = definitions();
+    let stage = context["stage"].as_str().ok_or("交接缺少当前阶段")?;
+    let (role, definition) = identity(stage)?;
+    if (role != "Worker"
+        || context["repair_only"] == true
+        || matches!(stage, "plan_assignments" | "rebuttal" | "merge_execute"))
+        && context["read_only"] != true
+    {
+        return Err("该角色或交接阶段必须保持只读权限".into());
+    }
+    let template = &context["report_template"];
+    let actions: Vec<_> = definitions["routes"]
+        .as_object()
+        .expect("内置交接必须定义动作")
+        .iter()
+        .filter(|(action, _)| protocol.allows(action))
+        .map(|(action, route)| (action.clone(), route.clone()))
+        .collect();
+    let routes: serde_json::Map<_, _> = actions.into_iter().collect();
+    let refs: Vec<_> = [
+        "task",
+        "input_analysis",
+        "workflow_contract",
+        "receipts",
+        "proposal",
+        "feedback",
+        "invalid_report",
+        "report_error",
+        "failed_verification",
+        "reusable_execution_results",
+        "publication_evidence",
+        "checks",
+        "protected_paths",
+        "filesystem_receipt",
+    ]
+    .into_iter()
+    .filter(|key| context.get(*key).is_some_and(|value| !value.is_null()))
+    .map(|key| format!("/{key}"))
+    .collect();
+    let repair = context["repair_only"] == true;
+    Ok(json!({
+        "version":definitions["version"],
+        "id":crate::execution_evidence::digest(json!([context["execution_root"],stage,template["task_id"],template["candidate_id"],template["input_revision"]]).to_string().as_bytes()),
+        "recipient":{"role":role,"definition":definitions["roles"][role]["definition"],"boundary":definitions["roles"][role]["boundary"]},
+        "stage":stage,"read_only":context["read_only"],"repair_only":repair,
+        "binding":{"task_id":template["task_id"],"candidate_id":template["candidate_id"],"input_revision":template["input_revision"],"spec_version":template["spec_version"]},
+        "expected_conclusion":if repair {json!("只修正 invalid_report 中 report_error 指定的格式问题，保持原角色、需求、派单、候选和真实证据，不重新实施或取证。")} else if !context["input_analysis"].is_null() {definitions["activities"]["input_analysis"]["expected_conclusion"].clone()} else {definition["expected_conclusion"].clone()},
+        "input_refs":refs,
+        "return_contract":{"template_ref":"/report_template","allowed_actions":routes.keys().collect::<Vec<_>>(),"routes":routes},
+        "invariants":definitions["invariants"]
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_stage_has_one_role_and_only_parser_allowed_transitions() {
+        for (stage, role, protocol) in [
+            ("plan", "Reviewer", ProtocolStage::Plan),
+            ("plan_assignments", "Worker", ProtocolStage::Plan),
+            ("coverage", "Reviewer", ProtocolStage::Coverage),
+            ("execute", "Worker", ProtocolStage::Execute),
+            ("merge_execute", "Worker", ProtocolStage::Execute),
+            ("review", "Reviewer", ProtocolStage::Review),
+            ("merge_review", "Reviewer", ProtocolStage::Review),
+            ("rebuttal", "Worker", ProtocolStage::Rebuttal),
+            ("recover", "Referee", ProtocolStage::Recover),
+            ("arbitrate", "Referee", ProtocolStage::Arbitrate),
+        ] {
+            let context = json!({"stage":stage,"read_only":true,"execution_root":"/tmp/turn-1","task":{"id":"T"},"report_template":{"task_id":"T","candidate_id":"C","input_revision":"R"},"report_error":null});
+            let handoff = build(&context, protocol).unwrap();
+            assert_eq!(handoff["recipient"]["role"], role);
+            assert_eq!(handoff["binding"]["candidate_id"], "C");
+            assert_eq!(handoff["input_refs"], json!(["/task"]));
+            for action in definitions()["routes"].as_object().unwrap().keys() {
+                assert_eq!(
+                    handoff["return_contract"]["routes"].get(action).is_some(),
+                    protocol.allows(action)
+                );
+            }
+            assert_eq!(handoff, build(&context, protocol).unwrap());
+            let mut repair = context.clone();
+            repair["repair_only"] = json!(true);
+            let fixed = build(&repair, protocol).unwrap();
+            assert_eq!(fixed["recipient"], handoff["recipient"]);
+            assert_eq!(fixed["binding"], handoff["binding"]);
+            assert!(fixed["expected_conclusion"]
+                .as_str()
+                .unwrap()
+                .contains("只修正"));
+            repair["read_only"] = json!(false);
+            assert!(build(&repair, protocol).is_err());
+        }
+    }
+
+    #[test]
+    fn unknown_role_stages_fail_before_any_model_invocation() {
+        assert!(build(&json!({}), ProtocolStage::Plan)
+            .unwrap_err()
+            .contains("缺少当前阶段"));
+        assert!(build(
+            &json!({"stage":"Worker pretending to be Reviewer"}),
+            ProtocolStage::Plan
+        )
+        .unwrap_err()
+        .contains("没有对应角色"));
+        assert!(build(
+            &json!({"stage":"review","read_only":false}),
+            ProtocolStage::Review
+        )
+        .is_err());
+    }
+    #[test]
+    fn intake_and_writable_implementation_keep_their_own_permissions_and_expected_results() {
+        let mut context = json!({"stage":"execute","read_only":false,"report_template":{"task_id":"T","candidate_id":"C","input_revision":"R"}});
+        assert_eq!(
+            build(&context, ProtocolStage::Execute).unwrap()["recipient"]["role"],
+            "Worker"
+        );
+        context["stage"] = json!("plan");
+        context["read_only"] = json!(true);
+        context["input_analysis"] = json!({"original_text":"新增需求"});
+        let handoff = build(&context, ProtocolStage::Plan).unwrap();
+        assert_eq!(handoff["recipient"]["role"], "Reviewer");
+        assert!(handoff["expected_conclusion"]
+            .as_str()
+            .unwrap()
+            .contains("不派单"));
+        assert_eq!(handoff["input_refs"], json!(["/input_analysis"]));
+    }
+}

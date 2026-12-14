@@ -1,0 +1,20 @@
+{
+  "web/agent-ui.js": {
+    "measured": 3,
+    "hit": 3,
+    "missing": [],
+    "captures": 2
+  },
+  "web/app.js": {
+    "measured": 1,
+    "hit": 1,
+    "missing": [],
+    "captures": 4
+  },
+  "web/history-ui.js": {
+    "measured": 39,
+    "hit": 39,
+    "missing": [],
+    "captures": 3
+  }
+}

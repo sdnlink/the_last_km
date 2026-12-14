@@ -92,7 +92,7 @@ pub enum ProtocolStage {
 }
 
 impl ProtocolStage {
-    fn allows(self, action: &str) -> bool {
+    pub(crate) fn allows(self, action: &str) -> bool {
         match self {
             Self::Plan => matches!(action, "dispatch" | "wait"),
             Self::Execute => matches!(action, "submit" | "replan" | "wait" | "request_change"),

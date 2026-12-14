@@ -1,0 +1,23 @@
+{
+  "base_commit": "f9cd48b8e4b71545ce11d7bd22ec593ff36e2cca",
+  "sources": {
+    "auto_monitor/main_merge_flow.py": "6b36ebf82ba216618d73dc29e478c7d142fe2e5b41a8a5637bfc7c23d044b7b8",
+    "auto_monitor/protocol_execution.py": "9c17d044bd628f4f55d968554133540fe56bb7ca0af167b3e0c7ad5bb94e000a",
+    "auto_monitor/protocol_pipeline.py": "bef527f22e401f8a2dd8aa9d9973d5eb3bd92c59b7ac6ce25c1cd60a459dee40",
+    "crates/auto-monitor-core/src/agent_turn.rs": "9c0df369c441ddfe73f9ff9348fd5828c6255e122e68b906d5757e868ac4509e",
+    "crates/auto-monitor-core/src/lib.rs": "6f0bc12bda939c72663300bb4b5b2cd94ce1dcbf78f4d808f1bd4abb16fd5b68",
+    "crates/auto-monitor-core/src/protocol.rs": "3a30b04adcb8d511b6352e136c8968f2c08c85c7c602a9f9180ebb4da41904ab",
+    "crates/auto-monitor-core/tests/structured_workflow.rs": "d7b44b571142eed66dbd39202a2a92fd076be4b9882a58d6300d8891bcf0b61f",
+    "pyproject.toml": "bfb32069f0cdfddf97e6ad93e774e95ac53de01879247f7342d2be2cf90ab6d2",
+    "tests/test_protocol_pipeline.py": "b39c80894380d62767afa986ba87a7fc765eeaf5f55e2ceec8ed4e2f6293fff7",
+    "web/agent-ui.js": "fd4c0fab4aff77c4ac46eb2a207a10119f6797a55658d6e301fec1c12df488f8",
+    "web/app.js": "faa52a6ff9ef90b0cf15c20035c16bdf371afe3fe1dc67ba6a283323b81f8206",
+    "web/history-ui.js": "680cfcd0c23064c5c1afbe29f29c90d7c7e47440a9f2b3d248b32b3de91c8e49",
+    "web/style.css": "759cff4294a8dc67d53fc6d3f427c23c8ab45a211118423764ee15db3380f917",
+    "web/tests/business-history.spec.mjs": "fbebb8eff1ff327a89f669f997d32d3785e73bc7aee0e278db9f984a848abe71",
+    "auto_monitor/handoff.py": "15fb25c2284ae326605a48f41b6b24b5bb2a3930ce6c1ac38de8458ce251e7af",
+    "auto_monitor/role_handoff.json": "6bb7bcf78957e2b2875b951e698228dd6db9caf612bf26acd9c1a2505a16bf0a",
+    "crates/auto-monitor-core/src/agent_handoff.rs": "e0508dd5570c1b52ea8add4153228d1f14411588a517277e2842c4ef0ebc8e90"
+  },
+  "bundle_sha256": "78a386e18eb3f85081a2a1ace826cd01aa76334f10f37d3b46e5940ae32108be"
+}

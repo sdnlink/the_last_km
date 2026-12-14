@@ -44,6 +44,15 @@ fn role_artifact() {
     let context: Value = serde_json::from_slice(&fs::read(&args[args.len() - 2]).unwrap()).unwrap();
     let output = &args[args.len() - 1];
     let stage = context["stage"].as_str().unwrap();
+    let expected_role = match stage {
+        "execute" | "merge_execute" | "plan_assignments" | "rebuttal" => "Worker",
+        "recover" | "arbitrate" => "Referee",
+        _ => "Reviewer",
+    };
+    assert_eq!(context["handoff"]["recipient"]["role"], expected_role);
+    assert_eq!(context["agent"]["role"], expected_role);
+    assert_eq!(context["handoff"]["read_only"], context["read_only"]);
+    assert_eq!(context["handoff"]["binding"]["candidate_id"], context["report_template"]["candidate_id"]);
     let workspace = Path::new(context["workspace"].as_str().unwrap());
     let mut report = context["report_template"].clone();
     let workflow = &context["workflow_contract"];
@@ -122,6 +131,23 @@ fn role_artifact() {
                         requirement["precheck_ids"] = json!([syntax_id]);
                         requirement["red_checks"][0]["check_id"] = json!(acceptance_id);
                         requirement["acceptance_paths"] = json!([]);
+                    }
+                    if model == "precheck-collision" {
+                        assert!(!workspace.join("app.txt").exists(), "规划格式修正不得实施业务代码");
+                        let error = context["report_error"].as_str().unwrap_or("");
+                        if error.is_empty() {
+                            for requirement in report["spec"].as_array_mut().unwrap() {
+                                requirement["precheck_ids"] = json!([acceptance_id]);
+                            }
+                        } else if error.contains("不能同时作为基线通过项") {
+                            assert_eq!(context["repair_only"], true);
+                            for requirement in report["spec"].as_array_mut().unwrap() {
+                                requirement["precheck_ids"] = json!([]);
+                            }
+                        } else {
+                            assert!(error.contains("通过的编译或语法检查"), "{error}");
+                            assert_eq!(context["repair_only"], true);
+                        }
                     }
                     if coverage {
                         report["spec"][0]["check_ids"] = json!([acceptance_id, "coverage"]);
@@ -1419,6 +1445,9 @@ esac
         .map(|doc| doc["stage"].as_str().unwrap())
         .collect();
     let mut expected = vec!["plan"];
+    if model == "precheck-collision" {
+        expected.extend(["plan", "plan"]);
+    }
     if kind.is_some() {
         expected.push("plan_assignments");
     }
@@ -1536,6 +1565,11 @@ fn bugfix_freezes_reproduction_before_worker_diagnoses_and_plans() {
 #[test]
 fn bugfix_does_not_invoke_worker_when_reproduction_already_passes() {
     run_workflow(Some("bugfix"), true, "");
+}
+
+#[test]
+fn planning_repairs_red_precheck_collision_without_implementing_or_dropping_the_precheck() {
+    run_workflow(Some("feature"), false, "precheck-collision");
 }
 
 #[test]

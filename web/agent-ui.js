@@ -1,6 +1,6 @@
 import {installRoleDiscovery} from "./role-discovery.js";
 // Shared task inputs and operations for HTTP and Tauri.
-import {historyPanel, ordinaryProjectHistory} from "./history-ui.js";
+import {historyPanel, ordinaryProjectHistory, assignmentRecords} from "./history-ui.js";
 import {executionFields,configureExecutionFields,executionInput,executionCreation,diagnosticPanel} from "./execution-ui.js";
 import {browserPanel} from "./browser-ui.js";
 import { acceptanceEditor, acceptanceView, designDelivery, planApproval } from "./acceptance-ui.js";
@@ -664,17 +664,7 @@ export function agentPanel(task, transport, refresh, report) {
     }
     configuration.append(form);
   }
-  const detail = document.createElement("details");
-  const detailTitle = document.createElement("summary"); detailTitle.textContent = "派单与审查记录";
-  const body = document.createElement("pre"); body.className = "workflow-detail"; body.dataset.reportKind="assignments";
-  detail.append(detailTitle, body);
-  detail.addEventListener("toggle", async () => {
-    if (!detail.open) return;
-    try {
-      const value = await transport.taskOperation(task.id, "detail");
-      body.textContent = JSON.stringify({phase: value.checkpoint.phase, assignments: value.checkpoint.tasks, accepted: value.checkpoint.accepted, receipts: value.checkpoint.receipts}, null, 2);
-    } catch (error) { report(error); }
-  });
+  const detail = assignmentRecords(task,transport);
   const manifest=document.createElement("details"),manifestTitle=document.createElement("summary"),manifestBody=document.createElement("pre");manifestTitle.textContent="交付版本";manifestBody.className="workflow-detail";manifestBody.dataset.reportKind="delivery-manifest";manifest.append(manifestTitle,manifestBody);
   manifest.addEventListener("toggle",async()=>{if(!manifest.open)return;try{const value=await transport.taskOperation(task.id,"delivery-manifest");manifestBody.textContent=JSON.stringify(value,null,2);}catch(error){report(error);}});
   const resources=resourcePanel(task,transport),preview=browserPanel(task,transport);
@@ -732,6 +722,7 @@ export function agentPanel(task, transport, refresh, report) {
     }
     panel.tick(next);
     deliveries.update(next);
+    detail.update(next);
     drawings?.update(workflow.deliveries);
     versions?.update(workflow.deliveries);
     pending.replaceChildren(...(workflow.pending_inputs||[]).map(row=>{const item=document.createElement("li"),text=document.createElement("span"),time=document.createElement("time");item.dataset.inputId=String(row.id);text.dataset.userContent="";text.textContent=row.text;const date=new Date(row.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);item.append(row.action==="queue"?"待加入后续队列：":"待应用：",text,time);return item;}));pending.hidden=!pending.childElementCount;

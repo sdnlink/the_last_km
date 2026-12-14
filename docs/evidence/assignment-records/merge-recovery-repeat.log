@@ -1,0 +1,6 @@
+test_crash_after_main_update_resumes_without_new_roles_or_duplicate_merge (tests.test_main_merge.MainMergePipelineTests.test_crash_after_main_update_resumes_without_new_roles_or_duplicate_merge) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 5.380s
+
+OK

@@ -39,6 +39,7 @@ pub mod provider_usage;
 pub mod providers;
 
 mod agent_skills;
+mod agent_handoff;
 pub mod agent_workflow;
 mod artifact_archive;
 pub mod attachments;

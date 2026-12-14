@@ -709,3 +709,9 @@ main {padding:22px 24px 28px;}
 .execution-blocker button {margin:4px 8px 0 0;font-size:11px;}
 
 .update-badge { font-size: 11px; margin-left: 4px; color: var(--accent, currentColor); }
+.assignment-records>ol {list-style:none;padding:0;margin:0;display:grid;gap:12px;}
+.assignment-records>ol>li {border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0;overflow-wrap:anywhere;}
+.assignment-records [aria-current="step"] {border-color:var(--accent);}
+.assignment-records h3 {margin:0 0 8px;font-size:15px;}
+.assignment-records h4 {margin:12px 0 4px;font-size:13px;}
+.assignment-records section ul {padding-left:20px;white-space:pre-wrap;}

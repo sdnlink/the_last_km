@@ -1,0 +1,9 @@
+   Compiling auto-monitor-core v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 49.19s
+     Running tests/agent_workflow.rs (target/project-pipeline-coverage/debug/deps/agent_workflow-693838fd8b31232f)
+
+running 1 test
+test real_execution_failure_is_forwarded_to_referee_before_retrying_the_worker ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 133 filtered out; finished in 2.00s
+

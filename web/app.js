@@ -255,6 +255,7 @@ function addTask(task, transport) {
   const modules = new Map();
   for (const module of task.modules) {
     const panel = template.content.firstElementChild.cloneNode(true);
+    if(agent)panel.querySelector('.stdout').closest('section').hidden=true;
     if(module.persistent)panel.append(moduleHistory(task.id,module.id,transport,report));
     panel.dataset.taskId = task.id;
     panel.dataset.moduleId = module.id;

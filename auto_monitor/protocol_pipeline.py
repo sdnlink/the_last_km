@@ -19,6 +19,7 @@ from auto_monitor.redaction import safe
 from auto_monitor.storage import write_json
 from auto_monitor.skills import guidance, browser_guidance, interface_guidance
 from auto_monitor.task_types import guidance as task_guidance
+from auto_monitor.handoff import build as role_handoff
 from auto_monitor.supervisor_models import BudgetExceeded, RoundRecord, RunReport, SessionCleanupError
 from auto_monitor.verdict import Verdict
 from auto_monitor.workspace import file_snapshot, workspace_fingerprint
@@ -331,6 +332,7 @@ def _context(host, state, stage):
 
 def _prompt(host, state, stage):
     context = _context(host, state, stage)
+    context['handoff'] = role_handoff(context, stage, repair_only=bool(state.get('format_error')))
     state['input_revision'] = context['input_revision']
     if host.project:
         state['project_signature'] = host.project.signature
@@ -438,7 +440,8 @@ def _prompt(host, state, stage):
         skills.append(interface)
     if browser and stage in ('execute','review'):
         skills.append(browser)
-    return (ROLE_CONTRACT + '\n' + rules[stage] + '\n' + task_guidance(host.config.task_type, stage) + '\n以下技能按当前角色和派单类型应用，沿用本轮协议结构及职责。\n' + '\n\n'.join(skills)
+    return ('本轮身份是 '+context['handoff']['recipient']['role']+'，阶段是 '+stage+'。以 handoff 的角色定义、权限、交付要求及允许动作为准，其他角色名称仅表示交接对象，不得切换身份。\n'
+            + ROLE_CONTRACT + '\n' + rules[stage] + '\n' + task_guidance(host.config.task_type, stage) + '\n以下技能按当前角色和派单类型应用，沿用本轮协议结构及职责。\n' + '\n\n'.join(skills)
             + '\n如有 requirement_attachments，先读取每个附件的 text_path 完整文字及 image_paths 图片。'
               '从文档和图片识别功能、约束、布局、流程和验收需求，并与用户正文及调整说明共同规划；'
               '正文与附件冲突时按用户最新明确指令处理。图片须实际查看，不得仅凭文件名猜测；'

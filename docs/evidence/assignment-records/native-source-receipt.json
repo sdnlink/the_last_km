@@ -1,0 +1,28 @@
+{
+  "sources": {
+    "crates/auto-monitor-core/src/agent_handoff.rs": "e0508dd5570c1b52ea8add4153228d1f14411588a517277e2842c4ef0ebc8e90",
+    "crates/auto-monitor-core/src/agent_turn.rs": "9c0df369c441ddfe73f9ff9348fd5828c6255e122e68b906d5757e868ac4509e",
+    "auto_monitor/role_handoff.json": "6bb7bcf78957e2b2875b951e698228dd6db9caf612bf26acd9c1a2505a16bf0a"
+  },
+  "binaries": {
+    "auto_monitor_core": {
+      "path": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/auto_monitor_core-409283da3fd9e96e",
+      "sha256": "53c09c9b063cb6a2ef7538f0d7cdd98402a4f2759792ef62696c5d544998b45f"
+    },
+    "structured_workflow": {
+      "path": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/structured_workflow-aab9ef4d0423f2bc",
+      "sha256": "f1cfd76bc2567ec51ec3eadd121824d7211c9382a97b5c62717c62d496802080"
+    }
+  },
+  "runs": [
+    {
+      "binary": "auto_monitor_core",
+      "exit_code": 0
+    },
+    {
+      "binary": "structured_workflow",
+      "exit_code": 0
+    }
+  ],
+  "sources_unchanged": true
+}

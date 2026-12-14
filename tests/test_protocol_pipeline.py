@@ -20,6 +20,9 @@ def message(action, summary='本轮结果', **changes):
 class ProtocolProvider(ScriptedProvider):
     def _command(self, session_id, prompt_file, read_only):
         context = json.JSONDecoder().raw_decode(prompt_file.read_text().split('本轮结构化输入：\n', 1)[1])[0]
+        expected_role = {'execute':'Worker','merge_execute':'Worker','recover':'Referee'}.get(context['stage'],'Reviewer')
+        assert context['handoff']['recipient']['role'] == expected_role
+        assert context['handoff']['binding']['candidate_id'] == context['candidate_id']
         value = self.scripts[0]
         if value.get('bind', True):
             value['verdict'].update(task_id=context['task_id'], candidate_id=context['candidate_id'],

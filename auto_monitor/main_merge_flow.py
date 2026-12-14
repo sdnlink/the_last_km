@@ -6,6 +6,7 @@ import json
 
 from auto_monitor import candidate_checks, main_merge, pipeline_protocol
 from auto_monitor.protocol_execution import invoke
+from auto_monitor.handoff import build as role_handoff
 from auto_monitor.storage import write_json
 from auto_monitor.supervisor_models import BudgetExceeded, SessionCleanupError
 from auto_monitor.task_types import guidance as task_guidance
@@ -188,7 +189,9 @@ def advance(host,state,records):
         '不能将未执行或失败结果算作通过。仅修改报告时不得重复验证。')
     if host.config.task_type == 'code':
         rules += '\n' + task_guidance(host.config.task_type, phase)
-    prompt=ROLE_CONTRACT+'\n'+rules+'\n本轮结构化输入：\n'+json.dumps(context,ensure_ascii=False)
+    context['handoff']=role_handoff(context,phase,repair_only=bool(plan.get('error')))
+    prompt=('本轮身份是 '+context['handoff']['recipient']['role']+'，阶段是 '+phase+'。沿 handoff 的身份、权限、版本和允许动作处理，不能切换成其他角色。\n'
+            +ROLE_CONTRACT+'\n'+rules+'\n本轮结构化输入：\n'+json.dumps(context,ensure_ascii=False))
     if stage == 'execute':
         prompt += ('\n合并验证源码只读。若失败需要修改源码或测试，返回 replan，提供失败证据与最小修复范围；'
                    '程序转交规划 Reviewer 授权实现，不在同一只读候选上重复失败验证。')

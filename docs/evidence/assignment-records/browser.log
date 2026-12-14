@@ -1,0 +1,25 @@
+TAP version 13
+# Subtest: assignment records preserve requirements, review results, refresh errors and safe text
+ok 1 - assignment records preserve requirements, review results, refresh errors and safe text
+  ---
+  duration_ms: 3035.642974
+  ...
+# Subtest: business delivery, Git conclusions and audit restore at 1100px
+ok 2 - business delivery, Git conclusions and audit restore at 1100px
+  ---
+  duration_ms: 21799.29017
+  ...
+# Subtest: business delivery, Git conclusions and audit restore at 390px
+ok 3 - business delivery, Git conclusions and audit restore at 390px
+  ---
+  duration_ms: 26219.972899
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 49603.046488

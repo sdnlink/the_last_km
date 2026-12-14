@@ -500,7 +500,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     if context["stage"] == "arbitrate" {
         return format!("你是独立 Referee。只裁决 workflow_contract 中当前争议或变更请求，可只读查看相关代码。不得扩大范围。争议可以通过冻结检查验证时，先返回 action=request_check 和 check_request={{issue_id,check_id}}，只能引用当前争议需求在 verification 中的检查编号。控制器复验后将原始回执放入 arbitration_checks。已有对应回执时直接使用。正式裁决返回 action=rule，争议逐条在 rulings 中返回 {{id,decision,reason}}，decision 为 fix 或 wontfix，fix 只表示要求实施修复，不表示已经修复。变更请求返回 change_ruling={{approved,reason}}。保留 report_template 的绑定，最终只返回 JSON。输出路径 {}。\n本轮输入：{}", report.display(), context);
     }
-    format!("你是 Auto Monitor 的原生开发流水线角色。仅执行本轮 stage 所属工作，最终回复只返回一个 JSON 报告，原生 CLI 会将它保存至 {}。显式 adapter 按其协议写入 report 路径。\n\
+    format!("按本轮 handoff 指定的角色执行 Auto Monitor 工作流，仅执行本轮 stage 所属工作，最终回复只返回一个 JSON 报告，原生 CLI 会将它保存至 {}。显式 adapter 按其协议写入 report 路径。\n\
     Worker 修改授权文件并运行所有检查、准备环境和采集真实证据；Reviewer/独立覆盖会话只读，判断业务验收；Referee 诊断异常并决定有限恢复。Watcher 只检查协议、绑定和派单格式，不替代角色验收。\n\
     本轮输入 skills 包含按角色和当前派单选择的内置技能正文及来源摘要，按 guidance 应用，沿用本轮协议和职责。技能只指导当前已授权工作，不新增交付范围，不扩大文件权限、改变报告格式或替代用户明确要求；source 仅用于追溯内置版本，直接使用已提供的正文，不要求从工作区或安装目录读取 SKILL.md。技能中的外部参考不属于本轮执行证据。\n\
     按完整可独立使用业务闭环派单，复用已有 UI 和有效证据。源码、测试、持久化及失败恢复归同一派单。保留已接收工作及编号。remaining_assignments 是尚未接收的完整派单；收到追加需求后核对当前候选和 /input/ 记录，修订必要范围。未列入新计划的旧派单会保留；确实不再需要时在 retired_task_ids 明确列出待撤销编号，禁止撤销已接收工作。\n\
@@ -538,15 +538,22 @@ pub(super) fn invoke(
         || checkpoint.next_pending().is_some_and(|task| {
             task.contract.get("kind").and_then(Value::as_str) == Some("verification")
         });
-    let mut role = match stage {
-        RunPhase::Execute | RunPhase::PlanAssignments | RunPhase::Rebuttal => {
-            state.config.worker.clone()
-        }
-        RunPhase::Recover | RunPhase::Arbitrate => state
-            .config
-            .referee
-            .clone()
-            .ok_or("当前异常需要 Referee；请配置后恢复")?,
+    let stage_name = match stage {
+        RunPhase::Execute if state.merge_verification.is_some() => "merge_execute",
+        RunPhase::Review if state.merge_verification.is_some() => "merge_review",
+        RunPhase::Plan => "plan",
+        RunPhase::PlanAssignments => "plan_assignments",
+        RunPhase::Coverage => "coverage",
+        RunPhase::Execute => "execute",
+        RunPhase::Review => "review",
+        RunPhase::Rebuttal => "rebuttal",
+        RunPhase::Arbitrate => "arbitrate",
+        _ => "recover",
+    };
+    let (recipient_role, _) = crate::agent_handoff::identity(stage_name)?;
+    let mut role = match recipient_role {
+        "Worker" => state.config.worker.clone(),
+        "Referee" => state.config.referee.clone().ok_or("当前异常需要 Referee；请配置后恢复")?,
         _ => state.config.reviewer.clone(),
     };
     let settings_path = checkpoint
@@ -670,19 +677,7 @@ pub(super) fn invoke(
         task["test_files"] = json!([]);
         task["dispatch_requirements"] = Value::Null;
     }
-    let stage_name = match stage {
-        RunPhase::Execute if state.merge_verification.is_some() => "merge_execute",
-        RunPhase::Review if state.merge_verification.is_some() => "merge_review",
-        RunPhase::Plan => "plan",
-        RunPhase::PlanAssignments => "plan_assignments",
-        RunPhase::Coverage => "coverage",
-        RunPhase::Execute => "execute",
-        RunPhase::Review => "review",
-        RunPhase::Rebuttal => "rebuttal",
-        RunPhase::Arbitrate => "arbitrate",
-        _ => "recover",
-    };
-    let mut context = json!({"stage":stage_name,"repository_id":state.active_repository,"repositories":state.repository_workspaces,"task_type":state.config.task_type,"agent":{"provider":role.provider,"model":role.model,"reasoning_effort":role.reasoning_effort},"requirement":state.config.requirement,"workspace":state.workspace,"attachments":attachments,"merge_verification":state.merge_verification,
+    let mut context = json!({"stage":stage_name,"repository_id":state.active_repository,"repositories":state.repository_workspaces,"task_type":state.config.task_type,"agent":{"role":recipient_role,"provider":role.provider,"model":role.model,"reasoning_effort":role.reasoning_effort},"requirement":state.config.requirement,"workspace":state.workspace,"attachments":attachments,"merge_verification":state.merge_verification,
         "remaining_assignments":checkpoint.tasks.iter().filter(|task|!checkpoint.accepted.contains(&task.id)).collect::<Vec<_>>(),
         "execution_policy":state.config.execution_policy(),
         "resource_limits":{"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb},"resource_usage":crate::native_quota::saved(directory),
@@ -836,9 +831,20 @@ pub(super) fn invoke(
             context["failed_verification"] = gate.clone();
         }
     }
+    let handoff_stage = match stage {
+        RunPhase::Plan | RunPhase::PlanAssignments => crate::protocol::ProtocolStage::Plan,
+        RunPhase::Coverage => crate::protocol::ProtocolStage::Coverage,
+        RunPhase::Execute | RunPhase::MergeExecute => crate::protocol::ProtocolStage::Execute,
+        RunPhase::Recover => crate::protocol::ProtocolStage::Recover,
+        RunPhase::Rebuttal => crate::protocol::ProtocolStage::Rebuttal,
+        RunPhase::Arbitrate => crate::protocol::ProtocolStage::Arbitrate,
+        _ => crate::protocol::ProtocolStage::Review,
+    };
+    context["handoff"] = crate::agent_handoff::build(&context, handoff_stage)?;
     context["skills"] = json!(crate::agent_skills::for_turn(&context));
     save_json(&call.join("context.json"), &context).map_err(err)?;
     let mut instruction = prompt(&context, &report);
+    instruction.insert_str(0, &format!("本轮身份是 {}，阶段是 {}。以 handoff 的角色定义、只读权限、交付要求和允许动作为准；其他角色名称仅表示交接对象，不能切换身份。只返回 report_template 规定的 JSON 报告。\n", context["handoff"]["recipient"]["role"].as_str().unwrap_or(""), stage_name));
     if !state.project_policies.is_empty() && state.report_repairs == 0 {
         instruction.push_str("\n项目启用了严格流水线。每条验收项都须关联实际检查。在 review 返回 accept 时，在 acceptance_evidence 为每条需求填写 {ref_requirement,check_id}，check_id 取自当前派单已通过的客观检查并与该需求关联。project_pipeline 中的覆盖范围和必验检查由程序执行。");
     }
@@ -896,7 +902,7 @@ pub(super) fn invoke(
             DevelopmentKind::Refactor => "\n重构：定义可观察不变量、可度量结构目标和性能约束，用 green_checks 逐条引用在基线上通过的特征化检查。单仓库任务可在 baseline_comparisons 填写 {check_id,rule}，check_id 必须在 green_checks。rule 为 {kind:stdout_equal} 时，检查须向 stdout 输出非空且稳定的行为快照，逐字节对比。rule 为 {kind:metric_improvement,direction:increase 或 decrease,minimum_delta:整数} 时，stdout 只输出一个整数。minimum_delta 以检查输出的单位表示，负值表示允许回退的幅度。Worker 只做可独立验证的小步结构改动，发现缺陷另列待处理项。",
         });
         if stage == RunPhase::Plan {
-            instruction.push_str("\nReviewer 在 plan 阶段只提交 spec，plan 留空。优先复用已登记检查；若需补充验收断言，在 acceptance_tests 提供脚本，每条含唯一 id（例如 A-1）、source 和与 acceptance_script_shell 相同的 shell。引用 A-1 运行测试，引用 A-1:syntax 执行语法检查。脚本只含所需断言，不下载依赖或运行部署。需先红时填 precheck_ids 和 red_checks（对象字段 check_id、failure_marker），如使用基线文件则在 acceptance_paths 列出。依赖外部信息时返回 wait。");
+            instruction.push_str("\nReviewer 在 plan 阶段只提交 spec，plan 留空。优先复用已登记检查；若需补充验收断言，在 acceptance_tests 提供脚本，每条含唯一 id（例如 A-1）、source 和与 acceptance_script_shell 相同的 shell。引用 A-1 运行测试，引用 A-1:syntax 执行语法检查。脚本只含所需断言，不下载依赖或运行部署。precheck_ids 只填写基线上应通过的编译或语法检查，red_checks 只填写基线上预期失败的业务断言，两者编号不得重复。新增脚本 A-1 时，precheck_ids 只引用 A-1:syntax；red_checks 使用 check_id=A-1、failure_marker=EXPECTED_BASELINE_FAILURE；check_ids 包含 A-1；脚本须实际输出该失败标记。不能通过清空 precheck_ids 修正冲突。如使用基线文件则在 acceptance_paths 列出。依赖外部信息时返回 wait。");
         }
         if stage == RunPhase::PlanAssignments {
             instruction.push_str("\n当前是 Worker 的只读拆解阶段。根据 workflow_contract.worker_planning_spec 产出有依赖顺序的 plan，不修改 spec 或源码。");

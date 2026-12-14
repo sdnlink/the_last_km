@@ -1,0 +1,13 @@
+.....................................................................F..............................
+======================================================================
+FAIL: test_crash_after_main_update_resumes_without_new_roles_or_duplicate_merge (tests.test_main_merge.MainMergePipelineTests.test_crash_after_main_update_resumes_without_new_roles_or_duplicate_merge)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_main_merge.py", line 598, in test_crash_after_main_update_resumes_without_new_roles_or_duplicate_merge
+    with patch.object(monitor,'_event',side_effect=crash),self.assertRaises(SystemExit):monitor.run()
+AssertionError: SystemExit not raised
+
+----------------------------------------------------------------------
+Ran 100 tests in 204.297s
+
+FAILED (failures=1)

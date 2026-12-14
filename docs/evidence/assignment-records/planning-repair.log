@@ -1,0 +1,9 @@
+   Compiling auto-monitor-core v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 8.46s
+     Running tests/structured_workflow.rs (target/debug/deps/structured_workflow-bd80ce96b8a98409)
+
+running 1 test
+test planning_repairs_red_precheck_collision_without_implementing_or_dropping_the_precheck ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out; finished in 2.67s
+

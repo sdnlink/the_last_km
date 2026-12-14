@@ -35,7 +35,7 @@ build-backend = "setuptools.build_meta"
 include = ["auto_monitor*", "console*"]
 
 [tool.setuptools.package-data]
-auto_monitor = ["skills/*/SKILL.md", "engineering_standards.md"]
+auto_monitor = ["skills/*/SKILL.md", "engineering_standards.md", "role_handoff.json"]
 console = ["static/*", "static/pages/*", "static/fragments/*", "debug_preview.mjs"]
 
 [tool.setuptools.data-files]

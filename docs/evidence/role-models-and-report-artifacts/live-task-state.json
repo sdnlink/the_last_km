@@ -1,0 +1,19 @@
+{
+  "task": "task-3",
+  "phase": "done",
+  "accepted": [
+    "T-1",
+    "T-2"
+  ],
+  "calls": 27,
+  "last_error": "",
+  "source_root": "/home/skn/code/trival_world",
+  "source_branch": "master",
+  "task_branch": "auto-monitor/cac2fbdc00d7449d-task-3",
+  "auto_merge": false,
+  "workspace": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/checkout",
+  "design_in_source": false,
+  "design_in_workspace": true,
+  "T-1_commit": "0504950172585201f467c52001023b078d678e85",
+  "observation": "只读状态与 Git 检查，未停止已推进的任务，未修改现场报告、自动合回设置或原分支。"
+}

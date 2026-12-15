@@ -1,0 +1,9 @@
+   Compiling auto-monitor-core v0.4.6 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 33.76s
+     Running unittests src/lib.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-e594e5191c6c1337)
+
+running 1 test
+test providers::capability_tests::only_declared_reasoning_levels_are_forwarded_without_private_metadata ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 96 filtered out; finished in 0.00s
+

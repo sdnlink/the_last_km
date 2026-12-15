@@ -1,0 +1,26 @@
+   Compiling auto-monitor-core v0.4.6 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 31.80s
+     Running tests/execution_evidence.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/execution_evidence-1c64849ea2ecabb5)
+
+running 2 tests
+test relative_evidence_resolves_only_existing_unambiguous_files_and_keeps_original_on_error ... ok
+test reuse_requires_same_inputs_success_complete_fingerprints_and_original_bytes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/gateway_models.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/gateway_models-f4e3c7479cad9ab6)
+
+running 2 tests
+test rotating_keys_replaces_gateway_models_without_paseo_cache_or_saved_id_pollution ... ok
+test configured_gateway_catalog_replaces_unrelated_cli_cache_and_preserves_custom_model ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.40s
+
+     Running tests/provider_model_catalog.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/provider_model_catalog-b8fe9baa53e3664a)
+
+running 2 tests
+test catalog_scenario_child ... ignored, isolated environment child invoked by the catalog regression
+test codex_catalog_reads_all_pages_and_preserves_fallbacks_without_model_calls ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 10.10s
+

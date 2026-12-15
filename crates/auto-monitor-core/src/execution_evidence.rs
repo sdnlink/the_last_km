@@ -74,6 +74,63 @@ pub fn file_hash(path: &Path) -> Result<String, String> {
         .map(|v| format!("{v:02x}"))
         .collect())
 }
+/// Resolve existing relative artifact references without guessing between roots.
+/// The original report remains unchanged on any invalid or ambiguous reference.
+pub fn resolve_artifact_paths(
+    report: &mut Value,
+    workspace: &Path,
+    execution_root: &Path,
+) -> Result<Vec<Value>, String> {
+    use std::path::Component;
+    let mut resolved = report.clone();
+    let mut changes = Vec::new();
+    for (row_index, result) in resolved["execution_results"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        for value in result["artifacts"].as_array_mut().into_iter().flatten() {
+            let Some(name) = value.as_str() else {
+                continue;
+            };
+            let path = Path::new(name);
+            if path.is_absolute() {
+                continue;
+            }
+            if name.is_empty()
+                || name.contains('\0') || (!cfg!(windows) && name.contains('\\'))
+                || path
+                    .components()
+                    .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
+            {
+                return Err(format!(
+                    "执行产物路径无效：{name}；请返回当前工作副本或执行目录内文件的绝对路径"
+                ));
+            }
+            let mut candidates = BTreeSet::new();
+            for base in [workspace, execution_root] {
+                if let (Ok(base), Ok(target)) =
+                    (base.canonicalize(), base.join(path).canonicalize())
+                {
+                    if target.starts_with(&base) && target.is_file() {
+                        candidates.insert(target);
+                    }
+                }
+            }
+            if candidates.len() != 1 {
+                return Err(format!("执行产物 {name} 在工作副本或执行目录中不存在或存在歧义，请提供可核对的绝对路径"));
+            }
+            let absolute = candidates.into_iter().next().unwrap();
+            let absolute = absolute.to_str().ok_or("执行产物路径不是有效 UTF-8")?;
+            changes.push(json!({"result_index":row_index,"original":name,"absolute":absolute}));
+            *value = json!(absolute);
+        }
+    }
+    *report = resolved;
+    Ok(changes)
+}
+
 pub fn capture(result: &Value, tree: &str, observed: String) -> Result<Receipt, String> {
     let check_id = result["check_id"]
         .as_str()
@@ -105,7 +162,7 @@ pub fn capture(result: &Value, tree: &str, observed: String) -> Result<Receipt, 
     for name in names {
         let path = Path::new(name);
         if !path.is_absolute() {
-            return Err("执行产物须使用绝对路径".into());
+            return Err(format!("执行产物须使用绝对路径：{name}（检查 {check_id}）"));
         }
         // Missing evidence remains an actual failed observation, never a reusable pass.
         if let Ok(hash) = file_hash(path) {

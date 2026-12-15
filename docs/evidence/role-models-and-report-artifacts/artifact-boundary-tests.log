@@ -1,0 +1,20 @@
+   Compiling auto-monitor-core v0.4.6 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 1.87s
+     Running tests/execution_evidence.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/execution_evidence-1c64849ea2ecabb5)
+
+running 3 tests
+test malformed_artifacts_still_fail_strict_capture_with_the_exact_path_and_check ... ok
+test reuse_requires_same_inputs_success_complete_fingerprints_and_original_bytes ... ok
+test relative_evidence_resolves_only_existing_unambiguous_files_and_keeps_original_on_error ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/gateway_models.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/gateway_models-f4e3c7479cad9ab6)
+
+running 3 tests
+test an_unconfigured_catalog_does_not_invent_a_default_model_or_capabilities ... ok
+test rotating_keys_replaces_gateway_models_without_paseo_cache_or_saved_id_pollution ... ok
+test configured_gateway_catalog_replaces_unrelated_cli_cache_and_preserves_custom_model ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+

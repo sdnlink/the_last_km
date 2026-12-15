@@ -725,3 +725,7 @@ main {padding:22px 24px 28px;}
 .provider-connection-options {min-width:0;margin:0;}
 .provider-connection-options>summary {padding:10px 0;}
 .provider-connection-options>fieldset {min-width:0;margin:0;}
+.role-discovery-actions {flex-wrap:wrap;}
+[data-role-model] {min-width:0;max-width:100%;}
+[data-role-effort],[data-role-model-status] {display:block;white-space:normal;overflow-wrap:anywhere;font-size:11px;color:var(--muted);line-height:1.6;}
+.history-panel>div>p[data-user-content] {overflow-wrap:anywhere;}

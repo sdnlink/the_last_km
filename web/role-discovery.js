@@ -1,9 +1,16 @@
 // Resolve the selected CLI without running it; keep paths explicitly entered by the user.
+const catalogRoots=new Set();let catalogEventsBound=false;
+function refreshVisibleCatalogs(){for(const root of catalogRoots){if(!root.isConnected){catalogRoots.delete(root);continue;}if(root.getClientRects().length)void root.refreshRoleModels();}}
 export function installRoleDiscovery(root,transport){
  if(root.discoverRolePrograms)return;
  const actions=document.createElement('div');actions.className='role-discovery-actions';
  const button=document.createElement('button');button.type='button';button.textContent='自动识别执行器';actions.append(button);const advanced=root.querySelector('.role-options');if(advanced)advanced.insertBefore(actions,advanced.querySelector('.role-advanced-grid'));else root.prepend(actions);
  const roles=['worker','reviewer','referee'];let serial=0,pending=0;
+ const modelsButton=document.createElement('button'),modelsStatus=document.createElement('span');modelsButton.type='button';modelsButton.textContent='刷新模型与推理强度';modelsStatus.setAttribute('role','status');actions.append(modelsButton,modelsStatus);let modelSerial=0;
+ root.refreshRoleModels=async()=>{const ticket=++modelSerial;modelsButton.disabled=true;modelsStatus.textContent='正在读取模型目录…';try{const result=await transport.serviceOperation('config');if(ticket!==modelSerial||!root.isConnected)return;root.applyRoleModelCatalog?.(result.agent_catalog);modelsStatus.textContent='模型目录已更新';}catch(error){if(ticket===modelSerial){root.applyRoleModelCatalog?.({models:{},paseo_backends:[]});modelsStatus.textContent='读取模型目录失败：'+(error.message||String(error));}}finally{if(ticket===modelSerial)modelsButton.disabled=false;}};
+ modelsButton.addEventListener('click',()=>void root.refreshRoleModels());
+ catalogRoots.add(root);if(!catalogEventsBound){catalogEventsBound=true;window.addEventListener('focus',refreshVisibleCatalogs);document.addEventListener('agent-settings-saved',refreshVisibleCatalogs);}
+
  const field=(role,name)=>root.querySelector(`[name="${role}-${name}"]`);
  function message(role,text){const status=field(role,'program').parentElement.querySelector('[data-role-discovery]');status.textContent=text;status.hidden=!text||field(role,'provider').value==='mcp';}
  for(const role of roles){

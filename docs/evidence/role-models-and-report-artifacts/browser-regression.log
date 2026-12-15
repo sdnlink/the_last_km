@@ -1,0 +1,55 @@
+TAP version 13
+# Subtest: business delivery, Git conclusions and audit restore at 1100px
+ok 1 - business delivery, Git conclusions and audit restore at 1100px
+  ---
+  duration_ms: 14171.873494
+  ...
+# Subtest: business delivery, Git conclusions and audit restore at 390px
+ok 2 - business delivery, Git conclusions and audit restore at 390px
+  ---
+  duration_ms: 13792.470409
+  ...
+# Subtest: execution canvas, running tasks and unified role settings at 1900px
+ok 3 - execution canvas, running tasks and unified role settings at 1900px
+  ---
+  duration_ms: 33536.434875
+  ...
+# Subtest: execution canvas, running tasks and unified role settings at 1200px
+ok 4 - execution canvas, running tasks and unified role settings at 1200px
+  ---
+  duration_ms: 37684.75584
+  ...
+# Subtest: execution canvas, running tasks and unified role settings at 390px
+ok 5 - execution canvas, running tasks and unified role settings at 390px
+  ---
+  duration_ms: 30989.769852
+  ...
+# Subtest: role paths resolve automatically and preserve manual values at 1100px
+ok 6 - role paths resolve automatically and preserve manual values at 1100px
+  ---
+  duration_ms: 5310.593817
+  ...
+# Subtest: role paths resolve automatically and preserve manual values at 390px
+ok 7 - role paths resolve automatically and preserve manual values at 390px
+  ---
+  duration_ms: 3430.923014
+  ...
+# Subtest: role gateway models and declared efforts refresh without overwriting edits at 1100px
+ok 8 - role gateway models and declared efforts refresh without overwriting edits at 1100px
+  ---
+  duration_ms: 4202.556764
+  ...
+# Subtest: role gateway models and declared efforts refresh without overwriting edits at 390px
+ok 9 - role gateway models and declared efforts refresh without overwriting edits at 390px
+  ---
+  duration_ms: 2751.154745
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 148592.382177

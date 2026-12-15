@@ -682,6 +682,10 @@ fn role_child() {
             fs::write(&log, "assert app.txt == delivered: passed\n").unwrap();
             report["execution_results"] = json!([{"check_id":"actual-content","command":"role_child content assertion","status":"passed","exit_code":0,"stdout":log,"stderr":"","artifacts":[log]}]);
             report["evidence"] = json!([log]);
+            if context["requirement"].as_str().unwrap().contains("relative-artifact-report") {
+                report["execution_results"][0]["artifacts"]=json!(["observed.log","app.txt"]);
+            }
+
             if context["requirement"]
                 .as_str()
                 .unwrap()
@@ -7676,4 +7680,20 @@ fn reviewer_intake_can_be_cancelled_without_enqueueing_or_modifying_source() {
         "original\n"
     );
     assert_eq!(session.list_tasks()[0]["status"], "Pending");
+}
+
+#[test]
+fn relative_artifact_reports_route_without_reexecuting_worker_and_keep_resolution_audit(){
+ let(fixture,project,mut input)=setup();input["agent"]["requirement"]=json!("relative-artifact-report：交付 app.txt 并保留原始日志");
+ let data=fixture.0.join("data");let session=Session::open(&data,&[],vec![]).unwrap();let task=session.create_task(serde_json::from_value(input).unwrap()).unwrap();let id=task["id"].as_str().unwrap();session.start_task(id,|_|{}).unwrap().join().unwrap();let run=data.join("native-runs").join(id);let state=agent_workflow::read(&run).unwrap();assert_eq!(session.list_tasks()[0]["status"],"Succeeded","{}",state.last_error);assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(),"delivered");
+ let checkpoint=open_run(&state.checkpoint_directory,&state.binding).unwrap();let audits:Vec<_>=checkpoint.receipts.iter().filter(|(k,_)|k.starts_with("/evidence/path-resolution/")).collect();assert!(!audits.is_empty());
+ for(_,audit)in audits{for change in audit["changes"].as_array().unwrap(){assert!(Path::new(change["absolute"].as_str().unwrap()).is_absolute());assert!(!Path::new(change["original"].as_str().unwrap()).is_absolute());}}
+ assert_eq!(state.report_repairs,0);assert!(state.calls<=6,"unexpected repeated calls: {}",state.calls);
+}
+
+#[test]
+fn business_status_uses_required_final_checks_and_exposes_unmerged_task_branch(){
+ let(fixture,project,mut input)=setup();input["agent"]["auto_merge"]=json!(false);let data=fixture.0.join("data");let session=Session::open(&data,&[],vec![]).unwrap();let task=session.create_task(serde_json::from_value(input).unwrap()).unwrap();let id=task["id"].as_str().unwrap();session.start_task(id,|_|{}).unwrap().join().unwrap();let run=data.join("native-runs").join(id);let workflow=run.join("workflow.json");let mut state:Value=serde_json::from_slice(&fs::read(&workflow).unwrap()).unwrap();let deliveries=state["deliveries"].as_array_mut().unwrap();let delivery=deliveries.iter_mut().find(|r|r["kind"]=="accepted").unwrap();let task_id=delivery["task_id"].clone();delivery["checks"].as_array_mut().unwrap().push(json!({"check_id":"preparation-attempt-1","status":"failed","exit_code":1}));fs::write(&workflow,serde_json::to_vec(&state).unwrap()).unwrap();
+ let business=session.task_operation(id,"business-progress",json!({})).unwrap();let row=business["assignments"].as_array().unwrap().iter().find(|r|r["id"]==task_id).unwrap();assert_eq!(row["status"],"available");assert_eq!(row["merged"],false);assert_eq!(business["auto_merge"],false);assert!(business["task_branch"].as_str().unwrap().starts_with("auto-monitor/"));assert!(!project.join("app.txt").exists());assert!(row["checks"].as_array().unwrap().iter().any(|r|r["check_id"]=="preparation-attempt-1"&&r["status"]=="failed"));
+ let delivery=state["deliveries"].as_array_mut().unwrap().iter_mut().find(|r|r["task_id"]==task_id&&r["kind"]=="accepted").unwrap();delivery["checks"].as_array_mut().unwrap().push(json!({"check_id":"actual-content","status":"failed","exit_code":1}));fs::write(&workflow,serde_json::to_vec(&state).unwrap()).unwrap();let business=session.task_operation(id,"business-progress",json!({})).unwrap();assert_eq!(business["assignments"].as_array().unwrap().iter().find(|r|r["id"]==task_id).unwrap()["status"],"partial");
 }

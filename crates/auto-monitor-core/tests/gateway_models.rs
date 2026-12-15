@@ -12,7 +12,7 @@ use std::{
 fn configured_gateway_catalog_replaces_unrelated_cli_cache_and_preserves_custom_model() {
     let root = std::env::temp_dir().join(format!("gateway-models-{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();
-    for (status,body) in [(200,json!({"data":[{"id":"gateway-model-b"},{"id":"gateway-model-a"},{"id":"gateway-model-b"},{"id":"bad\nmodel"},{"id":""}]}).to_string()),(401,"unauthorized synthetic-key".into()),(200,"not JSON".into()),(200,"{}".into()),(200,"x".repeat(2*1024*1024+1))] {
+    for (status,body) in [(200,json!({"data":[{"id":"gateway-model-b"},{"id":"gateway-model-a","supported_reasoning_efforts":["low","high","invalid","high"],"private":"do not forward"},{"id":"gateway-model-b"},{"id":"bad\nmodel"},{"id":""}]}).to_string()),(401,"unauthorized synthetic-key".into()),(200,"not JSON".into()),(200,"{}".into()),(200,"x".repeat(2*1024*1024+1))] {
   let expected_success=status==200&&body.contains("gateway-model-a");
   let listener=TcpListener::bind("127.0.0.1:0").unwrap();let endpoint=format!("http://{}/v1",listener.local_addr().unwrap());
   let peer=thread::spawn(move||{let(mut stream,_)=listener.accept().unwrap();stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();let mut request=Vec::new();let mut buf=[0;1024];while !request.windows(4).any(|w|w==b"\r\n\r\n"){let n=stream.read(&mut buf).unwrap();assert!(n>0);request.extend_from_slice(&buf[..n]);}let request=String::from_utf8(request).unwrap();assert!(request.starts_with("GET /v1/models "));assert!(request.to_ascii_lowercase().contains("authorization: bearer synthetic-key"));write!(stream,"HTTP/1.1 {status} Test\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).ok();});
@@ -20,7 +20,7 @@ fn configured_gateway_catalog_replaces_unrelated_cli_cache_and_preserves_custom_
   let options=DiscoveryOptions{settings_path:Some(settings),home_directory:Some(root.clone()),..Default::default()};
   let catalog=model_catalog(&options,&BTreeMap::from([("codex",ProviderAvailability::Available(std::env::current_exe().unwrap()))]),&root);peer.join().unwrap();
   let rows=catalog["models"]["codex"]["models"].as_array().unwrap();let ids:Vec<_>=rows.iter().map(|r|r["id"].as_str().unwrap()).collect();
-  if expected_success{assert_eq!(ids,["gateway-model-a","gateway-model-b"]);}else{assert!(ids.is_empty());assert!(catalog["models"]["codex"]["note"].is_string());}
+  if expected_success{assert_eq!(ids,["gateway-model-a","gateway-model-b"]);assert_eq!(rows[0]["supported_reasoning_efforts"],json!(["low","high"]));assert!(rows[0].get("private").is_none());}else{assert!(ids.is_empty());assert!(catalog["models"]["codex"]["note"].is_string());}
   assert!(!catalog.to_string().contains("synthetic-key"));
  }
     fs::remove_dir_all(root).unwrap();
@@ -41,4 +41,9 @@ fn rotating_keys_replaces_gateway_models_without_paseo_cache_or_saved_id_polluti
         let catalog=model_catalog(&options,&available,&root);let rows=catalog["models"]["codex"]["models"].as_array().unwrap();assert_eq!(rows.len(),1,"{catalog}");assert_eq!(rows[0]["id"],expected);assert_eq!(rows[0]["source"],"gateway_api");assert_eq!(catalog["paseo_backends"][0]["models"][0]["id"],"old-paseo-model");
     }
     peer.join().unwrap();fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_unconfigured_catalog_does_not_invent_a_default_model_or_capabilities(){
+ let catalog=model_catalog(&DiscoveryOptions::default(),&BTreeMap::new(),&std::env::temp_dir());assert!(catalog.get("default_models").is_none());
 }

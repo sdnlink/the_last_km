@@ -10,7 +10,7 @@ await symlink(path.join(distribution,'runtime'),path.join(app,'runtime'));
 await copyFile(process.env.AUTO_MONITOR_ACCEPTANCE_CORE||path.resolve('target/desktop-local/x86_64-unknown-linux-gnu/debug/auto-monitor-desktop'),path.join(app,'libexec/auto-monitor-desktop-core'));
 const peer=path.join(root,'codex-peer.cjs');await writeFile(peer,`#!${process.execPath}\n`+await readFile('web/tests/codex-auth-peer.cjs','utf8'));await chmod(peer,0o755);
 await writeFile(path.join(state,'mode'),'native');await writeFile(path.join(state,'agent-settings.json'),JSON.stringify({agents:{codex:{executable:peer}}}));
-const gateway=createServer((req,res)=>{res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({data:req.headers.authorization==='Bearer synthetic-ui-key-new'?[{id:'rotated-model-z'}]:[{id:'native-model-a'},{id:'saved-model'}]}));});await new Promise(r=>gateway.listen(0,'127.0.0.1',r));const gatewayEndpoint=`http://127.0.0.1:${gateway.address().port}/v1`;
+const gateway=createServer((req,res)=>{res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({data:req.headers.authorization==='Bearer synthetic-ui-key-new'?[{id:'rotated-model-z',supported_reasoning_efforts:['medium','high']}]:[{id:'native-model-a'},{id:'saved-model'}]}));});await new Promise(r=>gateway.listen(0,'127.0.0.1',r));const gatewayEndpoint=`http://127.0.0.1:${gateway.address().port}/v1`;
 await writeFile(path.join(root,'config.json'),JSON.stringify({mode:'codex-auth',phase:1,gatewayEndpoint}));
 await writeFile(path.join(root,'host-glibc.txt'),execFileSync('getconf',['GNU_LIBC_VERSION']));
 await writeFile(path.join(root,'launcher-symbols.txt'),execFileSync('readelf',['--version-info',path.join(app,'auto-monitor-desktop')]));

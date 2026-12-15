@@ -349,6 +349,21 @@ pub fn role_environment(
     Ok(ScopedEnvironment::new(entries, credential))
 }
 
+/// Only explicit model capability metadata is trusted; never infer from an ID.
+pub(super) fn model_capabilities(row: &serde_json::Value) -> serde_json::Map<String,serde_json::Value> {
+    let mut fields=serde_json::Map::new();
+    if let Some(values)=row.get("supported_reasoning_efforts").or_else(||row.get("supportedReasoningEfforts")).and_then(serde_json::Value::as_array) {
+        let mut efforts=Vec::new();
+        for value in values {
+            if let Some(effort)=value.as_str().or_else(||value["reasoningEffort"].as_str()).or_else(||value["reasoning_effort"].as_str()) {
+                if ["low","medium","high","xhigh","max"].contains(&effort) && !efforts.iter().any(|v|v==effort) { efforts.push(effort.to_owned()); }
+            }
+        }
+        fields.insert("supported_reasoning_efforts".into(),serde_json::json!(efforts));
+    }
+    fields
+}
+
 pub(crate) fn custom_codex_gateway(profile: &ProviderProfile) -> bool {
     profile.auth_mode.as_deref()==Some("api_key") && profile.endpoint.as_deref().is_some_and(|s|!s.is_empty())
 }
@@ -579,7 +594,10 @@ pub fn local_model_catalog(options: &DiscoveryOptions) -> serde_json::Value {
                 .unwrap_or(id);
             output.insert(
                 id.to_owned(),
-                serde_json::json!({"id":id,"label":label.chars().take(200).collect::<String>(),"source":source}),
+                {
+                    let mut output=serde_json::json!({"id":id,"label":label.chars().take(200).collect::<String>(),"source":source});
+                    output.as_object_mut().unwrap().extend(model_capabilities(row));output
+                },
             );
         }
         output.into_values().collect()
@@ -752,7 +770,10 @@ pub fn model_catalog(
                 .unwrap_or(id);
             unique.insert(
                 id.to_owned(),
-                serde_json::json!({"id":id,"label":label.chars().take(200).collect::<String>(),"source":source}),
+                {
+                    let mut output=serde_json::json!({"id":id,"label":label.chars().take(200).collect::<String>(),"source":source});
+                    output.as_object_mut().unwrap().extend(model_capabilities(&item));output
+                },
             );
         }
         unique.into_values().collect()
@@ -954,6 +975,9 @@ pub fn model_catalog(
                 merge(&mut catalog, &id, discovered, "本机缓存及 Paseo provider 目录，未发起模型调用");
             }
         }
+    }
+    if let Some(settings)=options.settings_path.as_deref().and_then(|path|load_settings(path).ok()) {
+        catalog["default_models"]=serde_json::json!(settings.agents.iter().filter_map(|(id,p)|p.model.as_deref().filter(|s|!s.is_empty()).map(|model|(id.clone(),model.to_owned()))).collect::<BTreeMap<_,_>>());
     }
     catalog["paseo_backends"] = serde_json::Value::Array(backends);
     catalog["live"] = serde_json::Value::Bool(true);
@@ -1841,5 +1865,17 @@ fn is_executable(path: &Path) -> bool {
                     .iter()
                     .any(|allowed| ext.eq_ignore_ascii_case(allowed))
             })
+    }
+}
+
+#[cfg(test)]
+mod capability_tests {
+    use super::*;
+    #[test]
+    fn only_declared_reasoning_levels_are_forwarded_without_private_metadata(){
+        for row in [serde_json::json!({}),serde_json::json!({"supported_reasoning_efforts":"high"})]{assert!(model_capabilities(&row).is_empty());}
+        let row=serde_json::json!({"supportedReasoningEfforts":[{"reasoningEffort":"high"},{"reasoning_effort":"low"},"medium","high","unsupported",null],"private_key":"never forwarded"});
+        assert_eq!(serde_json::Value::Object(model_capabilities(&row)),serde_json::json!({"supported_reasoning_efforts":["high","low","medium"]}));
+        assert_eq!(serde_json::Value::Object(model_capabilities(&serde_json::json!({"supported_reasoning_efforts":[]}))),serde_json::json!({"supported_reasoning_efforts":[]}));
     }
 }

@@ -1,0 +1,56 @@
+{
+  "base": "a46bee13cf28d3977492f36b0d4e6e8cf20c3622",
+  "source_sha256": {
+    ".github/workflows/native.yml": "56ad949e9c885b9970c47895ca4021bce42825f543a59295747d82847e8b14ba",
+    "crates/auto-monitor-core/src/agent_history.rs": "26a4e3a96aeb6bbfd6328525cd89d1e3ac029657ad628451c429234e52f2246e",
+    "crates/auto-monitor-core/src/agent_turn.rs": "6217b50af38b2b8661e726f0d3cd2c0d8c2f9d1d20f98e2a4a65a27b432dea53",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "3dca95e1fb48a199fb16a73a2a9efecf5a10e694b5a5e91445503b6755171d87",
+    "crates/auto-monitor-core/src/execution_evidence.rs": "3484c90ab012cdc210723588ce36a08343ba5998a64e356fe06a5e1919b2e560",
+    "crates/auto-monitor-core/src/providers.rs": "fb602487197cf0b4a3119018571ec1cb82cdf2b5f12edbf8775140d5054732c4",
+    "crates/auto-monitor-core/src/providers_codex_models.rs": "3952001778e6370596e16ecb858d426e9352370c7a9e0a44b855590e0f617fa3",
+    "crates/auto-monitor-core/src/providers_gateway_models.rs": "3ab1dcac0bdfa5c65c409803b71b986eb23daf6ae605f29d2d00e87fb9e8548a",
+    "crates/auto-monitor-core/tests/agent_workflow.rs": "b76c5f7019a1ab1265e34d0dddbe866ffe828787294e71ce729ea1def75eef0a",
+    "crates/auto-monitor-core/tests/execution_evidence.rs": "c01adaaeca13922108d9bb3f73e28507122d0e08f20d61d6fd692eeb6e5882c9",
+    "crates/auto-monitor-core/tests/gateway_models.rs": "e21df3d4454fbd8ceb385dfa5204c75a37123470d042f75ab3d46f306b182777",
+    "crates/auto-monitor-core/tests/provider_model_catalog.rs": "cd414907a9e242084194d8cc864bd1ce597646a9f1fff394ee32afd2caa08fb0",
+    "docs/native-provider-settings.md": "309418f1263fc99f36f23a0cf0178f915e560d2b6f7d3f79365c79d439d2c283",
+    "docs/role-models-and-report-artifacts.md": "2e434142880d32605cd821a8530260c8f391d8b0bc6161a279b07dbffa309a2f",
+    "tools/verify-codex-auth-native.mjs": "488bbd2efe3390ddffd056e2958d2980374e0c99d3f846433cd622f5fd7bc93c",
+    "web/agent-ui.js": "5b3fa22d5c824cb82bb25b25198b762b74ebe88f9de7da9b6c8459c14f027e35",
+    "web/history-ui.js": "aac8da215e330d250f07db6441fa53e45f4fb035e656f3f3e3fba48b0b56651b",
+    "web/role-discovery.js": "f2ddffa5bf2c0a6558a9a95bd4e6bd80dcd7f7015a2d69b2bb49591fee02b2bb",
+    "web/settings-ui.js": "17209d94b81c34bbaa7ee2bc5dfa8567b433bab71cb3ca70746b6aecbdcab39b",
+    "web/style.css": "38b23455b02228a62926ba42290e4deabbd1b917b59ab94044f387bb3d64559e",
+    "web/tests/business-history.spec.mjs": "45668e67278ecf63561431b99801d301bb2f0c0043587b5bc569e2c3003b83d3",
+    "web/tests/codex-auth-desktop.js": "66404b6b4c2680320e5024fcfcde80bebc31a65242304a9abbc24a074fe100f6",
+    "web/tests/role-model-capabilities.spec.mjs": "4ba2b92728f9e29667517fb48231ba82c7ae85f2240ece582987909b10bb423d"
+  },
+  "artifact_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "e90b5aec5132c9055c9c8fba492e90bca78e616c87568869658f1971d71727c7"
+  },
+  "validation": {
+    "rust_changed_production_lines": {
+      "hit": 86,
+      "measured": 86
+    },
+    "frontend_changed_lines": {
+      "hit": 34,
+      "measured": 34,
+      "criterion": "Chrome V8 non-whitespace character hit; partial branches explicitly retained"
+    },
+    "browser_regression_cases": 9,
+    "browser_delivery_cases": 4,
+    "role_browser_final_cases": 4,
+    "native_observations": 22,
+    "clippy": "core/web lib and bins, -D warnings passed",
+    "host_glibc": "2.28",
+    "no_docker": true
+  },
+  "limits": [
+    "目标网关未返回推理强度能力字段；界面如实标为未验证，不猜测能力。",
+    "未更改用户任务自动合回选项，原仓库 master 未移动。",
+    "仅 Linux 真实桌面验收；Windows/macOS 窗口未实测。",
+    "覆盖范围仅本次增改生产源码；行命中不等同于分支全覆盖。"
+  ]
+}

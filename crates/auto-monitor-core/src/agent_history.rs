@@ -356,10 +356,14 @@ pub(super) fn business(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Val
         let delivery=state.deliveries.iter().rev().find(|r|r["kind"]=="accepted"&&r["task_id"]==task.id);
         let checks=delivery.and_then(|d|d["checks"].as_array()).cloned().unwrap_or_default();
         let accepted=checkpoint.accepted.contains(&task.id);
-        let available=accepted&&delivery.is_some_and(|d|d["available"]==true&&d["commit"].as_str().is_some_and(hex)&&d["evidence"].as_array().is_some_and(|a|!a.is_empty()))&&!checks.is_empty()&&checks.iter().all(|r|r["status"]=="passed"&&r["exit_code"]==0);
+        let required:Vec<_>=task.contract.get("check_ids").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+        let mut latest=BTreeMap::new();for check in &checks{if let Some(id)=check["check_id"].as_str(){latest.insert(id,check);}}
+        let passing=|check:&&Value|check["status"]=="passed"&&check["exit_code"]==0;
+        let checks_passed=if required.is_empty(){!latest.is_empty()&&latest.values().all(passing)}else{required.iter().all(|id|latest.get(id).is_some_and(passing))};
+        let available=accepted&&delivery.is_some_and(|d|d["available"]==true&&d["commit"].as_str().is_some_and(hex)&&d["evidence"].as_array().is_some_and(|a|!a.is_empty()))&&checks_passed;
         json!({"id":task.id,"title":task.contract.get("objective"),"repository":task.contract.get("repository").and_then(Value::as_str).unwrap_or("main"),"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"depends_on":task.depends_on,"scope":task.contract.get("delivery_scope"),"status":if available{"available"}else if accepted||checkpoint.receipts.contains_key(&task.id){"partial"}else{"pending"},"accepted":accepted,"accepted_at":delivery.map(|d|&d["accepted_at"]),"delivery_id":delivery.map(delivery_id),"commit":delivery.map(|d|&d["commit"]),"merged":delivery.map(|d|&d["merged"]),"checks":checks,"evidence":delivery.map(|d|&d["evidence"]),"current":checkpoint.next_pending().is_some_and(|p|p.id==task.id)&&checkpoint.phase!=RunPhase::Done})
     }).collect();
-    json!({"binding":state.binding,"at":now(),"phase":checkpoint.phase,"assignments":rows,"acceptance":acceptance::status(state,checkpoint),"observed":"recorded_acceptance","historical_acceptance_preserved":true})
+    json!({"binding":state.binding,"at":now(),"phase":checkpoint.phase,"assignments":rows,"acceptance":acceptance::status(state,checkpoint),"observed":"recorded_acceptance","historical_acceptance_preserved":true,"source_branch":state.source_branch,"task_branch":state.task_branch,"auto_merge":state.config.auto_merge,"workspace":state.workspace})
 }
 pub(super) fn git_record(
     directory: &Path,

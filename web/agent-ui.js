@@ -29,6 +29,10 @@ export function roleFields(root, disabled=false) {
         const list=document.createElement("datalist");list.id=`model-options-${++modelListSequence}`;list.dataset.role=role;input.setAttribute("list",list.id);group.append(list);
       }
       label.append(input);group.append(label);
+      if(name==='model'){
+        const choices=document.createElement('select');choices.setAttribute('aria-label',`${title} · ${role} 可用模型`);choices.dataset.roleModel=role;choices.disabled=disabled;choices.hidden=true;
+        choices.addEventListener('change',()=>{if(choices.value){input.value=choices.value;input.dispatchEvent(new Event('input',{bubbles:true}));}});label.append(choices);const modelStatus=document.createElement('span');modelStatus.dataset.roleModelStatus=role;modelStatus.setAttribute('role','status');modelStatus.hidden=true;label.append(modelStatus);
+      }
     }
     const backendLabel=document.createElement("label");backendLabel.textContent="Paseo 后端";backendLabel.hidden=true;
     const backend=document.createElement("input");backend.name=`${role}-backend`;backend.defaultValue="claude";backend.disabled=disabled;
@@ -36,6 +40,7 @@ export function roleFields(root, disabled=false) {
     for(const [name,title,values] of [["provider","执行器类型",["codex","claude","grok","gemini","cursor","antigravity","codebuddy","glm","deepseek","paseo","mcp",...(role==="worker"?["copilot","kimi","hermes"]:[])]],["effort","推理强度",["","low","medium","high","xhigh","max"]]]){
       const label=document.createElement("label");label.textContent=title;const select=document.createElement("select");select.name=`${role}-${name}`;select.disabled=disabled;
       for(const value of values){const option=document.createElement("option");option.value=value;option.textContent=value||"默认";select.append(option);}label.append(select);group.append(label);
+      if(name==='effort'){const status=document.createElement('span');status.dataset.roleEffort=role;status.setAttribute('role','status');label.append(status);}
       if(name==="provider")select.addEventListener("change",()=>{
         const program=root.querySelector(`[name="${role}-program"]`);
         const executables=root.agentProviderExecutables||{};
@@ -91,6 +96,8 @@ async function mcpServers(root,transport){
 }
 function readRole(root,role,prior={}){
   const value=name=>root.querySelector(`[name="${role}-${name}"]`).value;
+  const modelError=root.querySelector(`[name="${role}-model"]`).dataset.modelError;if(modelError)throw new Error(`${role}：${modelError}`);
+  const effortError=root.querySelector(`[name="${role}-effort"]`).dataset.modelError;if(effortError)throw new Error(`${role}：${effortError}`);
   const provider=value('provider');if(role==='referee'&&!(provider==='mcp'?value('mcp-server'):value('program')))return null;
   if(provider!=='mcp'&&!value('program').trim())throw new Error(`未识别到 ${role} 的 ${provider} 执行器，请在执行器设置中安装，或在高级角色配置中填写路径`);
   const output={...prior,program:provider==='mcp'?'':value('program'),provider,backend:value('backend'),model:value('model'),reasoning_effort:value('effort')};
@@ -99,6 +106,7 @@ function readRole(root,role,prior={}){
 }
 export function applyModelCatalog(root, catalog) {
   root.agentModelCatalog=catalog;
+  root.applyRoleModelCatalog=next=>applyModelCatalog(root,next);
   for(const list of root.querySelectorAll("datalist[data-role]")){
     const role=list.dataset.role;
     const provider=root.querySelector(`[name="${role}-provider"]`)?.value;
@@ -109,6 +117,21 @@ export function applyModelCatalog(root, catalog) {
     list.replaceChildren(...models.map((model)=>{
       const option=document.createElement("option");option.value=model.id;option.label=model.label||model.id;return option;
     }));
+    const input=root.querySelector(`[name="${role}-model"]`),choices=root.querySelector(`[data-role-model="${role}"]`),effort=root.querySelector(`[name="${role}-effort"]`),notice=root.querySelector(`[data-role-effort="${role}"]`);
+    if(choices){const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='选择可用模型';choices.replaceChildren(placeholder,...models.map(row=>{const option=document.createElement('option');option.value=row.id;option.textContent=row.label&&row.label!==row.id?`${row.label} · ${row.id}`:row.id;return option;}));choices.value=models.some(row=>row.id===input.value)?input.value:'';choices.hidden=!models.length;}
+    input.placeholder=catalog?.default_models?.[provider]?`沿用执行器配置：${catalog.default_models[provider]}`:"沿用执行器配置";
+    const model=models.find(row=>row.id===(input.value||catalog?.default_models?.[provider])),supported=model?.supported_reasoning_efforts,selected=effort.value;
+    const modelNotice=root.querySelector(`[data-role-model-status="${role}"]`),effective=input.value||catalog?.default_models?.[provider],unavailable=catalog?.models?.[provider]?.authoritative&&effective&&!model;
+    input.dataset.modelError=unavailable?'当前密钥的目录不包含此模型，请刷新并重新选择':'';input.setCustomValidity(input.dataset.modelError);if(modelNotice){modelNotice.hidden=!unavailable;modelNotice.textContent=input.dataset.modelError;}
+
+    const known=Array.isArray(supported),values=known?supported:['low','medium','high','xhigh','max'];
+    const defaults=document.createElement('option');defaults.value='';defaults.textContent='沿用执行器配置';
+    effort.replaceChildren(defaults,...values.map(value=>{const option=document.createElement('option');option.value=value;option.textContent=known?value:`${value}（未验证）`;return option;}));
+    if(selected&&!values.includes(selected)){const option=document.createElement('option');option.value=selected;option.textContent=`${selected}（当前模型未声明支持）`;effort.append(option);}
+    effort.value=selected;effort.dataset.modelError=known&&selected&&!supported.includes(selected)?'当前模型未声明支持此推理强度，请重新选择或沿用执行器配置':'';effort.setCustomValidity(effort.dataset.modelError);
+    notice.textContent=known?(selected&&!supported.includes(selected)?'请调整当前模型不支持的推理强度':'推理强度来自当前模型目录'):'模型目录未提供推理强度能力；显式档位尚未验证';
+    if(!input.dataset.effortBound){input.dataset.effortBound='true';input.addEventListener('input',()=>applyModelCatalog(root,root.agentModelCatalog));effort.addEventListener('change',()=>applyModelCatalog(root,root.agentModelCatalog));}
+
   }
   for(const list of root.querySelectorAll("datalist[data-backend-role]")){
     const role=list.dataset.backendRole;
@@ -614,7 +637,8 @@ export function agentPanel(task, transport, refresh, report) {
   let taskActive=false,rolesBusy=false;
   let priorRoles={};
   roleDetails.addEventListener("toggle",async()=>{
-    if(!roleDetails.open||roles.dataset.loaded==="true")return;
+    if(!roleDetails.open)return;
+    if(roles.dataset.loaded==='true'){await roles.refreshRoleModels?.();return;}
     roles.setAttribute("aria-busy","true");
     for(const input of roles.querySelectorAll("input,textarea,select,button"))input.disabled=true;
     try{const [detail,config]=await Promise.all([transport.taskOperation(task.id,"detail"),transport.serviceOperation("config")]);roles.resetRoleDiscovery();priorRoles=detail.workflow.config;roles.agentProviderExecutables=config?.providers||{};await mcpServers(roles,transport);

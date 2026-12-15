@@ -50,7 +50,9 @@ pub(super) fn query(profile: &ProviderProfile) -> Result<Vec<Value>, String> {
                 if let Some(id) = row["id"].as_str().filter(|id| {
                     !id.is_empty() && id.len() <= 200 && !id.chars().any(char::is_control)
                 }) {
-                    rows.insert(id.to_owned(), json!({"id":id,"display_name":id}));
+                    let mut model=json!({"id":id,"display_name":row["display_name"].as_str().unwrap_or(id).chars().take(200).collect::<String>()});
+                    model.as_object_mut().unwrap().extend(super::model_capabilities(row));
+                    rows.insert(id.to_owned(),model);
                 }
             }
             Ok(rows.into_values().collect())

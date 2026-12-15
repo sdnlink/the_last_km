@@ -106,7 +106,7 @@ export function initializeSettings(transport, report) {
     loading=true;controls();message('');let saved=false;
     try{const result=await transport.serviceOperation(name,payload);if(opened!==epoch||!dialog.open)return;
       if(name==='agents-install'){showInstall(result);void pollInstall(id,opened,serial);}
-      else if(name==='agents-save'){saved=true;draft.key='';draft.clear=false;field('api-key').value='';field('clear-api-key').checked=false;drafts.delete(id);if(id==='codex'&&['api_key','clear_api_key','endpoint','auth_mode'].some(key=>key in payload.agents[0]))await refreshCatalog();if(opened!==epoch||!dialog.open)return;loading=false;await choose(id,true);if(current?.id===id)message('配置已保存');else if(value('provider')===id)message(error.hidden?'配置已保存，请重新读取':'配置已保存，重新读取失败：'+error.textContent,true);}
+      else if(name==='agents-save'){saved=true;draft.key='';draft.clear=false;field('api-key').value='';field('clear-api-key').checked=false;drafts.delete(id);if(id==='codex'&&['api_key','clear_api_key','endpoint','auth_mode'].some(key=>key in payload.agents[0]))await refreshCatalog();if(opened!==epoch||!dialog.open)return;loading=false;await choose(id,true);if(current?.id===id){message('配置已保存');document.dispatchEvent(new CustomEvent('agent-settings-saved',{detail:{provider:id}}));}else if(value('provider')===id)message(error.hidden?'配置已保存，请重新读取':'配置已保存，重新读取失败：'+error.textContent,true);}
       else{message(result.stdout||result.stderr||(result.success===false?'执行失败':'检测完成'),result.success===false);await refreshCatalog();if(opened!==epoch||!dialog.open)return;fill(draft);}
     }catch(reason){if(opened===epoch)message((saved?'配置已保存，刷新失败：':'')+(reason.message||String(reason)),true);}
     finally{if(opened===epoch){loading=false;controls();}}

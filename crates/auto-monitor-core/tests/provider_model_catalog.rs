@@ -51,7 +51,7 @@ fn main(){
    if mode=="silent"{std::thread::sleep(std::time::Duration::from_secs(30));continue;}
    if line.contains("\"id\":2"){
     send(r#"{"method":"catalog/status","params":{"message":"ready"}}"#);
-    send(r#"{"id":2,"result":{"data":[{"id":"ui-alias","model":"live-first","displayName":"模型 第一页","api_key":"synthetic-secret"},{"id":"hidden-model","hidden":true}],"nextCursor":"page-2"}}"#);
+    send(r#"{"id":2,"result":{"data":[{"id":"ui-alias","model":"live-first","displayName":"模型 第一页","supportedReasoningEfforts":[{"reasoningEffort":"medium"},{"reasoningEffort":"high"}],"api_key":"synthetic-secret"},{"id":"hidden-model","hidden":true}],"nextCursor":"page-2"}}"#);
    }else if line.contains("\"id\":3"){
     assert!(line.contains("\"cursor\":\"page-2\""));
     if mode=="repeat"{send(r#"{"id":3,"result":{"data":[],"nextCursor":"page-2"}}"#);}
@@ -162,6 +162,7 @@ fn catalog_scenario_child() {
     let mode = fs::read_to_string(root.join("mode")).unwrap();
     assert!(started.elapsed() < std::time::Duration::from_secs(12));
     if mode == "paged" {
+        assert_eq!(catalog["models"]["codex"]["models"][1]["supported_reasoning_efforts"],json!(["medium","high"]));
         assert_eq!(
             ids(&catalog),
             ["cached-model", "live-first", "live-last", "saved-custom"]

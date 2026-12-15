@@ -61,7 +61,8 @@ impl Conversation {
                 return None;
             }
             let label = row["displayName"].as_str().unwrap_or(id);
-            Some(json!({"id":id,"display_name":label.chars().take(200).collect::<String>()}))
+            let mut model=json!({"id":id,"display_name":label.chars().take(200).collect::<String>()});
+            model.as_object_mut().unwrap().extend(super::model_capabilities(row));Some(model)
         }));
         match result.get("nextCursor") {
             None | Some(Value::Null) => {

@@ -1779,6 +1779,16 @@ pub fn run(
         let routing = (|| -> Result<(), String> {
             let mut report =
                 turn::validated_report(checkpoint.phase, &state, &checkpoint, &report)?;
+            if checkpoint.phase == RunPhase::Execute {
+                let changes=crate::execution_evidence::resolve_artifact_paths(&mut report,&state.workspace,
+                    &directory.join("turns").join(format!("{:06}",state.calls)))
+                    .map_err(|e|format!("report-format: {e}"))?;
+                if !changes.is_empty() {
+                    checkpoint.receipts.insert(format!("/evidence/path-resolution/{}",state.calls),json!({"binding":state.binding,"call":state.calls,"changes":changes}));
+                    save_run(&journal,&checkpoint).map_err(err)?;
+                }
+            }
+
             if report["action"] == "escalate" {
                 if !state.config.managed_plan {
                     return Err("report-format: 当前任务未启用方案管理，请返回明确等待条件".into());

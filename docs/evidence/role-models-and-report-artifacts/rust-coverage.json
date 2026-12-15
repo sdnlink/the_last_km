@@ -1,0 +1,44 @@
+{
+  "scope": "本次 Rust 核心增改生产源码 LLVM DA 行，排除测试代码；仅运行所列定向检查，行命中不代表分支全覆盖。",
+  "files": {
+    "crates/auto-monitor-core/src/agent_history.rs": {
+      "hit": 6,
+      "measured": 6,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/agent_workflow.rs": {
+      "hit": 9,
+      "measured": 9,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/execution_evidence.rs": {
+      "hit": 47,
+      "measured": 47,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/providers.rs": {
+      "hit": 19,
+      "measured": 19,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/providers_codex_models.rs": {
+      "hit": 2,
+      "measured": 2,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/providers_gateway_models.rs": {
+      "hit": 3,
+      "measured": 3,
+      "missing": []
+    }
+  },
+  "hit": 86,
+  "measured": 86,
+  "objects": [
+    "/tmp/auto-monitor-codex-coverage/target/debug/deps/execution_evidence-1c64849ea2ecabb5",
+    "/tmp/auto-monitor-codex-coverage/target/debug/deps/gateway_models-f4e3c7479cad9ab6",
+    "/tmp/auto-monitor-codex-coverage/target/debug/deps/provider_model_catalog-b8fe9baa53e3664a",
+    "/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-e594e5191c6c1337",
+    "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-3a3e5dc8eb875766"
+  ]
+}

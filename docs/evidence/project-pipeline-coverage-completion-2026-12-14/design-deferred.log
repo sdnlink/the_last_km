@@ -1,0 +1,10 @@
+
+running 3 tests
+test design_role ... ignored, invoked as an isolated design role
+test design_isolation_failure_from_a_dangling_protected_path_does_not_start_the_role ... ok
+日志清理保留现场：key must be a string at line 1 column 2
+致命错误：unable to write new index file
+test strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.53s
+

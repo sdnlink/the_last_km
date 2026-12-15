@@ -1,0 +1,17 @@
+
+running 3 tests
+
+thread 'agent_workflow::project_pipeline::edge_tests::strict_acceptance_checks_gate_binding_even_for_automatic_design_acceptance' (4) panicked at crates/auto-monitor-core/src/project_pipeline.rs:441:36:
+no entry found for key
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test agent_workflow::project_pipeline::edge_tests::strict_draft_rejects_requirements_without_objective_checks ... ok
+test agent_workflow::project_pipeline::edge_tests::strict_acceptance_checks_gate_binding_even_for_automatic_design_acceptance ... FAILED
+test agent_workflow::project_pipeline::edge_tests::strict_scope_rejects_protected_and_production_documents_and_bad_git_refs ... ok
+
+failures:
+
+failures:
+    agent_workflow::project_pipeline::edge_tests::strict_acceptance_checks_gate_binding_even_for_automatic_design_acceptance
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 80 filtered out; finished in 0.05s
+

@@ -171,6 +171,13 @@ fn approved_forward_references_preserve_contracts_and_dispatch_the_prerequisite(
     assert!(state.next_pending().is_none());
     assert_eq!(planning_context(&state).proposal, Some(&pending));
 
+    let mut repairing = state.clone();
+    repairing.receipts.insert(
+        "/publication/check-gate".into(),
+        json!({"repairing":true,"review":{"summary":"保留原审核"}}),
+    );
+    auto_monitor_core::run_checkpoint::save_run(&run.path, &repairing).unwrap();
+
     let role = PlanningRole::CoverageReviewer { proposal: &pending };
     assert!(matches!(
         run.route(role, message("B", "accept", json!([]))),
@@ -182,6 +189,8 @@ fn approved_forward_references_preserve_contracts_and_dispatch_the_prerequisite(
     assert_eq!(serde_json::to_value(&run.worker[0]).unwrap(), implement);
     let state = run.state();
     assert_eq!(state.phase, RunPhase::Execute);
+    assert_eq!(state.receipts["/publication/check-gate"]["repairing"], false);
+    assert_eq!(state.receipts["/publication/check-gate"]["review"]["summary"], "保留原审核");
     assert_eq!(serde_json::to_value(state.tasks).unwrap(), expected);
 }
 

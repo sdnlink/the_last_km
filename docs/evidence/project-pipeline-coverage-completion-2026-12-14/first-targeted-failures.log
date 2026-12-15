@@ -1,0 +1,67 @@
+
+RUN design_pipeline []
+
+running 3 tests
+test design_role ... ignored, invoked as an isolated design role
+test design_isolation_failure_from_a_dangling_protected_path_does_not_start_the_role ... ok
+日志清理保留现场：key must be a string at line 1 column 2
+致命错误：unable to write new index file
+
+thread 'strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones' (7) panicked at crates/auto-monitor-core/tests/design_pipeline.rs:262:5:
+保留已捕获的独立 Reviewer 报告
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones ... FAILED
+
+failures:
+
+failures:
+    strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones
+
+test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.32s
+
+EXIT 101
+
+RUN agent_workflow ['changed_source_during_evidence_collection']
+
+running 1 test
+
+thread 'changed_source_during_evidence_collection_is_rejected_and_user_edits_are_preserved' (209) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:2407:54:
+called `Result::unwrap()` on an `Err` value: BindingMismatch { path: "/tmp/native-agent-208-0/data/native-runs/task-1/state.json", field: "candidate_id" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test changed_source_during_evidence_collection_is_rejected_and_user_edits_are_preserved ... FAILED
+
+failures:
+
+failures:
+    changed_source_during_evidence_collection_is_rejected_and_user_edits_are_preserved
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 139 filtered out; finished in 0.36s
+
+EXIT 101
+
+RUN agent_workflow ['git_ref_lock_failure']
+
+running 1 test
+test git_ref_lock_failure_preserves_the_publish_intent_and_resumes_the_same_review ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 139 filtered out; finished in 1.07s
+
+EXIT 0
+
+RUN agent_workflow ['saved_recovery_rejects']
+
+running 1 test
+test saved_recovery_rejects_missing_submissions_exhausted_budgets_and_repeated_evidence_routes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 139 filtered out; finished in 0.90s
+
+EXIT 0
+
+RUN agent_workflow ['activation_wait_after_verified_promotion']
+
+running 1 test
+test activation_wait_after_verified_promotion_preserves_the_merged_candidate_and_budget ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 139 filtered out; finished in 23.70s
+
+EXIT 0

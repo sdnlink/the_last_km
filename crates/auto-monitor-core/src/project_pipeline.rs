@@ -45,6 +45,15 @@ pub(super) struct Coverage {
 }
 
 fn load(path: &Path) -> Result<Option<Policy>, String> {
+    load_with(path, |path| fs::File::open(path))
+}
+
+// Keep metadata inspection and opening separate so replacement and growth can
+// be reproduced at their exact I/O boundary without a timing-dependent race.
+fn load_with(
+    path: &Path,
+    open: impl FnOnce(&Path) -> std::io::Result<fs::File>,
+) -> Result<Option<Policy>, String> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -62,7 +71,7 @@ fn load(path: &Path) -> Result<Option<Policy>, String> {
         ));
     }
     let mut bytes = Vec::new();
-    fs::File::open(path)
+    open(path)
         .and_then(|file| {
             file.take(MAX_POLICY_BYTES as u64 + 1)
                 .read_to_end(&mut bytes)
@@ -132,6 +141,15 @@ pub(super) fn includes(path: &str, prefix: &str) -> bool {
 
 impl TestReport {
     pub(super) fn verify(&self, path: &Path, receipt: &Path) -> Result<(), String> {
+        self.verify_with(path, receipt, |options, path| options.open(path))
+    }
+
+    fn verify_with(
+        &self,
+        path: &Path,
+        receipt: &Path,
+        open: impl FnOnce(&fs::OpenOptions, &Path) -> std::io::Result<fs::File>,
+    ) -> Result<(), String> {
         let metadata =
             fs::symlink_metadata(path).map_err(|error| format!("缺少本轮测试统计：{error}"))?;
         if !metadata.is_file() || path.ancestors().any(Path::is_symlink) {
@@ -144,7 +162,7 @@ impl TestReport {
             use std::os::unix::fs::OpenOptionsExt;
             options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
         }
-        let file = options.open(path).map_err(err)?;
+        let file = open(&options, path).map_err(err)?;
         let opened = file.metadata().map_err(err)?;
         if !opened.is_file() {
             return Err("测试统计文件在读取前被替换".into());
@@ -309,10 +327,19 @@ pub(super) fn candidate_scope(
     base: &str,
     candidate: &str,
 ) -> Result<Option<Value>, String> {
+    candidate_scope_with(state, base, candidate, git_output)
+}
+
+fn candidate_scope_with(
+    state: &WorkflowState,
+    base: &str,
+    candidate: &str,
+    mut output: impl FnMut(&Path, &[&str]) -> Result<String, String>,
+) -> Result<Option<Value>, String> {
     let Some(policy) = state.project_policies.get(&state.active_repository) else {
         return Ok(None);
     };
-    let names = git_output(
+    let names = output(
         &state.workspace,
         &[
             "diff",
@@ -366,7 +393,7 @@ pub(super) fn candidate_scope(
         .as_ref()
         .filter(|_| state.config.task_type == "code")
     {
-        statistics = git_output(
+        statistics = output(
             &state.workspace,
             &[
                 "diff",
@@ -438,7 +465,8 @@ pub(super) fn verify_acceptance(
     if state.project_policies.is_empty() {
         return Ok(());
     }
-    let gate = &checkpoint.receipts[crate::workflow_contract::GATE];
+    let gate = checkpoint.receipts.get(crate::workflow_contract::GATE)
+        .ok_or("严格交付缺少与当前项目、候选和验收版本匹配的客观检查")?;
     if !crate::workflow_contract::verified(checkpoint)
         || gate["tree"] != tree
         || gate["repository"] != state.active_repository
@@ -634,3 +662,7 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 }
+
+#[cfg(test)]
+#[path = "project_pipeline_tests.rs"]
+pub(super) mod edge_tests;

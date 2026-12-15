@@ -1,0 +1,9 @@
+   Compiling auto-monitor-core v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 18s
+     Running tests/agent_workflow.rs (target/debug/deps/agent_workflow-688c01afec6d57a6)
+
+running 1 test
+test a_native_file_limit_failure_waits_for_configuration_instead_of_spending_referee_calls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 135 filtered out; finished in 0.87s
+

@@ -53,6 +53,43 @@ fn setup() -> (Fixture, PathBuf, Value) {
     let input = json!({"name":"完整原生开发闭环","agent":{"requirement":"实现 app.txt 内容 delivered 并实测后发布","cwd":project,"worker":role,"reviewer":role,"referee":role,"max_agent_calls":30,"auto_merge":true}});
     (Fixture(root.clone()), project, input)
 }
+
+#[test]
+fn check_updates_preserve_required_policy_commands_and_task_directories_are_unambiguous() {
+    let (fixture, project, mut input) = setup();
+    fs::write(project.join(".auto-monitor-pipeline.json"),
+        r#"{"version":1,"required_checks":["tests"]}"#).unwrap();
+    git(&project, &["add", "."]);
+    git(&project, &["commit", "-m", "记录必验检查策略"]);
+    input["agent"]["task_type"] = json!("documentation");
+    input["agent"]["checks"] = json!({"tests":"true"});
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = agent_workflow::read(&run).unwrap();
+    let error = session.task_operation(id, "checks", json!({"checks":{}})).unwrap_err();
+    assert!(error.contains("缺少策略规定的检查 tests"), "{error}");
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(after.config.checks, before.config.checks);
+    assert_eq!(after.binding, before.binding);
+    assert_eq!(after.calls, 0);
+
+    let other = fixture.0.join("other");
+    fs::create_dir(&other).unwrap();
+    for (name, directories, expected) in [
+        ("相同目录", vec![fixture.0.clone(), fixture.0.clone()], json!(fixture.0)),
+        ("不同目录", vec![fixture.0.clone(), other], Value::Null),
+    ] {
+        let task = session.create_task(serde_json::from_value(json!({"name":name,"modules":
+            directories.into_iter().map(|cwd|json!({"name":"读取版本","program":"/bin/true","cwd":cwd})).collect::<Vec<_>>()
+        })).unwrap()).unwrap();
+        let directories = session.task_operation(task["id"].as_str().unwrap(), "task-directory", json!({})).unwrap();
+        assert_eq!(directories["project"], expected);
+        assert!(directories["workspace"].is_null());
+    }
+}
 fn contract(id: &str, verify: bool) -> Value {
     let mut value = json!({"id":id,"module_id":"main","file":"app.txt","symbol":"delivery","objective":"实现并验证原生业务","inputs":"原始需求","outputs":"可读取的交付文件","boundaries":["仅修改 app.txt"],"verification":["Given 原始需求 | When 执行 | Then app.txt 是 delivered"],"depends_on":[],"delivery_scope":"function","criterion_ids":["main:1"],"check_ids":["actual-content"],"test_files":[],"edit_files":["app.txt"],"dispatch_requirements":{"workspace":"project_worktree","tests":[]},"publication_check_ids":[],"review_test":null});
     if verify {
@@ -1069,6 +1106,108 @@ fn saved_referee_run_binding_without_an_assignment_reuses_the_report_on_resume()
     )
     .unwrap();
     assert_eq!(audit["replacement"], report, "原始绑定写法必须保留用于审计");
+}
+
+#[test]
+fn saved_recovery_infers_failed_stage_from_arbitration_without_repeating_roles() {
+    for stage in ["plan", "coverage", "review"] {
+        let (fixture, project, mut input) = setup();
+        input["agent"]["max_agent_calls"] = json!(1);
+        let data = fixture.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+        let id = task["id"].as_str().unwrap();
+        let directories = session.task_operation(id, "task-directory", json!({})).unwrap();
+        assert_eq!(directories["project"], json!(project));
+        assert!(directories["workspace"].as_str().is_some());
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let run = data.join("native-runs").join(id);
+        let mut state = agent_workflow::read(&run).unwrap();
+        let mut report: Value = serde_json::from_slice(&fs::read(run.join("turns/000001/report.json")).unwrap()).unwrap();
+        report["action"] = json!("replan");
+        report["plan"] = json!([]);
+        report["task_id"] = json!("");
+        report["candidate_id"] = json!(state.binding.candidate_id);
+        report["requests"] = json!(["核对当前候选并重新规划验证步骤"]);
+        state.pending = Some(report);
+        state.pending_phase = Some(RunPhase::Recover);
+        state.failed_stage = None;
+        let mut checkpoint = open_run(&run, &state.binding).unwrap();
+        checkpoint.phase = RunPhase::Recover;
+        checkpoint.receipts.insert("/review-guard/pending".into(), json!({
+            "binding":state.binding,"task_id":"","stage":stage,"reason":"identical_feedback",
+            "count":{"total":3,"since_arbitration":3,"identical":3,"arbitrations":0,"history":[]}
+        }));
+        save_run(&run, &checkpoint).unwrap();
+        fs::write(run.join("workflow.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let after = agent_workflow::read(&run).unwrap();
+        let restored = open_run(&run, &after.binding).unwrap();
+        assert_eq!(after.calls, 1, "接收保存的恢复报告不能重复调用角色：{stage}");
+        assert_eq!(restored.phase, RunPhase::Plan, "{stage}: {}", after.last_error);
+        assert_eq!(restored.receipts["/recovery/referee"]["action"], "replan");
+    }
+}
+
+#[test]
+fn saved_recovery_rejects_missing_submissions_exhausted_budgets_and_repeated_evidence_routes() {
+    for (case, action, expected) in [
+        ("missing-submission", "retry_reviewer", "没有可重新审查的 Worker 提交"),
+        ("exhausted", "retry_worker", "自动恢复次数已用完"),
+        ("journal-full", "replan", "自动恢复记录已达上限"),
+        ("evidence", "retry_worker", "交付缺口需要重新规划"),
+        ("wrong-stage", "retry_worker", "planning or coverage recovery requires replan or wait"),
+    ] {
+        let (fixture, _, mut input) = setup();
+        input["agent"]["max_agent_calls"] = json!(1);
+        let data = fixture.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+        let id = task["id"].as_str().unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let run = data.join("native-runs").join(id);
+        let mut state = agent_workflow::read(&run).unwrap();
+        let mut report: Value = serde_json::from_slice(&fs::read(run.join("turns/000001/report.json")).unwrap()).unwrap();
+        report["action"] = json!(action);
+        report["plan"] = json!([]);
+        report["task_id"] = json!("BUILD");
+        report["candidate_id"] = json!(state.binding.candidate_id);
+        report["requests"] = json!(["核对当前候选并重新规划验证步骤"]);
+        state.pending = Some(report);
+        state.pending_phase = Some(RunPhase::Recover);
+        state.failed_stage = Some(RunPhase::Review);
+        if case == "wrong-stage" {
+            state.failed_stage = Some(RunPhase::Plan);
+        }
+        let mut checkpoint = open_run(&run, &state.binding).unwrap();
+        checkpoint.phase = RunPhase::Recover;
+        checkpoint.tasks = vec![serde_json::from_value(contract("BUILD", false)).unwrap()];
+        if case == "evidence" {
+            checkpoint.receipts.insert("/publication/check-gate".into(), json!({
+                "binding":state.binding,"repository":"main","task_id":"BUILD","spec_version":null,
+                "repairing":true,"attempts":2
+            }));
+        }
+        if case == "exhausted" {
+            let tree = git(&state.workspace, &["rev-parse","HEAD^{tree}"]);
+            let key = auto_monitor_core::execution_evidence::digest(json!([tree,[]]).to_string().as_bytes());
+            for reason in ["第一次恢复", "第二次恢复", "第三次恢复"] {
+                auto_monitor_core::recovery::admit_retry(&run, &key, reason).unwrap();
+            }
+        } else if case == "journal-full" {
+            for number in 0..64 {
+                auto_monitor_core::recovery::admit_retry(&run, &format!("other-{number}"), "保留历史恢复").unwrap();
+            }
+        }
+        save_run(&run, &checkpoint).unwrap();
+        fs::write(run.join("workflow.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let after = agent_workflow::read(&run).unwrap();
+        assert_eq!(after.calls, 1, "{case}");
+        assert!(after.last_error.contains(expected), "{case}: {}", after.last_error);
+        assert_eq!(open_run(&run, &after.binding).unwrap().phase, RunPhase::Recover);
+        assert!(after.deliveries.iter().all(|row|row["kind"]!="accepted"));
+    }
 }
 
 #[test]
@@ -2251,6 +2390,61 @@ fn reviewer_acceptance_without_original_check_evidence_does_not_merge_source() {
         fs::read_to_string(project.join("app.txt")).unwrap(),
         "delivered"
     );
+}
+
+#[test]
+fn changed_source_during_evidence_collection_is_rejected_and_user_edits_are_preserved() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("publication-proof-once：补证期间保护候选");
+    input["agent"]["max_agent_calls"] = json!(4);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = agent_workflow::read(&run).unwrap();
+    let checkpoint = open_run(&before.checkpoint_directory, &before.binding).unwrap();
+    assert_eq!(checkpoint.receipts["/publication/check-gate"]["repairing"], true);
+    let note = before.workspace.join("operator-note.txt");
+    fs::write(&note, "用户在补证开始前保存的改动").unwrap();
+    session.task_operation(id, "budget", json!({"max_agent_calls":5})).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let after = agent_workflow::read(&run).unwrap();
+    assert!(after.last_error.contains("补证期间候选源码发生变化"), "{}", after.last_error);
+    assert!(after.deliveries.iter().all(|row| row["kind"] != "accepted"));
+    assert_eq!(fs::read_to_string(note).unwrap(), "用户在补证开始前保存的改动");
+    assert!(!project.join("app.txt").exists());
+}
+
+#[test]
+fn git_ref_lock_failure_preserves_the_publish_intent_and_resumes_the_same_review() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["max_agent_calls"] = json!(3);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = git(&project, &["rev-parse", "HEAD"]);
+    let lock = project.join(".git/refs/heads/main.lock");
+    fs::write(&lock, "其他发布进程持有的引用锁").unwrap();
+    session.task_operation(id, "budget", json!({"max_agent_calls":4})).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let blocked = agent_workflow::read(&run).unwrap();
+    assert!(blocked.last_error.contains("引用已变化或被占用"), "{}", blocked.last_error);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+    assert!(run.join("source-publication.json").is_file());
+    assert!(blocked.deliveries.iter().all(|row| row["kind"] != "accepted"));
+    fs::remove_file(lock).unwrap();
+    session.task_operation(id, "budget", json!({"max_agent_calls":20})).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    assert_eq!(session.list_tasks()[0]["status"], "Succeeded", "{}", session.list_tasks()[0]);
+    let recovered = agent_workflow::read(&run).unwrap();
+    assert_eq!(recovered.calls, 6);
+    assert!(!run.join("source-publication.json").exists());
+    assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(), "delivered");
 }
 
 #[test]
@@ -4150,6 +4344,16 @@ fn missing_configured_evidence_is_not_accepted_even_without_auto_merge() {
         checkpoint.receipts["/publication/check-gate"]["artifacts_intact"],
         false
     );
+    let calls = state.calls;
+    let mut without_referee = state;
+    without_referee.config.referee = None;
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&without_referee).unwrap()).unwrap();
+    session.task_operation(id, "budget", json!({"max_agent_calls":20})).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let waiting = agent_workflow::read(&run).unwrap();
+    assert_eq!(waiting.calls, calls, "缺少 Referee 时不能重试已失败的取证");
+    assert!(session.list_tasks()[0]["workflow"]["recovery_wait"]["condition"]
+        .as_str().unwrap().contains("配置 Referee"));
 }
 
 #[test]
@@ -6287,6 +6491,14 @@ fn evolution_pause_before_promotion_resumes_the_same_candidate() {
     let paused = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
     assert_eq!(paused["status"], "waiting");
     assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+    let policy = project.join(".auto-monitor-pipeline.json");
+    fs::write(&policy, r#"{"version":1,"required_checks":["tests"]}"#).unwrap();
+    let changed_policy = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(changed_policy["status"], "waiting");
+    assert!(changed_policy["reason"].as_str().unwrap().contains("策略已新增、移除或变更"));
+    assert_eq!(changed_policy["calls"], paused["calls"]);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+    fs::remove_file(policy).unwrap();
     let completed = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
     assert_eq!(completed["status"], "completed");
     assert_eq!(completed["calls"], 6);
@@ -6800,6 +7012,35 @@ fn automatic_activation_checks_accepted_native_artifacts_before_merging_source()
     let repeat = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
     assert_eq!(repeat["calls"], 6);
     assert_eq!(git(&project, &["rev-parse", "HEAD"]), before);
+}
+
+#[test]
+fn activation_wait_after_verified_promotion_preserves_the_merged_candidate_and_budget() {
+    let (fixture, project, mut input) = setup();
+    fs::write(project.join(".gitignore"), "out/\n").unwrap();
+    git(&project, &["add", "."]);
+    git(&project, &["commit", "-m", "登记原生产物输出目录"]);
+    input["agent"]["requirement"] = json!("workspace-artifact：保留已合入源码并等待 Guardian 就绪");
+    independently_verified_evolution(&mut input, &fixture.0, "pass");
+    let guardian = fixture.0.join("missing-guardian");
+    let destination = fixture.0.join("installed");
+    input["activation"] = json!({"guardian_dir":guardian,"destination":destination,
+        "artifact":"out/native-artifact","health_address":"127.0.0.1:8080","timeout_seconds":1});
+    let data = fixture.0.join("data");
+    let waiting = auto_monitor_core::native_evolution::run(&data, input.clone(), 1).unwrap();
+    assert_eq!(waiting["status"], "waiting", "{waiting}");
+    assert!(waiting["reason"].as_str().unwrap().contains("服务激活尚未完成"), "{waiting}");
+    assert_eq!(waiting["current"]["promotion"]["status"], "merged");
+    assert_eq!(waiting["calls"], 6);
+    let merged = git(&project, &["rev-parse", "HEAD"]);
+    assert_eq!(waiting["current"]["promotion"]["repositories"]["main"]["candidate"], merged);
+    assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(), "delivered");
+    assert!(!guardian.exists());
+    assert!(!destination.exists());
+    let repeated = auto_monitor_core::native_evolution::run(&data, input, 1).unwrap();
+    assert_eq!(repeated["status"], "waiting");
+    assert_eq!(repeated["calls"], 6);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), merged);
 }
 
 #[test]

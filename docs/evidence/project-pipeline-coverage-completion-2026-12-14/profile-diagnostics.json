@@ -1,0 +1,11 @@
+{
+  "initial_merge_diagnostics": "warning: /tmp/am-gap-coverage/fixed/profiles/14221302198685351978_0-25163.profraw: invalid instrumentation profile data (file header is corrupt)\n",
+  "isolated": [
+    {
+      "original": "/tmp/am-gap-coverage/fixed/profiles/14221302198685351978_0-25163.profraw",
+      "isolated": "/tmp/am-gap-coverage/fixed/invalid-profiles/14221302198685351978_0-25163.profraw",
+      "bytes": 45056,
+      "sha256": "176f094df33147553bd88cdf13840ed4d64ee5a3c837cb1bc3820370231650c3"
+    }
+  ]
+}

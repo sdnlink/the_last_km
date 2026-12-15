@@ -1,0 +1,11 @@
+{
+  "scope": "本次工作区相对 HEAD 新增和修改的生产可执行行，排除 cfg(test) 模块声明和测试文件",
+  "counts": {
+    "crates/auto-monitor-core/src/project_pipeline.rs": {
+      "441": 33,
+      "442": 33
+    }
+  },
+  "measured": 2,
+  "hit": 2
+}

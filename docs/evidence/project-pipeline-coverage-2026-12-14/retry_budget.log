@@ -1,0 +1,10 @@
+
+running 5 tests
+test corrupt_journal_denies_admission_and_preserves_bytes ... ok
+test legacy_four_charge_episode_stays_exhausted ... ok
+test reopened_budget_fixture ... ignored, launched by same_tree_has_three_distinct_retries_across_process_restart
+test concurrent_calls_charge_at_most_three ... ok
+test same_tree_has_three_distinct_retries_across_process_restart ... ok
+
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

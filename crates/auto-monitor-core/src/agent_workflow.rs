@@ -1326,12 +1326,8 @@ pub fn run(
                         .flat_map(|row| row["artifact_paths"].as_array().into_iter().flatten())
                         .collect::<Vec<_>>()
                 });
-                match publish(directory, &mut state, &report, Some(check))? {
-                    delivery::Publication::Published => {}
-                    delivery::Publication::Deferred => continue,
-                    delivery::Publication::SourceBlocked(reason) => {
-                    return Err(reason);
-                    }
+                if !publish(directory, &mut state, &report, Some(check))?.require_published()? {
+                    continue;
                 }
                 accepted.receipts.remove("/worker/input-tree");
                 save_run(&journal, &accepted).map_err(err)?;
@@ -1779,6 +1775,7 @@ pub fn run(
         let mut publication_deferred = false;
         let mut awaiting_signoff = false;
         let mut source_blocked = None;
+        let mut signoff_snapshot_error = None;
         let routing = (|| -> Result<(), String> {
             let mut report =
                 turn::validated_report(checkpoint.phase, &state, &checkpoint, &report)?;
@@ -2066,8 +2063,13 @@ pub fn run(
                         )
                         .map_err(err)?;
                         if state.config.managed_plan && !state.config.manual_module_acceptance.is_empty() {
-                            let tree = candidate_tree(&state.workspace, &directory.join("manual-acceptance-index"),
-                            )?;
+                            let tree = match candidate_tree(&state.workspace, &directory.join("manual-acceptance-index")) {
+                                Ok(tree) => tree,
+                                Err(error) => {
+                                    signoff_snapshot_error = Some(error);
+                                    return Ok(());
+                                }
+                            };
                             if plan_approval::requires_signoff(&state, &mut checkpoint, &report, &tree,
                             ) {
                                 save_run(&journal, &checkpoint).map_err(err)?;
@@ -2303,6 +2305,16 @@ pub fn run(
                 save_run(&journal, &checkpoint).map_err(err)?;
                 return Ok(WorkflowOutcome::Waiting(error));
             }
+            return crate::native_wait::defer(
+                directory,
+                &state,
+                crate::native_wait::WaitProbe::ConfigurationChanged,
+                error,
+            );
+        }
+        if let Some(error) = signoff_snapshot_error {
+            state.last_error = error.clone();
+            persist(directory, &mut state)?;
             return crate::native_wait::defer(
                 directory,
                 &state,
@@ -2726,3 +2738,7 @@ use delivery::{candidate_tree, publish};
 #[path = "agent_acceptance.rs"]
 mod acceptance;
 pub use acceptance::RequirementDefinition;
+
+#[cfg(test)]
+#[path = "workflow_edge_tests.rs"]
+mod edge_tests;

@@ -1,0 +1,863 @@
+{
+  "head": "6fc60071d7807cc850302f17ce378402e82f060d",
+  "source_patch_sha256": "d024c20f088c91efc34f05ce0cd1b17d1e6bcc912510d0e21e748279141c2762",
+  "instrumentation": "RUSTFLAGS=-C instrument-coverage",
+  "profile_directory": "/tmp/am-resume-coverage/fixed/profiles",
+  "profile_count": 127,
+  "profiles": [
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/11169605276804416474_0-14609.profraw",
+      "bytes": 744832,
+      "sha256": "c771f8fb0e58cc42e17a4f599d2d0803b461a92fbda8ed3bf2713218aaedfab5"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/11169605276804416474_0-14621.profraw",
+      "bytes": 744832,
+      "sha256": "0e2f082744d0f3715001e438fead787db23af692ea0957182a68014e5e8315b1"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/12535593489386589587_0-14600.profraw",
+      "bytes": 934872,
+      "sha256": "65e6e59e7754c872f211bbbcb788f06b6267b8b22def65a7c17110b5dc23145b"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-14767.profraw",
+      "bytes": 6081064,
+      "sha256": "4259789a2828a3db3226cfeb4e48c1dcd12966992475066da0a581f131aaeed5"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-17244.profraw",
+      "bytes": 6081064,
+      "sha256": "6d2bfef07c91c26da3f205d7514a731d16bbe3fc98d249645f5f93885296b247"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-18278.profraw",
+      "bytes": 6081064,
+      "sha256": "5f3a5b791ed6f3a34cf3c283b73580cff35ffcd7272aa32557af87cb7d611e27"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-20821.profraw",
+      "bytes": 6081064,
+      "sha256": "e132907d64985a89b23bf0d1a2cd80dad82f5ea74758cd1b291b4dbce63bf432"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-20829.profraw",
+      "bytes": 6081064,
+      "sha256": "9c12aaa432c2963daaf2ce4fb12b377f016d90022e9799399944012bf00e47c4"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-21123.profraw",
+      "bytes": 6081064,
+      "sha256": "2cab4273e37b460c9a77531b58759c984c19e414cc02f0373d6b9557f5a209c8"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-21157.profraw",
+      "bytes": 6081064,
+      "sha256": "15c53b11c196095f6c848859d7c359a98ac372645e27200c3dbb034bb8feb54a"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-21165.profraw",
+      "bytes": 6081064,
+      "sha256": "a98ca6872bc9522406c77cb7cbe504cd28627b6de4cdadb02da6f8e912c75e8e"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-21183.profraw",
+      "bytes": 6081064,
+      "sha256": "a0886fd6bfca2922cd23b0c878186eb77b79c098d3c636e3d3d230344486b7ab"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-21378.profraw",
+      "bytes": 6081064,
+      "sha256": "40832479b29d90976453252055d94b74298d4ca007240211a57422e4a5f92b4e"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-21386.profraw",
+      "bytes": 6081064,
+      "sha256": "5aff14d560a8d7662658a79b7783b4d642ada92be0a3418adad666ace6d6a08d"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-21397.profraw",
+      "bytes": 6081064,
+      "sha256": "7ff9162138b68d0c6e6de6733b1627052bb597169b9df7b051625df55af83c1b"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-21510.profraw",
+      "bytes": 6081064,
+      "sha256": "fdc93c3bc7fc2c6558cec04e390d483c85dd9df4c8ddbb91479d2050924be002"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-21518.profraw",
+      "bytes": 6081064,
+      "sha256": "f0c3cd15f3e9eb3fa80e03e7ce80134cf2e7ed160a2a75f0fb1651acfb6c72fe"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-21529.profraw",
+      "bytes": 6081064,
+      "sha256": "79d9ecbfac805d7b664391085e5f79ba51616b9de49f67a85f66927f7c07cfb9"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-22507.profraw",
+      "bytes": 6081064,
+      "sha256": "c6b67c8e70f065aa772f7846ecfc9ee6b3c7a14e91c9a3554ee7697beeb45e38"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-22515.profraw",
+      "bytes": 6081064,
+      "sha256": "465bf6811ae97a501b832b37db84cdeeeb2e6dabb5f0210a1c39c880720c06ed"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-22526.profraw",
+      "bytes": 6081064,
+      "sha256": "959be8544545f6730f29ade6d0a7c7d8a2e5b6ba2999a92f32e5c41430f28968"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-22841.profraw",
+      "bytes": 6081064,
+      "sha256": "2827d3946fde8baa0716423d9aebef2f4aac89388757d5df1ff9693ee5cddde3"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-22851.profraw",
+      "bytes": 6081064,
+      "sha256": "7be327f5c4f87774ad343c4913a123cfd232917917bb306afefc7dba409557c3"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-23118.profraw",
+      "bytes": 6081064,
+      "sha256": "08cfec0a58f03db941143e6a5b81e3b7132923063b45b26327f7a4e599e636b7"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-24221.profraw",
+      "bytes": 6081064,
+      "sha256": "fd86906ff00b6b9c1f0950b2d248549d7197cc251347ede3954df9c8bf0fdca7"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-24229.profraw",
+      "bytes": 6081064,
+      "sha256": "cb980fa709e8be61d69d29509f0ea4969ce5c4b30b919e336378b47aa4b4b9e8"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-24240.profraw",
+      "bytes": 6081064,
+      "sha256": "0f91248708fd314539c2ebc1b9282e5dc4c0aa459bf2181a9ff904573ddbd0e8"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-24697.profraw",
+      "bytes": 6081064,
+      "sha256": "03da1f68b4de2aa1cc60ec5e1dd0e45e3aa632b271cb76fd681b51ef01d582ce"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-24705.profraw",
+      "bytes": 6081064,
+      "sha256": "42ba8a2546d653a3ebfc48178c4d08ef053600b3f1d49dede8d2c37c3f280015"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-24716.profraw",
+      "bytes": 24576,
+      "sha256": "a1377dc47e310e6b95bf5dfe68e4fca49a8e46ec9dc753aca33514a6052261e7"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-24843.profraw",
+      "bytes": 6081064,
+      "sha256": "60baad37e7885c01b230c54ede9e4aae14d2316ff86fce16090ccbf6fc0cfed0"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-24853.profraw",
+      "bytes": 6081064,
+      "sha256": "a47d346e6d153fbf687c830957bf36a377618ac89897f566acc47866149d9fc0"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-25085.profraw",
+      "bytes": 6081064,
+      "sha256": "8150b542450547673c54b9f01d8989897b4e9afb1af5b53d704c8ac03cc8abde"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-25095.profraw",
+      "bytes": 6081064,
+      "sha256": "c15c388db70fbf0fb5730c08c21086c6e044df21b8429ae4e9031e18d5c4518a"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-25290.profraw",
+      "bytes": 6081064,
+      "sha256": "1bdcfb04077004bd80fd37aab0d215a5f19759d1de7e4ba462ed7d77f7bb6c94"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-25378.profraw",
+      "bytes": 6081064,
+      "sha256": "a89c89acc2305961821a66c6fa7ac2faab0f16a91cf0488cff424ead87a32660"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-25386.profraw",
+      "bytes": 6081064,
+      "sha256": "3c901b57f0f04d10370f7b2ed7783f9f78fe7301376c6c3c3f690866069cb9a2"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-25662.profraw",
+      "bytes": 6081064,
+      "sha256": "db3f9e0ca0fa04eabc1afdf0a71a71dc236c4faddfee75b07989184b7ad36242"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-25675.profraw",
+      "bytes": 6081064,
+      "sha256": "90cec3f90e28ee775cfcf7facae0faf37cae1f23bea854ffb4db8502fb4155e9"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-26227.profraw",
+      "bytes": 6081064,
+      "sha256": "6ee9ddea9db0e32839e7c116b8ef853c4dd14a02a709ef809c9f42e8565a6ebf"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-26235.profraw",
+      "bytes": 6081064,
+      "sha256": "cd988b1361c0db452551ca57dfe9d869215875694486d248d2e9948cfa7498cd"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-26246.profraw",
+      "bytes": 6081064,
+      "sha256": "ddb8cf83faef8b915328dc4268b8caade8cf770f07e49f47ac6d96e33c4c3cdb"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-26522.profraw",
+      "bytes": 6081064,
+      "sha256": "f88634d03c44814e0793bb010135d924132f8f601b076bf3dfde8550778cf948"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-26535.profraw",
+      "bytes": 6081064,
+      "sha256": "56fff1b1c3a0ae904ca79769db291393dc618741faa690a99665510e18a7d4a8"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-26543.profraw",
+      "bytes": 6081064,
+      "sha256": "01c99077bb8cb0cd7ce037e1964b8c76b48c6716428a06a4dc38b226ca7c3607"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-26763.profraw",
+      "bytes": 6081064,
+      "sha256": "6590951baa63015c06bb3341df4fa298986113d81235d7dc05d1b36456536c0d"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-26855.profraw",
+      "bytes": 6081064,
+      "sha256": "bb2a332531d9ceba581da18e19dd80b09b342734bc65913f31ea20befb700f1c"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-26863.profraw",
+      "bytes": 6081064,
+      "sha256": "646504cdf9002345edade47ac7d7d8c90007d1c84e8c59d359f20642fb1cc730"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-28146.profraw",
+      "bytes": 6081064,
+      "sha256": "72fa44b07fb70347499e14efd2cabc3de1bbb3e906723bcf127b73db20b1316a"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-28157.profraw",
+      "bytes": 6081064,
+      "sha256": "4b679ff89f0dc99b1adc8124368c0a671d1ee2d72fe59049f832184f518d2b85"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-30112.profraw",
+      "bytes": 6081064,
+      "sha256": "b1401a39057f673becb3f74cfa1bb04090aefb0e90e1fecaf7146d857963ad1b"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34411.profraw",
+      "bytes": 6081064,
+      "sha256": "37c2322f1f945250d5477b35b07d7f2a2d6a6fe7d16c780f401899ddfcd4e51d"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34418.profraw",
+      "bytes": 6081064,
+      "sha256": "350d04859e9745b19a3fa3a670fc236a9be926cb849f28744ada56e23ceb72dd"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34433.profraw",
+      "bytes": 6081064,
+      "sha256": "bbc177af04b29417039d208e16fc2a9723f31457197583a715a172ddac9e16b2"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34442.profraw",
+      "bytes": 6081064,
+      "sha256": "055e59d5b5f3f959482c3fe5358e265b11356527b50e8c9d4ad9f2494cda37b8"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34455.profraw",
+      "bytes": 6081064,
+      "sha256": "8857183007c52b41540d627699f3fb54c9f6d72035e3329db6900853459f65ce"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34463.profraw",
+      "bytes": 6081064,
+      "sha256": "162e6a1bb03a04ec072b122952ef8da202c8bf8a5e2bebf8b13c4dd73482a1e5"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34527.profraw",
+      "bytes": 6081064,
+      "sha256": "6c5c6ce3517e2c6410e8d46115c9f5777ee5d66209a37a0c92cd2f690400aba6"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34534.profraw",
+      "bytes": 6081064,
+      "sha256": "6d8f2547cf041ec2d40ef371d6466bab3d05f2bc96dce6a9f888b127b069390c"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34544.profraw",
+      "bytes": 6081064,
+      "sha256": "7980eee8fe6a66cc9e31f2e1222ca0fd33cbc37a4e1a399bda7fc028e029f4c3"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34551.profraw",
+      "bytes": 6081064,
+      "sha256": "521f79080a693271d2431b7fcc36f99d408c668ca3b9f565356ee93935c07cfc"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34637.profraw",
+      "bytes": 6081064,
+      "sha256": "e13536df0bd29555a2c346857f129e51337935ab65afe2742328da2ba81aed1b"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34650.profraw",
+      "bytes": 6081064,
+      "sha256": "feea09aa3e7233e9fd5f577fca026f4899738902205547fa2a8578dfdd457076"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34665.profraw",
+      "bytes": 6081064,
+      "sha256": "403c020e88bc7630ac793ed19ec65e8ec0e419cd05779ab5d68e79ea5d62c16c"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34674.profraw",
+      "bytes": 6081064,
+      "sha256": "fd1dba008e756e56ea8f2487e42032b5d2f8a93494b8e311d0a6248875c1590b"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34832.profraw",
+      "bytes": 6081064,
+      "sha256": "60d603b69f92b7e99d81f60a6427fd48ca539702873194a755cfed93a803d912"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34847.profraw",
+      "bytes": 6081064,
+      "sha256": "91b7017fee4a89302b5d77049abc88fb4c7175d1037ae59c9a524b41bec1573c"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34884.profraw",
+      "bytes": 6081064,
+      "sha256": "4cd04cd069c16984ae5d683130918ce12a96d7f5c125eb0ea9c870f35d988650"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/14212891120581427242_0-34891.profraw",
+      "bytes": 6081064,
+      "sha256": "dc1ea1c7070f2be268bf53a066ff3f79affafcc69795a209730d0956efe17ecc"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/2057337837589247443_0-14623.profraw",
+      "bytes": 2644696,
+      "sha256": "335823c3c4e940ba6a517fb38b8f3f6a22f40408df959856b4627e5827739456"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/2978741403045882886_0-945.profraw",
+      "bytes": 2768392,
+      "sha256": "972871ec4e70562e6cb2bb017979e53b523259510dc0e51c907fde6ddee288e7"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/2994656732321137128_0-13053.profraw",
+      "bytes": 2956912,
+      "sha256": "6952a9e6fcac38b92bffa8f4af1d89383cbc71956ba2f62571f933a6c8f86474"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/2994656732321137128_0-13625.profraw",
+      "bytes": 2956912,
+      "sha256": "b2398565feac95c68f4b7382e8d406e53b350998bf1a41def8fc8b52ef3c0ffc"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/2994656732321137128_0-1431.profraw",
+      "bytes": 2956912,
+      "sha256": "63efdaff002510a5087fc34fab2bd3e1dc288b3f2c91b3ee6fade3402e0f9a28"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/4268719194335869782_0-14627.profraw",
+      "bytes": 2744920,
+      "sha256": "8b2e7d187414d74d93712d9a0d741eab43f51cc82420cffb052987ee9a3cbd40"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14630.profraw",
+      "bytes": 2887800,
+      "sha256": "0e8d14292d3ec48e05d9e5b06cdc343e4942bebb97ac693cbca61c3875539817"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14631.profraw",
+      "bytes": 2887800,
+      "sha256": "0d497c4225cefc2496f40ab72126b96431daa7cc1e4dd3e450e1e2509330f19e"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14632.profraw",
+      "bytes": 2887800,
+      "sha256": "3ba8493bcf905c701b9960de823afeea1210a63c12a3f104535409b44529ff01"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14633.profraw",
+      "bytes": 2887800,
+      "sha256": "bd9128a7d045f58b7559b25f5d50be573dab0f327ff2856bcc66b9908a72e2d2"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14636.profraw",
+      "bytes": 2887800,
+      "sha256": "680522e666f1835693280b12f97ce2292c6a5eaad6663dba9247dba86320d6ee"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14639.profraw",
+      "bytes": 2887800,
+      "sha256": "b51bd2582ea8e30a36c311222092b8d4a504493e998ad81de288fba200216f9b"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14642.profraw",
+      "bytes": 2887800,
+      "sha256": "22a0d245c1c8f3b33dd97aefc7998c947a0de831bf5466a21623604b0c21f77c"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14643.profraw",
+      "bytes": 2887800,
+      "sha256": "c2f8bfac5d610186b97659b830e05b3372271c55fcc4055965fc6af930023df7"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14645.profraw",
+      "bytes": 2887800,
+      "sha256": "0fb3071441c73f0ce8553688e3e85943c61aab787eeccb61865aaab474e1fc7a"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14651.profraw",
+      "bytes": 2887800,
+      "sha256": "6b81cfad544a21f2a855a4366b3777556ef02ec8f65b26834bb63fca616b35f5"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14654.profraw",
+      "bytes": 2887800,
+      "sha256": "64c2aa63fcb9d73c47180ed130432641c99a7c2608103f805fba64c0d0899367"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14656.profraw",
+      "bytes": 2887800,
+      "sha256": "7cc1b58e8a46841aeb077c91d96d8be4b1ab473c68bdf79e17c8a9e92e87fb43"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14661.profraw",
+      "bytes": 2887800,
+      "sha256": "3e03594ef4fd0fcc959a8ad886fe7e2137d49fbf28794f7f274b9fb0b30733df"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14662.profraw",
+      "bytes": 2887800,
+      "sha256": "dbf13b41be197a7b8f5f2f962d2558cd8659fe1e42b73a3ca4c92574b7fdb615"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14667.profraw",
+      "bytes": 2887800,
+      "sha256": "4f9cbb378c0af4edc12c6a8f9585c1b28af5541b178654d8d8c186246e139035"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14669.profraw",
+      "bytes": 2887800,
+      "sha256": "a4ce053c8d2003de1a6efc160f7ca9811977213a3530b17b8f73755235f2058f"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14670.profraw",
+      "bytes": 2887800,
+      "sha256": "94468ac1581068b6236db6b12825db86e7be006d2669326ceb901d8d5b848529"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14676.profraw",
+      "bytes": 2887800,
+      "sha256": "b458151071f9ef2d88b4bd3ef13c3e6f0e49089e36057fc1dfcdf9f54e72e9b2"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14682.profraw",
+      "bytes": 2887800,
+      "sha256": "761d0a082a5c13f0d0ae7e7c998a5f1b36c2c1c422c84c012b0c9baf29120d7d"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14698.profraw",
+      "bytes": 2887800,
+      "sha256": "7c08b16aac6bc0623173065e2f5d10e3de56302c920095701e68c1195e546329"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14699.profraw",
+      "bytes": 2887800,
+      "sha256": "c32793a1e465ccc5f95f40d62cbbddaa013fd9e68cce05a3d07e9ca67ec4b0ee"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14700.profraw",
+      "bytes": 2887800,
+      "sha256": "b80753ea5d414481e39eaede04dabaa1861a541754477de092f6be688a51aeb7"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14701.profraw",
+      "bytes": 2887800,
+      "sha256": "aa95ae15e9bb84dc404e4b99725c6a789f6b4c63c6de29e07be42df70a84a9c5"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14702.profraw",
+      "bytes": 2887800,
+      "sha256": "19761d7a18af3f71c228959f6ceb4ba886c21f6f729fce4d3e454c031b7db5d1"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14703.profraw",
+      "bytes": 2887800,
+      "sha256": "3564fc6e645826cf70d818e5079d187a52789a043ea00e9dab2be1e43232e168"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14706.profraw",
+      "bytes": 2887800,
+      "sha256": "168223e7e62cac7320b815e841e00018885cd1aadc836be65f79fa826be6a227"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14707.profraw",
+      "bytes": 2887800,
+      "sha256": "543bbeb4169ad82053a00d55c590d9302726a4203fa4a4a0d81a6ee3c69d007e"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14710.profraw",
+      "bytes": 2887800,
+      "sha256": "bb2ec83cde5a63a717e3c2aaf239f784464c8eb2a3e2e42d969d4c1c71080d56"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14711.profraw",
+      "bytes": 2887800,
+      "sha256": "0f57c95f34433af8ac376e5b9a1253e2389144dbd61ef5a4522b6cd24eb3bd6d"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14712.profraw",
+      "bytes": 2887800,
+      "sha256": "6cd8e2a37e8daeeed3a8a7a8fde68be15755583079d984eceba872be79feca41"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14713.profraw",
+      "bytes": 2887800,
+      "sha256": "80e2f4d1b7c12937b3ec6e16ea604ec2e2d4721bd9f3d24d75f73695c0d37cbc"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14714.profraw",
+      "bytes": 2887800,
+      "sha256": "3d11e1350878a16e593ae4728982bc30390d4e08fec7c65acb8cd6fdb233433e"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14716.profraw",
+      "bytes": 2887800,
+      "sha256": "76e28710edd616af149cb56937fb12074dab8499ef1cd4180f76b44ab5fefe45"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14717.profraw",
+      "bytes": 2887800,
+      "sha256": "da41ced51bf6bca599a2f6091be23b8841d3425698792472fd7f84ff82e0c721"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14719.profraw",
+      "bytes": 2887800,
+      "sha256": "1130b298018e5814af56332586477e35d0943a562c15c6809c793c8484fd2f05"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14722.profraw",
+      "bytes": 2887800,
+      "sha256": "2e2381b48e2f8e54659ecaecd19dce6f9d76852c6d8eb6e16528449367d39d82"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14723.profraw",
+      "bytes": 2887800,
+      "sha256": "ee50a713f05809d9b1d69857141f3fffb1f61069b4c04569ab6a261acaf9c7bc"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14724.profraw",
+      "bytes": 2887800,
+      "sha256": "6e64e9740bafff1ad63f0ea89e184fade703121cf9fe279a160cbcf82d75d2bd"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14726.profraw",
+      "bytes": 2887800,
+      "sha256": "b4f73a68ed39f324f79d17e2c471a8af1d545720da6020eedce06f5b2f59f482"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14727.profraw",
+      "bytes": 2887800,
+      "sha256": "b95083cc3432b80e08079e886d891213e2cde6b1fd1c979b364f318269e504be"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14728.profraw",
+      "bytes": 2887800,
+      "sha256": "cf839ddf6c8f2aa7a5c13ae7e36b69242248c1eeeac16e5fe60444d751b34df5"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14729.profraw",
+      "bytes": 2887800,
+      "sha256": "68b3411efddf1e54f4377c930d5638c84ccd7f1712ba21b28ed678d7c9b7c962"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14730.profraw",
+      "bytes": 2887800,
+      "sha256": "14fa9fe2d373b9ef315bd4e024e780900bcc36a938a398fb9a7f2cab068d1da5"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14732.profraw",
+      "bytes": 2887800,
+      "sha256": "144c2fde6833b1a67587ae6a9270aa5d47c61c039af4ca9ba144700cb7190acb"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14733.profraw",
+      "bytes": 2887800,
+      "sha256": "2242337f2e9a7d1ff66e9b819565feebcee4ac52f10d221707d8d4659876ebd3"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14749.profraw",
+      "bytes": 2887800,
+      "sha256": "fe102bf1db85101d23bd68381174a44dcd58d0be876f8527114c6969527d8d45"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14754.profraw",
+      "bytes": 2887800,
+      "sha256": "09043701221edccfe582bb50feaedc7776b15ac25b92b39369f03f1352a69a32"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/6338108494539336547_0-14761.profraw",
+      "bytes": 2887800,
+      "sha256": "8f3e2af54c518f42c9bb161fbee136941c54cdfe06f298fe8d16d080635656f5"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/7340416126008231904_0-10.profraw",
+      "bytes": 2711272,
+      "sha256": "de9d3860d6c685a266b98bc62dfd3beb797b6bd6213f52dd84f032850b76ce85"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/7340416126008231904_0-30.profraw",
+      "bytes": 2711272,
+      "sha256": "def1fc1218aea365baad21d8f58550880de931d911bc30e50afe791362998cf4"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/7340416126008231904_0-4.profraw",
+      "bytes": 2711272,
+      "sha256": "e6a0c201786999e6b5a560fb4568b3a0b17ffa1b957dcf882e84300b3272a383"
+    },
+    {
+      "path": "/tmp/am-resume-coverage/fixed/profiles/9023602901314733589_0-14594.profraw",
+      "bytes": 989712,
+      "sha256": "0fc39765a7a91458f1010c59f6580bfdc520d49605592647340ec3917025195e"
+    }
+  ],
+  "lcov": {
+    "path": "/tmp/am-resume-coverage/fixed/current.lcov",
+    "sha256": "e112c9db305bd74d7518ebe6f3baa0286e4d8e99fc4f9e824c7af0593b7bb96c"
+  },
+  "profdata": {
+    "path": "/tmp/am-resume-coverage/fixed/merged.profdata",
+    "sha256": "ba436c9b9572b96f134ab0bc7a4b7bf03ab593d98021b8ee657da3c36fc5b337"
+  },
+  "results": [
+    {
+      "command": [
+        "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/auto_monitor_core-409283da3fd9e96e",
+        "--test-threads=2"
+      ],
+      "log": "unit.log",
+      "exit_code": 0,
+      "seconds": 1.355,
+      "test_results": [
+        [
+          "ok",
+          "83",
+          "0",
+          "1",
+          "0"
+        ]
+      ]
+    },
+    {
+      "command": [
+        "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/design_pipeline-95a3ba3f4eb0b745"
+      ],
+      "log": "design.log",
+      "exit_code": 0,
+      "seconds": 3.978,
+      "test_results": [
+        [
+          "ok",
+          "1",
+          "0",
+          "1",
+          "0"
+        ]
+      ]
+    },
+    {
+      "command": [
+        "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/structured_workflow-aab9ef4d0423f2bc",
+        "--test-threads=2"
+      ],
+      "log": "structured.log",
+      "exit_code": 0,
+      "seconds": 39.212,
+      "test_results": [
+        [
+          "ok",
+          "19",
+          "0",
+          "3",
+          "0"
+        ]
+      ]
+    },
+    {
+      "command": [
+        "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/structured_workflow-aab9ef4d0423f2bc",
+        "--ignored",
+        "--exact",
+        "native_llvm_profiles_produce_candidate_bound_incremental_coverage"
+      ],
+      "log": "native_llvm_profiles_produce_candidate_bound_incremental_coverage.log",
+      "exit_code": 0,
+      "seconds": 3.588,
+      "test_results": [
+        [
+          "ok",
+          "1",
+          "0",
+          "0",
+          "21"
+        ]
+      ]
+    },
+    {
+      "command": [
+        "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/structured_workflow-aab9ef4d0423f2bc",
+        "--ignored",
+        "--exact",
+        "project_policy_measures_changed_code_without_a_reviewer_coverage_rule"
+      ],
+      "log": "project_policy_measures_changed_code_without_a_reviewer_coverage_rule.log",
+      "exit_code": 0,
+      "seconds": 8.137,
+      "test_results": [
+        [
+          "ok",
+          "1",
+          "0",
+          "0",
+          "21"
+        ]
+      ]
+    },
+    {
+      "command": [
+        "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/plan_coverage-c9dde09a6d8dc9b8",
+        "--test-threads=2"
+      ],
+      "log": "plan_coverage.log",
+      "exit_code": 0,
+      "seconds": 0.068,
+      "test_results": [
+        [
+          "ok",
+          "5",
+          "0",
+          "0",
+          "0"
+        ]
+      ]
+    },
+    {
+      "command": [
+        "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/referee_routing-36313435decffe6e",
+        "--test-threads=2"
+      ],
+      "log": "referee_routing.log",
+      "exit_code": 0,
+      "seconds": 0.098,
+      "test_results": [
+        [
+          "ok",
+          "8",
+          "0",
+          "0",
+          "0"
+        ]
+      ]
+    },
+    {
+      "command": [
+        "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/retry_budget-a55433acab05a219",
+        "--test-threads=2"
+      ],
+      "log": "retry_budget.log",
+      "exit_code": 0,
+      "seconds": 0.014,
+      "test_results": [
+        [
+          "ok",
+          "4",
+          "0",
+          "1",
+          "0"
+        ]
+      ]
+    },
+    {
+      "command": [
+        "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/native_supervision-9195037abbdade37",
+        "--test-threads=2"
+      ],
+      "log": "native_supervision.log",
+      "exit_code": 0,
+      "seconds": 0.073,
+      "test_results": [
+        [
+          "ok",
+          "3",
+          "0",
+          "0",
+          "0"
+        ]
+      ]
+    },
+    {
+      "command": [
+        "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/native_tasks-af86feacb4b8e439",
+        "--test-threads=2"
+      ],
+      "log": "native_tasks.log",
+      "exit_code": 0,
+      "seconds": 2.402,
+      "test_results": [
+        [
+          "ok",
+          "10",
+          "0",
+          "0",
+          "0"
+        ]
+      ]
+    },
+    {
+      "command": [
+        "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/agent_workflow-693838fd8b31232f",
+        "--test-threads=2",
+        "--skip",
+        "a_native_file_limit_failure_waits_for_configuration_instead_of_spending_referee_calls"
+      ],
+      "log": "workflow.log",
+      "exit_code": 0,
+      "seconds": 453.843,
+      "test_results": [
+        [
+          "ok",
+          "131",
+          "0",
+          "5",
+          "1"
+        ]
+      ]
+    }
+  ],
+  "rust": {
+    "hit": 1575,
+    "measured": 1590
+  },
+  "sources_unchanged": true,
+  "binaries_unchanged": true
+}

@@ -112,6 +112,17 @@ pub(super) enum Publication {
     SourceBlocked(String),
 }
 
+impl Publication {
+    /// Automatic acceptance may advance only after publication has completed.
+    pub(super) fn require_published(self) -> Result<bool, String> {
+        match self {
+            Self::Published => Ok(true),
+            Self::Deferred => Ok(false),
+            Self::SourceBlocked(reason) => Err(reason),
+        }
+    }
+}
+
 pub(super) fn check_gate<'a>(
     state: &WorkflowState,
     checkpoint: &'a RunCheckpoint,

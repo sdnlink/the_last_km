@@ -1,0 +1,8 @@
+
+running 3 tests
+test native_schedules_run_and_persist_without_paseo ... ok
+test prior_paseo_schedule_migrates_to_native_time_without_paseo ... ok
+test cron_validation_timezone_and_scoped_read_only_watch ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+

@@ -728,7 +728,7 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
             input["agent"]["task_type"] = json!("documentation");
             input["agent"]["managed_plan"] = json!(false);
             input["agent"]["checks"]["a"] = json!(
-                r#"sh a.sh && printf '%s\n' '{"passed":1,"failed":0,"skipped":0}' > "$AUTO_MONITOR_TEST_REPORT""#
+                r#"if sh a.sh; then count=1; else count=0; fi; printf '{"passed":%s,"failed":0,"skipped":0}\n' "$count" > "$AUTO_MONITOR_TEST_REPORT""#
             );
         }
         let task=session.create_task(serde_json::from_value::<CreateTask>(input).unwrap()).unwrap();

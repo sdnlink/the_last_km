@@ -98,6 +98,13 @@ impl Drop for RefTransaction {
 }
 
 fn lock(root: &Path) -> Result<Option<fs::File>, String> {
+    lock_with(root, fs::File::try_lock)
+}
+
+fn lock_with(
+    root: &Path,
+    acquire: impl FnOnce(&fs::File) -> Result<(), fs::TryLockError>,
+) -> Result<Option<fs::File>, String> {
     let common = git(root, &["rev-parse", "--git-common-dir"])?;
     let path = Path::new(&common);
     let path = if path.is_absolute() {
@@ -111,7 +118,7 @@ fn lock(root: &Path) -> Result<Option<fs::File>, String> {
         .write(true)
         .open(path.join("auto-monitor-publication.lock"))
         .map_err(err)?;
-    match file.try_lock() {
+    match acquire(&file) {
         Ok(()) => Ok(Some(file)),
         Err(fs::TryLockError::WouldBlock) => Ok(None),
         Err(fs::TryLockError::Error(error)) => Err(err(error)),
@@ -322,6 +329,18 @@ mod tests {
             Outcome::Published
         ));
         assert_eq!(git(&repo.0, &["rev-parse", "HEAD"]).unwrap(), after);
+    }
+
+    #[test]
+    fn lock_io_failure_remains_an_error_and_releases_the_open_handle() {
+        let (repo, before, _) = repo();
+        let error = lock_with(&repo.0, |_| {
+            Err(fs::TryLockError::Error(std::io::Error::other("测试注入：锁服务不可用")))
+        }).unwrap_err();
+        assert!(error.contains("锁服务不可用"));
+        assert_eq!(git(&repo.0, &["rev-parse", "HEAD"]).unwrap(), before);
+        let retry = lock(&repo.0).unwrap();
+        assert!(retry.is_some(), "失败后不能保留锁或泄漏占用");
     }
 
     #[test]

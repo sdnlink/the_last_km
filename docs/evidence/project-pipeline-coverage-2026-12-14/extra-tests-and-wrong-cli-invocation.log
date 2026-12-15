@@ -1,0 +1,74 @@
+
+RUN referee_routing
+
+running 8 tests
+test explicit_wait_preserves_the_condition_and_the_original_decision ... ok
+test failed_worker_retry_cannot_reuse_the_previous_round_submission ... ok
+test failed_planning_and_coverage_cannot_retry_either_role_with_an_old_submission ... ok
+test human_escalation_is_left_to_the_task_controller_without_rewriting_the_checkpoint ... ok
+test missing_assignment_requires_a_replan_and_delivers_the_original_requests ... ok
+test retry_reviewer_delivers_one_bound_continuation_and_never_reruns_worker ... ok
+test retry_worker_delivers_the_verbatim_database_request_to_the_original_worker ... ok
+test retry_reviewer_requires_a_current_valid_worker_submission_and_referee_binding ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+EXIT 0
+
+RUN retry_budget
+
+running 5 tests
+test corrupt_journal_denies_admission_and_preserves_bytes ... ok
+test legacy_four_charge_episode_stays_exhausted ... ok
+test reopened_budget_fixture ... ignored, launched by same_tree_has_three_distinct_retries_across_process_restart
+test concurrent_calls_charge_at_most_three ... ok
+test same_tree_has_three_distinct_retries_across_process_restart ... ok
+
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+EXIT 0
+
+RUN native_supervision
+
+running 3 tests
+test native_schedules_run_and_persist_without_paseo ... ok
+test prior_paseo_schedule_migrates_to_native_time_without_paseo ... ok
+test cron_validation_timezone_and_scoped_read_only_watch ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+EXIT 0
+
+RUN native_tasks
+
+running 10 tests
+test continue_without_an_open_console_actually_runs_the_pending_task ... ok
+test archive_commands_restore_a_task_and_delete_removes_all_its_internal_data ... ok
+test history_cli_reads_native_progress_and_previews_refs_without_executing_roles ... ok
+test installation_cli_observes_a_locked_console_and_reuses_an_existing_executable ... ok
+test invalid_native_options_do_not_create_a_store ... ok
+test native_task_cli_creates_executes_reopens_and_reads_logs ... ok
+test native_watch_filters_the_selected_task_without_acquiring_a_write_lock ... ok
+test offline_doctor_runs_while_console_holds_the_lock_and_does_not_create_a_missing_store ... ok
+test requirements_can_be_submitted_while_a_console_owns_the_session ... ok
+test evolution_cli_previews_without_state_and_stops_before_models_on_failed_baseline ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.98s
+
+EXIT 0
+
+RUN auto-monitor-cli
+Unknown command
+auto-monitor-cli
+Usage: auto-monitor-cli [--help] [--version]
+       auto-monitor-cli tasks <list|create|run|logs|detail|progress|history|pause|stop|directions|queue|queue-move|queue-remove|budget|roles|checks|resource-usage|cleanup|workspace-cleanup|cache-cleanup|archive|delete|delete-preview|delete-archive|archives|archive-detail|restore-task|report-draft|retry-report|replan-recovery|recovery-followup|plan-approval|approve-plan|approve-module|execution-settings|retention-settings|retention-preview|retention-apply|business-progress|git-record|audit-history|activate|rollback|publication-queue|history-evaluate|deployment-status|deployment-request|deployment-decide|deployment-apply|deployment-rollback> --data-dir <path> [--file <path>] [--task <id>] [--module <id>]
+       auto-monitor-cli mcp [--data-dir <path>] --file <operation.json>
+       auto-monitor-cli agents-install [--data-dir <path>] --file <operation.json>
+       auto-monitor-cli agents-installations [--data-dir <path>] [--file <filter.json>]
+       auto-monitor-cli providers [--settings <path>]
+       auto-monitor-cli <resources|retention-settings|retention-preview|retention-apply|status|runs|watch|pause|stop|continue|history|history-evaluate|cleanup|doctor|supervision|acceptance-scan|acceptance-preflight|experience|evolve|selftest> [--data-dir <path>] [--task <id>] [--file <path>]
+       auto-monitor-cli watch [--data-dir <path>] [--iterations <count>] [--interval-ms <100-60000>]
+       auto-monitor-cli evolve --file <task.json> [--data-dir <path>] [--cycles <1-100>] [--plan-only] [--evidence-root <path>]
+       auto-monitor-cli guard --state-dir <path> [--max-restarts <count>] [--restart-delay-ms <0-60000>] [--stop-timeout-ms <0-600000>] -- <program> [args...]
+       auto-monitor-cli run --task <id> --module <id> --cwd <path> -- <program> [args...]
+EXIT 2

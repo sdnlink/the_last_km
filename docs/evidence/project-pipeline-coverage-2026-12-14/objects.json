@@ -1,0 +1,12 @@
+{
+  "auto_monitor_core": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/auto_monitor_core-409283da3fd9e96e",
+  "native_supervision": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/native_supervision-9195037abbdade37",
+  "referee_routing": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/referee_routing-36313435decffe6e",
+  "plan_coverage": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/plan_coverage-c9dde09a6d8dc9b8",
+  "retry_budget": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/retry_budget-a55433acab05a219",
+  "design_pipeline": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/design_pipeline-95a3ba3f4eb0b745",
+  "structured_workflow": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/structured_workflow-aab9ef4d0423f2bc",
+  "agent_workflow": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/agent_workflow-693838fd8b31232f",
+  "native_tasks": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/deps/native_tasks-af86feacb4b8e439",
+  "auto-monitor-cli": "/home/skn/code/auto_moniter/target/project-pipeline-coverage/debug/auto-monitor-cli"
+}

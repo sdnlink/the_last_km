@@ -1,0 +1,15 @@
+
+running 10 tests
+test continue_without_an_open_console_actually_runs_the_pending_task ... ok
+test archive_commands_restore_a_task_and_delete_removes_all_its_internal_data ... ok
+test history_cli_reads_native_progress_and_previews_refs_without_executing_roles ... ok
+test installation_cli_observes_a_locked_console_and_reuses_an_existing_executable ... ok
+test invalid_native_options_do_not_create_a_store ... ok
+test native_task_cli_creates_executes_reopens_and_reads_logs ... ok
+test native_watch_filters_the_selected_task_without_acquiring_a_write_lock ... ok
+test offline_doctor_runs_while_console_holds_the_lock_and_does_not_create_a_missing_store ... ok
+test requirements_can_be_submitted_while_a_console_owns_the_session ... ok
+test evolution_cli_previews_without_state_and_stops_before_models_on_failed_baseline ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.39s
+

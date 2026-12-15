@@ -1594,6 +1594,10 @@ struct VerifyWorktree {
     path: PathBuf,
 }
 
+#[cfg(test)]
+#[path = "verification_script_tests.rs"]
+mod script_tests;
+
 impl VerifyWorktree {
     fn create(repository: &Path, path: &Path, tree: &str, base: &str) -> Result<Self, String> {
         let output = crate::execution::background_command("git")

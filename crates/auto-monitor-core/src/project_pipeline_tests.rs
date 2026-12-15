@@ -1,0 +1,218 @@
+use super::*;
+
+pub(in crate::agent_workflow) struct Project(pub(in crate::agent_workflow) PathBuf);
+
+impl Project {
+    pub(in crate::agent_workflow) fn new() -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "am-policy-boundary-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&root).unwrap();
+        let project = Self(root);
+        for args in [
+            vec!["init", "-b", "main"],
+            vec!["config", "user.name", "流水线边界测试"],
+            vec!["config", "user.email", "test@example.com"],
+            vec!["commit", "--allow-empty", "-m", "记录空基线"],
+        ] {
+            project.git(&args);
+        }
+        project
+    }
+
+    pub(in crate::agent_workflow) fn git(&self, args: &[&str]) -> String {
+        git_output(&self.0, args).unwrap()
+    }
+
+    pub(in crate::agent_workflow) fn state(&self) -> WorkflowState {
+        serde_json::from_value(json!({
+            "config":{"cwd":self.0,"requirement":"验证严格流水线边界","worker":{},"reviewer":{},
+                "task_type":"documentation"},
+            "project_policies":{"main":{"version":1,"required_checks":["tests"],
+                "protected_paths":["protected"],
+                "coverage":{"check_id":"coverage","source_paths":["src"],"exempt_paths":["docs"]}}},
+            "binding":{"run_id":"run","candidate_id":"candidate","input_revision":"input"},
+            "workspace":self.0,"checkpoint_directory":self.0.join("run"),
+            "source_branch":"main","task_branch":"task","creation_fingerprint":"test",
+            "calls":0,"elapsed_seconds":0,"created_at":0,"updated_at":0,"last_error":"",
+            "pending":null,"failed_stage":null,"deliveries":[]
+        }))
+        .unwrap()
+    }
+}
+
+#[test]
+fn policy_growth_after_metadata_is_bounded_and_cannot_be_accepted() {
+    let project = Project::new();
+    let path = project.0.join(FILE);
+    fs::write(&path, r#"{"version":1}"#).unwrap();
+    let error = load_with(&path, |path| {
+        fs::write(path, vec![b' '; MAX_POLICY_BYTES + 1])?;
+        fs::File::open(path)
+    })
+    .unwrap_err();
+    assert!(error.contains("策略超过 64 KiB"), "{error}");
+    fs::write(&path, r#"{"version":1}"#).unwrap();
+    assert!(load(&path).unwrap().is_some(), "恢复有效策略后可以重读");
+}
+
+#[test]
+#[cfg(unix)]
+fn test_report_replacement_with_directory_refuses_receipt_and_recovers() {
+    let project = Project::new();
+    let path = project.0.join("counts.json");
+    let receipt = project.0.join("receipt.json");
+    let bytes = r#"{"passed":1,"failed":0,"skipped":0}"#;
+    fs::write(&path, bytes).unwrap();
+    let rule = TestReport {
+        minimum_executed: 1,
+        maximum_skipped: 0,
+    };
+    let error = rule
+        .verify_with(&path, &receipt, |options, path| {
+            fs::remove_file(path)?;
+            fs::create_dir(path)?;
+            options.open(path)
+        })
+        .unwrap_err();
+    assert!(error.contains("读取前被替换"), "{error}");
+    assert!(!receipt.exists());
+    fs::remove_dir(&path).unwrap();
+    fs::write(&path, bytes).unwrap();
+    rule.verify(&path, &receipt).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&fs::read(receipt).unwrap()).unwrap(),
+        json!({"passed":1,"failed":0,"skipped":0})
+    );
+}
+
+#[test]
+fn numstat_failure_after_successful_path_check_propagates_without_a_scope_receipt() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.config.task_type = "code".into();
+    let head = project.git(&["rev-parse", "HEAD"]);
+    let mut calls = 0;
+    let result = candidate_scope_with(&state, head.trim(), head.trim(), |cwd, args| {
+        calls += 1;
+        if args.contains(&"--numstat") {
+            return Err("测试注入：读取 Git 数字统计失败".into());
+        }
+        git_output(cwd, args)
+    });
+    assert_eq!(calls, 2);
+    assert_eq!(result.unwrap_err(), "测试注入：读取 Git 数字统计失败");
+    assert_eq!(
+        candidate_scope(&state, head.trim(), head.trim())
+            .unwrap()
+            .unwrap()["passed"],
+        true
+    );
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+#[test]
+fn strict_scope_rejects_protected_and_production_documents_and_bad_git_refs() {
+    let project = Project::new();
+    let state = project.state();
+    let base = project.git(&["rev-parse", "HEAD"]);
+    for path in ["docs/help.md", "src/algorithm.md", "protected/guide.md"] {
+        let path = project.0.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "可读说明\n").unwrap();
+    }
+    fs::write(project.0.join(FILE), "{}").unwrap();
+    project.git(&["add", "."]);
+    project.git(&["commit", "-m", "记录待核对路径"]);
+    let candidate = project.git(&["rev-parse", "HEAD"]);
+    let result = candidate_scope(&state, base.trim(), candidate.trim())
+        .unwrap()
+        .unwrap();
+    assert_eq!(result["passed"], false);
+    assert_eq!(
+        result["paths"],
+        json!([FILE, "protected/guide.md", "src/algorithm.md"])
+    );
+    assert!(candidate_scope(&state, "missing-ref", candidate.trim()).is_err());
+
+    let mut code = state.clone();
+    code.config.task_type = "code".into();
+    assert!(candidate_scope(&code, base.trim(), "missing-ref").is_err());
+    assert_eq!(
+        candidate_scope(&code, base.trim(), base.trim())
+            .unwrap()
+            .unwrap()["passed"],
+        true
+    );
+}
+
+#[test]
+fn strict_acceptance_checks_gate_binding_even_for_automatic_design_acceptance() {
+    let project = Project::new();
+    let state = project.state();
+    let task = json!({"id":"BUILD","depends_on":[],"criterion_ids":["main:1"]});
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"review","tasks":[task],"accepted":[],
+        "budget":{"authorized":{"calls":10},"used":{"calls":0}},"receipts":{}
+    }))
+    .unwrap();
+    assert!(
+        verify_acceptance(&state, &checkpoint, &Value::Null, "tree", true)
+            .unwrap_err()
+            .contains("客观检查")
+    );
+    checkpoint.receipts.insert(
+        crate::workflow_contract::GATE.into(),
+        json!({
+            "passed":true,"task_id":"BUILD","binding":state.binding,"spec_version":null,
+            "tree":"tree","repository":"main","checks":[{"check_id":"tests","passed":true}]
+        }),
+    );
+    verify_acceptance(&state, &checkpoint, &Value::Null, "tree", true).unwrap();
+    for (field, value) in [
+        ("tree", json!("other-tree")),
+        ("repository", json!("other")),
+        ("binding", json!({})),
+        ("passed", json!(false)),
+    ] {
+        let mut invalid = checkpoint.clone();
+        invalid
+            .receipts
+            .get_mut(crate::workflow_contract::GATE)
+            .unwrap()[field] = value;
+        assert!(
+            verify_acceptance(&state, &invalid, &Value::Null, "tree", true)
+                .unwrap_err()
+                .contains("客观检查"),
+            "{field}"
+        );
+    }
+}
+
+#[test]
+fn strict_draft_rejects_requirements_without_objective_checks() {
+    let project = Project::new();
+    let state = project.state();
+    let checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"plan","tasks":[],"accepted":[],
+        "budget":{"authorized":{"calls":10},"used":{"calls":0}},"receipts":{}
+    }))
+    .unwrap();
+    let report = json!({"spec":[{"id":"R1","criterion_id":"main:1",
+        "requirement":"交付说明","acceptance":"能读取说明","check_ids":[]}]});
+    assert!(
+        super::super::verification::validate_draft(&state, &checkpoint, &report)
+            .unwrap_err()
+            .contains("至少关联一个客观检查")
+    );
+}

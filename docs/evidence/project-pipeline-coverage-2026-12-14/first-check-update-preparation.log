@@ -1,0 +1,39 @@
+
+RUN agent_workflow ['saved_recovery_']
+
+running 2 tests
+test saved_recovery_infers_failed_stage_from_arbitration_without_repeating_roles ... ok
+test saved_recovery_rejects_missing_submissions_exhausted_budgets_and_repeated_evidence_routes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 134 filtered out; finished in 1.03s
+
+EXIT 0
+
+RUN agent_workflow ['evolution_pause_before_promotion_resumes_the_same_candidate']
+
+running 1 test
+test evolution_pause_before_promotion_resumes_the_same_candidate ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 135 filtered out; finished in 38.92s
+
+EXIT 0
+
+RUN structured_workflow ['managed_plan_lock_module_gate_and_terminal_retry_survive_restart']
+
+running 1 test
+恢复请求：task-1：key must be a string at line 1 column 2
+
+thread 'managed_plan_lock_module_gate_and_terminal_retry_survive_restart' (511) panicked at crates/auto-monitor-core/tests/structured_workflow.rs:746:13:
+assertion failed: session.task_operation(id, "checks",
+            json!({"checks":{"a":"sh a.sh"}})).unwrap_err().contains("缺少策略规定的检查 b")
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test managed_plan_lock_module_gate_and_terminal_retry_survive_restart ... FAILED
+
+failures:
+
+failures:
+    managed_plan_lock_module_gate_and_terminal_retry_survive_restart
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 21 filtered out; finished in 10.84s
+
+EXIT 101

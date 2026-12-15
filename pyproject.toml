@@ -1,6 +1,6 @@
 [project]
 name = "auto-monitor"
-version = "0.4.3"
+version = "0.4.6"
 description = "Supervise coding agents until an independent review accepts the work."
 readme = "README.md"
 license = {file = "LICENSE"}

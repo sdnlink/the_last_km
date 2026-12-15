@@ -1,0 +1,29 @@
+   Compiling auto-monitor-core v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 18.09s
+     Running tests/codex_auth.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/codex_auth-7b5748c9787cde05)
+
+running 6 tests
+test thread_creation_failure_child ... ignored, isolated resource limit child invoked by the background thread regression
+test failed_background_thread_creation_preserves_the_retryable_state ... ok
+test missing_or_unstartable_cli_and_unknown_actions_fail_without_changing_configuration ... ok
+test custom_gateway_requires_a_saved_model_before_test ... ok
+test api_key_connection_requires_a_completed_model_response_and_never_changes_login ... ok
+test codex_login_status_cancel_logout_and_recovery_use_bounded_real_children ... ok
+
+test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 8.63s
+
+     Running tests/gateway_models.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/gateway_models-61c416a3dc7283e2)
+
+running 1 test
+test configured_gateway_catalog_replaces_unrelated_cli_cache_and_preserves_custom_model ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/provider_model_catalog.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/provider_model_catalog-007e02745536f5b4)
+
+running 2 tests
+test catalog_scenario_child ... ignored, isolated environment child invoked by the catalog regression
+test codex_catalog_reads_all_pages_and_preserves_fallbacks_without_model_calls ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 8.89s
+

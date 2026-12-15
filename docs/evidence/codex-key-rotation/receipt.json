@@ -1,0 +1,38 @@
+{
+  "source_sha256": {
+    "crates/auto-monitor-core/src/providers.rs": "8d1149dbc5cce39cad3e2d128bad4dee65d94c1002a25ddee18172240db9d239",
+    "crates/auto-monitor-core/src/codex_auth.rs": "438afa1ae74a7c4df453b31ffac85f49f71c9e892ae7cf6e8f61bdb60a07ac14",
+    "web/codex-auth-ui.js": "4ee74d245b637b3013b18dfbe697d362aa56e89fb61fc8ce4a5d9c215da4ab3d",
+    "web/settings-ui.js": "f3c38cc811a104969b4ac3c5d33e0d064937816b04f78fba6e1c847742b4a06a",
+    "web/style.css": "860e35019084b25340b03a38f39cfb04bcaf152d974b7e0d36ffe9228e3ae95c",
+    "crates/auto-monitor-core/tests/gateway_models.rs": "45281d81014ef77d113dd5d3b4af2a4ec6fa3af7bb1826fd8eb2ebe8b0e36ccf",
+    "crates/auto-monitor-core/tests/codex_auth.rs": "fc8a93317243aee40101df492de0c45ebf4382963f659be90926cd051d748b2b",
+    "web/tests/codex-auth.spec.mjs": "95b5f6fbdab12069b5bd013a02a5684ab9aa8a79988c90aa8074dce0d94bc799",
+    "web/tests/codex-auth-peer.cjs": "5b333db8d81e939ebc08a7052d12f5b516d15e349c228ac884320eb68a32ef11",
+    "web/tests/codex-auth-desktop.js": "00684bf7f6f861ee1bd75901504ec3e623a67b7d2d786dcde9a6c7bd395f67cc",
+    "tools/verify-codex-auth-native.mjs": "0b6433353691f9e424078e27c3cd4fb348f9c04f4efab27858f756fbbaf3ab78"
+  },
+  "artifacts_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "a1b5434801e1bd1b4334a8a7829b52b631bf9bd791392d95b212b5ba6ee16362"
+  },
+  "checks": {
+    "core_tests_passed": 13,
+    "isolated_helper": 1,
+    "focused_error_test_passed": 1,
+    "browser_cases_passed": 4,
+    "native_observations_passed": 19,
+    "current_saved_key_models_match_gateway": true,
+    "host_glibc": "2.28"
+  },
+  "limits": [
+    "503 is an upstream transient failure; display and stale-state fixes do not guarantee gateway availability.",
+    "Current saved Key was checked with GET /models only, without changing settings.",
+    "Old manual model input is retained with an unavailable warning; it is not offered as an available model.",
+    "Windows and macOS native windows were not exercised."
+  ],
+  "docs_sha256": {
+    "docs/native-provider-settings.md": "315cd514568c49e69f82de17ece6a023059d5861adf35eb6ca36a6a52e0ed3fb",
+    "docs/codex-key-rotation.md": "8af67664f572c930810974279e72df420ec9692db7e642461b0fb33b66b2cd1f"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "scope": "本次 503 最终错误选择与模型目录隔离处理区域，LLVM DA 行；不包含此前交付的其他模块或测试代码。",
+  "files": {
+    "crates/auto-monitor-core/src/codex_auth.rs": {
+      "hit": 35,
+      "measured": 35,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/providers.rs": {
+      "hit": 23,
+      "measured": 23,
+      "missing": []
+    }
+  }
+}

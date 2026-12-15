@@ -48,7 +48,9 @@ pub fn loaded(webview: &Webview, payload: &PageLoadPayload<'_>) {
                 .map_err(|e| e.to_string())?,
         )
         .map_err(|e| e.to_string())?;
-        let body = if config["mode"] == "upgrade" {
+        let body = if config["mode"] == "codex-auth" {
+            include_str!("../../../web/tests/codex-auth-desktop.js")
+        } else if config["mode"] == "upgrade" {
             include_str!("../../../web/tests/desktop-upgrade.js")
         } else {
             include_str!("../../../web/tests/desktop-acceptance.js")

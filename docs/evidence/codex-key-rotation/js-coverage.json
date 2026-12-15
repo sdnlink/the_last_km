@@ -1,0 +1,28 @@
+{
+  "scope": "本次新 Codex 授权模块及设置接入增改行，真实 Chrome V8 范围，按行至少一个非空白字符命中统计；不代表分支全覆盖",
+  "files": {
+    "/settings-ui.js": {
+      "measured": 19,
+      "hit": 19,
+      "missing": [],
+      "partially_uncovered_lines": [
+        79,
+        84,
+        94
+      ]
+    },
+    "/codex-auth-ui.js": {
+      "measured": 23,
+      "hit": 23,
+      "missing": [],
+      "partially_uncovered_lines": [
+        12,
+        13,
+        14,
+        16,
+        17,
+        21
+      ]
+    }
+  }
+}

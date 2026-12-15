@@ -157,6 +157,10 @@ pub fn router(
             }),
         )
         .route(
+            "/codex-auth-ui.js",
+            get(|| async { asset("text/javascript", include_str!("../../../web/codex-auth-ui.js")) }),
+        )
+        .route(
             "/overview-ui.js",
             get(|| async {
                 asset(

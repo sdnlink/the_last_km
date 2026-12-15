@@ -80,3 +80,52 @@ Codex 模型候选会合并当前 CLI 的 `app-server` → `model/list` 结果�
 用户明确选择商店桌面 `Codex.exe` / `ChatGPT.exe` 时解析到相邻的 CLI，不启动桌面 GUI。WindowsApps 应用执行别名不作为 CLI；仍按原有顺序优先使用用户指定路径、项目私有安装和 PATH 中的独立 CLI。既有任务引用商店旧版本或已删除的运行库路径时，启动前重新识别当前 CLI，保留模型、工作副本与登录设置，执行回执记录实际程序路径。若商店包内 CLI 本身被系统拒绝执行，识别不等于可运行，需要检查版本检测原始错误；不会修改 WindowsApps 权限或复制整套商店安装。
 
 排查依据：[Windows 包查询 API](https://learn.microsoft.com/en-us/windows/win32/appxpkg/functions)、[OpenAI 上游商店版路径问题](https://github.com/openai/codex/issues/28392)。包内路径来自实际问题记录，未将其当作所有商店版本都保证不变的公开接口；[官方 Windows 说明](https://learn.chatgpt.com/docs/windows/windows-app)确认原生 Windows 的配置与登录使用 `%USERPROFILE%\.codex`。本修正仅改程序发现和启动路径，不修改账户数据。
+
+## Codex 授权与接口连接
+
+设置 → 执行器与模型 → `codex` 提供「刷新授权状态」「登录 Codex」「退出 Codex 登录」和「测试连接（可能产生费用）」。先保存接口、模型和认证方式；未保存的草稿不参与这些操作。同一个执行器版本变化时，旧窗口请求会拒绝，重新读取后再操作。
+
+- 「使用已有登录」通过 `codex login --device-auth` 发起设备码登录。窗口只展示官方设备授权地址和验证码，按提示在浏览器完成授权；CLI 或账户不支持设备授权时会失败，可改用外部 `codex login` 后刷新状态。退出通过 `codex logout` 清除同一系统用户和 `CODEX_HOME` 下 CLI 共享的登录，不删除 Auto Monitor 保存的 API Key。
+- 「API Key」保存后，在子进程环境传递 `OPENAI_API_KEY`。任务、模型目录和连接测试共用调用参数：`model_provider="auto_monitor"`，定义 `env_key="OPENAI_API_KEY"`、`requires_openai_auth=false` 和 `wire_api="responses"`。服务地址留空使用 `https://api.openai.com/v1`，第三方网关须支持 Responses 协议。密钥不出现在命令参数中，已有 ChatGPT 登录不参与此 provider 的鉴权。
+- 「刷新授权状态」仅运行 `codex login status`，显示 CLI 凭据是否得到确认和本应用 API Key 是否保存，不返回账户详情或密钥片段。已保存、已有凭据、模型调用成功是不同状态。「检测版本」仍只验证 CLI 可运行。
+- 「测试连接」显式执行一次最小模型请求，可能产生费用。使用已保存的接口/凭据/模型；模型留空使用 Codex 内置默认值。测试使用 `exec --ephemeral --ignore-user-config`、只读沙箱、禁止审批及关闭 shell/web 搜索的参数，在独立诊断目录运行，忽略本机用户配置中的 MCP、插件和其他覆盖项。它验证桌面保存配置，不验证未填写在桌面中的自定义 provider 或任务角色的模型覆盖；沿用外部自定义 provider 时应在实际任务中另行验收。旧 CLI 不支持这些参数时会失败，不降低隔离或静默重试。仅退出码成功且出现模型回复与 `turn.completed` 才报告连接成功；仅返回模型目录不算成功。
+
+登录、退出和连接测试在后台执行，同一时间只允许一个 Codex 操作。可以取消；切换执行器、关闭设置、页面刷新后重新打开可继续查看。登录/退出最长 10 分钟，连接测试最长 60 秒，授权状态检查最长 8 秒，输出上限 64 KiB。关闭应用请求停止子进程。设备码和操作输出只保存在当前进程内存，完成、取消后清除；进程重开不重放登录或模型请求，再次刷新授权状态即可核对 CLI 持久化结果。
+
+API Key 继续使用本应用现有私有配置文件保存，不迁移到系统密钥库；Unix 文件权限为 `0600`。切回「使用已有登录」保留已保存密钥，需要删除时勾选「清除已保存密钥」。
+
+HTTP `/api/service/<action>` 和 Tauri `service_operation` 共用以下接口：
+
+| action | 请求 | 结果 |
+| --- | --- | --- |
+| `agents-auth-status` | `{"provider":"codex","revision":"agents-profile 返回的 revision"}` | `credentials_present`、`mode`、`api_key_set`、`message` |
+| `agents-login` / `agents-logout` / `agents-test` | 同上 | 后台操作 `operation`、`revision`、`status`、`message`、`output` |
+| `agents-auth-job` | `{"provider":"codex"}` | `{"job":null}` 或最近操作；仅登录进行中包含设备地址/验证码 |
+| `agents-auth-cancel` | `{"provider":"codex"}` | `{"cancel_requested":true}`；随后查询操作直到结束 |
+
+操作状态为 `running`、`succeeded`、`failed`、`interrupted`。并发操作、未知执行器、旧配置版本、缺失 CLI、无效接口或缺少密钥返回错误，不自动安装或重试。API Key 模式不提供登录/退出按钮，先保存为「使用已有登录」才能管理共享账户。授权状态检查及连接失败不会修改配置或主动退出已有登录。
+
+协议与参数依据：[Codex 认证](https://developers.openai.com/codex/auth)、[CLI 命令](https://developers.openai.com/codex/cli/reference)、[配置参考](https://developers.openai.com/codex/config-reference)。回归入口：`cargo test -p auto-monitor-core --test codex_auth --test provider_model_catalog`、`node --test web/tests/codex-auth.spec.mjs`；真实 Tauri WebView 使用启用 `desktop-acceptance` 的构建运行 `node tools/verify-codex-auth-native.mjs`。测试使用受控 CLI 和模拟凭据，不替代真实账户、网关和费用的现场验收。
+
+### 自定义网关模型列表
+
+Codex 配置为 API Key 且保存了自定义服务地址时，模型目录改为使用该地址的 `GET /models`，例如基础地址 `http://gateway:8080/v1` 对应 `http://gateway:8080/v1/models`。请求携带已保存的 Bearer Key，不发起推理；不跟随重定向，时限 8 秒、响应上限 2 MiB、最多读取 5000 个模型 ID。HTTP 错误、无效 JSON 或缺少 `data` 时保留已填模型输入但清空可用目录，不混入其他账户的 Codex 缓存。
+
+设置页在模型框旁显示「可用模型」选择框，同时支持手工输入。打开设置、保存网关或密钥，以及点击「重新读取」会更新目录；选择模型后须保存，异步读取不会自动替用户改变模型。任务模型留空仍可能使用 CLI 默认型号，网关不一定提供该型号；自定义网关的连接测试要求先选择模型并保存，避免请求不受支持的默认型号。连接测试失败现在展示脱敏后的模型/HTTP 错误，包含“该分组不可用”时明确要求选择网关提供的模型。
+
+### 更换 Key 后替换目录与失败状态
+
+直连 Codex 网关的模型目录只来自当前保存的地址和 Key。保存新 Key 后重新请求 `/models`，用新响应完整替换下拉候选，不再合并旧 Key 的模型、Codex 本机缓存或 Paseo daemon 的账号模型；Paseo 自己的目录保留在其后端中。读取失败时可用列表为空，不能把旧列表当作新 Key 的可用目录。已填模型保留为用户输入，若不在当前目录中显示“当前密钥的模型目录不包含此模型，请重新选择并保存”，不擅自选择或持久化替代型号。旧窗口/旧读取响应不会覆盖重新打开窗口中的新目录。
+
+配置保存后，先前版本的已完成授权/测试结果隐藏，提示重新测试连接。连接失败优先显示最后的 `turn.failed`，没有最终失败事件才使用最后一条错误；不将第一条 `Reconnecting...` 当作最终原因。HTTP 503 明确显示网关暂时不可用、稍后重试，不误导用户重新填写密钥。详情在窄窗口自动换行，保留凭据脱敏。
+
+### 界面区分本机 CLI 与应用 API 配置
+
+“接入方式”明确区分两种来源：
+
+| 方式 | 界面与实际使用 |
+| --- | --- |
+| 本机 CLI · 沿用登录和配置 | 使用上方路径指定的 Codex CLI 及其登录、配置、环境，不显示应用 Key 和 API 连接测试。显示“本机 Codex CLI 登录”，提供刷新状态、登录和退出。模型/地址收进“覆盖 CLI 默认配置（可选）”；已有覆盖自动展开并说明其优先级，清空覆盖才完全沿用 CLI 默认值。 |
+| API 接口 · 在应用中配置 | 显示“API 接口配置”中的模型、地址与 Key，以及“API 接口连接”。“查看 API Key 状态”只说明本应用密钥是否保存；“测试连接”验证应用保存的接口，不把 CLI 共享登录混入该状态。 |
+
+两种方式都通过本机 CLI 执行，路径始终可见。切换方式保留已输入模型、地址和已存密钥，不自动删除或改写配置；保存后才生效。本次仅调整界面组织与状态说明，后台认证字段仍使用 `auth_mode=existing/api_key`，旧设置保持兼容。非 Codex 执行器继续展示原配置能力。

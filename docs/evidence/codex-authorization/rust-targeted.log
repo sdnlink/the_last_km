@@ -1,0 +1,53 @@
+    Finished `test` profile [unoptimized] target(s) in 0.55s
+     Running tests/codex_auth.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/codex_auth-7b5748c9787cde05)
+
+running 5 tests
+test thread_creation_failure_child ... ignored, isolated resource limit child invoked by the background thread regression
+test failed_background_thread_creation_preserves_the_retryable_state ... ok
+test missing_or_unstartable_cli_and_unknown_actions_fail_without_changing_configuration ... ok
+test api_key_connection_requires_a_completed_model_response_and_never_changes_login ... ok
+test codex_login_status_cancel_logout_and_recovery_use_bounded_real_children ... ok
+
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 9.03s
+
+     Running tests/provider_credentials.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/provider_credentials-7a8664bd986889a1)
+
+running 5 tests
+test role_fixture ... ignored, spawned explicitly by the credential test
+test invalid_credential_configuration_reports_no_secrets ... ok
+test mixed_diagnostics_mask_escaped_and_boundary_crossing_credentials ... ok
+test plain_diagnostics_mask_credentials_containing_json_fragments ... ok
+test worker_and_reviewer_receive_only_their_role_configuration ... ok
+
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/provider_model_catalog.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/provider_model_catalog-007e02745536f5b4)
+
+running 2 tests
+test catalog_scenario_child ... ignored, isolated environment child invoked by the catalog regression
+test codex_catalog_reads_all_pages_and_preserves_fallbacks_without_model_calls ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 9.08s
+
+     Running tests/provider_settings.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/provider_settings-2abfbcb23152509e)
+
+running 16 tests
+test a_persisted_array_profile_blocks_saving_another_provider ... ok
+test editor_capabilities_include_paseo_and_reject_unsafe_legacy_endpoints_without_leaking_them ... ok
+test desktop_discovers_official_hermes_and_windows_antigravity_install_locations ... ok
+test embedded_url_credentials_alone_are_rejected_without_exposing_them ... ok
+test kimi_edit_child ... ignored, controlled child process for saved Kimi interface configuration
+test persisted_arrays_are_rejected_by_private_and_public_readers ... ok
+test invalid_rows_reject_the_entire_batch ... ok
+test positional_arrays_are_rejected_as_updates_and_profiles ... ok
+test internationalized_endpoints_roundtrip_without_rewriting ... ok
+test every_successful_replacement_is_private_and_preserves_open_readers ... ok
+test concurrent_disjoint_updates_both_survive_reload ... ok
+test empty_keys_retain_credentials_until_explicit_clear ... ok
+test saved_absolute_executable_is_available_to_discovery ... ok
+test selected_editing_profile_roundtrips_allowed_fields_without_exposing_keys_or_unknown_data ... ok
+test editing_revisions_reject_stale_selected_profiles_without_blocking_other_provider_updates ... ok
+test configured_kimi_interface_reaches_the_actual_child_after_editing ... ok
+
+test result: ok. 15 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.04s
+

@@ -1,0 +1,42 @@
+{
+  "scope": "本次 Rust 生产代码增改行，仅计 LLVM DA 行，排除测试模块；含 HTTP；真实 Tauri 测试钩子单独以 WebView 行为验收，不计生产行覆盖",
+  "files": {
+    "crates/auto-monitor-core/src/agent_turn.rs": {
+      "hit": 3,
+      "measured": 3,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/console_session.rs": {
+      "hit": 5,
+      "measured": 5,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/providers.rs": {
+      "hit": 10,
+      "measured": 10,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/providers_codex_models.rs": {
+      "hit": 7,
+      "measured": 7,
+      "missing": []
+    },
+    "crates/auto-monitor-web/src/http.rs": {
+      "hit": 3,
+      "measured": 3,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/codex_auth.rs": {
+      "hit": 212,
+      "measured": 212,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/codex_configuration.rs": {
+      "hit": 32,
+      "measured": 32,
+      "missing": []
+    }
+  },
+  "hit": 272,
+  "measured": 272
+}

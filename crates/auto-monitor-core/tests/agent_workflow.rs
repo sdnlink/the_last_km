@@ -1217,11 +1217,17 @@ fn codex_verification_starts_in_the_execution_directory_with_readonly_source() {
     let binary = std::env::current_exe().unwrap();
     let source = format!(
         r#"#!/usr/bin/python3
-import json, pathlib, subprocess, sys
+import json, os, pathlib, subprocess, sys
 prompt=sys.stdin.read()
 context=json.loads(prompt.split('本轮输入：',1)[1].splitlines()[0])
 root=pathlib.Path(context['execution_root'])
 args=sys.argv[1:]
+assert os.environ['OPENAI_API_KEY']=='synthetic-task-codex-key'
+assert os.environ['OPENAI_BASE_URL']=='https://task-gateway.example/v1'
+assert 'model_provider="auto_monitor"' in args,args
+assert 'model_providers.auto_monitor.requires_openai_auth=false' in args,args
+assert 'model_providers.auto_monitor.wire_api="responses"' in args,args
+assert 'synthetic-task-codex-key' not in str(args)
 if sys.platform == 'linux':
     if context['stage'] in ('execute', 'merge_execute') and not context['repair_only']:
         assert '--sandbox' not in args,args
@@ -1261,6 +1267,7 @@ subprocess.run([{binary},'--ignored','--exact','role_child','--nocapture','--qui
     }
     let data = fixture.0.join("data");
     let session = Session::open(&data, &[], vec![]).unwrap();
+    session.service_operation("agents-save", json!({"agents":[{"id":"codex","auth_mode":"api_key","api_key":"synthetic-task-codex-key","endpoint":"https://task-gateway.example/v1"}]})).unwrap();
     let task = session
         .create_task(serde_json::from_value(input).unwrap())
         .unwrap();

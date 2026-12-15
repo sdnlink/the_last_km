@@ -82,8 +82,9 @@
       <label>执行器<select name="provider" aria-label="执行器"><option>codex</option><option>claude</option><option>grok</option><option>gemini</option><option>cursor</option><option>antigravity</option><option>copilot</option><option>kimi</option><option>hermes</option><option>codebuddy</option><option>glm</option><option>deepseek</option><option>paseo</option></select></label>
       <label>接口类型<select name="provider-type" aria-label="接口类型"><option value="kimi">Kimi</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option></select></label>
       <label>可执行文件绝对路径<input name="executable"></label>
+      <label>接入方式<select name="auth-mode" aria-label="接入方式"><option value="existing">本机 CLI · 沿用登录和配置</option><option value="api_key">API 接口 · 在应用中配置</option></select></label>
+      <p id="provider-connection-summary" class="provider-connection-summary"></p>
       <label>模型<input name="model"></label>
-      <label>认证<select name="auth-mode" aria-label="认证"><option value="existing">使用已有登录</option><option value="api_key">API Key</option></select></label>
       <label>服务地址<input name="endpoint" type="url"></label>
       <label>API Key<input name="api-key" type="password" autocomplete="off"></label>
       <label class="checkbox-row"><input name="clear-api-key" type="checkbox">清除已保存密钥</label>

@@ -1,0 +1,34 @@
+{
+  "source_sha256": {
+    "web/index.html": "444cf8023d379cea478953ab4d033799a16bb3f04d467e1383f4c88a2b7f2dc1",
+    "web/settings-ui.js": "4d6a267f02f3ca5e3aef9cdf8dfe2c1a5fc2eaa3f074e35c94ea3928ddc85deb",
+    "web/codex-auth-ui.js": "2d0c9a3bf6a9c5a82075e7944641051b27b9ad51b60bf3a4f2e393fddee64a73",
+    "web/style.css": "118abcb50c4f3497541ab002a7d2297d99096a609bbc149ccc406e75c9f8e3da",
+    "web/tests/codex-auth.spec.mjs": "05da26684e9fc6142f29fd872c1d3f1366f5abe9a690d230754489050b5f87ee",
+    "web/tests/settings.spec.mjs": "088c2feb8756caa86c51682ba363c9808cf5b3547ddcd0bd1fc2d4898ebbe4ba",
+    "web/tests/codex-auth-desktop.js": "5ab2669484b4896230b67736acd13c8c7b9d1186da7d89b5e709f925545f1562",
+    "docs/native-provider-settings.md": "b1d86d5f93637924f1202ad708767e553545748d4042abf1827133f3089d2d8f"
+  },
+  "artifact_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "7910faec9c056dff418acc2bc3311e9e6dd32787f3c2bda152f8076fe38783ac"
+  },
+  "checks": {
+    "browser_cases": 4,
+    "browser_widths": [
+      1100,
+      390
+    ],
+    "real_linux_webview": "passed: local CLI/API labels, field visibility, API connection and preserved key rotation",
+    "frontend_changed_line_hits": 57,
+    "frontend_changed_measured_lines": 57,
+    "coverage_criterion": "Chrome V8: non-whitespace source character executes on each measured line; partial branches retained",
+    "shared_assets": "passed",
+    "git_diff_check": "passed"
+  },
+  "limitations": [
+    "UI change only; existing auth_mode and saved overrides retained.",
+    "Local CLI connection test hidden because API diagnostics ignore user config.",
+    "Windows/macOS real windows not exercised; Linux native runtime uses private graphical libraries on glibc 2.28."
+  ]
+}

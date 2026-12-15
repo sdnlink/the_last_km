@@ -1,0 +1,44 @@
+{
+  "base": "eaed76fe0f17d5d5fa2d27660442bc5164a24659",
+  "source_sha256": {
+    "crates/auto-monitor-core/src/codex_auth.rs": "ba39cb4203667d5ba5aa98b07ad7f877e97be87911554242167649a251df04cc",
+    "crates/auto-monitor-core/src/providers.rs": "20f885b8382225597005a16efcc52bc01fd3d81c701f834929eb70f6a6e12201",
+    "crates/auto-monitor-core/src/providers_codex_models.rs": "7c07519c0fdc67b2a8bf96ab9f84905c7da042503369c8de630c5c891b36c17d",
+    "crates/auto-monitor-core/src/providers_gateway_models.rs": "6f962e86ce6490d76de551c4d54aabae81b54aead2364a4ab48dc04bed504bfe",
+    "web/settings-ui.js": "e5aeed715d057eecf5be77ad7d6ea1e8d39e102cfa005055de347cda267236f1",
+    "crates/auto-monitor-core/tests/gateway_models.rs": "a20808f2cb2568a61785461a8e99cd9155a523d72bb1e09c55500de1ee2e18be",
+    "web/tests/settings.spec.mjs": "b88f52735e341d6d1dc3eb171ee187ff719b501d89d71a1f801a43d751ee14ac",
+    "web/tests/codex-auth.spec.mjs": "1ce9c24b29752b230c143e8e657ffa3db27c95ca69564277fc22fb55b0f1f777",
+    "web/tests/codex-auth-desktop.js": "8379e7bd46eb395d8b987686ccd3d2ba412950770484664fd1fe5e75fe74a492",
+    "tools/verify-codex-auth-native.mjs": "e832eeb0a0508fa06dcc634c48c80316af1e53e55da8991a241dea7da9d3f326"
+  },
+  "artifact_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "a91af045bff669e1b932d3c952fc647d0471b0210c67129661366040d985af72"
+  },
+  "root_cause": "No saved model: Codex default gpt-6.3-astra rejected by configured gateway group. Settings input had no model catalog control.",
+  "models_seen": [
+    "gpt-6.1-sol",
+    "gpt-6-luna",
+    "gpt-6.2-sol",
+    "gpt-6.2-astra"
+  ],
+  "live_test": {
+    "model": "gpt-6.2-astra",
+    "exit_code": 0,
+    "reply": "OK",
+    "saved_user_settings_modified": false
+  },
+  "checks": {
+    "core_tests_passed": 7,
+    "isolated_helpers": 2,
+    "error_unit_test_passed": 1,
+    "additional_response_size_test_passed": 1,
+    "browser_cases_passed": 4,
+    "native_observations_passed": 15
+  },
+  "limits": [
+    "Windows/macOS not exercised here.",
+    "Gateway catalog reflects only the current credentials and gateway response."
+  ]
+}

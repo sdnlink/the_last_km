@@ -1,0 +1,21 @@
+import {createServer} from 'node:http';
+// Run the feature-gated acceptance binary with the application's native private libraries.
+import {mkdtemp,mkdir,readFile,writeFile,chmod,copyFile,symlink} from 'node:fs/promises';
+import {spawn,execFileSync} from 'node:child_process';import path from 'node:path';import {tmpdir} from 'node:os';
+const root=process.env.AUTO_MONITOR_NATIVE_EVIDENCE_DIR||await mkdtemp(path.join(tmpdir(),'codex-auth-native-'));
+const distribution=path.resolve('dist/native/linux-x86_64'),state=path.join(root,'state'),app=path.join(root,'app');
+await mkdir(path.join(app,'libexec'),{recursive:true});await mkdir(state,{recursive:true});
+await copyFile(path.join(distribution,'auto-monitor-desktop'),path.join(app,'auto-monitor-desktop'));
+await symlink(path.join(distribution,'runtime'),path.join(app,'runtime'));
+await copyFile(process.env.AUTO_MONITOR_ACCEPTANCE_CORE||path.resolve('target/desktop-local/x86_64-unknown-linux-gnu/debug/auto-monitor-desktop'),path.join(app,'libexec/auto-monitor-desktop-core'));
+const peer=path.join(root,'codex-peer.cjs');await writeFile(peer,`#!${process.execPath}\n`+await readFile('web/tests/codex-auth-peer.cjs','utf8'));await chmod(peer,0o755);
+await writeFile(path.join(state,'mode'),'native');await writeFile(path.join(state,'agent-settings.json'),JSON.stringify({agents:{codex:{executable:peer}}}));
+const gateway=createServer((req,res)=>{res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({data:req.headers.authorization==='Bearer synthetic-ui-key-new'?[{id:'rotated-model-z'}]:[{id:'native-model-a'},{id:'saved-model'}]}));});await new Promise(r=>gateway.listen(0,'127.0.0.1',r));const gatewayEndpoint=`http://127.0.0.1:${gateway.address().port}/v1`;
+await writeFile(path.join(root,'config.json'),JSON.stringify({mode:'codex-auth',phase:1,gatewayEndpoint}));
+await writeFile(path.join(root,'host-glibc.txt'),execFileSync('getconf',['GNU_LIBC_VERSION']));
+await writeFile(path.join(root,'launcher-symbols.txt'),execFileSync('readelf',['--version-info',path.join(app,'auto-monitor-desktop')]));
+const child=spawn('dbus-run-session',['--','xvfb-run','-a','-s','-screen 0 1280x900x24',path.join(app,'auto-monitor-desktop'),'--data-dir',state],{env:{...process.env,AUTO_MONITOR_DESKTOP_ACCEPTANCE:root,XDG_CACHE_HOME:path.join(root,'cache'),LIBGL_ALWAYS_SOFTWARE:'1'},stdio:['ignore','pipe','pipe']});
+let log='';child.stdout.on('data',b=>log+=b);child.stderr.on('data',b=>log+=b);
+const timeout=setTimeout(()=>child.kill(),60000);const code=await new Promise((resolve,reject)=>{child.on('exit',resolve);child.on('error',reject);});clearTimeout(timeout);gateway.close();await writeFile(path.join(root,'app.log'),log);
+const result=JSON.parse(await readFile(path.join(root,'phase-1.json'),'utf8'));if(code!==0||result.result.passed!==true)throw Error(JSON.stringify(result));
+console.log(JSON.stringify({passed:true,evidence:root,...result}));

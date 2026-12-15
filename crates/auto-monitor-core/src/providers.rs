@@ -37,6 +37,8 @@ mod windows_codex;
 
 #[path = "providers_codex_models.rs"]
 mod codex_models;
+#[path = "providers_gateway_models.rs"]
+mod gateway_models;
 
 pub(crate) fn role_program(provider: &str, program: &Path) -> Result<PathBuf, String> {
     #[cfg(windows)]
@@ -345,6 +347,10 @@ pub fn role_environment(
         entries.push(("KIMI_MODEL_PROVIDER_TYPE", Some(interface.to_owned())));
     }
     Ok(ScopedEnvironment::new(entries, credential))
+}
+
+pub(crate) fn custom_codex_gateway(profile: &ProviderProfile) -> bool {
+    profile.auth_mode.as_deref()==Some("api_key") && profile.endpoint.as_deref().is_some_and(|s|!s.is_empty())
 }
 
 /// Resolve executable paths without starting a process. An explicit override
@@ -781,6 +787,15 @@ pub fn model_catalog(
     }
 
     let mut catalog = local_model_catalog(options);
+    let mut codex_gateway = false;
+    // CLI caches belong to the account/provider that produced them. A custom
+    // gateway has its own available IDs; saved manual input is not availability evidence.
+    if let Some(profile) = options.settings_path.as_deref().and_then(|p|load_settings(p).ok()).and_then(|mut s|s.agents.remove("codex")) {
+        if custom_codex_gateway(&profile) {
+            codex_gateway = true;
+            catalog["models"]["codex"] = serde_json::json!({"models":[],"authoritative":true});
+        }
+    }
     let mut backends = Vec::new();
     let paseo = match available.get("paseo") {
         Some(ProviderAvailability::Available(path)) => Some(path.clone()),
@@ -889,7 +904,7 @@ pub fn model_catalog(
         };
         let parsed = serde_json::from_str::<serde_json::Value>(&output).ok();
         let discovered = if let Some(value) = parsed {
-            rows(&value, if native { "native_cli" } else { "paseo_cli" })
+            rows(&value, if id=="codex" && codex_gateway { "gateway_api" } else if native { "native_cli" } else { "paseo_cli" })
         } else {
             let grok = id == "grok";
             let mut in_list = !grok;
@@ -920,7 +935,9 @@ pub fn model_catalog(
             }
             rows(&serde_json::Value::Array(parsed), "native_cli")
         };
-        if native {
+        if native && id=="codex" && codex_gateway {
+            catalog["models"]["codex"] = serde_json::json!({"models":discovered,"authoritative":true,"note":"当前网关和密钥返回的模型目录，未发起模型调用"});
+        } else if native {
             merge(
                 &mut catalog,
                 &id,
@@ -931,12 +948,11 @@ pub fn model_catalog(
             if let Some(backend) = backends.iter_mut().find(|backend| backend["id"] == id) {
                 backend["models"] = serde_json::Value::Array(discovered.clone());
             }
-            merge(
-                &mut catalog,
-                &id,
-                discovered,
-                "本机缓存及 Paseo provider 目录，未发起模型调用",
-            );
+            // Paseo owns its own account. Keep those models under the daemon
+            // backend; never merge them into a directly configured gateway.
+            if !(id=="codex" && codex_gateway) {
+                merge(&mut catalog, &id, discovered, "本机缓存及 Paseo provider 目录，未发起模型调用");
+            }
         }
     }
     catalog["paseo_backends"] = serde_json::Value::Array(backends);
@@ -1191,6 +1207,21 @@ pub fn public_settings(path: impl AsRef<Path>) -> io::Result<PublicSettings> {
 
 fn profile_revision(profile: Option<&Value>) -> String {
     crate::execution_evidence::digest(profile.unwrap_or(&Value::Null).to_string().as_bytes())
+}
+
+/// Read one credential profile and its revision from the same atomic file snapshot.
+pub(crate) fn profile_snapshot(
+    path: &Path,
+    provider: &str,
+) -> io::Result<(ProviderProfile, String)> {
+    let (document, mut settings) = match read_settings_bytes(path)? {
+        Some(bytes) => decode_settings(&bytes)?,
+        None => (serde_json::json!({}), ProviderSettings::default()),
+    };
+    Ok((
+        settings.agents.remove(provider).unwrap_or_default(),
+        profile_revision(document.get("agents").and_then(|a| a.get(provider))),
+    ))
 }
 
 /// Explicit local editing endpoint. Keep the ordinary discovery summary redacted.

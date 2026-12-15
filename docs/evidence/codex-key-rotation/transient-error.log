@@ -1,0 +1,9 @@
+   Compiling auto-monitor-core v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 15.48s
+     Running unittests src/lib.rs (target/debug/deps/auto_monitor_core-9902e677da7a71a2)
+
+running 1 test
+test codex_auth::transient_failure_tests::final_error_wins_over_reconnecting_notices_and_explains_transient_gateway_status ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 95 filtered out; finished in 0.01s
+

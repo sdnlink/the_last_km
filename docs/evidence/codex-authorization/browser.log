@@ -1,0 +1,30 @@
+TAP version 13
+# Subtest: Codex account, cancellation, saved connection and reload at 1100px
+ok 1 - Codex account, cancellation, saved connection and reload at 1100px
+  ---
+  duration_ms: 19546.58552
+  ...
+# Subtest: Codex account, cancellation, saved connection and reload at 390px
+ok 2 - Codex account, cancellation, saved connection and reload at 390px
+  ---
+  duration_ms: 23991.678321
+  ...
+# Subtest: provider editing roundtrip, drafts and conflicts at 1100px
+ok 3 - provider editing roundtrip, drafts and conflicts at 1100px
+  ---
+  duration_ms: 6918.456315
+  ...
+# Subtest: provider editing roundtrip, drafts and conflicts at 390px
+ok 4 - provider editing roundtrip, drafts and conflicts at 390px
+  ---
+  duration_ms: 4197.208274
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 55427.935982

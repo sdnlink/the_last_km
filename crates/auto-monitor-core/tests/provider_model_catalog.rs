@@ -33,8 +33,11 @@ fn send(value:&str){
  out.write_all(b"\r\n").unwrap();out.flush().unwrap();
 }
 fn main(){
- assert_eq!(std::env::args().skip(1).collect::<Vec<_>>(),["app-server"]);
- assert_eq!(std::env::var("OPENAI_API_KEY").unwrap(),"synthetic-secret");
+ let args:Vec<_>=std::env::args().skip(1).collect();
+ assert_eq!(args[0],"app-server");
+ assert!(args.iter().any(|a|a=="model_provider=\"openai\""));
+ assert!(!args.join(" ").contains("synthetic-secret"));
+
  assert_eq!(std::env::var("OPENAI_BASE_URL").unwrap(),"https://catalog-test.invalid/v1");
  let mode=fs::read_to_string("mode").unwrap();
  let mut log=fs::OpenOptions::new().create(true).append(true).open("requests.log").unwrap();
@@ -132,7 +135,7 @@ fn catalog_scenario_child() {
     let settings = root.join("agent-settings.json");
     fs::write(
         &settings,
-        json!({"agents":{"codex":{"model":"saved-custom","auth_mode":"api_key","api_key":"synthetic-secret","endpoint":"https://catalog-test.invalid/v1"}}})
+        json!({"agents":{"codex":{"model":"saved-custom","auth_mode":"existing","api_key":"synthetic-secret","endpoint":"https://catalog-test.invalid/v1"}}})
             .to_string(),
     )
     .unwrap();

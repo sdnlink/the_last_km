@@ -1,0 +1,9 @@
+   Compiling auto-monitor-core v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 24.36s
+     Running unittests src/lib.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-409283da3fd9e96e)
+
+running 1 test
+test codex_auth::failure_tests::failed_model_messages_explain_unavailable_models_and_redact_keys ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 94 filtered out; finished in 0.01s
+

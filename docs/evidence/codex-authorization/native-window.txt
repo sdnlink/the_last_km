@@ -1,0 +1,5 @@
+window=4194307
+state=/tmp/auto-monitor-codex-final-window/tasks-nSxR3w
+create_task=passed
+start_task=passed
+stdout=passed

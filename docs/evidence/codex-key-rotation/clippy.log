@@ -1,0 +1,4 @@
+    Blocking waiting for file lock on build directory
+    Checking auto-monitor-core v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Checking auto-monitor-web v0.4.5 (/home/skn/code/auto_moniter/crates/auto-monitor-web)
+    Finished `dev` profile [unoptimized] target(s) in 16.01s

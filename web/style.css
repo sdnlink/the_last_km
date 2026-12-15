@@ -715,3 +715,13 @@ main {padding:22px 24px 28px;}
 .assignment-records h3 {margin:0 0 8px;font-size:15px;}
 .assignment-records h4 {margin:12px 0 4px;font-size:13px;}
 .assignment-records section ul {padding-left:20px;white-space:pre-wrap;}
+
+.codex-auth-actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+
+.codex-auth-panel { min-width:0; max-width:100%; }
+.codex-auth-panel pre { min-width:0; max-width:100%; white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; }
+
+.provider-connection-summary {margin:0;color:var(--muted);font-size:12px;line-height:1.7;}
+.provider-connection-options {min-width:0;margin:0;}
+.provider-connection-options>summary {padding:10px 0;}
+.provider-connection-options>fieldset {min-width:0;margin:0;}

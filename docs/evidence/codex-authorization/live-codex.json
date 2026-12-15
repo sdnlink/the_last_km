@@ -1,0 +1,20 @@
+{
+  "root": "/tmp/auto-monitor-codex-live-ZGaBz3",
+  "job": {
+    "message": "Codex 模型连接测试成功",
+    "operation": "agents-test",
+    "output": "",
+    "revision": "f681c1957d22a354a64e8015cb0727dbcfc3cce20e5e74440e9a1a29be83e0c8",
+    "status": "succeeded"
+  },
+  "requests": [
+    {
+      "method": "POST",
+      "url": "/v1/responses",
+      "correct_key": true,
+      "model": "local-test-model",
+      "stream": true
+    }
+  ],
+  "stderr": ""
+}

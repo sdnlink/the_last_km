@@ -34,6 +34,8 @@ pub mod control;
 pub mod module_ledger;
 
 pub mod agent_installation;
+pub mod codex_auth;
+pub mod codex_configuration;
 pub mod console_session;
 pub mod provider_usage;
 pub mod providers;

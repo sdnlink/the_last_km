@@ -1062,6 +1062,9 @@ pub(super) fn invoke(
         }
         "codex" => {
             let mut args = vec!["exec".into()];
+            args.extend(crate::codex_configuration::arguments(
+                settings.agents.get("codex").unwrap_or(&crate::providers::ProviderProfile::default()),
+            ).map_err(err)?);
             #[cfg(target_os = "linux")]
             if writable_execution {
                 args.extend(CODEX_WORKER_PERMISSIONS.iter().map(|arg| (*arg).into()));

@@ -91,6 +91,9 @@ pub(super) fn query(
         .unwrap_or_default();
     let profile = settings.agents.get("codex");
     let default_profile = super::ProviderProfile::default();
+    if profile.is_some_and(super::custom_codex_gateway) {
+        return super::gateway_models::query(profile.unwrap());
+    }
     let scope = super::role_environment("codex", profile.unwrap_or(&default_profile), None)
         .map_err(|_| "Codex 模型目录的执行器配置无效")?;
     let mut environment = vec![("NO_COLOR".into(), "1".into())];
@@ -99,7 +102,16 @@ pub(super) fn query(
     }
     let request = ExecutionRequest {
         program: super::role_program("codex", program)?,
-        args: vec!["app-server".into()],
+        args: {
+            let mut args = vec!["app-server".into()];
+            args.extend(
+                crate::codex_configuration::arguments(profile.unwrap_or(&default_profile))
+                    .map_err(|_| "Codex 模型目录的执行器配置无效")?
+                    .into_iter()
+                    .map(Into::into),
+            );
+            args
+        },
         cwd: cwd.to_path_buf(),
         environment,
     };

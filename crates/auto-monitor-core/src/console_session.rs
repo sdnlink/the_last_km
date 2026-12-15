@@ -111,12 +111,14 @@ struct Inner {
     closing: AtomicBool,
     previews: Mutex<BTreeMap<String, crate::managed_preview::ManagedPreview>>,
     installations: Arc<crate::agent_installation::Manager>,
+    codex_auth: Arc<crate::codex_auth::Manager>,
     input_reviews: Mutex<BTreeMap<String, Arc<AtomicU8>>>,
 }
 
 impl Drop for Inner {
     fn drop(&mut self) {
         self.installations.stop();
+        self.codex_auth.stop();
     }
 }
 
@@ -783,6 +785,7 @@ impl Session {
                     json!({"data_dir":directory,"providers":agents,"settings":public_settings(&settings).map_err(message)?,"agent_catalog":crate::providers::model_catalog(&options,&discovered,&std::env::current_dir().unwrap_or_else(|_|directory.to_path_buf())),"version":env!("CARGO_PKG_VERSION")}),
                 )
             }
+            "agents-auth-status" | "agents-auth-job" | "agents-auth-cancel" | "agents-login" | "agents-logout" | "agents-test" => self.0.codex_auth.operate(directory, action, &payload, self.0._lock.clone()),
             "agents-save" => Ok(json!(save_settings(&settings, &payload).map_err(message)?)),
             "agents-profile" => crate::providers::editable_profile(
                 &settings,
@@ -1372,6 +1375,7 @@ impl Session {
             control.store(2, Ordering::Release);
         }
         self.0.installations.stop();
+        self.0.codex_auth.stop();
         self.0.previews.lock().unwrap().clear();
         {
             let state = self.0.state.lock().unwrap();
@@ -1385,6 +1389,7 @@ impl Session {
         let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while !self.0.state.lock().unwrap().running.is_empty()
             || self.0.installations.active() > 0
+            || self.0.codex_auth.active()
             || !self.0.input_reviews.lock().unwrap().is_empty()
         {
             if std::time::Instant::now() >= until {
@@ -1580,6 +1585,7 @@ impl Session {
             closing: AtomicBool::new(false),
             previews: Mutex::new(BTreeMap::new()),
             installations: Arc::new(crate::agent_installation::Manager::default()),
+            codex_auth: Arc::new(crate::codex_auth::Manager::default()),
             input_reviews: Mutex::new(BTreeMap::new()),
         }));
         {

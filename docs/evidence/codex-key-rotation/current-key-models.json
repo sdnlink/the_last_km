@@ -1,0 +1,22 @@
+{
+  "models": [
+    "gpt-5.6-luna",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+    "gpt-6-astra",
+    "gpt-6-luna",
+    "gpt-6-sol",
+    "gpt-6.1-sol"
+  ],
+  "source": [
+    "gateway_api",
+    "gateway_api",
+    "gateway_api",
+    "gateway_api",
+    "gateway_api",
+    "gateway_api",
+    "gateway_api"
+  ],
+  "matches_current_key": true,
+  "paseo_models_kept_separate": false
+}

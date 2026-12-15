@@ -1,0 +1,60 @@
+{
+  "base": "eaed76fe0f17d5d5fa2d27660442bc5164a24659",
+  "source_sha256": {
+    ".github/workflows/native.yml": "ce08ff27402d163e5f677580b3dcaa34c119180f21fd45525bc13c377a816a5c",
+    "crates/auto-monitor-core/src/agent_turn.rs": "95fb7e455a21414c6ca3fbe3826b7c538ed00cb0fc6350d1287eb41485aac834",
+    "crates/auto-monitor-core/src/codex_auth.rs": "494c147eb1ee50f4e34724b0715169ce342b14ddfc0d2905085799d236659df7",
+    "crates/auto-monitor-core/src/codex_configuration.rs": "4a4da4b359b0330ba5b5577e8a5d94a4f6837d268a12395ba3f6e7781ed59b94",
+    "crates/auto-monitor-core/src/console_session.rs": "347587bc83a69a67efc9d60116a4f7549a8c53f10bec482742dd4af1731c1298",
+    "crates/auto-monitor-core/src/lib.rs": "ae4cc1a0d4b95230466e530192af293cf1a7a7f8578b46b64139f2a5e5df9a6f",
+    "crates/auto-monitor-core/src/providers.rs": "eba93e6bf7bca3a11a2b37ad74254f454edfeb1b60dd84dcf270d1e258ae1068",
+    "crates/auto-monitor-core/src/providers_codex_models.rs": "e6d83d2a118656cdba7670a1d82cec9ec38bdf2f6d5291fbf4778397cf753fb5",
+    "crates/auto-monitor-core/tests/agent_workflow.rs": "7a83ca37a4104b4596e15442126db1d6e4c73871cac1c4cde5989d09d829ad45",
+    "crates/auto-monitor-core/tests/codex_auth.rs": "2308c087f6ffacf7a6156c9a083de71c1d6ffd35c843bfbae97c4e6f6602d09f",
+    "crates/auto-monitor-core/tests/provider_model_catalog.rs": "9b3a5ad36b1701726d17d00cb31c39b830b4f7afd77b5fb7ab981c7fd38afcd5",
+    "crates/auto-monitor-desktop/src/acceptance.rs": "631f79abf3ed9fd48106511203d48f45effd6621bf2304621c5cdec53a234fef",
+    "crates/auto-monitor-desktop/tauri.conf.json": "1d130e0ba8e1b3dac250337632f58d936e20e05422dc317af38afaed14a5e478",
+    "crates/auto-monitor-web/src/http.rs": "3debf4976a8cee7aa08307010706b9f72e78011b7a8ffa360b30b4f2e95f4f93",
+    "docs/codex-authorization-delivery.md": "3c23ab1aeaba451b47092e67f845b889774eaa3741d26ff69ca7169c33b42f24",
+    "docs/native-provider-settings.md": "eb4a353885669405c3c1ad58b92489af1e5e1817ba576cef7c282d4c23633c4f",
+    "tools/verify-codex-auth-native.mjs": "13b115ddcc7e2bdf389dce509cf3e20788f798529e3658d89e9c4a163b7afd65",
+    "web/codex-auth-ui.js": "463e2d9ac9f50f689d5613c03df0347652d90555cf9e751e2906abb6f40080a0",
+    "web/settings-ui.js": "2620bdfa1ba608a63d835bdcc13b7b60ff8a6329796fb29c0e5c00d9e1c0b856",
+    "web/style.css": "39e3423b14d78bc178dd2e3b66413a6601e32d871d64dd0111c2781d539b2d56",
+    "web/tests/codex-auth-desktop.js": "9c3bd271633cef1a27e382d1aa526d65031deaddb21115f81544923f7d9ed6ba",
+    "web/tests/codex-auth-peer.cjs": "3eee72dc7ef839668d4c3a545584e1532cdb5ade4338238caaf7a2604036861d",
+    "web/tests/codex-auth.spec.mjs": "2ebaf18a69dc87048d8d1c626550a3c9a3f87856b65b9ed6dc0290ec9c83658f"
+  },
+  "artifact_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "e5518cb60b10d68b6d1738c7b2c9bcc16a87109a5540da0bab5fb4a504c89120"
+  },
+  "validation": {
+    "rust_passed": 28,
+    "ignored_helpers": 4,
+    "browser_cases_passed": 4,
+    "additional_browser_refresh_cases_passed": 2,
+    "rust_changed_production_lines": {
+      "hit": 272,
+      "measured": 272
+    },
+    "javascript_changed_lines": {
+      "hit": 30,
+      "measured": 30,
+      "criterion": "V8 ranges: a line is hit when a non-whitespace source character executes; partial branches retained in raw report"
+    },
+    "native_auth_observations_passed": 13,
+    "native_final_command_task": "passed",
+    "host_glibc": "2.28",
+    "real_codex_cli": "0.177.4",
+    "real_codex_local_responses": "passed; one POST /v1/responses; synthetic key, model, streamed completed reply",
+    "clippy": "passed: core/web lib and bins with -D warnings"
+  },
+  "limitations": [
+    "No real account sign-in, real cloud request or paid model call; device flow tested with controlled CLI.",
+    "Windows/macOS real desktop not exercised in this session.",
+    "API keys retain existing private file storage, no OS keyring migration.",
+    "Connection test ignores user config and uses saved desktop settings or built-in defaults.",
+    "Rust coverage excludes feature-gated Tauri acceptance hooks; WebView observations bind their behavior."
+  ]
+}

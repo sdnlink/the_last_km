@@ -1,0 +1,40 @@
+   Compiling auto-monitor-core v0.4.6 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 04s
+     Running tests/agent_workflow.rs (target/debug/deps/agent_workflow-49355b33134a610c)
+
+running 5 tests
+test business_status_uses_required_final_checks_and_exposes_main_delivery ... ok
+test protected_files_remain_read_only_during_real_worker_delivery ... ok
+test main_publication_preserves_other_branches_and_waits_for_dirty_or_occupied_checkouts ... ok
+test each_accepted_assignment_reaches_main_before_the_next_assignment_runs ... ok
+test evolution_verifies_peer_changes_when_the_main_repository_commit_does_not_change ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 139 filtered out; finished in 25.34s
+
+{
+  "applied": true,
+  "removed_bytes": 411021537,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "candidates": 116,
+      "reclaimable_bytes": 411021537,
+      "removed_bytes": 411021537,
+      "reason": "保留 15 个当前构建根及 367 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 1 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 2 个当前构建根及 193 个依赖节点"
+    }
+  ]
+}

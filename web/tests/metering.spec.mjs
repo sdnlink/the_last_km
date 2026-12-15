@@ -45,7 +45,7 @@ console.log(JSON.stringify(usage));console.log(JSON.stringify(usage));
  await page.getByLabel('交付类型',{exact:true}).selectOption('documentation');
  await create.getByLabel('任务名称',{exact:true}).fill('模型预算交付');await create.getByLabel('需求',{exact:true}).fill('交付 app.txt 并独立实测');await create.getByLabel('项目绝对路径',{exact:true}).fill(project);
  for(const role of ['worker','reviewer'])await create.locator(`[name="${role}-program"]`).fill(adapter);
- await create.getByLabel('累计 Token 上限（0 为不限）',{exact:true}).fill('24');await create.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).fill('1');await selectContentCheck(page,project);await create.getByLabel('每项验收后合回原分支',{exact:true}).check();await create.getByRole('button',{name:'创建',exact:true}).click();await create.waitFor({state:'hidden'});
+ await create.getByLabel('累计 Token 上限（0 为不限）',{exact:true}).fill('24');await create.getByLabel('累计费用上限（美元，0 为不限）',{exact:true}).fill('1');await selectContentCheck(page,project);await page.getByText('每个派单验收交付后立即提交并合入 main',{exact:true}).waitFor();await create.getByRole('button',{name:'创建',exact:true}).click();await create.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'运行任务',exact:true}).click();await wait(v=>v.calls===2&&v.active_since===null&&v.provider_usage.tokens===24);await page.getByRole('button',{name:'暂停自动恢复',exact:true}).waitFor();
  await openWorkspaceSection(page,'运行与资源');
  const budget=page.locator('form').filter({has:page.getByRole('button',{name:'更新运行上限',exact:true})});

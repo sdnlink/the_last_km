@@ -333,12 +333,17 @@ pub(super) fn publish(
     }
     let mut merged = false;
     let mut integration_result = None;
-    let scope = task.contract.get("delivery_scope").and_then(Value::as_str);
-    let module_boundary = match state.config.task_type.as_str() {
-        "design" => scope == Some("requirement"),
-        _ => matches!(scope, Some("module" | "requirement")),
-    };
-    if state.config.auto_merge && !state.deferred_merge && (!state.config.managed_plan || module_boundary) {
+    if !state.deferred_merge {
+        let branch = match repositories::main_branch(state.source_root(), &state.source_branch) {
+            Ok(branch) => branch,
+            Err(reason) => return Ok(Publication::SourceBlocked(reason)),
+        };
+        state.source_branch = branch.clone();
+        if let Some(repo) = state.repository_workspaces.get_mut(&state.active_repository) {
+            repo.source_branch = branch;
+        }
+        state.config.auto_merge = true;
+        persist(directory, state)?;
         if let Some(reason) = source_checkout_blocker(state.source_root(), &state.source_branch)? {
             if state.config.managed_plan {
                 return Ok(Publication::SourceBlocked(reason.into()));
@@ -408,9 +413,7 @@ pub(super) fn publish(
         }
         merged = true;
     }
-    if !state.config.managed_plan || module_boundary {
-        directory_project::publish(directory, state)?;
-    }
+    directory_project::publish(directory, state)?;
     let mut delivery = json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"input_revision":state.binding.input_revision,"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"delivery_scope":task.contract.get("delivery_scope"),"evidence":report["evidence"],"checks":results,"available":complete && intact});
     if state.config.managed_plan {
         delivery["approval"] = plan_approval::delivery_receipt(&checkpoint, &report["task_id"]);
@@ -433,7 +436,7 @@ pub(super) fn publish(
     {
         delivery["directory_project"] = json!(project.path);
         delivery["merged"] = json!(false);
-        delivery["written_to_directory"] = json!(!state.config.managed_plan || module_boundary);
+        delivery["written_to_directory"] = json!(true);
     }
     history::record(directory, state, &checkpoint, report, automatic_check, &mut delivery,
     )?;

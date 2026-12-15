@@ -51,7 +51,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
  await page.getByLabel('交付类型',{exact:true}).selectOption('documentation');
   await page.getByLabel("任务名称",{exact:true}).fill("扫描后的真实交付");await page.getByLabel("需求",{exact:true}).fill("实现 app.txt 内容 delivered，运行已有行为测试后交付");
   for(const role of ["worker","reviewer","referee"])await page.locator(`[name="${role}-program"]`).fill(adapter);
-  await page.getByLabel("每项验收后合回原分支").check();
+  await page.getByText('每个派单验收交付后立即提交并合入 main',{exact:true}).waitFor();
   const scanner=page.locator("#project-checks"),scan=scanner.getByRole("button",{name:"扫描已有检查",exact:true}),preflight=scanner.getByRole("button",{name:"预检所选检查",exact:true});
   await scan.click();await scanner.getByText("请先填写项目绝对路径",{exact:true}).waitFor();
   await page.getByLabel("项目绝对路径",{exact:true}).fill(project);await scan.click();

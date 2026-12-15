@@ -93,7 +93,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
   await page.getByLabel('项目绝对路径',{exact:true}).fill(project);
   await selectContentCheck(page,project);
   for(const role of ['worker','reviewer','referee']){await page.locator('[name="'+role+'-program"]').fill(program);await page.locator('[name="'+role+'-model"]').fill(followup?'followup':resumeWithRuling?'waiting-for-ruling':operatorReplan?'operator-replan':'before-wait');}
-  await page.getByLabel('每项验收后合回原分支').check();
+  await page.getByText('每个派单验收交付后立即提交并合入 main',{exact:true}).waitFor();
   await page.getByRole('button',{name:'创建',exact:true}).click();
   if (followup) {
     const panel = page.getByRole('region',{name:'持续跟踪与恢复',exact:true});

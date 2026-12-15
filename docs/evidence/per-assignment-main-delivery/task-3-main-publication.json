@@ -1,0 +1,12 @@
+{
+  "repository": "/home/skn/code/trival_world",
+  "branch": "main",
+  "before": "77f0494c8a003066dece09f30ee2404cc8d0671a",
+  "after": "0504950172585201f467c52001023b078d678e85",
+  "master_preserved": true,
+  "status": "merged",
+  "files": [
+    "docs/design.md"
+  ],
+  "worktree_clean": true
+}

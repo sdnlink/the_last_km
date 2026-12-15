@@ -828,7 +828,7 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
             let state=agent_workflow::read(&run).unwrap();
             let checkpoint=open_run(&state.checkpoint_directory,&state.binding).unwrap();
             assert_eq!(checkpoint.accepted,["BUILD-A"]);
-            assert!(!project.join("a.txt").exists());
+            assert_eq!(fs::read_to_string(project.join("a.txt")).unwrap(), "ready");
             assert!(!state.workspace.join("b.txt").exists());
             let submissions=state.deliveries.iter().filter(|row|
                 row["kind"]=="candidate" && row["task_id"]=="ACCEPT-A").count();
@@ -838,7 +838,7 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
         let module=approval(&session);
         assert_eq!(module["status"],"module_pending","{}",task_view(&session));
         assert_eq!(module["signoff"]["module_id"],"a");
-        assert!(!project.join("a.txt").exists(),"模块签收前不得合入");
+        assert_eq!(fs::read_to_string(project.join("a.txt")).unwrap(), "ready", "已独立验收的 BUILD-A 应立即合入 main");
         assert!(!agent_workflow::read(&run).unwrap().workspace.join("b.txt").exists(),"A 未签收时 B 不得开始");
         drop(session);
 
@@ -871,7 +871,7 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
             std::thread::sleep(std::time::Duration::from_millis(30));
         }
         assert_eq!(fs::read_to_string(&note).unwrap(),"我的改动");
-        assert!(!project.join("a.txt").exists());
+        assert_eq!(fs::read_to_string(project.join("a.txt")).unwrap(), "ready");
         assert_eq!(agent_workflow::read(&run).unwrap().calls,calls);
         fs::remove_file(note).unwrap();
         let wait=run.join("recovery-wait.json");

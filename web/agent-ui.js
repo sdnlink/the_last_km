@@ -251,8 +251,8 @@ export function setupAgentCreation(form, fields, addModule, transport) {
   searchBox.addEventListener('input',()=>searchPaths());
   refreshIndex.addEventListener('click',()=>searchPaths(true));
   picker.addEventListener('close',()=>{clearTimeout(timer);directoryRequest++;});
-  form.addEventListener('reset',()=>{selectedGit=null;form.elements.namedItem('auto-merge').closest('label').hidden=false;});
-  chooseDirectory.addEventListener('click',()=>{picker.showModal();void load(projectPath.value);});open.addEventListener('click',()=>load(location.value));location.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();void load(location.value);}});up.addEventListener('click',()=>load(parent));cancel.addEventListener('click',()=>picker.close());select.addEventListener('click',()=>{projectPath.value=current;selectedGit=currentGit;const merge=form.elements.namedItem('auto-merge');if(!selectedGit)merge.checked=false;projectPath.dispatchEvent(new Event('input',{bubbles:true}));update();picker.close();});
+  form.addEventListener('reset',()=>{selectedGit=null;});
+  chooseDirectory.addEventListener('click',()=>{picker.showModal();void load(projectPath.value);});open.addEventListener('click',()=>load(location.value));location.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();void load(location.value);}});up.addEventListener('click',()=>load(parent));cancel.addEventListener('click',()=>picker.close());select.addEventListener('click',()=>{projectPath.value=current;selectedGit=currentGit;projectPath.dispatchEvent(new Event('input',{bubbles:true}));update();picker.close();});
   resourceCreation(form.querySelector("#resource-fields"));
   executionCreation(form.querySelector("#execution-fields"));
   const roleRoot=form.querySelector("#role-fields");installRoleDiscovery(roleRoot,transport);
@@ -291,7 +291,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     form.querySelector("#design-brief").hidden = !design;
     form.querySelector("#create-repositories").hidden = design;
     form.querySelector("#create-check-options").hidden = design;
-    form.elements.namedItem("auto-merge").closest("label").hidden = design || selectedGit === false;
+    form.querySelector("#create-publication-policy").hidden = selectedGit === false;
     form.querySelector("#create-title").textContent = design ? "新建界面设计任务" : enabled ? "新建开发任务" : "新建命令任务";
   }
   mode.addEventListener("change", update);
@@ -329,7 +329,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
         max_agent_calls: Number(value("max-calls")), max_runtime_seconds: Number(value("max-minutes")) * 60,
         max_tokens:Number(value("max-tokens")),max_cost_usd:Number(value("max-cost-usd")),...resourceInput(form),...executionInput(form),
         max_storage_mb: Number(value("max-storage-mb")), checks:Object.fromEntries(discovery.commands().map((command,index)=>[`check:${index+1}`,command])),
-        auto_merge: form.elements.namedItem("auto-merge").checked, acceptance_plan:plan, ...acceptance.input() };
+        auto_merge: true, acceptance_plan:plan, ...acceptance.input() };
     },
   };
 }

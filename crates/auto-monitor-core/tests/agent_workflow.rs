@@ -1641,7 +1641,7 @@ fn multiple_repositories_preserve_dependencies_budget_and_source_branches_on_res
         fs::read_to_string(project.join("client.txt")).unwrap(),
         "uses delivered API"
     );
-    assert_eq!(git(&api, &["symbolic-ref", "--short", "HEAD"]), "master");
+    assert_eq!(git(&api, &["symbolic-ref", "--short", "HEAD"]), "main");
     assert_eq!(git(&project, &["symbolic-ref", "--short", "HEAD"]), "main");
     assert!(state
         .repository_workspaces
@@ -1657,7 +1657,7 @@ fn multiple_repositories_preserve_dependencies_budget_and_source_branches_on_res
         .as_array()
         .unwrap()
         .iter()
-        .any(|repo| repo["repository"] == "api" && repo["source_branch"] == "master"));
+        .any(|repo| repo["repository"] == "api" && repo["source_branch"] == "main"));
     assert_eq!(
         state
             .execution_receipts
@@ -2319,8 +2319,9 @@ fn only_a_genuinely_empty_repository_gets_an_initial_parallel_task_baseline() {
     );
     assert_eq!(
         git(&project, &["symbolic-ref", "--short", "HEAD"]),
-        "master"
+        "main"
     );
+    assert_eq!(git(&project, &["ls-tree", "--name-only", "master"]), "");
     let unfinished = fixture.0.join("unfinished");
     fs::create_dir(&unfinished).unwrap();
     git(&unfinished, &["init", "-b", "main"]);
@@ -7692,8 +7693,108 @@ fn relative_artifact_reports_route_without_reexecuting_worker_and_keep_resolutio
 }
 
 #[test]
-fn business_status_uses_required_final_checks_and_exposes_unmerged_task_branch(){
+fn business_status_uses_required_final_checks_and_exposes_main_delivery(){
  let(fixture,project,mut input)=setup();input["agent"]["auto_merge"]=json!(false);let data=fixture.0.join("data");let session=Session::open(&data,&[],vec![]).unwrap();let task=session.create_task(serde_json::from_value(input).unwrap()).unwrap();let id=task["id"].as_str().unwrap();session.start_task(id,|_|{}).unwrap().join().unwrap();let run=data.join("native-runs").join(id);let workflow=run.join("workflow.json");let mut state:Value=serde_json::from_slice(&fs::read(&workflow).unwrap()).unwrap();let deliveries=state["deliveries"].as_array_mut().unwrap();let delivery=deliveries.iter_mut().find(|r|r["kind"]=="accepted").unwrap();let task_id=delivery["task_id"].clone();delivery["checks"].as_array_mut().unwrap().push(json!({"check_id":"preparation-attempt-1","status":"failed","exit_code":1}));fs::write(&workflow,serde_json::to_vec(&state).unwrap()).unwrap();
- let business=session.task_operation(id,"business-progress",json!({})).unwrap();let row=business["assignments"].as_array().unwrap().iter().find(|r|r["id"]==task_id).unwrap();assert_eq!(row["status"],"available");assert_eq!(row["merged"],false);assert_eq!(business["auto_merge"],false);assert!(business["task_branch"].as_str().unwrap().starts_with("auto-monitor/"));assert!(!project.join("app.txt").exists());assert!(row["checks"].as_array().unwrap().iter().any(|r|r["check_id"]=="preparation-attempt-1"&&r["status"]=="failed"));
+ let business=session.task_operation(id,"business-progress",json!({})).unwrap();let row=business["assignments"].as_array().unwrap().iter().find(|r|r["id"]==task_id).unwrap();assert_eq!(row["status"],"available");assert_eq!(row["merged"],true);assert_eq!(business["auto_merge"],true);assert!(business["task_branch"].as_str().unwrap().starts_with("auto-monitor/"));assert!(project.join("app.txt").exists());assert!(row["checks"].as_array().unwrap().iter().any(|r|r["check_id"]=="preparation-attempt-1"&&r["status"]=="failed"));
  let delivery=state["deliveries"].as_array_mut().unwrap().iter_mut().find(|r|r["task_id"]==task_id&&r["kind"]=="accepted").unwrap();delivery["checks"].as_array_mut().unwrap().push(json!({"check_id":"actual-content","status":"failed","exit_code":1}));fs::write(&workflow,serde_json::to_vec(&state).unwrap()).unwrap();let business=session.task_operation(id,"business-progress",json!({})).unwrap();assert_eq!(business["assignments"].as_array().unwrap().iter().find(|r|r["id"]==task_id).unwrap()["status"],"partial");
+}
+
+#[test]
+fn each_accepted_assignment_reaches_main_before_the_next_assignment_runs() {
+    for legacy in [false, true] {
+        let (fixture, project, mut input) = setup();
+        git(&project, &["branch", "-m", "main", "master"]);
+        let original = git(&project, &["rev-parse", "master"]);
+        input["agent"]["auto_merge"] = json!(false);
+        input["agent"]["max_agent_calls"] = json!(4);
+        let data = fixture.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let created = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+        let id = created["id"].as_str().unwrap();
+        let run = data.join("native-runs").join(id);
+        assert_eq!(git(&project, &["branch", "--show-current"]), "master");
+        if legacy {
+            // A saved pre-upgrade workflow still names master and disables merging.
+            let path = run.join("workflow.json");
+            let mut saved: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            saved["source_branch"] = json!("master");
+            saved["repository_workspaces"]["main"]["source_branch"] = json!("master");
+            saved["config"]["auto_merge"] = json!(false);
+            fs::write(path, serde_json::to_vec(&saved).unwrap()).unwrap();
+        }
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let first = agent_workflow::read(&run).unwrap();
+        assert_eq!(first.calls, 4, "{}", first.last_error);
+        let checkpoint = open_run(&first.checkpoint_directory, &first.binding).unwrap();
+        assert_eq!(checkpoint.accepted, ["BUILD"]);
+        assert_eq!(first.source_branch, "main");
+        assert!(first.config.auto_merge);
+        assert_eq!(first.repository_workspaces["main"].source_branch, "main");
+        let delivery = first.deliveries.iter().find(|r| r["kind"] == "accepted").unwrap();
+        assert_eq!(delivery["merged"], true);
+        assert_eq!(git(&project, &["rev-parse", "main"]), delivery["commit"].as_str().unwrap());
+        assert_eq!(git(&project, &["rev-parse", "master"]), original);
+        assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(), "delivered");
+        let calls = first.calls;
+        drop(session);
+        let reopened = Session::open(&data, &[], vec![]).unwrap();
+        reopened.task_operation(id, "budget", json!({"max_agent_calls":30})).unwrap();
+        reopened.start_task(id, |_| {}).unwrap().join().unwrap();
+        let completed = agent_workflow::read(&run).unwrap();
+        assert_eq!(reopened.list_tasks()[0]["status"], "Succeeded", "{}", completed.last_error);
+        assert_eq!(completed.calls, calls + 2);
+        assert!(completed.deliveries.iter().filter(|r| r["kind"] == "accepted").all(|r| r["merged"] == true));
+        assert_eq!(git(&project, &["rev-parse", "master"]), original);
+        assert!(git(&project, &["status", "--porcelain"]).is_empty());
+    }
+}
+
+#[test]
+fn main_publication_preserves_other_branches_and_waits_for_dirty_or_occupied_checkouts() {
+    for mode in ["existing", "diverged", "dirty", "occupied"] {
+        let (fixture, project, input) = setup();
+        let original = git(&project, &["rev-parse", "HEAD"]);
+        git(&project, &["branch", "master"]);
+        if mode == "diverged" {
+            fs::write(project.join("operator.txt"), "保留 main 的提交").unwrap();
+            git(&project, &["add", "."]);
+            git(&project, &["commit", "-m", "记录 main 上的独立修改"]);
+        }
+        git(&project, &["switch", "master"]);
+        if mode == "occupied" {
+            git(&project, &["worktree", "add", fixture.0.join("main-peer").to_str().unwrap(), "main"]);
+        }
+        if mode == "dirty" {
+            fs::write(project.join("operator.txt"), "保留我的内容").unwrap();
+        }
+        let session = Session::open(&fixture.0.join("data"), &[], vec![]).unwrap();
+        let result = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+        let id = result["id"].as_str().unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        if mode == "existing" || mode == "diverged" {
+            assert_eq!(git(&project, &["branch", "--show-current"]), "main");
+        } else {
+            let state = agent_workflow::read(&fixture.0.join("data/native-runs").join(id)).unwrap();
+            assert!(!state.deliveries.iter().any(|r|r["kind"] == "accepted"));
+            assert!(!state.last_error.is_empty());
+            assert!(!project.join("app.txt").exists());
+            assert_eq!(git(&project, &["branch", "--show-current"]), "master");
+            if mode == "dirty" {
+                assert_eq!(fs::read_to_string(project.join("operator.txt")).unwrap(), "保留我的内容");
+                fs::remove_file(project.join("operator.txt")).unwrap();
+            } else {
+                git(&project, &["worktree", "remove", fixture.0.join("main-peer").to_str().unwrap()]);
+            }
+            let calls = state.calls;
+            session.start_task(id, |_| {}).unwrap().join().unwrap();
+            let resumed = agent_workflow::read(&fixture.0.join("data/native-runs").join(id)).unwrap();
+            assert_eq!(session.list_tasks()[0]["status"], "Succeeded", "{}", resumed.last_error);
+            assert_eq!(resumed.calls, calls + 2, "不得重复已捕获的实施和审查");
+        }
+        if mode == "diverged" {
+            assert_eq!(fs::read_to_string(project.join("operator.txt")).unwrap(), "保留 main 的提交");
+        }
+        assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(), "delivered");
+        assert_eq!(git(&project, &["rev-parse", "master"]), original);
+    }
 }

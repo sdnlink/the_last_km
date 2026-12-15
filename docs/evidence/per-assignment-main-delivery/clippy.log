@@ -1,0 +1,28 @@
+    Blocking waiting for file lock on build directory
+    Checking auto-monitor-core v0.4.6 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Checking auto-monitor-web v0.4.6 (/home/skn/code/auto_moniter/crates/auto-monitor-web)
+    Finished `dev` profile [unoptimized] target(s) in 3m 17s
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "skipped": true,
+      "reason": "Cargo 验证仍在运行，已跳过清理：/home/skn/code/auto_moniter/target",
+      "removed_bytes": 0
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "skipped": true,
+      "reason": "Cargo 验证仍在运行，已跳过清理：/home/skn/code/auto_moniter/target",
+      "removed_bytes": 0
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "skipped": true,
+      "reason": "Cargo 验证仍在运行，已跳过清理：/home/skn/code/auto_moniter/target/desktop-local",
+      "removed_bytes": 0
+    }
+  ]
+}

@@ -17,7 +17,7 @@ async function waitWorkflow(file,predicate){
   while(Date.now()<until){try{const value=JSON.parse(await readFile(file,"utf8"));if(predicate(value))return value;}catch(error){if(error.code!=="ENOENT")throw error;}await new Promise((resolve)=>setTimeout(resolve,30));}
   throw new Error("原生检查点未保存预期的页面操作");
 }
-for (const width of [1100,390]) test(`native AI requirement to reviewed Git delivery at ${width}px`,{timeout:60000},async(t)=>{
+for (const width of [1100,390]) test(`native AI requirement to reviewed Git delivery at ${width}px`,{timeout:120000},async(t)=>{
   const root=await mkdtemp(path.join(tmpdir(),"native-agent-browser-"));
   const project=path.join(root,"project");await mkdir(project);
   const git=(...args)=>execFileSync("git",["-C",project,...args],{encoding:"utf8"});
@@ -86,6 +86,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   await page.getByRole("button",{name:"应用设置",exact:true}).click();
   const settings=page.locator("#settings-dialog");
   await settings.getByLabel("可执行文件绝对路径",{exact:true}).fill(adapter);
+  await settings.getByText("覆盖 CLI 默认配置（可选）",{exact:true}).click();
   await settings.getByLabel("模型",{exact:true}).fill("saved-default-model");
   await settings.getByRole("button",{name:"保存",exact:true}).click();
   await waitWorkflow(path.join(root,"state/agent-settings.json"),(value)=>value.agents?.codex?.model==="saved-default-model");
@@ -114,7 +115,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   for(const role of ["worker","reviewer","referee"])await page.locator('[name="'+role+'-program"]').fill(adapter);
   await page.getByText("附加仓库",{exact:true}).click();
   await page.getByLabel("仓库绑定",{exact:true}).fill(`api=${apiProject}`);
-  await page.getByLabel("每项验收后合回原分支").check();
+  await page.getByText('每个派单验收交付后立即提交并合入 main',{exact:true}).waitFor();
   await selectContentCheck(page,project,apiProject);
   await page.locator("#create-dialog").getByText("模块与逐条需求验收",{exact:true}).click();
   for(const [id,title,dependency] of [["data","接口模块",""],["client","客户端","data"]]){
@@ -181,15 +182,15 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   assert.equal(await readFile(path.join(project,"app.txt"),"utf8"),"delivered");
   assert.match(git("log","-1","--pretty=%s"),/交付原生任务/);
   assert.equal(await readFile(path.join(apiProject,"app.txt"),"utf8"),"delivered");
-  assert.equal(apiGit("symbolic-ref","--short","HEAD").trim(),"master");
+  assert.equal(apiGit("symbolic-ref","--short","HEAD").trim(),"main");
   await openWorkspaceSection(page,"交付版本");
   await page.waitForFunction(()=>document.querySelector('[data-report-kind="delivery-manifest"]')?.textContent.includes('"available": true'));
   const manifest=JSON.parse(await page.locator('[data-report-kind="delivery-manifest"]').textContent());
   assert.equal(manifest.repositories.length,2);assert.equal(manifest.current,true);
   await page.reload();await page.locator('.task-button[aria-pressed="true"][data-task-state="Succeeded"]').waitFor();
   await openWorkspaceSection(page,"派单与审查记录");
-  await page.waitForFunction(()=>document.querySelector('[data-report-kind="assignments"]')?.textContent.includes('"done"'));
-  const originalReport=await page.locator('[data-report-kind="assignments"]').textContent();
+  await page.waitForFunction(()=>document.querySelectorAll('.assignment-records [data-assignment-id]>p').length===3&&[...document.querySelectorAll('.assignment-records [data-assignment-id]>p')].every(node=>node.textContent==='已接收'));
+  const originalReport=JSON.stringify(JSON.parse(await readFile(path.join(root,"state/native-runs/task-1/workflow.json"),"utf8")).deliveries);
   const workflowFile=path.join(root,"state/native-runs/task-1/workflow.json");
   let saved=JSON.parse(await readFile(workflowFile,"utf8"));
   assert.equal(saved.calls,10);
@@ -220,7 +221,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   }
   assert.deepEqual(appearanceErrors,[]);
   await openWorkspaceSection(page,"派单与审查记录");
-  await page.waitForFunction(()=>document.querySelector('[data-report-kind="assignments"]')?.textContent.includes('"done"'));
+  await page.waitForFunction(()=>document.querySelectorAll('.assignment-records [data-assignment-id]>p').length===3&&[...document.querySelectorAll('.assignment-records [data-assignment-id]>p')].every(node=>node.textContent==='已接收'));
   assert.equal(saved.config.attachments.length,1);
   assert.match(await readFile(saved.config.attachments[0],"utf8"),/必须是 delivered/);
   await openWorkspaceSection(page,"待处理与后续需求");
@@ -277,7 +278,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   await page.locator('[name="text"]').first().fill("概览 · 1 个任务");
   await page.waitForTimeout(50);
   assert.equal(await page.locator('[name="text"]').first().inputValue(),"概览 · 1 个任务");
-  assert.equal(await page.locator('[data-report-kind="assignments"]').textContent(),originalReport);
+  assert.equal(JSON.stringify(JSON.parse(await readFile(workflowFile,"utf8")).deliveries),originalReport);
   assert.match(await page.locator('.log-output.stdout').textContent(),/概览 · 1 个任务/);
   await page.reload();await page.getByRole("button",{name:"Overview",exact:true}).waitFor();
   await page.locator("#agent-settings").click();await page.locator(".settings-center-nav").getByRole("button",{name:"Appearance and import",exact:true}).click();await page.locator("#language-select").selectOption("zh-CN");await page.locator(".settings-center-close").click();

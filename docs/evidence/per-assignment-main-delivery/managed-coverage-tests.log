@@ -1,0 +1,23 @@
+   Compiling auto-monitor-core v0.4.6 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 26.80s
+     Running tests/structured_workflow.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/structured_workflow-e10df1db8ca1bb6d)
+
+running 1 test
+test managed_plan_lock_module_gate_and_terminal_retry_survive_restart has been running for over 60 seconds
+test managed_plan_lock_module_gate_and_terminal_retry_survive_restart ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out; finished in 83.00s
+
+{
+  "applied": true,
+  "removed_bytes": 349683391,
+  "profiles": [
+    {
+      "profile": "/tmp/auto-monitor-codex-coverage/target/debug",
+      "candidates": 13,
+      "reclaimable_bytes": 349683391,
+      "removed_bytes": 349683391,
+      "reason": "保留 12 个当前构建根及 236 个依赖节点"
+    }
+  ]
+}

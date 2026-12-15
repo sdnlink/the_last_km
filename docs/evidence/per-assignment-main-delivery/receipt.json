@@ -1,0 +1,83 @@
+{
+  "base": "d004f7542b7823654d695da1fce2cd8fab02f45a",
+  "at": "2026-12-15T13:04:54.063101+00:00",
+  "source_sha256": {
+    "crates/auto-monitor-core/src/agent_delivery.rs": "ae1b170924d0027a5764e6f0a542229293d2b8f9d17164e18223ab6c53e90350",
+    "crates/auto-monitor-core/src/agent_repositories.rs": "5bfa65aa7807fdcfd76beaf7506c4c2757df196c2d17ab26262034623e96fdc8",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "20a0301dbffdafc7d17e08b6853d0e58f78ed85658086e3dac90c9c4f2ee919c",
+    "crates/auto-monitor-core/tests/agent_workflow.rs": "9b3709d63217a6ae09f347039bd33b92e825152cb08f5cf6a70b57cb2882c049",
+    "crates/auto-monitor-core/tests/structured_workflow.rs": "535e0f1626ca160804692b819f9f2978774548e46e7b20bb97afe4cc850c77dd",
+    "docs/native-acceptance.md": "4185e6f90f86e7a4addb5796f3832de070caabeac563e5a961bbb813a00a1ad8",
+    "web/agent-ui.js": "d811451109fb2a9a2439859c8202ef83e548606d358d3c5371be1780a1bf35bb",
+    "web/index.html": "444970f637e704fb6c5e12cdffdfd8d985a0add3e6dba7e87e79eabdeaf43fec",
+    "web/localization.js": "65841b0be624d9e80cdb82be033bd9bdba79f2060323336b8be3c6a97ec6403a",
+    "web/tests/agent-lifecycle.spec.mjs": "9ff8b63900358f9f0b99b1bfcc143255a8046435d253ccf10044c79a0764cb21",
+    "web/tests/business-history.spec.mjs": "90b49a0b6f61c415b7057763c428aaa411fe0011d665977da442c7f2ef9a3626",
+    "web/tests/desktop-acceptance.js": "00df0b597f54e336f350ca7b3e457a7ec5329dc8f545ba762d834c3fd4bf819e",
+    "web/tests/execution-settings.spec.mjs": "ababc1576dd055eee87915fab16f1f5dc7d9d7f560009f9ab970ed5f9d21240e",
+    "web/tests/live-inputs.spec.mjs": "ff63dd983b7204cdab044aa2e2281de87908d8c28bcfa115497cc208fad3f36b",
+    "web/tests/metering.spec.mjs": "0f3a8ede270482c604f6922d94475df8e5d38a5b35d188ae4344c64463c42cb6",
+    "web/tests/project-checks.spec.mjs": "92d18990221957e0da710374b0bdd5dba2fde6f54700e9394684fc80d54b85cd",
+    "web/tests/resources.spec.mjs": "7b5901804e4261257814dc89512f525d8203c5d1053a163e27c96828ce1fbe1c",
+    "web/tests/wait-recovery.spec.mjs": "63d0fa4c9f037428ba77c478755eb315a15ae37aea0b12e17694e1ab3f0eefac",
+    "docs/per-assignment-main-delivery.md": "77adc4cab2f3bfd8ad877f41218bab1f3391b99417093b4d0d6e4a8e0d5dfbf7"
+  },
+  "artifact_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "f8cefbe133b5953aec4380d0160186b80b3cc1b4af57191f479f5fb0154ff003"
+  },
+  "validation": {
+    "workflow_tests": {
+      "passed": 139,
+      "failed": 0,
+      "ignored": 5,
+      "log": "workflow-final.log"
+    },
+    "structured_tests": {
+      "passed": 19,
+      "failed": 0,
+      "ignored": 3,
+      "log": "structured-tests.log"
+    },
+    "browser_unique_cases": 20,
+    "browser_initial": {
+      "passed": 17,
+      "failed": 3
+    },
+    "browser_final_related_rerun": {
+      "passed": 4,
+      "failed": 0
+    },
+    "rust_changed_production_lines": {
+      "hit": 27,
+      "measured": 27
+    },
+    "frontend_changed_lines": {
+      "hit": 5,
+      "measured": 5,
+      "scope": "V8 non-whitespace character hit; not branch coverage; excludes HTML and tests"
+    },
+    "clippy": "Core/Web lib and bins -D warnings passed",
+    "native_window": "final distribution: create command task, run, stdout passed",
+    "host_glibc": "2.28",
+    "no_docker": true,
+    "whitespace_check": "源码与文档通过；原始 .log 输出保留框架尾部空白及空行，未作为通过范围"
+  },
+  "live_publication": {
+    "repository": "/home/skn/code/trival_world",
+    "branch": "main",
+    "before": "77f0494c8a003066dece09f30ee2404cc8d0671a",
+    "after": "0504950172585201f467c52001023b078d678e85",
+    "master_preserved": true,
+    "status": "merged",
+    "files": [
+      "docs/design.md"
+    ],
+    "worktree_clean": true
+  },
+  "limits": [
+    "Windows/macOS 窗口未实测。",
+    "原 task-3 仅交付设计文档；原始角色报告与审计记录保持不变，现场合入单独留回执。",
+    "历史失败日志保留；以最终稳定路径整轮回归及相关浏览器重跑作为通过依据。"
+  ]
+}

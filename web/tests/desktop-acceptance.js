@@ -14,7 +14,7 @@ if (!window.__nativeAcceptanceStarted) {
   const assert=(condition,message)=>{if(!condition)throw Error(message);};
   const root=document.querySelector('.workspace'),divider=document.querySelector('#workspace-divider');
   assert(divider?.getAttribute('role')==='separator','Missing shared sidebar divider');
-  const create=document.querySelector('#create-task'),select=document.querySelector('#create-form [name="task-kind"]'),checkbox=document.querySelector('#create-form [name="auto-merge"]');
+  const create=document.querySelector('#create-task'),select=document.querySelector('#create-form [name="task-kind"]'),checkbox=document.querySelector('#settings-form [name="clear-api-key"]');
   for(const control of [create,select,checkbox])assert(getComputedStyle(control).appearance==='none','Platform-native control appearance remains');
   assert(getComputedStyle(select).backgroundImage.includes('data:image/svg+xml'),'Shared select arrow missing');
   const before=JSON.parse(localStorage.getItem('auto-monitor-layout-v1'));
@@ -85,7 +85,7 @@ if (!window.__nativeAcceptanceStarted) {
      fill(form,role+'-provider','mcp');fill(form,role+'-model','native-acceptance-model');fill(form,role+'-mcp-server','native-model');fill(form,role+'-mcp-tool','develop');
      fill(form,role+'-mcp-arguments',JSON.stringify({prompt:'{prompt}',context:'{context}',model:'{model}',read_only:'{read_only}'}));
     }
-    form.elements.namedItem('auto-merge').checked=true;
+    assert(form.querySelector('#create-publication-policy').textContent.includes('main'),'Main publication policy missing');
     form.requestSubmit();
     await wait(()=>!document.querySelector('#create-dialog').open&&document.querySelector('[data-agent-task-id="task-2"]'),'AI task created through UI');
     if(config.platform==='win32'){

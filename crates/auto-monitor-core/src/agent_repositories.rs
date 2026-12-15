@@ -113,6 +113,23 @@ pub(super) fn validate(config: &AgentTask) -> Result<(), String> {
     Ok(())
 }
 
+/// Keep the original branch, and use a clean main checkout for each delivery.
+pub(super) fn main_branch(root: &Path, expected: &str) -> Result<String, String> {
+    let current = git(root, &["symbolic-ref", "--short", "HEAD"])?;
+    if current == "main" {
+        return Ok(current);
+    }
+    if let Some(reason) = source_checkout_blocker(root, expected)? {
+        return Err(reason.into());
+    }
+    if git(root, &["show-ref", "--verify", "refs/heads/main"]).is_ok() {
+        git(root, &["switch", "main"])?;
+    } else {
+        git(root, &["switch", "-c", "main"])?;
+    }
+    Ok("main".into())
+}
+
 pub(super) fn initialize(
     directory: &Path,
     state: &mut WorkflowState,

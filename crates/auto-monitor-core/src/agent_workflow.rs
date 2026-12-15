@@ -749,6 +749,7 @@ fn persist(directory: &Path, state: &mut WorkflowState) -> Result<(), String> {
     save_json(&directory.join("workflow.json"), state).map_err(err)
 }
 pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(), String> {
+    config.auto_merge = true;
     design::configure(&mut config);
     let project_policies = project_pipeline::configure(&mut config)?;
     config.validate()?;
@@ -1010,6 +1011,7 @@ pub fn run(
     delivery::recover_source_publication(directory)?;
     crate::native_wait::started(directory)?;
     let mut state = read(directory)?;
+    state.config.auto_merge = true;
     if let Err(reason) = project_pipeline::verify_current(&state) {
         state.last_error = reason.clone();
         persist(directory, &mut state)?;

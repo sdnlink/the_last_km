@@ -1,0 +1,30 @@
+TAP version 13
+# Subtest: native AI requirement to reviewed Git delivery at 1100px
+ok 1 - native AI requirement to reviewed Git delivery at 1100px
+  ---
+  duration_ms: 52814.251176
+  ...
+# Subtest: native AI requirement to reviewed Git delivery at 390px
+ok 2 - native AI requirement to reviewed Git delivery at 390px
+  ---
+  duration_ms: 48411.936498
+  ...
+# Subtest: shared resource quotas and preserved delivery at 1100px
+ok 3 - shared resource quotas and preserved delivery at 1100px
+  ---
+  duration_ms: 15078.717827
+  ...
+# Subtest: shared resource quotas and preserved delivery at 390px
+ok 4 - shared resource quotas and preserved delivery at 390px
+  ---
+  duration_ms: 14837.001473
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 132292.712734

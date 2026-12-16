@@ -1,0 +1,17 @@
+test_merge_replan_without_referee_waits_across_restart_before_saved_ruling (tests.test_main_merge.MainMergePipelineTests.test_merge_replan_without_referee_waits_across_restart_before_saved_ruling) ... FAIL
+
+======================================================================
+FAIL: test_merge_replan_without_referee_waits_across_restart_before_saved_ruling (tests.test_main_merge.MainMergePipelineTests.test_merge_replan_without_referee_waits_across_restart_before_saved_ruling)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_main_merge.py", line 260, in test_merge_replan_without_referee_waits_across_restart_before_saved_ruling
+    self.assertEqual(report.status, 'done', report.summary)
+AssertionError: 'failed' != 'done'
+- failed
++ done
+ : IndexError: list index out of range
+
+----------------------------------------------------------------------
+Ran 1 test in 3.183s
+
+FAILED (failures=1)

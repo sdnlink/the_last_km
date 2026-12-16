@@ -1,0 +1,73 @@
+diff --git a/auto_monitor/main_merge_flow.py b/auto_monitor/main_merge_flow.py
+index 123e872..0ed0bdd 100644
+--- a/auto_monitor/main_merge_flow.py
++++ b/auto_monitor/main_merge_flow.py
+@@ -197 +197 @@ def advance(host,state,records):
+-                   '程序转交规划 Reviewer 授权实现，不在同一只读候选上重复失败验证。')
++                   '程序先交 Referee 裁决；裁决为 replan 后才交规划 Reviewer 授权实现。')
+@@ -228,2 +228,3 @@ def advance(host,state,records):
+-            request_repair(state, message)
+-        elif stage=='execute':
++            state.update(phase='recover', failed_stage=phase, error=message['summary'], requests=message['requests'])
++            host._event('worker_plan_revision_requested', task_id=message['task_id'], target='referee', stage=phase)
++        elif stage=='execute' and message['action']=='submit':
+@@ -242,0 +244,2 @@ def advance(host,state,records):
++        plan.pop('format_stage',None)
++        plan.pop('error',None)
+@@ -261,3 +263,0 @@ def advance(host,state,records):
+-        if phase=='merge_review' and not transient:
+-            from auto_monitor.review_guard import observe
+-            observe(host,state,phase,error=str(exc),log=str(turn.output_path) if turn else '')
+@@ -266,0 +267,2 @@ def advance(host,state,records):
++        if not transient:
++            plan['format_stage']=phase
+@@ -270 +272 @@ def advance(host,state,records):
+-        if state.get('review_arbitration_pending'):
++        if transient and state.get('review_arbitration_pending'):
+diff --git a/auto_monitor/protocol_pipeline.py b/auto_monitor/protocol_pipeline.py
+index 8100257..59d6847 100644
+--- a/auto_monitor/protocol_pipeline.py
++++ b/auto_monitor/protocol_pipeline.py
+@@ -674,0 +675,10 @@ def _accept(host, message, state, records):
++def _exhausted_format_stage(state):
++    if state.get('format_error') and state.get('format_attempts', 0) >= 3:
++        return state.get('failed_stage', '')
++    merge = state.get('main_merge') or {}
++    if merge.get('error') and merge.get('format_attempts', 0) >= 3:
++        return next((stage for stage in (merge.get('format_stage'), state.get('resume_phase'), state.get('phase'))
++                     if stage in ('merge_execute', 'merge_review')), 'merge_report_unknown')
++    return ''
++
++
+@@ -682 +692 @@ def run(host, records):
+-    format_exhausted = bool(state.get('format_error') and state.get('format_attempts', 0) >= 3)
++    format_exhausted = _exhausted_format_stage(state)
+@@ -719 +729,2 @@ def run(host, records):
+-        if state.get('format_error') and state.get('format_attempts', 0) >= 3:
++        exhausted_stage = _exhausted_format_stage(state)
++        if exhausted_stage:
+@@ -721 +732 @@ def run(host, records):
+-            if (captured.get('stage') == state.get('failed_stage')
++            if (exhausted_stage != 'merge_report_unknown' and captured.get('stage') == exhausted_stage
+@@ -723 +734 @@ def run(host, records):
+-                state['phase'] = state['failed_stage']
++                state['phase'] = exhausted_stage
+@@ -726 +737,2 @@ def run(host, records):
+-                                    '候选、累计次数和原始日志已保留：' + state['format_error'], records, None)
++                                    '候选、累计次数和原始日志已保留：' + (state.get('format_error')
++                                        or state['main_merge']['error']), records, None)
+@@ -868 +880,2 @@ def run(host, records):
+-            reviewable = bool(merge_arbitration and (state.get('main_merge') or {}).get('worker_report')) or bool(current and (state.get('worker_report') or {}).get('task_id') == current.get('id')
++            merge_recovery = merge_arbitration or phase == 'recover' and state.get('failed_stage') in ('merge_execute', 'merge_review')
++            reviewable = bool(((state.get('main_merge') or {}).get('worker_report') or {}).get('action') == 'submit') if merge_recovery else bool(current and (state.get('worker_report') or {}).get('task_id') == current.get('id')
+@@ -969 +982 @@ def run(host, records):
+-                if merge_arbitration and message['action'] in ('retry_worker', 'retry_reviewer'):
++                if merge_recovery and message['action'] in ('retry_worker', 'retry_reviewer'):
+@@ -973 +986 @@ def run(host, records):
+-                elif merge_arbitration and message['action'] == 'replan':
++                elif merge_recovery and message['action'] == 'replan':
+@@ -975,0 +989,4 @@ def run(host, records):
++                if merge_recovery and message['action'] != 'wait':
++                    state.pop('failed_stage', None)
++                if message['action'] == 'wait':
++                    state['resume_phase'] = 'recover'

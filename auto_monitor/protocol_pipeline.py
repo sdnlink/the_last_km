@@ -672,6 +672,16 @@ def _accept(host, message, state, records):
     return True
 
 
+def _exhausted_format_stage(state):
+    if state.get('format_error') and state.get('format_attempts', 0) >= 3:
+        return state.get('failed_stage', '')
+    merge = state.get('main_merge') or {}
+    if merge.get('error') and merge.get('format_attempts', 0) >= 3:
+        return next((stage for stage in (merge.get('format_stage'), state.get('resume_phase'), state.get('phase'))
+                     if stage in ('merge_execute', 'merge_review')), 'merge_report_unknown')
+    return ''
+
+
 def run(host, records):
     saved = host.directions.read(FILE, 16*1024*1024)
     if saved and saved.get('version') != pipeline_protocol.VERSION:
@@ -679,7 +689,7 @@ def run(host, records):
     state = saved or {'version': 1, 'phase': 'execute' if host.function_tasks.current else 'plan',
         'round': host._next_round, 'candidate_id': '', 'requests': [], 'format_attempts': 0, 'recoveries': 0}
     relocate_context(state, host.config.cwd, host.run_dir)
-    format_exhausted = bool(state.get('format_error') and state.get('format_attempts', 0) >= 3)
+    format_exhausted = _exhausted_format_stage(state)
     if state['phase'] == 'wait' and not format_exhausted:
         state.update(phase=state.pop('resume_phase', None) or ('execute' if host.function_tasks.current else 'plan'), format_attempts=0)
     captured = state.get('captured_turn') or {}
@@ -716,14 +726,16 @@ def run(host, records):
         if host._stop:
             return host._finish('stopped', host._stop_reason or '任务已停止', records, None)
         host._check_budget()
-        if state.get('format_error') and state.get('format_attempts', 0) >= 3:
+        exhausted_stage = _exhausted_format_stage(state)
+        if exhausted_stage:
             captured = state.get('captured_turn') or {}
-            if (captured.get('stage') == state.get('failed_stage')
+            if (exhausted_stage != 'merge_report_unknown' and captured.get('stage') == exhausted_stage
                     and captured.get('round') == state.get('round') and captured.get('turn')):
-                state['phase'] = state['failed_stage']
+                state['phase'] = exhausted_stage
             else:
                 return host._finish('action_required', '角色报告格式修正已耗尽，请由人工核对并提供原阶段的合法报告；'
-                                    '候选、累计次数和原始日志已保留：' + state['format_error'], records, None)
+                                    '候选、累计次数和原始日志已保留：' + (state.get('format_error')
+                                        or state['main_merge']['error']), records, None)
         from auto_monitor.pending_publication import resume as resume_publication
         try:
             if resume_publication(host, state, records):
@@ -865,7 +877,8 @@ def run(host, records):
             current = host.function_tasks.current or {}
             arbitration = state.get('review_arbitration') or {}
             merge_arbitration = arbitration.get('status') == 'requested' and arbitration.get('stage') == 'merge_review'
-            reviewable = bool(merge_arbitration and (state.get('main_merge') or {}).get('worker_report')) or bool(current and (state.get('worker_report') or {}).get('task_id') == current.get('id')
+            merge_recovery = merge_arbitration or phase == 'recover' and state.get('failed_stage') in ('merge_execute', 'merge_review')
+            reviewable = bool(((state.get('main_merge') or {}).get('worker_report') or {}).get('action') == 'submit') if merge_recovery else bool(current and (state.get('worker_report') or {}).get('task_id') == current.get('id')
                               and state.get('worker_report_round') == state.get('round')
                               and (state.get('worker_report') or {}).get('action') == 'submit')
             if phase == 'recover' and (message['action'] == 'retry_reviewer' and not reviewable
@@ -966,13 +979,17 @@ def run(host, records):
                 state['referee_report_at'] = records[-1].concluded_at
                 state['requests'] = message['requests']
                 state['phase'] = {'retry_worker':'execute', 'retry_reviewer':'review', 'replan':'plan', 'wait':'wait'}[message['action']]
-                if merge_arbitration and message['action'] in ('retry_worker', 'retry_reviewer'):
+                if merge_recovery and message['action'] in ('retry_worker', 'retry_reviewer'):
                     state['phase'] = 'merge_execute' if message['action'] == 'retry_worker' else 'merge_review'
                     state['main_merge']['requests'] = message['requests']
                     state['main_merge'].pop('format_attempts', None)
-                elif merge_arbitration and message['action'] == 'replan':
+                elif merge_recovery and message['action'] == 'replan':
                     from auto_monitor.main_merge_flow import request_repair
                     request_repair(state, message)
+                if merge_recovery and message['action'] != 'wait':
+                    state.pop('failed_stage', None)
+                if message['action'] == 'wait':
+                    state['resume_phase'] = 'recover'
                 key = candidate_checks.digest([message['task_id'], message['candidate_id'], state.get('failed_stage'), state.get('error')])
                 state['recoveries'] = state.get('recoveries', 0)+1 if state.get('recovery_key') == key else 1
                 state['recovery_key'] = key

@@ -1,0 +1,7 @@
+{
+  "scope": "第五轮合并验证格式停止、Worker wait/replan 与 Referee 恢复的增改生产行",
+  "sources": {
+    "auto_monitor/protocol_pipeline.py": "0399547356857593a0f641b6452a30d9bade63734f8db33bd7078eb4ce2473dc",
+    "auto_monitor/main_merge_flow.py": "a9733acbe95eeb7d6f0f8296198eb7e3b4ccb922b9127b240c115c88d3134cda"
+  }
+}

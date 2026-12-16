@@ -1,0 +1,6 @@
+test_merge_replan_without_referee_waits_across_restart_before_saved_ruling (tests.test_main_merge.MainMergePipelineTests.test_merge_replan_without_referee_waits_across_restart_before_saved_ruling) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 2.599s
+
+OK

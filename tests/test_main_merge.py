@@ -198,11 +198,165 @@ class MainMergePipelineTests(unittest.TestCase):
                     evidence=['精确候选检查实际失败'],execution_results=[self.result('failed')]),
             self.implement(100),message('submit',execution_results=[self.result()])])
         reviewer=ProtocolProvider('reviewer',[self.planned(),message('accept',module_ids=['main']),
+            message('replan',requests=['Reviewer 为实际合并失败安排源码修复']),
             {**self.planned(),'inspect':replanning},message('accept',module_ids=['main']),message('accept')])
-        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True).run()
+        report=self.monitor(worker,reviewer,git_history='required',auto_merge_main=True,referee=True).run()
         self.assertEqual(report.status,'done',report.summary)
         self.assertEqual(git(self.root,'show','main:app.py'),'def parse_input(): return 100')
         self.assertEqual(len(worker.calls),4)
+
+    def test_merge_replan_without_referee_waits_across_restart_before_saved_ruling(self):
+        before = self.init_task()
+        monitor = None
+        def amend(context):
+            monitor.directions.append('保留已有提交，核对合并候选的失败后继续')
+        worker = ProtocolProvider('worker', [self.implement(99),
+            {**message('replan', requests=['需要有写权限的实现修复'], evidence=['合并候选检查失败'],
+                    execution_results=[self.result('failed')]), 'inspect': amend}])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept', module_ids=['main'])])
+        monitor = self.monitor(worker, reviewer, git_history='required', auto_merge_main=True, referee=False)
+        report = monitor.run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        self.assertEqual(len(worker.calls), 2)
+        self.assertEqual(len(reviewer.calls), 2)
+        state_path = self.run/'protocol-pipeline.json'
+        state = json.loads(state_path.read_text())
+        self.assertEqual(state['resume_phase'], 'recover')
+        self.assertEqual(state['failed_stage'], 'merge_execute')
+        self.assertNotIn('merge_repair_proposal', state)
+        self.assertEqual(git(self.root, 'rev-parse', 'main'), before)
+        worker = ProtocolProvider('worker', [])
+        reviewer = ProtocolProvider('reviewer', [])
+        report = self.monitor(worker, reviewer, resume=True, git_history='required',
+                              auto_merge_main=None, referee=False).run()
+        self.assertEqual(report.status, 'action_required')
+        self.assertFalse(worker.calls)
+        self.assertFalse(reviewer.calls)
+        def arbitrate(context):
+            self.assertEqual(context['stage'], 'recover')
+            self.assertEqual(context['main_merge']['worker_report']['action'], 'replan')
+            self.assertEqual(git(self.root, 'rev-parse', 'main'), before)
+        # retry_reviewer cannot consume the older implementation submit while
+        # the actual merge Worker has declared that candidate blocked.
+        reviewer = ProtocolProvider('reviewer', [
+            {**message('retry_reviewer', requests=['直接复审']), 'inspect': arbitrate},
+            message('wait', wait_condition='等待人工确定源码修复范围')])
+        report = self.monitor(worker, reviewer, resume=True, git_history='required',
+                              auto_merge_main=None, referee=True).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        self.assertEqual(len(reviewer.calls), 2)
+        self.assertFalse(worker.calls)
+        self.assertIn('当前没有对应 Worker 报告', reviewer.calls[-1]['prompt'])
+        self.assertEqual(git(self.root, 'rev-parse', 'main'), before)
+        def retry_merge(context):
+            self.assertEqual(context['stage'], 'merge_execute')
+            self.assertEqual(context['main_merge']['candidate_id'], state['main_merge']['candidate_id'])
+        worker = ProtocolProvider('worker', [{**message('submit', execution_results=[self.result()]),
+                                              'inspect': retry_merge}])
+        reviewer = ProtocolProvider('reviewer', [message('retry_worker', requests=['在原合并候选补齐检查']),
+            message('accept'), message('wait', wait_condition='等待新增要求的规划确认'),
+            message('wait', wait_condition='等待新增要求的规划确认')])
+        report = self.monitor(worker, reviewer, resume=True, git_history='required',
+                              auto_merge_main=None, referee=True).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        self.assertEqual(len(worker.calls), 1)
+        self.assertEqual(len(reviewer.calls), 4)
+        self.assertEqual(len(json.loads(state_path.read_text())['routing']['function_tasks']['accepted']), 1)
+        self.assertEqual(git(self.root, 'show', 'main:app.py'), 'def parse_input(): return 99')
+
+    def test_merge_worker_wait_does_not_start_review_or_advance_target(self):
+        before = self.init_task()
+        worker = ProtocolProvider('worker', [self.implement(99),
+            message('wait', wait_condition='等待可用的测试环境')])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept', module_ids=['main'])])
+        report = self.monitor(worker, reviewer, git_history='required', auto_merge_main=True).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        state = json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(state['resume_phase'], 'merge_execute')
+        self.assertEqual(state['main_merge']['worker_report']['action'], 'wait')
+        self.assertEqual(len(worker.calls), 2)
+        self.assertEqual(len(reviewer.calls), 2)
+        self.assertEqual(git(self.root, 'rev-parse', 'main'), before)
+
+    def _assert_merge_format_stop_and_recovery(self, phase):
+        before = self.init_task()
+        bad = [message('invalid') for _ in range(3)]
+        worker = ProtocolProvider('worker', [self.implement(99), *(bad if phase == 'merge_execute' else [
+            message('submit', execution_results=[self.result()])])])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept', module_ids=['main']),
+            *([] if phase == 'merge_execute' else bad)])
+        report = self.monitor(worker, reviewer, git_history='required', auto_merge_main=True, referee=True).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        self.assertEqual(len(worker.calls), 4 if phase == 'merge_execute' else 2)
+        self.assertEqual(len(reviewer.calls), 2 if phase == 'merge_execute' else 5)
+        state_path = self.run/'protocol-pipeline.json'
+        state = json.loads(state_path.read_text())
+        self.assertEqual(state['main_merge']['format_attempts'], 3)
+        self.assertEqual(state['main_merge']['format_stage'], phase)
+        self.assertEqual(git(self.root, 'rev-parse', 'main'), before)
+        from auto_monitor.storage import write_json
+        # Legacy checkpoints retain resume_phase but lack format_stage.
+        state['main_merge'].pop('format_stage')
+        write_json(state_path, state, durable=True)
+        for _ in range(2):
+            replay_worker = ProtocolProvider('worker', [])
+            replay_reviewer = ProtocolProvider('reviewer', [])
+            report = self.monitor(replay_worker, replay_reviewer, git_history='required',
+                                  auto_merge_main=None, resume=True, referee=True).run()
+            self.assertEqual(report.status, 'action_required', report.summary)
+            self.assertFalse(replay_worker.calls)
+            self.assertFalse(replay_reviewer.calls)
+            self.assertEqual(json.loads(state_path.read_text())['main_merge']['format_attempts'], 3)
+        # An old checkpoint that lost the role stage must stop for manual
+        # repair instead of treating a Referee report as format correction.
+        unknown = json.loads(json.dumps(state))
+        unknown.update(phase='recover', resume_phase='recover')
+        unknown['captured_turn'] = {'stage': 'recover', 'round': state['round'], 'turn': {'text': '{}'}}
+        write_json(state_path, unknown, durable=True)
+        replay_worker = ProtocolProvider('worker', [])
+        replay_reviewer = ProtocolProvider('reviewer', [])
+        report = self.monitor(replay_worker, replay_reviewer, git_history='required',
+                              auto_merge_main=None, resume=True, referee=True).run()
+        self.assertEqual(report.status, 'action_required')
+        self.assertFalse(replay_worker.calls)
+        self.assertFalse(replay_reviewer.calls)
+        corrected = message('submit' if phase == 'merge_execute' else 'accept',
+                            execution_results=[self.result()])['verdict']
+        corrected.update(task_id=self.final['id'], candidate_id=state['main_merge']['candidate_id'],
+                         input_revision=state['input_revision'])
+        output = self.run/'manual-merge-result.json'
+        output.write_text(json.dumps(corrected))
+        state['captured_turn'] = {'stage': phase, 'round': state['round'], 'turn': {
+            'text': json.dumps(corrected), 'session_id': 'saved-merge-result', 'exit_code': 0,
+            'timed_out': False, 'elapsed_s': 0.01, 'output_path': str(output),
+            'command': [], 'structured': True, 'stderr': '', 'interruption': ''}}
+        invalid = json.loads(json.dumps(state))
+        invalid['captured_turn']['turn']['text'] = '{}'
+        write_json(state_path, invalid, durable=True)
+        replay_worker = ProtocolProvider('worker', [])
+        replay_reviewer = ProtocolProvider('reviewer', [])
+        report = self.monitor(replay_worker, replay_reviewer, git_history='required',
+                              auto_merge_main=None, resume=True, referee=True).run()
+        self.assertEqual(report.status, 'action_required')
+        self.assertFalse(replay_worker.calls)
+        self.assertFalse(replay_reviewer.calls)
+        state['main_merge']['format_attempts'] = json.loads(state_path.read_text())['main_merge']['format_attempts']
+        self.assertEqual(state['main_merge']['format_attempts'], 4)
+        write_json(state_path, state, durable=True)
+        worker = ProtocolProvider('worker', [])
+        reviewer = ProtocolProvider('reviewer', [message('accept')] if phase == 'merge_execute' else [])
+        report = self.monitor(worker, reviewer, git_history='required', auto_merge_main=None,
+                              resume=True, referee=True).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertFalse(worker.calls)
+        self.assertEqual(len(reviewer.calls), 1 if phase == 'merge_execute' else 0)
+        self.assertEqual(git(self.root, 'show', 'main:app.py'), 'def parse_input(): return 99')
+
+    def test_merge_worker_format_exhaustion_persists_until_saved_valid_report(self):
+        self._assert_merge_format_stop_and_recovery('merge_execute')
+
+    def test_merge_reviewer_format_exhaustion_persists_until_saved_valid_report(self):
+        self._assert_merge_format_stop_and_recovery('merge_review')
     def test_each_accepted_commit_is_verified_before_merging_into_main(self):
         (self.root/'.gitignore').write_text('run/\n__pycache__/\n')
         git(self.root,'init','-q');git(self.root,'add','.')

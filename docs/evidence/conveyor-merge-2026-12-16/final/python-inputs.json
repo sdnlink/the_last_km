@@ -1,0 +1,7 @@
+{
+  "scope": "第五轮最终源码：合并验证格式停止、Worker wait/replan、并发需求变更与 Referee 恢复的增改生产行；定向测试采集",
+  "sources": {
+    "auto_monitor/protocol_pipeline.py": "7f60089b8b6157047f38d3fd016f07bc7fda622837b2dc9b8dcef3fc0961d846",
+    "auto_monitor/main_merge_flow.py": "cd31398d1bc19e90b1ee9fc7918f4f19d97c633e739c3e42ae8962a3b4e9d8bf"
+  }
+}

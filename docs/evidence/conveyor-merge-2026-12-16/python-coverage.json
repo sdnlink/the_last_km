@@ -1,0 +1,61 @@
+{
+  "scope": "第五轮合并验证格式停止、Worker wait/replan 与 Referee 恢复的增改生产行",
+  "python": "3.12.4 | packaged by Anaconda, Inc. | (main, Jun 18 2024, 15:12:24) [GCC 11.2.0]",
+  "tests_run": 120,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "measured": 31,
+  "hit": 30,
+  "files": {
+    "auto_monitor/main_merge_flow.py": {
+      "measured": 8,
+      "hit": 8,
+      "missing": [],
+      "counts": {
+        "228": 2,
+        "229": 2,
+        "230": 90,
+        "244": 84,
+        "245": 84,
+        "267": 20,
+        "268": 18,
+        "272": 20
+      }
+    },
+    "auto_monitor/protocol_pipeline.py": {
+      "measured": 23,
+      "hit": 22,
+      "missing": [
+        682
+      ],
+      "counts": {
+        "675": 1,
+        "676": 1000,
+        "677": 21,
+        "678": 979,
+        "679": 979,
+        "680": 16,
+        "681": 963,
+        "682": 0,
+        "691": 151,
+        "728": 849,
+        "729": 849,
+        "731": 19,
+        "733": 7,
+        "736": 12,
+        "737": 16,
+        "879": 476,
+        "880": 881,
+        "981": 16,
+        "985": 14,
+        "988": 16,
+        "989": 3,
+        "990": 16,
+        "991": 2
+      }
+    }
+  },
+  "sources_unchanged": false,
+  "trace_sha256": "cbed87376cb326ad5c02e6152597d16f4229e96ddb2d8299bfb403ba4d804ba5"
+}

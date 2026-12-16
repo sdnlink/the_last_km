@@ -194,7 +194,7 @@ def advance(host,state,records):
             +ROLE_CONTRACT+'\n'+rules+'\n本轮结构化输入：\n'+json.dumps(context,ensure_ascii=False))
     if stage == 'execute':
         prompt += ('\n合并验证源码只读。若失败需要修改源码或测试，返回 replan，提供失败证据与最小修复范围；'
-                   '程序转交规划 Reviewer 授权实现，不在同一只读候选上重复失败验证。')
+                   '程序先交 Referee 裁决；裁决为 replan 后才交规划 Reviewer 授权实现。')
     if plan.get('error'):
         prompt += ('\n本轮报告修正原因：'+plan['error']+
                    '\n先读取 previous_attempt_log。仅修正报告或补齐明确缺项，保留已有实际执行结果，不重复已完成验证。')
@@ -222,11 +222,12 @@ def advance(host,state,records):
                 plan['requests'] = message['requests']
             if message['action'] == 'dispatch':
                 state['merge_repair_proposal'] = message
-        if _input_revision(host)!=state['input_revision']:
+        if stage=='execute' and message['action']=='replan':
+            state.update(phase='recover', failed_stage=phase, error=message['summary'], requests=message['requests'])
+            host._event('worker_plan_revision_requested', task_id=message['task_id'], target='referee', stage=phase)
+        elif _input_revision(host)!=state['input_revision']:
             state.update(phase='plan',requests=['用户要求已更新，请保留已提交代码并修订剩余派单及合并验证。'])
-        elif stage=='execute' and message['action']=='replan':
-            request_repair(state, message)
-        elif stage=='execute':
+        elif stage=='execute' and message['action']=='submit':
             state['phase']='merge_review'
         elif message['action']=='accept':
             plan['accepted_execution_results']=_accepted_results(plan.get('worker_report'),message)
@@ -240,6 +241,8 @@ def advance(host,state,records):
             state.update(phase='wait',resume_phase=phase,wait_condition=message['wait_condition'])
         state.pop('captured_turn',None)
         plan.pop('format_attempts',None);plan.pop('transport_attempts',None)
+        plan.pop('format_stage',None)
+        plan.pop('error',None)
         if stage=='review':
             from auto_monitor.review_guard import observe
             observe(host,state,phase,message,log=str(turn.output_path))
@@ -258,16 +261,15 @@ def advance(host,state,records):
             return host._finish('stopped',host._stop_reason,records,None)
         from auto_monitor.runtime_policy import transient_model_failure
         transient=transient_model_failure(turn.interruption if turn else '',str(exc))
-        if phase=='merge_review' and not transient:
-            from auto_monitor.review_guard import observe
-            observe(host,state,phase,error=str(exc),log=str(turn.output_path) if turn else '')
         key='transport_attempts' if transient else 'format_attempts'
         plan[key]=plan.get(key,0)+1
         plan['error']=str(exc)
+        if not transient:
+            plan['format_stage']=phase
         # Captured successful results survive budget boundaries; rejected
         # reports retry only their own role and retain prior execution evidence.
         state.pop('captured_turn',None)
-        if state.get('review_arbitration_pending'):
+        if transient and state.get('review_arbitration_pending'):
             from auto_monitor.review_guard import activate
             activate(host,state)
             _persist(host,state,records)

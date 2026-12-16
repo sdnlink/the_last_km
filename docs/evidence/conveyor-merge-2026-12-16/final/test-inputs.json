@@ -1,0 +1,4 @@
+{
+  "tests/test_main_merge.py": "bd027156854b7dd1e05876af1f389ea07a4006552a0ea89734a5385a9fe3f640",
+  "regression": "python3.12 -m unittest tests.test_main_merge tests.test_protocol_pipeline tests.test_review_guard tests.test_protocol_plan_repair -v"
+}

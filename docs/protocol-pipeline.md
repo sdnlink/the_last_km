@@ -80,6 +80,10 @@ Worker 执行产物另存于任务项目的 `.worker-execution/<运行编号>/<�
 
 合并审核发生在 ref 更新之前。首次创建目标分支时，`merge_operation=create_branch`、`target_before` 为空、合并候选等于源提交均属正常状态；Reviewer 根据指定候选及真实检查结果接收，随后程序创建分支并记录结果。补证 `revise` 留在 `merge_execute`，保留同一候选、执行目录和双方报告，复用已有检查。需要源码修复时通过 `dispatch` 交规划 Reviewer，保存修复提案。`pending_publication` 向角色提供已通过源码审核、已提交但尚待合并的派单，最终验收仍在合并完成后登记。旧运行中尚未发布的 main 合并候选恢复时，重新绑定记录的原分支；候选 commit/tree 相同的检查通过 `previous_verification` 提供给 Worker 核对复用。规划和覆盖报告错误的恢复统一通过 `replan` 返回规划 Reviewer。
 
+合并验证 Worker 只有 `submit` 才进入 `merge_review`；`wait` 保存等待及 `resume_phase=merge_execute`，`replan` 先进入 Referee。即使调用期间收到用户补充，也先裁决受阻请求；旧成果合并后，新增输入仍须单独规划和验收。Referee 的 `retry_worker`、`retry_reviewer` 回到原合并候选；当前合并 Worker 尚未 `submit` 时，不得用旧实施报告满足 `retry_reviewer`。Referee 返回 `wait` 后，恢复仍从 `recover` 继续。
+
+合并报告与主流程都限制为首次调用后最多两次格式修正；耗尽后保持人工处理，重启不增加调用。合并重试记录的 `main_merge.format_stage` 指明原角色阶段，旧检查点可从 `resume_phase` 或当前合并阶段恢复。无法确定原阶段时保持停止，不接受 Referee 报告替代格式修正。合法的同阶段、同轮次 `captured_turn` 仍可按原协议续办；格式错误不触发业务仲裁来增加机会。
+
 Worker 报告同时包含失败尝试和成功重试时，Reviewer 判断失败是否解决，并在 `execution_results` 中引用最终采用的通过记录。程序核对检查编号、命令、退出状态和产物引用与 Worker 报告一致，并将对应的 Worker 原记录保存为 `accepted_execution_results`；审核摘要可以另行表述，原失败及原始日志保留。没有独立产物引用的记录同时核对 stdout/stderr。缺少实际通过记录、引用不匹配或空选择均要求修正报告。恢复时，候选和输入版本仍匹配的已保存接收结论直接完成引用校验和发布。
 
 运行目录仍超限时登记 `run_storage` 等待条件，控制台检测空间恢复后沿检查点继续。模型连接失败在原角色有限重试，超出本轮重试额度后登记自动恢复，继续原审核或规划阶段，复用已完成的 Worker 结果；服务连接失败不会额外派发 Referee。最终交付后的会话清理失败仅重试清理，恢复完成后仍显示 Reviewer 的原交付摘要。

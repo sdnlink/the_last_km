@@ -1,0 +1,25 @@
+test_readonly_merge_worker_can_request_implementation_repair_and_remerge (tests.test_main_merge.MainMergePipelineTests.test_readonly_merge_worker_can_request_implementation_repair_and_remerge) ... ok
+test_merge_replan_without_referee_waits_across_restart_before_saved_ruling (tests.test_main_merge.MainMergePipelineTests.test_merge_replan_without_referee_waits_across_restart_before_saved_ruling) ... FAIL
+test_merge_worker_wait_does_not_start_review_or_advance_target (tests.test_main_merge.MainMergePipelineTests.test_merge_worker_wait_does_not_start_review_or_advance_target) ... ok
+test_merge_worker_format_exhaustion_persists_until_saved_valid_report (tests.test_main_merge.MainMergePipelineTests.test_merge_worker_format_exhaustion_persists_until_saved_valid_report) ... ok
+test_merge_reviewer_format_exhaustion_persists_until_saved_valid_report (tests.test_main_merge.MainMergePipelineTests.test_merge_reviewer_format_exhaustion_persists_until_saved_valid_report) ... ok
+test_repeated_merge_reviews_arbitrate_and_return_to_same_merge_candidate (tests.test_main_merge.MainMergePipelineTests.test_repeated_merge_reviews_arbitrate_and_return_to_same_merge_candidate) ... ok
+test_format_exhaustion_with_referee_survives_restart_and_saved_report_recovery (tests.test_protocol_pipeline.ProtocolPipelineTests.test_format_exhaustion_with_referee_survives_restart_and_saved_report_recovery) ... ok
+test_format_exhaustion_stops_worker_reviewer_and_referee_without_new_calls (tests.test_protocol_pipeline.ProtocolPipelineTests.test_format_exhaustion_stops_worker_reviewer_and_referee_without_new_calls) ... ok
+
+======================================================================
+FAIL: test_merge_replan_without_referee_waits_across_restart_before_saved_ruling (tests.test_main_merge.MainMergePipelineTests.test_merge_replan_without_referee_waits_across_restart_before_saved_ruling)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_main_merge.py", line 260, in test_merge_replan_without_referee_waits_across_restart_before_saved_ruling
+    self.assertEqual(report.status, 'done', report.summary)
+AssertionError: 'failed' != 'done'
+- failed
++ done
+ : IndexError: list index out of range
+
+----------------------------------------------------------------------
+Ran 8 tests in 43.904s
+
+FAILED (failures=1)
+Changed Python production lines: 33/33

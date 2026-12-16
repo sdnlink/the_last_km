@@ -109,9 +109,13 @@ fn preparation_milestone_skips_future_app_gates_but_final_delivery_runs_them() {
     assert_eq!(result["passed"], true, "{result}");
     assert!(!result["checks"].as_array().unwrap().iter().any(|row| row["check_id"] == "A-2"));
     // Restore an old saved failure through the real coordinator, with no role call.
-    let obsolete=json!({"binding":state.binding,"task_id":"PREP","spec_version":workflow_contract::version(&checkpoint),
+    let mut previous_binding=state.binding.clone();previous_binding.candidate_id="older-input-tree".into();
+    let obsolete=json!({"binding":previous_binding,"task_id":"PREP","spec_version":workflow_contract::version(&checkpoint),
         "tree":tree,"passed":false,"checks":[{"check_id":"A-2","passed":false,"detail":"尚未进入 App 实施阶段"}]});
     workflow_contract::finish_verification(&mut checkpoint, obsolete).unwrap();
+    let issue_key=format!("/contract/issues/{}/PREP",state.binding.input_revision);
+    let issues=checkpoint.receipts.get_mut(&issue_key).unwrap()["issues"].as_object_mut().unwrap();
+    let mut repeated=issues["gate:A-2"].clone();repeated["id"]=json!("gate:A-2:3");issues.insert("gate:A-2:3".into(),repeated);
     checkpoint.receipts.insert("PREP".into(),json!({"summary":"已保存的准备文档提交","execution_results":[]}));
     crate::run_checkpoint::create_run(&directory,&checkpoint).unwrap();
     persist(&directory,&mut state).unwrap();
@@ -125,6 +129,7 @@ fn preparation_milestone_skips_future_app_gates_but_final_delivery_runs_them() {
     checkpoint=crate::run_checkpoint::open_run(&directory,&state.binding).unwrap();
     assert_eq!(checkpoint.phase,RunPhase::Review);assert_eq!(read(&directory).unwrap().calls,0);
     assert_eq!(checkpoint.receipts[workflow_contract::GATE]["passed"],true);
+    assert_eq!(checkpoint.receipts[&issue_key]["issues"]["gate:A-2:3"]["status"],"superseded");
     let staged: delivery::Integration = serde_json::from_value(json!({
         "binding":state.binding,"repository":"main","task_id":"PREP","spec_version":workflow_contract::version(&checkpoint),
         "source":"main","commit":project.git(&["rev-parse","HEAD"]).trim(),"tree":tree,"review":{},"result":null

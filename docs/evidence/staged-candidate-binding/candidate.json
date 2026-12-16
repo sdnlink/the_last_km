@@ -1,0 +1,14 @@
+{
+  "baseline": "504c56e858bce5dcd7ff2e956f22a23f759b37c5",
+  "source_sha256": {
+    "crates/auto-monitor-core/src/verification_script_tests.rs": "ee883d4fbebe61cfe16262babdeb00af0c5a8eafe78ca03061ad015b56a3cf40",
+    "crates/auto-monitor-core/src/workflow_contract.rs": "6e98ede89c27675de3459817302adcae1868fb64a7827d734e4fbca6fce8caaa",
+    "crates/auto-monitor-core/src/workflow_contract_tests.rs": "c22a9bc13979a6b563d1eaff69f9fb342e04db9056bf2285c0995a2c6c8d4de0",
+    "docs/staged-checks-and-linux-background.md": "fb2f6114cee7fd2281b6642201dfa06081dc59ddc8ca224d8074e9ccdc8b6c28"
+  },
+  "artifact_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "a03d2bf4050cf5196871aa0cbe877c61765601c3b074a0f0e8f39ff59f9573e4",
+    "dist/native/linux-x86_64/build-environment.txt": "f6b3faecf2e4d683ba8d55a3faab8500adcba533935b7a62171ec5bd7888e29d"
+  }
+}

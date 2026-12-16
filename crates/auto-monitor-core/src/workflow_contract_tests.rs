@@ -378,3 +378,27 @@ fn obsolete_future_gates_recheck_the_saved_candidate_without_resetting_budget() 
     let mut real=old;real["checks"][0]["check_id"]=json!("behavior");finish_verification(&mut state,real).unwrap();
     assert!(!recheck_staged_candidate(&mut state).unwrap());
 }
+
+#[test]
+fn staged_recovery_accepts_a_renumbered_checked_tree_but_refuses_other_bindings() {
+    let mut state=checkpoint();state.phase=RunPhase::Execute;
+    state.tasks[0].contract.insert("criterion_ids".into(),json!(["main:1","req:1:1"]));
+    state.tasks[0].contract.insert("delivery_scope".into(),json!("module"));
+    state.tasks[0].contract.insert("check_ids".into(),json!(["behavior"]));
+    let old=json!({"binding":state.binding,"spec_version":version(&state),"task_id":"BUILD","repository":"main",
+        "passed":false,"tree":"submitted-tree","checks":[{"check_id":"regression","passed":false}]});
+    finish_verification(&mut state,old).unwrap();
+    state.binding.candidate_id="submitted-tree".into();
+    let original=state.clone();
+    for field in ["run_id","input_revision"] {
+        let mut stale=original.clone();stale.receipts.get_mut(GATE).unwrap()["binding"][field]=json!("other");
+        let before=stale.clone();assert!(!recheck_staged_candidate(&mut stale).unwrap());assert_eq!(stale,before);
+    }
+    let mut wrong_repository=original.clone();wrong_repository.receipts.get_mut(GATE).unwrap()["repository"]=json!("other");
+    assert!(!recheck_staged_candidate(&mut wrong_repository).unwrap());
+    let mut wrong_tree=original.clone();wrong_tree.binding.candidate_id="other-tree".into();assert!(!recheck_staged_candidate(&mut wrong_tree).unwrap());
+    assert!(recheck_staged_candidate(&mut state).unwrap());
+    let mut client=original;client.tasks[0].contract.insert("repository".into(),json!("client"));
+    client.binding.candidate_id="client:submitted-tree".into();client.receipts.get_mut(GATE).unwrap()["repository"]=json!("client");
+    assert!(recheck_staged_candidate(&mut client).unwrap());
+}

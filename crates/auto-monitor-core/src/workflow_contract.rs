@@ -893,8 +893,14 @@ pub(crate) fn recheck_staged_candidate(state: &mut RunCheckpoint) -> Result<bool
     let Some(task) = state.next_pending() else { return Ok(false); };
     if task.contract.get("delivery_scope").and_then(Value::as_str) != Some("module") { return Ok(false); }
     let Some(gate) = state.receipts.get(GATE) else { return Ok(false); };
+    let repository=task.contract.get("repository").and_then(Value::as_str).unwrap_or("main");
+    let checked_candidate=gate["tree"].as_str().map(|tree|if repository=="main" {tree.to_owned()} else {format!("{repository}:{tree}")});
     if gate["passed"] != false || gate["task_id"] != task.id || gate["spec_version"] != *version(state)
-        || gate["binding"] != json!(state.binding) { return Ok(false); }
+        || gate["binding"]["run_id"] != state.binding.run_id
+        || gate["binding"]["input_revision"] != state.binding.input_revision
+        || gate.get("repository").is_some_and(|value|value!=repository)
+        || (gate["binding"]["candidate_id"] != state.binding.candidate_id
+            && checked_candidate.as_deref()!=Some(state.binding.candidate_id.as_str())) { return Ok(false); }
     let failed: BTreeSet<_> = gate["checks"].as_array().into_iter().flatten()
         .filter(|row| row["passed"] != true).filter_map(|row|row["check_id"].as_str()).collect();
     let scoped = verification_requirements(state, task)?;
@@ -905,7 +911,7 @@ pub(crate) fn recheck_staged_candidate(state: &mut RunCheckpoint) -> Result<bool
     if failed.is_empty() || failed.iter().any(|id| active.contains(*id) || !all.contains(*id)) { return Ok(false); }
     let obsolete: BTreeSet<_> = failed.iter().map(|id|format!("gate:{id}")).collect();
     let previous = gate.clone();let key=ledger_key(state)?;let mut history=ledger(state)?;
-    for issue in history.issues.values_mut().filter(|issue|obsolete.contains(&issue.id)) { issue.status=Status::Superseded; }
+    for issue in history.issues.values_mut().filter(|issue|obsolete.iter().any(|id|issue.id==*id || issue.id.starts_with(&format!("{id}:")))) { issue.status=Status::Superseded; }
     let digest=crate::execution_evidence::digest(previous.to_string().as_bytes());
     state.receipts.insert(format!("/contract/verification-history/{digest}"),previous);
     state.receipts.insert(key,json!(history));state.phase=RunPhase::Verify;

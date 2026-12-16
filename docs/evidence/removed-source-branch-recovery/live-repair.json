@@ -1,0 +1,10 @@
+{
+  "backup": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/workflow.before-main-branch-recovery.json",
+  "before_sha256": "12dc3b41a8b26044c592b094f61d4f8a3de48b80005a909a41c55e7f406e56de",
+  "after_sha256": "adc1d69e8eae82c7837a88c24411d473ea726e96f2c0e3b633d3c984d437da44",
+  "calls": 27,
+  "changed_fields": [
+    "source_branch",
+    "repository_workspaces.main.source_branch"
+  ]
+}

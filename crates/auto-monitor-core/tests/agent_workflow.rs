@@ -7798,3 +7798,58 @@ fn main_publication_preserves_other_branches_and_waits_for_dirty_or_occupied_che
         assert_eq!(git(&project, &["rev-parse", "master"]), original);
     }
 }
+
+#[test]
+fn removed_master_resolves_to_main_only_with_accepted_delivery_and_preserves_reports() {
+    let (fixture, project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let created = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = created["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let path = run.join("workflow.json");
+    let original: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let mut legacy = original.clone();
+    legacy["source_branch"] = json!("master");
+    legacy["repository_workspaces"]["main"]["source_branch"] = json!("master");
+    let save = |value: &Value| fs::write(&path, serde_json::to_vec(value).unwrap()).unwrap();
+    save(&legacy);
+    let bytes = fs::read(&path).unwrap();
+    let resolved = agent_workflow::read(&run).unwrap();
+    assert_eq!(resolved.source_branch, "main");
+    assert_eq!(resolved.repository_workspaces["main"].source_branch, "main");
+    assert_eq!(fs::read(&path).unwrap(), bytes, "读取不改写现场文件");
+    let progress = session.task_operation(id, "business-progress", json!({})).unwrap();
+    assert_eq!(progress["source_branch"], "main");
+    assert!(matches!(agent_workflow::run(&run, &std::sync::atomic::AtomicU8::new(0), |_, _| {}).unwrap(), agent_workflow::WorkflowOutcome::Complete));
+    let resumed = agent_workflow::read(&run).unwrap();
+    assert_eq!(resumed.calls, original["calls"].as_u64().unwrap());
+    assert_eq!(resumed.deliveries, serde_json::from_value::<Vec<Value>>(original["deliveries"].clone()).unwrap());
+    assert_eq!(session.list_tasks()[0]["status"], "Succeeded");
+
+    // A retained source ref, unrelated main, absent proof, and a pending intent must not migrate.
+    git(&project, &["branch", "master"]);
+    save(&legacy);
+    assert_eq!(agent_workflow::read(&run).unwrap().source_branch, "master");
+    git(&project, &["branch", "-D", "master"]);
+    let mut no_proof = legacy.clone();
+    no_proof["deliveries"] = json!([]);
+    save(&no_proof);
+    assert_eq!(agent_workflow::read(&run).unwrap().source_branch, "master");
+    save(&legacy);
+    fs::write(run.join("source-publication.json"), "preserve pending intent").unwrap();
+    assert_eq!(agent_workflow::read(&run).unwrap().source_branch, "master");
+    fs::remove_file(run.join("source-publication.json")).unwrap();
+    git(&project, &["switch", "-c", "operator"]);
+    assert_eq!(agent_workflow::read(&run).unwrap().source_branch, "master");
+    git(&project, &["switch", "main"]);
+    let base = git(&project, &["rev-list", "--max-parents=0", "HEAD"]);
+    git(&project, &["reset", "--hard", &base]);
+    assert_eq!(agent_workflow::read(&run).unwrap().source_branch, "master");
+    // Legacy workflows without the repository map use the same proof.
+    git(&project, &["reset", "--hard", original["deliveries"].as_array().unwrap().iter().rev().find(|r|r["kind"]=="accepted").unwrap()["commit"].as_str().unwrap()]);
+    legacy["repository_workspaces"] = json!({});
+    save(&legacy);
+    assert_eq!(agent_workflow::read(&run).unwrap().source_branch, "main");
+}

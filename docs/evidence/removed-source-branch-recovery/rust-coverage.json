@@ -1,0 +1,20 @@
+{
+  "scope": "本次 Rust 核心增改生产源码 LLVM DA 行，排除测试代码；仅运行所列定向检查，行命中不代表分支全覆盖。",
+  "files": {
+    "crates/auto-monitor-core/src/agent_repositories.rs": {
+      "hit": 30,
+      "measured": 30,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/agent_workflow.rs": {
+      "hit": 1,
+      "measured": 1,
+      "missing": []
+    }
+  },
+  "hit": 31,
+  "measured": 31,
+  "objects": [
+    "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985"
+  ]
+}

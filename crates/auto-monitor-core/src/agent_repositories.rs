@@ -130,6 +130,44 @@ pub(super) fn main_branch(root: &Path, expected: &str) -> Result<String, String>
     Ok("main".into())
 }
 
+/// Resolve a removed legacy ref only when main contains the last accepted delivery.
+/// Reading a task does not rewrite its reports or an unfinished publication intent.
+pub(super) fn resolve_missing_source_branches(
+    directory: &Path,
+    state: &mut WorkflowState,
+) -> Result<(), String> {
+    if directory.join("source-publication.json").exists() {
+        return Ok(());
+    }
+    let repos = if state.repository_workspaces.is_empty() {
+        BTreeMap::from([("main".into(), state.repository("main")?)])
+    } else {
+        state.repository_workspaces.clone()
+    };
+    for (name, mut repo) in repos {
+        if repo.source_branch == "main"
+            || git(&repo.source_root, &["show-ref", "--verify", &format!("refs/heads/{}", repo.source_branch)]).is_ok()
+        {
+            continue;
+        }
+        let commit = state.deliveries.iter().rev().find(|row| {
+            row["kind"] == "accepted" && row["repository"].as_str().unwrap_or("main") == name
+        }).and_then(|row| row["commit"].as_str());
+        let Some(commit) = commit else { continue };
+        if git(&repo.source_root, &["symbolic-ref", "--short", "HEAD"])? != "main"
+            || !git(&repo.source_root, &["merge-base", "--is-ancestor", commit, "refs/heads/main"]).is_ok()
+        {
+            continue;
+        }
+        repo.source_branch = "main".into();
+        if name == state.active_repository {
+            state.source_branch = repo.source_branch.clone();
+        }
+        state.repository_workspaces.insert(name, repo);
+    }
+    Ok(())
+}
+
 pub(super) fn initialize(
     directory: &Path,
     state: &mut WorkflowState,

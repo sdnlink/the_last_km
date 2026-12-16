@@ -1,0 +1,33 @@
+{
+  "base": "d67f7b9eb51c3d7f32172add2d3fc309c87e2dcd",
+  "source_sha256": {
+    "crates/auto-monitor-core/src/agent_repositories.rs": "efcd0399b4a22a5bf8e2d5b3c7516dd81ca0c7e0611b79b2c50531fc4f8a508c",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "646a4df588b271558b4795ff39428fbc66534a74aa858db7b1f44947fffb6bbf",
+    "crates/auto-monitor-core/tests/agent_workflow.rs": "663d5a7fb71e782d895da4038f144e64275779c9424597326ed271bcf8c364d1",
+    "docs/removed-source-branch-recovery.md": "cddc2624ed4757db968127016cb48539eb1a501ca3c61fc5bcace18c17c79396"
+  },
+  "artifacts_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "5c152c8e7a325953c470dc9a1c3c7e0d329f4ad311e0a99994dfbbb8149ccbf1"
+  },
+  "validation": {
+    "regression_passed": 5,
+    "rust_changed_production_lines": {
+      "hit": 31,
+      "measured": 31
+    },
+    "clippy": "core lib -D warnings passed",
+    "version": "0.4.7 verified",
+    "native_build": "passed; host glibc 2.28 private runtime",
+    "extra_native_keyboard_check": "failed twice before creating test task; original logs retained",
+    "scope": "分支恢复通过原生工作流、CLI 现场恢复及 Git 交付对照验证；不宣称窗口验收通过"
+  },
+  "live": {
+    "source_branch": "main",
+    "calls": 29,
+    "status": "Running",
+    "phase": "plan",
+    "old_deliveries_preserved": true,
+    "last_error": "report-format: spec 无效：invalid type: map, expected a sequence"
+  }
+}

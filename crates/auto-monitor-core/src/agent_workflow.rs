@@ -467,6 +467,7 @@ pub fn read(directory: &Path) -> Result<WorkflowState, String> {
     let mut state: WorkflowState =
         serde_json::from_slice(&fs::read(directory.join("workflow.json")).map_err(err)?)
             .map_err(err)?;
+    repositories::resolve_missing_source_branches(directory, &mut state)?;
     state.input_review_ledger = Some(directory.join("input-review-ledger.json"));
     account_usage(directory, &mut state, false)?;
     Ok(state)

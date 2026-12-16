@@ -1,0 +1,12 @@
+{
+  "phase": "done",
+  "calls": 27,
+  "source_branch": "master",
+  "accepted": [
+    "T-1",
+    "T-2"
+  ],
+  "workflow_sha256": "34cf6976ca89f46eb870014688db2c67c27969d59303be5a064810ad2d981b5c",
+  "deliveries_sha256": "5774cd0cc69c9ab016c8b754e6890d03e6fe2fc3af4cbf3be34ffb2f1f212067",
+  "active_since": null
+}

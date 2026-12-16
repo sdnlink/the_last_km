@@ -1,0 +1,24 @@
+
+running 1 test
+test each_accepted_assignment_reaches_main_before_the_next_assignment_runs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 144 filtered out; finished in 3.31s
+
+
+running 1 test
+test main_publication_preserves_other_branches_and_waits_for_dirty_or_occupied_checkouts ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 144 filtered out; finished in 7.61s
+
+
+running 1 test
+test pre_repository_checkpoints_resume_without_resetting_calls_or_recreating_tasks ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 144 filtered out; finished in 1.62s
+
+
+running 1 test
+test git_ref_lock_failure_preserves_the_publish_intent_and_resumes_the_same_review ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 144 filtered out; finished in 1.80s
+

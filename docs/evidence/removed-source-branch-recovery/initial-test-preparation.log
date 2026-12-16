@@ -1,0 +1,46 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 2m 44s
+     Running tests/agent_workflow.rs (target/debug/deps/agent_workflow-4fcf45b7ae5a1be6)
+
+running 1 test
+test removed_master_resolves_to_main_only_with_accepted_delivery_and_preserves_reports ... FAILED
+
+failures:
+
+---- removed_master_resolves_to_main_only_with_accepted_delivery_and_preserves_reports stdout ----
+
+thread 'removed_master_resolves_to_main_only_with_accepted_delivery_and_preserves_reports' (83) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:7825:36:
+called `Result::unwrap()` on an `Err` value: "任务没有待执行模块"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    removed_master_resolves_to_main_only_with_accepted_delivery_and_preserves_reports
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 144 filtered out; finished in 3.79s
+
+error: test failed, to rerun pass `-p auto-monitor-core --test agent_workflow`
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "skipped": true,
+      "reason": "Cargo 验证仍在运行，已跳过清理：/home/skn/code/auto_moniter/target",
+      "removed_bytes": 0
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "skipped": true,
+      "reason": "Cargo 验证仍在运行，已跳过清理：/home/skn/code/auto_moniter/target",
+      "removed_bytes": 0
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "skipped": true,
+      "reason": "Cargo 验证仍在运行，已跳过清理：/home/skn/code/auto_moniter/target/desktop-local",
+      "removed_bytes": 0
+    }
+  ]
+}

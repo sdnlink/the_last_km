@@ -1,0 +1,57 @@
+    Blocking waiting for file lock on build directory
+    Checking tokio v1.54.1
+    Checking zerofrom v0.1.8
+    Checking slab v0.4.12
+    Checking futures-task v0.3.34
+    Checking serde v1.0.229
+    Checking serde_json v1.0.154
+    Checking yoke v0.8.4
+    Checking futures-util v0.3.34
+    Checking zerovec v0.11.9
+    Checking zerotrie v0.2.5
+    Checking tinystr v0.8.5
+    Checking potential_utf v0.1.6
+    Checking icu_collections v2.4.0
+    Checking icu_locale_core v2.4.0
+    Checking icu_provider v2.4.0
+    Checking icu_properties v2.4.0
+    Checking icu_normalizer v2.4.0
+    Checking hyper v1.13.0
+    Checking tower v0.5.3
+    Checking tokio-rustls v0.26.6
+    Checking idna_adapter v1.2.2
+    Checking icu_casemap v2.4.0
+    Checking idna v1.1.0
+    Checking hyper-util v0.1.21
+    Checking url v2.5.9
+    Checking tower-http v0.6.11
+    Checking hyper-rustls v0.27.10
+    Checking reqwest v0.13.5
+    Checking auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `dev` profile [unoptimized] target(s) in 3m 01s
+{
+  "applied": true,
+  "removed_bytes": 258727866,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "candidates": 7,
+      "reclaimable_bytes": 258727866,
+      "removed_bytes": 258727866,
+      "reason": "保留 15 个当前构建根及 397 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 1 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "skipped": true,
+      "reason": "Cargo 验证仍在运行，已跳过清理：/home/skn/code/auto_moniter/target/desktop-local",
+      "removed_bytes": 0
+    }
+  ]
+}

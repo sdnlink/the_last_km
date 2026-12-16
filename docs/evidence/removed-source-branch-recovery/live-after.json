@@ -1,0 +1,8 @@
+{
+  "source_branch": "main",
+  "calls": 29,
+  "status": "Running",
+  "phase": "plan",
+  "old_deliveries_preserved": true,
+  "last_error": "report-format: spec 无效：invalid type: map, expected a sequence"
+}

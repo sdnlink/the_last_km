@@ -1,0 +1,74 @@
+diff --git a/auto_monitor/main_merge_flow.py b/auto_monitor/main_merge_flow.py
+index 9730fb2..2026080 100644
+--- a/auto_monitor/main_merge_flow.py
++++ b/auto_monitor/main_merge_flow.py
+@@ -153 +153,2 @@ def advance(host,state,records):
+-                input_revision=state['input_revision'])
++                input_revision=state['input_revision'], module_ids=host.modules.items,
++                issue_ids={item['id'] for item in host.audit.items})
+@@ -213 +214,2 @@ def advance(host,state,records):
+-            candidate_id=plan['candidate_id'],input_revision=state['input_revision'])
++            candidate_id=plan['candidate_id'],input_revision=state['input_revision'], module_ids=host.modules.items,
++            issue_ids={item['id'] for item in host.audit.items})
+diff --git a/auto_monitor/pipeline_protocol.py b/auto_monitor/pipeline_protocol.py
+index 14ff9f8..3e3fb5c 100644
+--- a/auto_monitor/pipeline_protocol.py
++++ b/auto_monitor/pipeline_protocol.py
+@@ -44,0 +45,6 @@ _FINGERPRINT_FIELDS = {'source', 'configuration', 'toolchain', 'environment', 'd
++_FIELD_STAGES = {
++    'plan': {'plan', 'review'}, 'modules': {'plan', 'review'},
++    'retired_task_ids': {'plan', 'review'}, 'module_ids': {'plan', 'coverage', 'review'},
++    'execution_results': {'execute', 'review'}, 'issue_resolutions': {'review'},
++}
++_DISPATCH_FIELDS = {'plan', 'modules', 'retired_task_ids'}
+@@ -47 +53 @@ _FINGERPRINT_FIELDS = {'source', 'configuration', 'toolchain', 'environment', 'd
+-def schema(stage, *, bindings=None, reference_ids=None, module_ids=None):
++def schema(stage, *, bindings=None, reference_ids=None, module_ids=None, issue_ids=None):
+@@ -102,2 +108,9 @@ def schema(stage, *, bindings=None, reference_ids=None, module_ids=None):
+-    if stage != 'review':
+-        properties['issue_resolutions']['maxItems'] = 0
++    if issue_ids is not None:
++        ids = sorted(set(issue_ids))
++        if ids:
++            properties['issue_resolutions']['items']['properties']['id']['enum'] = ids
++        else:
++            properties['issue_resolutions']['maxItems'] = 0
++    for field, stages in _FIELD_STAGES.items():
++        if stage not in stages:
++            properties[field]['maxItems'] = 0
+@@ -108 +121 @@ def schema(stage, *, bindings=None, reference_ids=None, module_ids=None):
+-def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
++def parse(text, stage, *, task_id='', candidate_id='', input_revision='', module_ids=None, issue_ids=None):
+@@ -145,0 +159,6 @@ def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
++    for field, stages in _FIELD_STAGES.items():
++        if value[field] and (stage not in stages or field in _DISPATCH_FIELDS and value['action'] != 'dispatch'):
++            raise ValueError(field + ' 不属于当前阶段和动作的输出权限；请保留原角色结论。')
++    if (len(set(value['module_ids'])) != len(value['module_ids'])
++            or module_ids is not None and set(value['module_ids']) - set(module_ids)):
++        raise ValueError('module_ids 须为已登记且不重复的模块编号。')
+@@ -182,0 +202,2 @@ def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
++    if issue_ids is not None and any(row['id'] not in issue_ids for row in value['issue_resolutions']):
++        raise ValueError('issue_resolutions 引用了未知审核编号。')
+diff --git a/auto_monitor/protocol_execution.py b/auto_monitor/protocol_execution.py
+index 407b852..c938080 100644
+--- a/auto_monitor/protocol_execution.py
++++ b/auto_monitor/protocol_execution.py
+@@ -83 +83 @@ def invoke(host, stage, prompt, index, *, verification=False):
+-                                             module_ids=module_ids)
++                                             module_ids=module_ids, issue_ids=[item['id'] for item in host.audit.items])
+diff --git a/auto_monitor/protocol_pipeline.py b/auto_monitor/protocol_pipeline.py
+index 59d6847..80a2853 100644
+--- a/auto_monitor/protocol_pipeline.py
++++ b/auto_monitor/protocol_pipeline.py
+@@ -590,0 +591,2 @@ def _accept(host, message, state, records):
++    if worker.watcher_result['protocol'].get('action') != 'submit':
++        raise ValueError('当前 Worker 尚未提交 submit，不能登记验收或发布；请沿受阻阶段继续处理。')
+@@ -848 +850 @@ def run(host, records):
+-                input_revision=state['input_revision'])
++                input_revision=state['input_revision'], issue_ids={item['id'] for item in host.audit.items})
+@@ -960,0 +963,5 @@ def run(host, records):
++                elif message['action'] == 'wait':
++                    state.update(phase='recover' if host.config.referee else 'wait', failed_stage='execute',
++                                 error=message['summary'], requests=message['requests'])
++                    if state['phase'] == 'wait':
++                        state['resume_phase'] = 'execute'

@@ -588,6 +588,8 @@ def _accept(host, message, state, records):
     task = host.function_tasks.current
     index = state['round']
     worker = next(r for r in reversed(records) if r.role == 'worker' and r.index == index)
+    if worker.watcher_result['protocol'].get('action') != 'submit':
+        raise ValueError('当前 Worker 尚未提交 submit，不能登记验收或发布；请沿受阻阶段继续处理。')
     reviewer = next(r for r in reversed(records) if r.role == 'reviewer' and r.index == index
                     and r.watcher_result.get('protocol') == message)
     if workspace_fingerprint(host.config.cwd, ignore_dir=host.run_dir) != state['candidate_id']:
@@ -845,7 +847,7 @@ def run(host, records):
             message = pipeline_protocol.parse(turn.text, phase,
                 task_id='' if phase in ('plan', 'coverage') else (host.function_tasks.current or {}).get('id', ''),
                 candidate_id='' if phase in ('plan', 'coverage') else state.get('candidate_id', ''),
-                input_revision=state['input_revision'])
+                input_revision=state['input_revision'], issue_ids={item['id'] for item in host.audit.items})
             if phase != 'execute' and _input_revision(host) != state['input_revision']:
                 state.update(phase='plan', requests=['用户要求已更新，请合并最新输入后继续，保留候选和已有结果。'])
                 continue
@@ -958,6 +960,11 @@ def run(host, records):
                 if message['action'] == 'replan':
                     state.update(phase='recover', failed_stage='execute', error=message['summary'], requests=message['requests'])
                     host._event('worker_plan_revision_requested', task_id=message['task_id'], target='referee')
+                elif message['action'] == 'wait':
+                    state.update(phase='recover' if host.config.referee else 'wait', failed_stage='execute',
+                                 error=message['summary'], requests=message['requests'])
+                    if state['phase'] == 'wait':
+                        state['resume_phase'] = 'execute'
                 host._next_round = index+1
                 host._event('worker_execution_reported', round=index,
                             results=len(message['execution_results']), task_id=message['task_id'])

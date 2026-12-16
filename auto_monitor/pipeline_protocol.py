@@ -42,9 +42,15 @@ _STRINGS = ('summary', 'task_id', 'candidate_id', 'wait_condition', 'input_revis
 _LISTS = ('requests', 'evidence', 'blockers', 'module_ids', 'retired_task_ids')
 _EXECUTION_FIELDS = {'check_id', 'command', 'status', 'exit_code', 'stdout', 'stderr', 'artifacts'}
 _FINGERPRINT_FIELDS = {'source', 'configuration', 'toolchain', 'environment', 'dependencies'}
+_FIELD_STAGES = {
+    'plan': {'plan', 'review'}, 'modules': {'plan', 'review'},
+    'retired_task_ids': {'plan', 'review'}, 'module_ids': {'plan', 'coverage', 'review'},
+    'execution_results': {'execute', 'review'}, 'issue_resolutions': {'review'},
+}
+_DISPATCH_FIELDS = {'plan', 'modules', 'retired_task_ids'}
 
 
-def schema(stage, *, bindings=None, reference_ids=None, module_ids=None):
+def schema(stage, *, bindings=None, reference_ids=None, module_ids=None, issue_ids=None):
     assignment = function_tasks.assignment_schema()
     variants = deepcopy(assignment['anyOf'][1:])
     for variant in variants:
@@ -99,13 +105,20 @@ def schema(stage, *, bindings=None, reference_ids=None, module_ids=None):
             properties['module_ids']['items']['enum'] = ids
         else:
             properties['module_ids']['maxItems'] = 0
-    if stage != 'review':
-        properties['issue_resolutions']['maxItems'] = 0
+    if issue_ids is not None:
+        ids = sorted(set(issue_ids))
+        if ids:
+            properties['issue_resolutions']['items']['properties']['id']['enum'] = ids
+        else:
+            properties['issue_resolutions']['maxItems'] = 0
+    for field, stages in _FIELD_STAGES.items():
+        if stage not in stages:
+            properties[field]['maxItems'] = 0
     return {'type': 'object', 'additionalProperties': False, 'properties': properties,
             'required': sorted(properties)}
 
 
-def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
+def parse(text, stage, *, task_id='', candidate_id='', input_revision='', module_ids=None, issue_ids=None):
     if len(text.encode('utf-8')) > 2*1024*1024:
         raise ValueError('角色报告超过 2 MiB，请保留具体证据路径并缩短报告。')
     value = json.loads(text)
@@ -143,6 +156,12 @@ def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
             raise ValueError(key + ' 须为最多 200 项的字符串数组。')
     if not isinstance(value['modules'], list) or not isinstance(value['plan'], list) or len(value['plan']) > 200:
         raise ValueError('modules 和 plan 须为数组，plan 最多 200 项。')
+    for field, stages in _FIELD_STAGES.items():
+        if value[field] and (stage not in stages or field in _DISPATCH_FIELDS and value['action'] != 'dispatch'):
+            raise ValueError(field + ' 不属于当前阶段和动作的输出权限；请保留原角色结论。')
+    if (len(set(value['module_ids'])) != len(value['module_ids'])
+            or module_ids is not None and set(value['module_ids']) - set(module_ids)):
+        raise ValueError('module_ids 须为已登记且不重复的模块编号。')
     for task in value['plan']:
         if isinstance(task, dict) and set(task) == {'id'}:
             if not function_tasks.identifier(task['id']):
@@ -180,6 +199,8 @@ def parse(text, stage, *, task_id='', candidate_id='', input_revision=''):
             raise ValueError('Worker replan 只能请求修订，不能自行定义派单或接受模块。')
     from auto_monitor.audit import resolutions
     resolutions(value['issue_resolutions'])
+    if issue_ids is not None and any(row['id'] not in issue_ids for row in value['issue_resolutions']):
+        raise ValueError('issue_resolutions 引用了未知审核编号。')
     # A contradictory result is evidence for Reviewer, never a Watcher verdict.
     return value
 

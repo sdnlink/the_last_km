@@ -48,6 +48,12 @@ Python 兼容入口首次报告后最多允许两次格式修正。第三份报�
 
 Worker 的 `replan` 只声明当前派单受阻并提供具体请求，不能直接启动规划。Rust 原生和 Python 兼容入口均先交 Referee，裁决为 `replan` 后才交 Reviewer；缺少 Referee 时保存等待状态，重新启动也不能直接回到 Worker。已保存且绑定有效的 Referee 结果仍可直接消费，不重复模型调用。Rust 另外限制各阶段可携带的非空输出字段：实施不能携带新派单、审核关闭或裁决内容，验收不能携带实施 claims，仲裁不能自行提交业务实现。中性空字段保留历史模板兼容。
 
+Python 的实际接收器与生成 Schema 共用角色字段权限：`plan`、`modules`、`retired_task_ids` 仅用于规划或审核 Reviewer 的 `dispatch`；`execution_results` 仅由 Worker 和审核 Reviewer 提供；`issue_resolutions` 仅由审核 Reviewer 提供；Worker 与 Referee 不能填写非空 `module_ids`。所有必填字段及协议 v1 版本保留，历史模板的空数组继续兼容。非空越权字段按格式错误拒收，不推进派单、验收或合并。
+
+`pipeline_protocol.schema(..., issue_ids=None)` 新增可选审计编号绑定：传入当前编号集合生成 enum，空集合禁止关闭问题。`pipeline_protocol.parse(..., module_ids=None, issue_ids=None)` 可校验当前模块与审计台账；`None` 表示该调用方没有提供编号集合，角色权限和重复模块检查仍执行。生产主流程传入审计台账，模块在规划生效后按原入口核对；合并的新报告和已保存验收报告均传入模块与审计台账。未知编号、重复模块和旧报告中的非法编号不能通过恢复绕过校验。
+
+普通实施 Worker 的 `wait` 同样不能进入验收：已配置 Referee 时先交裁决，否则保存等待及 `resume_phase=execute`，实际恢复继续实施。共用验收入口在发布或登记之前要求当前 Worker 报告为 `submit`；历史 `wait`、`replan` 或未提交报告不能被 Reviewer 的 `accept` 补成有效提交。Referee 的实际调用次数和时间预算仍累计保留。
+
 规划校验分别指出重复编号、已验收编号、未知引用及依赖顺序错误，并标出具体数组位置。原生角色 Schema 的简写引用只列出当前待办；新增派单使用完整字段。跨仓工作区、关联运行目录和发出方合同原样提供给角色核对，不再使用旧 Watcher 检查门禁。新协议已验收记录在控制台显示 Reviewer 接收信息，与历史回执分别展示。
 
 插入修复或调整计划时，`plan` 省略的原有待办保留在后面，防止一项局部修复覆盖整份剩余计划。确需撤销或替换未接收派单时，由 Reviewer 在 `retired_task_ids` 明确列出编号，并在 `summary` 说明原因；不能撤销已接收成果，也不能留下指向已撤销编号的依赖。

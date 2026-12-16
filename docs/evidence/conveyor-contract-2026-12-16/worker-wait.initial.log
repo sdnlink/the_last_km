@@ -1,0 +1,54 @@
+test_worker_wait_does_not_invoke_accepting_reviewer (tests.test_protocol_pipeline.ProtocolPipelineTests.test_worker_wait_does_not_invoke_accepting_reviewer) ... FAIL
+test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication (tests.test_protocol_pipeline.ProtocolPipelineTests.test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication) ... 
+  test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication (tests.test_protocol_pipeline.ProtocolPipelineTests.test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication) (action='wait') ... ERROR
+  test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication (tests.test_protocol_pipeline.ProtocolPipelineTests.test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication) (action='replan') ... ERROR
+  test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication (tests.test_protocol_pipeline.ProtocolPipelineTests.test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication) (action=None) ... ERROR
+
+======================================================================
+ERROR: test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication (tests.test_protocol_pipeline.ProtocolPipelineTests.test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication) (action='wait')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_protocol_pipeline.py", line 728, in test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication
+    _accept(monitor, {'action': 'accept'}, {'round': 1}, [worker])
+  File "/home/skn/code/auto_moniter/auto_monitor/protocol_pipeline.py", line 591, in _accept
+    reviewer = next(r for r in reversed(records) if r.role == 'reviewer' and r.index == index
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+StopIteration
+
+======================================================================
+ERROR: test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication (tests.test_protocol_pipeline.ProtocolPipelineTests.test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication) (action='replan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_protocol_pipeline.py", line 728, in test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication
+    _accept(monitor, {'action': 'accept'}, {'round': 1}, [worker])
+  File "/home/skn/code/auto_moniter/auto_monitor/protocol_pipeline.py", line 591, in _accept
+    reviewer = next(r for r in reversed(records) if r.role == 'reviewer' and r.index == index
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+StopIteration
+
+======================================================================
+ERROR: test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication (tests.test_protocol_pipeline.ProtocolPipelineTests.test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication) (action=None)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_protocol_pipeline.py", line 728, in test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication
+    _accept(monitor, {'action': 'accept'}, {'round': 1}, [worker])
+  File "/home/skn/code/auto_moniter/auto_monitor/protocol_pipeline.py", line 591, in _accept
+    reviewer = next(r for r in reversed(records) if r.role == 'reviewer' and r.index == index
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+StopIteration
+
+======================================================================
+FAIL: test_worker_wait_does_not_invoke_accepting_reviewer (tests.test_protocol_pipeline.ProtocolPipelineTests.test_worker_wait_does_not_invoke_accepting_reviewer)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_protocol_pipeline.py", line 709, in test_worker_wait_does_not_invoke_accepting_reviewer
+    self.assertEqual(report.status, 'action_required', report.summary)
+AssertionError: 'done' != 'action_required'
+- done
++ action_required
+ : 本轮结果
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.273s
+
+FAILED (failures=1, errors=3)

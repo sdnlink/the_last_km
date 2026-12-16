@@ -1,0 +1,9 @@
+{
+  "scope": "第六轮角色字段权限、模块/审计编号绑定、普通 Worker wait 与共用验收入口新增生产行",
+  "sources": {
+    "auto_monitor/pipeline_protocol.py": "595b1add33fefa30f3c748556449dffe40dfd4923ad206cd56415bbf0c2ac390",
+    "auto_monitor/protocol_execution.py": "c57b1335714bd84e80b20b93cbc913a05dd086e3a4d023546e87f8b2d54d6d4a",
+    "auto_monitor/protocol_pipeline.py": "7f239814eda13e50ec3cc54a6c1f6415aaee8351e8058923b5235ef959bbb45b",
+    "auto_monitor/main_merge_flow.py": "fe3034eb5b37d7be5dfb5107f60b7d407991fccc07c6307920adf0c29484a0b8"
+  }
+}

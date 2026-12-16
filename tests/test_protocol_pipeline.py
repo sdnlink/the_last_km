@@ -400,6 +400,40 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertEqual(len(reviewer.calls), 3)
         self.assertIn('原角色定向格式修正', reviewer.calls[-1]['prompt'])
 
+    def test_worker_cannot_smuggle_a_plan_in_submit_and_correction_keeps_source(self):
+        def correct(context):
+            self.assertTrue(context['handoff']['repair_only'])
+            self.assertEqual(self.source.read_text(), 'def parse_input(): return 43\n')
+            self.assertEqual(context['task']['id'], self.final['id'])
+        worker = ProtocolProvider('worker', [
+            {**message('submit', plan=[{**self.final, 'id': 'UNAUTHORIZED'}]),
+             'execute': lambda _: f'Path({str(self.source)!r}).write_text("def parse_input(): return 43\\n")'},
+            {**message('submit'), 'inspect': correct}])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept', module_ids=['main'])])
+        report = self.monitor(worker, reviewer).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 2)
+        self.assertEqual(len(reviewer.calls), 2)
+        state = json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual([row['task']['id'] for row in state['routing']['function_tasks']['accepted']], [self.final['id']])
+        self.assertIn('plan 不属于当前阶段', worker.calls[-1]['prompt'])
+
+    def test_reviewer_accept_cannot_replace_plan_before_acceptance(self):
+        monitor = None
+        def correct(context):
+            self.assertTrue(context['handoff']['repair_only'])
+            self.assertFalse(monitor.function_tasks.accepted)
+            self.assertEqual(monitor.function_tasks.current['id'], self.final['id'])
+        worker = ProtocolProvider('worker', [message('submit')])
+        reviewer = ProtocolProvider('reviewer', [self.planned(),
+            message('accept', plan=[{**self.final, 'id': 'UNAUTHORIZED'}]),
+            {**message('accept', module_ids=['main']), 'inspect': correct}])
+        monitor = self.monitor(worker, reviewer)
+        report = monitor.run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertEqual(len(worker.calls), 1)
+        self.assertEqual(len(reviewer.calls), 3)
+
     def test_invalid_dependency_plan_stops_after_three_format_corrections(self):
         invalid={**self.final,'depends_on':['UNDEFINED']}
         worker=ProtocolProvider('worker',[])
@@ -650,7 +684,7 @@ class ProtocolPipelineTests(unittest.TestCase):
 
     def test_wait_resume_preserves_budget_and_accepted_protocol_records(self):
         worker = ProtocolProvider('worker', [message('wait', wait_condition='测试服务暂不可用')])
-        reviewer = ProtocolProvider('reviewer', [self.planned(), message('wait', wait_condition='真实服务恢复')])
+        reviewer = ProtocolProvider('reviewer', [self.planned()])
         report = self.monitor(worker, reviewer).run()
         self.assertEqual(report.status, 'action_required', report.summary)
         checkpoint = json.loads((self.run/'state.json').read_text())
@@ -667,6 +701,33 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertFalse(set(retired) & state.keys())
         from auto_monitor.function_tasks import FunctionTasks
         self.assertEqual(len(FunctionTasks(state['function_tasks']).accepted), 1)
+
+    def test_worker_wait_does_not_invoke_accepting_reviewer(self):
+        worker = ProtocolProvider('worker', [message('wait', wait_condition='等待不可替代的外部服务')])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept', module_ids=['main'])])
+        report = self.monitor(worker, reviewer).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        self.assertEqual(len(reviewer.calls), 1)
+        self.assertEqual(len(worker.calls), 1)
+        state = json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertFalse(state['routing']['function_tasks']['accepted'])
+        self.assertEqual(state['resume_phase'], 'execute')
+
+    def test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication(self):
+        from types import SimpleNamespace
+        from auto_monitor.function_tasks import validate
+        from auto_monitor.protocol_pipeline import _accept
+        monitor = self.monitor(ProtocolProvider('worker', []), ProtocolProvider('reviewer', []))
+        monitor.function_tasks.current = validate(self.final)
+        for action in ('wait', 'replan', None):
+            with self.subTest(action=action):
+                worker = SimpleNamespace(role='worker', index=1,
+                    watcher_result={'protocol': {} if action is None else {'action': action}})
+                with patch('auto_monitor.protocol_pipeline._publish') as publish:
+                    with self.assertRaisesRegex(ValueError, 'submit'):
+                        _accept(monitor, {'action': 'accept'}, {'round': 1}, [worker])
+                publish.assert_not_called()
+                self.assertFalse(monitor.function_tasks.accepted)
 
     def test_native_worker_verification_keeps_source_readonly_and_artifacts_writable(self):
         from auto_monitor.isolation import EvidenceIsolation
@@ -864,7 +925,7 @@ class ProtocolPipelineTests(unittest.TestCase):
 
     def test_referee_recovery_instructions_are_forwarded_to_worker(self):
         worker=ProtocolProvider('worker',[message('wait',wait_condition='需准备隔离测试环境'),message('submit')])
-        reviewer=ProtocolProvider('reviewer',[self.planned(),message('wait',wait_condition='执行条件待准备'),
+        reviewer=ProtocolProvider('reviewer',[self.planned(),
             message('retry_worker',requests=['在本轮执行目录准备测试数据库']),message('accept',module_ids=['main'])])
         report=self.monitor(worker,reviewer,referee=True).run()
         self.assertEqual(report.status,'done',report.summary)
@@ -918,14 +979,14 @@ class ProtocolPipelineTests(unittest.TestCase):
 
     def test_referee_elapsed_time_survives_resume(self):
         worker=ProtocolProvider('worker',[message('wait',wait_condition='执行环境暂不可用')])
-        reviewer=ProtocolProvider('reviewer',[self.planned(),message('wait',wait_condition='准备隔离环境'),
+        reviewer=ProtocolProvider('reviewer',[self.planned(),
             message('retry_worker',requests=['在执行目录准备依赖'])])
-        report=self.monitor(worker,reviewer,referee=True,max_agent_calls=4).run()
+        report=self.monitor(worker,reviewer,referee=True,max_agent_calls=3).run()
         self.assertEqual(report.status,'budget_exceeded',report.summary)
         before=json.loads((self.run/'state.json').read_text())['usage']['stage_elapsed_s']['referee']
         self.assertGreater(before,0)
         worker=ProtocolProvider('worker',[message('submit')]);reviewer=ProtocolProvider('reviewer',[message('accept',module_ids=['main'])])
-        report=self.monitor(worker,reviewer,resume=True,referee=True,max_agent_calls=6).run()
+        report=self.monitor(worker,reviewer,resume=True,referee=True,max_agent_calls=5).run()
         self.assertEqual(report.status,'done',report.summary)
         self.assertEqual(json.loads((self.run/'state.json').read_text())['usage']['stage_elapsed_s']['referee'],before)
 

@@ -703,6 +703,50 @@ class MainMergePipelineTests(unittest.TestCase):
     def test_reviewer_cannot_merge_failed_worker_checks(self):
         self.assert_merge_requires_passing_results([self.result('failed')])
 
+    def test_merge_reviewer_foreign_fields_and_unknown_ids_cannot_publish_or_reuse(self):
+        before = self.init_task()
+        unknown_issue = [{'id': 'AUD-999', 'summary': '未经登记的关闭', 'evidence': ['app.py:1']}]
+        worker = ProtocolProvider('worker', [self.implement(99), message('submit', execution_results=[self.result()])])
+        reviewer = ProtocolProvider('reviewer', [self.planned(), message('accept', module_ids=['main']),
+            message('accept', module_ids=['UNKNOWN']), message('accept', issue_resolutions=unknown_issue),
+            message('accept', plan=[self.final])])
+        report = self.monitor(worker, reviewer, git_history='required', auto_merge_main=True).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        self.assertEqual(len(worker.calls), 2)
+        self.assertEqual(len(reviewer.calls), 5)
+        self.assertEqual(git(self.root, 'rev-parse', 'main'), before)
+        state_path = self.run/'protocol-pipeline.json'
+        state = json.loads(state_path.read_text())
+        self.assertFalse(state['routing']['function_tasks']['accepted'])
+        self.assertEqual(state['main_merge']['format_attempts'], 3)
+        bindings = {'task_id': self.final['id'], 'candidate_id': state['main_merge']['candidate_id'],
+                    'input_revision': state['input_revision']}
+        state['main_merge']['reviewer_report'] = message('accept', issue_resolutions=unknown_issue, **bindings)['verdict']
+        output = self.run/'saved-merge-report.json'
+        output.write_text('{}')
+        state['captured_turn'] = {'stage': 'merge_review', 'round': state['round'], 'turn': {
+            'text': '{}', 'session_id': 'saved-merge-result', 'exit_code': 0,
+            'timed_out': False, 'elapsed_s': 0.01, 'output_path': str(output),
+            'command': [], 'structured': True, 'stderr': '', 'interruption': ''}}
+        from auto_monitor.storage import write_json
+        write_json(state_path, state, durable=True)
+        worker = ProtocolProvider('worker', [])
+        reviewer = ProtocolProvider('reviewer', [])
+        report = self.monitor(worker, reviewer, git_history='required', auto_merge_main=None, resume=True).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        self.assertFalse(worker.calls or reviewer.calls)
+        self.assertEqual(git(self.root, 'rev-parse', 'main'), before)
+        state = json.loads(state_path.read_text())
+        state['captured_turn'] = {'stage': 'merge_review', 'round': state['round'], 'turn': {
+            'text': json.dumps(message('accept', **bindings)['verdict']), 'session_id': 'manual-correction',
+            'exit_code': 0, 'timed_out': False, 'elapsed_s': 0.01, 'output_path': str(output),
+            'command': [], 'structured': True, 'stderr': '', 'interruption': ''}}
+        write_json(state_path, state, durable=True)
+        report = self.monitor(worker, reviewer, git_history='required', auto_merge_main=None, resume=True).run()
+        self.assertEqual(report.status, 'done', report.summary)
+        self.assertFalse(worker.calls or reviewer.calls)
+        self.assertEqual(git(self.root, 'show', 'main:app.py'), 'def parse_input(): return 99')
+
     def test_reviewer_selects_successful_retry_and_keeps_original_failure(self):
         self.init_task()
         failed=self.result('failed');passed=self.result()

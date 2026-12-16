@@ -1,0 +1,740 @@
+test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) ... 
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='dispatch', field='execution_results') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='dispatch', field='issue_resolutions') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='wait', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='wait', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='wait', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='wait', field='execution_results') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='wait', field='issue_resolutions') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='replan', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='replan', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='replan', field='module_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='replan', field='issue_resolutions') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='submit', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='submit', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='submit', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='submit', field='module_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='submit', field='issue_resolutions') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='wait', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='wait', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='wait', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='wait', field='module_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='wait', field='issue_resolutions') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='revise', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='revise', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='revise', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='accept', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='accept', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='accept', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='wait', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='wait', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='wait', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='accept', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='accept', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='accept', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='accept', field='execution_results') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='accept', field='issue_resolutions') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='revise', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='revise', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='revise', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='revise', field='execution_results') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='revise', field='issue_resolutions') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='module_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='execution_results') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='issue_resolutions') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='module_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='execution_results') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='issue_resolutions') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='module_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='execution_results') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='issue_resolutions') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='plan') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='modules') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='retired_task_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='module_ids') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='execution_results') ... FAIL
+  test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='issue_resolutions') ... FAIL
+test_known_references_and_duplicate_modules_are_checked_on_receive (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_known_references_and_duplicate_modules_are_checked_on_receive) ... ERROR
+test_schema_binds_audit_ids_without_changing_required_properties (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_binds_audit_ids_without_changing_required_properties) ... ERROR
+test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) ... 
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='execute', field='plan') ... FAIL
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='execute', field='modules') ... ERROR
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='execute', field='retired_task_ids') ... FAIL
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='execute', field='module_ids') ... FAIL
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='recover', field='plan') ... FAIL
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='recover', field='modules') ... ERROR
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='recover', field='retired_task_ids') ... FAIL
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='recover', field='module_ids') ... FAIL
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='recover', field='execution_results') ... FAIL
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='coverage', field='plan') ... FAIL
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='coverage', field='modules') ... ERROR
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='coverage', field='retired_task_ids') ... FAIL
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='coverage', field='execution_results') ... FAIL
+  test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='plan', field='execution_results') ... FAIL
+
+======================================================================
+ERROR: test_known_references_and_duplicate_modules_are_checked_on_receive (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_known_references_and_duplicate_modules_are_checked_on_receive)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 58, in test_known_references_and_duplicate_modules_are_checked_on_receive
+    self.assertEqual(pipeline_protocol.parse(json.dumps(accepted), 'review',
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: parse() got an unexpected keyword argument 'module_ids'
+
+======================================================================
+ERROR: test_schema_binds_audit_ids_without_changing_required_properties (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_binds_audit_ids_without_changing_required_properties)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 72, in test_schema_binds_audit_ids_without_changing_required_properties
+    empty = pipeline_protocol.schema('review', issue_ids=[])['properties']['issue_resolutions']
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: schema() got an unexpected keyword argument 'issue_ids'
+
+======================================================================
+ERROR: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='execute', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+KeyError: 'maxItems'
+
+======================================================================
+ERROR: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='recover', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+KeyError: 'maxItems'
+
+======================================================================
+ERROR: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='coverage', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+KeyError: 'maxItems'
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='dispatch', field='execution_results')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='dispatch', field='issue_resolutions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='wait', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='wait', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='wait', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='wait', field='execution_results')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='plan', action='wait', field='issue_resolutions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='replan', field='modules')
+----------------------------------------------------------------------
+ValueError: Worker replan 只能请求修订，不能自行定义派单或接受模块。
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: "modules" does not match "Worker replan 只能请求修订，不能自行定义派单或接受模块。"
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='replan', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='replan', field='module_ids')
+----------------------------------------------------------------------
+ValueError: Worker replan 只能请求修订，不能自行定义派单或接受模块。
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: "module_ids" does not match "Worker replan 只能请求修订，不能自行定义派单或接受模块。"
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='replan', field='issue_resolutions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='submit', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='submit', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='submit', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='submit', field='module_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='submit', field='issue_resolutions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='wait', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='wait', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='wait', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='wait', field='module_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='execute', action='wait', field='issue_resolutions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='revise', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='revise', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='revise', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='accept', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='accept', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='accept', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='wait', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='wait', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='review', action='wait', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='accept', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='accept', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='accept', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='accept', field='execution_results')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='accept', field='issue_resolutions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='revise', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='revise', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='revise', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='revise', field='execution_results')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='coverage', action='revise', field='issue_resolutions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='module_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='execution_results')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_reviewer', field='issue_resolutions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='module_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='execution_results')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='replan', field='issue_resolutions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='module_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='execution_results')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='wait', field='issue_resolutions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='modules')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='module_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='execution_results')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) (stage='recover', action='retry_worker', field='issue_resolutions')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 41, in test_each_stage_and_action_rejects_foreign_capabilities
+    with self.assertRaisesRegex(ValueError, field):
+AssertionError: ValueError not raised
+
+======================================================================
+FAIL: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='execute', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+AssertionError: 200 != 0
+
+======================================================================
+FAIL: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='execute', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+AssertionError: 200 != 0
+
+======================================================================
+FAIL: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='execute', field='module_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+AssertionError: 200 != 0
+
+======================================================================
+FAIL: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='recover', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+AssertionError: 200 != 0
+
+======================================================================
+FAIL: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='recover', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+AssertionError: 200 != 0
+
+======================================================================
+FAIL: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='recover', field='module_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+AssertionError: 200 != 0
+
+======================================================================
+FAIL: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='recover', field='execution_results')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+AssertionError: 200 != 0
+
+======================================================================
+FAIL: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='coverage', field='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+AssertionError: 200 != 0
+
+======================================================================
+FAIL: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='coverage', field='retired_task_ids')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+AssertionError: 200 != 0
+
+======================================================================
+FAIL: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='coverage', field='execution_results')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+AssertionError: 200 != 0
+
+======================================================================
+FAIL: test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) (stage='plan', field='execution_results')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_pipeline_protocol_contract.py", line 54, in test_schema_denies_fields_outside_the_role
+    self.assertEqual(pipeline_protocol.schema(stage)['properties'][field]['maxItems'], 0)
+AssertionError: 200 != 0
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.106s
+
+FAILED (failures=75, errors=5)

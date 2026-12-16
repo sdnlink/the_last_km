@@ -150,7 +150,8 @@ def advance(host,state,records):
         try:
             message=pipeline_protocol.parse(json.dumps(saved_review),stage,
                 task_id=host.function_tasks.current['id'],candidate_id=plan['candidate_id'],
-                input_revision=state['input_revision'])
+                input_revision=state['input_revision'], module_ids=host.modules.items,
+                issue_ids={item['id'] for item in host.audit.items})
             accepted=_accepted_results(plan.get('worker_report'),message)
         except ValueError:
             pass
@@ -210,7 +211,8 @@ def advance(host,state,records):
             if actual!=expected:
                 raise ValueError('合并验证的源码副本与指定提交不一致，须保持源码不变后重新验证。')
         message=pipeline_protocol.parse(turn.text,stage,task_id=host.function_tasks.current['id'],
-            candidate_id=plan['candidate_id'],input_revision=state['input_revision'])
+            candidate_id=plan['candidate_id'],input_revision=state['input_revision'], module_ids=host.modules.items,
+            issue_ids={item['id'] for item in host.audit.items})
         # Keep the actual result even if an amendment arrived during the call.
         # Replanning must not discard costly execution evidence or fabricate a
         # fresh approval for the new input revision.

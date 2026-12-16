@@ -1,0 +1,8 @@
+{
+  "tests": {
+    "tests/test_pipeline_protocol_contract.py": "1e40e07292cad4c37aca4fe1d1f3a61f7562e3e99628a0a7170bb1d2008a106a",
+    "tests/test_protocol_pipeline.py": "7ac129d21f70fb5d07c956df33ec5140605ded3ecdc672f691691681ef3d20b3",
+    "tests/test_main_merge.py": "8923522b71f23602dd533c7a8f344de6f0600ee461097ea5aa275947f0170cf2"
+  },
+  "regression": "python3.12 -m unittest tests.test_pipeline_protocol_contract tests.test_protocol_pipeline tests.test_main_merge tests.test_protocol_plan_repair tests.test_review_guard tests.test_candidate_checks tests.test_role_handoff tests.test_protocol_evolution tests.test_protocol_end_to_end_delivery -v"
+}

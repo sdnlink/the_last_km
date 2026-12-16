@@ -1,0 +1,12 @@
+test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) ... ok
+test_known_references_and_duplicate_modules_are_checked_on_receive (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_known_references_and_duplicate_modules_are_checked_on_receive) ... ok
+test_schema_binds_audit_ids_without_changing_required_properties (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_binds_audit_ids_without_changing_required_properties) ... ok
+test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) ... ok
+test_worker_cannot_smuggle_a_plan_in_submit_and_correction_keeps_source (tests.test_protocol_pipeline.ProtocolPipelineTests.test_worker_cannot_smuggle_a_plan_in_submit_and_correction_keeps_source) ... ok
+test_reviewer_accept_cannot_replace_plan_before_acceptance (tests.test_protocol_pipeline.ProtocolPipelineTests.test_reviewer_accept_cannot_replace_plan_before_acceptance) ... ok
+test_merge_reviewer_foreign_fields_and_unknown_ids_cannot_publish_or_reuse (tests.test_main_merge.MainMergePipelineTests.test_merge_reviewer_foreign_fields_and_unknown_ids_cannot_publish_or_reuse) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 1.972s
+
+OK

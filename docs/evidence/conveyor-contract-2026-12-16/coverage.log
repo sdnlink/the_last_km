@@ -1,0 +1,19 @@
+test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) ... ok
+test_known_references_and_duplicate_modules_are_checked_on_receive (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_known_references_and_duplicate_modules_are_checked_on_receive) ... ok
+test_schema_binds_audit_ids_without_changing_required_properties (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_binds_audit_ids_without_changing_required_properties) ... ok
+test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) ... ok
+test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) ... ok
+test_worker_cannot_smuggle_a_plan_in_submit_and_correction_keeps_source (tests.test_protocol_pipeline.ProtocolPipelineTests.test_worker_cannot_smuggle_a_plan_in_submit_and_correction_keeps_source) ... ok
+test_reviewer_accept_cannot_replace_plan_before_acceptance (tests.test_protocol_pipeline.ProtocolPipelineTests.test_reviewer_accept_cannot_replace_plan_before_acceptance) ... ok
+test_worker_wait_does_not_invoke_accepting_reviewer (tests.test_protocol_pipeline.ProtocolPipelineTests.test_worker_wait_does_not_invoke_accepting_reviewer) ... ok
+test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication (tests.test_protocol_pipeline.ProtocolPipelineTests.test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication) ... ok
+test_wait_resume_preserves_budget_and_accepted_protocol_records (tests.test_protocol_pipeline.ProtocolPipelineTests.test_wait_resume_preserves_budget_and_accepted_protocol_records) ... ok
+test_referee_recovery_instructions_are_forwarded_to_worker (tests.test_protocol_pipeline.ProtocolPipelineTests.test_referee_recovery_instructions_are_forwarded_to_worker) ... ok
+test_referee_elapsed_time_survives_resume (tests.test_protocol_pipeline.ProtocolPipelineTests.test_referee_elapsed_time_survives_resume) ... ok
+test_merge_reviewer_foreign_fields_and_unknown_ids_cannot_publish_or_reuse (tests.test_main_merge.MainMergePipelineTests.test_merge_reviewer_foreign_fields_and_unknown_ids_cannot_publish_or_reuse) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 14.216s
+
+OK
+Changed Python production lines: 36/36

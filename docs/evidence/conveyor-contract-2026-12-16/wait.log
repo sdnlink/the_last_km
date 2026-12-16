@@ -1,0 +1,10 @@
+test_worker_wait_does_not_invoke_accepting_reviewer (tests.test_protocol_pipeline.ProtocolPipelineTests.test_worker_wait_does_not_invoke_accepting_reviewer) ... ok
+test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication (tests.test_protocol_pipeline.ProtocolPipelineTests.test_accept_entry_rejects_legacy_wait_replan_or_missing_submit_before_publication) ... ok
+test_wait_resume_preserves_budget_and_accepted_protocol_records (tests.test_protocol_pipeline.ProtocolPipelineTests.test_wait_resume_preserves_budget_and_accepted_protocol_records) ... ok
+test_referee_recovery_instructions_are_forwarded_to_worker (tests.test_protocol_pipeline.ProtocolPipelineTests.test_referee_recovery_instructions_are_forwarded_to_worker) ... ok
+test_referee_elapsed_time_survives_resume (tests.test_protocol_pipeline.ProtocolPipelineTests.test_referee_elapsed_time_survives_resume) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 1.375s
+
+OK

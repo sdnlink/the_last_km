@@ -862,6 +862,56 @@ pub(crate) fn requirements_for(
         .collect())
 }
 
+/// Intermediate milestones run their declared checks; final requirement delivery
+/// keeps the complete frozen contract. Coverage rules remain bound to source changes.
+pub(crate) fn verification_requirements(
+    state: &RunCheckpoint,
+    task: &RunTask,
+) -> Result<Vec<Requirement>, String> {
+    let mut requirements = requirements_for(state, task)?;
+    if matches!(task.contract.get("delivery_scope").and_then(Value::as_str), Some("module")) {
+        let scope: BTreeSet<_> = ["check_ids", "publication_check_ids"].iter()
+            .flat_map(|field| task.contract.get(*field).and_then(Value::as_array).into_iter().flatten())
+            .filter_map(Value::as_str).collect();
+        if !scope.is_empty() {
+            for row in &mut requirements {
+                row.check_ids.retain(|id| scope.contains(id.as_str()));
+                row.precheck_ids.retain(|id| scope.contains(id.as_str()));
+                row.green_checks.retain(|id| scope.contains(id.as_str()));
+                row.red_checks.retain(|check| scope.contains(check.check_id.as_str()));
+                row.baseline_comparisons.retain(|check| scope.contains(check.check_id.as_str()));
+            }
+        }
+    }
+    Ok(requirements)
+}
+
+/// Recheck a saved candidate once when an older coordinator applied only future
+/// business gates to a preparation milestone. Keep the failed observation and budget.
+pub(crate) fn recheck_staged_candidate(state: &mut RunCheckpoint) -> Result<bool, String> {
+    if state.phase != RunPhase::Execute || !enabled(state) { return Ok(false); }
+    let Some(task) = state.next_pending() else { return Ok(false); };
+    if task.contract.get("delivery_scope").and_then(Value::as_str) != Some("module") { return Ok(false); }
+    let Some(gate) = state.receipts.get(GATE) else { return Ok(false); };
+    if gate["passed"] != false || gate["task_id"] != task.id || gate["spec_version"] != *version(state)
+        || gate["binding"] != json!(state.binding) { return Ok(false); }
+    let failed: BTreeSet<_> = gate["checks"].as_array().into_iter().flatten()
+        .filter(|row| row["passed"] != true).filter_map(|row|row["check_id"].as_str()).collect();
+    let scoped = verification_requirements(state, task)?;
+    let active: BTreeSet<_> = scoped.iter().flat_map(|row| row.check_ids.iter().map(String::as_str))
+        .chain(scoped.iter().filter_map(|row|row.diff_coverage.as_ref().map(|rule|rule.check_id.as_str()))).collect();
+    let frozen = requirements_for(state, task)?;
+    let all: BTreeSet<_> = frozen.iter().flat_map(|row| row.check_ids.iter().map(String::as_str)).collect();
+    if failed.is_empty() || failed.iter().any(|id| active.contains(*id) || !all.contains(*id)) { return Ok(false); }
+    let obsolete: BTreeSet<_> = failed.iter().map(|id|format!("gate:{id}")).collect();
+    let previous = gate.clone();let key=ledger_key(state)?;let mut history=ledger(state)?;
+    for issue in history.issues.values_mut().filter(|issue|obsolete.contains(&issue.id)) { issue.status=Status::Superseded; }
+    let digest=crate::execution_evidence::digest(previous.to_string().as_bytes());
+    state.receipts.insert(format!("/contract/verification-history/{digest}"),previous);
+    state.receipts.insert(key,json!(history));state.phase=RunPhase::Verify;
+    Ok(true)
+}
+
 pub(crate) fn frozen_requirements(state: &RunCheckpoint) -> Result<Vec<Requirement>, String> {
     let spec: FrozenSpec =
         serde_json::from_value(state.receipts[SPEC].clone()).map_err(|e| e.to_string())?;
@@ -921,9 +971,13 @@ pub(crate) fn verify_report(state: &RunCheckpoint, report: &Value) -> Result<(),
     if state.phase == RunPhase::Execute {
         if !matches!(
             report["action"].as_str(),
-            Some("submit" | "wait" | "request_change")
+            Some("submit" | "wait" | "replan" | "request_change")
         ) {
-            return Err("冻结需求只能通过变更请求修改".into());
+            return Err("执行阶段须返回 submit、wait、replan 或 request_change；修改冻结需求须通过变更请求".into());
+        }
+        if report["action"] == "replan" && !report["spec"].is_null()
+            && report["spec"] != state.receipts[SPEC]["requirements"] {
+            return Err("重排只能调整剩余派单，修改冻结需求须通过变更请求".into());
         }
         if report["action"] == "submit" {
             let claims: Vec<Claim> = decode(report, "claims")?;
@@ -980,7 +1034,7 @@ pub(crate) fn finish_verification(state: &mut RunCheckpoint, result: Value) -> R
         ledger.repeated_gate_failures = 0;
         ledger.gate_failure_signature = None;
         for (id, issue) in &mut ledger.issues {
-            if id.starts_with("gate:") {
+            if id.starts_with("gate:") && issue.status != Status::Superseded {
                 issue.status = Status::Resolved;
             } else if matches!(issue.status, Status::FixPlanned | Status::Fixed) {
                 issue.status = Status::FixSubmitted;
@@ -1546,6 +1600,7 @@ pub(crate) fn context(state: &RunCheckpoint) -> Result<Value, String> {
     }
     Ok(json!({
         "requirements":requirements_for(state,state.next_pending().ok_or("缺少当前派单")?)?,
+        "verification_requirements":verification_requirements(state,state.next_pending().ok_or("缺少当前派单")?)?,
         "issues":ledger.issues,
         "rulings":ledger.rulings,
         "revalidation":state.receipts.get("/contract/revalidation"),

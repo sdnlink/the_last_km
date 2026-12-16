@@ -504,7 +504,7 @@ pub(super) fn run(
         &json!({"acceptance_tests":checkpoint.receipts.get(workflow_contract::TESTS)}),
     )?;
     add_frozen_tests(&root, &tests, &mut configured)?;
-    let checks = workflow_contract::requirements_for(checkpoint, task)?;
+    let checks = workflow_contract::verification_requirements(checkpoint, task)?;
     let project_coverage = project_pipeline::coverage_rule(state);
     let project_paths = project_coverage
         .as_ref()
@@ -542,6 +542,12 @@ pub(super) fn run(
         ))
     {
         ids.extend(configured.keys().cloned());
+    }
+    // A milestone cannot omit a frozen coverage check for production lines it changes.
+    for rule in checks.iter().filter_map(|row| row.diff_coverage.as_ref()) {
+        if changed.keys().any(|file| rule.paths.iter().any(|path| project_pipeline::includes(file, path))) {
+            ids.insert(rule.check_id.clone());
+        }
     }
     let mut results = vec![];
     if let Some(scope) = project_pipeline::candidate_scope(state, &base, &captured)? {
@@ -778,7 +784,7 @@ pub(super) fn integration_check(
             .unwrap_or("main")
             == state.active_repository
         {
-            for requirement in workflow_contract::requirements_for(checkpoint, assignment)? {
+            for requirement in workflow_contract::verification_requirements(checkpoint, assignment)? {
                 applicable_tests.extend(requirement.check_ids);
                 applicable_tests.extend(requirement.precheck_ids);
             }

@@ -10,7 +10,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 
-async function fixture(t,{memory=false}={}){
+async function fixture(t,{memory=false,native=false}={}){
  const root=await mkdtemp(path.join(tmpdir(),'refresh-efficiency-')),project=path.join(root,'project');await mkdir(project);
  const args=['--bind','127.0.0.1:0'];
  if(memory){
@@ -24,8 +24,19 @@ async function fixture(t,{memory=false}={}){
  const url=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error(stderr)),15000);server.on('error',reject);createInterface({input:server.stdout}).on('line',line=>{if(line.startsWith('Listening on ')){clearTimeout(timer);resolve(line.slice(13));}});});
  const api=async(route,payload)=>{const response=await fetch(url+route,payload===undefined?{}:{method:'POST',headers:{'content-type':'application/json',origin:url},body:JSON.stringify(payload)});if(!response.ok)throw Error(await response.text());return response.json();};
  const create=async(name,script)=>api('/api/tasks',{name,modules:[{name:'真实日志',program:process.execPath,args:['-e',script],cwd:project}]});
- const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(async()=>{if(process.env.AUTO_MONITOR_UI_COVERAGE){await mkdir(process.env.AUTO_MONITOR_UI_COVERAGE,{recursive:true});await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,`refresh-${t.name.replace(/[^a-z0-9]/gi,'_')}.json`),JSON.stringify(await page.coverage.stopJSCoverage()));}await browser.close();});
  const page=await browser.newPage(),errors=[],requests=[];page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(String(error)));page.on('request',request=>{const pathname=new URL(request.url()).pathname;if(pathname==='/api/tasks'||pathname.endsWith('/logs'))requests.push(pathname);});
+ if(native)await page.addInitScript(()=>{
+  window.nativeRequests=[];
+  window.__TAURI__={core:{async invoke(command,args={}){
+   window.nativeRequests.push(command);
+   if(command==='desktop_ready')return;
+   const url=command==='list_tasks'?'/api/tasks':command==='service_operation'?`/api/service/${args.action}`:command==='module_logs'?`/api/tasks/${args.taskId}/modules/${args.moduleId}/logs`:`/api/tasks/${args.taskId}/${args.action}`;
+   const response=await fetch(url,['list_tasks','module_logs'].includes(command)?{}:{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(args.payload||{})});
+   if(!response.ok)throw Error(await response.text());return response.json();
+  }},event:{async listen(name,callback){const events=new EventSource('/api/events');events.onmessage=({data})=>callback({payload:JSON.parse(data)});return ()=>events.close();}}};
+ });
+ if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});
  t.after(()=>assert.deepEqual(errors,[]));
  return {page,api,create,url,project,requests};
 }
@@ -94,4 +105,23 @@ test('memory-only sessions retain streamed output without polling disk logs',{ti
  await page.evaluate(()=>{window.hiddenForTest=false;document.dispatchEvent(new Event('visibilitychange'));});
  await page.waitForFunction(()=>document.querySelector('.task-status')?.dataset.state==='Succeeded'&&document.querySelector('.stdout')?.textContent.includes('内存输出结束')&&document.querySelector('.stderr')?.textContent.includes('内存错误流'));
  assert.equal(requests.filter(value=>value.endsWith('/logs')).length,0);
+});
+
+
+test('unfocused native windows freeze task rendering and catch up without stopping work',{timeout:60000},async t=>{
+ const {page,api,create,url,project}=await fixture(t,{native:true});
+ await create('遮挡后仍运行',"const fs=require('node:fs');let n=0;const timer=setInterval(()=>{console.log('持续执行 '+n++);if(fs.existsSync('finish')){clearInterval(timer);console.log('后台执行完成');}},100)");
+ await page.goto(url);await page.getByRole('button',{name:'运行任务',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('.stdout')?.textContent.includes('持续执行'));
+ await page.evaluate(()=>{window.focusedForTest=false;Object.defineProperty(document,'hasFocus',{configurable:true,value:()=>window.focusedForTest});window.dispatchEvent(new Event('blur'));});
+ assert.equal(await page.evaluate(()=>document.hidden),false,'occluded desktop window is still reported visible');
+ await page.waitForTimeout(300);await observe(page);await page.evaluate(()=>window.nativeRequests=[]);
+ await writeFile(path.join(project,'finish'),'done');
+ await page.waitForTimeout(3000);
+ assert.equal((await api('/api/tasks'))[0].status,'Succeeded','backend continues while the window is covered');
+ assert.equal(await page.evaluate(()=>window.mutations),0,'no task repaint behind the covering window');
+ assert.deepEqual(await page.evaluate(()=>window.nativeRequests.filter(command=>['list_tasks','module_logs'].includes(command))),[]);
+ await page.evaluate(()=>{window.focusedForTest=true;window.dispatchEvent(new Event('focus'));});
+ await page.waitForFunction(()=>document.querySelector('.task-status')?.dataset.state==='Succeeded'&&document.querySelector('.stdout')?.textContent.includes('后台执行完成'));
+ const content=await page.locator('.stdout').textContent();assert.equal(content.split('后台执行完成').length-1,1,'returning does not duplicate log output');
 });

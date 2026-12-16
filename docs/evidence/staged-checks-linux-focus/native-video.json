@@ -1,0 +1,8 @@
+{
+  "path": "artifacts/staged-checks-linux-focus/covered.mkv",
+  "sha256": "a6c3e5beb12611ed17236b1d56e3403ad3f3b9f1ec6c25a072ab1a21ef7677a7",
+  "seconds": 45,
+  "frames": 450,
+  "distinct_frame_hashes": 1,
+  "scope": "Linux Xvfb/软件渲染，遮挡窗口持续持有焦点，后台命令完成，返回页面显示完成；不代表真实 GPU/合成器组合已全部验证。"
+}

@@ -333,3 +333,48 @@ fn acceptance_script_shell_preserves_old_receipts_and_binds_new_versions() {
     state.binding.input_revision = "new-shell".into();
     assert_eq!(revised_requirements(&state,&spec,&windows).unwrap().unwrap(),BTreeSet::from(["R1".into()]));
 }
+
+#[test]
+fn staged_checks_preserve_final_obligations_and_historical_fallback() {
+    let state = checkpoint();
+    let mut assignment = task("PREP", &[], &["main:1", "req:1:1"]);
+    assignment.contract.insert("delivery_scope".into(), json!("module"));
+    assignment.contract.insert("check_ids".into(), json!(["behavior"]));
+    let checks = verification_requirements(&state, &assignment).unwrap();
+    assert_eq!(checks.iter().flat_map(|row| row.check_ids.clone()).collect::<Vec<_>>(), ["behavior"]);
+    assert_eq!(requirements_for(&state, &assignment).unwrap().len(), 2);
+    assignment.contract.insert("delivery_scope".into(), json!("requirement"));
+    assert_eq!(verification_requirements(&state, &assignment).unwrap()[1].check_ids, ["regression"]);
+    assignment.contract.insert("delivery_scope".into(), json!("module"));
+    assignment.contract.insert("check_ids".into(), json!([]));
+    assert_eq!(verification_requirements(&state, &assignment).unwrap()[1].check_ids, ["regression"]);
+}
+
+#[test]
+fn structured_worker_can_replan_without_changing_frozen_requirements() {
+    let mut state = checkpoint();state.phase = RunPhase::Execute;
+    let mut report = json!({"action":"replan","spec_version":version(&state),"requests":["准备阶段只验文档，保留后续完整业务验收"]});
+    verify_report(&state, &report).unwrap();
+    report["spec"] = state.receipts[SPEC]["requirements"].clone();verify_report(&state, &report).unwrap();
+    report["spec"][0]["acceptance"] = json!("弱化验收");
+    assert!(verify_report(&state, &report).unwrap_err().contains("修改冻结需求"));
+    report["action"]=json!("dispatch");assert!(verify_report(&state, &report).unwrap_err().contains("执行阶段须返回"));
+}
+
+#[test]
+fn obsolete_future_gates_recheck_the_saved_candidate_without_resetting_budget() {
+    let mut state=checkpoint();state.phase=RunPhase::Execute;
+    state.tasks[0].contract.insert("criterion_ids".into(),json!(["main:1","req:1:1"]));
+    state.tasks[0].contract.insert("delivery_scope".into(),json!("module"));
+    state.tasks[0].contract.insert("check_ids".into(),json!(["behavior"]));
+    let old=json!({"binding":state.binding,"spec_version":version(&state),"task_id":"BUILD","passed":false,
+        "tree":"saved-tree","checks":[{"check_id":"regression","passed":false,"detail":"后续 App 尚未实现"}]});
+    finish_verification(&mut state,old.clone()).unwrap();let before=state.budget.clone();
+    assert!(recheck_staged_candidate(&mut state).unwrap());assert_eq!(state.phase,RunPhase::Verify);assert_eq!(state.budget,before);
+    assert!(state.receipts.iter().any(|(key,value)|key.starts_with("/contract/verification-history/")&&value==&old));
+    assert!(!recheck_staged_candidate(&mut state).unwrap());
+    pass(&mut state);assert_eq!(context(&state).unwrap()["issues"]["gate:regression"]["status"],"superseded");
+    assert_eq!(state.budget,before);
+    let mut real=old;real["checks"][0]["check_id"]=json!("behavior");finish_verification(&mut state,real).unwrap();
+    assert!(!recheck_staged_candidate(&mut state).unwrap());
+}

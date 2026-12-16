@@ -1,0 +1,25 @@
+{
+  "baseline": "87d5f7d5fa36ae6bccc74056af7b2ee52c5c7ce3",
+  "source_sha256": {
+    "crates/auto-monitor-core/src/agent_turn.rs": "12a53554b4c1361def14c719f98eadc8530c1152001d62f0762e233eba945b1f",
+    "crates/auto-monitor-core/src/agent_verification.rs": "8c654127dbc12c98006c9fff56b1be012fac182a747178daa31847a64a2a91ce",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "e036fdfb99a2cc23743f459f09ccf93cba96029c8e7de19cd0a7d02b739f2c2d",
+    "crates/auto-monitor-core/src/verification_script_tests.rs": "7e93756a0e16a14ebf3e8ba89b654f74389a30cd41edf5293f25a12f80b9a76e",
+    "crates/auto-monitor-core/src/workflow_contract.rs": "81d952a98accca166c72f34be892ab808d2313fa04fb9ec0b1d954c90914261a",
+    "crates/auto-monitor-core/src/workflow_contract_tests.rs": "9fb04faa9203a4ab5f14bdb0c49887b2480c1e8fa863a54e787381f5424b1325",
+    "crates/auto-monitor-core/tests/role_routing.rs": "5b1bb4378af292eecbf2274ea1ad120cbfe832fe3a606e833eb644bc58606f13",
+    "web/app.js": "457b1a6dd4d8612eac6e5b56abec9b96dfc7d076a3a740044e0b8e2fb670ab8d",
+    "web/tests/refresh-efficiency.spec.mjs": "270a90c6b9a1046589a8dcf5a68d928d953cbbc526f7f3a760d6099327f42ec0",
+    "web/tests/task-refresh.spec.mjs": "7f0c041ed7ae4acd0b58f77037d3e7e03dc32b06bbcc93f8cef7cb5c6f043630",
+    "web/transport.js": "24fdc064734ca630639fb68283fe146dafec93be3308b4eb4cd99baaf3bfe879",
+    "docs/staged-checks-and-linux-background.md": "a8880a49b0c278a184876f48a2e061d4f8a156ccbcf472beef9bbca9cc58eca2",
+    "Cargo.lock": "2f7360c1eb428348237129c6ec2611d23b06e000cdc221cf23324b254c6e9707",
+    "crates/auto-monitor-desktop/tauri.conf.json": "7d34d8724db1211bd1a97831cceb2f9612f3fcb7803aa8b4de3b90b7f773be3e"
+  },
+  "artifact_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "4be7d827d44d65e5f3005079c631bf6871c9f751275961cfff646e55aeba436d",
+    "dist/native/linux-x86_64/build-environment.txt": "f6b3faecf2e4d683ba8d55a3faab8500adcba533935b7a62171ec5bd7888e29d"
+  },
+  "scope": "Linux x86_64 0.4.7 debug 原生目录制品；原有 .run 安装包未重打包。"
+}

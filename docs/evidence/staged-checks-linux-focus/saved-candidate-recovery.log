@@ -1,0 +1,36 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 18.79s
+     Running unittests src/lib.rs (target/debug/deps/auto_monitor_core-01dab7222bb13706)
+
+running 1 test
+test agent_workflow::verification::script_tests::preparation_milestone_skips_future_app_gates_but_final_delivery_runs_them ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 0.56s
+
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 16 个当前构建根及 369 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 1 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 2 个当前构建根及 193 个依赖节点"
+    }
+  ]
+}

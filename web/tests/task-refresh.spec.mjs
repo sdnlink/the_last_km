@@ -51,3 +51,14 @@ test("a failed stale refresh preserves the queued update and later retries", asy
   assert.equal(await refresh(), "updated-task");
   assert.equal(calls, 4);
 });
+
+test('native focus polling pauses retries and removes listeners on shutdown',async()=>{
+ const {createTaskPoller}=await import('../transport.js');
+ const visibility=new EventTarget(),focus=new EventTarget();let focused=false,calls=0,errors=0;
+ visibility.hidden=false;visibility.hasFocus=()=>focused;
+ const poller=createTaskPoller({visibility,focus,delay:()=>5,refresh:async()=>{calls++;throw Error('读取失败');},onError:()=>errors++});
+ poller.schedule();await new Promise(resolve=>setTimeout(resolve,15));assert.equal(calls,0);
+ focused=true;focus.dispatchEvent(new Event('focus'));await new Promise(resolve=>setTimeout(resolve,15));assert.ok(calls>0);assert.equal(errors,calls);
+ focused=false;focus.dispatchEvent(new Event('blur'));const before=calls;await new Promise(resolve=>setTimeout(resolve,15));assert.equal(calls,before);
+ poller.stop();focused=true;focus.dispatchEvent(new Event('focus'));await new Promise(resolve=>setTimeout(resolve,15));assert.equal(calls,before);
+});

@@ -1,0 +1,23 @@
+{
+  "scope": "本次前端模块增改源码行，Chrome V8 实际范围；行至少一个非空白字符命中，不代表分支覆盖。",
+  "files": {
+    "/app.js": {
+      "measured": 4,
+      "hit": 4,
+      "missing": [],
+      "partially_uncovered_lines": [
+        455
+      ]
+    },
+    "/transport.js": {
+      "measured": 7,
+      "hit": 7,
+      "missing": [],
+      "partially_uncovered_lines": [
+        43
+      ]
+    }
+  },
+  "hit": 11,
+  "measured": 11
+}

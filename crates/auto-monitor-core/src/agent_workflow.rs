@@ -1244,6 +1244,10 @@ pub fn run(
             }
         }
         if crate::workflow_contract::enabled(&checkpoint) {
+            if state.pending.is_none() && crate::workflow_contract::recheck_staged_candidate(&mut checkpoint)? {
+                save_run(&journal, &checkpoint).map_err(err)?;
+                emit("stdout", "已保留旧阶段检查失败记录，按当前里程碑范围复验保存的候选。\n".as_bytes());
+            }
             if checkpoint.phase == RunPhase::Review
                 && !crate::workflow_contract::verified(&checkpoint)
             {

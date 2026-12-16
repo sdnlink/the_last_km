@@ -1,0 +1,22 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 22.37s
+     Running unittests src/lib.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-9f656f7e54aff338)
+
+running 1 test
+test workflow_contract::tests::staged_checks_preserve_final_obligations_and_historical_fallback ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 100 filtered out; finished in 0.00s
+
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/tmp/auto-monitor-codex-coverage/target/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 13 个当前构建根及 238 个依赖节点"
+    }
+  ]
+}

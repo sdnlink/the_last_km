@@ -1,0 +1,35 @@
+TAP version 13
+# Subtest: finished tasks reuse cached logs and do not redraw unchanged snapshots
+ok 1 - finished tasks reuse cached logs and do not redraw unchanged snapshots
+  ---
+  duration_ms: 13002.845651
+  ...
+# Subtest: hidden tasks update only their list status, then hydrate once on selection
+ok 2 - hidden tasks update only their list status, then hydrate once on selection
+  ---
+  duration_ms: 6835.724875
+  ...
+# Subtest: hidden windows stop polling and synchronize missed events on return
+ok 3 - hidden windows stop polling and synchronize missed events on return
+  ---
+  duration_ms: 9342.283925
+  ...
+# Subtest: memory-only sessions retain streamed output without polling disk logs
+ok 4 - memory-only sessions retain streamed output without polling disk logs
+  ---
+  duration_ms: 1704.198419
+  ...
+# Subtest: unfocused native windows freeze task rendering and catch up without stopping work
+ok 5 - unfocused native windows freeze task rendering and catch up without stopping work
+  ---
+  duration_ms: 6105.745252
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 37316.394329

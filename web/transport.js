@@ -23,12 +23,13 @@ export function createRefreshQueue(refresh) {
 
 // Completion events and user actions refresh immediately. Polling is only a
 // fallback for progress and missed events, and never runs behind a hidden window.
-export function createTaskPoller({ refresh, delay, onError, visibility = document }) {
+export function createTaskPoller({ refresh, delay, onError, visibility = document, focus = null }) {
   let timer = null, stopped = false;
   const clear = () => { clearTimeout(timer); timer = null; };
+  const paused = () => visibility.hidden || (focus && !visibility.hasFocus());
   const schedule = (milliseconds = delay()) => {
     clear();
-    if (stopped || visibility.hidden) return;
+    if (stopped || paused()) return;
     timer = setTimeout(async () => {
       timer = null;
       try { await refresh(); } catch (error) { onError(error); }
@@ -36,15 +37,17 @@ export function createTaskPoller({ refresh, delay, onError, visibility = documen
     }, milliseconds);
   };
   const request = () => schedule(0);
-  const changed = () => visibility.hidden ? clear() : request();
+  const changed = () => paused() ? clear() : request();
   visibility.addEventListener("visibilitychange", changed);
-  return { schedule, request, stop() { stopped = true; clear(); visibility.removeEventListener("visibilitychange", changed); } };
+  focus?.addEventListener("focus", changed);focus?.addEventListener("blur", changed);
+  return { schedule, request, stop() { stopped = true; clear(); visibility.removeEventListener("visibilitychange", changed);focus?.removeEventListener("focus", changed);focus?.removeEventListener("blur", changed); } };
 }
 
 export function createTransport() {
   const tauri = globalThis.__TAURI__;
   if (!tauri) return createBrowserTransport();
   return {
+    nativeWindow: true,
     listTasks: () => tauri.core.invoke("list_tasks"),
     desktopReady: () => tauri.core.invoke("desktop_ready"),
     checkUpdate: () => tauri.core.invoke("check_update"),

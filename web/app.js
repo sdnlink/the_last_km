@@ -30,7 +30,8 @@ search.addEventListener("input", filterTasks);
 const statuses = { Pending: "待运行", Running: "运行中", Pausing: "暂停中", Paused: "已暂停", Stopping: "停止中", Stopped: "已停止", Interrupted: "运行中断", Succeeded: "命令执行完成", Failed: "失败" };
 let transport, taskPoller;
 const activeStates = new Set(["Running", "Pausing", "Stopping"]);
-const visible = (view) => !document.hidden && view.page.isConnected && detail.contains(view.page);
+const foreground = () => !document.hidden && (!transport?.nativeWindow || document.hasFocus());
+const visible = (view) => foreground() && view.page.isConnected && detail.contains(view.page);
 
 function showPage(page, toolbar) {
   if (toolbar) toolbarSlot.replaceChildren(toolbar);
@@ -451,6 +452,7 @@ function updateTask(task) {
 
 const refreshTasks = createRefreshQueue(async () => {
   const tasks = await transport.listTasks();
+  if (!foreground()) return;
   updateRunningTasks(tasks);
   for (let index=taskButtons.length-1; index>=0; index--) {
     const button=taskButtons[index];
@@ -577,7 +579,7 @@ async function initialize() {
       if (!document.querySelector("#create-dialog").open) document.querySelector("#create-task").click();
     }
   });
-  taskPoller = createTaskPoller({ refresh: refreshTasks, onError: report, delay: () =>
+  taskPoller = createTaskPoller({ refresh: refreshTasks, onError: report, focus: transport.nativeWindow ? window : null, delay: () =>
     [...views.values()].some(({task}) => activeStates.has(task.status) || automaticRecoveryPending(task) || task.workflow?.input_reviews?.some(row => row.status === 'analyzing')) ? 2000 : 10000 });
   taskPoller.schedule();
   window.addEventListener("pagehide", () => taskPoller.stop(), { once: true });

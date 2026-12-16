@@ -1,0 +1,1 @@
+[{"task_id": "occlusion", "module_id": "main", "program": "/home/skn/.local/bin/node", "args": ["-e", "const fs=require('node:fs');fs.writeFileSync('started','yes');let n=0;const timer=setInterval(()=>console.log('后台输出 '+n++),200);setTimeout(()=>{clearInterval(timer);fs.writeFileSync('finished','yes');console.log('后台执行完成');},45000)"], "cwd": "/tmp/staged-focus-native-long/work"}]

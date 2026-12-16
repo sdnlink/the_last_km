@@ -983,7 +983,7 @@ class ProtocolPipelineTests(unittest.TestCase):
         monitor.function_tasks.current['kind'] = 'verification'
         self.assertEqual(_context(monitor, {}, 'execute')['writable_files'], [])
 
-    def test_worker_scope_gap_routes_directly_to_planner_preserving_candidate(self):
+    def test_worker_scope_gap_requires_referee_before_planner_preserving_candidate(self):
         saved = self.root/'scope-evidence.txt'
         worker=ProtocolProvider('worker',[
             {**message('replan',requests=['将 helper.py 加入当前派单的补充范围'],evidence=['入口调用 helper.py，当前范围缺失']),
@@ -995,13 +995,55 @@ class ProtocolPipelineTests(unittest.TestCase):
             self.assertEqual(context['worker_report']['action'],'replan')
             self.assertEqual(saved.read_text(),'real investigation')
             self.assertEqual(context['task']['id'],self.final['id'])
-        reviewer=ProtocolProvider('reviewer',[self.planned(),
+        reviewer=ProtocolProvider('reviewer',[self.planned(),message('retry_reviewer'),
+            message('replan',requests=['保留原需求，核对并重排文件权限']),
             {**self.planned(revised),'inspect':inspect},message('accept',module_ids=['main'])])
-        report=self.monitor(worker,reviewer).run()
+        report=self.monitor(worker,reviewer,referee=True).run()
         self.assertEqual(report.status,'done',report.summary)
         self.assertEqual(len(worker.calls),2)
-        self.assertEqual(len(reviewer.calls),3)
+        self.assertEqual(len(reviewer.calls),5)
         self.assertEqual((self.root/'helper.py').read_text(),'result = 1\n')
+
+    def test_worker_scope_gap_without_referee_waits_and_resume_does_not_execute_worker(self):
+        worker=ProtocolProvider('worker',[message('replan',requests=['先裁决文件边界'],evidence=['需要额外路径'])])
+        reviewer=ProtocolProvider('reviewer',[self.planned()])
+        report=self.monitor(worker,reviewer,referee=False).run()
+        self.assertEqual(report.status,'action_required')
+        self.assertIn('Referee',report.summary)
+        state=json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(state['resume_phase'],'recover')
+        self.assertEqual(state['worker_report']['action'],'replan')
+        replay_worker=ProtocolProvider('worker',[])
+        replay_reviewer=ProtocolProvider('reviewer',[])
+        resumed=self.monitor(replay_worker,replay_reviewer,referee=False,resume=True).run()
+        self.assertEqual(resumed.status,'action_required')
+        self.assertEqual(len(replay_worker.calls),0)
+        self.assertEqual(len(replay_reviewer.calls),0)
+
+    def test_captured_referee_result_is_consumed_even_if_referee_is_now_disabled(self):
+        worker=ProtocolProvider('worker',[message('replan',requests=['裁决文件边界'],evidence=['需要额外路径'])])
+        reviewer=ProtocolProvider('reviewer',[self.planned()])
+        self.monitor(worker,reviewer,referee=False).run()
+        state=json.loads((self.run/'protocol-pipeline.json').read_text())
+        decision=pipeline_protocol.empty('wait','保存的 Referee 结论',task_id=self.final['id'],
+            candidate_id=state['candidate_id'],input_revision=state['input_revision'],wait_condition='等待外部条件')
+        output=self.run/'saved-referee.json'
+        output.write_text(json.dumps(decision))
+        state['captured_turn']={'stage':'recover','round':state['round'],'turn':{
+            'text':json.dumps(decision),'session_id':'saved-referee','exit_code':0,'timed_out':False,
+            'elapsed_s':0.01,'output_path':str(output),'command':[],'structured':True,'stderr':'','interruption':''}}
+        from auto_monitor.storage import write_json
+        write_json(self.run/'protocol-pipeline.json',state,durable=True)
+        replay_worker=ProtocolProvider('worker',[])
+        replay_reviewer=ProtocolProvider('reviewer',[])
+        report=self.monitor(replay_worker,replay_reviewer,referee=False,resume=True).run()
+        self.assertEqual(report.status,'action_required')
+        self.assertIn('保存的 Referee 结论',report.summary)
+        saved=json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(saved['referee_report'],decision)
+        self.assertNotIn('captured_turn',saved)
+        self.assertEqual(len(replay_worker.calls),0)
+        self.assertEqual(len(replay_reviewer.calls),0)
 
     def test_implementation_input_is_distinct_from_submitted_candidate_binding(self):
         captured={}

@@ -15,6 +15,15 @@ use crate::storage::replace_run_file;
 use crate::supervisor::{publication_gate, RouteError};
 
 const REFEREE_DECISION: &str = "/recovery/referee";
+pub(crate) const WORKER_REPLAN: &str = "/recovery/worker-replan";
+
+pub(crate) fn worker_replan_pending(state: &RunCheckpoint) -> bool {
+    state.receipts.get(WORKER_REPLAN).is_some_and(|report| {
+        report["candidate_id"] == state.binding.candidate_id
+            && report["input_revision"] == state.binding.input_revision
+            && state.next_pending().is_some_and(|task| report["task_id"] == task.id)
+    })
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FailedStage {
@@ -67,6 +76,9 @@ pub(crate) fn prepare_recovery(
             "Referee decision requires the recover phase",
         ));
     }
+    // A Worker cannot turn its own blocked execution into a Reviewer retry,
+    // including after the outer workflow journal was interrupted.
+    let failed_stage = if worker_replan_pending(&state) { FailedStage::Execute } else { failed_stage };
 
     let task = state.next_pending();
     let task_id = task.map_or("", |task| task.id.as_str());
@@ -145,6 +157,7 @@ pub(crate) fn prepare_recovery(
     if action != "wait" {
         crate::agent_workflow::managed_limits::record_ruling(&mut state, action == "replan")
             .map_err(|error| invalid_recovery(&error))?;
+        state.receipts.remove(WORKER_REPLAN);
     }
     state.phase = phase;
     state

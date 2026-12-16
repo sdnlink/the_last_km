@@ -2,6 +2,23 @@ use super::*;
 use project_pipeline::edge_tests::Project;
 
 #[test]
+fn ci_configuration_is_protected_even_before_files_exist() {
+    let project = Project::new();
+    let state = project.state();
+    let checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"execute","tasks":[],"accepted":[],
+        "budget":{"authorized":{},"used":{}},"receipts":{}
+    })).unwrap();
+    let protected = verification::protected_paths(&state, &checkpoint).unwrap();
+    for file in [".github/workflows/new.yml", ".gitlab-ci.yml", ".circleci/config.yml",
+        "Jenkinsfile", ".buildkite/pipeline.yml", "azure-pipelines.yml", "bitbucket-pipelines.yml",
+        ".auto-monitor-pipeline.json"] {
+        assert!(protected.iter().any(|path| crate::native_isolation::path_is_protected(file, path)), "{file}");
+    }
+    assert!(!protected.iter().any(|path| crate::native_isolation::path_is_protected("src/main.rs", path)));
+}
+
+#[test]
 fn automatic_acceptance_preserves_deferred_and_blocked_publication_outcomes() {
     assert!(delivery::Publication::Published
         .require_published()

@@ -1,0 +1,6 @@
+{
+  "crates/auto-monitor-core/src/workflow_contract.rs": "e3d882fdeffa4341528bfd01b6a90f0a0b8ee956e91512422fbb8025b980a7a8",
+  "crates/auto-monitor-core/src/supervisor.rs": "20b438c4e23e5a4c5d46021729cbcf5c98550c952e569cbe2e0da85a127d8331",
+  "crates/auto-monitor-core/src/agent_workflow.rs": "e35eb0a1813990748c34b3607b4f9923d1ff4ad894e7be19668c8a29847b3631",
+  "crates/auto-monitor-core/src/agent_delivery.rs": "a19a33c447ebece78d49021e0737d040763c2eee90f8f7ea82948222c242bb53"
+}

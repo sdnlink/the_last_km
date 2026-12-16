@@ -1,0 +1,7 @@
+{
+  "sources": {
+    "auto_monitor/protocol_pipeline.py": "753dd147b6a32958bcd48451ad0dcb6b32e35521801c118090b9e2502387dbcf",
+    "auto_monitor/processes.py": "bd1fbe2e255a6572726026744fd543714e0d44205f9edccb10430b2bf62ff008"
+  },
+  "scope": "第三轮两个 Python 生产文件相对本轮保存基线的增改可执行行；标准库 trace 实测，dis 递归找可执行行，未命中行也保留分母。"
+}

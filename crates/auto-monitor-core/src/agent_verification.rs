@@ -186,6 +186,10 @@ pub(super) fn protected_paths(
     checkpoint: &RunCheckpoint,
 ) -> Result<Vec<String>, String> {
     let mut paths: BTreeSet<_> = state.config.protected_paths.iter().cloned().collect();
+    paths.extend([
+        ".github", ".gitlab-ci.yml", ".circleci", "Jenkinsfile", ".buildkite",
+        "azure-pipelines.yml", "bitbucket-pipelines.yml", project_pipeline::FILE,
+    ].into_iter().map(str::to_owned));
     paths.extend(workflow_contract::acceptance_paths(checkpoint));
     if let Some(policy) = state.project_policies.get(&state.active_repository) {
         paths.insert(project_pipeline::FILE.into());
@@ -773,31 +777,7 @@ pub(super) fn integration_check(
     )?;
     let requirements = workflow_contract::frozen_requirements(checkpoint)?;
     let task = checkpoint.next_pending().ok_or("缺少待合入派单")?;
-    let mut applicable_tests = BTreeSet::new();
-    for assignment in checkpoint.tasks.iter().filter(|assignment| {
-        assignment.id == task.id || checkpoint.accepted.contains(&assignment.id)
-    }) {
-        if assignment
-            .contract
-            .get("repository")
-            .and_then(Value::as_str)
-            .unwrap_or("main")
-            == state.active_repository
-        {
-            for requirement in workflow_contract::verification_requirements(checkpoint, assignment)? {
-                applicable_tests.extend(requirement.check_ids);
-                applicable_tests.extend(requirement.precheck_ids);
-            }
-            if state.config.managed_plan {
-                for field in ["check_ids", "publication_check_ids"] {
-                    applicable_tests.extend(assignment.contract.get(field)
-                        .and_then(Value::as_array).into_iter().flatten()
-                        .filter_map(Value::as_str).map(str::to_owned),
-                    );
-                }
-            }
-        }
-    }
+    let applicable_tests = workflow_contract::pipeline::integration_checks(checkpoint, task)?;
     if state.config.managed_plan
         && task.contract.get("delivery_scope").and_then(Value::as_str) != Some("requirement")
     {

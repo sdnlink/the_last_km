@@ -1,0 +1,35 @@
+{
+  "objects": {
+    "auto_monitor_core": "/tmp/conveyor-coverage/bin/auto_monitor_core",
+    "task_state_roundtrip": "/tmp/conveyor-coverage/bin/task_state_roundtrip",
+    "protocol_reports": "/tmp/conveyor-coverage/bin/protocol_reports",
+    "structured_workflow": "/tmp/conveyor-coverage/bin/structured_workflow",
+    "agent_workflow": "/tmp/conveyor-coverage/bin/agent_workflow",
+    "agent_workflow_corrected": "/tmp/conveyor-coverage/bin/agent_workflow_corrected"
+  },
+  "binary_hashes": {
+    "auto_monitor_core": "67791e5555c0543581f0ec3fb837773a5f7efd0cce1d29cca493cd04a8b8139d",
+    "task_state_roundtrip": "6820bf72869a30d54557f0e71e31eb8c8e27a5a613d797f7d3864af87bf1148e",
+    "protocol_reports": "cf45612d538a762b6827b687eaf0556e1d36757b10ba824e6a3a9544db393f55",
+    "structured_workflow": "2d49800294e84211985190ee33aa22d764128bd302fa2313f8a6df710af87487",
+    "agent_workflow": "0850d7aa3be209469bad3f56110b8563bbb780b2d78a2428c4deb82fe5339149",
+    "agent_workflow_corrected": "7a16893df26b1fc60b2dc48b76e91e7ed6d470abe2b0299800dc5d75791d6c7c"
+  },
+  "sources": {
+    "crates/auto-monitor-core/src/agent_managed_limits.rs": "e125bbffff2eeb31f4d949debc2653b7c097aa3b082c29ae1ea729446ce05bd7",
+    "crates/auto-monitor-core/src/agent_turn.rs": "8238d12cb12691e24a58397230d12f07af8155240cc87dbd27429039214ecc70",
+    "crates/auto-monitor-core/src/agent_verification.rs": "60d4d1da32112f88290f83a50715c9dda3e8a30eb27f0838b1c2d98e2af9f698",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "61ad8adec09e544d05c1921a14798295337f48b2fe3e07e6d248e42b9986001a",
+    "crates/auto-monitor-core/src/workflow_contract.rs": "069573d13ea9cfbdee15843b4ce7cbc32058ff06b9accc2b14d0f507aa59ef93",
+    "crates/auto-monitor-core/src/agent_report_correction.rs": "1ca7846cedd43ee4e9626c4146d61eb73819105ab461cdd2e5afaa7502ae81dd"
+  },
+  "rustflags": "-C instrument-coverage",
+  "scope": "本次加固涉及的六个 Rust 生产文件，git diff HEAD 新增行与 LLVM DA 相交，排除测试模块；不含预存的 planning.rs、protocol.rs 和 pipeline_policy.rs 改动。agent_verification.rs 预存改动为移除旧代码，不增加本次度量行。 另排除 workflow_contract.rs 中审计开始前已有的两行规划上下文字段。",
+  "base_commit": "73421777793877ba80de3d29f7263794338be912",
+  "excluded_preexisting_lines": {
+    "crates/auto-monitor-core/src/workflow_contract.rs": [
+      1581,
+      1582
+    ]
+  }
+}

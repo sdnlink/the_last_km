@@ -1,0 +1,22 @@
+
+running 3 tests
+test design_role ... ignored, invoked as an isolated design role
+test design_isolation_failure_from_a_dangling_protected_path_does_not_start_the_role ... ok
+致命错误：unable to write new index file
+test strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones ... FAILED
+
+failures:
+
+---- strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones stdout ----
+日志清理保留现场：key must be a string at line 1 column 2
+
+thread 'strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones' (5) panicked at crates/auto-monitor-core/tests/design_pipeline.rs:329:5:
+签收前不向原项目写入图纸
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones
+
+test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 3.23s
+

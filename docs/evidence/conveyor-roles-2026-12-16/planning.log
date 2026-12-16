@@ -1,0 +1,10 @@
+
+running 5 tests
+test publication_gate_recovers_from_original_binding_after_a_second_input_update ... ok
+test existing_owners_and_dependency_cycles_block_dispatch ... ok
+test approved_forward_references_preserve_contracts_and_dispatch_the_prerequisite ... ok
+test publication_gate_persists_new_input_and_accepted_predecessors ... ok
+test coverage_feedback_reopens_planning_and_preserves_retained_pending_work ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+

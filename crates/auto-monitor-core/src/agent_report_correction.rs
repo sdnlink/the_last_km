@@ -168,6 +168,9 @@ pub(super) fn correct(
     state.report_repairs = 0;
     state.last_error.clear();
     checkpoint.phase = phase;
+    // Only an explicit, validated operator correction may release this stop.
+    // Attempt and arbitration counters remain in the checkpoint.
+    managed_limits::clear_escalation(&mut checkpoint);
     let name = format!("{}-{current}.json", state.calls);
     commit(directory, state, &checkpoint, audit, &name)?;
     Ok(

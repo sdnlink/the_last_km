@@ -260,6 +260,7 @@ pub fn parse_report(
     validate_array_limit(object, "modules", None)?;
     validate_array_limit(object, "execution_results", Some(MAX_ITEMS))?;
     validate_array_limit(object, "issue_resolutions", None)?;
+    validate_stage_fields(object, stage, action)?;
 
     if action == "wait" && object["wait_condition"].as_str().unwrap().trim().is_empty() {
         return Err(invalid("wait requires a specific wait_condition"));
@@ -283,6 +284,47 @@ pub fn parse_report(
     }
 
     Ok(ProtocolReport { value })
+}
+
+fn has_content(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Array(values) => !values.is_empty(),
+        Value::Object(values) => !values.is_empty(),
+        Value::String(value) => !value.is_empty(),
+        _ => true,
+    }
+}
+
+fn validate_stage_fields(object: &Map<String, Value>, stage: ProtocolStage, action: &str) -> Result<(), ProtocolError> {
+    let planning = stage == ProtocolStage::Plan || stage == ProtocolStage::Review && action == "dispatch";
+    for (field, allowed) in [
+        ("plan", planning), ("modules", planning),
+        ("retired_task_ids", planning && action == "dispatch"),
+        ("module_ids", matches!(stage, ProtocolStage::Plan | ProtocolStage::Coverage | ProtocolStage::Review)),
+        ("issue_resolutions", stage == ProtocolStage::Review),
+        ("execution_results", matches!(stage, ProtocolStage::Execute | ProtocolStage::Review)),
+        ("claims", stage == ProtocolStage::Execute),
+        ("issues", stage == ProtocolStage::Review),
+        ("issue_closures", stage == ProtocolStage::Review),
+        ("acceptance_evidence", stage == ProtocolStage::Review && action == "accept"),
+        ("responses", stage == ProtocolStage::Rebuttal && action == "respond"),
+        ("rulings", stage == ProtocolStage::Arbitrate && action == "rule"),
+        ("change_ruling", stage == ProtocolStage::Arbitrate && action == "rule"),
+        ("check_request", stage == ProtocolStage::Arbitrate && action == "request_check"),
+        ("change_request", matches!(stage, ProtocolStage::Execute | ProtocolStage::Review | ProtocolStage::Rebuttal) && action == "request_change"),
+        // An implementation replan may echo its spec; the frozen-contract
+        // validator separately rejects any change to that exact snapshot.
+        ("spec", stage == ProtocolStage::Plan || stage == ProtocolStage::Execute && action == "replan"),
+        ("acceptance_tests", stage == ProtocolStage::Plan),
+        ("bug", stage == ProtocolStage::Plan), ("diagnosis", stage == ProtocolStage::Plan),
+        ("design", stage == ProtocolStage::Plan),
+    ] {
+        if !allowed && object.get(field).is_some_and(has_content) {
+            return Err(invalid(format!("{field} is not allowed in {stage:?} with action {action}")));
+        }
+    }
+    Ok(())
 }
 
 fn validate_array_limit(

@@ -1,0 +1,23 @@
+
+running 3 tests
+test design_isolation_failure_from_a_dangling_protected_path_does_not_start_the_role ... ok
+test design_role ... ignored, invoked as an isolated design role
+test strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones ... FAILED
+
+failures:
+
+---- strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones stdout ----
+日志清理保留现场：key must be a string at line 1 column 2
+
+thread 'strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones' (25) panicked at crates/auto-monitor-core/tests/design_pipeline.rs:280:5:
+assertion `left == right` failed: phase=Review, error=report-format: invalid report format: required fields are missing or unknown fields are present, receipts=["/approval/plan", "/approval/plan/1c8bc635a85b664529802d47ceedd538b3083e96a8906476fe80602222e169c8", "/approval/required", "/contract/checks", "/contract/coverage-collectors", "/contract/issues/1797404771-task-1/CONCEPT", "/contract/required", "/contract/spec", "/contract/spec-check", "/contract/spec/3588c3af61ce251765214a7c8c3dcc6d30b3481f040957d5741dada48ba5e0f4", "/contract/tests", "/contract/verification", "/design/milestone-review", "/design/project-review", "/design/required", "/managed/escalated", "/managed/task/CONCEPT", "/publication/integration", "/recovery/phase-progress", "/submission/raw/CONCEPT", "/worker/input-tree", "CONCEPT"]
+  left: None
+ right: Some(Bool(true))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones
+
+test result: FAILED. 1 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.62s
+

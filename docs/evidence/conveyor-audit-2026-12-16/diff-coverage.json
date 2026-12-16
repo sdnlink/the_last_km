@@ -1,0 +1,140 @@
+{
+  "scope": "本次加固涉及的六个 Rust 生产文件，git diff HEAD 新增行与 LLVM DA 相交，排除测试模块；不含预存的 planning.rs、protocol.rs 和 pipeline_policy.rs 改动。agent_verification.rs 预存改动为移除旧代码，不增加本次度量行。 另排除 workflow_contract.rs 中审计开始前已有的两行规划上下文字段。",
+  "measured": 76,
+  "hit": 76,
+  "files": {
+    "crates/auto-monitor-core/src/agent_managed_limits.rs": {
+      "measured": 41,
+      "hit": 41,
+      "missing": [],
+      "counts": {
+        "20": 2399,
+        "21": 2399,
+        "22": 2399,
+        "23": 1937,
+        "27": 242,
+        "28": 242,
+        "29": 242,
+        "32": 242,
+        "33": 3623,
+        "34": 3623,
+        "35": 3623,
+        "36": 242,
+        "37": 242,
+        "39": 60,
+        "40": 64,
+        "41": 64,
+        "42": 64,
+        "43": 64,
+        "44": 64,
+        "46": 64,
+        "47": 60,
+        "49": 2657,
+        "50": 2657,
+        "82": 80,
+        "85": 20,
+        "86": 2,
+        "95": 1,
+        "117": 23,
+        "118": 23,
+        "119": 23,
+        "120": 23,
+        "121": 23,
+        "128": 200,
+        "132": 78,
+        "133": 82,
+        "134": 78,
+        "135": 78,
+        "146": 58,
+        "150": 104,
+        "151": 59,
+        "152": 59
+      }
+    },
+    "crates/auto-monitor-core/src/agent_report_correction.rs": {
+      "measured": 1,
+      "hit": 1,
+      "missing": [],
+      "counts": {
+        "173": 18
+      }
+    },
+    "crates/auto-monitor-core/src/agent_turn.rs": {
+      "measured": 8,
+      "hit": 8,
+      "missing": [],
+      "counts": {
+        "978": 1397,
+        "1639": 1365,
+        "1642": 9,
+        "1643": 1356,
+        "1645": 9,
+        "1648": 1347,
+        "1649": 1347,
+        "1650": 1347
+      }
+    },
+    "crates/auto-monitor-core/src/agent_verification.rs": {
+      "measured": 5,
+      "hit": 5,
+      "missing": [],
+      "counts": {
+        "189": 1795,
+        "190": 1795,
+        "191": 1795,
+        "192": 1795,
+        "780": 49
+      }
+    },
+    "crates/auto-monitor-core/src/agent_workflow.rs": {
+      "measured": 8,
+      "hit": 8,
+      "missing": [],
+      "counts": {
+        "1227": 1714,
+        "1646": 417,
+        "1648": 76,
+        "1989": 397,
+        "2200": 27,
+        "2254": 21,
+        "2255": 21,
+        "2294": 21
+      }
+    },
+    "crates/auto-monitor-core/src/workflow_contract.rs": {
+      "measured": 13,
+      "hit": 13,
+      "missing": [],
+      "counts": {
+        "1196": 175,
+        "1203": 6,
+        "1204": 1,
+        "1205": 5,
+        "1253": 26,
+        "1254": 25,
+        "1255": 25,
+        "1256": 2,
+        "1257": 23,
+        "1258": 1,
+        "1305": 172,
+        "1306": 25,
+        "1307": 147
+      }
+    }
+  },
+  "diagnostics": "",
+  "sources_unchanged": true,
+  "binaries_unchanged": true,
+  "profile_count": 6,
+  "profile_scope": "各执行沙箱中测试主进程 PID 2 的原始数据，测量协调器生产源码；不使用故障注入子进程的损坏或中断数据",
+  "profile_hashes": {
+    "/tmp/conveyor-coverage/final-profiles/248333363117532720_0-2.profraw": "216bc5f4ff0be0e7cbd46f49c942a37041b9287a3fc9d1129da9edacb9dff123",
+    "/tmp/conveyor-coverage/final-profiles/248372946609874480_0-2.profraw": "2a87949f603f237de5e946a566d1d48e52db6dbefb3e1c470e56fe4944050d54",
+    "/tmp/conveyor-coverage/final-profiles/3338473279338692457_0-2.profraw": "059d96bdeea2987ae4d07bbb184f76c5c312aba5ca12c948abd57e278e5f474e",
+    "/tmp/conveyor-coverage/final-profiles/4213006100974598374_0-2.profraw": "8a1201d0d0685318e71cfe9149dc7cf9df8f3accf05f032dc762c64fc3131ae7",
+    "/tmp/conveyor-coverage/final-profiles/4218329693773560725_0-2.profraw": "96aeaa8d4d92f9ab3aba09d00cb4d6752284089eedb9da0393371aaf4199fc49",
+    "/tmp/conveyor-coverage/final-profiles/9284511310346968645_0-2.profraw": "d75c14f695fb65d1f46278a07806240ceff0f7ba0975119c77ff57053822ed31"
+  },
+  "llvm_profdata_sha256": "1465f86d90a101aec15998c83e0466b960c5ab8130cccbd175db4f9c790ae230",
+  "llvm_cov_sha256": "bb415d8767d2ad73d72c01941f409ffc8f9478747ec7c18a7a69356735551ed9"
+}

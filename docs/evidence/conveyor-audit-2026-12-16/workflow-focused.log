@@ -1,0 +1,40 @@
+
+running 11 tests
+test current_run_bindings_in_planning_reports_advance_without_repeated_model_calls ... ok
+test corrected_report_keeps_original_output_requires_current_binding_and_resumes_the_candidate ... ok
+test budget_stop_keeps_saved_submission_and_resume_never_reexecutes_worker ... ok
+test codex_verification_starts_in_the_execution_directory_with_readonly_source ... ok
+test mcp_roles_complete_planning_implementation_review_and_git_delivery ... FAILED
+test planning_binding_aliases_never_accept_unrelated_tasks_candidates_or_old_input ... ok
+test malformed_worker_report_is_repaired_readonly_without_repeating_implementation ... ok
+test invalid_or_absent_reports_exhaust_two_repairs_and_wait_for_human_without_arbitration ... ok
+test unicode_filenames_outside_dispatch_are_rejected_before_publication ... ok
+test protected_files_remain_read_only_during_real_worker_delivery ... ok
+test each_accepted_assignment_reaches_main_before_the_next_assignment_runs ... ok
+
+failures:
+
+---- mcp_roles_complete_planning_implementation_review_and_git_delivery stdout ----
+/tmp/conveyor-focused-tests/native-agent-2-7/data/native-runs/task-1/turns/000002: 
+thread 'main' (2) panicked at /home/skn/code/auto_moniter/crates/auto-monitor-core/tests/support/mcp_server.rs:24:58:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+/tmp/conveyor-focused-tests/native-agent-2-7/data/native-runs/task-1/turns/000001: 
+thread 'main' (2) panicked at /home/skn/code/auto_moniter/crates/auto-monitor-core/tests/support/mcp_server.rs:24:58:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+thread 'mcp_roles_complete_planning_implementation_review_and_git_delivery' (1080) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:6009:5:
+assertion `left == right` failed: {"id":"task-1","kind":"agent","modules":[{"attempt":1,"detail":"MCP 服务在回应完成前退出：exit status: 101","id":"agent","name":"需求开发与独立验收","persistent":true,"runnable":true,"status":"Failed"}],"name":"完整原生开发闭环","status":"Failed","workflow":{"acceptance":{"configured":false,"modules":[],"requirements":[]},"accepted":[],"active_since":null,"assignment":null,"calls":2,"deliveries":[],"directory_project":null,"elapsed_seconds":0.386411755,"error":"MCP 服务在回应完成前退出：exit status: 101","execution_blocker":null,"execution_policy":{"idle_timeout_seconds":900,"max_output_bytes":8388608,"network_retry_seconds":120,"retry_delay_seconds":5,"turn_timeout_seconds":1800},"file_size_mb":0,"input_review_usage":{"calls":0,"seconds":0.0,"usage":{"accounted_calls":0,"cost_usd":0.0,"reported_turns":0,"tokens":0,"unknown_cost_turns":0,"unknown_token_turns":0,"unreported_turns":0}},"input_reviews":[],"intervention":{"binding":{"candidate_id":"3b4fde25b82073d1b12544607fa25158eaaf054b","input_revision":"1797401800-task-1","run_id":"task-1"},"call":2,"kind":"external_wait","next_action":"check_wait_condition","phase":"recover","reason":"MCP 服务在回应完成前退出：exit status: 101","responsible":"environment","task_id":null},"max_agent_calls":30,"max_agent_state_mb":0,"max_cost_usd":0.0,"max_history_mb":0,"max_runtime_seconds":36000,"max_shared_cache_mb":0,"max_storage_mb":20480,"max_tokens":0,"memory_mb":0,"paseo_sessions":[],"pending_inputs":[],"phase":"recover","plan_approval":null,"project_pipeline":{},"provider_usage":{"accounted_calls":2,"cost_usd":0.0,"reported_turns":0,"tokens":0,"unknown_cost_turns":2,"unknown_token_turns":2,"unreported_turns":2},"recovery_followup":{"enabled":false,"last_intervention":null,"rule":null},"recovery_replan_revision":"37e7b586f3303aa0b299e77192ca4deb2cf7d1fed9ac5c44d849afac1d25534b","recovery_wait":{"attempts":0,"binding":{"candidate_id":"3b4fde25b82073d1b12544607fa25158eaaf054b","input_revision":"1797401800-task-1","run_id":"task-1"},"condition":"MCP 服务在回应完成前退出：exit status: 101","config_digest":"597446d24649c33f3e2ac0d7a860a97837e2520780e714407c4eeaa0b0359f1e","expected_calls":2,"key":"c16d45e639b039c10f545cf091e60e60ed511603fb093f430f0424e50ece3332","last_error":"","last_observation":null,"last_probe_at":null,"next_probe_at":1797401816,"probe":{"kind":"retry_after","seconds":15},"probes":0,"resume_phase":"recover","role_wait":false,"status":"waiting","version":1},"repositories":{"main":{"source_branch":"main","source_root":"/tmp/conveyor-focused-tests/native-agent-2-7/project","task_branch":"auto-monitor/319814d2589045ff-task-1","workspace":"/tmp/conveyor-focused-tests/native-agent-2-7/data/native-runs/task-1/checkout"}},"repository":"main","requirement_queue":[],"resource_usage":null,"task_type":"code","total_usage":{"calls":2,"cost_usd":0.0,"seconds":0.386411755,"tokens":0,"unknown_cost_turns":2,"unknown_token_turns":2},"updated_at":1797401801,"usage_reports":[]}}
+  left: String("Failed")
+ right: "Succeeded"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    mcp_roles_complete_planning_implementation_review_and_git_delivery
+
+test result: FAILED. 10 passed; 1 failed; 0 ignored; 0 measured; 136 filtered out; finished in 14.09s
+

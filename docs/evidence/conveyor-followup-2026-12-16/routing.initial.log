@@ -1,0 +1,9 @@
+
+running 4 tests
+test worker_check_child ... ignored, subprocess launched by the Worker fixture
+test structured_worker_replan_reaches_planning_without_rewriting_spec_or_budget ... ok
+test watcher_forwards_worker_results_and_rejection_leaves_no_acceptance ... ok
+test only_a_bound_independent_acceptance_advances_after_a_failed_check ... ok
+
+test result: ok. 3 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.08s
+

@@ -89,6 +89,9 @@ fn role_artifact() {
             if refactor {
                 build["edit_files"] = json!(["app.txt", "public.txt", "complexity.txt"]);
             }
+            if matches!(model, "explicit-closure" | "arbitration-check-fails") {
+                build["edit_files"] = json!(["app.txt", "repair.txt"]);
+            }
             if coverage {
                 build["edit_files"] = json!(["app.txt", "src with spaces/extra.txt"]);
                 if model == "coverage-native" {
@@ -248,6 +251,11 @@ fn role_artifact() {
                 return;
             }
             if report["task_id"] == "BUILD" {
+                if workflow["verification"]["arbitration_checks"][0]["passed"] == false
+                    || model == "explicit-closure" && workflow["issues"]["I-1"]["status"] == "fix_planned"
+                {
+                    fs::write(workspace.join("repair.txt"), "修复后的候选，重新执行冻结检查并明确关闭问题\n").unwrap();
+                }
                 if integration && workflow["verification"]["commit"].is_string() {
                     assert_eq!(workflow["verification"]["passed"], false);
                     let checks = workflow["verification"]["checks"].as_array().unwrap();
@@ -443,6 +451,7 @@ fn role_artifact() {
                 && report["task_id"] == "BUILD"
                 && workflow["issues"]["I-1"]["status"] == "fix_submitted"
             {
+                assert!(workspace.join("repair.txt").is_file());
                 report["issue_closures"] = json!([{"id":"I-1","evidence":"核对重新提交后的真实结果及修复说明","candidate_tree":workflow["verification"]["tree"]}]);
             } else if report["task_id"] == "BUILD" && workflow["rulings"]["I-1"].is_null() {
                 report["action"] = json!("revise");
@@ -815,7 +824,13 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
         if stalled {
             assert_eq!(approval(&session)["status"],"escalated","{}",task_view(&session));
             let blocked=agent_workflow::read(&run).unwrap();
-            assert_eq!(blocked.calls,7);
+            assert_eq!(blocked.calls,10);
+            let checkpoint=open_run(&blocked.checkpoint_directory,&blocked.binding).unwrap();
+            assert_eq!(checkpoint.receipts["/managed/task/BUILD-A"]["attempts"],3);
+            assert_eq!(checkpoint.receipts["/managed/task/BUILD-A"]["rulings"],1,
+                "一次裁决只记一次；相同候选的重复恢复请求不新增裁决");
+            assert_eq!(blocked.report_repairs,2,"重复恢复报告只能修正两次");
+            assert!(checkpoint.accepted.is_empty());
             assert!(!project.join("a.txt").exists());
             launch(&session);
             assert_eq!(agent_workflow::read(&run).unwrap().calls,blocked.calls);

@@ -1,0 +1,40 @@
+{
+  "scope": "第三轮角色权限、重规划和裁决计数改动，五个 Rust 生产文件的本轮差异与 LLVM DA 行相交；不含前两轮改动和测试文件。",
+  "sources": {
+    "crates/auto-monitor-core/src/protocol.rs": "a31cb88227e7c28d362fa7abf9c748df6786e97fae00f25cd775a236c9bac380",
+    "crates/auto-monitor-core/src/recovery.rs": "c00824844b6abc6c1c3d4c645f964640336c7362ab60429bcf4793944026876b",
+    "crates/auto-monitor-core/src/supervisor.rs": "5bbc73416a81ecefdc8dc0bd84b27ad7977e2c2f4722efc9767bcada771fc998",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "230e2af1a988a1cd6697c3326f5bc9fa893fcf9841733f513b07e57977e41373",
+    "crates/auto-monitor-core/src/agent_turn.rs": "f94ea498566303cbbe24e2a6e2decd9f2b6c80b2f430617a3a24cb24f1963d35"
+  },
+  "objects": {
+    "plan_coverage": "/tmp/conveyor-third-coverage/bin/plan_coverage",
+    "role_pause": "/tmp/conveyor-third-coverage/bin/role_pause",
+    "referee_routing": "/tmp/conveyor-third-coverage/bin/referee_routing",
+    "role_routing": "/tmp/conveyor-third-coverage/bin/role_routing",
+    "auto_monitor_core": "/tmp/conveyor-third-coverage/bin/auto_monitor_core",
+    "protocol_reports": "/tmp/conveyor-third-coverage/bin/protocol_reports",
+    "review_requests": "/tmp/conveyor-third-coverage/bin/review_requests",
+    "design_pipeline": "/tmp/conveyor-third-coverage/bin/design_pipeline",
+    "structured_workflow": "/tmp/conveyor-third-coverage/bin/structured_workflow",
+    "agent_workflow": "/tmp/conveyor-third-coverage/bin/agent_workflow",
+    "structured_corrected": "/tmp/conveyor-third-coverage/bin/structured_corrected"
+  },
+  "binary_hashes": {
+    "plan_coverage": "712c91f05af2b5ec1be54131ca8dd83bfe917a6ed42a9a58ed341b5d411797f4",
+    "role_pause": "d8a78be4f6917ee8ec040f10134906233d0581eed83ba51940f0ac2e5504f7d2",
+    "referee_routing": "34f50defa98cf85995781d7a2d21ff721286495285795616141339697031f145",
+    "role_routing": "e35947d1571e65fc0803623f52fa12b4812c03624999ec0add6231acac517bda",
+    "auto_monitor_core": "541ae69219aae7342e8d1e525ab6aef851c9b68108bd040f465caa205bf9ba63",
+    "protocol_reports": "b9aa5ab44c829fb62d2dc085e877a623db6e794ce07f52192be9f8dd462a0f73",
+    "review_requests": "e34dcd363853c4b50f7f8fb45df390053de5c6eb059a631759fcd92640f1077d",
+    "design_pipeline": "2a223e6b66656614b7a132d95a1eee46c211266fa316d91af2a169934fc797ca",
+    "structured_workflow": "9fd843cbe77c2fdda423ba0b306ddf27df168ac0516bf5bfad02165eb0848949",
+    "agent_workflow": "6be6dc02006fc117140ba18be353c118a562a706bef1f1528f714f401002edbb",
+    "structured_corrected": "bd9fc3b30d6bee27fb928bae86a475618c8347afe1c79db6ce61ea508cdb3cb8"
+  },
+  "rustflags": "-C instrument-coverage",
+  "resources": {
+    "auto_monitor/role_handoff.json": "4f5ab9316b0f9a77ed7309261808beb01f7e81e3e1533d074fa7c1b4b3272f3b"
+  }
+}

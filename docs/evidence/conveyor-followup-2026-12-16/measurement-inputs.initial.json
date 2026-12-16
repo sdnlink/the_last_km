@@ -1,0 +1,28 @@
+{
+  "base_commit": "73421777793877ba80de3d29f7263794338be912",
+  "scope": "第二轮检查新增和修改的三个 Rust 生产文件；与本轮开始时保存源码的差异和 LLVM DA 行相交，排除测试模块。包含上一轮改动的文件只计本轮差异。",
+  "sources": {
+    "crates/auto-monitor-core/src/workflow_contract.rs": "e3d882fdeffa4341528bfd01b6a90f0a0b8ee956e91512422fbb8025b980a7a8",
+    "crates/auto-monitor-core/src/supervisor.rs": "20b438c4e23e5a4c5d46021729cbcf5c98550c952e569cbe2e0da85a127d8331",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "95c833a2ac5f41bfd15c445b77ba9c13c03db5451853e08fadb16d4fb6000cc6"
+  },
+  "objects": {
+    "review_requests": "/tmp/conveyor-followup-coverage/bin/review_requests",
+    "role_routing": "/tmp/conveyor-followup-coverage/bin/role_routing",
+    "role_pause": "/tmp/conveyor-followup-coverage/bin/role_pause",
+    "design_pipeline": "/tmp/conveyor-followup-coverage/bin/design_pipeline",
+    "auto_monitor_core": "/tmp/conveyor-followup-coverage/bin/auto_monitor_core",
+    "structured_workflow": "/tmp/conveyor-followup-coverage/bin/structured_workflow",
+    "agent_workflow": "/tmp/conveyor-followup-coverage/bin/agent_workflow"
+  },
+  "binary_hashes": {
+    "review_requests": "b0969286c1b699ee222d4a04e8e8a77fd2cc455d8010d30c18cbdb6b321a157c",
+    "role_routing": "c134fde18c35a28bb25f9125571233be71adf699a2fb65a9ac540bccb7aab40a",
+    "role_pause": "abf05c8e9eb61cca957c61c6f07ec49f4da7fbc32fd385c02d98bc3ebbce929b",
+    "design_pipeline": "f7d9f4a0b47e57fbed7db42195a68dd77b46783463346f57786058af0d5924e5",
+    "auto_monitor_core": "5a52e32369682d76082eab28f54ce5b05b457db27bb1cd65a6fec64db4b38041",
+    "structured_workflow": "fed3924c45c7738ad68f5fa2201231a7a183cb6f8cb344b10a3c15860004c6a5",
+    "agent_workflow": "ae12a1fb6c256b472ee66165a80b717ce633c2822ae9d80e995af8d82b8ed75a"
+  },
+  "rustflags": "-C instrument-coverage"
+}

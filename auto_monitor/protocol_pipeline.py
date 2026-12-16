@@ -728,6 +728,11 @@ def run(host, records):
         if review_guard.activate(host, state):
             _persist(host, state, records)
         phase = state['phase']
+        if phase == 'recover' and not host.config.referee and (state.get('captured_turn') or {}).get('stage') != 'recover':
+            reason = '当前恢复需要 Referee 裁决，请配置 Referee 或由人工处理；已有候选和报告已保留。'
+            state.update(phase='wait', resume_phase='recover', wait_condition=reason)
+            _persist(host, state, records)
+            return host._finish('action_required', reason, records, None)
         if phase in ('merge_execute','merge_review','merge_publish'):
             from auto_monitor.main_merge_flow import advance as advance_main_merge
             result=advance_main_merge(host,state,records)
@@ -850,7 +855,8 @@ def run(host, records):
             arbitration = state.get('review_arbitration') or {}
             merge_arbitration = arbitration.get('status') == 'requested' and arbitration.get('stage') == 'merge_review'
             reviewable = bool(merge_arbitration and (state.get('main_merge') or {}).get('worker_report')) or bool(current and (state.get('worker_report') or {}).get('task_id') == current.get('id')
-                              and state.get('worker_report_round') == state.get('round'))
+                              and state.get('worker_report_round') == state.get('round')
+                              and (state.get('worker_report') or {}).get('action') == 'submit')
             if phase == 'recover' and (message['action'] == 'retry_reviewer' and not reviewable
                     or message['action'] == 'retry_worker' and not host.function_tasks.current):
                 raise ValueError('当前没有对应 Worker 报告或派单，请返回 replan，或给出具体等待条件。')
@@ -926,8 +932,8 @@ def run(host, records):
                              worker_report_at=records[-1].concluded_at,
                              worker_report_root=state['execution_root'], phase='review')
                 if message['action'] == 'replan':
-                    state.update(phase='plan', requests=message['requests'])
-                    host._event('worker_plan_revision_requested', task_id=message['task_id'], target='reviewer')
+                    state.update(phase='recover', failed_stage='execute', error=message['summary'], requests=message['requests'])
+                    host._event('worker_plan_revision_requested', task_id=message['task_id'], target='referee')
                 host._next_round = index+1
                 host._event('worker_execution_reported', round=index,
                             results=len(message['execution_results']), task_id=message['task_id'])

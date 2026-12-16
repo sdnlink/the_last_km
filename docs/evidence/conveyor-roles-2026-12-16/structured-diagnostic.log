@@ -1,0 +1,18 @@
+
+running 1 test
+恢复请求：task-1：key must be a string at line 1 column 2
+
+thread 'managed_plan_lock_module_gate_and_terminal_retry_survive_restart' (4) panicked at crates/auto-monitor-core/tests/structured_workflow.rs:827:13:
+assertion `left == right` failed
+  left: 10
+ right: 7
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test managed_plan_lock_module_gate_and_terminal_retry_survive_restart ... FAILED
+
+failures:
+
+failures:
+    managed_plan_lock_module_gate_and_terminal_retry_survive_restart
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 21 filtered out; finished in 25.53s
+

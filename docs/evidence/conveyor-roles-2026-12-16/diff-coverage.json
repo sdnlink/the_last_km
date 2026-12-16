@@ -1,0 +1,122 @@
+{
+  "scope": "第三轮角色权限、重规划和裁决计数改动，五个 Rust 生产文件的本轮差异与 LLVM DA 行相交；不含前两轮改动和测试文件。",
+  "measured": 61,
+  "hit": 61,
+  "files": {
+    "crates/auto-monitor-core/src/protocol.rs": {
+      "measured": 35,
+      "hit": 35,
+      "missing": [],
+      "counts": {
+        "270": 4051,
+        "294": 4102,
+        "296": 14529,
+        "297": 14529,
+        "298": 35,
+        "299": 14481,
+        "300": 7,
+        "301": 3,
+        "302": 3,
+        "304": 14529,
+        "306": 4051,
+        "307": 4051,
+        "308": 80674,
+        "309": 4051,
+        "310": 4051,
+        "311": 4051,
+        "312": 4051,
+        "313": 4051,
+        "314": 4051,
+        "315": 4051,
+        "316": 4051,
+        "317": 4051,
+        "318": 4051,
+        "319": 4051,
+        "320": 4051,
+        "321": 4051,
+        "322": 4051,
+        "325": 4051,
+        "326": 4051,
+        "327": 4051,
+        "328": 4051,
+        "330": 80674,
+        "331": 34,
+        "332": 80640,
+        "334": 4017
+      }
+    },
+    "crates/auto-monitor-core/src/recovery.rs": {
+      "measured": 9,
+      "hit": 9,
+      "missing": [],
+      "counts": {
+        "20": 129,
+        "21": 129,
+        "22": 12,
+        "23": 11,
+        "24": 10,
+        "25": 12,
+        "26": 129,
+        "81": 71,
+        "160": 44
+      }
+    },
+    "crates/auto-monitor-core/src/supervisor.rs": {
+      "measured": 5,
+      "hit": 5,
+      "missing": [],
+      "counts": {
+        "870": 849,
+        "871": 4,
+        "872": 845,
+        "909": 23,
+        "910": 8
+      }
+    },
+    "crates/auto-monitor-core/src/agent_workflow.rs": {
+      "measured": 12,
+      "hit": 12,
+      "missing": [],
+      "counts": {
+        "1194": 2076,
+        "1195": 2076,
+        "1196": 58,
+        "1197": 3,
+        "1198": 55,
+        "1199": 58,
+        "1200": 3,
+        "1201": 3,
+        "1202": 3,
+        "1203": 3,
+        "1204": 55,
+        "2211": 36
+      }
+    },
+    "crates/auto-monitor-core/src/agent_turn.rs": {
+      "measured": 0,
+      "hit": 0,
+      "missing": [],
+      "counts": {}
+    }
+  },
+  "diagnostics": "",
+  "sources_unchanged": true,
+  "binaries_unchanged": true,
+  "profile_count": 11,
+  "profile_scope": "各执行沙箱中测试主进程 PID 2 的原始数据，测量协调器生产源码；不使用故障注入子进程的损坏或中断数据",
+  "profile_hashes": {
+    "/tmp/conveyor-third-coverage/profiles/1151882992117040890_0-2.profraw": "c9625d0aa16a8ab610c33ac39d1d4a8d3f59952c4b554e86f085be5944b4f99a",
+    "/tmp/conveyor-third-coverage/profiles/12134303293274737496_0-2.profraw": "26a36069f19e7cc0859e0a020205b90018a7417223e348180690f452afe11f74",
+    "/tmp/conveyor-third-coverage/profiles/17621072741160749820_0-2.profraw": "dfefb7a7a99eb9c8fe4b6610b5669ced7dbdd5240820967e70bf4d7ffa309246",
+    "/tmp/conveyor-third-coverage/profiles/259161015878395440_0-2.profraw": "528fdf14f6002cbe7981d04ba02073bfd0faaedf5fdec9b1047b24a972c0b2b5",
+    "/tmp/conveyor-third-coverage/profiles/2687112807516650773_0-2.profraw": "f40f06bb11f7deeb5cf1ef16a3b323a931d91f022ddac246dfbad9cf16250223",
+    "/tmp/conveyor-third-coverage/profiles/3338830722624241513_0-2.profraw": "2a7389c2f820c5ae65cdf877e9abda85c06868736b53f6ef56f3e3312080548b",
+    "/tmp/conveyor-third-coverage/profiles/3338830726919208809_0-2.profraw": "9fd14347eb3b14675511cd00511c90cd4e2e424bad735071d08688d469df4ebb",
+    "/tmp/conveyor-third-coverage/profiles/4218741055023676309_0-2.profraw": "3291b7bdd999a89599d8ddc65fc0708132b61ff670beba8fe9a50f1d8ef4a492",
+    "/tmp/conveyor-third-coverage/profiles/4513168595753845316_0-2.profraw": "de952957b301977d6bd50114c140f7155ecf21df93205118e9078eb853510878",
+    "/tmp/conveyor-third-coverage/profiles/605248960404497150_0-2.profraw": "a303fa9ea6f31a1f8ecea03c9652c3fb70a3ee8eab6b5dacd1f9495cb4317d19",
+    "/tmp/conveyor-third-coverage/profiles/9284968751212781125_0-2.profraw": "5fffb940f02244d04f7d4cd40c7688aa2ab2b74a57930fc9c5f319677a68fdfe"
+  },
+  "llvm_profdata_sha256": "1465f86d90a101aec15998c83e0466b960c5ab8130cccbd175db4f9c790ae230",
+  "llvm_cov_sha256": "bb415d8767d2ad73d72c01941f409ffc8f9478747ec7c18a7a69356735551ed9"
+}

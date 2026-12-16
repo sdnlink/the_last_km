@@ -1,0 +1,27 @@
+
+running 22 tests
+test bugfix_does_not_invoke_worker_when_reproduction_already_passes ... ok
+test bugfix_freezes_reproduction_before_worker_diagnoses_and_plans ... ok
+test approved_worker_change_refreezes_only_authorized_requirements_and_checks ... ok
+test candidate_printed_lcov_cannot_replace_controller_collected_coverage ... ok
+test bugfix_requires_a_failing_baseline_threshold_and_all_candidate_repetitions_to_pass ... ok
+test checks_cannot_redirect_coordinator_logs_through_writable_scratch ... ok
+test failed_arbitration_check_requires_worker_and_objective_gate_before_review ... ok
+test feature_requires_reported_and_covered_changed_lines_before_reviewer ... ok
+test feature_uses_frozen_reviewer_test_without_preconfigured_commands ... ok
+test integration_regression_keeps_target_unchanged_until_repaired_candidate_passes ... ok
+test native_llvm_profiles_produce_candidate_bound_incremental_coverage ... ignored, requires LLVM 13 compiler and profile runtime; run explicitly on the native acceptance host
+test planning_repairs_red_precheck_collision_without_implementing_or_dropping_the_precheck ... ok
+test project_policy_measures_changed_code_without_a_reviewer_coverage_rule ... ignored, requires LLVM 13 compiler and profile runtime; run explicitly on the native acceptance host
+test publication_rechecks_missing_or_changed_integration_reports ... ok
+test readonly_fix_response_requires_implementation_reverification_and_explicit_closure ... ok
+test refactor_checks_green_baseline_and_protects_existing_test_files ... ok
+test refactor_stops_when_baseline_metric_cannot_be_measured ... ok
+test referee_can_request_only_frozen_checks_and_receives_candidate_bound_results ... ok
+test managed_plan_lock_module_gate_and_terminal_retry_survive_restart ... ok
+test role_artifact ... ignored, invoked as a real isolated role process
+test runs_baseline_checks_and_only_reviews_verified_candidates_then_routes_disputes ... ok
+test rejected_worker_change_resumes_implementation_under_same_spec ... ok
+
+test result: ok. 19 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 95.29s
+

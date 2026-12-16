@@ -96,6 +96,57 @@ impl Drop for Run {
     }
 }
 
+#[test]
+fn worker_replan_provenance_survives_wait_and_prevents_reviewing_an_old_submission() {
+    let run = Run::new(true);
+    let mut state = run.checkpoint();
+    state.receipts.insert("FIRST".into(), run.report("submit", &[]));
+    state.receipts.insert("/contract/required".into(), json!(true));
+    save_run(&run.directory, &state).unwrap();
+    let replan = run.report("replan", &["当前派单受阻，请先裁决"]);
+    route_report(&run.directory, &run.binding, ReportRole::Worker, &replan.to_string()).unwrap();
+    assert_eq!(run.checkpoint().phase, RunPhase::Recover);
+    let before = run.disk_state();
+    assert!(matches!(run.recover(FailedStage::Review, &run.report("retry_reviewer", &["复用旧提交"])), Err(RouteError::NoBoundSubmission)));
+    assert_eq!(run.disk_state(), before);
+    let mut wait = run.report("wait", &["等待必要外部条件"]);
+    wait["wait_condition"] = json!("环境恢复后裁决");
+    run.recover(FailedStage::Review, &wait).unwrap();
+    assert_eq!(run.checkpoint().receipts["/recovery/worker-replan"], replan);
+    assert!(!run.checkpoint().receipts.contains_key("/managed/task/FIRST"));
+    run.enter_recovery();
+    assert!(matches!(run.recover(FailedStage::Review, &run.report("retry_reviewer", &["不得复用旧提交"])), Err(RouteError::NoBoundSubmission)));
+    run.recover(FailedStage::Review, &run.report("retry_worker", &[WORKER_REQUEST])).unwrap();
+    let after = run.checkpoint();
+    assert_eq!(after.phase, RunPhase::Execute);
+    assert_eq!(after.receipts["/managed/task/FIRST"]["rulings"], 1);
+    assert!(!after.receipts.contains_key("/recovery/worker-replan"));
+    assert_eq!(after.receipts["/execution/replan"], replan, "保留原始受阻请求");
+}
+
+#[test]
+fn a_stale_worker_request_does_not_override_the_current_recovery_stage() {
+    for field in ["candidate_id", "input_revision", "task_id"] {
+        let run = Run::new(true);
+        let mut state = run.checkpoint();
+        state.phase = RunPhase::Recover;
+        state.receipts.insert("FIRST".into(), run.report("submit", &[]));
+        let mut stale = run.report("replan", &["旧请求"]);
+        stale[field] = json!("old");
+        state.receipts.insert("/recovery/worker-replan".into(), stale);
+        save_run(&run.directory, &state).unwrap();
+        assert!(matches!(run.recover(FailedStage::Review, &run.report("retry_reviewer", &[REVIEWER_REQUEST])).unwrap().target, RecoveryTarget::Reviewer { .. }));
+    }
+    let run = Run::new(false);
+    let mut state = run.checkpoint();
+    state.receipts.insert("/recovery/worker-replan".into(), run.report("replan", &["旧请求没有派单"]));
+    save_run(&run.directory, &state).unwrap();
+    let mut wait = run.report("wait", &[]);
+    wait["wait_condition"] = json!("等待规划前提");
+    run.recover(FailedStage::Plan, &wait).unwrap();
+    assert_eq!(run.checkpoint().phase, RunPhase::Waiting);
+}
+
 #[derive(Default)]
 struct Roles {
     worker: Vec<Option<RecoveryRoute>>,

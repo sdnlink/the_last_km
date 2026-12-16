@@ -1,0 +1,12 @@
+
+running 7 tests
+test corrected_report_keeps_original_output_requires_current_binding_and_resumes_the_candidate ... ok
+test budget_stop_keeps_saved_submission_and_resume_never_reexecutes_worker ... ok
+test invalid_or_absent_reports_exhaust_two_repairs_and_wait_for_human_without_arbitration ... ok
+test each_accepted_assignment_reaches_main_before_the_next_assignment_runs ... ok
+test restored_review_without_frozen_requirements_stops_before_any_role_call ... ok
+test native_session_runs_real_roles_publishes_and_reopens_without_python ... ok
+test waiting_review_respects_pause_stop_and_manual_resume_keeps_the_saved_submission ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 141 filtered out; finished in 6.29s
+

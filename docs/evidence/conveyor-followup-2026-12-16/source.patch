@@ -1,0 +1,118 @@
+--- a/crates/auto-monitor-core/src/workflow_contract.rs
++++ b/crates/auto-monitor-core/src/workflow_contract.rs
+@@ -976,0 +977,3 @@
++    if state.phase == RunPhase::Review {
++        require_verified(state)?;
++    }
+@@ -1023,0 +1027,10 @@
++}
++
++/// Enforce the objective gate at shared boundaries, including restored routes.
++pub(crate) fn require_verified(state: &RunCheckpoint) -> Result<(), String> {
++    if (state.receipts.contains_key(SPEC) || state.receipts.contains_key(REQUIRED))
++        && (!enabled(state) || !verified(state))
++    {
++        return Err("缺少与当前冻结需求、派单和候选绑定的通过检查，不能进入审查或登记验收".into());
++    }
++    Ok(())
+@@ -1179,0 +1193,3 @@
++    if report["action"] == "accept" {
++        require_verified(state)?;
++    }
+@@ -1253,6 +1268,0 @@
+-        if let Some(requirement) = issue.ref_requirement.as_ref().filter(|_| issue.blocking()) {
+-            rejected_requirements.insert(requirement.clone());
+-            if ledger.rejected_requirements.contains(requirement) {
+-                recurrent.insert(issue.id.clone());
+-            }
+-        }
+@@ -1305,0 +1316,8 @@
++        for issue in ledger.issues.values().filter(|issue| issue.blocking()) {
++            if let Some(requirement) = &issue.ref_requirement {
++                rejected_requirements.insert(requirement.clone());
++                if ledger.rejected_requirements.contains(requirement) {
++                    recurrent.insert(issue.id.clone());
++                }
++            }
++        }
+--- a/crates/auto-monitor-core/src/supervisor.rs
++++ b/crates/auto-monitor-core/src/supervisor.rs
+@@ -707,0 +708,2 @@
++    crate::workflow_contract::require_verified(&state)
++        .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+@@ -753,0 +756,13 @@
++    if state.phase != RunPhase::Review {
++        return Err(RouteError::UnexpectedPhase { role: ReportRole::Reviewer, phase: state.phase });
++    }
++    crate::workflow_contract::require_verified(state)
++        .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
++    if crate::workflow_contract::enabled(state)
++        && crate::workflow_contract::has_blocking_issues(state)
++            .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?
++    {
++        return Err(RouteError::Protocol(ProtocolError::InvalidFormat(
++            "仍有未解决的阻塞问题，不能登记验收".into(),
++        )));
++    }
+@@ -812,0 +828,4 @@
++    if role == ReportRole::Reviewer {
++        crate::workflow_contract::require_verified(&state)
++            .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
++    }
+--- a/crates/auto-monitor-core/src/agent_workflow.rs
++++ b/crates/auto-monitor-core/src/agent_workflow.rs
+@@ -1235,0 +1236,3 @@
++        if checkpoint.phase == RunPhase::Review {
++            crate::workflow_contract::require_verified(&checkpoint)?;
++        }
+@@ -1240,7 +1242,0 @@
+-            }
+-            if checkpoint.phase == RunPhase::Review
+-                && !crate::workflow_contract::verified(&checkpoint)
+-            {
+-                return Err(
+-                    "缺少与当前冻结需求和候选绑定的通过检查，不能开始 Reviewer 审查".into(),
+-                );
+@@ -1300 +1296,5 @@
+-        let staged_review = if checkpoint.phase == RunPhase::Review {
++        // Automatic design acceptance resumes through its controller gate;
++        // its publication summary is not a captured Reviewer protocol report.
++        let staged_review = if checkpoint.phase == RunPhase::Review
++            && design::automatic_check(&checkpoint)?.is_none()
++        {
+--- a/crates/auto-monitor-core/src/agent_delivery.rs
++++ b/crates/auto-monitor-core/src/agent_delivery.rs
+@@ -335,0 +336 @@
++    let hold_design_publication = state.config.task_type == "design" && automatic_check.is_some();
+@@ -405,12 +406,16 @@
+-        if let source_publication::Outcome::Waiting(reason) = source_publication::publish(
+-            directory,
+-            state.source_root(),
+-            &state.source_branch,
+-            &source,
+-            &commit,
+-        )? {
+-            return Ok(Publication::SourceBlocked(reason.into()));
+-        }
+-        merged = true;
+-    }
+-    directory_project::publish(directory, state)?;
++        if !hold_design_publication {
++            if let source_publication::Outcome::Waiting(reason) = source_publication::publish(
++                directory,
++                state.source_root(),
++                &state.source_branch,
++                &source,
++                &commit,
++            )? {
++                return Ok(Publication::SourceBlocked(reason.into()));
++            }
++            merged = true;
++        }
++    }
++    if !hold_design_publication {
++        directory_project::publish(directory, state)?;
++    }
+@@ -439 +444 @@
+-        delivery["written_to_directory"] = json!(true);
++        delivery["written_to_directory"] = json!(!hold_design_publication);

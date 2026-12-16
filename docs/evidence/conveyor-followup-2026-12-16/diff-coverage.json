@@ -1,0 +1,113 @@
+{
+  "scope": "第二轮检查涉及的 workflow_contract.rs、supervisor.rs、agent_workflow.rs 和 agent_delivery.rs 四个 Rust 生产文件；只计与本轮开始保存源码的差异和 LLVM DA 行相交，排除测试模块，不包含上一轮改动。",
+  "measured": 61,
+  "hit": 61,
+  "files": {
+    "crates/auto-monitor-core/src/workflow_contract.rs": {
+      "measured": 20,
+      "hit": 20,
+      "missing": [],
+      "counts": {
+        "977": 422,
+        "978": 210,
+        "979": 212,
+        "1027": 883,
+        "1030": 854,
+        "1031": 854,
+        "1032": 735,
+        "1034": 87,
+        "1035": 767,
+        "1036": 767,
+        "1193": 240,
+        "1194": 193,
+        "1195": 47,
+        "1316": 69,
+        "1317": 47,
+        "1318": 46,
+        "1319": 46,
+        "1320": 10,
+        "1321": 36,
+        "1322": 1
+      }
+    },
+    "crates/auto-monitor-core/src/supervisor.rs": {
+      "measured": 18,
+      "hit": 18,
+      "missing": [],
+      "counts": {
+        "708": 17,
+        "709": 17,
+        "756": 125,
+        "757": 2,
+        "758": 123,
+        "759": 123,
+        "760": 123,
+        "761": 105,
+        "762": 71,
+        "763": 71,
+        "765": 2,
+        "766": 2,
+        "767": 2,
+        "768": 101,
+        "828": 238,
+        "829": 118,
+        "830": 118,
+        "831": 120
+      }
+    },
+    "crates/auto-monitor-core/src/agent_workflow.rs": {
+      "measured": 5,
+      "hit": 5,
+      "missing": [],
+      "counts": {
+        "1236": 675,
+        "1237": 191,
+        "1238": 484,
+        "1298": 674,
+        "1299": 190
+      }
+    },
+    "crates/auto-monitor-core/src/agent_delivery.rs": {
+      "measured": 18,
+      "hit": 18,
+      "missing": [],
+      "counts": {
+        "336": 154,
+        "406": 87,
+        "407": 79,
+        "408": 79,
+        "409": 79,
+        "410": 79,
+        "411": 79,
+        "412": 79,
+        "413": 1,
+        "414": 1,
+        "415": 77,
+        "416": 77,
+        "417": 8,
+        "418": 2,
+        "419": 87,
+        "420": 79,
+        "421": 8,
+        "444": 9
+      }
+    }
+  },
+  "diagnostics": "",
+  "sources_unchanged": true,
+  "binaries_unchanged": true,
+  "profile_count": 8,
+  "profile_scope": "各执行沙箱中测试主进程 PID 2 的原始数据，测量协调器生产源码；不使用故障注入子进程的损坏或中断数据",
+  "profile_hashes": {
+    "/tmp/conveyor-followup-coverage/release-profiles/1151538815983372026_0-2.profraw": "471b3336a909d22cc3f20f8e15ff65476923b571534bf54fce8d4c5a4369e0f7",
+    "/tmp/conveyor-followup-coverage/release-profiles/252555046127904304_0-2.profraw": "b633313e177a694acb0d883e9221de7084280c9094c364ea5d27d03110189d2c",
+    "/tmp/conveyor-followup-coverage/release-profiles/2686767530797612309_0-2.profraw": "d5e18963ae40dc47dbb37726de137fed5292ab180f1f2717fa06ba8319c46f5e",
+    "/tmp/conveyor-followup-coverage/release-profiles/3338512903637417833_0-2.profraw": "050e48e044076e92bd9161aed68b2043b9d97106da60b260bea3c488907e50b6",
+    "/tmp/conveyor-followup-coverage/release-profiles/4218230844043230101_0-2.profraw": "ceeebe672b04cb4eb358f70765964edaf2241cd660b6ef7a6e698747b51423ef",
+    "/tmp/conveyor-followup-coverage/release-profiles/4218828971924192149_0-2.profraw": "974f55be09e91228163c951428dc5c82b75ef2d725f49c2ddd164fa091399dc7",
+    "/tmp/conveyor-followup-coverage/release-profiles/4512824419620176452_0-2.profraw": "2d0bf4ba4e09eeff18b664d55e36c596044a66be84b5e4cef3327545104b9998",
+    "/tmp/conveyor-followup-coverage/release-profiles/604912469041062654_0-2.profraw": "1835ef952654e16a65b8fdd9ce463f922f37063c09812348031f9d046daa2cb4"
+  },
+  "llvm_profdata_sha256": "1465f86d90a101aec15998c83e0466b960c5ab8130cccbd175db4f9c790ae230",
+  "llvm_cov_sha256": "bb415d8767d2ad73d72c01941f409ffc8f9478747ec7c18a7a69356735551ed9"
+}

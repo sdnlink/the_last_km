@@ -1,5 +1,7 @@
 # 角色职责流水线
 
+本文的 Worker 执行检查及 `protocol-pipeline.json` 描述对应 Python 兼容入口。Rust 原生的冻结契约流程由控制器独立执行客观检查，使用 `state.json` 与 routing journal；两套入口的强制能力尚未完全一致。按传送带原则发现的缺口、此次加固和未完成项见[传送带强制约束审计](conveyor-enforcement-audit.md)。不能将本文的角色提示约定视为所有后端均已实现的工具权限边界。
+
 所有新任务及可迁移的历史审核任务统一使用 `pipeline_mode=protocol`。Watcher 仅做格式化协议校验、消息路由、检查点与运行控制；具体执行交给 Worker，验收判断交给 Reviewer。
 
 | 角色 | 工作 |
@@ -41,6 +43,8 @@ flowchart TD
 | Referee 恢复 | `retry_worker`、`retry_reviewer`、`replan`、`wait` |
 
 格式错误返回原角色，明确具体字段和正确填法；原候选、已完成操作和证据保留，不因此重启另一个 Worker。Reviewer 返回 `revise` 后，`requests` 直接进入下一轮 Worker。取证、缺依赖或临时目录准备不再要求人工先登记执行器。
+
+Worker 的 `replan` 只声明当前派单受阻并提供具体请求，不能直接启动规划。Rust 原生和 Python 兼容入口均先交 Referee，裁决为 `replan` 后才交 Reviewer；缺少 Referee 时保存等待状态，重新启动也不能直接回到 Worker。已保存且绑定有效的 Referee 结果仍可直接消费，不重复模型调用。Rust 另外限制各阶段可携带的非空输出字段：实施不能携带新派单、审核关闭或裁决内容，验收不能携带实施 claims，仲裁不能自行提交业务实现。中性空字段保留历史模板兼容。
 
 规划校验分别指出重复编号、已验收编号、未知引用及依赖顺序错误，并标出具体数组位置。原生角色 Schema 的简写引用只列出当前待办；新增派单使用完整字段。跨仓工作区、关联运行目录和发出方合同原样提供给角色核对，不再使用旧 Watcher 检查门禁。新协议已验收记录在控制台显示 Reviewer 接收信息，与历史回执分别展示。
 

@@ -180,6 +180,12 @@ fn design_role() {
 
 #[test]
 fn strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_milestones() {
+    for plain_directory in [false, true] {
+        run_design_milestones(plain_directory);
+    }
+}
+
+fn run_design_milestones(plain_directory: bool) {
     let root = Project(std::env::temp_dir().join(format!(
             "am-design-pipeline-{}-{}",
             std::process::id(),
@@ -190,12 +196,14 @@ fn strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_mi
         )));
     let project = root.0.join("project");
     fs::create_dir_all(&project).unwrap();
-    for args in [
-        vec!["init", "-b", "main"],
-        vec!["config", "user.name", "设计验收"],
-        vec!["config", "user.email", "test@example.com"],
-    ] {
-        git(&project, &args);
+    if !plain_directory {
+        for args in [
+            vec!["init", "-b", "main"],
+            vec!["config", "user.name", "设计验收"],
+            vec!["config", "user.email", "test@example.com"],
+        ] {
+            git(&project, &args);
+        }
     }
     fs::write(project.join("README.md"), "原始业务说明").unwrap();
     fs::write(
@@ -203,8 +211,10 @@ fn strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_mi
         r#"{"version":1}"#,
     )
     .unwrap();
-    git(&project, &["add", "."]);
-    git(&project, &["commit", "-m", "记录设计验收基线"]);
+    if !plain_directory {
+        git(&project, &["add", "."]);
+        git(&project, &["commit", "-m", "记录设计验收基线"]);
+    }
     let role = json!({"program":std::env::current_exe().unwrap(),"provider":"adapter",
         "args":["--ignored","--exact","design_role","--nocapture","--quiet","--","{context}","{report}"]});
     let data = root.0.join("data");
@@ -278,8 +288,9 @@ fn strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_mi
     )
     .unwrap();
     assert_eq!(
-        checkpoint.receipts["/publication/check-gate"]["repairing"],
-        true
+        checkpoint.receipts.get("/publication/check-gate").map(|gate| gate["repairing"].clone()),
+        Some(json!(true)),
+        "phase={:?}, error={}, receipts={:?}", checkpoint.phase, deferred.last_error, checkpoint.receipts.keys().collect::<Vec<_>>()
     );
     assert!(
         checkpoint.accepted.is_empty(),
@@ -343,6 +354,8 @@ fn strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_mi
     );
     assert_eq!(visual["signoff"]["task_id"], "FINAL");
     assert_eq!(visual["signoff"]["module_id"], "design-delivery");
+    assert!(project.join("design/信息架构与页面清单.md").is_file(), "概念签收后才写入原项目");
+    assert!(!project.join("design/主模块/主页/方案A/视觉/主模块-主页-v1.svg").exists(), "最终签收前不写入视觉稿");
     session
         .task_operation(id, "approve-module", json!({"revision":visual["revision"]}))
         .unwrap();
@@ -361,6 +374,10 @@ fn strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_mi
             .find(|row| row["kind"] == "accepted" && row["task_id"] == task)
             .unwrap();
         assert_eq!(delivery["conclusion"]["reviewed_by"], "automatic_check");
+        assert_eq!(delivery["merged"], false, "中间派单只保留任务分支提交");
+        if plain_directory {
+            assert_eq!(delivery["written_to_directory"], false);
+        }
     }
     assert!(project
         .join("design/主模块/主页/方案A/视觉/主模块-主页-v1.svg")
@@ -370,6 +387,9 @@ fn strict_design_automatically_accepts_interim_artifacts_and_preserves_manual_mi
         fs::read_to_string(project.join("README.md")).unwrap(),
         "原始业务说明"
     );
+    if plain_directory {
+        assert!(!project.join(".git").exists());
+    }
 }
 
 #[test]

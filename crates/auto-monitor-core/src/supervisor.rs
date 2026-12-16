@@ -705,6 +705,8 @@ pub fn advance_role(
     }
 
     // Older checkpoints have the parsed receipt only.
+    crate::workflow_contract::require_verified(&state)
+        .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
     let raw = match state.receipts.get(&raw_submission_key(&task_id)) {
         Some(Value::String(raw)) => raw.clone(),
         Some(_) => return Err(RouteError::NoBoundSubmission),
@@ -751,6 +753,19 @@ fn bound_submission<'a>(state: &'a RunCheckpoint, task_id: &str) -> Result<&'a V
 }
 
 pub(crate) fn accept_current_assignment(state: &mut RunCheckpoint) -> Result<RunPhase, RouteError> {
+    if state.phase != RunPhase::Review {
+        return Err(RouteError::UnexpectedPhase { role: ReportRole::Reviewer, phase: state.phase });
+    }
+    crate::workflow_contract::require_verified(state)
+        .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+    if crate::workflow_contract::enabled(state)
+        && crate::workflow_contract::has_blocking_issues(state)
+            .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?
+    {
+        return Err(RouteError::Protocol(ProtocolError::InvalidFormat(
+            "仍有未解决的阻塞问题，不能登记验收".into(),
+        )));
+    }
     let task_id = state.next_pending().ok_or(RouteError::NoPendingTask)?.id.clone();
     bound_submission(state, &task_id)?;
     state.accepted.push(task_id);
@@ -810,6 +825,10 @@ fn route(
 
     let action = report.value()["action"].as_str().expect("validated action");
     let structured = crate::workflow_contract::enabled(&state);
+    if role == ReportRole::Reviewer {
+        crate::workflow_contract::require_verified(&state)
+            .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+    }
     if structured {
         crate::workflow_contract::verify_report(&state, report.value())
             .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
@@ -848,6 +867,9 @@ fn route(
             .receipts
             .insert("/execution/replan".into(), report.value().clone());
     }
+    if role == ReportRole::Worker && action == "replan" {
+        state.receipts.insert(crate::recovery::WORKER_REPLAN.into(), report.value().clone());
+    }
     if action == "wait" {
         state.receipts.insert("/recovery/wait-source".into(),serde_json::json!({"phase":if role==ReportRole::Worker {"execute"} else {"review"},"report":report.value()}));
     }
@@ -884,7 +906,8 @@ fn route(
             state.phase
         }
         "revise" => RunPhase::Execute,
-        "dispatch" | "replan" => RunPhase::Plan,
+        "dispatch" => RunPhase::Plan,
+        "replan" => RunPhase::Recover,
         "wait" => RunPhase::Waiting,
         _ => unreachable!("validated stage action"),
     };

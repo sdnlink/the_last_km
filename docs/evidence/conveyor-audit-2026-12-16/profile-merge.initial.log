@@ -1,0 +1,2 @@
+warning: /tmp/conveyor-coverage/final-profiles/248333363117532720_0-13175.profraw: invalid instrumentation profile data (file header is corrupt)
+error: no profile can be merged

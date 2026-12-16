@@ -1,6 +1,110 @@
 use super::*;
 use crate::run_checkpoint::{RunBinding, RunBudget};
 
+#[test]
+fn review_boundaries_reject_missing_failed_stale_and_unfrozen_gates_without_writes() {
+    use crate::{run_checkpoint::{create_run, open_run}, supervisor::{advance_role, route_report, ReportRole}};
+    for variant in ["missing", "failed", "task", "candidate", "input", "spec", "stale-spec", "unfrozen", "no-task"] {
+        let mut state = checkpoint();
+        let id = state.next_pending().unwrap().id.clone();
+        state.receipts.insert(id.clone(), json!({"action":"submit","task_id":id,
+            "candidate_id":state.binding.candidate_id,"input_revision":state.binding.input_revision}));
+        match variant {
+            "missing" => { state.receipts.remove(GATE); }
+            "failed" => state.receipts.get_mut(GATE).unwrap()["passed"] = json!(false),
+            "task" => state.receipts.get_mut(GATE).unwrap()["task_id"] = json!("OTHER"),
+            "candidate" => state.receipts.get_mut(GATE).unwrap()["binding"]["candidate_id"] = json!("old"),
+            "input" => state.receipts.get_mut(GATE).unwrap()["binding"]["input_revision"] = json!("old"),
+            "spec" => state.receipts.get_mut(GATE).unwrap()["spec_version"] = json!("old"),
+            "stale-spec" => state.receipts.get_mut(SPEC).unwrap()["input_revision"] = json!("old"),
+            "unfrozen" => { state.receipts.remove(SPEC); state.receipts.insert(REQUIRED.into(), json!(true)); }
+            "no-task" => state.accepted = vec!["BUILD".into(), "VERIFY".into()],
+            _ => unreachable!(),
+        }
+        let report = json!({"version":1,"action":"accept","summary":"不能凭自报验收",
+            "task_id":id,"candidate_id":state.binding.candidate_id,"input_revision":state.binding.input_revision,
+            "spec_version":version(&state),"wait_condition":"","requests":[],"evidence":[],"blockers":[],
+            "module_ids":[],"retired_task_ids":[],"plan":[],"modules":[],"execution_results":[],"issue_resolutions":[],"issues":[]});
+        let before = state.clone();
+        assert!(review(&mut state, &report).is_err(), "{variant}");
+        assert_eq!(state, before, "{variant}");
+        assert!(crate::supervisor::accept_current_assignment(&mut state).is_err(), "{variant}");
+        assert_eq!(state, before, "{variant}");
+        assert!(verify_report(&state, &report).is_err(), "{variant}");
+        let directory = std::env::temp_dir().join(format!("review-gate-{}-{variant}", std::process::id()));
+        std::fs::create_dir(&directory).unwrap();
+        create_run(&directory, &state).unwrap();
+        assert!(route_report(&directory, &state.binding, ReportRole::Reviewer, &report.to_string()).is_err(), "{variant}");
+        assert!(advance_role(&directory, &state.binding, |_,_,_| panic!("{variant}: 不得调用 Reviewer")).is_err());
+        assert_eq!(open_run(&directory, &state.binding).unwrap(), before);
+        assert!(!directory.join("routing.json").exists(), "拒收不得写入路由日志");
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+}
+
+#[test]
+fn acceptance_ledger_requires_review_phase_and_no_open_blockers() {
+    let mut state = checkpoint();
+    state.receipts.insert("BUILD".into(), json!({"action":"submit","task_id":"BUILD",
+        "candidate_id":state.binding.candidate_id,"input_revision":state.binding.input_revision}));
+    state.phase = RunPhase::Execute;
+    let before = state.clone();
+    assert!(crate::supervisor::accept_current_assignment(&mut state).is_err());
+    assert_eq!(state, before);
+    state.phase = RunPhase::Review;
+    raise(&mut state);
+    state.phase = RunPhase::Review;
+    let before = state.clone();
+    assert!(crate::supervisor::accept_current_assignment(&mut state).unwrap_err().to_string().contains("阻塞问题"));
+    assert_eq!(state, before);
+    state.receipts.insert(ledger_key(&state).unwrap(), json!({"issues":"损坏的台账"}));
+    let before = state.clone();
+    assert!(crate::supervisor::accept_current_assignment(&mut state).is_err());
+    assert_eq!(state, before);
+    state.receipts.remove(&ledger_key(&state).unwrap());
+    assert_eq!(crate::supervisor::accept_current_assignment(&mut state).unwrap(), RunPhase::Execute);
+    assert_eq!(state.accepted, vec!["BUILD"]);
+    // Historical unstructured callers retain their existing route semantics.
+    state.receipts.remove(SPEC);
+    state.receipts.remove(GATE);
+    require_verified(&state).unwrap();
+}
+
+#[test]
+fn omitted_unresolved_findings_still_count_as_consecutive_acceptance_failure() {
+    for resubmit in [false, true] {
+        let mut state = checkpoint();
+        raise(&mut state);
+        assert_eq!(state.phase, RunPhase::Rebuttal);
+        if resubmit {
+            respond(&mut state, &json!({"responses":[{"id":"I-1","decision":"fix","evidence":"实施修复"}]})).unwrap();
+            pass(&mut state);
+        }
+        state.phase = RunPhase::Review;
+        state = serde_json::from_value(json!(state)).unwrap();
+        review(&mut state, &json!({"action":"revise","issues":[]})).unwrap();
+        assert_eq!(state.phase, RunPhase::Arbitrate);
+        assert_eq!(ledger(&state).unwrap().escalated, BTreeSet::from(["I-1".into()]));
+    }
+}
+
+#[test]
+fn an_unbound_historical_blocker_is_preserved_without_inventing_a_requirement() {
+    let mut state = checkpoint();
+    let mut historical = ledger(&state).unwrap();
+    historical.issues.insert("gate:external".into(), serde_json::from_value(json!({
+        "id":"gate:external","ref_requirement":null,"severity":"blocker",
+        "evidence":"历史控制器检查尚未关闭","status":"open"
+    })).unwrap());
+    state.receipts.insert(ledger_key(&state).unwrap(), json!(historical));
+    review(&mut state, &json!({"action":"revise","issues":[]})).unwrap();
+    let after = ledger(&state).unwrap();
+    assert_eq!(state.phase, RunPhase::Rebuttal);
+    assert!(after.rejected_requirements.is_empty());
+    assert!(after.issues["gate:external"].blocking());
+    assert!(review(&mut state, &json!({"action":"accept","issues":[]})).is_err());
+}
+
 fn requirements() -> Vec<Requirement> {
     draft(&json!({"spec":[
         {"id":"R1","criterion_id":"main:1","requirement":"交付公开行为","acceptance":"返回指定结果","check_ids":["behavior"]},
@@ -294,7 +398,7 @@ fn user_revision_replans_after_arbitration_and_requires_new_verification() {
         .tasks
         .push(task("VERIFY", &["BUILD"], &["main:1", "req:1:1"]));
     freeze(&mut state, &json!({"spec":next})).unwrap();
-    assert!(may_attempt(&state, 5).unwrap());
+    assert!(!may_attempt(&state, 5).unwrap());
     assert!(!verified(&state));
 }
 
@@ -303,7 +407,7 @@ fn managed_review_uses_finding_identity_and_does_not_block_on_out_of_scope_issue
     let mut state = checkpoint();
     state.receipts.insert(crate::agent_workflow::plan_approval::REQUIRED.into(), json!(true));
     review(&mut state, &json!({"action":"accept","issues":[{
-        "id":"I-1","ref_requirement":"unknown","severity":"blocker","evidence":"额外的样式建议","status":"open"
+        "id":"I-1","ref_requirement":null,"severity":"blocker","evidence":"额外的样式建议","status":"open"
     }]})).unwrap();
     assert_eq!(context(&state).unwrap()["issues"]["I-1"]["severity"], "minor");
     for (id,evidence) in [("I-2","实际输出未满足验收项"),("I-3","换一种说法描述同一错误")] {
@@ -401,4 +505,32 @@ fn staged_recovery_accepts_a_renumbered_checked_tree_but_refuses_other_bindings(
     let mut client=original;client.tasks[0].contract.insert("repository".into(),json!("client"));
     client.binding.candidate_id="client:submitted-tree".into();client.receipts.get_mut(GATE).unwrap()["repository"]=json!("client");
     assert!(recheck_staged_candidate(&mut client).unwrap());
+}
+
+#[test]
+fn repeated_acceptance_failure_arbitrates_even_when_finding_identity_changes() {
+    let mut state = checkpoint();
+    state.receipts.insert(crate::agent_workflow::plan_approval::REQUIRED.into(), json!(true));
+    for (id, file, kind) in [("I-1", "src/a.rs", "logic"), ("I-2", "src/b.rs", "test")] {
+        state.phase = RunPhase::Review;
+        review(&mut state, &json!({"action":"revise","issues":[{
+            "id":id,"ref_requirement":"R1","severity":"major","evidence":file,
+            "status":"open","file":file,"kind":kind
+        }]})).unwrap();
+        state = serde_json::from_value(json!(state)).unwrap();
+    }
+    assert_eq!(state.phase, RunPhase::Arbitrate);
+    assert!(ledger(&state).unwrap().escalated.contains("I-2"));
+}
+
+#[test]
+fn unknown_acceptance_reference_cannot_advance_or_change_the_ledger() {
+    let mut state = checkpoint();
+    state.receipts.insert(crate::agent_workflow::plan_approval::REQUIRED.into(), json!(true));
+    let before = state.clone();
+    assert!(review(&mut state, &json!({"action":"revise","issues":[{
+        "id":"I-1","ref_requirement":"unknown","severity":"blocker","evidence":"src/a.rs:1",
+        "status":"open","file":"src/a.rs","kind":"logic"
+    }]})).is_err());
+    assert_eq!(state, before);
 }

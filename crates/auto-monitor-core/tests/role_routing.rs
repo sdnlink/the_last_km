@@ -206,7 +206,7 @@ fn only_a_bound_independent_acceptance_advances_after_a_failed_check() {
 }
 
 #[test]
-fn structured_worker_replan_reaches_planning_without_rewriting_spec_or_budget() {
+fn structured_worker_replan_requires_referee_without_rewriting_spec_or_budget() {
     let (directory, binding) = fixture();
     let mut state = open_run(directory.path(), &binding).unwrap();
     state.tasks[0].contract.insert("criterion_ids".into(), json!(["main:1"]));
@@ -217,8 +217,9 @@ fn structured_worker_replan_reaches_planning_without_rewriting_spec_or_budget() 
     let mut replan = report("replan", "准备派单无权实现 App，交 Reviewer 调整后续阶段");
     replan["spec_version"]=json!("frozen-v1");replan["requests"]=json!(["仅调整阶段检查，保留最终 App 验收"]);
     let routed=route_report(directory.path(), &binding, ReportRole::Worker, &replan.to_string()).unwrap();
-    assert!(matches!(routed, ReportRoute::Transition { phase:RunPhase::Plan, .. }));
+    assert!(matches!(routed, ReportRoute::Transition { phase:RunPhase::Recover, .. }));
     let after=open_run(directory.path(), &binding).unwrap();
     assert_eq!(after.receipts["/execution/replan"], replan);assert_eq!(after.receipts["/contract/spec"], frozen);
+    assert_eq!(after.receipts["/recovery/worker-replan"], replan);
     assert_eq!(after.accepted, state.accepted);assert_eq!(after.budget, state.budget);assert_eq!(after.tasks, state.tasks);
 }

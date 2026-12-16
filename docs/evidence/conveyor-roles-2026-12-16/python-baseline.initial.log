@@ -1,0 +1,6 @@
+test_reviewer_evidence_request_is_executed_by_same_worker_without_registration (tests.test_protocol_pipeline.ProtocolPipelineTests.test_reviewer_evidence_request_is_executed_by_same_worker_without_registration) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 1.178s
+
+OK

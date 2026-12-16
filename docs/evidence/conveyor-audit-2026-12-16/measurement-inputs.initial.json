@@ -1,0 +1,21 @@
+{
+  "objects": {
+    "auto_monitor_core": "/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+    "structured_workflow": "/tmp/auto-monitor-codex-coverage/target/debug/deps/structured_workflow-3665b748ed9db6e8",
+    "agent_workflow": "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985"
+  },
+  "binary_hashes": {
+    "auto_monitor_core": "daba74e394205f4b5c0ad8b25438886dad6619617ada2ee6ce3421e337d48f84",
+    "structured_workflow": "5ae518489f80c9311ed918aa61dd1edf145214df8bbe32140de0987e61a60b18",
+    "agent_workflow": "0cbebdeffb40099d903be824a364ff54520d2496d5e17f79370c0056d2158869"
+  },
+  "sources": {
+    "crates/auto-monitor-core/src/agent_managed_limits.rs": "e125bbffff2eeb31f4d949debc2653b7c097aa3b082c29ae1ea729446ce05bd7",
+    "crates/auto-monitor-core/src/agent_turn.rs": "8238d12cb12691e24a58397230d12f07af8155240cc87dbd27429039214ecc70",
+    "crates/auto-monitor-core/src/agent_verification.rs": "60d4d1da32112f88290f83a50715c9dda3e8a30eb27f0838b1c2d98e2af9f698",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "61ad8adec09e544d05c1921a14798295337f48b2fe3e07e6d248e42b9986001a",
+    "crates/auto-monitor-core/src/workflow_contract.rs": "e93cf1812d736c31fbd76ea6b2d8132e6cd5e5d18f1dc9a4ffaaffd543dfd108"
+  },
+  "rustflags": "-C instrument-coverage",
+  "scope": "本次加固涉及的五个 Rust 生产文件，git diff HEAD 新增行与 LLVM DA 相交，排除测试模块；工作区预存差异另列于审计说明"
+}

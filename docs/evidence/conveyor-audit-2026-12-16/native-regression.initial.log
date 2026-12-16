@@ -1,0 +1,277 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+warning: function `approve_configuration` is never used
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:35:15
+   |
+35 | pub(crate) fn approve_configuration(state: &mut RunCheckpoint, proposal: &Value) -> Result<(), String> {
+   |               ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `continuation` is never used
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:54:15
+   |
+54 | pub(crate) fn continuation(state: &mut RunCheckpoint, task: &RunTask, review: &Value) -> Result<(), String> {
+   |               ^^^^^^^^^^^^
+
+warning: `auto-monitor-core` (lib) generated 2 warnings
+    Finished `test` profile [unoptimized] target(s) in 1m 13s
+     Running tests/agent_workflow.rs (target/debug/deps/agent_workflow-4fcf45b7ae5a1be6)
+
+running 146 tests
+test a_saved_audit_transaction_finishes_without_repeating_roles_or_changing_business_head ... ok
+test a_native_file_limit_failure_waits_for_configuration_instead_of_spending_referee_calls ... ok
+test an_invalid_scheduler_record_does_not_block_explicit_resume_of_the_saved_candidate ... ok
+test a_wait_without_a_probe_resumes_only_after_real_configuration_changes ... ok
+test actual_merge_conflicts_return_to_planning_and_writable_worker ... ok
+test an_invalid_planning_report_can_be_corrected_from_its_saved_waiting_stage ... ok
+test authentication_failures_are_not_automatically_retried_as_transient_network_errors ... ok
+test audit_ref_migration_preserves_checked_out_branches_and_repeats_an_interrupted_migration ... ok
+test archiving_stops_preview_and_restore_preserves_pending_inputs_without_auto_run ... ok
+test audit_archival_and_restore_verify_the_bundle_preserve_code_and_refuse_stale_or_tampered_inputs ... ok
+test automatic_check_discovery_needs_no_user_selection_and_never_executes_project_code ... ok
+test automatic_turn_retention_preserves_delivery_evidence_and_resume_state ... ok
+test business_delivery_exposes_results_and_deduplicates_only_successful_workspace_artifacts ... ok
+test budget_stop_keeps_saved_submission_and_resume_never_reexecutes_worker ... ok
+test business_progress_and_immutable_git_conclusions_survive_worktree_cleanup_and_report_edits ... ok
+test check_updates_preserve_required_policy_commands_and_task_directories_are_unambiguous ... ok
+test business_status_uses_required_final_checks_and_exposes_main_delivery ... ok
+test bounded_transport_recovery_retries_the_reviewer_without_reexecuting_the_worker ... ok
+test changed_source_during_evidence_collection_is_rejected_and_user_edits_are_preserved ... ok
+test concurrent_inputs_reserve_attachment_capacity_and_failed_copies_leave_no_message ... ok
+test cancelled_deployment_requires_a_new_approval_and_detects_artifact_and_candidate_changes ... ok
+test cleanup_archives_declared_workspace_binaries_and_activation_uses_the_verified_copy ... ok
+test cleanup_retains_original_evidence_and_archive_keeps_the_run ... ok
+test corrected_report_keeps_original_output_requires_current_binding_and_resumes_the_candidate ... ok
+test codex_verification_starts_in_the_execution_directory_with_readonly_source ... ok
+test current_run_bindings_in_planning_reports_advance_without_repeated_model_calls ... ok
+test deployment_approval_binds_the_release_recovers_installation_and_preserves_rollback ... ok
+test diverged_source_is_merged_and_independently_reverified_before_publication ... ok
+test evolution_check_child ... ignored, native independent verification subprocess
+test each_accepted_assignment_reaches_main_before_the_next_assignment_runs ... ok
+test evolution_baseline_failure_starts_no_models_and_keeps_the_source ... ok
+test evolution_counts_changes_in_additional_repositories_before_stopping ... ok
+test an_active_worker_stops_for_shared_growth_and_resumes_after_space_is_released ... ok
+test activation_wait_after_verified_promotion_preserves_the_merged_candidate_and_budget has been running for over 60 seconds
+test automatic_activation_checks_accepted_native_artifacts_before_merging_source has been running for over 60 seconds
+test activation_wait_after_verified_promotion_preserves_the_merged_candidate_and_budget ... ok
+test evolution_all_repositories_pass_before_any_source_is_merged has been running for over 60 seconds
+test evolution_candidate_gate_retries_only_verification_and_merges_once has been running for over 60 seconds
+test evolution_checks_all_source_workspaces_before_promoting_any_repository has been running for over 60 seconds
+test evolution_keeps_the_selected_fault_across_budget_resume_and_moves_to_new_evidence ... ok
+test evolution_deferred_merge_preserves_the_original_publication_evidence_gate has been running for over 60 seconds
+test evolution_does_not_promote_a_check_that_mutates_tracked_source has been running for over 60 seconds
+test evolution_does_not_promote_a_check_that_mutates_tracked_source ... ok
+test evolution_independent_preparation_and_checks_share_the_cumulative_time_budget has been running for over 60 seconds
+test evolution_keeps_usage_across_cycles_and_uses_the_same_journal_after_raising_caps ... ok
+test evolution_plan_is_read_only_and_validates_the_explicit_gate ... ok
+test evolution_plan_reports_a_dirty_additional_repository_and_starts_no_models ... ok
+test automatic_activation_checks_accepted_native_artifacts_before_merging_source ... ok
+test evolution_deferred_merge_preserves_the_original_publication_evidence_gate ... ok
+test evolution_all_repositories_pass_before_any_source_is_merged ... ok
+test evolution_requires_an_explicit_check_for_every_registered_repository ... ok
+test evolution_candidate_gate_retries_only_verification_and_merges_once ... ok
+test evolution_checks_all_source_workspaces_before_promoting_any_repository ... ok
+test evolution_independent_preparation_and_checks_share_the_cumulative_time_budget ... ok
+test evolution_reuses_its_checkpoint_and_cumulative_budget_across_cycles ... ok
+test evolution_pause_before_promotion_resumes_the_same_candidate has been running for over 60 seconds
+test execution_settings_reach_roles_stop_idle_or_excess_output_and_resume_without_resetting_budget ... ok
+test evolution_preserves_concurrent_user_edits_and_reuses_valid_receipts has been running for over 60 seconds
+test explicit_archive_preserves_evidence_and_restores_without_starting_work ... ok
+test failed_additional_repository_setup_removes_only_its_new_pristine_primary_worktree ... ok
+test evolution_rechecks_corrupt_receipts_after_a_merge_checkpoint_interruption has been running for over 60 seconds
+test final_delivery_manifest_rejects_a_peer_repository_changed_after_review ... ok
+test evolution_rejects_an_integration_check_that_modifies_another_repository has been running for over 60 seconds
+test git_ref_lock_failure_preserves_the_publish_intent_and_resumes_the_same_review ... ok
+test history_evaluation_child ... ignored, 由父测试驱动只读历史评测子进程
+test evolution_resumes_a_partial_multi_repository_promotion_without_repeating_models_or_merges has been running for over 60 seconds
+test evolution_verification_obeys_storage_budget_before_any_model_call has been running for over 60 seconds
+test http_reviewer_stop_cancels_remote_request_and_resume_keeps_worker_candidate_and_budget ... ok
+test evolution_verifies_peer_changes_when_the_main_repository_commit_does_not_change has been running for over 60 seconds
+test increasing_budget_automatically_resumes_the_saved_candidate_without_reexecution ... ok
+test input_submitted_at_completion_is_processed_before_the_task_leaves_running_state ... ok
+test evolution_rejects_an_integration_check_that_modifies_another_repository ... ok
+test invalid_acceptance_configuration_creates_no_worktree ... ok
+test invalid_execution_settings_do_not_create_worktrees_or_change_saved_configuration ... ok
+test interrupted_plan_recovers_terminal_usage_and_captured_report_once_before_next_call ... ok
+test invalid_module_dependencies_and_missing_requirement_coverage_do_not_reach_worker ... ok
+test invalid_nested_plan_field_is_repaired_by_the_original_reviewer ... ok
+test legacy_continuation_counts_new_uploads_with_inherited_queued_attachments ... ok
+test legacy_continuation_exposes_imported_protocol_evidence_to_roles ... ok
+test legacy_continuation_inherits_module_and_requirement_definitions_without_claiming_acceptance ... ok
+test evolution_pause_before_promotion_resumes_the_same_candidate ... ok
+test legacy_continuation_validates_missing_and_changed_inputs_before_creating_a_worktree ... ok
+test legacy_activation_backup_cannot_be_claimed_by_a_new_deployment_approval ... ok
+test malformed_archives_are_visible_and_cannot_overwrite_an_active_task ... ok
+test malformed_worker_report_is_repaired_readonly_without_repeating_implementation ... ok
+test evolution_preserves_concurrent_user_edits_and_reuses_valid_receipts ... ok
+test mcp_roles_complete_planning_implementation_review_and_git_delivery ... ok
+test metered_budgets_recover_captured_usage_and_preserve_the_candidate_without_replanning ... ok
+test legacy_continuation_preserves_user_inputs_queue_order_and_attachments_after_source_removal ... ok
+test multi_evolution_check_child ... ignored, independent multi-repository check subprocess
+test evolution_verifies_peer_changes_when_the_main_repository_commit_does_not_change ... ok
+test missing_cost_waits_only_when_its_limit_is_enabled_and_disabling_it_keeps_unknown_usage ... ok
+test missing_configured_evidence_is_not_accepted_even_without_auto_merge ... ok
+test main_publication_preserves_other_branches_and_waits_for_dirty_or_occupied_checkouts ... ok
+test evolution_verification_obeys_storage_budget_before_any_model_call ... ok
+test native_followup_restores_only_the_approved_file_and_resumes_the_saved_review ... ok
+test multi_module_acceptance_resumes_and_preserves_accepted_evidence_on_new_requirements ... ok
+test native_session_runs_real_roles_publishes_and_reopens_without_python ... ok
+test no_existing_checks_still_delivers_with_role_defined_verification ... ok
+test multiple_repositories_preserve_dependencies_budget_and_source_branches_on_resume ... ok
+test paseo_cleanup_waits_without_spending_calls_and_preserves_pending_report ... ok
+test paseo_daemon_child ... ignored, controlled Paseo CLI child, invoked by daemon recovery test
+test ordinary_directory_preserves_external_edits ... ok
+test permanent_deletion_discards_only_its_unmerged_worktree_and_preserves_shared_attachment_inputs ... ok
+test only_a_genuinely_empty_repository_gets_an_initial_parallel_task_baseline ... ok
+test only_accepted_native_artifacts_can_activate_and_rollback_preserves_original ... ok
+test planning_binding_aliases_never_accept_unrelated_tasks_candidates_or_old_input ... ok
+test pause_after_captured_worker_result_defers_review_without_reexecuting_worker ... ok
+test process_limits_are_validated_without_charging_an_external_daemon_or_creating_a_worktree ... ok
+test paseo_completed_report_survives_archive_failure_without_repeating_planning ... ok
+test planned_restart_retains_the_captured_candidate_and_automatically_resumes_only_active_ai_work ... ok
+test ordinary_directory_delivers_without_creating_a_git_repository ... ok
+test protected_files_remain_read_only_during_real_worker_delivery ... FAILED
+test readonly_report_is_rejected_if_an_external_executor_changes_the_candidate ... ok
+test pre_repository_checkpoints_resume_without_resetting_calls_or_recreating_tasks ... ok
+test queued_publication_reopens_without_repeating_the_accepted_assignment ... ok
+test permanent_deletion_removes_task_evidence_branches_and_archives_but_preserves_delivered_source ... ok
+test evolution_rechecks_corrupt_receipts_after_a_merge_checkpoint_interruption ... ok
+test real_execution_failure_is_forwarded_to_referee_before_retrying_the_worker ... ok
+test readiness_survives_restart_and_preserves_referees_original_failed_stage ... ok
+test relative_artifact_reports_route_without_reexecuting_worker_and_keep_resolution_audit ... ok
+test removed_master_resolves_to_main_only_with_accepted_delivery_and_preserves_reports ... ok
+test referee_deduplicates_equivalent_replans_and_routes_a_different_request ... ok
+test referee_service_failures_retry_readonly_with_a_limit_and_resume_after_configuration_repair ... ok
+test repeated_timer_waits_keep_their_limit_and_backoff_across_restart ... ok
+test report_correction_transaction_recovers_after_audit_write_failure ... ok
+test requirement_changes_keep_accepted_work_and_change_input_binding ... ok
+test reviewer_intake_accepts_current_run_binding_without_repeating_analysis ... ok
+test reviewer_intake_can_be_cancelled_without_enqueueing_or_modifying_source ... ok
+test repeated_referee_retry_releases_pending_requirements_after_bounded_corrections ... ok
+test reviewer_intake_failure_and_budget_are_recoverable_without_enqueueing_raw_text ... ok
+test reviewer_intake_rejects_reused_request_ids_when_attachments_change ... ok
+test reviewer_intake_analyzes_before_enqueue_preserves_original_and_is_idempotent ... ok
+test role_child ... ignored, real role subprocess, invoked by lifecycle tests
+test reviewer_acceptance_without_original_check_evidence_does_not_merge_source ... ok
+test rejected_referee_reports_resume_with_a_new_readonly_repair_instead_of_replaying ... ok
+test reviewer_revision_reaches_worker_with_its_original_request_and_candidate ... ok
+test repeated_cross_phase_cycle_can_finish_after_referee_replans ... ok
+test rust_cache_reuse_does_not_dirty_projects_without_target_ignore_rules ... ok
+test reviewer_intake_runs_while_worker_is_active_without_changing_its_binding ... ok
+test save_and_pause_retains_the_captured_report_then_resumes_and_acknowledges_once ... ok
+test running_inputs_keep_the_active_binding_and_apply_in_order_with_durable_attachments ... ok
+test saved_input_is_acknowledged_even_when_worktree_preparation_needs_repair ... ok
+test saved_recovery_infers_failed_stage_from_arbitration_without_repeating_roles ... ok
+test saved_plan_prose_types_resume_without_repeating_planning_or_changing_authority ... ok
+test stale_or_forged_project_check_selection_is_rejected_before_creating_worktrees ... ok
+test saved_recovery_rejects_missing_submissions_exhausted_budgets_and_repeated_evidence_routes ... ok
+test shared_build_cache_quota_keeps_unknown_cache_data_and_explicit_disable_preserves_usage ... ok
+test saved_referee_run_binding_without_an_assignment_reuses_the_report_on_resume ... ok
+test shared_history_quota_waits_without_spending_calls_and_resumes_after_the_cap_changes ... ok
+test selected_project_checks_survive_budget_resume_and_missing_dependencies_do_not_block_worker ... ok
+test unfinished_deliveries_keep_their_audit_ref_and_missing_checks_do_not_become_available ... ok
+test uploads_are_content_addressed_and_detect_tampering ... ok
+test tcp_availability_only_triggers_referee_and_still_requires_real_worker_delivery ... ok
+test unicode_filenames_outside_dispatch_are_rejected_before_publication ... ok
+test repeated_cross_phase_cycle_arbitrates_once_and_survives_restart ... ok
+test unicode_and_quoted_filenames_complete_authorized_delivery ... ok
+test unfinished_clean_merge_transaction_is_recovered_before_applying_new_budget ... ok
+test evolution_resumes_a_partial_multi_repository_promotion_without_repeating_models_or_merges ... ok
+test waiting_review_respects_pause_stop_and_manual_resume_keeps_the_saved_submission ... ok
+test transport_retry_limit_survives_reopening_and_pause_blocks_automatic_recovery ... ok
+
+failures:
+
+---- protected_files_remain_read_only_during_real_worker_delivery stdout ----
+
+thread 'protected_files_remain_read_only_during_real_worker_delivery' (23930) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:5977:5:
+assertion `left == right` failed: {"id":"task-1","kind":"agent","modules":[{"attempt":1,"detail":"角色执行失败：exit status: 101 None；原始日志 /tmp/native-agent-154-108/protected-data/native-runs/task-1/turns/000007","id":"agent","name":"需求开发与独立验收","persistent":true,"runnable":true,"status":"Failed"}],"name":"完整原生开发闭环","status":"Failed","workflow":{"acceptance":{"configured":false,"modules":[],"requirements":[]},"accepted":[],"active_since":null,"assignment":{"boundaries":["仅修改 app.txt"],"check_ids":["actual-content"],"criterion_ids":["main:1"],"delivery_scope":"function","depends_on":[],"dispatch_requirements":{"tests":[],"workspace":"project_worktree"},"edit_files":["app.txt"],"file":"app.txt","id":"BUILD","inputs":"原始需求","module_id":"main","objective":"实现并验证原生业务","outputs":"可读取的交付文件","publication_check_ids":[],"review_test":null,"symbol":"delivery","test_files":[],"verification":["Given 原始需求 | When 执行 | Then app.txt 是 delivered"]},"calls":7,"deliveries":[],"directory_project":null,"elapsed_seconds":0.7109206849999999,"error":"角色执行失败：exit status: 101 None；原始日志 /tmp/native-agent-154-108/protected-data/native-runs/task-1/turns/000007","execution_blocker":null,"execution_policy":{"idle_timeout_seconds":900,"max_output_bytes":8388608,"network_retry_seconds":120,"retry_delay_seconds":5,"turn_timeout_seconds":1800},"file_size_mb":0,"input_review_usage":{"calls":0,"seconds":0.0,"usage":{"accounted_calls":0,"cost_usd":0.0,"reported_turns":0,"tokens":0,"unknown_cost_turns":0,"unknown_token_turns":0,"unreported_turns":0}},"input_reviews":[],"intervention":{"binding":{"candidate_id":"272dcd4ed2b2286f2d6dadfbbf774cb17799ec06","input_revision":"1797400703-task-1","run_id":"task-1"},"call":7,"kind":"external_wait","next_action":"check_wait_condition","phase":"recover","reason":"角色执行失败：exit status: 101 None；原始日志 /tmp/native-agent-154-108/protected-data/native-runs/task-1/turns/000007","responsible":"environment","task_id":"BUILD"},"max_agent_calls":30,"max_agent_state_mb":0,"max_cost_usd":0.0,"max_history_mb":0,"max_runtime_seconds":36000,"max_shared_cache_mb":0,"max_storage_mb":20480,"max_tokens":0,"memory_mb":0,"paseo_sessions":[],"pending_inputs":[],"phase":"recover","plan_approval":null,"project_pipeline":{},"provider_usage":{"accounted_calls":7,"cost_usd":0.0,"reported_turns":0,"tokens":0,"unknown_cost_turns":7,"unknown_token_turns":7,"unreported_turns":7},"recovery_followup":{"enabled":false,"last_intervention":null,"rule":null},"recovery_replan_revision":"6b7d8ff50f9adb6be1e4c23c11828e45d91a6950b025d60c4c1260a71861f2d8","recovery_wait":{"attempts":0,"binding":{"candidate_id":"272dcd4ed2b2286f2d6dadfbbf774cb17799ec06","input_revision":"1797400703-task-1","run_id":"task-1"},"condition":"角色执行失败：exit status: 101 None；原始日志 /tmp/native-agent-154-108/protected-data/native-runs/task-1/turns/000007","config_digest":"35fbb479b7de37d3f2e90ce52d1e0c0145d89a1ebeaebaa05a278fed0d2eb926","expected_calls":7,"key":"86201dada60591e999b54c02b454164d8f4caa68b6d9d42d8df4d12050efb092","last_error":"","last_observation":null,"last_probe_at":null,"next_probe_at":1797400720,"probe":{"kind":"retry_after","seconds":15},"probes":0,"resume_phase":"recover","role_wait":false,"status":"waiting","version":1},"repositories":{"main":{"source_branch":"main","source_root":"/tmp/native-agent-154-108/project","task_branch":"auto-monitor/221630203f58d81d-task-1","workspace":"/tmp/native-agent-154-108/protected-data/native-runs/task-1/checkout"}},"repository":"main","requirement_queue":[],"resource_usage":null,"task_type":"code","total_usage":{"calls":7,"cost_usd":0.0,"seconds":0.7109206849999999,"tokens":0,"unknown_cost_turns":7,"unknown_token_turns":7},"updated_at":1797400705,"usage_reports":[]}}
+  left: String("Failed")
+ right: "Succeeded"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    protected_files_remain_read_only_during_real_worker_delivery
+
+test result: FAILED. 140 passed; 1 failed; 5 ignored; 0 measured; 0 filtered out; finished in 270.67s
+
+error: test failed, to rerun pass `-p auto-monitor-core --test agent_workflow`
+     Running tests/protocol_reports.rs (target/debug/deps/protocol_reports-eb43aacf231ed055)
+
+running 8 tests
+test accepts_empty_bindings_and_preserves_all_valid_fields_without_side_effects ... ok
+test adds_only_legacy_retired_task_ids_and_preserves_complete_report_values ... ok
+test rejects_invalid_json_non_objects_and_incomplete_or_unknown_top_level_fields ... ok
+test distinguishes_unsupported_version_values ... ok
+test rejects_each_binding_mismatch_without_repairing_it ... ok
+test validates_top_level_field_types_summary_and_action_requirements ... ok
+test accepts_each_stage_action_and_rejects_actions_from_other_stages ... ok
+test wait_probes_are_additive_and_reject_commands_unsafe_paths_and_unbounded_probes ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/structured_workflow.rs (target/debug/deps/structured_workflow-fec04c18466a5709)
+
+running 22 tests
+test bugfix_does_not_invoke_worker_when_reproduction_already_passes ... ok
+test candidate_printed_lcov_cannot_replace_controller_collected_coverage ... ok
+test checks_cannot_redirect_coordinator_logs_through_writable_scratch ... ok
+test bugfix_freezes_reproduction_before_worker_diagnoses_and_plans ... ok
+test native_llvm_profiles_produce_candidate_bound_incremental_coverage ... ignored, requires LLVM 13 compiler and profile runtime; run explicitly on the native acceptance host
+test bugfix_requires_a_failing_baseline_threshold_and_all_candidate_repetitions_to_pass ... ok
+test project_policy_measures_changed_code_without_a_reviewer_coverage_rule ... ignored, requires LLVM 13 compiler and profile runtime; run explicitly on the native acceptance host
+test feature_uses_frozen_reviewer_test_without_preconfigured_commands ... ok
+test feature_requires_reported_and_covered_changed_lines_before_reviewer ... ok
+test failed_arbitration_check_requires_worker_and_objective_gate_before_review ... ok
+test approved_worker_change_refreezes_only_authorized_requirements_and_checks ... ok
+test refactor_stops_when_baseline_metric_cannot_be_measured ... ok
+test integration_regression_keeps_target_unchanged_until_repaired_candidate_passes ... ok
+test role_artifact ... ignored, invoked as a real isolated role process
+test planning_repairs_red_precheck_collision_without_implementing_or_dropping_the_precheck ... ok
+test readonly_fix_response_requires_implementation_reverification_and_explicit_closure ... ok
+test refactor_checks_green_baseline_and_protects_existing_test_files ... ok
+test referee_can_request_only_frozen_checks_and_receives_candidate_bound_results ... ok
+test runs_baseline_checks_and_only_reviews_verified_candidates_then_routes_disputes ... ok
+test rejected_worker_change_resumes_implementation_under_same_spec ... ok
+test publication_rechecks_missing_or_changed_integration_reports ... ok
+test managed_plan_lock_module_gate_and_terminal_retry_survive_restart ... ok
+
+test result: ok. 19 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 36.99s
+
+     Running tests/task_state_roundtrip.rs (target/debug/deps/task_state_roundtrip-153f960d8720a843)
+
+running 1 test
+test saves_independent_task_snapshots_and_reloads_exact_values ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+error: 1 target failed:
+    `-p auto-monitor-core --test agent_workflow`
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 18 个当前构建根及 400 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 1 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 2 个当前构建根及 193 个依赖节点"
+    }
+  ]
+}

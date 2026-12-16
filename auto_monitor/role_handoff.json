@@ -98,8 +98,8 @@
       "condition": "复核保存的同候选 Worker 报告，不重复业务实施。"
     },
     "replan": {
-      "receiver": "Reviewer",
-      "condition": "沿保存需求重排必要派单，保留已接收成果；需确认的新版方案先确认。"
+      "receiver": "Watcher",
+      "condition": "Worker 的 replan 只登记受阻请求并交 Referee；Referee 裁决 replan 后才交 Reviewer 重排，保留已有成果及累计预算，新版方案按原确认规则审批。"
     },
     "wait": {
       "receiver": "Watcher",

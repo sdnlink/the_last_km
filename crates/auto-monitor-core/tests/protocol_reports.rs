@@ -31,7 +31,7 @@ fn report(action: &str) -> Value {
         "requests": if action == "revise" || action == "replan" { json!(["请补充实际证据"]) } else { json!([]) },
         "evidence": ["证据/输出.log"],
         "blockers": [],
-        "module_ids": ["M3"],
+        "module_ids": [],
         "retired_task_ids": [],
         "plan": [],
         "modules": [],
@@ -227,24 +227,30 @@ fn adds_only_legacy_retired_task_ids_and_preserves_complete_report_values() {
             "artifacts": []
         }
     ]);
-    input["plan"] = json!([{"nested": {"uninterpreted": [1, false, "值"]}}]);
+    let nested = json!([{"nested": {"uninterpreted": [1, false, "值"]}}]);
+    input["plan"] = nested.clone();
+    assert!(parse(&input, ProtocolStage::Execute).is_err(), "Worker 不得携带新派单");
+    input["plan"] = json!([]);
 
     let parsed = parse(&input, ProtocolStage::Execute).unwrap().into_value();
     let mut expected = input;
     expected["retired_task_ids"] = json!([]);
     assert_eq!(parsed, expected);
+    let mut planning = report("dispatch");
+    planning["plan"] = nested.clone();
+    assert_eq!(parse(&planning, ProtocolStage::Plan).unwrap().value()["plan"], nested);
 }
 
 #[test]
 fn accepts_empty_bindings_and_preserves_all_valid_fields_without_side_effects() {
-    let mut input = report("submit");
+    let mut input = report("dispatch");
     input["task_id"] = json!("");
     input["candidate_id"] = json!("");
     input["input_revision"] = json!("");
     input["plan"] = json!([{"deep_contract": {"left untouched": true}}]);
     let parsed = parse_report(
         &input.to_string(),
-        ProtocolStage::Execute,
+        ProtocolStage::Plan,
         bindings("", "", ""),
     )
     .unwrap();
@@ -288,5 +294,66 @@ fn wait_probes_are_additive_and_reject_commands_unsafe_paths_and_unbounded_probe
             parse(&waiting, ProtocolStage::Recover).is_err(),
             "{waiting}"
         );
+    }
+}
+
+#[test]
+fn rejects_cross_role_payloads_and_preserves_fields_only_in_their_own_stage() {
+    for (field, stage, action, payload) in [
+        ("plan", ProtocolStage::Plan, "dispatch", json!([{"id":"NEW"}])),
+        ("modules", ProtocolStage::Plan, "dispatch", json!([{"id":"M1"}])),
+        ("retired_task_ids", ProtocolStage::Plan, "dispatch", json!(["OLD"])),
+        ("module_ids", ProtocolStage::Review, "accept", json!(["M1"])),
+        ("issue_resolutions", ProtocolStage::Review, "accept", json!([{"id":"AUD-1"}])),
+        ("execution_results", ProtocolStage::Execute, "submit", json!([{"check_id":"check"}])),
+        ("claims", ProtocolStage::Execute, "submit", json!([{"ref_requirement":"R1"}])),
+        ("issues", ProtocolStage::Review, "revise", json!([{"id":"I-1"}])),
+        ("issue_closures", ProtocolStage::Review, "accept", json!([{"id":"I-1"}])),
+        ("acceptance_evidence", ProtocolStage::Review, "accept", json!([{"ref_requirement":"R1"}])),
+        ("responses", ProtocolStage::Rebuttal, "respond", json!([{"id":"I-1"}])),
+        ("rulings", ProtocolStage::Arbitrate, "rule", json!([{"id":"I-1"}])),
+        ("change_ruling", ProtocolStage::Arbitrate, "rule", json!({"approved":true})),
+        ("check_request", ProtocolStage::Arbitrate, "request_check", json!({"check_id":"check"})),
+        ("change_request", ProtocolStage::Execute, "request_change", json!({"change":"澄清验收"})),
+        ("spec", ProtocolStage::Plan, "dispatch", json!([{"id":"R1"}])),
+        ("acceptance_tests", ProtocolStage::Plan, "dispatch", json!([{"id":"A-1"}])),
+        ("bug", ProtocolStage::Plan, "dispatch", json!({"observed":"现象"})),
+        ("diagnosis", ProtocolStage::Plan, "dispatch", json!({"cause":"原因"})),
+        ("design", ProtocolStage::Plan, "dispatch", json!("实施设计")),
+    ] {
+        let mut owned = report(action);
+        owned[field] = payload.clone();
+        assert_eq!(parse(&owned, stage).unwrap().value()[field], payload, "{field}");
+        let other = if stage == ProtocolStage::Recover { ProtocolStage::Execute } else { ProtocolStage::Recover };
+        let mut rejected = report("wait");
+        rejected[field] = payload;
+        assert!(matches!(parse(&rejected, other), Err(ProtocolError::InvalidFormat(message)) if message.contains(field)), "{field}");
+    }
+    for (stage, action, field) in [
+        (ProtocolStage::Review, "revise", "acceptance_evidence"),
+        (ProtocolStage::Arbitrate, "rule", "check_request"),
+        (ProtocolStage::Arbitrate, "request_check", "rulings"),
+        (ProtocolStage::Execute, "submit", "change_request"),
+        (ProtocolStage::Rebuttal, "request_change", "responses"),
+        (ProtocolStage::Execute, "submit", "spec"),
+        (ProtocolStage::Plan, "wait", "retired_task_ids"),
+    ] {
+        let mut rejected = report(action);
+        rejected[field] = json!(["unexpected"]);
+        assert!(parse(&rejected, stage).is_err(), "{field}: {action}");
+    }
+}
+
+#[test]
+fn empty_template_fields_are_compatible_but_scalar_payloads_are_not_authority() {
+    for empty in [Value::Null, json!([]), json!({}), json!("")] {
+        let mut waiting = report("wait");
+        waiting["claims"] = empty;
+        assert!(parse(&waiting, ProtocolStage::Recover).is_ok());
+    }
+    for invalid in [json!(true), json!(false), json!(0), json!("claim"), json!(["claim"]), json!({"claim":true})] {
+        let mut waiting = report("wait");
+        waiting["claims"] = invalid;
+        assert!(parse(&waiting, ProtocolStage::Recover).is_err());
     }
 }

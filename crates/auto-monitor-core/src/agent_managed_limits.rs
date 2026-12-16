@@ -2,29 +2,52 @@
 use super::*;
 
 const ATTEMPTS: u64 = 3;
-const REPLANS: u64 = 3;
+const REPLANS: u64 = 1;
+const RULINGS: u64 = 2;
 const REPLAN_KEY: &str = "/managed/replans";
 const PENDING_REPLAN: &str = "/managed/pending-replan";
 const ESCALATED: &str = "/managed/escalated";
 
 fn key(checkpoint: &RunCheckpoint) -> String {
     format!(
-        "/managed/attempts/{}/{}",
-        checkpoint.binding.input_revision,
+        "/managed/task/{}",
         checkpoint.next_pending().map_or("", |task| &task.id)
     )
 }
 
 pub(super) fn enabled(checkpoint: &RunCheckpoint) -> bool {
     checkpoint.receipts.contains_key(plan_approval::REQUIRED)
+        || checkpoint
+            .receipts
+            .contains_key(crate::workflow_contract::REQUIRED)
+        || crate::workflow_contract::enabled(checkpoint)
+}
+
+// Include historical revision-scoped counters without rewriting or double counting them.
+fn counters(checkpoint: &RunCheckpoint) -> impl Iterator<Item = &Value> {
+    let current = key(checkpoint);
+    let suffix = format!("/{}", checkpoint.next_pending().map_or("", |task| &task.id));
+    checkpoint
+        .receipts
+        .iter()
+        .filter(move |(name, _)| {
+            **name == current || (name.starts_with("/managed/attempts/") && name.ends_with(&suffix))
+        })
+        .map(|(_, row)| row)
+}
+
+fn ruling_count(checkpoint: &RunCheckpoint) -> u64 {
+    counters(checkpoint).fold(0u64, |sum, row| {
+        sum.saturating_add(
+            row["rulings"]
+                .as_u64()
+                .unwrap_or(u64::from(row["ruled"] == true)),
+        )
+    })
 }
 
 pub(super) fn reason(checkpoint: &RunCheckpoint) -> Option<&str> {
-    checkpoint
-        .receipts
-        .get(ESCALATED)
-        .filter(|row| row["input_revision"] == checkpoint.binding.input_revision)?["reason"]
-        .as_str()
+    checkpoint.receipts.get(ESCALATED)?["reason"].as_str()
 }
 
 pub(crate) fn escalate(checkpoint: &mut RunCheckpoint, reason: &str) {
@@ -55,20 +78,12 @@ pub(super) fn attempt_limit(checkpoint: &RunCheckpoint) -> Option<&'static str> 
     if !enabled(checkpoint) {
         return None;
     }
-    let row = checkpoint
-        .receipts
-        .get(&key(checkpoint))
-        .unwrap_or(&Value::Null);
-    let ruled = row["ruled"] == true;
-    let allowance = row["replan_attempts"].as_u64().unwrap_or(0).min(REPLANS);
     match checkpoint.phase {
-        RunPhase::Execute
-            if row["attempts"].as_u64().unwrap_or(0) >= ATTEMPTS + allowance + u64::from(ruled) =>
-        {
+        RunPhase::Execute if attempt_count(checkpoint) >= ATTEMPTS => {
             Some("当前派单的实施尝试已达到上限")
         }
-        RunPhase::Recover | RunPhase::Arbitrate if ruled => {
-            Some("当前派单已作终局裁决，裁决后的执行仍未通过")
+        RunPhase::Recover | RunPhase::Arbitrate if ruled(checkpoint) => {
+            Some("当前派单的裁决次数已达到上限")
         }
         _ => None,
     }
@@ -77,7 +92,7 @@ pub(super) fn attempt_limit(checkpoint: &RunCheckpoint) -> Option<&'static str> 
 pub(crate) fn record_ruling(checkpoint: &mut RunCheckpoint, replan: bool) -> Result<(), String> {
     if enabled(checkpoint) {
         if ruled(checkpoint) {
-            return Err("当前派单已作终局裁决".into());
+            return Err("当前派单的裁决次数已达到上限".into());
         }
         if replan {
             let count = checkpoint
@@ -98,110 +113,149 @@ pub(crate) fn record_ruling(checkpoint: &mut RunCheckpoint, replan: bool) -> Res
                     "spec_version":crate::workflow_contract::version(checkpoint)
                 }),
             );
-        } else {
-            let key = key(checkpoint);
-            checkpoint.receipts.entry(key).or_insert_with(|| json!({}))["ruled"] = json!(true);
         }
+        let row = checkpoint
+            .receipts
+            .entry(key(checkpoint))
+            .or_insert_with(|| json!({}));
+        row["rulings"] = json!(row["rulings"].as_u64().unwrap_or(0) + 1);
     }
     Ok(())
 }
 
 pub(crate) fn accept_replan(checkpoint: &mut RunCheckpoint) {
-    let Some(previous) = checkpoint.receipts.remove(PENDING_REPLAN) else {
-        return;
-    };
-    let key = key(checkpoint);
-    if previous["key"] != key
-        || (previous["task"] == json!(checkpoint.next_pending())
-            && previous["spec_version"] == *crate::workflow_contract::version(checkpoint))
-    {
-        return;
-    }
-    if let Some(fields) = checkpoint
-        .receipts
-        .get_mut(&key)
-        .and_then(Value::as_object_mut)
-    {
-        let allowance = fields
-            .get("replan_attempts")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        fields.insert("replan_attempts".into(), json!(allowance + 1));
-        fields.remove("tree");
-        fields.remove("call");
-    }
+    // A changed plan never renews attempts, rulings or duplicate-tree history.
+    checkpoint.receipts.remove(PENDING_REPLAN);
 }
 
 pub(super) fn record_tree(checkpoint: &mut RunCheckpoint, tree: &str, call: u64) -> bool {
+    let duplicate = counters(checkpoint)
+        .filter(|row| row["call"].as_u64().is_some())
+        .max_by_key(|row| row["call"].as_u64())
+        .is_some_and(|row| row["tree"] == tree && row["call"] != call);
     let row = checkpoint
         .receipts
         .entry(key(checkpoint))
         .or_insert_with(|| json!({}));
-    let duplicate = row["tree"] == tree && row["call"] != call;
     row["tree"] = json!(tree);
     row["call"] = json!(call);
     duplicate
 }
 
 pub(super) fn ruled(checkpoint: &RunCheckpoint) -> bool {
-    checkpoint
-        .receipts
-        .get(&key(checkpoint))
-        .is_some_and(|row| row["ruled"] == true)
+    ruling_count(checkpoint) >= RULINGS
 }
 
 pub(super) fn attempt_count(checkpoint: &RunCheckpoint) -> u64 {
-    checkpoint
-        .receipts
-        .get(&key(checkpoint))
-        .and_then(|row| row["attempts"].as_u64())
-        .unwrap_or(0)
+    counters(checkpoint).fold(0u64, |sum, row| {
+        sum.saturating_add(row["attempts"].as_u64().unwrap_or(0))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_changed_managed_plan_can_run_without_resetting_attempts() {
-        let mut checkpoint = RunCheckpoint {
+    fn checkpoint() -> RunCheckpoint {
+        RunCheckpoint {
             binding: RunBinding {
                 run_id: "run".into(),
                 candidate_id: "candidate".into(),
                 input_revision: "request".into(),
             },
             phase: RunPhase::Execute,
-            tasks: serde_json::from_value(json!([{
-                "id":"BUILD", "depends_on":[], "verification":["原检查"]
-            }]))
-            .unwrap(),
+            tasks: serde_json::from_value(json!([{"id":"BUILD", "depends_on":[]}])).unwrap(),
             accepted: Vec::new(),
             budget: RunBudget {
                 authorized: Default::default(),
                 used: Default::default(),
             },
             receipts: BTreeMap::from([(plan_approval::REQUIRED.into(), json!(true))]),
-        };
-        for _ in 0..ATTEMPTS {
-            record_attempt(&mut checkpoint);
         }
-        assert!(attempt_limit(&checkpoint).is_some());
+    }
 
-        record_ruling(&mut checkpoint, true).unwrap();
-        accept_replan(&mut checkpoint);
-        assert!(attempt_limit(&checkpoint).is_some());
+    #[test]
+    fn revised_requirements_and_rulings_never_renew_attempts() {
+        let mut state = checkpoint();
+        assert!(attempt_limit(&state).is_none());
+        for _ in 0..ATTEMPTS {
+            record_attempt(&mut state);
+        }
+        assert!(attempt_limit(&state).is_some());
+        record_ruling(&mut state, true).unwrap();
+        state.binding.input_revision = "revised".into();
+        state.tasks[0]
+            .contract
+            .insert("verification".into(), json!(["重新验证"]));
+        accept_replan(&mut state);
+        assert_eq!(attempt_count(&state), ATTEMPTS);
+        assert!(attempt_limit(&state).is_some());
+        assert!(!ruled(&state));
+        assert!(record_ruling(&mut state, true).is_err());
+        assert_eq!(ruling_count(&state), 1);
+        record_ruling(&mut state, false).unwrap();
+        assert!(ruled(&state));
+        assert!(record_ruling(&mut state, false).is_err());
+        for phase in [RunPhase::Recover, RunPhase::Arbitrate] {
+            state.phase = phase;
+            assert!(attempt_limit(&state).is_some());
+        }
+        state.phase = RunPhase::Review;
+        assert!(attempt_limit(&state).is_none());
+        escalate(&mut state, "次数耗尽");
+        state.binding.input_revision = "another".into();
+        assert_eq!(reason(&state), Some("次数耗尽"));
+        clear_escalation(&mut state);
+        assert!(reason(&state).is_none());
+    }
 
-        record_ruling(&mut checkpoint, true).unwrap();
-        checkpoint.tasks[0].contract["verification"] = json!(["重跑独立检查并保存退出码"]);
-        accept_replan(&mut checkpoint);
-        assert!(!ruled(&checkpoint));
-        assert!(attempt_limit(&checkpoint).is_none());
-        assert_eq!(attempt_count(&checkpoint), ATTEMPTS);
-        record_attempt(&mut checkpoint);
-        assert!(attempt_limit(&checkpoint).is_some());
+    #[test]
+    fn historical_revision_counters_are_charged_once_and_scope_stays_per_task() {
+        let mut state = checkpoint();
+        state.receipts.insert(
+            "/managed/attempts/old/BUILD".into(),
+            json!({"attempts":2,"ruled":true,"tree":"tree","call":1}),
+        );
+        state.receipts.insert(
+            "/managed/attempts/older/BUILD".into(),
+            json!({"attempts":0}),
+        );
+        assert_eq!(attempt_count(&state), 2);
+        assert!(!ruled(&state));
+        assert!(!record_tree(&mut state, "tree", 1));
+        state.binding.input_revision = "new".into();
+        assert!(record_tree(&mut state, "tree", 2));
+        assert!(!record_tree(&mut state, "changed", 3));
+        record_attempt(&mut state);
+        assert_eq!(attempt_count(&state), 3);
+        let mut recovered: RunCheckpoint = serde_json::from_value(json!(state)).unwrap();
+        assert_eq!(attempt_count(&recovered), 3);
+        record_ruling(&mut recovered, false).unwrap();
+        assert!(ruled(&recovered));
+        recovered.tasks[0].id = "OTHER".into();
+        assert_eq!(attempt_count(&recovered), 0);
+        assert!(!ruled(&recovered));
+        assert!(!record_tree(&mut recovered, "changed", 4));
+    }
 
-        record_ruling(&mut checkpoint, true).unwrap();
-        assert!(record_ruling(&mut checkpoint, true).is_err());
-        assert_eq!(checkpoint.receipts[REPLAN_KEY], REPLANS);
+    #[test]
+    fn structured_limits_do_not_require_optional_plan_confirmation() {
+        let mut state = checkpoint();
+        state.receipts.clear();
+        record_attempt(&mut state);
+        record_ruling(&mut state, true).unwrap();
+        assert_eq!(attempt_count(&state), 0);
+        assert!(attempt_limit(&state).is_none());
+        state
+            .receipts
+            .insert(crate::workflow_contract::REQUIRED.into(), json!(true));
+        record_attempt(&mut state);
+        assert_eq!(attempt_count(&state), 1);
+        state.phase = RunPhase::Plan;
+        record_attempt(&mut state);
+        assert_eq!(attempt_count(&state), 1);
+        assert!(attempt_limit(&state).is_none());
+        record_ruling(&mut state, false).unwrap();
+        assert_eq!(ruling_count(&state), 1);
     }
 }

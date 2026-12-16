@@ -1,0 +1,18 @@
+
+running 13 tests
+test current_run_bindings_in_planning_reports_advance_without_repeated_model_calls ... ok
+test corrected_report_keeps_original_output_requires_current_binding_and_resumes_the_candidate ... ok
+test budget_stop_keeps_saved_submission_and_resume_never_reexecutes_worker ... ok
+test codex_verification_starts_in_the_execution_directory_with_readonly_source ... ok
+test malformed_worker_report_is_repaired_readonly_without_repeating_implementation ... ok
+test mcp_roles_complete_planning_implementation_review_and_git_delivery ... ok
+test invalid_or_absent_reports_exhaust_two_repairs_and_wait_for_human_without_arbitration ... ok
+test planning_binding_aliases_never_accept_unrelated_tasks_candidates_or_old_input ... ok
+test each_accepted_assignment_reaches_main_before_the_next_assignment_runs ... ok
+test paseo_completed_report_survives_archive_failure_without_repeating_planning ... ok
+test unicode_filenames_outside_dispatch_are_rejected_before_publication ... ok
+test protected_files_remain_read_only_during_real_worker_delivery ... ok
+test rejected_referee_reports_resume_with_a_new_readonly_repair_instead_of_replaying ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 134 filtered out; finished in 12.19s
+

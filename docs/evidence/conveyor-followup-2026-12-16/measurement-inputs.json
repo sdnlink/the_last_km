@@ -1,0 +1,31 @@
+{
+  "base_commit": "73421777793877ba80de3d29f7263794338be912",
+  "scope": "第二轮检查涉及的 workflow_contract.rs、supervisor.rs、agent_workflow.rs 和 agent_delivery.rs 四个 Rust 生产文件；只计与本轮开始保存源码的差异和 LLVM DA 行相交，排除测试模块，不包含上一轮改动。",
+  "sources": {
+    "crates/auto-monitor-core/src/workflow_contract.rs": "e3d882fdeffa4341528bfd01b6a90f0a0b8ee956e91512422fbb8025b980a7a8",
+    "crates/auto-monitor-core/src/supervisor.rs": "20b438c4e23e5a4c5d46021729cbcf5c98550c952e569cbe2e0da85a127d8331",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "e35eb0a1813990748c34b3607b4f9923d1ff4ad894e7be19668c8a29847b3631",
+    "crates/auto-monitor-core/src/agent_delivery.rs": "a19a33c447ebece78d49021e0737d040763c2eee90f8f7ea82948222c242bb53"
+  },
+  "objects": {
+    "auto_monitor_core": "/tmp/conveyor-followup-coverage/release-bin/auto_monitor_core",
+    "structured_workflow": "/tmp/conveyor-followup-coverage/release-bin/structured_workflow",
+    "role_pause": "/tmp/conveyor-followup-coverage/release-bin/role_pause",
+    "role_routing": "/tmp/conveyor-followup-coverage/release-bin/role_routing",
+    "review_requests": "/tmp/conveyor-followup-coverage/release-bin/review_requests",
+    "design_pipeline": "/tmp/conveyor-followup-coverage/release-bin/design_pipeline",
+    "agent_workflow": "/tmp/conveyor-followup-coverage/release-bin/agent_workflow",
+    "auto_monitor_core_extra": "/tmp/conveyor-followup-coverage/release-bin/auto_monitor_core_extra"
+  },
+  "binary_hashes": {
+    "auto_monitor_core": "fe5d9cfbad7b5be24aae22edb20b1cdac3c9bb88e620f8436af2a3548524aab1",
+    "structured_workflow": "04f10cc0ea804e1cac4656392e8998aace172ca51243509859af32182133a406",
+    "role_pause": "edcfd11f315b13b36a15d62b26d83d19d8ef4840e8d6627eeecb7370075724da",
+    "role_routing": "b4bc1ff81884471c0fc27b8cdce88e21db5ecd2664d592c135d0f8c045b54cc7",
+    "review_requests": "fb9ac7627db7d17145e1f14834cc3127e3ffde5ffd7e5b2c89d593fbe96ce217",
+    "design_pipeline": "2d4607d8339710f236cb6d6a3472fddab6626ddf6262adf049c15baa92bb99b5",
+    "agent_workflow": "a42fb012f8e1dc2beadb7d516402e76d7109a2aab09c13419b4edccbd790a035",
+    "auto_monitor_core_extra": "2629ab5bd709ca1df1bc0e9221fbe625b3c4c9526c59568410f9c15b4d58f352"
+  },
+  "rustflags": "-C instrument-coverage"
+}

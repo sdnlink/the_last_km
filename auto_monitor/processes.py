@@ -49,6 +49,14 @@ def reap_background(group: int, grace_s: float = 0.3) -> bool:
         pass  # Existence is uncertain; retain the original verification path.
     if not _members(group):
         return False
+    # Namespace teardown may briefly leave an exiting wrapper in the group
+    # after its leader was reaped. Require quiescence before accepting output,
+    # but allow this bounded natural exit before classifying it as background work.
+    settled = time.monotonic() + min(grace_s, 0.05)
+    while time.monotonic() < settled:
+        time.sleep(0.01)
+        if not _members(group):
+            return False
     try:
         os.killpg(group, signal.SIGTERM)
     except ProcessLookupError:

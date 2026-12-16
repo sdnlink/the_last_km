@@ -1,0 +1,99 @@
+--- a/crates/auto-monitor-core/src/protocol.rs
++++ b/crates/auto-monitor-core/src/protocol.rs
+@@ -269,0 +270 @@
++    validate_stage_fields(object, stage, action)?;
+@@ -292,0 +294,41 @@
++}
++
++fn has_content(value: &Value) -> bool {
++    match value {
++        Value::Null => false,
++        Value::Array(values) => !values.is_empty(),
++        Value::Object(values) => !values.is_empty(),
++        Value::String(value) => !value.is_empty(),
++        _ => true,
++    }
++}
++
++fn validate_stage_fields(object: &Map<String, Value>, stage: ProtocolStage, action: &str) -> Result<(), ProtocolError> {
++    let planning = stage == ProtocolStage::Plan || stage == ProtocolStage::Review && action == "dispatch";
++    for (field, allowed) in [
++        ("plan", planning), ("modules", planning),
++        ("retired_task_ids", planning && action == "dispatch"),
++        ("module_ids", matches!(stage, ProtocolStage::Plan | ProtocolStage::Coverage | ProtocolStage::Review)),
++        ("issue_resolutions", stage == ProtocolStage::Review),
++        ("execution_results", matches!(stage, ProtocolStage::Execute | ProtocolStage::Review)),
++        ("claims", stage == ProtocolStage::Execute),
++        ("issues", stage == ProtocolStage::Review),
++        ("issue_closures", stage == ProtocolStage::Review),
++        ("acceptance_evidence", stage == ProtocolStage::Review && action == "accept"),
++        ("responses", stage == ProtocolStage::Rebuttal && action == "respond"),
++        ("rulings", stage == ProtocolStage::Arbitrate && action == "rule"),
++        ("change_ruling", stage == ProtocolStage::Arbitrate && action == "rule"),
++        ("check_request", stage == ProtocolStage::Arbitrate && action == "request_check"),
++        ("change_request", matches!(stage, ProtocolStage::Execute | ProtocolStage::Review | ProtocolStage::Rebuttal) && action == "request_change"),
++        // An implementation replan may echo its spec; the frozen-contract
++        // validator separately rejects any change to that exact snapshot.
++        ("spec", stage == ProtocolStage::Plan || stage == ProtocolStage::Execute && action == "replan"),
++        ("acceptance_tests", stage == ProtocolStage::Plan),
++        ("bug", stage == ProtocolStage::Plan), ("diagnosis", stage == ProtocolStage::Plan),
++        ("design", stage == ProtocolStage::Plan),
++    ] {
++        if !allowed && object.get(field).is_some_and(has_content) {
++            return Err(invalid(format!("{field} is not allowed in {stage:?} with action {action}")));
++        }
++    }
++    Ok(())
+--- a/crates/auto-monitor-core/src/recovery.rs
++++ b/crates/auto-monitor-core/src/recovery.rs
+@@ -17,0 +18,9 @@
++pub(crate) const WORKER_REPLAN: &str = "/recovery/worker-replan";
++
++pub(crate) fn worker_replan_pending(state: &RunCheckpoint) -> bool {
++    state.receipts.get(WORKER_REPLAN).is_some_and(|report| {
++        report["candidate_id"] == state.binding.candidate_id
++            && report["input_revision"] == state.binding.input_revision
++            && state.next_pending().is_some_and(|task| report["task_id"] == task.id)
++    })
++}
+@@ -69,0 +79,3 @@
++    // A Worker cannot turn its own blocked execution into a Reviewer retry,
++    // including after the outer workflow journal was interrupted.
++    let failed_stage = if worker_replan_pending(&state) { FailedStage::Execute } else { failed_stage };
+@@ -147,0 +160 @@
++        state.receipts.remove(WORKER_REPLAN);
+--- a/crates/auto-monitor-core/src/supervisor.rs
++++ b/crates/auto-monitor-core/src/supervisor.rs
+@@ -869,0 +870,3 @@
++    if role == ReportRole::Worker && action == "replan" {
++        state.receipts.insert(crate::recovery::WORKER_REPLAN.into(), report.value().clone());
++    }
+@@ -906 +909,2 @@
+-        "dispatch" | "replan" => RunPhase::Plan,
++        "dispatch" => RunPhase::Plan,
++        "replan" => RunPhase::Recover,
+--- a/crates/auto-monitor-core/src/agent_workflow.rs
++++ b/crates/auto-monitor-core/src/agent_workflow.rs
+@@ -1193,0 +1194,11 @@
++        }
++        if checkpoint.phase == RunPhase::Recover {
++            if crate::recovery::worker_replan_pending(&checkpoint) {
++                state.failed_stage = Some(RunPhase::Execute);
++            }
++            if state.config.referee.is_none() && state.pending.is_none() {
++                state.last_error = "当前恢复需要 Referee 裁决；请配置 Referee 或由人工处理，已有候选和报告已保留".into();
++                persist(directory, &mut state)?;
++                return crate::native_wait::defer(directory, &state,
++                    crate::native_wait::WaitProbe::ConfigurationChanged, state.last_error.clone());
++            }
+@@ -2200 +2211 @@
+-                    let (_, mut updated) =
++                    let (_, updated) =
+@@ -2254,2 +2264,0 @@
+-                    managed_limits::record_ruling(&mut updated, report["action"] == "replan")
+-                        .map_err(|error| format!("report-format: {error}"))?;
+--- a/crates/auto-monitor-core/src/agent_turn.rs
++++ b/crates/auto-monitor-core/src/agent_turn.rs
+@@ -513 +513 @@
+-    阶段检查以 workflow_contract.verification_requirements 和当前派单 check_ids 为准，最终 requirement 交付仍执行完整冻结验收；生产源码改动仍须运行适用的覆盖检查。阶段或文件权限冲突但不改变冻结需求时，Worker 可返回 replan 与具体 requests，交 Reviewer 调整剩余派单，不必伪造 submit 或反复修正报告。修改冻结需求仍须 request_change。revise/replan 的 requests 必须包含至少一条具体修改要求或重新规划指令；即使已给出 summary 或完整 plan，也不能省略 requests。报告格式错误由原角色在只读模式修正，不能要求用户填写角色协议字段。\n\
++    阶段检查以 workflow_contract.verification_requirements 和当前派单 check_ids 为准，最终 requirement 交付仍执行完整冻结验收；生产源码改动仍须运行适用的覆盖检查。阶段或文件权限冲突但不改变冻结需求时，Worker 可返回 replan 与具体 requests，由控制器交 Referee 裁决，再按裁决返工或交 Reviewer 调整剩余派单，不必伪造 submit 或反复修正报告。修改冻结需求仍须 request_change。revise/replan 的 requests 必须包含至少一条具体修改要求或重新规划指令；即使已给出 summary 或完整 plan，也不能省略 requests。报告格式错误由原角色在只读模式修正，不能要求用户填写角色协议字段。\n\

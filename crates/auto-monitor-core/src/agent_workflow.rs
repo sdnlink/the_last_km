@@ -1192,6 +1192,17 @@ pub fn run(
         if let Some(reason) = managed_limits::reason(&checkpoint) {
             return Ok(WorkflowOutcome::Waiting(reason.into()));
         }
+        if checkpoint.phase == RunPhase::Recover {
+            if crate::recovery::worker_replan_pending(&checkpoint) {
+                state.failed_stage = Some(RunPhase::Execute);
+            }
+            if state.config.referee.is_none() && state.pending.is_none() {
+                state.last_error = "当前恢复需要 Referee 裁决；请配置 Referee 或由人工处理，已有候选和报告已保留".into();
+                persist(directory, &mut state)?;
+                return crate::native_wait::defer(directory, &state,
+                    crate::native_wait::WaitProbe::ConfigurationChanged, state.last_error.clone());
+            }
+        }
         let evidence_gate = delivery::check_gate(&state, &checkpoint);
         let evidence_tree = evidence_gate
             .filter(|gate| checkpoint.phase == RunPhase::Execute && gate["repairing"] == true)
@@ -1224,36 +1235,22 @@ pub fn run(
             persist(directory, &mut state)?;
             return Ok(WorkflowOutcome::Waiting(reason.into()));
         }
-        if state.pending.is_none() && !collecting_evidence {
+        if state.pending.is_none() && !collecting_evidence && state.report_repairs == 0 {
             if let Some(reason) = managed_limits::attempt_limit(&checkpoint) {
                 state.last_error = reason.into();
-                if checkpoint.phase == RunPhase::Execute && state.config.referee.is_some()
-                    && !managed_limits::ruled(&checkpoint)
-                {
-                    state.failed_stage = Some(checkpoint.phase);
-                    state.report_repairs = 0;
-                    checkpoint.phase = RunPhase::Recover;
-                    save_run(&journal, &checkpoint).map_err(err)?;
-                    persist(directory, &mut state)?;
-                    continue;
-                }
                 managed_limits::escalate(&mut checkpoint, reason);
                 save_run(&journal, &checkpoint).map_err(err)?;
                 persist(directory, &mut state)?;
                 return Ok(WorkflowOutcome::Waiting(reason.into()));
             }
         }
+        if checkpoint.phase == RunPhase::Review {
+            crate::workflow_contract::require_verified(&checkpoint)?;
+        }
         if crate::workflow_contract::enabled(&checkpoint) {
             if state.pending.is_none() && crate::workflow_contract::recheck_staged_candidate(&mut checkpoint)? {
                 save_run(&journal, &checkpoint).map_err(err)?;
                 emit("stdout", "已保留旧阶段检查失败记录，按当前里程碑范围复验保存的候选。\n".as_bytes());
-            }
-            if checkpoint.phase == RunPhase::Review
-                && !crate::workflow_contract::verified(&checkpoint)
-            {
-                return Err(
-                    "缺少与当前冻结需求和候选绑定的通过检查，不能开始 Reviewer 审查".into(),
-                );
             }
             if checkpoint.phase == RunPhase::Execute
                 && !state.config.managed_plan
@@ -1307,7 +1304,11 @@ pub fn run(
                 );
             }
         }
-        let staged_review = if checkpoint.phase == RunPhase::Review {
+        // Automatic design acceptance resumes through its controller gate;
+        // its publication summary is not a captured Reviewer protocol report.
+        let staged_review = if checkpoint.phase == RunPhase::Review
+            && design::automatic_check(&checkpoint)?.is_none()
+        {
             delivery::Integration::current(&checkpoint, &state)?
                 .filter(|staged| {
                     staged
@@ -1653,8 +1654,9 @@ pub fn run(
                 state.calls += 1;
                 state.active_since = Some(now());
                 if checkpoint.phase == RunPhase::Execute
-                    && state.config.managed_plan
+                    && managed_limits::enabled(&checkpoint)
                     && !collecting_evidence
+                    && state.report_repairs == 0
                 {
                     managed_limits::record_attempt(&mut checkpoint);
                     save_run(&journal, &checkpoint).map_err(err)?;
@@ -1995,7 +1997,7 @@ pub fn run(
                                 return Err(format!("Worker 修改了受保护路径：{file}"));
                             }
                         }
-                        if state.config.managed_plan && !collecting_evidence {
+                        if managed_limits::enabled(&checkpoint) && !collecting_evidence {
                             let duplicate = managed_limits::record_tree(&mut checkpoint, &tree, state.calls);
                             if duplicate {
                                 let reason = "连续两轮提交了相同的源码树，当前派单没有取得进展";
@@ -2287,25 +2289,6 @@ pub fn run(
             }
             let correcting_cycle_plan = phase_progress::awaiting_revised_plan(&checkpoint)
                 && matches!(checkpoint.phase, RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage);
-            if state.config.referee.is_some()
-                && !correcting_cycle_plan
-                && !matches!(
-                    checkpoint.phase,
-                    RunPhase::Recover | RunPhase::Rebuttal | RunPhase::Arbitrate
-                )
-                && error.starts_with("report-format:")
-            {
-                state.failed_stage = Some(checkpoint.phase);
-                state.invalid_report = Some(report);
-                state.pending = None;
-                state.pending_phase = None;
-                state.report_repairs = 0;
-                let mut current = open_run(&journal, &state.binding).map_err(err)?;
-                current.phase = RunPhase::Recover;
-                save_run(&journal, &current).map_err(err)?;
-                persist(directory, &mut state)?;
-                continue;
-            }
             if rejected_recovery || error.starts_with("report-format:") || state.config.managed_plan {
                 state.invalid_report = Some(report);
                 state.pending = None;
@@ -2317,7 +2300,7 @@ pub fn run(
                 }
             }
             persist(directory, &mut state)?;
-            if state.config.managed_plan {
+            if state.config.managed_plan || error.starts_with("report-format:") {
                 managed_limits::escalate(&mut checkpoint, &error);
                 save_run(&journal, &checkpoint).map_err(err)?;
                 return Ok(WorkflowOutcome::Waiting(error));

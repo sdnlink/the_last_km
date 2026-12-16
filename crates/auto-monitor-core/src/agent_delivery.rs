@@ -333,6 +333,7 @@ pub(super) fn publish(
     }
     let mut merged = false;
     let mut integration_result = None;
+    let hold_design_publication = state.config.task_type == "design" && automatic_check.is_some();
     if !state.deferred_merge {
         let branch = match repositories::main_branch(state.source_root(), &state.source_branch) {
             Ok(branch) => branch,
@@ -402,18 +403,22 @@ pub(super) fn publish(
                 return Ok(Publication::Deferred);
             }
         }
-        if let source_publication::Outcome::Waiting(reason) = source_publication::publish(
-            directory,
-            state.source_root(),
-            &state.source_branch,
-            &source,
-            &commit,
-        )? {
-            return Ok(Publication::SourceBlocked(reason.into()));
+        if !hold_design_publication {
+            if let source_publication::Outcome::Waiting(reason) = source_publication::publish(
+                directory,
+                state.source_root(),
+                &state.source_branch,
+                &source,
+                &commit,
+            )? {
+                return Ok(Publication::SourceBlocked(reason.into()));
+            }
+            merged = true;
         }
-        merged = true;
     }
-    directory_project::publish(directory, state)?;
+    if !hold_design_publication {
+        directory_project::publish(directory, state)?;
+    }
     let mut delivery = json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"input_revision":state.binding.input_revision,"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"delivery_scope":task.contract.get("delivery_scope"),"evidence":report["evidence"],"checks":results,"available":complete && intact});
     if state.config.managed_plan {
         delivery["approval"] = plan_approval::delivery_receipt(&checkpoint, &report["task_id"]);
@@ -436,7 +441,7 @@ pub(super) fn publish(
     {
         delivery["directory_project"] = json!(project.path);
         delivery["merged"] = json!(false);
-        delivery["written_to_directory"] = json!(true);
+        delivery["written_to_directory"] = json!(!hold_design_publication);
     }
     history::record(directory, state, &checkpoint, report, automatic_check, &mut delivery,
     )?;

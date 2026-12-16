@@ -14,6 +14,8 @@ pub(crate) const REQUIRED: &str = "/contract/required";
 pub(crate) const CHECKS: &str = "/contract/checks";
 pub(crate) const WORK_PLAN: &str = "/contract/work-plan";
 const MAX_ISSUES: usize = 200;
+#[path = "pipeline_policy.rs"]
+pub(crate) mod pipeline;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -343,6 +345,8 @@ struct Ledger {
     pending_check: Option<ArbitrationCheck>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     arbitration_checks: Vec<Value>,
+    #[serde(default)]
+    rejected_requirements: BTreeSet<String>,
 }
 
 fn decode<T: DeserializeOwned>(value: &Value, field: &str) -> Result<T, String> {
@@ -678,7 +682,6 @@ fn migrate_changed_spec(
                     task.id == task_id && self::criteria(task).any(|id| criteria.contains(id))
                 }))
         {
-            ledger.rounds = 0;
             ledger.previous_blockers = None;
             ledger.stalled = 0;
             ledger.gate_failure_signature = None;
@@ -971,6 +974,9 @@ pub(crate) fn verify_report(state: &RunCheckpoint, report: &Value) -> Result<(),
     if report["spec_version"] != *version(state) {
         return Err("报告须原样返回冻结的 spec_version".into());
     }
+    if state.phase == RunPhase::Review {
+        require_verified(state)?;
+    }
     let task = state.next_pending().ok_or("缺少当前派单")?;
     let requirements = requirements_for(state, task)?;
     let known: BTreeSet<_> = requirements.iter().map(|row| row.id.as_str()).collect();
@@ -1018,6 +1024,16 @@ pub(crate) fn verified(state: &RunCheckpoint) -> bool {
                 && gate["spec_version"] == *version(state)
         })
     })
+}
+
+/// Enforce the objective gate at shared boundaries, including restored routes.
+pub(crate) fn require_verified(state: &RunCheckpoint) -> Result<(), String> {
+    if (state.receipts.contains_key(SPEC) || state.receipts.contains_key(REQUIRED))
+        && (!enabled(state) || !verified(state))
+    {
+        return Err("缺少与当前冻结需求、派单和候选绑定的通过检查，不能进入审查或登记验收".into());
+    }
+    Ok(())
 }
 
 pub(crate) fn may_attempt(state: &RunCheckpoint, round_limit: u8) -> Result<bool, String> {
@@ -1174,6 +1190,9 @@ pub(crate) fn request_change(state: &mut RunCheckpoint, report: &Value) -> Resul
 }
 
 pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), String> {
+    if report["action"] == "accept" {
+        require_verified(state)?;
+    }
     if report["action"] == "request_change" {
         return request_change(state, report);
     }
@@ -1190,12 +1209,16 @@ pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), St
     let mut submitted = BTreeSet::new();
     let managed = state.receipts.contains_key(crate::agent_workflow::plan_approval::REQUIRED);
     let mut recurrent = BTreeSet::new();
+    let mut rejected_requirements = BTreeSet::new();
     for mut issue in issues {
         let related = issue
             .ref_requirement
             .as_ref()
             .is_some_and(|id| known.contains(id));
         if managed {
+            if issue.ref_requirement.is_some() && !related {
+                return Err("问题引用了当前派单之外的需求编号；范围外建议须将 ref_requirement 设为 null".into());
+            }
             if !related {
                 issue.ref_requirement = None;
                 issue.severity = Severity::Minor;
@@ -1288,6 +1311,18 @@ pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), St
     };
     ledger.previous_blockers = Some(blockers);
     let blocking = ledger.issues.values().any(Issue::blocking);
+    // Track acceptance identity even if Reviewer changes finding IDs, files or wording.
+    if report["action"] == "revise" {
+        for issue in ledger.issues.values().filter(|issue| issue.blocking()) {
+            if let Some(requirement) = &issue.ref_requirement {
+                rejected_requirements.insert(requirement.clone());
+                if ledger.rejected_requirements.contains(requirement) {
+                    recurrent.insert(issue.id.clone());
+                }
+            }
+        }
+        ledger.rejected_requirements = rejected_requirements;
+    }
     match report["action"].as_str() {
         Some("accept") if blocking => return Err("仍有未解决的阻塞或重大问题，不能通过审查".into()),
         Some("revise") if !blocking => {
@@ -1561,7 +1596,8 @@ pub(crate) fn context(state: &RunCheckpoint) -> Result<Value, String> {
             json!({"frozen_spec":state.receipts.get(SPEC),"change":state.receipts.get(CHANGE),
             "baseline_check":state.receipts.get(SPEC_CHECK).filter(|row|row["input_revision"]==state.binding.input_revision),
             "prior_draft":state.receipts.get(PROPOSAL).map(|proposal| &proposal["spec"]),
-            "worker_planning_spec":planning,"revalidation":state.receipts.get("/contract/revalidation")}),
+            "worker_planning_spec":planning,"revalidation":state.receipts.get("/contract/revalidation"),
+            "pipeline":pipeline::context(state)?,"verification_requirements":state.next_pending().map(|task|verification_requirements(state,task)).transpose()?}),
         );
     }
     let ledger = ledger(state)?;

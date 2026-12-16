@@ -1,0 +1,405 @@
+diff --git a/crates/auto-monitor-core/src/agent_managed_limits.rs b/crates/auto-monitor-core/src/agent_managed_limits.rs
+index 7092b7c..25dadd6 100644
+--- a/crates/auto-monitor-core/src/agent_managed_limits.rs
++++ b/crates/auto-monitor-core/src/agent_managed_limits.rs
+@@ -5 +5,2 @@ const ATTEMPTS: u64 = 3;
+-const REPLANS: u64 = 3;
++const REPLANS: u64 = 1;
++const RULINGS: u64 = 2;
+@@ -12,2 +13 @@ fn key(checkpoint: &RunCheckpoint) -> String {
+-        "/managed/attempts/{}/{}",
+-        checkpoint.binding.input_revision,
++        "/managed/task/{}",
+@@ -19,0 +20,4 @@ pub(super) fn enabled(checkpoint: &RunCheckpoint) -> bool {
++        || checkpoint
++            .receipts
++            .contains_key(crate::workflow_contract::REQUIRED)
++        || crate::workflow_contract::enabled(checkpoint)
+@@ -22 +26,4 @@ pub(super) fn enabled(checkpoint: &RunCheckpoint) -> bool {
+-pub(super) fn reason(checkpoint: &RunCheckpoint) -> Option<&str> {
++// Include historical revision-scoped counters without rewriting or double counting them.
++fn counters(checkpoint: &RunCheckpoint) -> impl Iterator<Item = &Value> {
++    let current = key(checkpoint);
++    let suffix = format!("/{}", checkpoint.next_pending().map_or("", |task| &task.id));
+@@ -25,3 +32,19 @@ pub(super) fn reason(checkpoint: &RunCheckpoint) -> Option<&str> {
+-        .get(ESCALATED)
+-        .filter(|row| row["input_revision"] == checkpoint.binding.input_revision)?["reason"]
+-        .as_str()
++        .iter()
++        .filter(move |(name, _)| {
++            **name == current || (name.starts_with("/managed/attempts/") && name.ends_with(&suffix))
++        })
++        .map(|(_, row)| row)
++}
++
++fn ruling_count(checkpoint: &RunCheckpoint) -> u64 {
++    counters(checkpoint).fold(0u64, |sum, row| {
++        sum.saturating_add(
++            row["rulings"]
++                .as_u64()
++                .unwrap_or(u64::from(row["ruled"] == true)),
++        )
++    })
++}
++
++pub(super) fn reason(checkpoint: &RunCheckpoint) -> Option<&str> {
++    checkpoint.receipts.get(ESCALATED)?["reason"].as_str()
+@@ -58,6 +80,0 @@ pub(super) fn attempt_limit(checkpoint: &RunCheckpoint) -> Option<&'static str>
+-    let row = checkpoint
+-        .receipts
+-        .get(&key(checkpoint))
+-        .unwrap_or(&Value::Null);
+-    let ruled = row["ruled"] == true;
+-    let allowance = row["replan_attempts"].as_u64().unwrap_or(0).min(REPLANS);
+@@ -65,3 +82 @@ pub(super) fn attempt_limit(checkpoint: &RunCheckpoint) -> Option<&'static str>
+-        RunPhase::Execute
+-            if row["attempts"].as_u64().unwrap_or(0) >= ATTEMPTS + allowance + u64::from(ruled) =>
+-        {
++        RunPhase::Execute if attempt_count(checkpoint) >= ATTEMPTS => {
+@@ -70,2 +85,2 @@ pub(super) fn attempt_limit(checkpoint: &RunCheckpoint) -> Option<&'static str>
+-        RunPhase::Recover | RunPhase::Arbitrate if ruled => {
+-            Some("当前派单已作终局裁决，裁决后的执行仍未通过")
++        RunPhase::Recover | RunPhase::Arbitrate if ruled(checkpoint) => {
++            Some("当前派单的裁决次数已达到上限")
+@@ -80 +95 @@ pub(crate) fn record_ruling(checkpoint: &mut RunCheckpoint, replan: bool) -> Res
+-            return Err("当前派单已作终局裁决".into());
++            return Err("当前派单的裁决次数已达到上限".into());
+@@ -101,3 +115,0 @@ pub(crate) fn record_ruling(checkpoint: &mut RunCheckpoint, replan: bool) -> Res
+-        } else {
+-            let key = key(checkpoint);
+-            checkpoint.receipts.entry(key).or_insert_with(|| json!({}))["ruled"] = json!(true);
+@@ -104,0 +117,5 @@ pub(crate) fn record_ruling(checkpoint: &mut RunCheckpoint, replan: bool) -> Res
++        let row = checkpoint
++            .receipts
++            .entry(key(checkpoint))
++            .or_insert_with(|| json!({}));
++        row["rulings"] = json!(row["rulings"].as_u64().unwrap_or(0) + 1);
+@@ -110,23 +127,2 @@ pub(crate) fn accept_replan(checkpoint: &mut RunCheckpoint) {
+-    let Some(previous) = checkpoint.receipts.remove(PENDING_REPLAN) else {
+-        return;
+-    };
+-    let key = key(checkpoint);
+-    if previous["key"] != key
+-        || (previous["task"] == json!(checkpoint.next_pending())
+-            && previous["spec_version"] == *crate::workflow_contract::version(checkpoint))
+-    {
+-        return;
+-    }
+-    if let Some(fields) = checkpoint
+-        .receipts
+-        .get_mut(&key)
+-        .and_then(Value::as_object_mut)
+-    {
+-        let allowance = fields
+-            .get("replan_attempts")
+-            .and_then(Value::as_u64)
+-            .unwrap_or(0);
+-        fields.insert("replan_attempts".into(), json!(allowance + 1));
+-        fields.remove("tree");
+-        fields.remove("call");
+-    }
++    // A changed plan never renews attempts, rulings or duplicate-tree history.
++    checkpoint.receipts.remove(PENDING_REPLAN);
+@@ -135,0 +132,4 @@ pub(super) fn record_tree(checkpoint: &mut RunCheckpoint, tree: &str, call: u64)
++    let duplicate = counters(checkpoint)
++        .filter(|row| row["call"].as_u64().is_some())
++        .max_by_key(|row| row["call"].as_u64())
++        .is_some_and(|row| row["tree"] == tree && row["call"] != call);
+@@ -140 +139,0 @@ pub(super) fn record_tree(checkpoint: &mut RunCheckpoint, tree: &str, call: u64)
+-    let duplicate = row["tree"] == tree && row["call"] != call;
+@@ -147,4 +146 @@ pub(super) fn ruled(checkpoint: &RunCheckpoint) -> bool {
+-    checkpoint
+-        .receipts
+-        .get(&key(checkpoint))
+-        .is_some_and(|row| row["ruled"] == true)
++    ruling_count(checkpoint) >= RULINGS
+@@ -154,5 +150,3 @@ pub(super) fn attempt_count(checkpoint: &RunCheckpoint) -> u64 {
+-    checkpoint
+-        .receipts
+-        .get(&key(checkpoint))
+-        .and_then(|row| row["attempts"].as_u64())
+-        .unwrap_or(0)
++    counters(checkpoint).fold(0u64, |sum, row| {
++        sum.saturating_add(row["attempts"].as_u64().unwrap_or(0))
++    })
+@@ -165,3 +159,2 @@ mod tests {
+-    #[test]
+-    fn a_changed_managed_plan_can_run_without_resetting_attempts() {
+-        let mut checkpoint = RunCheckpoint {
++    fn checkpoint() -> RunCheckpoint {
++        RunCheckpoint {
+@@ -174,4 +167 @@ mod tests {
+-            tasks: serde_json::from_value(json!([{
+-                "id":"BUILD", "depends_on":[], "verification":["原检查"]
+-            }]))
+-            .unwrap(),
++            tasks: serde_json::from_value(json!([{"id":"BUILD", "depends_on":[]}])).unwrap(),
+@@ -184 +174,7 @@ mod tests {
+-        };
++        }
++    }
++
++    #[test]
++    fn revised_requirements_and_rulings_never_renew_attempts() {
++        let mut state = checkpoint();
++        assert!(attempt_limit(&state).is_none());
+@@ -186 +182 @@ mod tests {
+-            record_attempt(&mut checkpoint);
++            record_attempt(&mut state);
+@@ -188,18 +184,76 @@ mod tests {
+-        assert!(attempt_limit(&checkpoint).is_some());
+-
+-        record_ruling(&mut checkpoint, true).unwrap();
+-        accept_replan(&mut checkpoint);
+-        assert!(attempt_limit(&checkpoint).is_some());
+-
+-        record_ruling(&mut checkpoint, true).unwrap();
+-        checkpoint.tasks[0].contract["verification"] = json!(["重跑独立检查并保存退出码"]);
+-        accept_replan(&mut checkpoint);
+-        assert!(!ruled(&checkpoint));
+-        assert!(attempt_limit(&checkpoint).is_none());
+-        assert_eq!(attempt_count(&checkpoint), ATTEMPTS);
+-        record_attempt(&mut checkpoint);
+-        assert!(attempt_limit(&checkpoint).is_some());
+-
+-        record_ruling(&mut checkpoint, true).unwrap();
+-        assert!(record_ruling(&mut checkpoint, true).is_err());
+-        assert_eq!(checkpoint.receipts[REPLAN_KEY], REPLANS);
++        assert!(attempt_limit(&state).is_some());
++        record_ruling(&mut state, true).unwrap();
++        state.binding.input_revision = "revised".into();
++        state.tasks[0]
++            .contract
++            .insert("verification".into(), json!(["重新验证"]));
++        accept_replan(&mut state);
++        assert_eq!(attempt_count(&state), ATTEMPTS);
++        assert!(attempt_limit(&state).is_some());
++        assert!(!ruled(&state));
++        assert!(record_ruling(&mut state, true).is_err());
++        assert_eq!(ruling_count(&state), 1);
++        record_ruling(&mut state, false).unwrap();
++        assert!(ruled(&state));
++        assert!(record_ruling(&mut state, false).is_err());
++        for phase in [RunPhase::Recover, RunPhase::Arbitrate] {
++            state.phase = phase;
++            assert!(attempt_limit(&state).is_some());
++        }
++        state.phase = RunPhase::Review;
++        assert!(attempt_limit(&state).is_none());
++        escalate(&mut state, "次数耗尽");
++        state.binding.input_revision = "another".into();
++        assert_eq!(reason(&state), Some("次数耗尽"));
++        clear_escalation(&mut state);
++        assert!(reason(&state).is_none());
++    }
++
++    #[test]
++    fn historical_revision_counters_are_charged_once_and_scope_stays_per_task() {
++        let mut state = checkpoint();
++        state.receipts.insert(
++            "/managed/attempts/old/BUILD".into(),
++            json!({"attempts":2,"ruled":true,"tree":"tree","call":1}),
++        );
++        state.receipts.insert(
++            "/managed/attempts/older/BUILD".into(),
++            json!({"attempts":0}),
++        );
++        assert_eq!(attempt_count(&state), 2);
++        assert!(!ruled(&state));
++        assert!(!record_tree(&mut state, "tree", 1));
++        state.binding.input_revision = "new".into();
++        assert!(record_tree(&mut state, "tree", 2));
++        assert!(!record_tree(&mut state, "changed", 3));
++        record_attempt(&mut state);
++        assert_eq!(attempt_count(&state), 3);
++        let mut recovered: RunCheckpoint = serde_json::from_value(json!(state)).unwrap();
++        assert_eq!(attempt_count(&recovered), 3);
++        record_ruling(&mut recovered, false).unwrap();
++        assert!(ruled(&recovered));
++        recovered.tasks[0].id = "OTHER".into();
++        assert_eq!(attempt_count(&recovered), 0);
++        assert!(!ruled(&recovered));
++        assert!(!record_tree(&mut recovered, "changed", 4));
++    }
++
++    #[test]
++    fn structured_limits_do_not_require_optional_plan_confirmation() {
++        let mut state = checkpoint();
++        state.receipts.clear();
++        record_attempt(&mut state);
++        record_ruling(&mut state, true).unwrap();
++        assert_eq!(attempt_count(&state), 0);
++        assert!(attempt_limit(&state).is_none());
++        state
++            .receipts
++            .insert(crate::workflow_contract::REQUIRED.into(), json!(true));
++        record_attempt(&mut state);
++        assert_eq!(attempt_count(&state), 1);
++        state.phase = RunPhase::Plan;
++        record_attempt(&mut state);
++        assert_eq!(attempt_count(&state), 1);
++        assert!(attempt_limit(&state).is_none());
++        record_ruling(&mut state, false).unwrap();
++        assert_eq!(ruling_count(&state), 1);
+diff --git a/crates/auto-monitor-core/src/agent_report_correction.rs b/crates/auto-monitor-core/src/agent_report_correction.rs
+index 5784ab7..299065e 100644
+--- a/crates/auto-monitor-core/src/agent_report_correction.rs
++++ b/crates/auto-monitor-core/src/agent_report_correction.rs
+@@ -170,0 +171,3 @@ pub(super) fn correct(
++    // Only an explicit, validated operator correction may release this stop.
++    // Attempt and arbitration counters remain in the checkpoint.
++    managed_limits::clear_escalation(&mut checkpoint);
+diff --git a/crates/auto-monitor-core/src/agent_turn.rs b/crates/auto-monitor-core/src/agent_turn.rs
+index 13739f5..6790241 100644
+--- a/crates/auto-monitor-core/src/agent_turn.rs
++++ b/crates/auto-monitor-core/src/agent_turn.rs
+@@ -977,7 +977,2 @@ pub(super) fn invoke(
+-    let prior_session = if !crate::workflow_contract::enabled(checkpoint)
+-        && (!read_only || role.provider == "paseo")
+-    {
+-        state.sessions.get(&session_key).cloned()
+-    } else {
+-        None
+-    };
++    // Every invocation receives only the coordinator's current role context.
++    let prior_session: Option<String> = None;
+@@ -1643,0 +1639,5 @@ pub(super) fn invoke(
++    if !report.exists() {
++        // A successful process without a submission is a contract error, not
++        // an execution failure that may dispatch a different role.
++        return Ok(Value::String("角色进程退出成功，但没有提交报告".into()));
++    }
+@@ -1645 +1645 @@ pub(super) fn invoke(
+-        return Err("角色报告超过 2 MiB".into());
++        return Ok(Value::String("角色报告超过 2 MiB".into()));
+@@ -1648,2 +1648,3 @@ pub(super) fn invoke(
+-    Ok(serde_json::from_slice(&bytes)
+-        .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned())))
++    Ok(serde_json::from_slice::<Value>(&bytes)
++        .ok().filter(|value| !value.is_null())
++        .unwrap_or_else(|| Value::String(String::from_utf8_lossy(&bytes).into_owned())))
+diff --git a/crates/auto-monitor-core/src/agent_verification.rs b/crates/auto-monitor-core/src/agent_verification.rs
+index 4f02dd5..808d55b 100644
+--- a/crates/auto-monitor-core/src/agent_verification.rs
++++ b/crates/auto-monitor-core/src/agent_verification.rs
+@@ -188,0 +189,4 @@ pub(super) fn protected_paths(
++    paths.extend([
++        ".github", ".gitlab-ci.yml", ".circleci", "Jenkinsfile", ".buildkite",
++        "azure-pipelines.yml", "bitbucket-pipelines.yml", project_pipeline::FILE,
++    ].into_iter().map(str::to_owned));
+@@ -776,25 +780 @@ pub(super) fn integration_check(
+-    let mut applicable_tests = BTreeSet::new();
+-    for assignment in checkpoint.tasks.iter().filter(|assignment| {
+-        assignment.id == task.id || checkpoint.accepted.contains(&assignment.id)
+-    }) {
+-        if assignment
+-            .contract
+-            .get("repository")
+-            .and_then(Value::as_str)
+-            .unwrap_or("main")
+-            == state.active_repository
+-        {
+-            for requirement in workflow_contract::verification_requirements(checkpoint, assignment)? {
+-                applicable_tests.extend(requirement.check_ids);
+-                applicable_tests.extend(requirement.precheck_ids);
+-            }
+-            if state.config.managed_plan {
+-                for field in ["check_ids", "publication_check_ids"] {
+-                    applicable_tests.extend(assignment.contract.get(field)
+-                        .and_then(Value::as_array).into_iter().flatten()
+-                        .filter_map(Value::as_str).map(str::to_owned),
+-                    );
+-                }
+-            }
+-        }
+-    }
++    let applicable_tests = workflow_contract::pipeline::integration_checks(checkpoint, task)?;
+diff --git a/crates/auto-monitor-core/src/agent_workflow.rs b/crates/auto-monitor-core/src/agent_workflow.rs
+index 7c090a6..39e3a5e 100644
+--- a/crates/auto-monitor-core/src/agent_workflow.rs
++++ b/crates/auto-monitor-core/src/agent_workflow.rs
+@@ -1227 +1227 @@ pub fn run(
+-        if state.pending.is_none() && !collecting_evidence {
++        if state.pending.is_none() && !collecting_evidence && state.report_repairs == 0 {
+@@ -1230,10 +1229,0 @@ pub fn run(
+-                if checkpoint.phase == RunPhase::Execute && state.config.referee.is_some()
+-                    && !managed_limits::ruled(&checkpoint)
+-                {
+-                    state.failed_stage = Some(checkpoint.phase);
+-                    state.report_repairs = 0;
+-                    checkpoint.phase = RunPhase::Recover;
+-                    save_run(&journal, &checkpoint).map_err(err)?;
+-                    persist(directory, &mut state)?;
+-                    continue;
+-                }
+@@ -1656 +1646 @@ pub fn run(
+-                    && state.config.managed_plan
++                    && managed_limits::enabled(&checkpoint)
+@@ -1657,0 +1648 @@ pub fn run(
++                    && state.report_repairs == 0
+@@ -1998 +1989 @@ pub fn run(
+-                        if state.config.managed_plan && !collecting_evidence {
++                        if managed_limits::enabled(&checkpoint) && !collecting_evidence {
+@@ -2209 +2200 @@ pub fn run(
+-                    let (_, updated) =
++                    let (_, mut updated) =
+@@ -2262,0 +2254,2 @@ pub fn run(
++                    managed_limits::record_ruling(&mut updated, report["action"] == "replan")
++                        .map_err(|error| format!("report-format: {error}"))?;
+@@ -2290,19 +2282,0 @@ pub fn run(
+-            if state.config.referee.is_some()
+-                && !correcting_cycle_plan
+-                && !matches!(
+-                    checkpoint.phase,
+-                    RunPhase::Recover | RunPhase::Rebuttal | RunPhase::Arbitrate
+-                )
+-                && error.starts_with("report-format:")
+-            {
+-                state.failed_stage = Some(checkpoint.phase);
+-                state.invalid_report = Some(report);
+-                state.pending = None;
+-                state.pending_phase = None;
+-                state.report_repairs = 0;
+-                let mut current = open_run(&journal, &state.binding).map_err(err)?;
+-                current.phase = RunPhase::Recover;
+-                save_run(&journal, &current).map_err(err)?;
+-                persist(directory, &mut state)?;
+-                continue;
+-            }
+@@ -2320 +2294 @@ pub fn run(
+-            if state.config.managed_plan {
++            if state.config.managed_plan || error.starts_with("report-format:") {
+diff --git a/crates/auto-monitor-core/src/workflow_contract.rs b/crates/auto-monitor-core/src/workflow_contract.rs
+index 2b8ec87..2d83ed7 100644
+--- a/crates/auto-monitor-core/src/workflow_contract.rs
++++ b/crates/auto-monitor-core/src/workflow_contract.rs
+@@ -16,0 +17,2 @@ const MAX_ISSUES: usize = 200;
++#[path = "pipeline_policy.rs"]
++pub(crate) mod pipeline;
+@@ -345,0 +348,2 @@ struct Ledger {
++    #[serde(default)]
++    rejected_requirements: BTreeSet<String>,
+@@ -681 +684,0 @@ fn migrate_changed_spec(
+-            ledger.rounds = 0;
+@@ -1192,0 +1196 @@ pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), St
++    let mut rejected_requirements = BTreeSet::new();
+@@ -1198,0 +1203,3 @@ pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), St
++            if issue.ref_requirement.is_some() && !related {
++                return Err("问题引用了当前派单之外的需求编号；范围外建议须将 ref_requirement 设为 null".into());
++            }
+@@ -1245,0 +1253,6 @@ pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), St
++        if let Some(requirement) = issue.ref_requirement.as_ref().filter(|_| issue.blocking()) {
++            rejected_requirements.insert(requirement.clone());
++            if ledger.rejected_requirements.contains(requirement) {
++                recurrent.insert(issue.id.clone());
++            }
++        }
+@@ -1290,0 +1304,4 @@ pub(crate) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(), St
++    // Track acceptance identity even if Reviewer changes finding IDs, files or wording.
++    if report["action"] == "revise" {
++        ledger.rejected_requirements = rejected_requirements;
++    }
+@@ -1564 +1581,2 @@ pub(crate) fn context(state: &RunCheckpoint) -> Result<Value, String> {
+-            "worker_planning_spec":planning,"revalidation":state.receipts.get("/contract/revalidation")}),
++            "worker_planning_spec":planning,"revalidation":state.receipts.get("/contract/revalidation"),
++            "pipeline":pipeline::context(state)?,"verification_requirements":state.next_pending().map(|task|verification_requirements(state,task)).transpose()?}),

@@ -409,6 +409,107 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertIn('depends_on',report.summary)
         self.assertEqual(len(reviewer.calls),3);self.assertFalse(worker.calls)
 
+    def test_format_exhaustion_with_referee_survives_restart_and_saved_report_recovery(self):
+        invalid = {**self.final, 'depends_on': ['UNDEFINED']}
+        worker = ProtocolProvider('worker', [])
+        reviewer = ProtocolProvider('reviewer', [self.planned(invalid) for _ in range(3)])
+        report = self.monitor(worker, reviewer, referee=True).run()
+        self.assertEqual(report.status, 'action_required', report.summary)
+        self.assertEqual(len(reviewer.calls), 3)
+        self.assertFalse(worker.calls)
+        state_path = self.run/'protocol-pipeline.json'
+        state = json.loads(state_path.read_text())
+        self.assertEqual(state['phase'], 'wait')
+        self.assertEqual(state['format_attempts'], 3)
+        self.assertEqual(state['failed_stage'], 'plan')
+        for _ in range(2):
+            replay_worker = ProtocolProvider('worker', [])
+            replay_reviewer = ProtocolProvider('reviewer', [])
+            resumed = self.monitor(replay_worker, replay_reviewer, referee=True, resume=True).run()
+            self.assertEqual(resumed.status, 'action_required', resumed.summary)
+            self.assertFalse(replay_worker.calls)
+            self.assertFalse(replay_reviewer.calls)
+            self.assertEqual(json.loads(state_path.read_text())['format_attempts'], 3)
+        # A saved report from another role cannot reopen the exhausted phase.
+        state['captured_turn'] = {'stage': 'recover', 'turn': {'text': '{}'}}
+        from auto_monitor.storage import write_json
+        write_json(state_path, state, durable=True)
+        replay_worker = ProtocolProvider('worker', [])
+        replay_reviewer = ProtocolProvider('reviewer', [])
+        resumed = self.monitor(replay_worker, replay_reviewer, referee=True, resume=True).run()
+        self.assertEqual(resumed.status, 'action_required')
+        self.assertFalse(replay_worker.calls)
+        self.assertFalse(replay_reviewer.calls)
+        # Use the existing captured-result recovery path; normal binding and
+        # schema validation must still run before accepting the correction.
+        corrected = self.planned()['verdict']
+        corrected.update(task_id='', candidate_id='', input_revision=state['input_revision'])
+        output = self.run/'manual-plan.json'
+        output.write_text(json.dumps(corrected))
+        state['captured_turn'] = {'stage': 'plan', 'round': state['round'], 'turn': {
+            'text': json.dumps(corrected), 'session_id': 'saved-plan', 'exit_code': 0,
+            'timed_out': False, 'elapsed_s': 0.01, 'output_path': str(output),
+            'command': [], 'structured': True, 'stderr': '', 'interruption': ''}}
+        invalid_saved = json.loads(json.dumps(state))
+        invalid_saved['captured_turn']['turn']['text'] = '{}'
+        write_json(state_path, invalid_saved, durable=True)
+        replay_worker = ProtocolProvider('worker', [])
+        replay_reviewer = ProtocolProvider('reviewer', [])
+        rejected = self.monitor(replay_worker, replay_reviewer, referee=True, resume=True).run()
+        self.assertEqual(rejected.status, 'action_required')
+        self.assertFalse(replay_worker.calls)
+        self.assertFalse(replay_reviewer.calls)
+        state['format_attempts'] = json.loads(state_path.read_text())['format_attempts']
+        self.assertEqual(state['format_attempts'], 4)
+        wrong_round = json.loads(json.dumps(state))
+        wrong_round['captured_turn']['round'] = state['round'] + 1
+        write_json(state_path, wrong_round, durable=True)
+        replay_worker = ProtocolProvider('worker', [])
+        replay_reviewer = ProtocolProvider('reviewer', [])
+        rejected = self.monitor(replay_worker, replay_reviewer, referee=True, resume=True).run()
+        self.assertEqual(rejected.status, 'action_required')
+        self.assertFalse(replay_reviewer.calls)
+        self.assertFalse(replay_worker.calls)
+        write_json(state_path, state, durable=True)
+        replay_worker = ProtocolProvider('worker', [])
+        replay_reviewer = ProtocolProvider('reviewer', [])
+        with patch('auto_monitor.protocol_pipeline._input_revision', return_value='changed-input'):
+            rejected = self.monitor(replay_worker, replay_reviewer, referee=True, resume=True).run()
+        self.assertEqual(rejected.status, 'action_required')
+        self.assertFalse(replay_reviewer.calls)
+        self.assertFalse(replay_worker.calls)
+        write_json(state_path, state, durable=True)
+        worker = ProtocolProvider('worker', [message('submit')])
+        reviewer = ProtocolProvider('reviewer', [message('accept', module_ids=['main'])])
+        resumed = self.monitor(worker, reviewer, referee=True, resume=True).run()
+        self.assertEqual(resumed.status, 'done', resumed.summary)
+        self.assertEqual(len(worker.calls), 1)
+        self.assertEqual(len(reviewer.calls), 1)
+
+    def test_format_exhaustion_stops_worker_reviewer_and_referee_without_new_calls(self):
+        for stage in ('execute', 'review', 'recover'):
+            with self.subTest(stage=stage):
+                run_dir = self.root/('run-' + stage)
+                bad = [message('invalid') for _ in range(3)]
+                worker = ProtocolProvider('worker', bad if stage == 'execute' else [
+                    message('replan', requests=['裁决当前范围'], evidence=['当前任务需要裁决'])
+                    if stage == 'recover' else message('submit')])
+                reviewer = ProtocolProvider('reviewer', [self.planned(), *([] if stage == 'execute' else bad)])
+                report = self.monitor(worker, reviewer, referee=True, run_dir=run_dir).run()
+                self.assertEqual(report.status, 'action_required', report.summary)
+                self.assertEqual(len(worker.calls), 3 if stage == 'execute' else 1)
+                self.assertEqual(len(reviewer.calls), 1 if stage == 'execute' else 4)
+                state = json.loads((run_dir/'protocol-pipeline.json').read_text())
+                self.assertEqual(state['failed_stage'], stage)
+                self.assertEqual(state['format_attempts'], 3)
+                replay_worker = ProtocolProvider('worker', [])
+                replay_reviewer = ProtocolProvider('reviewer', [])
+                resumed = self.monitor(replay_worker, replay_reviewer, referee=True,
+                                       run_dir=run_dir, resume=True).run()
+                self.assertEqual(resumed.status, 'action_required')
+                self.assertFalse(replay_worker.calls)
+                self.assertFalse(replay_reviewer.calls)
+
     def test_inserted_repair_preserves_omitted_pending_assignments(self):
         first={**self.final,'id':'ORIGINAL','delivery_scope':'function'}
         final={**self.final,'id':'COMPLETE','depends_on':['ORIGINAL']}

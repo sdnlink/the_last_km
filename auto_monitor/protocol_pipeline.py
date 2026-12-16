@@ -679,7 +679,8 @@ def run(host, records):
     state = saved or {'version': 1, 'phase': 'execute' if host.function_tasks.current else 'plan',
         'round': host._next_round, 'candidate_id': '', 'requests': [], 'format_attempts': 0, 'recoveries': 0}
     relocate_context(state, host.config.cwd, host.run_dir)
-    if state['phase'] == 'wait':
+    format_exhausted = bool(state.get('format_error') and state.get('format_attempts', 0) >= 3)
+    if state['phase'] == 'wait' and not format_exhausted:
         state.update(phase=state.pop('resume_phase', None) or ('execute' if host.function_tasks.current else 'plan'), format_attempts=0)
     captured = state.get('captured_turn') or {}
     state['storage_interruption_replay'] = bool(state.get('terminal_status') == 'budget_exceeded'
@@ -715,6 +716,14 @@ def run(host, records):
         if host._stop:
             return host._finish('stopped', host._stop_reason or '任务已停止', records, None)
         host._check_budget()
+        if state.get('format_error') and state.get('format_attempts', 0) >= 3:
+            captured = state.get('captured_turn') or {}
+            if (captured.get('stage') == state.get('failed_stage')
+                    and captured.get('round') == state.get('round') and captured.get('turn')):
+                state['phase'] = state['failed_stage']
+            else:
+                return host._finish('action_required', '角色报告格式修正已耗尽，请由人工核对并提供原阶段的合法报告；'
+                                    '候选、累计次数和原始日志已保留：' + state['format_error'], records, None)
         from auto_monitor.pending_publication import resume as resume_publication
         try:
             if resume_publication(host, state, records):
@@ -728,7 +737,9 @@ def run(host, records):
         if review_guard.activate(host, state):
             _persist(host, state, records)
         phase = state['phase']
-        if phase == 'recover' and not host.config.referee and (state.get('captured_turn') or {}).get('stage') != 'recover':
+        if (phase == 'recover' and not host.config.referee
+                and (state.get('review_arbitration') or {}).get('status') != 'requested'
+                and (state.get('captured_turn') or {}).get('stage') != 'recover'):
             reason = '当前恢复需要 Referee 裁决，请配置 Referee 或由人工处理；已有候选和报告已保留。'
             state.update(phase='wait', resume_phase='recover', wait_condition=reason)
             _persist(host, state, records)
@@ -972,7 +983,6 @@ def run(host, records):
                 _persist(host, state, records)
                 return host._finish('action_required', message['summary'] + '；等待条件：' + message['wait_condition'], records, None)
         except ValueError as exc:
-            review_guard.observe(host, state, phase, error=str(exc), log=str(turn.output_path) if turn else '')
             if message and phase in ('plan', 'review') and message.get('action') == 'dispatch':
                 remember_plan(state, message)
             state.pop('captured_turn', None)
@@ -981,13 +991,11 @@ def run(host, records):
             if turn:
                 state['format_log'] = str(turn.output_path)
             host._event('protocol_format_rejected', stage=phase, round=index, reason=str(exc))
-            if state.get('review_arbitration_pending'):
-                review_guard.activate(host, state)
-            elif state['format_attempts'] >= 3:
-                state.update(error=str(exc), failed_stage=phase, phase='recover' if host.config.referee and phase != 'recover' else 'wait')
-                if state['phase'] == 'wait':
-                    _persist(host, state, records)
-                    return host._finish('action_required', '角色报告格式仍未修正：' + str(exc), records, None)
+            if state['format_attempts'] >= 3:
+                state.update(error=str(exc), failed_stage=phase, phase='wait')
+                state.pop('review_arbitration_pending', None)
+                _persist(host, state, records)
+                return host._finish('action_required', '角色报告格式仍未修正：' + str(exc), records, None)
         except BudgetExceeded:
             raise
         except RuntimeError as exc:

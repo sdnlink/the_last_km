@@ -1,0 +1,37 @@
+diff --git a/auto_monitor/protocol_pipeline.py b/auto_monitor/protocol_pipeline.py
+index 8dcd5d7..8100257 100644
+--- a/auto_monitor/protocol_pipeline.py
++++ b/auto_monitor/protocol_pipeline.py
+@@ -682 +682,2 @@ def run(host, records):
+-    if state['phase'] == 'wait':
++    format_exhausted = bool(state.get('format_error') and state.get('format_attempts', 0) >= 3)
++    if state['phase'] == 'wait' and not format_exhausted:
+@@ -717,0 +719,8 @@ def run(host, records):
++        if state.get('format_error') and state.get('format_attempts', 0) >= 3:
++            captured = state.get('captured_turn') or {}
++            if (captured.get('stage') == state.get('failed_stage')
++                    and captured.get('round') == state.get('round') and captured.get('turn')):
++                state['phase'] = state['failed_stage']
++            else:
++                return host._finish('action_required', '角色报告格式修正已耗尽，请由人工核对并提供原阶段的合法报告；'
++                                    '候选、累计次数和原始日志已保留：' + state['format_error'], records, None)
+@@ -731 +740,3 @@ def run(host, records):
+-        if phase == 'recover' and not host.config.referee and (state.get('captured_turn') or {}).get('stage') != 'recover':
++        if (phase == 'recover' and not host.config.referee
++                and (state.get('review_arbitration') or {}).get('status') != 'requested'
++                and (state.get('captured_turn') or {}).get('stage') != 'recover'):
+@@ -975 +985,0 @@ def run(host, records):
+-            review_guard.observe(host, state, phase, error=str(exc), log=str(turn.output_path) if turn else '')
+@@ -984,7 +994,5 @@ def run(host, records):
+-            if state.get('review_arbitration_pending'):
+-                review_guard.activate(host, state)
+-            elif state['format_attempts'] >= 3:
+-                state.update(error=str(exc), failed_stage=phase, phase='recover' if host.config.referee and phase != 'recover' else 'wait')
+-                if state['phase'] == 'wait':
+-                    _persist(host, state, records)
+-                    return host._finish('action_required', '角色报告格式仍未修正：' + str(exc), records, None)
++            if state['format_attempts'] >= 3:
++                state.update(error=str(exc), failed_stage=phase, phase='wait')
++                state.pop('review_arbitration_pending', None)
++                _persist(host, state, records)
++                return host._finish('action_required', '角色报告格式仍未修正：' + str(exc), records, None)

@@ -1,0 +1,6 @@
+test_format_exhaustion_with_referee_survives_restart_and_saved_report_recovery (tests.test_protocol_pipeline.ProtocolPipelineTests.test_format_exhaustion_with_referee_survives_restart_and_saved_report_recovery) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.574s
+
+OK

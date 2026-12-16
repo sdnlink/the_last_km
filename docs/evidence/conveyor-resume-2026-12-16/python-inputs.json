@@ -1,0 +1,6 @@
+{
+  "scope": "第四轮 Python 格式修正耗尽的持久停止、已保存结果恢复与自动仲裁配置兼容新增生产行",
+  "sources": {
+    "auto_monitor/protocol_pipeline.py": "a99c68e5166c55bc786635e7430d299277856cd2a85abf0c453eccc9fb6ef37f"
+  }
+}

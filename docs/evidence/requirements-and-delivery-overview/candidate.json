@@ -1,0 +1,26 @@
+{
+  "baseline": "6d993d83e7acd2979d90ca4395f4bf004dd91394",
+  "source_sha256": {
+    ".github/workflows/native.yml": "83cf938d19dad065e116d1e2ded82ef2e13beabf61c0286edfabd6ed382a8703",
+    "crates/auto-monitor-core/src/agent_history.rs": "ad6fe56e5fec1f6f9ba50d57f2e1e12217adcf520f83525a07ca76c397b696de",
+    "crates/auto-monitor-core/tests/agent_workflow.rs": "3432744afc7fc62e3001dcee1e3870cccbee72f2d8b919d29f41552d5398415b",
+    "docs/native-business-history.md": "a175d217126b7977c55a37db82c263e3d185299aff16b8f255ad3b7954d50e24",
+    "web/agent-ui.js": "11003d1346af0e464adede64950da6ef823d78ec18205aae03f83c653961a6bf",
+    "web/history-ui.js": "2cd5923402fc6140a3cf1a98bd55daaa14483ca4d7a9c2948e67d0eca15066e2",
+    "web/localization.js": "c1235c2a53f7b8f0aa56f49e0f274efd1de37ce7e4a640a3740a52ae21269869",
+    "web/style.css": "c755b926cdd60cf77eb52258c928cb694c39a63d598211e9151cb4fdd0d7b478",
+    "web/tests/business-history.spec.mjs": "66abbbc6116cd7edb03f9efc393852f09f8b528c7d89583d8ed37475f7499aae",
+    "web/tests/input-review.spec.mjs": "2a5f80d3ac020314a14c93321405b5b7bcca9f717e3f042e45ad23968fd7c064",
+    "web/tests/live-inputs.spec.mjs": "9427bf7de4b87277df9cf75a4642d0f8d2ee678ede4cde773c8468ff9f653a74",
+    "web/workspace-ui.js": "45057a4d48515489ed608a231c1ed16e7be2228cce0f8f739144307754dd6fd1",
+    "web/tests/delivery-overview.spec.mjs": "a8faa3f07aeea66ac32e81f9ec7993d7d0efb22a9648e87e129ab81831ccad02",
+    "Cargo.lock": "2f7360c1eb428348237129c6ec2611d23b06e000cdc221cf23324b254c6e9707",
+    "crates/auto-monitor-desktop/tauri.conf.json": "7d34d8724db1211bd1a97831cceb2f9612f3fcb7803aa8b4de3b90b7f773be3e"
+  },
+  "artifact_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "3c7ae356507d46765455607e9deb4dca68adb9456a18585b5a49f58f8df3a3d1",
+    "dist/native/linux-x86_64/build-environment.txt": "f6b3faecf2e4d683ba8d55a3faab8500adcba533935b7a62171ec5bd7888e29d"
+  },
+  "scope": "Linux x86_64 原生目录发行程序，debug 构建；已有 AutoMonitor-x86_64.run 安装包不属于本次制品。"
+}

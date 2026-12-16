@@ -7853,3 +7853,37 @@ fn removed_master_resolves_to_main_only_with_accepted_delivery_and_preserves_rep
     save(&legacy);
     assert_eq!(agent_workflow::read(&run).unwrap().source_branch, "main");
 }
+
+#[test]
+fn business_delivery_exposes_results_and_deduplicates_only_successful_workspace_artifacts() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["requirement"] = json!("relative-artifact-report：交付 app.txt 并保留原始日志");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let state = agent_workflow::read(&run).unwrap();
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    let before = fs::read(run.join("workflow.json")).unwrap();
+    let result = session.task_operation(id, "business-progress", json!({})).unwrap();
+    for row in result["assignments"].as_array().unwrap() {
+        let assignment = checkpoint.tasks.iter().find(|task|task.id == row["id"].as_str().unwrap()).unwrap();
+        assert_eq!(row["outputs"], assignment.contract["outputs"]);
+        assert_eq!(row["summary"], checkpoint.receipts[&assignment.id]["summary"]);
+        assert_eq!(row["files"], json!(["app.txt"]));
+    }
+    assert_eq!(result["assignments"][1]["kind"], "verification");
+    assert_eq!(fs::read(run.join("workflow.json")).unwrap(), before);
+    let mut saved: Value = serde_json::from_slice(&before).unwrap();
+    let delivery = saved["deliveries"].as_array_mut().unwrap().iter_mut().find(|row|row["kind"]=="accepted").unwrap();
+    delivery["checks"].as_array_mut().unwrap().extend([
+        json!({"status":"passed","exit_code":0,"artifacts":[state.workspace.join("app.txt"),state.workspace.join("app.txt"),state.workspace.join("../outside.txt"),fixture.0.join("outside.txt"),state.workspace,17]}),
+        json!({"status":"failed","exit_code":1,"artifacts":[state.workspace.join("failed.txt")]}),
+        json!({"status":"passed","exit_code":1,"artifacts":[state.workspace.join("nonzero.txt")]})
+    ]);
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
+    let result = session.task_operation(id, "business-progress", json!({})).unwrap();
+    assert_eq!(result["assignments"][0]["files"], json!(["app.txt"]));
+}

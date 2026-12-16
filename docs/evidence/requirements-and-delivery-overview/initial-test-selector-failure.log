@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: delivery overview, filters and retained details at 1100px
+not ok 1 - delivery overview, filters and retained details at 1100px
+  ---
+  duration_ms: 1633.092936
+  location: '/home/skn/code/auto_moniter/web/tests/delivery-overview.spec.mjs:7:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.waitFor: Error: strict mode violation: locator('.history-panel').locator('[data-assignment-id="T-3"]').getByText('计划交付', { exact: true }) resolved to 2 elements:
+        1) <h4>计划交付</h4> aka getByLabel('交付任务 T-3').getByRole('heading', { name: '计划交付' })
+        2) <h4>计划交付</h4> aka getByLabel('交付任务 T-3').getByRole('group').getByText('计划交付')
+    
+    Call log:
+    [2m  - waiting for locator('.history-panel').locator('[data-assignment-id="T-3"]').getByText('计划交付', { exact: true }) to be visible[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/delivery-overview.spec.mjs:38:154)
+  ...
+# Subtest: delivery overview, filters and retained details at 390px
+not ok 2 - delivery overview, filters and retained details at 390px
+  ---
+  duration_ms: 1141.006421
+  location: '/home/skn/code/auto_moniter/web/tests/delivery-overview.spec.mjs:7:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.waitFor: Error: strict mode violation: locator('.history-panel').locator('[data-assignment-id="T-3"]').getByText('计划交付', { exact: true }) resolved to 2 elements:
+        1) <h4>计划交付</h4> aka getByLabel('交付任务 T-3').getByRole('heading', { name: '计划交付' })
+        2) <h4>计划交付</h4> aka getByLabel('交付任务 T-3').getByRole('group').getByText('计划交付')
+    
+    Call log:
+    [2m  - waiting for locator('.history-panel').locator('[data-assignment-id="T-3"]').getByText('计划交付', { exact: true }) to be visible[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/delivery-overview.spec.mjs:38:154)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3360.149382

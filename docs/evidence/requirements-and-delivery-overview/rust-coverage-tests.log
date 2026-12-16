@@ -1,0 +1,25 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 43s
+     Running tests/agent_workflow.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985)
+
+running 4 tests
+test business_status_uses_required_final_checks_and_exposes_main_delivery ... ok
+test a_saved_audit_transaction_finishes_without_repeating_roles_or_changing_business_head ... ok
+test business_delivery_exposes_results_and_deduplicates_only_successful_workspace_artifacts ... ok
+test business_progress_and_immutable_git_conclusions_survive_worktree_cleanup_and_report_edits ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 142 filtered out; finished in 1.74s
+
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/tmp/auto-monitor-codex-coverage/target/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 12 个当前构建根及 237 个依赖节点"
+    }
+  ]
+}

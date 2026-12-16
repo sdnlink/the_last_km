@@ -10,13 +10,19 @@ export function settingsIcon(){
 export function workspaceTabs(page,task){
  const id=`workspace-${++sequence}`,tabs=document.createElement('nav'),body=document.createElement('div');tabs.className='workspace-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','任务工作区');body.className='workspace-content';
  const header=page.querySelector('.task-toolbar'),browserTools=page.querySelector('.browser-toolbar');
- const panes=new Map(),buttons=new Map();let settingsView=null,executionMenu=null;
+ const panes=new Map(),buttons=new Map();let settingsView=null,executionMenu=null,composerToggle=null;
  const choose=name=>{
   if(!panes.has(name))name='activity';
   if(name!=='activity')executionMenu?.close();
   if(name!=='settings')settingsView?.close();
   for(const [key,pane]of panes){pane.hidden=key!==name;const button=buttons.get(key);button.setAttribute('aria-selected',String(key===name));button.tabIndex=key===name?0:-1;}
   if(browserTools)browserTools.hidden=name!=='browser';
+  if(name==='delivery'){const history=panes.get(name).querySelector('.history-panel');if(history)history.open=true;}
+  if(composer&&composerToggle){
+   const input=composer.querySelector('form'),draft=input.elements.namedItem('text').value.trim()||composer.querySelector('.composer-attachments')?.childElementCount;
+   const expanded=name!=='delivery'||composer.dataset.deliveryExpanded==='true'||(composer.dataset.deliveryExpanded!=='false'&&Boolean(draft));
+   input.hidden=!expanded;composerToggle.hidden=name!=='delivery';composerToggle.textContent=expanded?'收起输入':'展开输入';composerToggle.setAttribute('aria-expanded',String(expanded));
+  }
   page.dataset.workspaceView=name;page.querySelector('.execution-dashboard')?.refreshLogViews?.();if(name==='settings')settingsView?.restore();if(name==='requirements')void panes.get(name).querySelector('.requirement-overview')?.load();
   try{localStorage.setItem(`auto-monitor.workspace.${task.id}`,name);}catch{}
  };
@@ -72,7 +78,12 @@ export function workspaceTabs(page,task){
  }else activity.append(raw);
  settingsView=taskSettings(settings,task,id,buttons.get('settings'),header);
  header.prepend(tabs);if(browserTools){header.insertBefore(browserTools,header.querySelector('.task-actions'));browserTools.setAttribute('aria-controls',panes.get('browser').id);}
- page.append(body);if(composer){page.classList.add('has-composer');page.append(composer);}let initial='activity';try{initial=localStorage.getItem(`auto-monitor.workspace.${task.id}`)||initial;}catch{}choose(initial);
+ page.append(body);if(composer){
+  page.classList.add('has-composer');page.append(composer);
+  composerToggle=document.createElement('button');composerToggle.type='button';composerToggle.hidden=true;
+  composerToggle.addEventListener('click',()=>{composer.dataset.deliveryExpanded=String(composerToggle.getAttribute('aria-expanded')!=='true');choose('delivery');if(composerToggle.getAttribute('aria-expanded')==='true')composer.querySelector('textarea').focus();});
+  composer.querySelector(':scope>header').append(composerToggle);
+ }let initial='activity';try{initial=localStorage.getItem(`auto-monitor.workspace.${task.id}`)||initial;}catch{}choose(initial);
  return {choose,refresh(){dashboard?.refreshLogViews?.();},dispose(){dashboard?.disposeLogViews?.();},openSettings(panel){choose('settings');settingsView.select(panel);}};
 }
 

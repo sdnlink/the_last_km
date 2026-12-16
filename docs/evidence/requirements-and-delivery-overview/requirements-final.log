@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: Reviewer analyzes composer requirements before queueing at 1100px
+ok 1 - Reviewer analyzes composer requirements before queueing at 1100px
+  ---
+  duration_ms: 18016.946214
+  ...
+# Subtest: Reviewer analyzes composer requirements before queueing at 390px
+ok 2 - Reviewer analyzes composer requirements before queueing at 390px
+  ---
+  duration_ms: 19748.686241
+  ...
+# Subtest: running requirements save, refresh, pause and resume at 1100px
+ok 3 - running requirements save, refresh, pause and resume at 1100px
+  ---
+  duration_ms: 11242.571013
+  ...
+# Subtest: running requirements save, refresh, pause and resume at 390px
+ok 4 - running requirements save, refresh, pause and resume at 390px
+  ---
+  duration_ms: 10764.882088
+  ...
+# Subtest: decision automatic recovery at 1100px
+ok 5 - decision automatic recovery at 1100px
+  ---
+  duration_ms: 14093.000869
+  ...
+# Subtest: decision automatic recovery at 390px
+ok 6 - decision automatic recovery at 390px
+  ---
+  duration_ms: 13268.601111
+  ...
+# Subtest: settings automatic recovery at 1100px
+ok 7 - settings automatic recovery at 1100px
+  ---
+  duration_ms: 17645.109863
+  ...
+# Subtest: settings automatic recovery at 390px
+ok 8 - settings automatic recovery at 390px
+  ---
+  duration_ms: 15044.534906
+  ...
+# Subtest: resume a stopped task with the Referee ruling
+ok 9 - resume a stopped task with the Referee ruling
+  ---
+  duration_ms: 7853.740682
+  ...
+# Subtest: followup automatic recovery at 1100px
+ok 10 - followup automatic recovery at 1100px
+  ---
+  duration_ms: 23199.957515
+  ...
+# Subtest: followup automatic recovery at 390px
+ok 11 - followup automatic recovery at 390px
+  ---
+  duration_ms: 24582.52554
+  ...
+# Subtest: replan automatic recovery at 1100px
+ok 12 - replan automatic recovery at 1100px
+  ---
+  duration_ms: 7918.016355
+  ...
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 185615.023545

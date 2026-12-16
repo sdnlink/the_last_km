@@ -44,7 +44,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  const run=path.join(state,'native-runs/task-1'),workflowFile=path.join(run,'workflow.json');const before=await waitFile(workflowFile,r=>r.calls===3);const context=await waitFile(path.join(run,'turns/000003/context.json'));await waitFile(path.join(context.execution_root,'ready.json'));
  const directions=page.getByRole('form',{name:'更新任务需求',exact:true}),input=directions.getByLabel('补充或调整的需求',{exact:true});
  await directions.waitFor();const composerBox=await page.locator('.workspace-composer').boundingBox();assert.ok(composerBox.y>=0&&composerBox.y+composerBox.height<=901);
- await input.fill('未提交的中文调整');await page.getByRole('tab',{name:'需求',exact:true}).click();await page.getByLabel('当前完整需求',{exact:true}).getByText('交付 app.txt 内容 delivered',{exact:true}).waitFor();assert.equal(await input.inputValue(),'未提交的中文调整');
+ await input.fill('未提交的中文调整');await page.getByRole('tab',{name:'需求',exact:true}).click();await page.getByRole('button',{name:'查看完整需求',exact:true}).click();await page.getByLabel('当前完整需求',{exact:true}).getByText('交付 app.txt 内容 delivered',{exact:true}).waitFor();assert.equal(await input.inputValue(),'未提交的中文调整');
  await page.getByRole('tab',{name:'执行',exact:true}).click();assert.equal(await input.inputValue(),'未提交的中文调整');
  // Legacy API remains compatible; the composer now uses independent Reviewer intake.
  const submit=async(action,payload)=>page.evaluate(async({action,payload})=>{const response=await fetch('/api/tasks/task-1/'+action,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});if(!response.ok)throw Error(await response.text());return response.json();},{action,payload});

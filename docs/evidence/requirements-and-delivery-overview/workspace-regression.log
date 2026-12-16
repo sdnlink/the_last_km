@@ -1,0 +1,50 @@
+TAP version 13
+# Subtest: business delivery, Git conclusions and audit restore at 1100px
+ok 1 - business delivery, Git conclusions and audit restore at 1100px
+  ---
+  duration_ms: 13689.821617
+  ...
+# Subtest: business delivery, Git conclusions and audit restore at 390px
+ok 2 - business delivery, Git conclusions and audit restore at 390px
+  ---
+  duration_ms: 13471.061596
+  ...
+# Subtest: delivery overview, filters and retained details at 1100px
+ok 3 - delivery overview, filters and retained details at 1100px
+  ---
+  duration_ms: 2636.729048
+  ...
+# Subtest: delivery overview, filters and retained details at 390px
+ok 4 - delivery overview, filters and retained details at 390px
+  ---
+  duration_ms: 2131.330476
+  ...
+# Subtest: running requirements save, refresh, pause and resume at 1100px
+ok 5 - running requirements save, refresh, pause and resume at 1100px
+  ---
+  duration_ms: 8443.062192
+  ...
+# Subtest: running requirements save, refresh, pause and resume at 390px
+ok 6 - running requirements save, refresh, pause and resume at 390px
+  ---
+  duration_ms: 6875.104801
+  ...
+# Subtest: task workspace preview supports direct input, clicks and cleanup at 1100px
+ok 7 - task workspace preview supports direct input, clicks and cleanup at 1100px
+  ---
+  duration_ms: 14976.234115
+  ...
+# Subtest: task workspace preview supports direct input, clicks and cleanup at 390px
+ok 8 - task workspace preview supports direct input, clicks and cleanup at 390px
+  ---
+  duration_ms: 3378.221802
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 67415.657221

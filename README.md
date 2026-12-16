@@ -2,6 +2,8 @@
 
 A protocol pipeline for coding tasks: Worker implements and collects evidence; Reviewer plans and accepts; the coordinator validates messages, independently runs approved checks, persists checkpoints and publishes checked and reviewed local commits. Optional Referee diagnoses failures; Guardian watches the supervisor process.
 
+Every code task now requires separately reviewed design documents, a real scaffold, per-function pseudocode and source contract comments before implementation and final verification. This applies to features, fixes and refactoring. Small changes may use concise artifacts; stages cannot be skipped. See [mandatory stages and legacy task migration](docs/mandatory-development-sequence.md).
+
 [中文](README.zh-CN.md) · [Pipeline](docs/protocol-pipeline.md) · [License](LICENSE)
 
 ## Native migration

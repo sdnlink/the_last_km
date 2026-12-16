@@ -1,0 +1,17 @@
+.................................................................................................................E....................
+======================================================================
+ERROR: test_replanning_cannot_rewrite_or_retire_an_unfinished_delivery (tests.test_main_merge.MainMergePipelineTests.test_replanning_cannot_rewrite_or_retire_an_unfinished_delivery)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_main_merge.py", line 670, in test_replanning_cannot_rewrite_or_retire_an_unfinished_delivery
+    _,tasks=_plan(monitor,message('dispatch',plan=[{'id':task['id']}])['verdict'],state)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/skn/code/auto_moniter/auto_monitor/protocol_pipeline.py", line 524, in _plan
+    development_sequence.validate_plan(ordered, accepted, state.get('development_approvals', []), state['input_revision'])
+                                                                                                  ~~~~~^^^^^^^^^^^^^^^^^^
+KeyError: 'input_revision'
+
+----------------------------------------------------------------------
+Ran 134 tests in 210.561s
+
+FAILED (errors=1)

@@ -509,7 +509,8 @@ pub(super) fn run(
     )?;
     add_frozen_tests(&root, &tests, &mut configured)?;
     let checks = workflow_contract::verification_requirements(checkpoint, task)?;
-    let project_coverage = project_pipeline::coverage_rule(state);
+    let project_coverage = project_pipeline::coverage_rule(state)
+        .filter(|_| !crate::development_sequence::preparing(task));
     let project_paths = project_coverage
         .as_ref()
         .map_or(&[][..], |rule| rule.paths.as_slice());
@@ -540,7 +541,7 @@ pub(super) fn run(
         );
     }
     if task.contract.get("delivery_scope").and_then(Value::as_str) == Some("requirement")
-        || (!state.config.managed_plan && matches!(
+        || (!crate::development_sequence::preparing(task) && !state.config.managed_plan && matches!(
             state.config.development_kind,
             Some(DevelopmentKind::Bugfix | DevelopmentKind::Refactor)
         ))

@@ -2,6 +2,8 @@
 
 当前框架采用职责分离的 protocol 流水线：Worker 实施并提供执行证据，Reviewer 规划与验收，传送带校验协议、独立执行已批准检查、保存检查点并在检查及审核通过后本地提交。可选 Referee 诊断异常，Guardian 看守进程。
 
+所有代码任务（新功能、修复和重构）强制按“设计文档审核 → 代码框架审核 → 逐函数伪代码审核 → 真实函数契约注释审核 → 实现 → 最终验收”执行。前一阶段没有接收记录，控制器不启动下一阶段。小修复可以简写产物，不能跳阶段。详见[强制开发顺序与历史任务升级](docs/mandatory-development-sequence.md)。
+
 [English](README.md) · [流水线](docs/protocol-pipeline.md) · [许可](LICENSE)
 
 ## 多平台迁移

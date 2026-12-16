@@ -34,6 +34,10 @@ flowchart TD
 
 ## 协议与结论
 
+所有代码任务额外采用[强制开发阶段合同](mandatory-development-sequence.md)：`design_document → scaffold → pseudocode → function_contracts → implementation → verification`。这不是新增模型角色；每份阶段派单仍沿现有 Worker、控制器检查和独立 Reviewer 链路执行。代码计划必须包含四份准备派单，各阶段显式依赖上个准备阶段；每个实现及验证派单依赖已审核的 `function_contracts`。阶段产物摘要、函数清单及输入版本由控制器保存，不能用模型自报完成替代。
+
+完整派单新增 `development_stage` 和 `development_artifact`。准备阶段后者是唯一的 JSON 产物相对路径，并以该路径作为 file；实施和验证填写空字符串。非代码任务可在这两个新增字段填 null，保留既有文档、设计和部署流程。准备阶段失败留在原阶段；有效报告但产物不合格时重新调用可写 Worker，连续三次仍不合格转人工，不消耗或重开报告格式修正额度。准备阶段只做当前阶段的检查和审查，不要求尚未实施的业务断言通过；最终业务验收及覆盖率门保持完整。准备成果可在任务分支留存，但骨架不提前合入原分支。
+
 协议定义在 `auto_monitor/pipeline_protocol.py`。角色返回 `version`、`action`、`task_id`、`candidate_id`、`input_revision`、`summary`、`requests`、`evidence`、`blockers`、`plan`、`retired_task_ids`、`modules`、`module_ids`、`execution_results`、`issue_resolutions` 和 `wait_condition`。没有内容的字段填空字符串或空数组。已有 v1 报告省略 `retired_task_ids` 时按空数组处理，已捕获结果仍可续接。
 
 | 阶段 | 动作 |

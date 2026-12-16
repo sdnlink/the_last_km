@@ -1,0 +1,87 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+warning: function `approve_configuration` is never used
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:35:15
+   |
+35 | pub(crate) fn approve_configuration(state: &mut RunCheckpoint, proposal: &Value) -> Result<(), String> {
+   |               ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `continuation` is never used
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:54:15
+   |
+54 | pub(crate) fn continuation(state: &mut RunCheckpoint, task: &RunTask, review: &Value) -> Result<(), String> {
+   |               ^^^^^^^^^^^^
+
+warning: `auto-monitor-core` (lib) generated 2 warnings
+warning: unused import: `RunTask`
+ --> crates/auto-monitor-core/tests/development_sequence.rs:1:120
+  |
+1 | use auto_monitor_core::{development_sequence as sequence, run_checkpoint::{RunBinding,RunBudget,RunCheckpoint,RunPhase,RunTask}};
+  |                                                                                                                        ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `auto-monitor-core` (test "development_sequence") generated 1 warning (run `cargo fix --test "development_sequence" -p auto-monitor-core` to apply 1 suggestion)
+    Finished `test` profile [unoptimized] target(s) in 28.50s
+     Running tests/development_sequence.rs (target/debug/deps/development_sequence-3d762dfa37afa33e)
+
+running 13 tests
+test artifact_tampering_and_foreign_function_inventory_are_rejected ... ok
+test all_stages_require_independent_review_before_implementation ... ok
+test draft_must_be_exact_and_preparation_cannot_modify_business_files ... ok
+test contracts_require_real_comments_and_cannot_change_executable_text ... ok
+test implementation_cannot_add_unreviewed_function_or_remove_contract_comment ... ok
+test invalid_function_steps_unknown_requirements_and_duplicate_ids_are_rejected ... ok
+test missing_reordered_unbound_and_incomplete_plans_are_rejected ... ok
+test noncode_checkpoints_do_not_inherit_code_preparation_requirements ... ok
+test only_current_acceptance_can_approve_and_repeat_is_idempotent ... ok
+test path_escape_symlink_and_large_artifact_cannot_enter_review ... ok
+test stage_role_child ... ignored, helper child; invoked by native lifecycle test
+test unaccepted_or_wrong_version_predecessors_cannot_start_later_stage ... ok
+test native_roles_enforce_four_reviews_before_code_and_complete_real_git_delivery ... FAILED
+
+failures:
+
+---- native_roles_enforce_four_reviews_before_code_and_complete_real_git_delivery stdout ----
+
+thread 'native_roles_enforce_four_reviews_before_code_and_complete_real_git_delivery' (83) panicked at crates/auto-monitor-core/tests/development_sequence.rs:156:51:
+assertion `left == right` failed: 角色执行失败：exit status: 101 None；原始日志 /tmp/development-stages-75-7/data/native-runs/task-1/turns/000005
+  left: String("Failed")
+ right: "Succeeded"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    native_roles_enforce_four_reviews_before_code_and_complete_real_git_delivery
+
+test result: FAILED. 11 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.60s
+
+error: test failed, to rerun pass `-p auto-monitor-core --test development_sequence`
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 20 个当前构建根及 402 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 1 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 2 个当前构建根及 193 个依赖节点"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "baseline": "992f225",
+  "validation_tree": "/tmp/development-sequence-clean-checkout",
+  "files": {
+    "README.md": "d8838c7f92028eb530f379cef7af62f77b277cffc6c5f7ff0729edc8f4c78992",
+    "README.zh-CN.md": "05526abf376c0f41a5496e2da8420185303fc0fbd31475c433344d360625bbcf",
+    "auto_monitor/development_sequence.py": "e664f3a6ce02309e25392e13e93cf615db56e5a92b92c63448424e64f93dcd51",
+    "auto_monitor/development_sequence_contract.json": "6a844a8d22a587921f01112f875654644f7479f77b9c2af9ee024ee2b157d005",
+    "auto_monitor/engineering_standards.md": "f6a2bf3223594b5390b6b435c43a74ffaebea71db4259517e5456d9e9ddd925d",
+    "auto_monitor/function_tasks.py": "a74548b2ae3722dea1fdf7e481c88fc9324b0da458527481b2f53dac3e76fc35",
+    "auto_monitor/main_merge_flow.py": "e754a1ede0ecf90f412aa8f26db1ac20d3f97fafdc11d7bf6fdd398ae34d046d",
+    "auto_monitor/protocol_pipeline.py": "b80ee739023b66c6d4fa7146464436ccf5df3c119b736f8af3f26db8a2b9a36e",
+    "auto_monitor/skills/review-evidence/SKILL.md": "c173e29b8fc6ff4bbd80aeb0b93c0bb6f5894329259271e059704e4f9c32ea0b",
+    "auto_monitor/skills/software-engineering/SKILL.md": "09e76a17651f7917b69c1d161ce225d675a9968c1dbe9ae4b3e067a9359a66dd",
+    "auto_monitor/skills/task-decomposition/SKILL.md": "c7b871f48c594e9f75c6de66e5bbe3cfc9617759062ac691f175a47e49cd20fb",
+    "crates/auto-monitor-core/src/agent_delivery.rs": "4d4c7817de0d378f8dbddb671fa1494e0bd0e4027b9cde800aeda947eeb1f718",
+    "crates/auto-monitor-core/src/agent_report_correction.rs": "68501adeca7a0df1efb2760a00015f2969291f3ebefa555d3dbcaca2aae2ea61",
+    "crates/auto-monitor-core/src/agent_turn.rs": "accb5db1c522b75f48d240845683732576e12ff525660ff47e8c85ca2bcc5dba",
+    "crates/auto-monitor-core/src/agent_verification.rs": "7c049cb31a8e2fe1d2a3fa94872caad2855fc11b8f10eeb13865545216bebdf6",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "244555b1c7292751cf748e9c33a8dcd84fcc72152aecf3c010a3e4c8467f1656",
+    "crates/auto-monitor-core/src/development_sequence.rs": "d83c311f2fb883ff39fff6539c6475d7c83917c7b24d9ac32c6f18d073e54907",
+    "crates/auto-monitor-core/src/lib.rs": "0620ef2ac5a7612300a78b2fb3e456383758b4e782e37b11022b2f5556f322bb",
+    "crates/auto-monitor-core/src/pipeline_policy.rs": "078d5987736a1bb1c8cce59c6d9ae28d6be6f1f45e8f67ee6c3a0b7396a50cce",
+    "crates/auto-monitor-core/src/planning.rs": "9472f2cf6ea8aa036e94c727d9316877da589fe911dca2b4c99317a85596afe3",
+    "crates/auto-monitor-core/src/supervisor.rs": "6448bed2cbb28e1705bc4ecf78ca28290372f8590785874fdd8d06bd9e412464",
+    "crates/auto-monitor-core/src/workflow_contract.rs": "fc8ebea2c6766d95ade4d513fcd92c38af83f28341034fd6eb02cdb964eb48b3",
+    "crates/auto-monitor-core/tests/development_sequence.rs": "3c5f45369901b47fd394bd60488c3429df7dea98e97d0fce19619b4d1f891f65",
+    "docs/development-sequence-pseudocode.md": "2ee2f267f9d492b9918a2151b9c4f0be50481ecce1158deaf4dcf0027e2ed419",
+    "docs/mandatory-development-sequence.md": "df962258cc327ae1e1df72133fdd175010db8c41991ea3c224d51b69ac80be78",
+    "docs/project-pipeline.md": "d9bedc78f91ec49ec4410960bf498f10d8f06c06e27b5341a0baa45805bf9652",
+    "docs/protocol-pipeline.md": "14203b4067e94e9fc31f890560663b528170996eb99b67fa2270df6d4bca201c",
+    "pyproject.toml": "cb621a3739e4fc447f54b0aca57b0f7cc89d0bedb27aadc8d46d45c337949dcb",
+    "tests/test_development_sequence.py": "529edc07ef1427ade1057b39ab21c7db12ce07a383779ad264a8312f435484ca",
+    "tests/test_main_merge.py": "2ba29f8d61bd5a52c24b4916ddf9ad1f79c50489a6205f2ec10a5425d81d5d03",
+    "tests/test_protocol_pipeline.py": "52cb46a83996315694cc370e0b8db10559924a58e61b64c41094741fa06312e8"
+  },
+  "untouched_pending_files": [
+    "crates/auto-monitor-core/src/protocol.rs"
+  ],
+  "partial_file": "crates/auto-monitor-core/src/planning.rs"
+}

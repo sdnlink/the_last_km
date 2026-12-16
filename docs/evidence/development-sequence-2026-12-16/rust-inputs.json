@@ -1,0 +1,46 @@
+{
+  "scope": "本轮Rust生产文件相对992f225的新增和修改可执行行；planning.rs排除预存integration_check_ids和after_accept修改；protocol.rs与pipeline_policy.rs均属预存修改不计入",
+  "source_root": "/tmp/development-sequence-clean-checkout",
+  "baseline_repository": "/home/skn/code/auto_moniter",
+  "sources": {
+    "crates/auto-monitor-core/src/development_sequence.rs": "d83c311f2fb883ff39fff6539c6475d7c83917c7b24d9ac32c6f18d073e54907",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "244555b1c7292751cf748e9c33a8dcd84fcc72152aecf3c010a3e4c8467f1656",
+    "crates/auto-monitor-core/src/agent_turn.rs": "accb5db1c522b75f48d240845683732576e12ff525660ff47e8c85ca2bcc5dba",
+    "crates/auto-monitor-core/src/agent_report_correction.rs": "68501adeca7a0df1efb2760a00015f2969291f3ebefa555d3dbcaca2aae2ea61",
+    "crates/auto-monitor-core/src/agent_delivery.rs": "4d4c7817de0d378f8dbddb671fa1494e0bd0e4027b9cde800aeda947eeb1f718",
+    "crates/auto-monitor-core/src/agent_verification.rs": "7c049cb31a8e2fe1d2a3fa94872caad2855fc11b8f10eeb13865545216bebdf6",
+    "crates/auto-monitor-core/src/planning.rs": "9472f2cf6ea8aa036e94c727d9316877da589fe911dca2b4c99317a85596afe3",
+    "crates/auto-monitor-core/src/supervisor.rs": "6448bed2cbb28e1705bc4ecf78ca28290372f8590785874fdd8d06bd9e412464",
+    "crates/auto-monitor-core/src/workflow_contract.rs": "fc8ebea2c6766d95ade4d513fcd92c38af83f28341034fd6eb02cdb964eb48b3",
+    "crates/auto-monitor-core/src/lib.rs": "0620ef2ac5a7612300a78b2fb3e456383758b4e782e37b11022b2f5556f322bb"
+  },
+  "profile_directory": "/tmp/development-stage-coverage/profiles/bb4181172bee47e188a290d3c1c7725e",
+  "objects": {
+    "run_checkpoint": "/tmp/development-stage-coverage/bin/run_checkpoint",
+    "protocol_reports": "/tmp/development-stage-coverage/bin/protocol_reports",
+    "design_pipeline": "/tmp/development-stage-coverage/bin/design_pipeline",
+    "development_sequence": "/tmp/development-stage-coverage/bin/development_sequence",
+    "auto_monitor_core": "/tmp/development-stage-coverage/bin/auto_monitor_core"
+  },
+  "binary_hashes": {
+    "run_checkpoint": "e79781aa95b25fa9903c872e6075a6a190ba194f92016fb1b692cafdb28aa312",
+    "protocol_reports": "894b88569e1818c079d853eaf4a8e6e41c678ea91fb7138ad5ea12d98087fe8d",
+    "design_pipeline": "619ae350b6599ed1c8a7900a075ea46bfee74192d74c2edc1d8648648bc0a6c3",
+    "development_sequence": "5f1d34ad0f6aba95abd7e820cdef39419f16703ada293b6eac1214e33f252dad",
+    "auto_monitor_core": "c625b8ce0ed1fb1947e5b0e80209288fa96963d381cbb4b9aa5731388bfcb487"
+  },
+  "profile_pids": {
+    "run_checkpoint": 4,
+    "protocol_reports": 9,
+    "design_pipeline": 20,
+    "development_sequence": 1352,
+    "auto_monitor_core": 4574
+  },
+  "results": {
+    "run_checkpoint": 0,
+    "protocol_reports": 0,
+    "design_pipeline": 0,
+    "development_sequence": 0,
+    "auto_monitor_core": 0
+  }
+}

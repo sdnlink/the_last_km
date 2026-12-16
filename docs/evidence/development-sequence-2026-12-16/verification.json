@@ -1,0 +1,63 @@
+{
+  "baseline": "992f225",
+  "candidate_manifest_sha256": "a50c925a9abf2aa4eac195fcbd3c596f67b182067f7690488a4ad524781a9652",
+  "python": {
+    "stage_tests": 21,
+    "regression_tests": 134,
+    "unique_tests": 155,
+    "changed_lines": "257/257"
+  },
+  "rust": {
+    "suites": {
+      "auto_monitor_core": {
+        "passed": 110,
+        "failed": 0,
+        "helper_entries": 1
+      },
+      "development_sequence": {
+        "passed": 25,
+        "failed": 0,
+        "helper_entries": 1
+      },
+      "design_pipeline": {
+        "passed": 2,
+        "failed": 0,
+        "helper_entries": 1
+      },
+      "protocol_reports": {
+        "passed": 10,
+        "failed": 0,
+        "helper_entries": 0
+      },
+      "run_checkpoint": {
+        "passed": 4,
+        "failed": 0,
+        "helper_entries": 0
+      }
+    },
+    "total_passed": 151,
+    "changed_lines": "639/639"
+  },
+  "cli": {
+    "executable": "target/debug/auto-monitor-cli",
+    "sha256": "9066323dc13d919d91835ae322d5dde58413cd1da25a8e1b2100360d0e372289",
+    "host_glibc": "2.28"
+  },
+  "scope": "本轮改动生产源码；排除接续前既有源码与改动，详见README.md",
+  "success_logs": {
+    "clippy.log": "c96c9134a4f08f75d63bc8beb013d74cc2a4af826e6beb9a17eccc63799a85ab",
+    "native-design_pipeline.log": "e6ba15f5bfda9eb49e530472c8f263630b6f767556c11084c9e63fb242f2287e",
+    "native-cli-smoke.log": "c5066d453bd9f014612528372ed6c831828d08a8c3f8672b7ff8210f22fe9bbf",
+    "native-development_sequence.log": "cfd831ec3540815cd6a1f31d9dd1d7c918495a62bc7598a9232bfd7c7ac19626",
+    "native-cli-build.log": "c688942015826d0672f8c2fb49431de87719bbd545b52b9e073ccaaa1f6cb7dd",
+    "rust-coverage.log": "89c212bd2fff637d36a08a17cb2249f717f084ac14f0fd721b438f2bb70cda26",
+    "python-coverage.log": "e88465e04a89da0826073706de6a291bc6bc36f2148c9c0781b7878269c6b5ea",
+    "native-coverage-run.log": "84c8b28bd1ec476eed305aca2c85c8561be337a22dc957052d0d764af6c78fa1",
+    "native-auto_monitor_core.log": "6f7c1e738eea89742f505c0bb70e52635f0022b3be8daf7cf7723cceca1df3b6",
+    "python-regression.final.log": "cf8ddc664aa921996f190f9936bcc8d214a23ce024643f6008af769bad982c0d",
+    "clean-checkout-build.log": "dfba691ec10adbf3fb56f7de9e1b37350ee4099b2dcad96234c463789fe13c0a",
+    "native-protocol_reports.log": "0f910c835504a0ca13e33fd4a057cc406dd6a09b01da955ae6015bc9e2a780fb",
+    "native-run_checkpoint.log": "7dbedd077e6af151cdcc00edb3843fccd64fd010e878c3c402c750959d80d77b",
+    "skills-validation.log": "ea2e38cff45d4c7173a1e872e4b0847400818c57407941bc6cd2bba3a62265d9"
+  }
+}

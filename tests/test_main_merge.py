@@ -660,7 +660,8 @@ class MainMergePipelineTests(unittest.TestCase):
         monitor=self.monitor(ProtocolProvider('worker',[]),ProtocolProvider('reviewer',[]))
         task=validate(self.final)
         monitor.function_tasks.current=task
-        state={'pending_publication':{'task_id':task['id'],'task':task}}
+        state={'input_revision':'requirements-v1',
+               'pending_publication':{'task_id':task['id'],'task':task}}
         changed={**task,'objective':'未经批准的新合同'}
         with self.assertRaisesRegex(ValueError,'合同不能改写'):
             _plan(monitor,message('dispatch',plan=[changed])['verdict'],state)

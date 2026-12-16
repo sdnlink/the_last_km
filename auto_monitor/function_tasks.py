@@ -95,10 +95,12 @@ def validate_identifiers(value):
 
 def validate(value, modules=None):
     if not isinstance(value,dict) or set(value) - {
-        'edit_files', 'review_test', 'publication_check_ids', 'dispatch_requirements', 'publication_source_task'} not in (
+        'edit_files', 'review_test', 'publication_check_ids', 'dispatch_requirements', 'publication_source_task',
+        'development_stage', 'development_artifact'} not in (
             FIELDS, FIELDS | GATE_FIELDS, INTEGRATION_TASK_FIELDS, VERIFICATION_TASK_FIELDS):
         raise ValueError('Function assignment requires id/module_id/file/symbol/objective/inputs/outputs/boundaries/verification/depends_on/delivery_scope')
     value = copy.deepcopy(value)
+    development = {key: value.pop(key) for key in ('development_stage', 'development_artifact') if key in value}
     review_test = value.pop('review_test', None)
     publication_checks = value.pop('publication_check_ids', [])
     publication_source = value.pop('publication_source_task', None)
@@ -181,6 +183,10 @@ def validate(value, modules=None):
         value['edit_files'] = [name for name in value['edit_files'] if name not in value.get('test_files', [])]
     if len(json.dumps(value,ensure_ascii=False).encode())>16000:
         raise ValueError('Function assignment exceeds 16 KiB')
+    if development and not (set(development) == {'development_stage', 'development_artifact'} and all(value is None for value in development.values())):
+        from auto_monitor.development_sequence import fields
+        fields({**value, **development})
+        value.update(development)
     return value
 
 
@@ -276,6 +282,10 @@ def assignment_schema():
     grouped['required'] = sorted(INTEGRATION_TASK_FIELDS | {'edit_files'})
     next_schema['anyOf'].append(grouped)
     for variant in next_schema['anyOf'][1:]:
+        from auto_monitor.development_sequence import STAGES
+        variant['properties']['development_stage'] = {'type': ['string', 'null'], 'enum': [*STAGES, None]}
+        variant['properties']['development_artifact'] = {'type': ['string', 'null']}
+        variant['required'].extend(['development_stage', 'development_artifact'])
         from auto_monitor.dispatch_preflight import SCHEMA as PREFLIGHT_SCHEMA
         variant['properties']['publication_check_ids'] = {'type': 'array', 'maxItems': 30, 'items': {'type': 'string'}, 'description': 'Selected check_ids that must run on the exact Git publication tree. Use [] for standard workspace checks.'}
         variant['required'].append('publication_check_ids')

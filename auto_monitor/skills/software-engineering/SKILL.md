@@ -9,6 +9,8 @@ description: Plan, implement and review software changes as a traceable lifecycl
 
 ## 需求与设计
 
+所有代码任务（新功能、Bug 修复和重构）强制先按 `design_document → scaffold → pseudocode → function_contracts` 各交一份独立派单、产物和 Reviewer 审核，再进入 `implementation` 与 `verification`。小修复可缩短文档，不能跳阶段。按[代码任务强制开发顺序](../../../docs/mandatory-development-sequence.md)填写开发阶段、产物路径及函数清单；程序拒绝无阶段旧计划。框架和函数注释须落实到真实源码，伪代码阶段不改源码，函数注释阶段不改可执行文本。
+
 把需求写成可观测的输入、输出、业务规则和验收条件，覆盖错误、超时、重复、缺失和边界。区分明确要求、待确认假设和本次范围外事项。性能、可用性和检测质量指标须注明负载、数据集、环境与阈值来源；建议指标不能自动成为用户承诺。
 
 按风险选择设计深度。核对模块职责、接口契约、数据所有权和依赖方向，优先复用现有能力。记录影响维护的取舍、迁移兼容性和回退路径，避免为单次需求引入无依据的架构复杂度。新接口说明输入约束、默认值、错误、重试、权限和最小使用示例。

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "preparation_stages": ["design_document", "scaffold", "pseudocode", "function_contracts"],
+  "stages": ["design_document", "scaffold", "pseudocode", "function_contracts", "implementation", "verification"],
+  "instructions": "所有代码任务先完成并逐项审核 design_document → scaffold → pseudocode → function_contracts，再实施 implementation，最后 verification。准备阶段各有独立派单和 JSON 产物；development_artifact 为项目相对路径，包含 version=1、stage、criterion_ids、content、functions。文档 functions 为空。框架函数清单每项含 id、file、symbol、signature、criterion_ids、steps=[]、comment=空字符串；真实代码骨架须存在且含所声明签名，函数体只预留占位，Reviewer 核对未提前实现业务。伪代码保留同一函数清单，每项补齐 steps，不能改源码。函数契约保留同一清单和 steps，补齐 comment，在对应源码添加单行注释 AM-CONTRACT <id>: <comment>，只允许增改注释，不修改可执行语句。设计文档及伪代码只改当前 JSON；框架和函数契约只允许当前 JSON 及函数清单里的源文件。每阶段都须 Reviewer accept 才能进入下一步，程序核对产物摘要和输入版本。实现目标 file/symbol 必须已在函数清单中。小修复允许文档简短，不跳阶段。所有已批准产物禁止静默改写。"
+}

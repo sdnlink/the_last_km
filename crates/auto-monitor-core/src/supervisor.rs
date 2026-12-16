@@ -758,6 +758,8 @@ pub(crate) fn accept_current_assignment(state: &mut RunCheckpoint) -> Result<Run
     }
     crate::workflow_contract::require_verified(state)
         .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+    crate::development_sequence::require_acceptance(state)
+        .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
     if crate::workflow_contract::enabled(state)
         && crate::workflow_contract::has_blocking_issues(state)
             .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?

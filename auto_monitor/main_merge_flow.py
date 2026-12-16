@@ -4,7 +4,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import json
 
-from auto_monitor import candidate_checks, controller_checks, main_merge, pipeline_protocol
+from auto_monitor import candidate_checks, controller_checks, development_sequence, main_merge, pipeline_protocol
 from auto_monitor.protocol_execution import invoke
 from auto_monitor.handoff import build as role_handoff
 from auto_monitor.storage import write_json
@@ -87,9 +87,11 @@ def advance(host,state,records):
         return None
     if phase=='merge_publish':
         controller_checks.require(host, state, merge=True)
+        development_sequence.check(host, state)
         def boundary():
             host._process_control(active=True);host._check_budget()
             controller_checks.require(host, state, merge=True)
+            development_sequence.check(host, state)
             return (not host._stop and _input_revision(host)==state['input_revision']
                 and host.git_history.business_head['commit']==plan['source_commit']
                 and (not host.project or host.project.signature==state.get('project_signature')))

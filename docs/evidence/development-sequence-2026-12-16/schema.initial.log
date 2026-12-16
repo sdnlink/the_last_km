@@ -1,0 +1,130 @@
+test_each_stage_and_action_rejects_foreign_capabilities (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_each_stage_and_action_rejects_foreign_capabilities) ... ok
+test_known_references_and_duplicate_modules_are_checked_on_receive (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_known_references_and_duplicate_modules_are_checked_on_receive) ... ok
+test_schema_binds_audit_ids_without_changing_required_properties (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_binds_audit_ids_without_changing_required_properties) ... ok
+test_schema_denies_fields_outside_the_role (tests.test_pipeline_protocol_contract.PipelineProtocolContractTests.test_schema_denies_fields_outside_the_role) ... ok
+test_merge_handoffs_use_the_same_readonly_candidate_and_wire_schema (tests.test_role_handoff.RoleHandoffTests.test_merge_handoffs_use_the_same_readonly_candidate_and_wire_schema) ... ok
+test_roles_actions_and_bindings_follow_the_actual_wire_contract (tests.test_role_handoff.RoleHandoffTests.test_roles_actions_and_bindings_follow_the_actual_wire_contract) ... ok
+test_verification_never_acquires_source_write_permission (tests.test_role_handoff.RoleHandoffTests.test_verification_never_acquires_source_write_permission) ... ok
+test_candidate_tree_change_reuses_only_checks_with_unchanged_fingerprints (tests.test_candidate_checks.CandidateCheckReuseTests.test_candidate_tree_change_reuses_only_checks_with_unchanged_fingerprints) ... ok
+test_failed_or_corrupt_receipt_never_produces_reusable_pass (tests.test_candidate_checks.CandidateCheckReuseTests.test_failed_or_corrupt_receipt_never_produces_reusable_pass) ... ok
+test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) ... 
+  test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) (stage='plan') ... FAIL
+  test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) (stage='execute') ... FAIL
+  test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) (stage='review') ... FAIL
+  test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) (stage='coverage') ... FAIL
+  test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) (stage='recover') ... FAIL
+test_null_fingerprints_preserve_raw_result_without_enabling_reuse (tests.test_candidate_checks.CandidateCheckReuseTests.test_null_fingerprints_preserve_raw_result_without_enabling_reuse) ... ok
+test_protocol_execution_results_preserve_and_bind_per_check_fingerprints (tests.test_candidate_checks.CandidateCheckReuseTests.test_protocol_execution_results_preserve_and_bind_per_check_fingerprints) ... ok
+test_protocol_rejects_incomplete_fingerprint_metadata (tests.test_candidate_checks.CandidateCheckReuseTests.test_protocol_rejects_incomplete_fingerprint_metadata) ... ok
+test_protocol_selection_reuses_only_matching_successful_receipts (tests.test_candidate_checks.CandidateCheckReuseTests.test_protocol_selection_reuses_only_matching_successful_receipts) ... ok
+test_toolchain_environment_or_dependency_fingerprint_change_invalidates_check (tests.test_candidate_checks.CandidateCheckReuseTests.test_toolchain_environment_or_dependency_fingerprint_change_invalidates_check) ... ok
+
+======================================================================
+FAIL: test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) (stage='plan')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 24, in test_native_role_schemas_require_all_object_properties
+    check(pipeline_protocol.schema(stage))
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  [Previous line repeated 1 more time]
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 21, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 15, in check
+    self.assertEqual(set(node['required']), set(node['properties']))
+AssertionError: Items in the second set but not the first:
+'development_stage'
+'development_artifact'
+
+======================================================================
+FAIL: test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) (stage='execute')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 24, in test_native_role_schemas_require_all_object_properties
+    check(pipeline_protocol.schema(stage))
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  [Previous line repeated 1 more time]
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 21, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 15, in check
+    self.assertEqual(set(node['required']), set(node['properties']))
+AssertionError: Items in the second set but not the first:
+'development_stage'
+'development_artifact'
+
+======================================================================
+FAIL: test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) (stage='review')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 24, in test_native_role_schemas_require_all_object_properties
+    check(pipeline_protocol.schema(stage))
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  [Previous line repeated 1 more time]
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 21, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 15, in check
+    self.assertEqual(set(node['required']), set(node['properties']))
+AssertionError: Items in the second set but not the first:
+'development_stage'
+'development_artifact'
+
+======================================================================
+FAIL: test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) (stage='coverage')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 24, in test_native_role_schemas_require_all_object_properties
+    check(pipeline_protocol.schema(stage))
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  [Previous line repeated 1 more time]
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 21, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 15, in check
+    self.assertEqual(set(node['required']), set(node['properties']))
+AssertionError: Items in the second set but not the first:
+'development_stage'
+'development_artifact'
+
+======================================================================
+FAIL: test_native_role_schemas_require_all_object_properties (tests.test_candidate_checks.CandidateCheckReuseTests.test_native_role_schemas_require_all_object_properties) (stage='recover')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 24, in test_native_role_schemas_require_all_object_properties
+    check(pipeline_protocol.schema(stage))
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 18, in check
+    check(child)
+  [Previous line repeated 1 more time]
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 21, in check
+    check(child)
+  File "/home/skn/code/auto_moniter/tests/test_candidate_checks.py", line 15, in check
+    self.assertEqual(set(node['required']), set(node['properties']))
+AssertionError: Items in the second set but not the first:
+'development_stage'
+'development_artifact'
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.231s
+
+FAILED (failures=5)

@@ -1,0 +1,6 @@
+Changed Rust lines: 586/640
+crates/auto-monitor-core/src/development_sequence.rs [86, 95, 125, 133, 174, 188, 219, 262, 273, 274, 275, 276, 277, 278, 279, 280, 281, 320, 321, 323, 368, 394, 442, 511, 569, 608]
+crates/auto-monitor-core/src/agent_workflow.rs [1084, 1633, 1634, 1635, 1636, 1637, 1947, 1948, 2111, 2320, 2321, 2322, 2323, 2324, 2325, 2326, 2327, 2328, 2329, 2330, 2331, 2332, 2333, 2334]
+crates/auto-monitor-core/src/agent_report_correction.rs [64]
+crates/auto-monitor-core/src/agent_delivery.rs [153, 449]
+crates/auto-monitor-core/src/planning.rs [634]

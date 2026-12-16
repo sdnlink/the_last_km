@@ -35,6 +35,8 @@ const OPTIONAL_FIELDS: &[&str] = &[
     "publication_check_ids",
     "dispatch_requirements",
     "publication_source_task",
+    "development_stage",
+    "development_artifact",
 ];
 
 /// Criteria are explicit IDs from the accepted task ledger and requirement catalog.
@@ -625,6 +627,9 @@ impl<'a> Assignment<'a> {
         }
 
         let read_only = value["kind"] == "verification";
+        if task.get("development_stage").is_some_and(|value|!value.is_null()) || task.get("development_artifact").is_some_and(|value|!value.is_null()) {
+            crate::development_sequence::fields(value).map_err(|error| issue("development_stage", &error))?;
+        }
         if read_only && !tests.is_empty() {
             return Err(issue(
                 "test_files",

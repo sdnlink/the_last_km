@@ -1,0 +1,42 @@
+    Checking auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+warning: function `approve_configuration` is never used
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:35:15
+   |
+35 | pub(crate) fn approve_configuration(state: &mut RunCheckpoint, proposal: &Value) -> Result<(), String> {
+   |               ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `continuation` is never used
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:54:15
+   |
+54 | pub(crate) fn continuation(state: &mut RunCheckpoint, task: &RunTask, review: &Value) -> Result<(), String> {
+   |               ^^^^^^^^^^^^
+
+warning: `auto-monitor-core` (lib) generated 2 warnings
+warning: `auto-monitor-core` (lib test) generated 2 warnings (2 duplicates)
+    Finished `dev` profile [unoptimized] target(s) in 42.88s
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "skipped": true,
+      "reason": "Cargo 验证仍在运行，已跳过清理：/home/skn/code/auto_moniter/target",
+      "removed_bytes": 0
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "skipped": true,
+      "reason": "Cargo 验证仍在运行，已跳过清理：/home/skn/code/auto_moniter/target",
+      "removed_bytes": 0
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "skipped": true,
+      "reason": "Cargo 验证仍在运行，已跳过清理：/home/skn/code/auto_moniter/target",
+      "removed_bytes": 0
+    }
+  ]
+}

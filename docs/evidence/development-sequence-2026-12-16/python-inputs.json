@@ -1,0 +1,16 @@
+{
+  "scope": "本轮四个 Python 生产文件新增和修改可执行行，不含测试、JSON合同、文档或预存Rust改动",
+  "base": "992f225",
+  "sources": {
+    "auto_monitor/development_sequence.py": "e664f3a6ce02309e25392e13e93cf615db56e5a92b92c63448424e64f93dcd51",
+    "auto_monitor/function_tasks.py": "a74548b2ae3722dea1fdf7e481c88fc9324b0da458527481b2f53dac3e76fc35",
+    "auto_monitor/protocol_pipeline.py": "b80ee739023b66c6d4fa7146464436ccf5df3c119b736f8af3f26db8a2b9a36e",
+    "auto_monitor/main_merge_flow.py": "e754a1ede0ecf90f412aa8f26db1ac20d3f97fafdc11d7bf6fdd398ae34d046d"
+  },
+  "tests": [
+    "tests.test_development_sequence",
+    "tests.test_pipeline_protocol_contract",
+    "tests.test_role_handoff",
+    "tests.test_candidate_checks.CandidateCheckReuseTests"
+  ]
+}

@@ -147,6 +147,10 @@ pub(super) fn publish(
 ) -> Result<Publication, String> {
     project_pipeline::verify_current(state)?;
     source_publication::recover(directory, state.source_root(), &state.source_branch)?;
+    if state.config.task_type == "code" {
+        let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+        crate::development_sequence::require_acceptance(&checkpoint)?;
+    }
     if state
         .deliveries
         .iter()
@@ -334,7 +338,8 @@ pub(super) fn publish(
     let mut merged = false;
     let mut integration_result = None;
     let hold_design_publication = state.config.task_type == "design" && automatic_check.is_some();
-    if !state.deferred_merge {
+    let hold_preparation = state.config.task_type == "code" && crate::development_sequence::preparing(task);
+    if !state.deferred_merge && !hold_preparation {
         let branch = match repositories::main_branch(state.source_root(), &state.source_branch) {
             Ok(branch) => branch,
             Err(reason) => return Ok(Publication::SourceBlocked(reason)),
@@ -416,10 +421,10 @@ pub(super) fn publish(
             merged = true;
         }
     }
-    if !hold_design_publication {
+    if !hold_design_publication && !hold_preparation {
         directory_project::publish(directory, state)?;
     }
-    let mut delivery = json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"input_revision":state.binding.input_revision,"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"delivery_scope":task.contract.get("delivery_scope"),"evidence":report["evidence"],"checks":results,"available":complete && intact});
+    let mut delivery = json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"input_revision":state.binding.input_revision,"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"delivery_scope":task.contract.get("delivery_scope"),"evidence":report["evidence"],"checks":results,"available":complete && intact && !hold_preparation,"development_stage":task.contract.get("development_stage")});
     if state.config.managed_plan {
         delivery["approval"] = plan_approval::delivery_receipt(&checkpoint, &report["task_id"]);
         delivery["conclusion"] = json!({"verdict":"passed","summary":report["summary"],
@@ -441,7 +446,7 @@ pub(super) fn publish(
     {
         delivery["directory_project"] = json!(project.path);
         delivery["merged"] = json!(false);
-        delivery["written_to_directory"] = json!(!hold_design_publication);
+        delivery["written_to_directory"] = json!(!hold_design_publication && !hold_preparation);
     }
     history::record(directory, state, &checkpoint, report, automatic_check, &mut delivery,
     )?;

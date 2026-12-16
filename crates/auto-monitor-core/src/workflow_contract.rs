@@ -872,7 +872,8 @@ pub(crate) fn verification_requirements(
     task: &RunTask,
 ) -> Result<Vec<Requirement>, String> {
     let mut requirements = requirements_for(state, task)?;
-    if matches!(task.contract.get("delivery_scope").and_then(Value::as_str), Some("module")) {
+    if matches!(task.contract.get("delivery_scope").and_then(Value::as_str), Some("module"))
+        || crate::development_sequence::preparing(task) {
         let scope: BTreeSet<_> = ["check_ids", "publication_check_ids"].iter()
             .flat_map(|field| task.contract.get(*field).and_then(Value::as_array).into_iter().flatten())
             .filter_map(Value::as_str).collect();
@@ -883,6 +884,9 @@ pub(crate) fn verification_requirements(
                 row.green_checks.retain(|id| scope.contains(id.as_str()));
                 row.red_checks.retain(|check| scope.contains(check.check_id.as_str()));
                 row.baseline_comparisons.retain(|check| scope.contains(check.check_id.as_str()));
+                if crate::development_sequence::preparing(task) {
+                    row.diff_coverage = None;
+                }
             }
         }
     }

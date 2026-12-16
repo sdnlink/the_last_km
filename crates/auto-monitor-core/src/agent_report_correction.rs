@@ -18,7 +18,9 @@ pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint)
         RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage
     ) && phase_progress::awaiting_revised_plan(checkpoint)
         && managed_limits::reason(checkpoint).is_some();
-    ((in_recovery || blocked_plan) && state.active_since.is_none())
+    let development_blocked = checkpoint.receipts.get("/development/blocked")
+        .is_some_and(|row|row["binding"] == json!(state.binding));
+    ((in_recovery || blocked_plan || development_blocked) && state.active_since.is_none())
         .then(|| revision(state, checkpoint.phase, &json!(state.last_error)))
 }
 
@@ -59,6 +61,7 @@ pub(super) fn replan(
         }),
     );
     checkpoint.phase = RunPhase::Plan;
+    checkpoint.receipts.remove("/development/blocked");
     managed_limits::clear_escalation(&mut checkpoint);
     phase_progress::begin_operator_replan(&mut checkpoint);
     state.pending = None;

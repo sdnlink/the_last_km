@@ -1,0 +1,16 @@
+F
+======================================================================
+FAIL: test_rework_cannot_hide_source_changes_forbidden_in_the_document_stage (tests.test_development_sequence.DevelopmentSequencePipelineTests.test_rework_cannot_hide_source_changes_forbidden_in_the_document_stage)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_development_sequence.py", line 367, in test_rework_cannot_hide_source_changes_forbidden_in_the_document_stage
+    self.assertEqual(report.status, 'action_required', report.summary)
+AssertionError: 'failed' != 'action_required'
+- failed
++ action_required
+ : IndexError: list index out of range
+
+----------------------------------------------------------------------
+Ran 1 test in 1.372s
+
+FAILED (failures=1)

@@ -1,0 +1,14 @@
+{
+  "crates/auto-monitor-core/src/protocol.rs": {
+    "working_tree_sha256": "a31cb88227e7c28d362fa7abf9c748df6786e97fae00f25cd775a236c9bac380",
+    "disposition": "保留未提交改动"
+  },
+  "crates/auto-monitor-core/src/planning.rs": {
+    "working_tree_sha256": "81ea8af0db2826f3988d5ca3269bdf2fce2a9e8d509f6848743cf6e3faa40631",
+    "disposition": "保留未提交改动"
+  },
+  "crates/auto-monitor-core/src/pipeline_policy.rs": {
+    "working_tree_sha256": "078d5987736a1bb1c8cce59c6d9ae28d6be6f1f45e8f67ee6c3a0b7396a50cce",
+    "disposition": "既有源文件原样补入；已提交模块引用它，干净检出构建需要此文件"
+  }
+}

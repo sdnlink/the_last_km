@@ -38,6 +38,11 @@ class ProtocolProvider(ScriptedProvider):
 
 
 class ProtocolPipelineTests(unittest.TestCase):
+    # These tests exercise routing, recovery and command receipts independently
+    # of plan preparation. The development-stage integration suite opts into
+    # the real gate and supplies separately reviewed artifacts for every stage.
+    development_stages = False
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -50,6 +55,9 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.run = self.root/'run'
         self.final = {**task('FINAL', 'app.py', scope='requirement'),
                       'criterion_ids': ['main:1'], 'boundaries': ['实现约定的行为。']}
+        if not getattr(self, 'development_stages', False):
+            for operation in ('validate_plan', 'prepare', 'check'):
+                self.enterContext(patch('auto_monitor.development_sequence.' + operation, return_value=None))
 
     def monitor(self, worker, reviewer, **changes):
         options = dict(workflow='review-first', pipeline_mode='protocol', function_dispatch=True,

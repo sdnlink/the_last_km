@@ -14,6 +14,7 @@ from auto_monitor import candidate_checks, function_tasks, pipeline_protocol, re
 from auto_monitor.protocol_plans import draft as plan_draft, remember as remember_plan, order as order_plan
 from auto_monitor import review_guard
 from auto_monitor import controller_checks
+from auto_monitor import development_sequence
 from auto_monitor.modules import ModuleLedger
 from auto_monitor.protocol_execution import invoke
 from auto_monitor.redaction import safe
@@ -267,6 +268,7 @@ def _context(host, state, stage):
     observation = {key:execution_observation(host, key, snapshot=snapshot) for key in identifiers}
     return {
         'stage': stage, 'pipeline_mode':'protocol', 'task_id': (task or {}).get('id', '') if stage not in ('plan', 'coverage') else '',
+        'development_sequence': development_sequence.context(host, state),
         'input_revision': revision,
         'candidate_id': state.get('candidate_id', '') if stage not in ('plan', 'coverage') else '',
         'candidate_binding': {
@@ -517,7 +519,10 @@ def _plan(host, message, state):
         positions[task['id']] = location
     if not tasks:
         raise ValueError('dispatch 须给出至少一项派单，或引用已有剩余派单。')
-    return staged, order_plan(tasks, accepted)
+    ordered = order_plan(tasks, accepted)
+    if host.config.task_type == 'code':
+        development_sequence.validate_plan(ordered, accepted, state.get('development_approvals', []), state['input_revision'])
+    return staged, ordered
 
 
 def _activate(host, message, state, records):
@@ -565,6 +570,7 @@ def _publish(host, worker, reviewer):
         host._process_control(active=True)
         host._check_budget()
         controller_checks.require(host, host._protocol_state)
+        development_sequence.check(host, host._protocol_state)
         return (not host._stop and _input_revision(host) == host._protocol_state.get('input_revision')
                 and (not host.project or host.project.signature == host._protocol_state.get('project_signature'))
                 and workspace_fingerprint(host.config.cwd, ignore_dir=host.run_dir) == worker.tree)
@@ -592,6 +598,7 @@ def _accept(host, message, state, records):
         state.update(phase='execute', requests=['审查期间候选发生变化，请核对变更并执行受影响验证，保留旧候选证据。'])
         return False
     controller_checks.require(host, state)
+    approvals = development_sequence.check(host, state, message)
     errors = host._close_delivered_sessions()
     if errors:
         raise SessionCleanupError('等待关闭已完成角色会话：' + '；'.join(errors))
@@ -620,7 +627,8 @@ def _accept(host, message, state, records):
         state.setdefault('assignment_publications',{})[key]=host.git_history.candidate['commit']
     from auto_monitor.main_merge_flow import begin as begin_main_merge
     try:
-        if not begin_main_merge(host,state):
+        preparing = host.config.task_type == 'code' and task.get('development_stage') in development_sequence.PREPARATION
+        if not preparing and not begin_main_merge(host,state):
             return False
     except ValueError as exc:
         state['pending_publication']['repair_required'] = str(exc)
@@ -628,6 +636,8 @@ def _accept(host, message, state, records):
         return False
     approval = {'version': 1, 'review_log': Path(reviewer.output_path).name,
                 'candidate_id': state['candidate_id'], 'report_digest': candidate_checks.digest(message)}
+    if approvals is not None:
+        state['development_approvals'] = approvals
     accepted_at=datetime.now(timezone.utc).isoformat()
     host.function_tasks.accepted.append({'task': task, 'round': index, 'tree': state['candidate_id'],
                                         'evidence': message['evidence'][:8], 'protocol_approval': approval,
@@ -825,6 +835,13 @@ def run(host, records):
         if phase == 'execute' and not host.function_tasks.current:
             state['phase'] = 'plan'
             continue
+        if phase == 'execute':
+            try:
+                development_sequence.prepare(host, state)
+            except ValueError as exc:
+                state.update(phase='wait', resume_phase='plan', requests=[str(exc)], error=str(exc))
+                _persist(host, state, records)
+                return host._finish('action_required', str(exc), records, None)
         captured = state.get('captured_turn', {})
         reuse_turn = captured.get('stage') == phase and captured.get('round') == state.get('round')
         if phase == 'execute' and not reuse_turn and not state.get('format_error') and not state.get('execution_retry'):
@@ -940,6 +957,8 @@ def run(host, records):
                     state.update(phase='plan', requests=message['requests'])
                 continue
             if phase == 'execute':
+                if message['action'] == 'submit':
+                    development_sequence.check(host, state)
                 tree = workspace_fingerprint(host.config.cwd, ignore_dir=host.run_dir)
                 state['candidate_id'] = tree
                 if host.git_history:
@@ -1021,6 +1040,15 @@ def run(host, records):
                 state['wait_condition'] = message['wait_condition']
                 _persist(host, state, records)
                 return host._finish('action_required', message['summary'] + '；等待条件：' + message['wait_condition'], records, None)
+        except development_sequence.SubmissionError as exc:
+            attempts = state.setdefault('development_rework', {}).get(message['task_id'], 0) + 1
+            state['development_rework'][message['task_id']] = attempts
+            state.update(phase='execute' if attempts < 3 else 'wait', requests=[str(exc)], format_attempts=0)
+            state.pop('captured_turn', None)
+            host._next_round = index + 1
+            if attempts >= 3:
+                state['controller_human'] = '开发阶段产物连续三次未通过，须人工核对：' + str(exc)
+            _persist(host, state, records)
         except ValueError as exc:
             if message and phase in ('plan', 'review') and message.get('action') == 'dispatch':
                 remember_plan(state, message)

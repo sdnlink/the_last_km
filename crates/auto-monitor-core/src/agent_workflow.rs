@@ -907,6 +907,10 @@ pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(
         },
     };
     let mut checkpoint = checkpoint;
+    if config.task_type == "code" {
+        checkpoint.receipts.insert(crate::development_sequence::REQUIRED.into(), json!(true));
+        checkpoint.receipts.insert(crate::development_sequence::ROOT.into(), json!(workspace));
+    }
     if config.managed_plan {
         checkpoint.receipts.insert(plan_approval::REQUIRED.into(), json!(true));
     }
@@ -1073,6 +1077,11 @@ pub fn run(
         let journal = state.checkpoint_directory.clone();
         let mut checkpoint = open_run(&journal, &state.binding).map_err(err)?;
         repositories::prepare(directory, &mut state, &checkpoint)?;
+        if state.config.task_type == "code" {
+            checkpoint.receipts.insert(crate::development_sequence::REQUIRED.into(), json!(true));
+            checkpoint.receipts.insert(crate::development_sequence::ROOT.into(), json!(state.workspace));
+            save_run(&journal, &checkpoint).map_err(err)?;
+        }
         if checkpoint.phase == RunPhase::Execute
             && state.pending.is_none()
             && !checkpoint.receipts.contains_key("/worker/input-tree")
@@ -1614,6 +1623,21 @@ pub fn run(
             }
             continue;
         }
+        if state.config.task_type == "code" && state.merge_verification.is_none() {
+            let gate = if checkpoint.phase == RunPhase::Execute {
+                crate::development_sequence::prepare(&state.workspace, &mut checkpoint)
+            } else if checkpoint.phase == RunPhase::Review {
+                crate::development_sequence::submission(&state.workspace, &checkpoint, &[]).map(|_|())
+            } else { Ok(()) };
+            if let Err(error) = gate {
+                checkpoint.receipts.insert("/development/blocked".into(),json!({"binding":state.binding,"reason":error}));
+                state.last_error = error.clone();
+                save_run(&journal, &checkpoint).map_err(err)?;
+                persist(directory, &mut state)?;
+                return Ok(WorkflowOutcome::Waiting(error));
+            }
+            save_run(&journal, &checkpoint).map_err(err)?;
+        }
         let report = if let Some(pending) = state.pending.clone().or(staged_review) {
             pending
         } else {
@@ -1913,6 +1937,15 @@ pub fn run(
                     }
                     repositories::validate_plan(&state, &report)
                         .map_err(|error| format!("report-format: {error}"))?;
+                    if state.config.task_type == "code" {
+                        let proposal = if checkpoint.phase == RunPhase::Coverage && report["action"] == "accept" {
+                            checkpoint.receipts.get(crate::workflow_contract::PROPOSAL).unwrap_or(&report)
+                        } else { &report };
+                        if let Some(plan) = proposal["plan"].as_array().filter(|plan|!plan.is_empty()) {
+                            crate::development_sequence::validate_plan(&checkpoint, plan)
+                                .map_err(|error|format!("report-format: {error}"))?;
+                        }
+                    }
                     acceptance::validate_plan(&state, &checkpoint, &report)
                         .map_err(|error| format!("report-format: {error}"))?;
                     let catalog = acceptance::catalog(&state.config);
@@ -1983,6 +2016,8 @@ pub fn run(
                             .and_then(Value::as_str)
                             .unwrap_or(&state.binding.candidate_id);
                         let changed = validate_scope(&state.workspace, baseline, &tree, task)?;
+                        crate::development_sequence::submission(&state.workspace, &checkpoint, &changed)
+                            .map_err(|error|format!("development-rework: {error}"))?;
                         if state.config.task_type == "design" {
                             design::validate_changes(&state.workspace, &changed)
                                 .map_err(|error| format!("report-format: {error}"))?;
@@ -2063,6 +2098,17 @@ pub fn run(
                     };
                     // Publication must succeed before advancing the acceptance ledger.
                     if checkpoint.phase == RunPhase::Review && report["action"] == "accept" {
+                        if state.config.task_type == "code" {
+                            let tree = candidate_tree(&state.workspace, &directory.join("development-review-index"))?;
+                            let task = checkpoint.next_pending().ok_or("缺少开发阶段派单")?;
+                            let baseline = checkpoint.receipts.get("/worker/input-tree").and_then(Value::as_str)
+                                .unwrap_or(&state.binding.candidate_id);
+                            let changed = validate_scope(&state.workspace, baseline, &tree, task)?;
+                            let mut updated = checkpoint.clone();
+                            crate::development_sequence::accept(&state.workspace, &mut updated, &changed, &report)
+                                .map_err(|error|format!("report-format: {error}"))?;
+                            save_run(&journal, &updated).map_err(err)?;
+                        }
                         if crate::workflow_contract::enabled(&checkpoint) {
                             crate::workflow_contract::review(&mut checkpoint.clone(), &report)
                                 .map_err(|error| format!("report-format: {error}"))?;
@@ -2271,6 +2317,20 @@ pub fn run(
         })();
         if let Err(mut error) = routing {
             state.last_error = error.clone();
+            if error.starts_with("development-rework:") {
+                let id = checkpoint.next_pending().ok_or("缺少开发阶段派单")?.id.clone();
+                let key = format!("/development/rework/{id}");
+                let attempts = checkpoint.receipts.get(&key).and_then(Value::as_u64).unwrap_or(0) + 1;
+                checkpoint.receipts.insert(key,json!(attempts));
+                checkpoint.receipts.insert("/planning/feedback".into(),json!({"requests":[error],"task_id":id}));
+                state.pending = None; state.pending_phase = None; state.invalid_report = None; state.report_repairs = 0;
+                checkpoint.phase = RunPhase::Execute;
+                if attempts >= 3 { managed_limits::escalate(&mut checkpoint,&error); }
+                save_run(&journal,&checkpoint).map_err(err)?;
+                persist(directory,&mut state)?;
+                if attempts >= 3 { return Ok(WorkflowOutcome::Waiting(error)); }
+                continue;
+            }
             let rejected_recovery =
                 checkpoint.phase == RunPhase::Recover && error == REPEATED_RECOVERY;
             if (rejected_recovery || error.starts_with("report-format:")

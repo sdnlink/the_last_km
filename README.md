@@ -1,6 +1,6 @@
 # Auto Monitor
 
-A protocol pipeline for coding tasks: Worker implements and executes checks; Reviewer plans and accepts; Watcher validates messages, routes requests, persists checkpoints and publishes approved local commits. Optional Referee diagnoses failures; Guardian watches the supervisor process.
+A protocol pipeline for coding tasks: Worker implements and collects evidence; Reviewer plans and accepts; the coordinator validates messages, independently runs approved checks, persists checkpoints and publishes checked and reviewed local commits. Optional Referee diagnoses failures; Guardian watches the supervisor process.
 
 [中文](README.zh-CN.md) · [Pipeline](docs/protocol-pipeline.md) · [License](LICENSE)
 
@@ -110,7 +110,7 @@ The console launches tasks with these profiles automatically. When running it as
   --max-runtime 10h --max-agent-calls 1000 --guard
 ```
 
-Checks are optional input. Reviewer defines observable acceptance; Worker prepares dependencies and runs checks. Watcher does not execute checks or decide business acceptance.
+Checks are optional input. Reviewer defines observable acceptance and Worker prepares dependencies and execution evidence. The Python coordinator runs approved targeted commands before review and the full check list on final acceptance and merge candidates. Failed commands block publication. Configured checks require Bubblewrap; environment probes run before role calls, setup failures preserve the candidate without consuming rework, and interrupted checks reuse intact results from the same bound attempt. See [command checks and recovery](docs/protocol-pipeline.md#控制器独立检查).
 
 See the [console guide](console/README.md), [CLI reference](docs/cli-reference.md), [acceptance guide](ACCEPTANCE_GUIDE.md), and [operations](OPERATIONS.md).
 

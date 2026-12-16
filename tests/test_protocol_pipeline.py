@@ -1,4 +1,4 @@
-"""The protocol router never performs Worker work or overrides Reviewer decisions."""
+"""Protocol routing and coordinator checks use actual child processes."""
 import json
 from pathlib import Path
 import subprocess
@@ -53,7 +53,7 @@ class ProtocolPipelineTests(unittest.TestCase):
 
     def monitor(self, worker, reviewer, **changes):
         options = dict(workflow='review-first', pipeline_mode='protocol', function_dispatch=True,
-            full_function_plan=True, run_dir=self.run, git_history='off', checks=['must-not-run-in-watcher'],
+            full_function_plan=True, run_dir=self.run, git_history='off', checks=['true'],
             retry_delay_s=0, max_rounds=4)
         options.update(changes)
         return Supervisor(RunConfig('实现并验证当前需求', self.root, worker, reviewer=reviewer, **options), log=lambda _: None)
@@ -61,7 +61,7 @@ class ProtocolPipelineTests(unittest.TestCase):
     def planned(self, task=None):
         return message('dispatch', plan=[task or self.final], modules=_verdict('continue')['modules'])
 
-    def test_worker_runs_commands_and_watcher_only_forwards_results(self):
+    def test_worker_evidence_is_forwarded_and_controller_independently_checks(self):
         output = self.root/'worker-output'
         worker = ProtocolProvider('worker', [{**message('submit', evidence=[str(output)], execution_results=[{
             'check_id': 'check:1', 'command': 'worker writes output', 'status': 'passed', 'exit_code': 0,
@@ -82,6 +82,7 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertTrue(report.records[-1].watcher_result['protocol']['action'] == 'accept')
         state = json.loads((self.run/'state.json').read_text())
         self.assertEqual(state['pipeline_mode'], 'protocol')
+        self.assertTrue(json.loads((self.run/'protocol-pipeline.json').read_text())['controller_checks']['implementation']['passed'])
         accepted=state['function_tasks']['accepted'][0]
         self.assertTrue(accepted['accepted_at'])
         events=[json.loads(line) for line in (self.run/'milestones.jsonl').read_text().splitlines()]
@@ -101,7 +102,7 @@ class ProtocolPipelineTests(unittest.TestCase):
 
     def test_new_rust_package_assignment_reaches_worker_before_manifest_exists(self):
         assignment={**self.final,'file':'crates/core/Cargo.toml','symbol':'new_package',
-            'edit_files':['crates/core/Cargo.toml','crates/core/src/lib.rs'],
+            'edit_files':['crates/core/Cargo.toml','crates/core/Cargo.lock','crates/core/src/lib.rs'],
             'test_files':['crates/core/tests/shared_models.rs']}
         def create_package(context):
             self.assertEqual(context['task']['test_files'],assignment['test_files'])
@@ -110,7 +111,9 @@ class ProtocolPipelineTests(unittest.TestCase):
                     'Path("crates/core/tests").mkdir()\n'
                     'Path("crates/core/Cargo.toml").write_text(\'[package]\\nname="core-model"\\nversion="0.1.0"\\nedition="2021"\\n\')\n'
                     'Path("crates/core/src/lib.rs").write_text("pub fn id() -> u8 { 1 }\\n")\n'
-                    'Path("crates/core/tests/shared_models.rs").write_text("#[test] fn id_is_preserved() { assert_eq!(core_model::id(), 1); }\\n")')
+                    'Path("crates/core/tests/shared_models.rs").write_text("#[test] fn id_is_preserved() { assert_eq!(core_model::id(), 1); }\\n")\n'
+                    'import subprocess\n'
+                    'subprocess.run(["cargo", "generate-lockfile", "--offline", "--manifest-path", "crates/core/Cargo.toml"], check=True)')
         def review(context):
             self.assertTrue(any('--manifest crates/core/Cargo.toml' in command
                                 for command in context['approved_check_commands']))
@@ -762,7 +765,7 @@ class ProtocolPipelineTests(unittest.TestCase):
         self.assertEqual(git('rev-list', '--count', before+'..HEAD'), '1')
         self.assertIn('return 43', git('show', 'HEAD:app.py'))
         self.assertEqual(git('diff', '--cached', '--name-only'), 'unrelated.txt')
-        self.assertIn('Worker 执行报告', git('log', '-1', '--format=%B'))
+        self.assertIn('Checks: 1/1 passed.', git('log', '-1', '--format=%B'))
 
     def test_completed_session_cleanup_resumes_publication_without_more_role_calls(self):
         worker=ProtocolProvider('worker',[message('submit')])

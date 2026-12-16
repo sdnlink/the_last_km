@@ -1,0 +1,17 @@
+test_environment_wait_does_not_reset_report_correction_budget (tests.test_controller_progress.ControllerProgressTests.test_environment_wait_does_not_reset_report_correction_budget) ... FAIL
+
+======================================================================
+FAIL: test_environment_wait_does_not_reset_report_correction_budget (tests.test_controller_progress.ControllerProgressTests.test_environment_wait_does_not_reset_report_correction_budget)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_controller_progress.py", line 278, in test_environment_wait_does_not_reset_report_correction_budget
+    self.assertEqual(report.status, 'action_required', report.summary)
+AssertionError: 'failed' != 'action_required'
+- failed
++ action_required
+ : IndexError: list index out of range
+
+----------------------------------------------------------------------
+Ran 1 test in 0.734s
+
+FAILED (failures=1)

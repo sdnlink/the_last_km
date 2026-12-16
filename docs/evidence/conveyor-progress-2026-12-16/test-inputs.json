@@ -1,0 +1,20 @@
+{
+  "command": "python3.12 -m unittest -v tests.test_controller_progress tests.test_controller_checks tests.test_pipeline_protocol_contract tests.test_protocol_pipeline tests.test_main_merge tests.test_protocol_plan_repair tests.test_review_guard tests.test_candidate_checks tests.test_role_handoff tests.test_protocol_evolution tests.test_protocol_end_to_end_delivery tests.test_execution_resume tests.test_supervision tests.test_modules tests.test_lifecycle_recovery",
+  "tests": {
+    "tests/test_controller_progress.py": "30a3f433b67b9e204cae20eeae8d91e3f7878bb5d8d6d32a6f226ce0d9b60b3c",
+    "tests/test_controller_checks.py": "6b8d077a83853c6d3b0c56dd3c35cd09f41d3013355c2aa3ae2f22746f0518f5",
+    "tests/test_pipeline_protocol_contract.py": "1e40e07292cad4c37aca4fe1d1f3a61f7562e3e99628a0a7170bb1d2008a106a",
+    "tests/test_protocol_pipeline.py": "e9689fc8a6e5b5733288540c8f583056f3c51565e164e43252e308062990710c",
+    "tests/test_main_merge.py": "8923522b71f23602dd533c7a8f344de6f0600ee461097ea5aa275947f0170cf2",
+    "tests/test_protocol_plan_repair.py": "8a7ff5c4c5cad9ecbe36e074db90308d383dc65fca3220fc268648e1083976ed",
+    "tests/test_review_guard.py": "3dacb50f1bb642ac993e4a0f67f42a621ea7c74e9e1fcda469bb572bc43d9a34",
+    "tests/test_candidate_checks.py": "e839ccaa2629e9400c946b5c4b14a6313e6af5a3ea281c05fe21f7f7461009ba",
+    "tests/test_role_handoff.py": "9e50b85ff4752a39dc4b33bec10566c8708c4f381a727241b9959d4618868077",
+    "tests/test_protocol_evolution.py": "ded44fb22ebef1451c80b27b3119990cbf2356a813d2ddf9ef3a95155bc7c986",
+    "tests/test_protocol_end_to_end_delivery.py": "f52afd831749de6c5bd3e3d91b213d960312a416bdeb1a66eff613c65872ae21",
+    "tests/test_execution_resume.py": "ba8a3364e1216013c48f732205cb93dc56b90b2714858fc10b7334d21d8df24c",
+    "tests/test_supervision.py": "f75948feced973e44cbb3b690834ccc273f35f46ab8c518169a1ab1f13b4ad90",
+    "tests/test_modules.py": "5ef696984c0caf3328aa353d302e194d31ab6a46b8f8e5cf710ccf99719ceab5",
+    "tests/test_lifecycle_recovery.py": "9de04a5712556d71486b416d38020ccae80861f88b18f5371f32683103a08e99"
+  }
+}

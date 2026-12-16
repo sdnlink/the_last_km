@@ -1,6 +1,6 @@
 # Auto Monitor
 
-当前框架采用职责分离的 protocol 流水线：Worker 实施并执行检查，Reviewer 规划与验收，Watcher 校验协议、转交要求、保存检查点并按接收结论本地提交。可选 Referee 诊断异常，Guardian 看守进程。
+当前框架采用职责分离的 protocol 流水线：Worker 实施并提供执行证据，Reviewer 规划与验收，传送带校验协议、独立执行已批准检查、保存检查点并在检查及审核通过后本地提交。可选 Referee 诊断异常，Guardian 看守进程。
 
 [English](README.md) · [流水线](docs/protocol-pipeline.md) · [许可](LICENSE)
 
@@ -118,7 +118,7 @@ export AUTO_MONITER_AGENT_SETTINGS=/path/to/console-data/agents.json
   --max-runtime 10h --max-agent-calls 1000 --guard
 ```
 
-验收命令可省略。Reviewer 定义可验证行为，Worker 准备环境并采集实际结果；Watcher 不执行检查或判定业务验收。所有角色使用当前结构化协议。
+验收命令可省略。Reviewer 定义可验证行为，Worker 准备环境并采集实际结果；Python 传送带在审核前独立执行已批准命令，最终验收及合并候选运行完整检查，失败不能发布。配置命令时需要 Bubblewrap；调用角色前先探测环境，准备故障不消耗业务返工次数，同轮中断恢复复用有效单项回执。详见[控制器独立检查](docs/protocol-pipeline.md#控制器独立检查)。所有角色使用当前结构化协议。
 
 Web 创建、日志查看与恢复见 [控制台](console/README.md)。CLI 参数见 [完整参考](docs/cli-reference.md)。检查与证据见 [验收指南](ACCEPTANCE_GUIDE.md)。
 

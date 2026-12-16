@@ -1,0 +1,6 @@
+test_environment_wait_does_not_reset_report_correction_budget (tests.test_controller_progress.ControllerProgressTests.test_environment_wait_does_not_reset_report_correction_budget) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.799s
+
+OK

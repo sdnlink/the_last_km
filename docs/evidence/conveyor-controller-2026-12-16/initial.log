@@ -1,0 +1,24 @@
+..F.............................F..............................................................................
+======================================================================
+FAIL: test_approved_candidate_is_published_once_and_staging_is_preserved (tests.test_protocol_pipeline.ProtocolPipelineTests.test_approved_candidate_is_published_once_and_staging_is_preserved)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_protocol_pipeline.py", line 766, in test_approved_candidate_is_published_once_and_staging_is_preserved
+    self.assertIn('Worker 执行报告', git('log', '-1', '--format=%B'))
+AssertionError: 'Worker 执行报告' not found in '修改返回结果\n\nApproved (requirement) in round 1. Checks: 1/1 passed.'
+
+======================================================================
+FAIL: test_new_rust_package_assignment_reaches_worker_before_manifest_exists (tests.test_protocol_pipeline.ProtocolPipelineTests.test_new_rust_package_assignment_reaches_worker_before_manifest_exists)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_protocol_pipeline.py", line 122, in test_new_rust_package_assignment_reaches_worker_before_manifest_exists
+    self.assertEqual(report.status,'done',report.summary)
+AssertionError: 'failed' != 'done'
+- failed
++ done
+ : IndexError: list index out of range
+
+----------------------------------------------------------------------
+Ran 111 tests in 61.038s
+
+FAILED (failures=2)

@@ -1,13 +1,13 @@
 """Build role input catalogs and persist assignment and requirement transitions.
 
-Commands are passed to Worker as data; Watcher does not execute them.
+Commands are passed to Worker and independently executed by the coordinator.
 """
 from auto_monitor import function_gate
 
 
 class ProtocolSupport:
     def _acceptance_commands(self, final, module_ids, function_commands=None, *, task=None):
-        commands = list(self.config.checks) if final or self.config.workflow == 'review-first' else []
+        commands = list(self.config.checks) if final else []
         ids = set(module_ids)
         if final:
             ids.update(key for key,item in self.modules.items.items() if item['status']=='accepted')
@@ -23,14 +23,17 @@ class ProtocolSupport:
     def _assignment_check_commands(self, task):
         final = task['delivery_scope'] == 'requirement'
         modules = [task['module_id']]
+        catalog = self._function_check_catalog(task)
+        selected = [catalog[key] for key in task.get('check_ids', []) if key in catalog]
         if task['delivery_scope'] != 'function' or task.get('kind') == 'verification':
             fixed = self._acceptance_commands(final, modules, task=task)
         else:
             fixed = []
-        if task['delivery_scope'] != 'function':
+        if final:
             return fixed
-        catalog = self._function_check_catalog(task)
-        return list(dict.fromkeys([*(catalog[key] for key in task['check_ids']),
+        if task['delivery_scope'] != 'function':
+            return list(dict.fromkeys([*selected, *fixed]))
+        return list(dict.fromkeys([*selected,
                                     *self._local_test_commands(task['test_files']), *fixed]))
 
 

@@ -4,7 +4,7 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import json
 
-from auto_monitor import candidate_checks, main_merge, pipeline_protocol
+from auto_monitor import candidate_checks, controller_checks, main_merge, pipeline_protocol
 from auto_monitor.protocol_execution import invoke
 from auto_monitor.handoff import build as role_handoff
 from auto_monitor.storage import write_json
@@ -86,8 +86,10 @@ def advance(host,state,records):
         _persist(host,state,records)
         return None
     if phase=='merge_publish':
+        controller_checks.require(host, state, merge=True)
         def boundary():
             host._process_control(active=True);host._check_budget()
+            controller_checks.require(host, state, merge=True)
             return (not host._stop and _input_revision(host)==state['input_revision']
                 and host.git_history.business_head['commit']==plan['source_commit']
                 and (not host.project or host.project.signature==state.get('project_signature')))
@@ -118,6 +120,7 @@ def advance(host,state,records):
         host._main_merge_wait=False
         return None
     context=_context(host,state,stage)
+    context['approved_check_commands'] = controller_checks.commands(host, merge=True)
     context.update(stage=phase,candidate_id=plan['candidate_id'],execution_source=plan['source_directory'],
                    source_directory=plan['source_directory'],publication_tree=plan['tree'],
                    candidate_git_tree=plan['tree'],main_merge=merge_context(plan),
@@ -147,6 +150,7 @@ def advance(host,state,records):
     context['task']={**context['task'],'kind':'verification','edit_files':[]}
     saved_review=plan.get('reviewer_report') or {}
     if phase=='merge_review' and saved_review.get('action')=='accept':
+        controller_checks.require(host, state, merge=True)
         try:
             message=pipeline_protocol.parse(json.dumps(saved_review),stage,
                 task_id=host.function_tasks.current['id'],candidate_id=plan['candidate_id'],
@@ -230,8 +234,9 @@ def advance(host,state,records):
         elif _input_revision(host)!=state['input_revision']:
             state.update(phase='plan',requests=['用户要求已更新，请保留已提交代码并修订剩余派单及合并验证。'])
         elif stage=='execute' and message['action']=='submit':
-            state['phase']='merge_review'
+            state['phase']='merge_checking'
         elif message['action']=='accept':
+            controller_checks.require(host, state, merge=True)
             plan['accepted_execution_results']=_accepted_results(plan.get('worker_report'),message)
             plan.pop('error',None)
             state['phase']='merge_publish'

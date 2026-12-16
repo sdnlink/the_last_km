@@ -13,6 +13,7 @@ from pathlib import Path
 from auto_monitor import candidate_checks, function_tasks, pipeline_protocol, requirements_review
 from auto_monitor.protocol_plans import draft as plan_draft, remember as remember_plan, order as order_plan
 from auto_monitor import review_guard
+from auto_monitor import controller_checks
 from auto_monitor.modules import ModuleLedger
 from auto_monitor.protocol_execution import invoke
 from auto_monitor.redaction import safe
@@ -46,7 +47,7 @@ def _input_revision(host):
 ROLE_CONTRACT = (
     '采用职责分离流水线。Worker 执行实现、构建、全部测试、回归、环境准备、性能基准和现场取证；'
     'Reviewer 规划并独立判断是否验收；Referee 诊断异常并决定恢复路径。'
-    'Watcher 仅校验消息格式、编号和版本绑定，保存状态并按角色结论转交，不运行测试、不判断业务是否完成。'
+    '传送带校验消息格式、编号和版本绑定，独立运行已批准的检查命令；检查失败不能靠角色结论通过。'
     'Reviewer 的修复、环境和补证要求通过 requests 交给 Worker，不要求管理员先登记一个新执行器。'
     '所有实际结果保持原样，失败、缺失或未执行不能写为通过；已有成果和历史证据先核对复用，只补实际缺项。'
     'project.repository_role=task_delivery 表示任务交付仓库；source_root/source_cwd 是该交付仓库的原工作区，'
@@ -259,13 +260,7 @@ def _context(host, state, stage):
     revision = _input_revision(host)
     task = host.function_tasks.current
     history = host.git_history
-    try:
-        commands = host._assignment_check_commands(task) if task else list(host.config.checks)
-    except KeyError:
-        # Dynamic observations belong to the role's verification instructions.
-        # They need not be registered as a legacy Watcher shell check first.
-        commands = host._acceptance_commands(task['delivery_scope'] == 'requirement',
-                                             [task['module_id']], task=task)
+    commands = controller_checks.commands(host)
     identifiers = {row['check_id'] for row in state.get('execution_receipts', [])
                    if isinstance(row, dict) and isinstance(row.get('check_id'), str)}
     snapshot = file_snapshot(host.config.cwd, ignore_dir=host.run_dir) if identifiers else {}
@@ -301,6 +296,7 @@ def _context(host, state, stage):
         'reusable_execution_results': _select_execution_receipts(
             state.get('execution_receipts', []), _expected_execution_fingerprints(state), observation=observation),
         'audit_issues': host.audit.export(), 'approved_check_commands': commands,
+        'controller_checks': state.get('controller_checks', {}),
         'check_source_aliases': host.config.check_source_aliases or [],
         'assignment_workspaces': host.config.assignment_workspaces or [],
         'assignment_deliveries': host.config.assignment_deliveries or [],
@@ -568,6 +564,7 @@ def _publish(host, worker, reviewer):
     def boundary():
         host._process_control(active=True)
         host._check_budget()
+        controller_checks.require(host, host._protocol_state)
         return (not host._stop and _input_revision(host) == host._protocol_state.get('input_revision')
                 and (not host.project or host.project.signature == host._protocol_state.get('project_signature'))
                 and workspace_fingerprint(host.config.cwd, ignore_dir=host.run_dir) == worker.tree)
@@ -576,8 +573,7 @@ def _publish(host, worker, reviewer):
     if getattr(host.git_history, 'business_commits', False):
         worker.git_checkpoint, reviewer.git_checkpoint = publish(host.git_history, worker.index,
             payload(worker), payload(reviewer), '', '', boundary=boundary,
-            receipt={'executor': 'worker', 'context': {'task': host.function_tasks.current},
-                     'execution_results': worker.watcher_result['protocol']['execution_results']})
+            receipt=host._protocol_state['controller_checks']['implementation'])
         host._event('approved_local_commit', round=worker.index,
                     commit=host.git_history.last_business_commit['commit'],
                     created=host.git_history.last_business_commit['created'],
@@ -595,6 +591,7 @@ def _accept(host, message, state, records):
     if workspace_fingerprint(host.config.cwd, ignore_dir=host.run_dir) != state['candidate_id']:
         state.update(phase='execute', requests=['审查期间候选发生变化，请核对变更并执行受影响验证，保留旧候选证据。'])
         return False
+    controller_checks.require(host, state)
     errors = host._close_delivered_sessions()
     if errors:
         raise SessionCleanupError('等待关闭已完成角色会话：' + '；'.join(errors))
@@ -692,8 +689,10 @@ def run(host, records):
         'round': host._next_round, 'candidate_id': '', 'requests': [], 'format_attempts': 0, 'recoveries': 0}
     relocate_context(state, host.config.cwd, host.run_dir)
     format_exhausted = _exhausted_format_stage(state)
-    if state['phase'] == 'wait' and not format_exhausted:
-        state.update(phase=state.pop('resume_phase', None) or ('execute' if host.function_tasks.current else 'plan'), format_attempts=0)
+    if state['phase'] == 'wait' and not format_exhausted and not state.get('controller_human'):
+        attempts = state.get('format_attempts', 0) if state.get('controller_environment') else 0
+        state.update(phase=state.pop('resume_phase', None) or ('execute' if host.function_tasks.current else 'plan'),
+                     format_attempts=attempts)
     captured = state.get('captured_turn') or {}
     state['storage_interruption_replay'] = bool(state.get('terminal_status') == 'budget_exceeded'
         and 'storage budget' in state.get('terminal_summary', '').lower()
@@ -728,6 +727,10 @@ def run(host, records):
         if host._stop:
             return host._finish('stopped', host._stop_reason or '任务已停止', records, None)
         host._check_budget()
+        if state.get('controller_human'):
+            return host._finish('action_required', state['controller_human'], records, None)
+        if state['phase'] == 'wait' and state.get('controller_environment'):
+            return host._finish('action_required', state['controller_environment'], records, None)
         exhausted_stage = _exhausted_format_stage(state)
         if exhausted_stage:
             captured = state.get('captured_turn') or {}
@@ -751,6 +754,18 @@ def run(host, records):
         if review_guard.activate(host, state):
             _persist(host, state, records)
         phase = state['phase']
+        if phase in ('plan', 'coverage', 'execute', 'merge_execute'):
+            if not controller_checks.preflight(host, state, records, merge=phase.startswith('merge_')):
+                return host._finish('action_required', state['controller_environment'], records, None)
+        if phase in ('checking', 'review', 'publish', 'merge_checking', 'merge_review', 'merge_publish'):
+            try:
+                if not controller_checks.advance(host, state, records, merge=phase.startswith('merge_')):
+                    continue
+            except ValueError as exc:
+                state.update(phase='wait', resume_phase=phase, error=str(exc))
+                _persist(host, state, records)
+                return host._finish('action_required', str(exc), records, None)
+            phase = state['phase']
         if (phase == 'recover' and not host.config.referee
                 and (state.get('review_arbitration') or {}).get('status') != 'requested'
                 and (state.get('captured_turn') or {}).get('stage') != 'recover'):
@@ -956,7 +971,7 @@ def run(host, records):
                 del ledger[:-2000]
                 state.update(worker_report=message, worker_report_round=index,
                              worker_report_at=records[-1].concluded_at,
-                             worker_report_root=state['execution_root'], phase='review')
+                             worker_report_root=state['execution_root'], phase='checking')
                 if message['action'] == 'replan':
                     state.update(phase='recover', failed_stage='execute', error=message['summary'], requests=message['requests'])
                     host._event('worker_plan_revision_requested', task_id=message['task_id'], target='referee')

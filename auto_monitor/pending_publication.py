@@ -17,7 +17,7 @@ def resume(host, state, records):
     # replace an unfinished delivery. Explicit implementation repair is routed
     # by Reviewer, not inferred by Watcher from the business requirements.
     if (not pending or pending.get('repair_required') or state.get('merge_repair_proposal')
-            or state['phase'] not in ('execute', 'review', 'publish', 'merge_execute', 'merge_review', 'merge_publish')):
+            or state['phase'] not in ('execute', 'checking', 'review', 'publish', 'merge_execute', 'merge_checking', 'merge_review', 'merge_publish')):
         return False
     ident, index = pending['task_id'], pending['round']
     bound = ((host.function_tasks.current or {}).get('id') == ident

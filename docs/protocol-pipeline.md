@@ -1,15 +1,15 @@
 # 角色职责流水线
 
-本文的 Worker 执行检查及 `protocol-pipeline.json` 描述对应 Python 兼容入口。Rust 原生的冻结契约流程由控制器独立执行客观检查，使用 `state.json` 与 routing journal；两套入口的强制能力尚未完全一致。按传送带原则发现的缺口、此次加固和未完成项见[传送带强制约束审计](conveyor-enforcement-audit.md)。不能将本文的角色提示约定视为所有后端均已实现的工具权限边界。
+本文的 `protocol-pipeline.json` 描述对应 Python 兼容入口，已接入控制器独立命令检查。Rust 原生的冻结契约流程使用 `state.json` 与 routing journal；两套入口的需求冻结、工具及权限边界尚未完全一致。按传送带原则发现的缺口、此次加固和未完成项见[传送带强制约束审计](conveyor-enforcement-audit.md)。不能将角色提示约定视为所有后端均已实现的工具权限边界。
 
-所有新任务及可迁移的历史审核任务统一使用 `pipeline_mode=protocol`。Watcher 仅做格式化协议校验、消息路由、检查点与运行控制；具体执行交给 Worker，验收判断交给 Reviewer。
+所有新任务及可迁移的历史审核任务统一使用 `pipeline_mode=protocol`。传送带负责协议校验、消息路由、检查点、运行控制及已批准命令的独立检查；业务实施交给 Worker，业务验收判断交给 Reviewer。
 
 | 角色 | 工作 |
 | --- | --- |
 | Worker | 实现、修复、全部构建和测试、环境准备、性能采样、浏览器及其他现场取证；返回原始输出和结构化执行结果。 |
 | Reviewer | 定义需求、计划和验收；独立审查代码及实际证据；接收交付或向 Worker 提出具体要求。 |
 | 独立覆盖 Reviewer | 按需复核计划与用户要求的覆盖，向规划 Reviewer 返回修订意见。 |
-| Watcher | 校验 JSON、字段、枚举、编号和版本绑定；调用角色、转交结论、保存状态，按接收结论触发机械发布。 |
+| Watcher / 传送带 | 校验 JSON、字段、枚举、编号和版本绑定；调用角色、独立运行已批准命令、保存状态，通过检查及审核后触发机械发布。 |
 | Referee | 诊断异常，决定重试 Worker、补审 Reviewer、重排计划或等待真实外部条件。 |
 | Guardian | 看守进程，意外退出时按原检查点与累计重启额度恢复。 |
 | 执行工具 | 浏览器、测试运行器、基准程序和数据库入口，由 Worker 使用。 |
@@ -22,7 +22,9 @@ flowchart TD
     P --> W[Watcher 校验并转交]
     W --> E[Worker 实现、测试、环境准备和取证]
     E -->|执行结果与原始证据| W
-    W --> R[Reviewer 独立审核]
+    W --> C[传送带独立命令检查]
+    C -->|通过| R[Reviewer 独立审核]
+    C -->|失败| E
     R -->|revise：具体执行要求| W
     R -->|accept| A[Watcher 登记并触发本地提交]
     A --> N[下一派单、排队需求或完成]
@@ -64,7 +66,23 @@ Worker 的每项执行结果包含检查编号、实际命令、状态、退出�
 
 验证任务的源码保持只读，Worker 在本轮 `worker-execution/<轮次>` 目录写脚本、构建产物、临时数据库及日志。原生 Worker 使用 Bubblewrap 将源码只读挂载并将该目录单独挂为可写；daemon Worker 使用独立源码副本，实际文件访问范围由 daemon 后端权限控制，副本不等同于操作系统强制隔离。既有凭据和外部操作仍受实际执行后端的权限约束。
 
-`approved_check_commands` 是交给 Worker 的检查清单，Watcher 不执行其中的 shell 命令。动态性能基准和浏览器验证也由 Worker 自己使用现有工具执行。Reviewer 只读查看这些结果，Referee 不代跑测试。
+`approved_check_commands` 同时供 Worker 准备执行证据和传送带独立运行。动态性能基准和浏览器验证仍由 Worker 使用现有工具执行；未登记为命令的观察由 Reviewer 核对原始证据，不会被描述成控制器已经执行。
+
+## 控制器独立检查
+
+普通 `submit` 进入 `checking`，通过才进入 `review`；合并验证的 `submit` 进入 `merge_checking`，通过才进入 `merge_review`。这两个阶段由确定性代码执行，不调用模型。真实命令失败或源码被检查修改时返回原实施阶段；同一候选、检查命令和检查类型连续失败两次先交 Referee，缺少 Referee 时保留等待。每个派单的独立检查累计失败三次保存 `controller_human` 并返回 `action_required`，重启不能增加角色调用；需求修订、换候选和合并检查不清零总数。
+
+角色调用前先探测 Bubblewrap 是否能启动、scratch 是否可写、源码与协调器目录是否只读。同一进程只缓存成功且 Bubblewrap 文件身份未变的探测；缓存目录类型继续核对。工具缺失、沙箱无法启动和检查准备故障保存 `controller_environment` 及原阶段，不调用 Worker 返工、不扣检查失败额度。修复环境后使用原运行目录和 `--resume` 继续；环境仍异常时重启不会消耗角色调用。停止或预算中断同样不计业务检查失败。
+
+检查范围由已批准派单明确选择：普通函数派单运行已登记的 `check_ids` 和本派单本地测试；模块派单另含该模块及依赖模块的检查。动态观察编号保留给角色核对，不会因为一个动态编号没有 shell 命令而丢弃其他已登记检查，或扩大为整套全局检查。最终验收和合并候选运行完整全局检查、相关模块和已接收本地测试。命令按登记顺序去重，保留先构建再测试的顺序。这是显式派单选择，不是自动推断任意代码的影响范围。
+
+协调器在启动命令前落盘检查阶段，将当前源码复制到私有 `scratch/source` 并核对内容、权限和符号链接；源码原件、Git 元数据、检查日志及协调器状态只读。命令只可写本次 scratch 和运行目录的 `controller-cache` 编译缓存。Bubblewrap 不可用时保存失败，不降级为未隔离执行。沿用 `check_timeout_s`、输出、内存、文件及总运行预算，超时、输出截断和存活后台进程均不能通过。原有文件被命令修改或删除也不能通过；正常生成的新构建文件留在 scratch。
+
+命令工作目录为私有源码副本。环境中的 `AUTO_MONITOR_EXECUTION_ROOT`、`TMPDIR` 指向 scratch，`CARGO_TARGET_DIR` 指向控制器专用缓存，`AUTO_MONITOR_SOURCE_ROOT` 指向只读原候选。自动生成的本地测试命令以结构化参数重绑 `--project`；固定检查的 `--check-source-alias` 继续设置指向副本的 `FRONTEND_ROOT`。以 `git` 开头的直接命令绑定原候选及其只读 Git 元数据；Git 环境变量只作用于该次 Git 调用，不传给整个测试进程。复合脚本需要 Git 时显式使用 `git -C "$AUTO_MONITOR_SOURCE_ROOT" ...`。未提供依赖目录或 Git 元数据的副本不保证支持原项目所有任意构建脚本，真实失败须先补齐环境或调整受控命令。
+
+`controller_checks.implementation` 和 `controller_checks.merge` 保存真实退出码、状态、日志哈希与回执摘要。每条命令结束即保存日志、源码完整性及当前进度，原始文件位于 `controller-checks/<轮次及唯一编号>/`，旧尝试不覆盖。绑定包含任务合同、轮次、输入版本、候选、源码指纹、命令、超时及别名配置。同轮中断恢复时只复用完整绑定一致、源码未变、日志哈希核验通过的单项成功记录；日志复制到新尝试并保存 `reused_from`，继续尚未通过的检查。记录缺失、被篡改或绑定变化时重新执行；准备故障可能意味着环境已变，因此修复后重新执行整份检查清单。命令执行后、进度落盘前的进程崩溃仍可能重跑该命令，检查须可重入。已停在审核或发布的历史检查点缺少控制器回执时同样补跑，不能仅凭旧的 Reviewer accept 发布。共用验收入口及 Git 发布边界再次要求当前通过回执。
+
+没有配置命令时，回执明确记录零条命令。这保留既有动态观察任务的兼容性，不能视为全部验收已被程序验证。回执校验依赖协调器状态的写权限隔离；它不是在任意角色仍可改写整个运行目录时的防伪签名。各后端完整工具白名单、统一 `submit_result` 和封闭状态表仍见审计未完成项。
 
 控制台将结果标为“Worker 报告通过/失败/受阻”，与 Reviewer 的接收结论分别展示。stdout/stderr 和产物只能通过已记录的 Worker 执行目录读取；接口不接受任意本机路径或符号链接逃逸。
 
@@ -86,7 +104,7 @@ Worker 执行产物另存于任务项目的 `.worker-execution/<运行编号>/<�
 
 合并审核发生在 ref 更新之前。首次创建目标分支时，`merge_operation=create_branch`、`target_before` 为空、合并候选等于源提交均属正常状态；Reviewer 根据指定候选及真实检查结果接收，随后程序创建分支并记录结果。补证 `revise` 留在 `merge_execute`，保留同一候选、执行目录和双方报告，复用已有检查。需要源码修复时通过 `dispatch` 交规划 Reviewer，保存修复提案。`pending_publication` 向角色提供已通过源码审核、已提交但尚待合并的派单，最终验收仍在合并完成后登记。旧运行中尚未发布的 main 合并候选恢复时，重新绑定记录的原分支；候选 commit/tree 相同的检查通过 `previous_verification` 提供给 Worker 核对复用。规划和覆盖报告错误的恢复统一通过 `replan` 返回规划 Reviewer。
 
-合并验证 Worker 只有 `submit` 才进入 `merge_review`；`wait` 保存等待及 `resume_phase=merge_execute`，`replan` 先进入 Referee。即使调用期间收到用户补充，也先裁决受阻请求；旧成果合并后，新增输入仍须单独规划和验收。Referee 的 `retry_worker`、`retry_reviewer` 回到原合并候选；当前合并 Worker 尚未 `submit` 时，不得用旧实施报告满足 `retry_reviewer`。Referee 返回 `wait` 后，恢复仍从 `recover` 继续。
+合并验证 Worker 只有 `submit` 才进入 `merge_checking`，控制器检查通过才进入 `merge_review`；`wait` 保存等待及 `resume_phase=merge_execute`，`replan` 先进入 Referee。即使调用期间收到用户补充，也先裁决受阻请求；旧成果合并后，新增输入仍须单独规划和验收。Referee 的 `retry_worker`、`retry_reviewer` 回到原合并候选；当前合并 Worker 尚未 `submit` 时，不得用旧实施报告满足 `retry_reviewer`。Referee 返回 `wait` 后，恢复仍从 `recover` 继续。
 
 合并报告与主流程都限制为首次调用后最多两次格式修正；耗尽后保持人工处理，重启不增加调用。合并重试记录的 `main_merge.format_stage` 指明原角色阶段，旧检查点可从 `resume_phase` 或当前合并阶段恢复。无法确定原阶段时保持停止，不接受 Referee 报告替代格式修正。合法的同阶段、同轮次 `captured_turn` 仍可按原协议续办；格式错误不触发业务仲裁来增加机会。
 

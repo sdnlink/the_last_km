@@ -622,7 +622,16 @@ export function agentPanel(task, transport, refresh, report) {
     return form;
   }
   const composer=operation("追加需求", [["text", "补充或调整的需求", "textarea"], ["files", "图片或文档", "file"]], "directions", (data) => ({ text: data.get("text") }));
-  const composerPanel=document.createElement('section');composerPanel.className='workspace-composer';composerPanel.setAttribute('aria-label','更新需求');composerPanel.append(composer);
+  const composerPanel=document.createElement('section');composerPanel.className='workspace-composer';composerPanel.setAttribute('aria-label','更新需求');
+  const composerHeader=document.createElement('header'),composerTitle=document.createElement('h2'),reviewWaiting=document.createElement('button');
+  composerTitle.textContent='更新任务需求';reviewWaiting.type='button';reviewWaiting.textContent='查看待补充事项';reviewWaiting.hidden=true;
+  reviewWaiting.addEventListener('click',()=>{composerPanel.dispatchEvent(new CustomEvent('show-task-requirements',{bubbles:true}));waitingDecision.scrollIntoView({block:'nearest'});waitingDecision.focus();});
+  composerHeader.append(composerTitle,reviewWaiting);composerPanel.append(composerHeader,composer);
+  const waitingDecision=document.createElement('section'),waitingTitle=document.createElement('h2'),waitingReason=document.createElement('p'),editDecision=document.createElement('button');
+  waitingDecision.className='waiting-decision';waitingDecision.setAttribute('aria-label','待补充事项');waitingDecision.tabIndex=-1;waitingDecision.hidden=true;
+  waitingTitle.textContent='待补充事项';waitingReason.dataset.userContent='';editDecision.type='button';editDecision.textContent='填写决定与环境';
+  editDecision.addEventListener('click',()=>{composer.elements.namedItem('text').focus();});
+  waitingDecision.append(waitingTitle,waitingReason,editDecision);requirements.prepend(waitingDecision);
   const executionForm=operation("保存执行参数",executionFields,"execution-settings",()=>executionInput(executionForm));configureExecutionFields(executionForm);executionForm.addEventListener('input',()=>executionForm.dataset.dirty='true');
   const budgetForm=operation("更新运行上限", [["calls", "累计模型调用上限", "number", "1000"], ["minutes", "累计运行时间上限（分钟）", "number", "600"], ["storage", "项目存储上限（MB）", "number", "20480"], ["tokens","累计 Token 上限（0 为不限）","number","0"], ["cost","累计费用上限（美元，0 为不限）","number","0"],...resourceFields], "budget", (data) => ({ max_agent_calls: Number(data.get("calls")), max_runtime_seconds: Number(data.get("minutes")) * 60, max_storage_mb:Number(data.get("storage")),max_tokens:Number(data.get("tokens")),max_cost_usd:Number(data.get("cost")),...Object.fromEntries(resourceFields.map(([key])=>[key,Number(data.get(key))])) }));
   configureResourceFields(budgetForm);
@@ -733,6 +742,10 @@ export function agentPanel(task, transport, refresh, report) {
     resumeWithInput.hidden=!['Failed','Paused','Stopped','Interrupted'].includes(next.status)
       && !(next.status==='Pending'&&workflow.calls>0);
     resumeWithInput.disabled=composer.dataset.submitting==='true';
+    const decisionWait=workflow.phase==='waiting'&&workflow.recovery_wait?.probe?.kind==='configuration_changed';
+    waitingDecision.hidden=reviewWaiting.hidden=!decisionWait;
+    waitingReason.textContent=decisionWait?(workflow.recovery_wait.condition||workflow.error||'请补充任务所需的决定或执行环境。'):'';
+    composer.elements.namedItem('text').placeholder=decisionWait?'填写业务决定、可观察预期和可用执行环境':'输入或粘贴补充需求';
     acceptance.update(workflow.acceptance);approvals.update(workflow.plan_approval);resources.update(workflow);preview.update(workflow);
     const meter={...(workflow.provider_usage||{}),...(workflow.total_usage||{})};
     for(const [index,key,missing] of [[0,"tokens","unknown_token_turns"],[1,"cost_usd","unknown_cost_turns"]]){

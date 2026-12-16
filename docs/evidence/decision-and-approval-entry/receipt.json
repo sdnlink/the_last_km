@@ -1,0 +1,57 @@
+{
+  "base": "b34aabd8cfe6ed13b1361c8ab73cb31b3384269d",
+  "source_sha256": {
+    ".github/workflows/native.yml": "052055c7cd5af3cea19fc43deca925f9b7c14ffd29a0f8565ae59a3682ed9ab0",
+    "web/acceptance-ui.js": "d8da1f1387317dc8ecdce4d049ec6011ae77d19f9c1e6e72bf8c06ab69de2f9f",
+    "web/agent-ui.js": "d2667f7e8f294b300571aa0234792d098680c4e70e2fbee04be0ccaf80b1e561",
+    "web/localization.js": "753f85590fed008b7c433a6c3c9c5c68bc8fa7d08f47902b1f92a614c5301adc",
+    "web/style.css": "26172234dee46f02748a0a565f06c559ccbd0252bc814440fd879dc58260c60e",
+    "web/tests/wait-recovery.spec.mjs": "f78413a8a85a00e4a5c064a7e3f1679171f01a8df3c9f5838ab3bd7a58c8f644",
+    "web/workspace-ui.js": "ea0f83ee36acea6c5106a55fbe8fb4b04a48bbfcb74ab6235cbc905491968a4d",
+    "web/tests/plan-approval-state.spec.mjs": "e669a57801b4f25abf0d9237d9856adbe966e843d4c8fe3b645bc023b6dc5990",
+    "docs/decision-and-approval-entry.md": "cc42b9ac0d1b44133dbefe1450d8d95beb885fc0d47b137c3220a319249839c0"
+  },
+  "artifact_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "85b9fe63864f0dc07ac36027e88f827fe346653ac9ddb51b9ef3062c742ff644"
+  },
+  "validation": {
+    "browser_regression": {
+      "passed": 14,
+      "failed": 0
+    },
+    "long_wait_final": {
+      "passed": 2,
+      "failed": 0
+    },
+    "approval_locale_final": {
+      "passed": 2,
+      "failed": 0
+    },
+    "changed_frontend_lines": {
+      "hit": 25,
+      "measured": 25,
+      "scope": "Current-source V8 non-whitespace character line hit; tests and CSS excluded; partial branches retained"
+    },
+    "shared_assets": {
+      "passed": true,
+      "embedded_assets": 26,
+      "shared_frontend": [
+        "linux",
+        "windows",
+        "macos",
+        "http"
+      ]
+    },
+    "version": "0.4.7",
+    "native_build": "passed",
+    "host_glibc": "2.28",
+    "native_window": "最终发行程序在隔离数据中实际打开任务，标题/输入框/需求页/无方案时原因可见；无角色调用",
+    "syntax": "four production JS and modified/new tests passed"
+  },
+  "limits": [
+    "业务应用与审批流程在真实 HTTP/Chrome 中验证；原生窗口仅核对入口显示，不宣称原生提交与恢复端到端操作。",
+    "不替用户选择 D01–D12，不修改现场任务或绕过环境与覆盖审查。",
+    "Windows/macOS 原生窗口未实测。"
+  ]
+}

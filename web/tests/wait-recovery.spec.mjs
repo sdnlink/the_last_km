@@ -14,10 +14,11 @@ async function waitSaved(file,predicate){
   while(Date.now()<until){try{const value=JSON.parse(await readFile(file,'utf8'));if(predicate(value))return value;}catch(error){if(error.code!=='ENOENT')throw error;}await new Promise((resolve)=>setTimeout(resolve,20));}
   throw new Error('等待恢复检查点未保存预期状态');
 }
-for(const [width,scenario] of [[1100,"settings"],[390,"settings"],[390,"ruling"],[1100,"followup"],[390,"followup"],[1100,"replan"]])test(
+for(const [width,scenario] of [[1100,"decision"],[390,"decision"],[1100,"settings"],[390,"settings"],[390,"ruling"],[1100,"followup"],[390,"followup"],[1100,"replan"]])test(
   scenario==="ruling"?'resume a stopped task with the Referee ruling':`${scenario} automatic recovery at ${width}px`,
   {timeout:90000},async(t)=>{
-  const resumeWithRuling=scenario==="ruling", followup=scenario==="followup", operatorReplan=scenario==="replan";
+  const decision=scenario==="decision", resumeWithRuling=scenario==="ruling", followup=scenario==="followup", operatorReplan=scenario==="replan";
+  const decisionCondition='请确认 D01–D12：循环追加位置、圈数、状态和奖励；异常地图、零步奖励、回退奖励、单 active、归档重置、完成后延长、当前比例和全部清除。请补充 macOS/Xcode 执行通道、签名及 iPhone/Watch 条件，T-3 后重新审核检查和覆盖率方案。';
   const root=await mkdtemp(path.join(tmpdir(),'native-wait-browser-')), project=path.join(root,'project'), data=path.join(root,'state');
   await mkdir(project);
   const git=(...args)=>execFileSync('git',['-C',project,...args],{encoding:'utf8',stdio:'pipe'});
@@ -38,10 +39,10 @@ const ruling='裁判结论：修订输出要求，交付 app.txt';
 const replan='保留当前候选，重新安排 app.txt 的实施和独立只读验证';
 const contract=(id,verify)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'实现并验证交付',inputs:'需求',outputs:'app.txt',boundaries:['仅 app.txt'],verification:['Given 需求 | When 执行 | Then app.txt 为 delivered'],depends_on:verify?['BUILD']:[],delivery_scope:verify?'requirement':'function',criterion_ids:verify?['main:1','req:1:1']:['main:1'],check_ids:['check:1'],test_files:[],edit_files:verify?[]:['app.txt'],dispatch_requirements:verify?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verify?{kind:'verification',publication_source_task:null}:{})});
 if(context.stage==='plan'){
- if(context.agent.model==='before-wait'){
+ if(context.agent.model==='before-wait'&&!context.requirement.includes('D01：确认方案2')){
   report.action='wait';
   report.blockers=['当前浏览器执行器不可用'];
-  report.wait_condition='等待角色配置更新';
+  report.wait_condition=${JSON.stringify(decision?decisionCondition:'等待角色配置更新')};
   report.wait_probe={kind:'configuration_changed'};
  }
  else {
@@ -85,8 +86,11 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
   const server=spawn(binary,['--bind','127.0.0.1:0','--data-dir',data],{stdio:['ignore','pipe','pipe']});let errors='';server.stderr.on('data',(chunk)=>{errors+=chunk;});
   t.after(async()=>{if(server.exitCode===null){const ended=new Promise((resolve)=>server.once('exit',resolve));server.kill();await ended;}await rm(root,{recursive:true,force:true});});
   const url=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error(errors)),12000);createInterface({input:server.stdout}).on('line',(line)=>{if(line.startsWith('Listening on ')){clearTimeout(timer);resolve(line.slice(13));}});server.on('error',reject);});
-  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
-  const page=await browser.newPage({viewport:{width,height:844}});await page.goto(url);
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
+  const page=await browser.newPage({viewport:{width,height:844}});
+  t.after(async()=>{try{if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await writeFile(path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`waiting-${scenario}-coverage-${width}.json`),JSON.stringify(await page.coverage.stopJSCoverage()));}}finally{await browser.close();}});
+  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS)await page.coverage.startJSCoverage({resetOnNavigation:false});
+  await page.goto(url);
   await page.getByRole('button',{name:'新建任务',exact:true}).click();await page.locator('[name="task-kind"]').selectOption('agent');await openAdvancedTaskOptions(page);
   await page.getByLabel('交付类型',{exact:true}).selectOption('documentation');
   await page.getByLabel('任务名称',{exact:true}).fill('等待恢复闭环');await page.getByLabel('需求',{exact:true}).fill('恢复后交付 app.txt');
@@ -176,6 +180,39 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report));
     assert.ok(after.calls>before.calls);
     assert.equal(after.requirement_queue.length,0);
     assert.equal(await readFile(path.join(project,'app.txt'),'utf8'),'delivered');
+    return;
+  }
+  if(decision){
+    await waitSaved(workflowFile,state=>state.calls===1);
+    const composer=page.getByRole('form',{name:'更新任务需求',exact:true});
+    await page.getByRole('heading',{name:'更新任务需求',exact:true}).waitFor();
+    await page.getByRole('button',{name:'查看待补充事项',exact:true}).click();
+    const pending=page.getByRole('region',{name:'待补充事项',exact:true});
+    await pending.getByText(decisionCondition,{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`waiting-decision-${width}.png`)});}
+    await pending.getByRole('button',{name:'填写决定与环境',exact:true}).click();
+    assert.equal(await composer.getByLabel('补充或调整的需求',{exact:true}).evaluate(node=>node===document.activeElement),true);
+    await openWorkspaceSection(page,'开发方案与验收确认');
+    await page.getByText('当前任务通过补充需求确认业务决定，尚无待确认的执行方案。',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'确认方案并继续',exact:true}).count(),0);
+    const text='D01：确认方案2；按提案数值预期验收。环境仅用于本地受控回归。';
+    await composer.getByLabel('补充或调整的需求',{exact:true}).fill(text);
+    await page.route('**/api/tasks/task-1/directions',route=>route.fulfill({status:503,body:'模拟决定保存失败'}),{times:1});
+    await composer.getByRole('button',{name:'应用并继续开发',exact:true}).click();
+    await composer.getByRole('alert').filter({hasText:'模拟决定保存失败'}).waitFor();
+    assert.equal(await composer.getByLabel('补充或调整的需求',{exact:true}).inputValue(),text);
+    assert.equal(JSON.parse(await readFile(workflowFile,'utf8')).calls,1);
+    await composer.getByRole('button',{name:'应用并继续开发',exact:true}).click();
+    await page.locator('.task-button[data-task-state="Succeeded"]').waitFor({timeout:30000});
+    const saved=JSON.parse(await readFile(workflowFile,'utf8'));
+    assert.ok(saved.config.requirement.includes(text));
+    assert.equal(saved.requirement_queue.length,0);
+    assert.equal(await readFile(path.join(project,'app.txt'),'utf8'),'delivered');
+    await page.reload();await page.locator('#task-list [data-task-id="task-1"]').click();
+    await page.getByRole('heading',{name:'更新任务需求',exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'查看待补充事项',exact:true}).isVisible(),false);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     return;
   }
   await waitSaved(workflowFile,(state)=>state.calls===1);

@@ -1,0 +1,80 @@
+TAP version 13
+# Subtest: Reviewer analyzes composer requirements before queueing at 1100px
+ok 1 - Reviewer analyzes composer requirements before queueing at 1100px
+  ---
+  duration_ms: 10602.274246
+  ...
+# Subtest: Reviewer analyzes composer requirements before queueing at 390px
+ok 2 - Reviewer analyzes composer requirements before queueing at 390px
+  ---
+  duration_ms: 10828.806114
+  ...
+# Subtest: running requirements save, refresh, pause and resume at 1100px
+ok 3 - running requirements save, refresh, pause and resume at 1100px
+  ---
+  duration_ms: 7729.039058
+  ...
+# Subtest: running requirements save, refresh, pause and resume at 390px
+ok 4 - running requirements save, refresh, pause and resume at 390px
+  ---
+  duration_ms: 6207.183067
+  ...
+# Subtest: approval availability and version-bound confirmation at 1100px
+ok 5 - approval availability and version-bound confirmation at 1100px
+  ---
+  duration_ms: 1027.481384
+  ...
+# Subtest: approval availability and version-bound confirmation at 390px
+ok 6 - approval availability and version-bound confirmation at 390px
+  ---
+  duration_ms: 902.865524
+  ...
+# Subtest: decision automatic recovery at 1100px
+ok 7 - decision automatic recovery at 1100px
+  ---
+  duration_ms: 6067.143164
+  ...
+# Subtest: decision automatic recovery at 390px
+ok 8 - decision automatic recovery at 390px
+  ---
+  duration_ms: 6255.381052
+  ...
+# Subtest: settings automatic recovery at 1100px
+ok 9 - settings automatic recovery at 1100px
+  ---
+  duration_ms: 11166.274714
+  ...
+# Subtest: settings automatic recovery at 390px
+ok 10 - settings automatic recovery at 390px
+  ---
+  duration_ms: 10091.364834
+  ...
+# Subtest: resume a stopped task with the Referee ruling
+ok 11 - resume a stopped task with the Referee ruling
+  ---
+  duration_ms: 6440.135345
+  ...
+# Subtest: followup automatic recovery at 1100px
+ok 12 - followup automatic recovery at 1100px
+  ---
+  duration_ms: 21288.02921
+  ...
+# Subtest: followup automatic recovery at 390px
+ok 13 - followup automatic recovery at 390px
+  ---
+  duration_ms: 21234.342072
+  ...
+# Subtest: replan automatic recovery at 1100px
+ok 14 - replan automatic recovery at 1100px
+  ---
+  duration_ms: 5876.107951
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 127369.886115

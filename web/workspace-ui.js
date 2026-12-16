@@ -36,6 +36,7 @@ export function workspaceTabs(page,task){
    choose(names[next]);buttons.get(names[next]).focus();
   });tabs.append(button);body.append(pane);
  }
+ page.addEventListener('show-task-requirements',()=>choose('requirements'));
  const activity=panes.get('activity'),settings=panes.get('settings');
  const raw=document.createElement('details'),rawTitle=document.createElement('summary'),rawBody=document.createElement('div');raw.className='execution-raw';rawTitle.textContent='原始日志与审查';rawBody.className='execution-raw-body';raw.append(rawTitle,rawBody);
  let dashboard=null,composer=null;

@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: approval availability and version-bound confirmation at 1100px
+not ok 1 - approval availability and version-bound confirmation at 1100px
+  ---
+  duration_ms: 945.956212
+  location: '/home/skn/code/auto_moniter/web/tests/plan-approval-state.spec.mjs:7:31'
+  failureType: 'unhandledRejection'
+  error: "ENOENT: no such file or directory, open 'web/translations.js'"
+  code: 'ENOENT'
+  stack: |-
+    async open (node:internal/fs/promises:638:25)
+    async readFile (node:internal/fs/promises:1242:14)
+    async file:///home/skn/code/auto_moniter/web/tests/plan-approval-state.spec.mjs:10:196
+    async Promise.all (index 1)
+    async RouteHandler._handleInternal (/home/skn/code/auto_moniter/web/node_modules/playwright-core/lib/client/network.js:730:23)
+    async RouteHandler._handleImpl (/home/skn/code/auto_moniter/web/node_modules/playwright-core/lib/client/network.js:695:14)
+    async RouteHandler.handle (/home/skn/code/auto_moniter/web/node_modules/playwright-core/lib/client/network.js:686:12)
+    async Page._onRoute (/home/skn/code/auto_moniter/web/node_modules/playwright-core/lib/client/page.js:167:23)
+  ...
+# Subtest: approval availability and version-bound confirmation at 390px
+not ok 2 - approval availability and version-bound confirmation at 390px
+  ---
+  duration_ms: 798.639922
+  location: '/home/skn/code/auto_moniter/web/tests/plan-approval-state.spec.mjs:7:31'
+  failureType: 'unhandledRejection'
+  error: "ENOENT: no such file or directory, open 'web/translations.js'"
+  code: 'ENOENT'
+  stack: |-
+    async open (node:internal/fs/promises:638:25)
+    async readFile (node:internal/fs/promises:1242:14)
+    async file:///home/skn/code/auto_moniter/web/tests/plan-approval-state.spec.mjs:10:196
+    async Promise.all (index 1)
+    async RouteHandler._handleInternal (/home/skn/code/auto_moniter/web/node_modules/playwright-core/lib/client/network.js:730:23)
+    async RouteHandler._handleImpl (/home/skn/code/auto_moniter/web/node_modules/playwright-core/lib/client/network.js:695:14)
+    async RouteHandler.handle (/home/skn/code/auto_moniter/web/node_modules/playwright-core/lib/client/network.js:686:12)
+    async Page._onRoute (/home/skn/code/auto_moniter/web/node_modules/playwright-core/lib/client/page.js:167:23)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2162.322483

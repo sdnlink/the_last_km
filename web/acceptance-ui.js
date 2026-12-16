@@ -214,7 +214,7 @@ export function planApproval(taskId,transport,refresh) {
     if(!plan){body.textContent=value.reason||"正在准备开发方案";return;}
     const version=document.createElement("p"),scope=document.createElement("p"),modules=document.createElement("ol");
     version.textContent=`${value.status==="plan_pending"?"待确认版本":"已确认版本"} ${value.revision.slice(0,12)}`;
-    scope.textContent=plan.design_brief?"签收图纸后写回设计目录":plan.auto_merge?"模块验收后合回原分支":"交付至任务分支";
+    scope.textContent=plan.design_brief?"签收图纸后写回设计目录":plan.auto_merge?"每个派单验收交付后合入 main":"交付至任务分支";
     for(const module of plan.catalog.modules){
       const item=document.createElement("li"),name=document.createElement("strong"),criteria=document.createElement("p");
       name.textContent=`${module.id} · ${module.title}`;
@@ -265,15 +265,15 @@ export function planApproval(taskId,transport,refresh) {
     if(key===loaded)return;
     busy=true;confirm.disabled=true;
     try{
-      const value=await transport.taskOperation(taskId,"plan-approval");
+      const value=await transport.taskOperation(taskId,"plan-approval")||{status:"unavailable",reason:"当前任务通过补充需求确认业务决定，尚无待确认的执行方案。"};
       if(key===JSON.stringify(current)){show(value);shown=value;loaded=key;}
     }catch(error){message.textContent=error.message||String(error);}
     finally{busy=false;confirm.disabled=!shown||shown.revision!==current?.revision;}
   }
   section.addEventListener("toggle",load);
   section.update=value=>{
-    current=value;section.hidden=!value;
-    if(value)void load();
+    current=value||{status:"unavailable"};section.hidden=false;
+    void load();
   };
   confirm.addEventListener("click",async()=>{
     if(busy||!shown?.revision||shown.revision!==current?.revision||shown.status!==current.status)return;

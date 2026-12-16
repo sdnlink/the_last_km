@@ -10,6 +10,13 @@ const catalog={...messages,...extra,
  "需求已应用，已请求 Reviewer 重新规划。":"Requirements applied. Reviewer has been asked to revise the plan.",
 };
 Object.assign(catalog,{
+ "查看待补充事项":"View required input",
+ "待补充事项":"Required input",
+ "填写决定与环境":"Enter decisions and environment",
+ "填写业务决定、可观察预期和可用执行环境":"Enter decisions, observable expectations and available execution environment",
+ "当前任务通过补充需求确认业务决定，尚无待确认的执行方案。":"Submit business decisions through the requirements input. No execution plan is awaiting confirmation.",
+ "每个派单验收交付后合入 main":"Merge into main after each accepted delivery",
+
  "打开项目预览":"Open project preview","阻塞原因":"Blocker", "查看原始日志":"View raw logs", "请查看原始日志中的错误输出":"Check the error output in the raw logs",
  "任务配置":"Task configuration","执行记录":"Execution history","跟随最新":"Follow latest","执行结论：跟随最新":"Conclusions: follow latest","执行过程：跟随最新":"Process: follow latest","原始日志与审查：跟随最新":"Raw logs and reviews: follow latest",
  "任务工作区":"Task workspace","执行":"Execution","浏览器":"Browser","交付":"Deliveries","设置":"Settings","任务浏览器":"Task browser","打开浏览器":"Open browser","刷新页面":"Reload page","返回项目首页":"Project home","停止浏览器":"Stop browser","浏览器输入":"Browser input","输入文本":"Insert text","浏览器连接中断":"Browser disconnected","浏览器未启动":"Browser stopped","浏览器运行中":"Browser running","当前项目预览":"Current project preview","启动项目预览后打开浏览器":"Start the project preview to open the browser","未发现 Chrome 或 Edge":"Chrome or Edge not found","清理归档":"Clean archive","执行归档清理":"Delete archived task","清理归档：{0}":"Clean archive: {0}",

@@ -1,0 +1,46 @@
+{
+  "scope": "本次前端模块增改源码行，Chrome V8 实际范围；行至少一个非空白字符命中，不代表分支覆盖。",
+  "files": {
+    "/agent-ui.js": {
+      "measured": 40,
+      "hit": 40,
+      "missing": [],
+      "partially_uncovered_lines": [
+        376,
+        723,
+        728,
+        729,
+        734,
+        735,
+        763,
+        765,
+        768,
+        801
+      ]
+    },
+    "/history-ui.js": {
+      "measured": 14,
+      "hit": 14,
+      "missing": [],
+      "partially_uncovered_lines": [
+        103
+      ]
+    },
+    "/localization.js": {
+      "measured": 5,
+      "hit": 5,
+      "missing": [],
+      "partially_uncovered_lines": []
+    },
+    "/workspace-ui.js": {
+      "measured": 2,
+      "hit": 2,
+      "missing": [],
+      "partially_uncovered_lines": [
+        45
+      ]
+    }
+  },
+  "hit": 61,
+  "measured": 61
+}

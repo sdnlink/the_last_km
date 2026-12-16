@@ -1,0 +1,24 @@
+{
+  "baseline": "404f20bba049b7143550f1da03cf08d73861b9f5",
+  "source_sha256": {
+    "docs/requirements-and-delivery-overview.md": "b9d0c985d19f29d788531255fcfb1ccfe7c2174d614e2b805356921ea1b7fcb6",
+    "web/agent-ui.js": "db09c1314576c6e5844b74afa2fb03f80ba3d5919ed0c3133477e976f2f327cd",
+    "web/history-ui.js": "de45fe88a24c2256743de1cab2a313dc6997780f0f76945200f9e934518188af",
+    "web/localization.js": "1ef47295ac168edfdbda86fc14bbe33d23632a1e6d19da5729b3b10df25d2f90",
+    "web/style.css": "5d07e21b2352546d19715768e108b341be11fe946ed3880fa68786563daa2dca",
+    "web/tests/business-history.spec.mjs": "e0de104a3f5fbd62c2618461f25297295e175dfcd20d5784375081853c8ac403",
+    "web/tests/delivery-overview.spec.mjs": "d7f04a66f466d9a89c73e69a80bf37458b4c32658e3d8b697fa25f6d983038ab",
+    "web/tests/form-options.mjs": "ef2c0eeab3da8e9ccd668f6e14ede670c4e3a4cbee617f60297a553a605baaa2",
+    "web/tests/input-review.spec.mjs": "8617ea39fa6d51303904fedbcd2a5ca6407789de85263e4afca3cb0f33bf10c9",
+    "web/tests/live-inputs.spec.mjs": "4c5e954a416f093bbdb7c8b8007fdcc5c969c5fb5cb8526a21b661ebddbe4c56",
+    "web/workspace-ui.js": "477681d2af10eaa8cecef9648c598ff070fe88d1b34ac2ecbf9f150af0b92405",
+    "Cargo.lock": "2f7360c1eb428348237129c6ec2611d23b06e000cdc221cf23324b254c6e9707",
+    "crates/auto-monitor-desktop/tauri.conf.json": "7d34d8724db1211bd1a97831cceb2f9612f3fcb7803aa8b4de3b90b7f773be3e"
+  },
+  "artifact_sha256": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "fbde9bf9b2b02c1c4fc923bb05faf4579b51f3ad76cb8f7d31bc3b6f9e261059",
+    "dist/native/linux-x86_64/build-environment.txt": "f6b3faecf2e4d683ba8d55a3faab8500adcba533935b7a62171ec5bd7888e29d"
+  },
+  "scope": "Linux x86_64 0.4.7 debug 目录制品，配套私有运行库；不包含原有 .run 安装包。"
+}

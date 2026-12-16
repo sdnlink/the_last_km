@@ -1,0 +1,90 @@
+TAP version 13
+# Subtest: business delivery, Git conclusions and audit restore at 1100px
+ok 1 - business delivery, Git conclusions and audit restore at 1100px
+  ---
+  duration_ms: 16124.953842
+  ...
+# Subtest: business delivery, Git conclusions and audit restore at 390px
+ok 2 - business delivery, Git conclusions and audit restore at 390px
+  ---
+  duration_ms: 17781.972737
+  ...
+# Subtest: Reviewer analyzes composer requirements before queueing at 1100px
+ok 3 - Reviewer analyzes composer requirements before queueing at 1100px
+  ---
+  duration_ms: 15804.462215
+  ...
+# Subtest: Reviewer analyzes composer requirements before queueing at 390px
+ok 4 - Reviewer analyzes composer requirements before queueing at 390px
+  ---
+  duration_ms: 15556.2188
+  ...
+# Subtest: running requirements save, refresh, pause and resume at 1100px
+ok 5 - running requirements save, refresh, pause and resume at 1100px
+  ---
+  duration_ms: 16194.669008
+  ...
+# Subtest: running requirements save, refresh, pause and resume at 390px
+ok 6 - running requirements save, refresh, pause and resume at 390px
+  ---
+  duration_ms: 9661.495763
+  ...
+# Subtest: approval availability and version-bound confirmation at 1100px
+ok 7 - approval availability and version-bound confirmation at 1100px
+  ---
+  duration_ms: 1847.007239
+  ...
+# Subtest: approval availability and version-bound confirmation at 390px
+ok 8 - approval availability and version-bound confirmation at 390px
+  ---
+  duration_ms: 1941.237946
+  ...
+# Subtest: decision automatic recovery at 1100px
+ok 9 - decision automatic recovery at 1100px
+  ---
+  duration_ms: 9380.523937
+  ...
+# Subtest: decision automatic recovery at 390px
+ok 10 - decision automatic recovery at 390px
+  ---
+  duration_ms: 9077.7614
+  ...
+# Subtest: settings automatic recovery at 1100px
+ok 11 - settings automatic recovery at 1100px
+  ---
+  duration_ms: 14632.392444
+  ...
+# Subtest: settings automatic recovery at 390px
+ok 12 - settings automatic recovery at 390px
+  ---
+  duration_ms: 12541.56132
+  ...
+# Subtest: resume a stopped task with the Referee ruling
+ok 13 - resume a stopped task with the Referee ruling
+  ---
+  duration_ms: 9174.931495
+  ...
+# Subtest: followup automatic recovery at 1100px
+ok 14 - followup automatic recovery at 1100px
+  ---
+  duration_ms: 24532.405744
+  ...
+# Subtest: followup automatic recovery at 390px
+ok 15 - followup automatic recovery at 390px
+  ---
+  duration_ms: 24970.406148
+  ...
+# Subtest: replan automatic recovery at 1100px
+ok 16 - replan automatic recovery at 1100px
+  ---
+  duration_ms: 9406.668719
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 211952.483866

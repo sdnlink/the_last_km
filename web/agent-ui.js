@@ -348,13 +348,11 @@ export function agentPanel(task, transport, refresh, report) {
   const metrics=document.createElement("div");metrics.className="agent-metrics";
   const metricValues=[];
   for(const label of ["已验收交付","模型调用","运行时长","后续需求"]){const card=document.createElement("dl"),title=document.createElement("dt"),value=document.createElement("dd");card.className="metric";title.textContent=label;card.append(title,value);metricValues.push(value);metrics.append(card);}
-  const operations = document.createElement("details");
-  const summary = document.createElement("summary"); summary.textContent = "待处理与后续需求";
-  operations.dataset.settingsSection="requirements";operations.className="requirement-operations";operations.append(summary);
+  const operations = document.createElement("section");
+  operations.dataset.settingsSection="requirements";operations.className="requirement-operations";
   const pending=document.createElement("ol");pending.className="pending-inputs";pending.setAttribute("aria-label","待处理追加需求");const pendingTitle=document.createElement("h3");pendingTitle.textContent="待应用补充";operations.append(pendingTitle,pending);
-  operations.open=true;
   const analyses=document.createElement('ol');analyses.className='input-reviews';analyses.setAttribute('aria-label','Reviewer 需求分析');
-  const analysisHistory=document.createElement('details'),analysisTitle=document.createElement('summary');analysisHistory.className='requirement-analysis';analysisTitle.textContent='需求分析记录';analysisHistory.append(analysisTitle,analyses);
+  const analysisHistory=document.createElement('section'),analysisEmpty=document.createElement('p');analysisHistory.className='requirement-analysis';analysisEmpty.textContent='暂无需求分析记录';analysisHistory.append(analyses,analysisEmpty);
   const requirements=document.createElement('section');requirements.className='requirement-overview';requirements.setAttribute('aria-label','需求总览');
   const requirementHeader=document.createElement('header'),requirementTitle=document.createElement('h2'),requirementRefresh=document.createElement('button'),requirementText=document.createElement('div'),requirementError=document.createElement('p'),attachments=document.createElement('ul');
   requirementTitle.textContent='需求总览';requirementRefresh.type='button';requirementRefresh.textContent='刷新需求';requirementText.className='requirement-text';requirementText.dataset.userContent='';requirementText.setAttribute('aria-label','当前完整需求');requirementError.setAttribute('role','alert');requirementError.hidden=true;attachments.setAttribute('aria-label','需求附件');attachments.dataset.userContent='';
@@ -364,10 +362,9 @@ export function agentPanel(task, transport, refresh, report) {
   requirementStats.className='requirement-stats';requirementStats.setAttribute('aria-label','需求处理数量');requirementState.className='requirement-state';requirementState.setAttribute('role','status');requirementActions.className='requirement-actions';
   for(const text of ['待处理补充','后续排队','分析记录']){const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');label.textContent=text;value.textContent='0';group.append(label,value);requirementStats.append(group);requirementCounts.push(value);}
   editRequirement.type=readRequirement.type='button';editRequirement.textContent='补充需求';readRequirement.textContent='查看完整需求';requirementActions.append(editRequirement,readRequirement);
-  const requirementSource=document.createElement('details'),sourceTitle=document.createElement('summary'),sourceHeading=document.createElement('h3');requirementSource.className='requirement-source';requirementSource.dataset.settingsSection='requirements';sourceTitle.textContent='完整需求与附件';sourceHeading.textContent='当前完整需求';requirementSource.append(sourceTitle,sourceHeading,requirementError,requirementText,attachments);
+  const requirementSource=document.createElement('section'),sourceHeading=document.createElement('h3');requirementSource.className='requirement-source';sourceHeading.textContent='当前完整需求';requirementSource.append(sourceHeading,requirementText,attachments);
   requirements.append(requirementHeader,requirementPreview,requirementStats,requirementState,requirementActions);
-  readRequirement.addEventListener('click',()=>{requirementSource.open=true;void requirements.load();requirementSource.scrollIntoView({block:'start'});sourceTitle.focus();});
-  requirementSource.addEventListener('toggle',()=>{if(requirementSource.open)void requirements.load();});
+  readRequirement.addEventListener('click',()=>openRequirement('source'));
   let requirementKey='',loadedRequirementKey=null,requirementsBusy=false,requirementRevision=0;
   requirements.load=async(force=false)=>{
     if(requirementsBusy||(!force&&loadedRequirementKey===requirementKey))return;
@@ -376,7 +373,7 @@ export function agentPanel(task, transport, refresh, report) {
     catch(error){requirementError.textContent=error.message||String(error);requirementError.hidden=false;}
     finally{requirementsBusy=false;requirementRefresh.disabled=false;if(requirementKey!==key&&!requirements.closest('[role="tabpanel"]')?.hidden)void requirements.load();}
   };
-  requirementRefresh.addEventListener('click',()=>{requirementSource.open=true;void requirements.load(true);});
+  requirementRefresh.addEventListener('click',()=>{openRequirement('source');void requirements.load(true);});
 
   const resumeWithInput=document.createElement('button');
   resumeWithInput.type='submit';
@@ -691,7 +688,7 @@ export function agentPanel(task, transport, refresh, report) {
   operation("激活已验收程序", [["source", "已验收程序绝对路径", "text"], ["destination", "安装目标绝对路径", "text"]], "activate", (data)=>({source:data.get("source"),destination:data.get("destination")}));
   operation("回滚已激活程序", [], "rollback", ()=>({}));
   operation("清理空闲编译缓存", [], "cache-cleanup", ()=>({preview:false}));
-  const queue=document.createElement("ol"),queueTitle=document.createElement("h3"),queueEmpty=document.createElement("p");queue.className="requirement-queue";queue.setAttribute('aria-label','后续需求队列');queueTitle.textContent='后续需求队列';queueEmpty.textContent='暂无后续需求';queueEmpty.className='requirement-queue-empty';operations.append(queueTitle,queue,queueEmpty,analysisHistory);
+  const queue=document.createElement("ol"),queueTitle=document.createElement("h3"),queueEmpty=document.createElement("p");queue.className="requirement-queue";queue.setAttribute('aria-label','后续需求队列');queueTitle.textContent='后续需求队列';queueEmpty.textContent='暂无后续需求';queueEmpty.className='requirement-queue-empty';operations.append(queueTitle,queue,queueEmpty);
   const configuration=document.createElement("details"),configurationTitle=document.createElement("summary");configurationTitle.textContent="运行与资源";configuration.dataset.settingsSection="runtime";configuration.append(configurationTitle);
   const configurationPause=document.createElement("button");configurationPause.type="button";configurationPause.textContent="暂停后调整运行配置";configurationPause.addEventListener("click",async()=>{configurationPause.disabled=true;try{await transport.taskAction(task.id,"pause");await refresh();}catch(error){report(error);}finally{configurationPause.disabled=false;}});configuration.append(configurationPause);
   const sectionTitles={
@@ -709,11 +706,34 @@ export function agentPanel(task, transport, refresh, report) {
     configuration.append(form);
   }
   const detail = assignmentRecords(task,transport);
-  const manifest=document.createElement("details"),manifestTitle=document.createElement("summary"),manifestBody=document.createElement("pre");manifestTitle.textContent="交付版本";manifestBody.className="workflow-detail";manifestBody.dataset.reportKind="delivery-manifest";manifest.append(manifestTitle,manifestBody);
-  manifest.addEventListener("toggle",async()=>{if(!manifest.open)return;try{const value=await transport.taskOperation(task.id,"delivery-manifest");manifestBody.textContent=JSON.stringify(value,null,2);}catch(error){report(error);}});
   const resources=resourcePanel(task,transport),preview=browserPanel(task,transport);
   const metering=document.createElement("details"),meteringTitle=document.createElement("summary");meteringTitle.textContent="用量与预算";metering.dataset.settingsSection="usage";metering.append(meteringTitle,metrics,usage);
-  panel.append(progress,metering,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,manifest,requirements,approvals,operations,roleDetails,configuration,detail,composerPanel,requirementSource);
+  const requirementWorkspace=document.createElement('section'),requirementLinks=document.createElement('nav'),pageHeader=document.createElement('header'),pageBack=document.createElement('button'),pageTitle=document.createElement('h2');
+  requirementWorkspace.className='requirement-workspace';requirementLinks.className='requirement-links';requirementLinks.setAttribute('aria-label','需求页面');pageHeader.className='requirement-page-header';pageBack.type='button';pageTitle.tabIndex=-1;pageHeader.append(pageBack,pageTitle);
+  const requirementPages=new Map([['overview',[requirements,'需求总览']],['plan',[approvals,'开发方案与验收确认']],['queue',[operations,'待处理与后续需求']],['analyses',[analysisHistory,'需求分析记录']],['source',[requirementSource,'完整需求与附件']]]),requirementButtons=new Map();
+  let requirementPage='overview',reviewId=null,inputReviewKey='';
+  for(const [key,[node,label]] of requirementPages){
+    if(key==='overview')continue;
+    const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>openRequirement(key));requirementLinks.append(button);requirementButtons.set(key,button);node.setAttribute('aria-label',label);
+  }
+  // Keep the shared approval loader and version checks; this workspace opens it as a page.
+  approvals.open=true;approvals.querySelector(':scope>summary').hidden=true;
+  requirementWorkspace.append(requirements,requirementLinks,pageHeader,requirementError,approvals,operations,analysisHistory,requirementSource);
+  function renderRequirementPage(focus=false){
+    if(reviewId&&![...analyses.children].some(row=>row.dataset.reviewId===reviewId))reviewId=null;
+    requirementWorkspace.dataset.requirementPage=requirementPage;
+    for(const [key,[node]] of requirementPages)node.hidden=key!==requirementPage;
+    requirementLinks.hidden=requirementPage!=='overview';pageHeader.hidden=requirementPage==='overview';
+    const refreshHeader=requirementPage==='source'?pageHeader:requirementHeader;if(requirementRefresh.parentNode!==refreshHeader)refreshHeader.append(requirementRefresh);
+    pageTitle.textContent=reviewId?'需求分析详情':requirementPages.get(requirementPage)[1];pageBack.textContent=reviewId?'返回分析记录':'返回需求总览';
+    for(const item of analyses.children){const selected=item.dataset.reviewId===reviewId;item.hidden=Boolean(reviewId)&&!selected;item.querySelector('.requirement-review-link').hidden=Boolean(reviewId);item.querySelector('.requirement-record-body').hidden=!selected;}
+    analyses.hidden=!analyses.childElementCount;analysisEmpty.hidden=Boolean(analyses.childElementCount);
+    if(focus){requirementWorkspace.closest('.workspace-content')?.scrollTo(0,0);pageTitle.focus();}
+  }
+  function openRequirement(name,id=null){requirementPage=name;reviewId=id;renderRequirementPage(name!=='overview');if(name==='source')void requirements.load();}
+  pageBack.addEventListener('click',()=>{const previous=requirementPage;if(reviewId){const selected=[...analyses.children].find(row=>row.dataset.reviewId===reviewId);openRequirement('analyses');selected.querySelector('button').focus();}else{openRequirement('overview');requirementButtons.get(previous).focus();}});
+  requirementWorkspace.showOverview=()=>openRequirement('overview');
+  panel.append(progress,metering,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,requirementWorkspace,roleDetails,configuration,detail,composerPanel);
   if (drawings) panel.append(drawings);
   if (versions) panel.append(versions);
   panel.tick = next => {
@@ -740,15 +760,14 @@ export function agentPanel(task, transport, refresh, report) {
     const workflow = next.workflow;
     if (!workflow) return;
     requirementKey=JSON.stringify([workflow.updated_at,workflow.pending_inputs,workflow.requirement_queue,workflow.input_reviews,requirementRevision]);if(requirements.isConnected&&!requirements.closest('[role="tabpanel"]')?.hidden)void requirements.load();
-    analyses.replaceChildren(...(workflow.input_reviews||[]).map(row=>{
-      const item=document.createElement('li'),details=document.createElement('details'),title=document.createElement('summary'),original=document.createElement('p'),result=document.createElement('p'),error=document.createElement('p'),time=document.createElement('time');
-      title.textContent=({analyzing:'Reviewer 正在分析',queued:'分析完成，已加入队列',failed:'分析未完成'})[row.status]||row.status;time.dateTime=new Date(row.created_at*1000).toISOString();time.textContent=new Date(row.created_at*1000).toLocaleString(document.documentElement.lang);original.textContent=row.original_text;original.dataset.userContent='';result.textContent=row.summary||'';result.dataset.userContent='';error.textContent=row.error||'';error.setAttribute('role','alert');error.hidden=!row.error;details.append(title,time,original,result,error);
+    const nextReviewKey=JSON.stringify(workflow.input_reviews||[]);if(nextReviewKey!==inputReviewKey){inputReviewKey=nextReviewKey;analyses.replaceChildren(...(workflow.input_reviews||[]).map(row=>{
+      const item=document.createElement('li'),details=document.createElement('section'),title=document.createElement('button'),original=document.createElement('p'),result=document.createElement('p'),error=document.createElement('p'),time=document.createElement('time');
+      item.dataset.reviewId=row.id;title.type='button';title.className='requirement-review-link';title.addEventListener('click',()=>openRequirement('analyses',row.id));details.className='requirement-record-body';title.textContent=({analyzing:'Reviewer 正在分析',queued:'分析完成，已加入队列',failed:'分析未完成'})[row.status]||row.status;time.dateTime=new Date(row.created_at*1000).toISOString();time.textContent=new Date(row.created_at*1000).toLocaleString(document.documentElement.lang);original.textContent=row.original_text;original.dataset.userContent='';result.textContent=row.summary||'';result.dataset.userContent='';error.textContent=row.error||'';error.setAttribute('role','alert');error.hidden=!row.error;title.setAttribute('aria-label',title.textContent);const preview=document.createElement('span');preview.className='requirement-review-preview';preview.dataset.userContent='';preview.textContent=row.summary||row.original_text;title.append(preview);details.append(time,original,result,error);
       if(row.requirements?.length){const list=document.createElement('ul');for(const text of row.requirements){const entry=document.createElement('li');entry.textContent=text;entry.dataset.userContent='';list.append(entry);}details.append(list);}
       if(row.status==='analyzing'){const cancel=document.createElement('button');cancel.type='button';cancel.textContent='取消分析';cancel.addEventListener('click',async()=>{cancel.disabled=true;try{await transport.taskOperation(task.id,'cancel-input-review');}catch(reason){error.textContent=reason.message||String(reason);error.hidden=false;}});details.append(cancel);}
-      if(row.status==='failed'){const retry=document.createElement('button');retry.type='button';retry.textContent='重试分析';retry.addEventListener('click',async()=>{retry.disabled=true;try{await transport.taskOperation(task.id,'retry-input-review',{id:row.id});await refresh();}catch(reason){error.textContent=reason.message||String(reason);error.hidden=false;}finally{retry.disabled=false;}});details.append(retry);details.open=true;}
-      item.append(details);return item;
-    }));analyses.hidden=analysisHistory.hidden=!analyses.childElementCount;
-    if((workflow.input_reviews||[]).some(row=>row.status==='failed'||row.status==='analyzing'))analysisHistory.open=true;
+      if(row.status==='failed'){const retry=document.createElement('button');retry.type='button';retry.textContent='重试分析';retry.addEventListener('click',async()=>{retry.disabled=true;try{await transport.taskOperation(task.id,'retry-input-review',{id:row.id});await refresh();}catch(reason){error.textContent=reason.message||String(reason);error.hidden=false;}finally{retry.disabled=false;}});details.append(retry);}
+      item.append(title,details);return item;
+    }));}
     const latest=(workflow.input_reviews||[]).find(row=>row.id===composer.dataset.reviewId);if(latest){const status=composer.querySelector('[role="status"]');status.hidden=false;status.textContent=latest.status==='queued'?'Reviewer 已完成分析，需求已加入队列。':latest.status==='failed'?'Reviewer 分析未完成。原始需求已保留，可在需求页重试。':'Reviewer 正在分析，完成后自动加入队列。';}
     inputReviewActive=(workflow.input_reviews||[]).some(row=>row.status==='analyzing');composer.querySelector('[type="submit"]').disabled=inputReviewActive||composer.dataset.submitting==='true';
     resumeWithInput.hidden=!['Failed','Paused','Stopped','Interrupted'].includes(next.status)
@@ -779,7 +798,7 @@ export function agentPanel(task, transport, refresh, report) {
     pending.replaceChildren(...(workflow.pending_inputs||[]).map(row=>{const item=document.createElement("li"),text=document.createElement("span"),time=document.createElement("time");item.dataset.inputId=String(row.id);text.dataset.userContent="";text.textContent=row.text;const date=new Date(row.created_at*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);item.append(row.action==="queue"?"待加入后续队列：":"待应用：",text,time);return item;}));pending.hidden=pendingTitle.hidden=!pending.childElementCount;
     queue.replaceChildren(...(workflow.requirement_queue||[]).map((row,index,rows)=>{
       const item=document.createElement("li"),header=document.createElement("header"),number=document.createElement("strong"),actions=document.createElement("div"); const text=document.createElement("p");number.textContent=`排队 ${index+1}`;actions.className='requirement-queue-actions';header.append(number);text.dataset.userContent="";text.textContent=row.review?.summary||row.text;item.append(header,text);
-      if(row.review){const reviewed=document.createElement('details'),heading=document.createElement('summary'),original=document.createElement('p');heading.textContent='Reviewer 分析与原始需求';original.textContent=row.review.original_text||'';original.dataset.userContent='';const list=document.createElement('ul');for(const text of row.review.requirements||[]){const line=document.createElement('li');line.textContent=text;line.dataset.userContent='';list.append(line);}reviewed.append(heading,list,original);item.append(reviewed);}else{const full=document.createElement('details'),label=document.createElement('summary'),original=document.createElement('p');label.textContent='查看完整补充';original.textContent=row.text;original.dataset.userContent='';full.append(label,original);item.append(full);}
+      if(row.review){const reviewed=document.createElement('section'),heading=document.createElement('h4'),original=document.createElement('p');heading.textContent='Reviewer 分析与原始需求';original.textContent=row.review.original_text||'';original.dataset.userContent='';const list=document.createElement('ul');for(const text of row.review.requirements||[]){const line=document.createElement('li');line.textContent=text;line.dataset.userContent='';list.append(line);}reviewed.append(heading,list,original);item.append(reviewed);}
       const created=row.legacy_at?new Date(row.legacy_at):row.created_at?new Date(row.created_at*1000):null;
       if(created&&!Number.isNaN(created.valueOf())){const timestamp=document.createElement("time");timestamp.dateTime=created.toISOString();timestamp.textContent=created.toLocaleString(document.documentElement.lang);header.append(timestamp);}
       for(const [label,action,payload] of [["上移","queue-move",{from:index,to:index-1}],["下移","queue-move",{from:index,to:index+1}],["移除","queue-remove",{index}]]) {
@@ -789,6 +808,7 @@ export function agentPanel(task, transport, refresh, report) {
       }item.append(actions);return item;
     }));
     queue.hidden=!queue.childElementCount;queueEmpty.hidden=Boolean(queue.childElementCount);
+    renderRequirementPage();
     for (const button of [...operations.querySelectorAll("button"),...configuration.querySelectorAll("form button")]){const form=button.closest("form");button.disabled=form?.dataset.submitting==="true"||form?.getAttribute("aria-busy")==="true"||(["Running", "Pausing", "Stopping"].includes(next.status)&&form?.dataset.liveInput!=="true");}
   };
   panel.update(task);

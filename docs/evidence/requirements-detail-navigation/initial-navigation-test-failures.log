@@ -1,0 +1,84 @@
+TAP version 13
+# Subtest: business delivery, Git conclusions and audit restore at 1100px
+not ok 1 - business delivery, Git conclusions and audit restore at 1100px
+  ---
+  duration_ms: 19050.040646
+  location: '/home/skn/code/auto_moniter/web/tests/business-history.spec.mjs:9:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.click: Timeout 12000ms exceeded.
+    Call log:
+    [2m  - waiting for locator('.history-panel').getByRole('button', { name: '刷新业务进度', exact: true })[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/business-history.spec.mjs:48:465)
+  ...
+# Subtest: business delivery, Git conclusions and audit restore at 390px
+not ok 2 - business delivery, Git conclusions and audit restore at 390px
+  ---
+  duration_ms: 18067.201736
+  location: '/home/skn/code/auto_moniter/web/tests/business-history.spec.mjs:9:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.click: Timeout 12000ms exceeded.
+    Call log:
+    [2m  - waiting for locator('.history-panel').getByRole('button', { name: '刷新业务进度', exact: true })[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/business-history.spec.mjs:48:465)
+  ...
+# Subtest: Reviewer analyzes composer requirements before queueing at 1100px
+ok 3 - Reviewer analyzes composer requirements before queueing at 1100px
+  ---
+  duration_ms: 11398.916985
+  ...
+# Subtest: Reviewer analyzes composer requirements before queueing at 390px
+ok 4 - Reviewer analyzes composer requirements before queueing at 390px
+  ---
+  duration_ms: 11599.97988
+  ...
+# Subtest: running requirements save, refresh, pause and resume at 1100px
+not ok 5 - running requirements save, refresh, pause and resume at 1100px
+  ---
+  duration_ms: 34610.567016
+  location: '/home/skn/code/auto_moniter/web/tests/live-inputs.spec.mjs:10:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.waitFor: Timeout 30000ms exceeded.
+    Call log:
+    [2m  - waiting for getByRole('list', { name: '待处理追加需求', exact: true }).getByText('运行中补充甲：核对已交付内容', { exact: true }) to be visible[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/live-inputs.spec.mjs:54:179)
+  ...
+# Subtest: running requirements save, refresh, pause and resume at 390px
+not ok 6 - running requirements save, refresh, pause and resume at 390px
+  ---
+  duration_ms: 32861.323163
+  location: '/home/skn/code/auto_moniter/web/tests/live-inputs.spec.mjs:10:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.waitFor: Timeout 30000ms exceeded.
+    Call log:
+    [2m  - waiting for getByRole('list', { name: '待处理追加需求', exact: true }).getByText('运行中补充甲：核对已交付内容', { exact: true }) to be visible[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/live-inputs.spec.mjs:54:179)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 2
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 128890.111962

@@ -1,0 +1,20 @@
+TAP version 13
+# Subtest: Reviewer analyzes composer requirements before queueing at 1100px
+ok 1 - Reviewer analyzes composer requirements before queueing at 1100px
+  ---
+  duration_ms: 16061.427836
+  ...
+# Subtest: Reviewer analyzes composer requirements before queueing at 390px
+ok 2 - Reviewer analyzes composer requirements before queueing at 390px
+  ---
+  duration_ms: 14730.109123
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 31466.142773

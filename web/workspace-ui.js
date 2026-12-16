@@ -42,7 +42,7 @@ export function workspaceTabs(page,task){
    choose(names[next]);buttons.get(names[next]).focus();
   });tabs.append(button);body.append(pane);
  }
- page.addEventListener('show-task-requirements',()=>choose('requirements'));
+ page.addEventListener('show-task-requirements',()=>{choose('requirements');panes.get('requirements').querySelector('.requirement-workspace').showOverview();});
  const activity=panes.get('activity'),settings=panes.get('settings');
  const raw=document.createElement('details'),rawTitle=document.createElement('summary'),rawBody=document.createElement('div');raw.className='execution-raw';rawTitle.textContent='原始日志与审查';rawBody.className='execution-raw-body';raw.append(rawTitle,rawBody);
  let dashboard=null,composer=null;
@@ -60,7 +60,7 @@ export function workspaceTabs(page,task){
      else panes.get(['业务交付','交付版本','需求与验收','模块与逐条需求验收','设计图纸','项目版本记录'].includes(name)?'delivery':name==='项目预览'?'browser':'settings').append(part);
     }else if(part.tagName==='P'&&part.getAttribute('role')==='status'){part.classList.add('execution-summary');rawBody.prepend(part);}
     else if(part.classList.contains('browser-panel'))panes.get('browser').append(part);
-    else if(part.classList.contains('requirement-overview'))panes.get('requirements').append(part);
+    else if(part.classList.contains('requirement-workspace'))panes.get('requirements').append(part);
     else if(part.classList.contains('workspace-composer'))composer=part;
     else rawBody.append(part);
    }

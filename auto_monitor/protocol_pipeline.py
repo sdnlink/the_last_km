@@ -1,3 +1,5 @@
+# AM-CONTRACT F9: 输入host、规划Reviewer消息及state；返回暂存模块账本和排序后的任务；向阶段校验传入当前implementation账本；非法引用、依赖、阶段或版本拒绝；不激活派单、不写源码；验收：FIX3
+# AM-CONTRACT F10: 输入host、当前Reviewer接收消息、state及角色记录；返回本需求是否交付完成；只在候选检查、发布及合并成功后，把版本绑定implementation记录与accepted同事务登记；重入不重复；失败保留发布恢复状态，不提前接收；验收：FIX3
 """Role-owned execution and acceptance, with a durable routing state machine."""
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -521,7 +523,7 @@ def _plan(host, message, state):
         raise ValueError('dispatch 须给出至少一项派单，或引用已有剩余派单。')
     ordered = order_plan(tasks, accepted)
     if host.config.task_type == 'code':
-        development_sequence.validate_plan(ordered, accepted, state.get('development_approvals', []), state['input_revision'])
+        development_sequence.validate_plan(ordered, accepted, state.get('development_approvals', []), state['input_revision'], state.get('development_implementations', []))
     return staged, ordered
 
 
@@ -638,6 +640,11 @@ def _accept(host, message, state, records):
                 'candidate_id': state['candidate_id'], 'report_digest': candidate_checks.digest(message)}
     if approvals is not None:
         state['development_approvals'] = approvals
+    if host.config.task_type == 'code' and task.get('development_stage') == 'implementation':
+        receipt = development_sequence.implementation_receipt(task, state['input_revision'], message)
+        implementations = state.setdefault('development_implementations', [])
+        if receipt not in implementations:
+            implementations.append(receipt)
     accepted_at=datetime.now(timezone.utc).isoformat()
     host.function_tasks.accepted.append({'task': task, 'round': index, 'tree': state['candidate_id'],
                                         'evidence': message['evidence'][:8], 'protocol_approval': approval,

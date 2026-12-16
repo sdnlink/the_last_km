@@ -1,0 +1,62 @@
+warning: function `approve_configuration` is never used
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:35:15
+   |
+35 | pub(crate) fn approve_configuration(state: &mut RunCheckpoint, proposal: &Value) -> Result<(), String> {
+   |               ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `continuation` is never used
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:54:15
+   |
+54 | pub(crate) fn continuation(state: &mut RunCheckpoint, task: &RunTask, review: &Value) -> Result<(), String> {
+   |               ^^^^^^^^^^^^
+
+warning: `auto-monitor-core` (lib) generated 2 warnings
+   Compiling auto-monitor-core v0.4.7 (/tmp/development-sequence-clean-checkout/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 4.54s
+     Running tests/development_sequence_audit.rs (/tmp/auto-monitor-codex-coverage/target/debug/deps/development_sequence_audit-3ea7a14dc31aa4c1)
+
+running 4 tests
+
+thread 'audit_final_readonly_must_follow_the_last_implementation' (61) panicked at crates/auto-monitor-core/tests/development_sequence_audit.rs:14:5:
+accepted implementation after final readonly verification
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test audit_final_readonly_must_follow_the_last_implementation ... FAILED
+
+thread 'audit_accepted_cross_repository_plan_can_read_its_predecessor_artifacts' (59) panicked at crates/auto-monitor-core/tests/development_sequence_audit.rs:54:5:
+accepted plan becomes unexecutable when switching repositories: Err("开发阶段产物缺失 docs/development/design_document.json：No such file or directory (os error 2)")
+test audit_accepted_cross_repository_plan_can_read_its_predecessor_artifacts ... FAILED
+
+thread 'audit_contracts_must_preserve_raw_string_contents' (60) panicked at crates/auto-monitor-core/tests/development_sequence_audit.rs:39:5:
+accepted executable raw string change during contracts
+
+thread 'audit_old_acceptance_cannot_replace_this_revision_implementation' (62) panicked at crates/auto-monitor-core/tests/development_sequence_audit.rs:25:5:
+unrelated old acceptance allowed current verification without implementation
+test audit_contracts_must_preserve_raw_string_contents ... FAILED
+test audit_old_acceptance_cannot_replace_this_revision_implementation ... FAILED
+
+failures:
+
+failures:
+    audit_accepted_cross_repository_plan_can_read_its_predecessor_artifacts
+    audit_contracts_must_preserve_raw_string_contents
+    audit_final_readonly_must_follow_the_last_implementation
+    audit_old_acceptance_cannot_replace_this_revision_implementation
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 26 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p auto-monitor-core --test development_sequence_audit`
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/tmp/auto-monitor-codex-coverage/target/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 23 个当前构建根及 248 个依赖节点"
+    }
+  ]
+}

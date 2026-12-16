@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "CLEAN1"
+  ],
+  "content": "复用4个存活函数作为清理后的框架，不新增业务函数。明确删除未引用approve_configuration/continuation；module层冗余导入涉及supervisor_checkpoint.py/dispatch_inputs.py/quality.py/supervisor.py/pipeline_protocol.py/tools/package-desktop-runtime.py；只删静态证明未使用的导入。保留实际UTF8校验、历史状态读取、有效integration_checks与所有使用中的兼容入口。尚未实施这些清理。",
+  "functions": [
+    {
+      "id": "C1",
+      "file": "crates/auto-monitor-core/src/pipeline_policy.rs",
+      "symbol": "context",
+      "signature": "pub(crate) fn context(state: &RunCheckpoint)",
+      "criterion_ids": [
+        "CLEAN1"
+      ],
+      "steps": [
+        "保留integration_checks及历史配置/后续路由只读字段",
+        "删除没有调用方的approve_configuration和continuation；context移除未启用after_accept及execution_configuration的能力宣告",
+        "不改当前检查选择、任何路由入口或两个预存Rust文件"
+      ],
+      "comment": "输入检查点；返回有效检查选择与历史策略只读上下文Result<Value,String>；不再宣告未启用的接收后路由或执行配置能力；检查合同无效时沿原路径返回Err；不写状态，integration_checks保持原行为；验收：CLEAN1"
+    },
+    {
+      "id": "C2",
+      "file": "auto_monitor/supervisor.py",
+      "symbol": "Supervisor._run_locked",
+      "signature": "    def _run_locked(self) -> RunReport:",
+      "criterion_ids": [
+        "CLEAN1"
+      ],
+      "steps": [
+        "保留已加载记录、stall、gap和tree及预算的恢复",
+        "删除四个从不读取的worker_failures/reviewer_failures/last_worker/last_review局部变量的初始化与赋值",
+        "清除静态确认未使用的模块导入；现有协议执行与状态保存入口不变"
+      ],
+      "comment": "输入Supervisor当前配置和检查点；返回RunReport；删除没有读取方的历史局部变量初始化/赋值，保留records、stall、gap、tree及预算恢复和原状态写入；清理不能改变恢复或协议执行结果；验收：CLEAN1"
+    },
+    {
+      "id": "C3",
+      "file": "console/tasks.py",
+      "symbol": "action",
+      "signature": "    def action(self, ident: str, action: str, data: dict | None = None) -> dict:",
+      "criterion_ids": [
+        "CLEAN1"
+      ],
+      "steps": [
+        "仅移除resume分支中未使用的FIELDS导入",
+        "保留reasoning_settings的实际调用、参数、异常与持久化行为"
+      ],
+      "comment": "输入任务编号、操作名及可选数据；返回原操作结果字典；resume继续调用reasoning_settings校验并保存参数，仅删除未使用FIELDS导入；原TaskError和持久化/启动副作用保持；验收：CLEAN1"
+    },
+    {
+      "id": "C4",
+      "file": "auto_monitor/source_contracts.py",
+      "symbol": "_layout",
+      "signature": "def _layout(source, name):",
+      "criterion_ids": [
+        "CLEAN1"
+      ],
+      "steps": [
+        "保留UTF8 decode用于非法输入校验，仅去掉无用text赋值",
+        "实际解释器与注释样式继续由语法和共享合同推导，不使用样式数组位置；不改任何源字节校验逻辑"
+      ],
+      "comment": "输入UTF8源码字节及文件名；返回注释样式和固定偏移；去掉未使用的解码结果变量但保留UTF8验证；数据无效仍抛ValueError或UnicodeError；解释器及样式由共享合同推导，无源码写入；验收：CLEAN1"
+    }
+  ]
+}

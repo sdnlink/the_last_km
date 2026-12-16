@@ -1,0 +1,33 @@
+{
+  "base": "4f04b70",
+  "validation_tree": "/tmp/auto-monitor-pipeline-fixes",
+  "files": {
+    "auto_monitor/development_sequence.py": "cdb570dae9db1d0c27c34412159f83053215514f3e6f4e1fbcf72dbc8f480dcb",
+    "auto_monitor/development_sequence_contract.json": "6885a3a7331f29a3423009a82911efcda1251611d7a00fe7a8e63d7d4b5692e8",
+    "auto_monitor/dispatch_inputs.py": "fcfca6e60e095a56841a209628a0c489c81beb36e20224cc25e0004a02d2540c",
+    "auto_monitor/pipeline_protocol.py": "3ab2047edbac791f5823918ea9e5ed49ccfbcf0259eda22899210515b1e93bb1",
+    "auto_monitor/protocol_pipeline.py": "61df690a2da0102e0104928de63aca0a2c5e322d1320d5113379ebd559af2f2a",
+    "auto_monitor/quality.py": "a207c22224997eedc18da6263dfbf5e68afdffc2d10b4f127555c75aa3038c20",
+    "auto_monitor/source_contracts.py": "5fb19beb2a163f50497def5a6da5f00832adc4c1332ba3e30e6ac4118618053d",
+    "auto_monitor/supervisor.py": "62c8afaa2e84f5cdde75b319fb98de7dda671c5bc6f5aca23f58312609914177",
+    "auto_monitor/supervisor_checkpoint.py": "1d469283e4629d3dad1f50a1f648f2361c60880d981b0c63c78aa385939eb64d",
+    "console/tasks.py": "6fc7e6e5dba17db93b66f73b733cee62c56a78b2999b9063ea92cbc9e83d177c",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "cc50269cb555805d26bd1972fe7e772900b9019869124f2a7f8fd90a60eb6984",
+    "crates/auto-monitor-core/src/development_sequence.rs": "100b3b0b9ae2daacf0ebeb0f184643785b08b58cf1684c6ee7483399f2787a23",
+    "crates/auto-monitor-core/src/lib.rs": "cc737c2650e9590fc30dfc0ed18edc5c087e62b2b0d3e3aaa7a01430eb07daaf",
+    "crates/auto-monitor-core/src/pipeline_policy.rs": "7bb5d903aaf793cf2ee31beac99c368a6f1a9addf2d2362368b747dc08ac9921",
+    "crates/auto-monitor-core/src/source_contracts.rs": "47ba9e2b925512802c321815b2536b840eefe406d4d8c5d98722d8a16b6670f1",
+    "crates/auto-monitor-core/src/source_contracts_tests.rs": "5f8b91076ad0a8d4fb8ecfa6f0bc85ca8525e052287065e943a425694ff95d1a",
+    "crates/auto-monitor-core/tests/development_sequence.rs": "35d8935cfb2083979b9c311ecfb6b9e5a14845152412499bad7fb43aa9a875bc",
+    "docs/mandatory-development-sequence.md": "8054f69bb4de195f32b63fbbfef529559d18d08fcfd968236098413d05e846fa",
+    "tests/test_development_sequence.py": "14f4b6b6a794e04a18a4b202be984d0125a00bd029a4580a8228186ffb863f67",
+    "tests/test_source_contracts.py": "b541307ec92abb0a6b0f0a1a0ecbca089d2ad557915fc081b7dd65ff2aace2ff",
+    "tools/package-desktop-runtime.py": "499be7f9e13a9464d05f1501b92e2be679f8292b09113d88361233e9770d3491",
+    "console/static/core.js": "4915c3f91340803fbfc8aeddc695f32eaf324f221aef29e0e6d50f7d9b91358b",
+    "console/static/dialogs.js": "273401f9899ba7b96d85521f1b2c1af096742d8582e5d602281c36545d008059",
+    "console/static/pages/detail.js": "9245d72ce8928bc28d7d0971027fc6402bfa39f44dc9a5583e3b9c17b057a39b",
+    "console/static/pages/tasks.js": "c347f89b7e3fd13690a018eac383e422739aff876deed06b1566cac895cfc4de",
+    "console/static/pages/resources.js": "6853dd3398d0a495b2ddab0edcf13fb23f49fc3fafb3dd224403adf6498285ac"
+  },
+  "frontend_validation_tree": "/home/skn/code/auto_moniter"
+}

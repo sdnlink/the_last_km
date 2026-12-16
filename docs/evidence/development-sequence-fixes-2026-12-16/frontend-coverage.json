@@ -1,0 +1,39 @@
+{
+  "scope": "五个前端源码文件的增改可执行行：四个模块的命名导入和资源页的内存计算；删除行及契约注释不计入。Node实际模块执行，不包含浏览器视觉验收。",
+  "runtime": "v22.13.0",
+  "files": {
+    "console/static/core.js": {
+      "sha256": "4915c3f91340803fbfc8aeddc695f32eaf324f221aef29e0e6d50f7d9b91358b",
+      "counts": {
+        "1": 1,
+        "2": 1
+      }
+    },
+    "console/static/dialogs.js": {
+      "sha256": "273401f9899ba7b96d85521f1b2c1af096742d8582e5d602281c36545d008059",
+      "counts": {
+        "2": 1
+      }
+    },
+    "console/static/pages/detail.js": {
+      "sha256": "9245d72ce8928bc28d7d0971027fc6402bfa39f44dc9a5583e3b9c17b057a39b",
+      "counts": {
+        "3": 1
+      }
+    },
+    "console/static/pages/tasks.js": {
+      "sha256": "c347f89b7e3fd13690a018eac383e422739aff876deed06b1566cac895cfc4de",
+      "counts": {
+        "1": 1
+      }
+    },
+    "console/static/pages/resources.js": {
+      "sha256": "6853dd3398d0a495b2ddab0edcf13fb23f49fc3fafb3dd224403adf6498285ac",
+      "counts": {
+        "10": 62
+      }
+    }
+  },
+  "measured": 6,
+  "hit": 6
+}

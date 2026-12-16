@@ -1,5 +1,5 @@
-import {i18n,i18nHTML} from './i18n.js';
-import {$,$$,escape,pending,stateLabel} from './ui.js';
+import {i18n} from './i18n.js';
+import {$,$$,pending,stateLabel} from './ui.js';
 let controller = new AbortController();
 let leaving = false, configPromise, refreshJob, timer, busy = false, toastTimer;
 export function toast(message, error = false) {

@@ -1,0 +1,630 @@
+TAP version 13
+# Subtest: model choices follow each role and reset invalid models on agent switch
+ok 1 - model choices follow each role and reset invalid models on agent switch
+  ---
+  duration_ms: 2.532968
+  ...
+# Subtest: saved models outside the current catalog remain selectable and escaped
+ok 2 - saved models outside the current catalog remain selectable and escaped
+  ---
+  duration_ms: 0.634625
+  ...
+# Subtest: Paseo models use the reviewer backend instead of worker backend
+ok 3 - Paseo models use the reviewer backend instead of worker backend
+  ---
+  duration_ms: 0.464163
+  ...
+# Subtest: custom model values become CLI model IDs, with empty IDs rejected
+ok 4 - custom model values become CLI model IDs, with empty IDs rejected
+  ---
+  duration_ms: 1.844055
+  ...
+# Subtest: role events preserve the other role custom model and reset invalid owned models
+ok 5 - role events preserve the other role custom model and reset invalid owned models
+  ---
+  duration_ms: 55.912905
+  ...
+# Subtest: delayed refresh preserves current roles, backends, custom models and create payload
+ok 6 - delayed refresh preserves current roles, backends, custom models and create payload
+  ---
+  duration_ms: 17.047598
+  ...
+# Subtest: refresh retains selected models removed from the discovered catalog, with escaped labels
+ok 7 - refresh retains selected models removed from the discovered catalog, with escaped labels
+  ---
+  duration_ms: 14.199323
+  ...
+# Subtest: empty catalog and unavailable CLI keep current choices without claiming authentication
+ok 8 - empty catalog and unavailable CLI keep current choices without claiming authentication
+  ---
+  duration_ms: 13.776977
+  ...
+# Subtest: refresh error preserves edits and permits retry
+ok 9 - refresh error preserves edits and permits retry
+  ---
+  duration_ms: 12.81927
+  ...
+# Subtest: closing and reopening create ignores the old refresh response
+ok 10 - closing and reopening create ignores the old refresh response
+  ---
+  duration_ms: 16.481485
+  ...
+# Subtest: changes while the refreshed config GET waits preserve the final model namespace
+ok 11 - changes while the refreshed config GET waits preserve the final model namespace
+  ---
+  duration_ms: 16.57391
+  ...
+# Subtest: roles dialog preserves independent custom/saved models and uses its current catalog
+ok 12 - roles dialog preserves independent custom/saved models and uses its current catalog
+  ---
+  duration_ms: 14.323848
+  ...
+# Subtest: file-only submission is enabled after upload, persists across a refresh, and clears only submitted files
+ok 13 - file-only submission is enabled after upload, persists across a refresh, and clears only submitted files
+  ---
+  duration_ms: 6.764151
+  ...
+# Subtest: a failed file keeps prior uploads and allows retry without uploading them again
+ok 14 - a failed file keeps prior uploads and allows retry without uploading them again
+  ---
+  duration_ms: 4.290602
+  ...
+# Subtest: switching task scopes restores each draft independently
+ok 15 - switching task scopes restores each draft independently
+  ---
+  duration_ms: 2.079068
+  ...
+# Subtest: oversized selections never issue upload requests
+ok 16 - oversized selections never issue upload requests
+  ---
+  duration_ms: 1.595286
+  ...
+# Subtest: GET works without AbortSignal static helpers and releases listeners
+ok 17 - GET works without AbortSignal static helpers and releases listeners
+  ---
+  duration_ms: 32.870882
+  ...
+# Subtest: POST preserves token lookup and the JSON body
+ok 18 - POST preserves token lookup and the JSON body
+  ---
+  duration_ms: 6.90208
+  ...
+# Subtest: network failure releases the timeout
+ok 19 - network failure releases the timeout
+  ---
+  duration_ms: 5.432618
+  ...
+# Subtest: a stalled request times out with a readable error
+ok 20 - a stalled request times out with a readable error
+  ---
+  duration_ms: 6.365278
+  ...
+# Subtest: the timeout also covers reading the response body
+ok 21 - the timeout also covers reading the response body
+  ---
+  duration_ms: 4.325232
+  ...
+# Subtest: caller cancellation remains AbortError
+ok 22 - caller cancellation remains AbortError
+  ---
+  duration_ms: 4.751835
+  ...
+# Subtest: an already canceled request is not revived
+ok 23 - an already canceled request is not revived
+  ---
+  duration_ms: 5.818902
+  ...
+# Subtest: leaving the page cancels pending requests
+ok 24 - leaving the page cancels pending requests
+  ---
+  duration_ms: 8.505505
+  ...
+# Subtest: malformed JSON keeps the HTTP diagnostic
+ok 25 - malformed JSON keeps the HTTP diagnostic
+  ---
+  duration_ms: 5.758002
+  ...
+# Subtest: POST 403 clears the cached CSRF token so the next retry fetches a fresh token
+ok 26 - POST 403 clears the cached CSRF token so the next retry fetches a fresh token
+  ---
+  duration_ms: 9.111443
+  ...
+# Subtest: fragment enforces the 15 second timeout and releases its timer
+ok 27 - fragment enforces the 15 second timeout and releases its timer
+  ---
+  duration_ms: 4.205587
+  ...
+# Subtest: outside click closes the open dialog, while internal clicks and drags stay open
+ok 28 - outside click closes the open dialog, while internal clicks and drags stay open
+  ---
+  duration_ms: 2.83034
+  ...
+# Subtest: resume with blank optional commands uses existing checks without a checks request
+ok 29 - resume with blank optional commands uses existing checks without a checks request
+  ---
+  duration_ms: 37.825905
+  ...
+# Subtest: resume appends approved checks before starting and leaves numeric budgets separate
+ok 30 - resume appends approved checks before starting and leaves numeric budgets separate
+  ---
+  duration_ms: 18.251238
+  ...
+# Subtest: resume sends changed assignment repository bindings
+ok 31 - resume sends changed assignment repository bindings
+  ---
+  duration_ms: 12.581489
+  ...
+# Subtest: resume saves withdrawals and replacements together before launching
+ok 32 - resume saves withdrawals and replacements together before launching
+  ---
+  duration_ms: 14.27192
+  ...
+# Subtest: roles: late task read cannot overwrite B or change the POST target
+ok 33 - roles: late task read cannot overwrite B or change the POST target
+  ---
+  duration_ms: 13.986888
+  ...
+# Subtest: roles: late read errors and close cannot affect another session
+ok 34 - roles: late read errors and close cannot affect another session
+  ---
+  duration_ms: 12.623558
+  ...
+# Subtest: roles: closing during read prevents reopening
+ok 35 - roles: closing during read prevents reopening
+  ---
+  duration_ms: 11.100528
+  ...
+# Subtest: roles: stale POST 200 cannot close, error or unlock pending B
+ok 36 - roles: stale POST 200 cannot close, error or unlock pending B
+  ---
+  duration_ms: 19.975725
+  ...
+# Subtest: roles: stale POST 503 cannot close, error or unlock pending B
+ok 37 - roles: stale POST 503 cannot close, error or unlock pending B
+  ---
+  duration_ms: 11.146909
+  ...
+# Subtest: roles: same-task pending survives close/reopen and prevents duplicate POST
+ok 38 - roles: same-task pending survives close/reopen and prevents duplicate POST
+  ---
+  duration_ms: 14.536227
+  ...
+# Subtest: roles: current POST failure preserves input and allows a successful retry
+ok 39 - roles: current POST failure preserves input and allows a successful retry
+  ---
+  duration_ms: 10.126059
+  ...
+# Subtest: roles: submitting while a replacement read waits cannot send old fields
+ok 40 - roles: submitting while a replacement read waits cannot send old fields
+  ---
+  duration_ms: 11.693848
+  ...
+# Subtest: resume: late task read cannot overwrite B or change the POST target
+ok 41 - resume: late task read cannot overwrite B or change the POST target
+  ---
+  duration_ms: 11.366214
+  ...
+# Subtest: resume: late read errors and close cannot affect another session
+ok 42 - resume: late read errors and close cannot affect another session
+  ---
+  duration_ms: 9.398605
+  ...
+# Subtest: resume: closing during read prevents reopening
+ok 43 - resume: closing during read prevents reopening
+  ---
+  duration_ms: 19.879451
+  ...
+# Subtest: resume: stale POST 200 cannot close, error or unlock pending B
+ok 44 - resume: stale POST 200 cannot close, error or unlock pending B
+  ---
+  duration_ms: 8.553651
+  ...
+# Subtest: resume: stale POST 503 cannot close, error or unlock pending B
+ok 45 - resume: stale POST 503 cannot close, error or unlock pending B
+  ---
+  duration_ms: 7.791812
+  ...
+# Subtest: resume: same-task pending survives close/reopen and prevents duplicate POST
+ok 46 - resume: same-task pending survives close/reopen and prevents duplicate POST
+  ---
+  duration_ms: 8.079184
+  ...
+# Subtest: resume: current POST failure preserves input and allows a successful retry
+ok 47 - resume: current POST failure preserves input and allows a successful retry
+  ---
+  duration_ms: 7.073094
+  ...
+# Subtest: resume: submitting while a replacement read waits cannot send old fields
+ok 48 - resume: submitting while a replacement read waits cannot send old fields
+  ---
+  duration_ms: 11.542617
+  ...
+# Subtest: delete: late task read cannot overwrite B or change the POST target
+ok 49 - delete: late task read cannot overwrite B or change the POST target
+  ---
+  duration_ms: 12.921731
+  ...
+# Subtest: delete: late read errors and close cannot affect another session
+ok 50 - delete: late read errors and close cannot affect another session
+  ---
+  duration_ms: 5.856797
+  ...
+# Subtest: delete: closing during read prevents reopening
+ok 51 - delete: closing during read prevents reopening
+  ---
+  duration_ms: 5.446549
+  ...
+# Subtest: delete: stale POST 200 cannot close, error or unlock pending B
+ok 52 - delete: stale POST 200 cannot close, error or unlock pending B
+  ---
+  duration_ms: 5.684927
+  ...
+# Subtest: delete: stale POST 503 cannot close, error or unlock pending B
+ok 53 - delete: stale POST 503 cannot close, error or unlock pending B
+  ---
+  duration_ms: 6.608724
+  ...
+# Subtest: delete: same-task pending survives close/reopen and prevents duplicate POST
+ok 54 - delete: same-task pending survives close/reopen and prevents duplicate POST
+  ---
+  duration_ms: 6.784759
+  ...
+# Subtest: delete: current POST failure preserves input and allows a successful retry
+ok 55 - delete: current POST failure preserves input and allows a successful retry
+  ---
+  duration_ms: 5.674481
+  ...
+# Subtest: delete: submitting while a replacement read waits cannot send old fields
+ok 56 - delete: submitting while a replacement read waits cannot send old fields
+  ---
+  duration_ms: 5.207223
+  ...
+# Subtest: create: stale POST 200 preserves new draft and pending submit
+ok 57 - create: stale POST 200 preserves new draft and pending submit
+  ---
+  duration_ms: 6.19459
+  ...
+# Subtest: create: stale POST 503 preserves new draft and pending submit
+ok 58 - create: stale POST 503 preserves new draft and pending submit
+  ---
+  duration_ms: 5.326508
+  ...
+# Subtest: create: duplicate submit is ignored and a closed validation cannot create a task
+ok 59 - create: duplicate submit is ignored and a closed validation cannot create a task
+  ---
+  duration_ms: 5.148875
+  ...
+# Subtest: create: derives defaults and includes optional task supervision in the same request
+ok 60 - create: derives defaults and includes optional task supervision in the same request
+  ---
+  duration_ms: 4.969427
+  ...
+# Subtest: storage forms send MB values and omit unchanged resume storage limits
+ok 61 - storage forms send MB values and omit unchanged resume storage limits
+  ---
+  duration_ms: 5.844399
+  ...
+# Subtest: create and resume send explicit main merge settings without numeric coercion
+ok 62 - create and resume send explicit main merge settings without numeric coercion
+  ---
+  duration_ms: 6.370611
+  ...
+# Subtest: create: failed POST retains its draft and allows retry
+ok 63 - create: failed POST retains its draft and allows retry
+  ---
+  duration_ms: 9.852117
+  ...
+# Subtest: create: scan context edits discard old results and release the scan button
+ok 64 - create: scan context edits discard old results and release the scan button
+  ---
+  duration_ms: 4.811728
+  ...
+# Subtest: create: stale preflight result/finally cannot overwrite or unlock a new preflight
+ok 65 - create: stale preflight result/finally cannot overwrite or unlock a new preflight
+  ---
+  duration_ms: 4.943464
+  ...
+# Subtest: existing saved requirements allow empty submit and one request resumes the task
+ok 66 - existing saved requirements allow empty submit and one request resumes the task
+  ---
+  duration_ms: 81.218935
+  ...
+# Subtest: saved-but-blocked response clears persisted input and allows an empty retry
+ok 67 - saved-but-blocked response clears persisted input and allows an empty retry
+  ---
+  duration_ms: 17.104488
+  ...
+# Subtest: failed save retains its draft; queued task without prior submissions requires text
+ok 68 - failed save retains its draft; queued task without prior submissions requires text
+  ---
+  duration_ms: 11.609218
+  ...
+# Subtest: explicit pause remains available and duplicate submissions do not restart twice
+ok 69 - explicit pause remains available and duplicate submissions do not restart twice
+  ---
+  duration_ms: 13.414358
+  ...
+# Subtest: late resume response cannot clear another task draft or show its error there
+ok 70 - late resume response cannot clear another task draft or show its error there
+  ---
+  duration_ms: 14.738578
+  ...
+# Subtest: dispatch rows show full reviewer tasks, dependencies and verification without HTML injection
+ok 71 - dispatch rows show full reviewer tasks, dependencies and verification without HTML injection
+  ---
+  duration_ms: 3.537791
+  ...
+# Subtest: missing and unready full plans explain why the known tasks are incomplete
+ok 72 - missing and unready full plans explain why the known tasks are incomplete
+  ---
+  duration_ms: 0.428174
+  ...
+# Subtest: accepted rows render their recorded timestamp and identify historical reviewer fallback
+ok 73 - accepted rows render their recorded timestamp and identify historical reviewer fallback
+  ---
+  duration_ms: 28.85891
+  ...
+# Subtest: terminal explanation shows cause, stage and recovery without trusting worker done
+ok 74 - terminal explanation shows cause, stage and recovery without trusting worker done
+  ---
+  duration_ms: 2.258244
+  ...
+# Subtest: diagnostic fields are escaped and missing diagnostics render nothing
+ok 75 - diagnostic fields are escaped and missing diagnostics render nothing
+  ---
+  duration_ms: 0.438746
+  ...
+# Subtest: the saved failure log is clickable inside the original reason
+ok 76 - the saved failure log is clickable inside the original reason
+  ---
+  duration_ms: 1.494043
+  ...
+# Subtest: English UI preserves interpolation values and escapes only translated HTML
+ok 77 - English UI preserves interpolation values and escapes only translated HTML
+  ---
+  duration_ms: 32.628621
+  ...
+# Subtest: pagination uses native wording and language changes keep the current route
+ok 78 - pagination uses native wording and language changes keep the current route
+  ---
+  duration_ms: 1.941536
+  ...
+# Subtest: regional formats follow browser preferences and schedules show their own zone
+ok 79 - regional formats follow browser preferences and schedules show their own zone
+  ---
+  duration_ms: 5.189961
+  ...
+# Subtest: bytes rejects negative numbers and dateTimeLabel falls back on invalid timeZone
+ok 80 - bytes rejects negative numbers and dateTimeLabel falls back on invalid timeZone
+  ---
+  duration_ms: 2.060609
+  ...
+# Subtest: adapts by default and keeps the selected page across refreshes
+ok 81 - adapts by default and keeps the selected page across refreshes
+  ---
+  duration_ms: 2.779723
+  ...
+# Subtest: size changes keep the previous first item in view and adaptive sizes stay bounded
+ok 82 - size changes keep the previous first item in view and adaptive sizes stay bounded
+  ---
+  duration_ms: 0.540253
+  ...
+# Subtest: initial size correction keeps the previous first record on the selected page
+ok 83 - initial size correction keeps the previous first record on the selected page
+  ---
+  duration_ms: 0.355461
+  ...
+# Subtest: page size is measured at load and stays fixed through polling and zoom
+ok 84 - page size is measured at load and stays fixed through polling and zoom
+  ---
+  duration_ms: 1.239173
+  ...
+# Subtest: repeated review counters and arbitration cause are shown with escaped user content
+ok 85 - repeated review counters and arbitration cause are shown with escaped user content
+  ---
+  duration_ms: 29.980746
+  ...
+# Subtest: accepted protocol assignments are distinguished from historical semantic reviews
+ok 86 - accepted protocol assignments are distinguished from historical semantic reviews
+  ---
+  duration_ms: 0.774975
+  ...
+# Subtest: protocol UI distinguishes Worker results from Reviewer acceptance and escapes text
+ok 87 - protocol UI distinguishes Worker results from Reviewer acceptance and escapes text
+  ---
+  duration_ms: 1.149545
+  ...
+# Subtest: legacy tasks do not display protocol execution claims
+ok 88 - legacy tasks do not display protocol execution claims
+  ---
+  duration_ms: 0.310054
+  ...
+# Subtest: project execution artifacts use console links while unrelated absolute paths stay plain text
+ok 89 - project execution artifacts use console links while unrelated absolute paths stay plain text
+  ---
+  duration_ms: 0.700697
+  ...
+# Subtest: main merge status shows its exact commit and completion time
+ok 90 - main merge status shows its exact commit and completion time
+  ---
+  duration_ms: 1.906217
+  ...
+# Subtest: merge status uses the recorded source branch and escapes its name
+ok 91 - merge status uses the recorded source branch and escapes its name
+  ---
+  duration_ms: 0.839476
+  ...
+# Subtest: protocol UI shows Referee recovery conclusion with its own time
+ok 92 - protocol UI shows Referee recovery conclusion with its own time
+  ---
+  duration_ms: 0.371444
+  ...
+# Subtest: review guard displays the configured cumulative threshold
+ok 93 - review guard displays the configured cumulative threshold
+  ---
+  duration_ms: 0.836387
+  ...
+# Subtest: each role keeps its own selection and unsupported backends clear explicit efforts
+ok 94 - each role keeps its own selection and unsupported backends clear explicit efforts
+  ---
+  duration_ms: 2.065659
+  ...
+# Subtest: resume distinguishes no change from explicitly clearing a saved setting
+ok 95 - resume distinguishes no change from explicitly clearing a saved setting
+  ---
+  duration_ms: 1.922221
+  ...
+# Subtest: referee selects an independent model from its reviewer provider catalog
+ok 96 - referee selects an independent model from its reviewer provider catalog
+  ---
+  duration_ms: 2.710132
+  ...
+# Subtest: resume model catalog uses the saved provider without hidden provider controls
+ok 97 - resume model catalog uses the saved provider without hidden provider controls
+  ---
+  duration_ms: 0.452499
+  ...
+# Subtest: custom referee model is serialized as a model id and never as a form sentinel
+ok 98 - custom referee model is serialized as a model id and never as a form sentinel
+  ---
+  duration_ms: 1.630293
+  ...
+# Subtest: queue page shows complete waiting requests newest first with their execution positions
+ok 99 - queue page shows complete waiting requests newest first with their execution positions
+  ---
+  duration_ms: 26.07445
+  ...
+# Subtest: empty and delivered queue states are explicit
+ok 100 - empty and delivered queue states are explicit
+  ---
+  duration_ms: 0.488887
+  ...
+# Subtest: the queue shows planning status and linked acceptance supplements
+ok 101 - the queue shows planning status and linked acceptance supplements
+  ---
+  duration_ms: 0.924551
+  ...
+# Subtest: the queue dialog also shows newest requests first without changing insertion options
+ok 102 - the queue dialog also shows newest requests first without changing insertion options
+  ---
+  duration_ms: 12.674033
+  ...
+# Subtest: late queue reads do not overwrite a newly opened task
+ok 103 - late queue reads do not overwrite a newly opened task
+  ---
+  duration_ms: 7.348311
+  ...
+# Subtest: late append results preserve the new task draft and never retarget the write
+ok 104 - late append results preserve the new task draft and never retarget the write
+  ---
+  duration_ms: 5.883245
+  ...
+# Subtest: selectedIdsForMode and checksForMode clear review_only and planning
+ok 105 - selectedIdsForMode and checksForMode clear review_only and planning
+  ---
+  duration_ms: 22.704408
+  ...
+# Subtest: applyVerificationModeToCreatePayload rejects modules checks for review_only
+ok 106 - applyVerificationModeToCreatePayload rejects modules checks for review_only
+  ---
+  duration_ms: 6.920415
+  ...
+# Subtest: create-form submit: residual checks cleared when mode is review_only; restored for executable
+ok 107 - create-form submit: residual checks cleared when mode is review_only; restored for executable
+  ---
+  duration_ms: 88.539377
+  ...
+# Subtest: parallel create-form submits without asking for file or directory ownership
+ok 108 - parallel create-form submits without asking for file or directory ownership
+  ---
+  duration_ms: 46.623243
+  ...
+# Subtest: create-form submit: modules[].checks with review_only blocks POST and keeps user input
+ok 109 - create-form submit: modules[].checks with review_only blocks POST and keeps user input
+  ---
+  duration_ms: 54.952805
+  ...
+# Subtest: deployment selection disables code dispatch and restores previous choices when leaving
+ok 110 - deployment selection disables code dispatch and restores previous choices when leaving
+  ---
+  duration_ms: 10.794657
+  ...
+# Subtest: deployment submit carries disabled mode and category without requiring local checks
+ok 111 - deployment submit carries disabled mode and category without requiring local checks
+  ---
+  duration_ms: 51.570676
+  ...
+# Subtest: documentation selection disables function dispatch and preserves verification choice
+ok 112 - documentation selection disables function dispatch and preserves verification choice
+  ---
+  duration_ms: 10.180008
+  ...
+# Subtest: documentation submit allows analysis without test IDs and keeps explicit checks
+ok 113 - documentation submit allows analysis without test IDs and keeps explicit checks
+  ---
+  duration_ms: 90.278289
+  ...
+# Subtest: workspace change explanation preserves unaccepted review and escaped file details
+ok 114 - workspace change explanation preserves unaccepted review and escaped file details
+  ---
+  duration_ms: 1.626148
+  ...
+# Subtest: requirements include summary, scope, criteria, assumptions, constraints and blockers
+ok 115 - requirements include summary, scope, criteria, assumptions, constraints and blockers
+  ---
+  duration_ms: 2.601642
+  ...
+# Subtest: step history includes earlier rounds and shows only conclusions
+ok 116 - step history includes earlier rounds and shows only conclusions
+  ---
+  duration_ms: 18.542415
+  ...
+# Subtest: terminal states override stale running roles and pending control requests
+ok 117 - terminal states override stale running roles and pending control requests
+  ---
+  duration_ms: 6.91349
+  ...
+# Subtest: waiting, control requests and stale heartbeat never show an active task spinner
+ok 118 - waiting, control requests and stale heartbeat never show an active task spinner
+  ---
+  duration_ms: 0.510272
+  ...
+# Subtest: narrative explains the current stage and what happens next in both languages
+ok 119 - narrative explains the current stage and what happens next in both languages
+  ---
+  duration_ms: 2.518838
+  ...
+# Subtest: only the current observed operation animates; historical commands retain their result
+ok 120 - only the current observed operation animates; historical commands retain their result
+  ---
+  duration_ms: 0.55832
+  ...
+# Subtest: paused and stopped workflow stages cannot retain live animation after polling
+ok 121 - paused and stopped workflow stages cannot retain live animation after polling
+  ---
+  duration_ms: 2.143758
+  ...
+# Subtest: state labels escape untrusted values and preserve text alternatives for motion
+ok 122 - state labels escape untrusted values and preserve text alternatives for motion
+  ---
+  duration_ms: 0.54661
+  ...
+# Subtest: role cards distinguish current review work from its earlier waiting explanation
+ok 123 - role cards distinguish current review work from its earlier waiting explanation
+  ---
+  duration_ms: 1.864602
+  ...
+# Subtest: role explanations are localized and hide current commands
+ok 124 - role explanations are localized and hide current commands
+  ---
+  duration_ms: 1.611818
+  ...
+1..124
+# tests 124
+# suites 0
+# pass 124
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 816.998674

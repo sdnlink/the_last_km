@@ -1,0 +1,18 @@
+auto_monitor/supervisor_checkpoint.py:12:1: 're' imported but unused
+auto_monitor/source_contracts.py:16:5: local variable 'text' is assigned to but never used
+auto_monitor/dispatch_inputs.py:3:1: 'json' imported but unused
+auto_monitor/dispatch_inputs.py:4:1: 'os' imported but unused
+auto_monitor/dispatch_inputs.py:6:1: 'time' imported but unused
+auto_monitor/dispatch_inputs.py:9:1: 'auto_monitor.candidate_checks' imported but unused
+auto_monitor/dispatch_inputs.py:9:1: 'auto_monitor.readiness_proof' imported but unused
+auto_monitor/dispatch_inputs.py:11:1: 'auto_monitor.workspace.workspace_fingerprint' imported but unused
+auto_monitor/quality.py:3:1: 'fnmatch' imported but unused
+auto_monitor/quality.py:9:1: 'auto_monitor.workspace.file_snapshot' imported but unused
+auto_monitor/supervisor.py:39:1: 'auto_monitor.supervisor_models._CompletedTurn' imported but unused
+auto_monitor/supervisor.py:327:13: local variable 'worker_failures' is assigned to but never used
+auto_monitor/supervisor.py:327:30: local variable 'reviewer_failures' is assigned to but never used
+auto_monitor/supervisor.py:328:13: local variable 'last_worker' is assigned to but never used
+auto_monitor/supervisor.py:328:26: local variable 'last_review' is assigned to but never used
+auto_monitor/pipeline_protocol.py:4:1: 're' imported but unused
+console/tasks.py:1497:21: 'auto_monitor.reasoning.FIELDS' imported but unused
+tools/package-desktop-runtime.py:4:1: 'shutil' imported but unused

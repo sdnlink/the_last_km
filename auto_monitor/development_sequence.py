@@ -1,9 +1,16 @@
+# AM-CONTRACT F27: 输入host、当前state及可选Reviewer接收消息；返回原提交检查结果或准备批准列表；当前派单为verification时，先核对当前版本、仓库和accepted中implementation记录；缺失或错误绑定在发布及接收写入前抛ValueError；不修改源码、账本或预算，合法状态沿原check继续；验收：FIX3
+# AM-CONTRACT F4: 输入剩余任务、accepted编号、准备批准、输入版本及implementation记录；成功返回None；须四阶段有序、最后只读验证，验证前有本轮实施或版本绑定且已接收的实施记录；旧版本和无关历史编号不得替代实施；拒绝抛ValueError；不改输入；验收：FIX2,FIX3
+# AM-CONTRACT F5: 输入源码根目录与相对路径；返回新头部契约策略的源码摘要；仅只读已验证路径，缺失、越界、符号链接、非法UTF8或布局拒绝；不再过滤正文中的注释状字符串；验收：FIX1
+# AM-CONTRACT F6: 输入根目录、派单、accepted、准备批准和版本；返回契约阶段逐文件摘要，其他阶段空映射；前置批准或实施目标不符则拒绝；只读源码，不改保存基线；验收：FIX1
+# AM-CONTRACT F7: 输入根目录、派单、批准、版本、首次基线及实际变更路径；准备阶段返回待审核产物绑定行，其他阶段返回None；契约阶段要求固定头部实际标记及完整原文摘要不变；实现/验证保留已审核标记；不合格抛ValueError；无状态写入；验收：FIX1
+# AM-CONTRACT F8: 输入host和当前检查点state；成功返回None；只为新派单/版本保存首次摘要、源码快照及source_policy=2；同一轮不重采；旧策略契约基线拒绝并要求恢复重规划；前置检查失败不推进，不改源码；验收：FIX1
+# AM-CONTRACT F22: 输入implementation任务、当前输入版本及Reviewer接收消息；返回main仓库的task_id/input_revision/spec_version/candidate/Reviewer绑定字典；版本、角色、候选或任务不符抛ValueError；纯函数，调用方负责事务和重入；验收：FIX3
 """Mandatory, independently reviewed development stages for every code task."""
 import hashlib
 import json
 from pathlib import Path
 
-from auto_monitor.candidate_checks import digest
+from auto_monitor import source_contracts
 
 CONTRACT = json.loads(Path(__file__).with_name('development_sequence_contract.json').read_text())
 PREPARATION = CONTRACT['preparation_stages']
@@ -57,8 +64,9 @@ def _current(approvals, revision):
     return [row for row in approvals if row.get('input_revision') == revision]
 
 
-def validate_plan(tasks, accepted, approvals, revision):
+def validate_plan(tasks, accepted, approvals, revision, implementations=()):
     """Reject missing/reordered stages and missing explicit predecessor edges."""
+    _require(bool(tasks) and tasks[-1].get('development_stage') == 'verification', '计划最后一项 development_stage 必须是只读 verification')
     completed = _current(approvals, revision)
     prefix = [row['stage'] for row in completed]
     _require(prefix == PREPARATION[:len(prefix)], '已保存批准的阶段顺序无效，须人工核对')
@@ -86,7 +94,12 @@ def validate_plan(tasks, accepted, approvals, revision):
             if stage == 'implementation':
                 implemented = True
             else:
-                _require(implemented or bool(completed) and bool(accepted - {row['task_id'] for row in completed}),
+                _require(implemented or any(row.get('input_revision') == revision and row.get('spec_version') == revision
+                         and row.get('repository') == 'main' and row.get('task_id') in accepted
+                         and _text(row.get('candidate_id')) and row.get('review', {}).get('action') == 'accept'
+                         and row['review'].get('task_id') == row['task_id']
+                         and row['review'].get('input_revision') == revision
+                         and row['review'].get('candidate_id') == row['candidate_id'] for row in implementations),
                          '不能在任何实施派单之前验收')
     _require(cursor == len(PREPARATION), '计划缺少文档、框架、伪代码或函数契约阶段')
     _require(any(task.get('development_stage') == 'verification' for task in tasks), '计划须保留最终只读验证派单')
@@ -100,9 +113,7 @@ def _read(root, name):
 
 
 def _code(root, name):
-    source = _read(root, name).decode('utf-8')
-    prefix = '#' if Path(name).suffix in ('.py', '.pyi', '.rb', '.sh') else '//'
-    return digest(''.join(line for line in source.splitlines(keepends=True) if not line.lstrip().startswith(prefix)))
+    return source_contracts.inspect_contracts(_read(root, name), name)[0]
 
 
 def _predecessors(root, task, accepted, approvals, revision):
@@ -177,10 +188,16 @@ def submission(root, task, accepted, approvals, revision, baseline, changed):
         targets = [(row['file'], row['symbol']) for row in task.get('targets', [])] or [(task['file'], task['symbol'])]
         _require(stage == 'verification' or all(target in inventory for target in targets), '实现函数不在已审核的框架及伪代码清单中')
         for row in prior[3]['document']['functions']:
-            source = _read(root, row['file']).decode('utf-8')
-            prefix = '#' if Path(row['file']).suffix in ('.py', '.pyi', '.rb', '.sh') else '//'
-            marker = f'{prefix} AM-CONTRACT {row["id"]}: {row["comment"]}'
-            _require(row['signature'] in source and any(line.strip() == marker for line in source.splitlines()),
+            raw = _read(root, row['file'])
+            source = raw.decode('utf-8')
+            if prior[3].get('source_policy') == 2:
+                marker = source_contracts.marker(raw, row['file'], row['id'], row['comment'])
+                present = marker in source_contracts.inspect_contracts(raw, row['file'])[1]
+            else:
+                prefix = '#' if Path(row['file']).suffix in ('.py', '.pyi', '.rb', '.sh') else '//'
+                marker = f'{prefix} AM-CONTRACT {row["id"]}: {row["comment"]}'
+                present = any(line.strip() == marker for line in source.splitlines())
+            _require(row['signature'] in source and present,
                      '实现或验证不能删除已审核的函数签名和契约注释：' + row['id'])
         return None
     value, checksum = _artifact(root, task)
@@ -197,13 +214,13 @@ def submission(root, task, accepted, approvals, revision, baseline, changed):
             source = _read(root, row['file']).decode('utf-8')
             _require(row['signature'] in source, '真实代码骨架缺少声明的函数签名：' + row['id'])
             if stage == 'function_contracts':
-                prefix = '#' if Path(row['file']).suffix in ('.py', '.pyi', '.rb', '.sh') else '//'
-                marker = f'{prefix} AM-CONTRACT {row["id"]}: {row["comment"]}'
-                _require(any(line.strip() == marker for line in source.splitlines()), '源码缺少对应函数的完整契约注释：' + row['id'])
+                raw = _read(root, row['file'])
+                marker = source_contracts.marker(raw, row['file'], row['id'], row['comment'])
+                _require(marker in source_contracts.inspect_contracts(raw, row['file'])[1], '源码缺少对应函数的完整契约注释：' + row['id'])
                 _require(baseline.get(row['file']) == _code(root, row['file']), '函数契约阶段只允许修改单行注释，不能提前实施业务')
     _require(set(changed) <= allowed, '当前准备阶段修改了不允许的文件：' + ', '.join(sorted(set(changed) - allowed)))
     return {'stage': stage, 'task_id': task['id'], 'input_revision': revision,
-            'artifact': task['development_artifact'], 'sha256': checksum, 'document': value}
+            'artifact': task['development_artifact'], 'sha256': checksum, 'document': value, 'source_policy': 2}
 
 
 def accept(root, task, accepted, approvals, revision, baseline, changed, review):
@@ -230,12 +247,17 @@ def prepare(host, state):
     if host.config.task_type != 'code':
         return
     root, task, accepted, approvals, revision = _arguments(host, state)
+    if task.get('development_stage') == 'verification':
+        validate_plan([task], accepted, approvals, revision, state.get('development_implementations', []))
     baseline = state.get('development_baseline', {})
+    if (task.get('development_stage') == 'function_contracts' and baseline.get('task_id') == task['id']
+            and baseline.get('input_revision') == revision):
+        _require(baseline.get('source_policy') == 2, '旧函数契约基线不能自动重采，请保留候选并恢复重规划')
     source = before(root, task, accepted, approvals, revision)
     if baseline.get('task_id') != task['id'] or baseline.get('input_revision') != revision:
         from auto_monitor.workspace import file_snapshot
         state['development_baseline'] = {'task_id': task['id'], 'input_revision': revision,
-                                         'source': source, 'snapshot': file_snapshot(root, ignore_dir=host.run_dir)}
+                                         'source': source, 'snapshot': file_snapshot(root, ignore_dir=host.run_dir), 'source_policy': 2}
 
 
 def check(host, state, review=None):
@@ -244,6 +266,8 @@ def check(host, state, review=None):
         return None
     from auto_monitor.workspace import file_snapshot
     root, task, accepted, approvals, revision = _arguments(host, state)
+    if task.get('development_stage') == 'verification':
+        validate_plan([task], accepted, approvals, revision, state.get('development_implementations', []))
     baseline = state.get('development_baseline', {})
     snapshot = baseline.get('snapshot', state.get('source_snapshot', {}))
     actual = file_snapshot(root, ignore_dir=host.run_dir)
@@ -263,3 +287,11 @@ def context(host, state):
     return {'version': 1, 'required': host.config.task_type == 'code', 'instructions': INSTRUCTIONS,
             'stages': STAGES, 'current': (host.function_tasks.current or {}).get('development_stage'),
             'approvals': state.get('development_approvals', [])}
+
+
+def implementation_receipt(task, revision, review):
+    _require(task.get('development_stage') == 'implementation' and review.get('action') == 'accept'
+             and review.get('task_id') == task['id'] and review.get('input_revision') == revision
+             and _text(review.get('candidate_id')), '实施接收记录必须绑定当前任务、版本和 Reviewer 候选')
+    return {'task_id': task['id'], 'input_revision': revision, 'spec_version': revision,
+            'repository': 'main', 'candidate_id': review['candidate_id'], 'review': review}

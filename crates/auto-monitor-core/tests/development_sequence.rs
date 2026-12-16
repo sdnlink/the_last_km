@@ -420,6 +420,7 @@ fn stage_role_child() {
                 if context["agent"]["model"] == "unauthorized-source-first" {
                     plan[0]["edit_files"] = json!(["app.rs"]);
                 }
+                if context["agent"]["model"] == "multiple-repositories" { plan = repository_stages(); }
                 report["plan"] = json!(plan);
             }
         }
@@ -837,4 +838,174 @@ fn python_source_contracts_and_grouped_implementation_keep_the_same_function_inv
     assert!(sequence::submission(&root.0, &state, &[])
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn final_readonly_must_follow_the_last_implementation() {
+    let root=root(); let state=state(&root.0); let mut plan=stages();
+    plan[5]["delivery_scope"]=json!("module"); let mut late=plan[4].clone();
+    late["id"]=json!("LATE"); late["delivery_scope"]=json!("requirement");late["depends_on"]=json!(["STEP3","STEP5"]);plan.push(late);
+    assert!(sequence::validate_plan(&state,&plan).unwrap_err().contains("最后一项"));
+}
+
+#[test]
+fn old_acceptance_cannot_replace_version_bound_implementation() {
+    let root=root();let mut state=state(&root.0);
+    for i in 0..4 {approve(&root.0,&mut state,i);}
+    state.accepted.push("OLD".into());
+    let mut final_task=stages().pop().unwrap();final_task["depends_on"]=json!(["STEP3","OLD"]);
+    assert!(sequence::validate_plan(&state,&[final_task.clone()]).is_err());
+    sequence::prepare(&root.0,&mut state).unwrap();let report=review(&state);
+    sequence::accept(&root.0,&mut state,&[],&report).unwrap();
+    sequence::accept(&root.0,&mut state,&[],&report).unwrap();
+    assert_eq!(state.receipts["/development/implementations"].as_array().unwrap().len(),1);
+    state.accepted.push("STEP4".into());final_task["depends_on"]=json!(["STEP3","STEP4"]);
+    sequence::validate_plan(&state,&[final_task.clone()]).unwrap();
+    sequence::prepare(&root.0,&mut state).unwrap();
+    sequence::require_acceptance(&state).unwrap();
+    let mut missing=state.clone();missing.receipts.remove("/development/implementations");
+    assert!(sequence::require_acceptance(&missing).is_err());
+    for (field,value) in [("input_revision",json!("old")),("spec_version",json!("old")),("repository",json!("other")),("task_id",json!("missing")),("candidate_id",json!("")),("review",json!({}))] {
+        let mut invalid=state.clone();invalid.receipts.get_mut("/development/implementations").unwrap()[0][field]=value;
+        assert!(sequence::validate_plan(&invalid,&[final_task.clone()]).is_err(),"{field}");
+    }
+}
+
+#[test]
+fn contracts_reject_literal_changes_and_old_pending_baselines() {
+    let root=root();let mut state=state(&root.0);
+    let before="pub fn value() -> u8 { let text = r#\"\n// before\n\"#; text.len() as u8 }\n";
+    fs::write(root.0.join("app.rs"),before).unwrap();
+    for i in 0..3 {approve(&root.0,&mut state,i);}
+    sequence::prepare(&root.0,&mut state).unwrap();let name=write(&root.0,3);
+    fs::write(root.0.join("app.rs"),format!("// AM-CONTRACT value: {COMMENT}\n{}",before.replace("// before","// changed"))).unwrap();
+    assert!(sequence::submission(&root.0,&state,&[name,"app.rs".into()]).is_err());
+    state.receipts.get_mut("/development/baseline").unwrap().as_object_mut().unwrap().remove("source_policy");
+    let saved=state.clone();assert!(sequence::prepare(&root.0,&mut state).unwrap_err().contains("不能自动重采"));assert_eq!(state,saved);
+}
+
+fn repository_stages() -> Vec<Value> {
+    let mut main=stages();let mut api=stages();
+    for (repo,rows) in [("main",&mut main),("api",&mut api)] {
+        for row in rows {
+            row["repository"]=json!(repo);
+            row["id"]=json!(format!("{repo}_{}",row["id"].as_str().unwrap()));
+            row["depends_on"]=json!(row["depends_on"].as_array().unwrap().iter().map(|id|format!("{repo}_{}",id.as_str().unwrap())).collect::<Vec<_>>());
+        }
+    }
+    for row in [&mut main[4],&mut api[4]] {row["depends_on"]=json!(["main_STEP3","api_STEP3"]);}
+    api[4]["depends_on"].as_array_mut().unwrap().push(json!("main_STEP4"));
+    api[5]["depends_on"]=json!(["main_STEP3","api_STEP3","main_STEP4","api_STEP4"]);
+    main[..4].iter().chain(&api[..4]).chain(std::iter::once(&main[4])).chain(&api[4..]).cloned().collect()
+}
+
+#[test]
+fn cross_repository_plans_require_preparation_before_any_implementation() {
+    let main=root();let api=root();let mut state=state(&main.0);let plan=repository_stages();
+    sequence::validate_plan(&state,&plan).unwrap();
+    let mut invalid=plan.clone();let implementation=invalid.remove(8);invalid.insert(4,implementation);
+    assert!(sequence::validate_plan(&state,&invalid).is_err());
+    let mut cross=stages();for row in cross.iter_mut().skip(1) {row["repository"]=json!("api");}
+    assert!(sequence::validate_plan(&state,&cross).is_err());
+    state.tasks=plan.into_iter().map(|v|serde_json::from_value(v).unwrap()).collect();
+    state.receipts.insert(sequence::ROOTS.into(),json!({"main":main.0,"api":api.0}));
+    for i in 0..4 {approve(&main.0,&mut state,i);}
+    let mut bypass=state.clone();
+    bypass.accepted.extend((0..4).map(|i|format!("api_STEP{i}")));
+    assert!(sequence::prepare(&main.0,&mut bypass).is_err());
+    // A saved Review candidate may skip prepare, so submission/acceptance must
+    // independently recheck the other repository as well.
+    let local=state.receipts["/development/approvals"][3]["document"]["functions"][0].clone();
+    let path=main.0.join("app.rs");
+    fs::write(&path,format!("// AM-CONTRACT value: {}\n{}",local["comment"].as_str().unwrap(),SKELETON)).unwrap();
+    bypass.receipts.get_mut("/development/baseline").unwrap()["task_id"]=json!("main_STEP4");
+    assert!(sequence::submission(&main.0,&bypass,&[]).unwrap_err().contains("前置阶段"));
+    assert!(sequence::require_acceptance(&bypass).unwrap_err().contains("前置阶段"));
+    for i in 0..4 {approve(&api.0,&mut state,i);}
+    sequence::prepare(&main.0,&mut state).unwrap();
+    let approved=state.receipts["/development/approvals"].as_array().unwrap();
+    assert_eq!(approved.len(),8);assert_eq!(approved.iter().filter(|v|v["repository"]=="main").count(),4);
+    let mut unbound=state.clone();unbound.receipts.remove(sequence::ROOTS);
+    assert!(sequence::prepare(&main.0,&mut unbound).is_err());
+    fs::write(api.0.join("docs/development/design_document.json"),"{}").unwrap();
+    assert!(sequence::prepare(&main.0,&mut state).is_err());
+}
+
+#[test]
+fn already_reviewed_legacy_comments_remain_usable_for_implementation() {
+    let root=root();let mut state=state(&root.0);
+    for i in 0..4 {approve(&root.0,&mut state,i);}
+    state.receipts.get_mut("/development/approvals").unwrap()[3].as_object_mut().unwrap().remove("source_policy");
+    sequence::prepare(&root.0,&mut state).unwrap();
+    assert!(sequence::submission(&root.0,&state,&[]).unwrap().is_none());
+}
+
+#[test]
+fn two_repositories_resume_after_preparation_and_deliver_with_the_real_stage_gate() {
+    use auto_monitor_core::{agent_workflow,console_session::Session};
+    use std::process::Command;
+    let fixture=root();
+    let main=fixture.0.join("main");let api=fixture.0.join("api");
+    for path in [&main,&api] {
+        fs::create_dir(path).unwrap();
+        for args in [vec!["init","-b","main"],vec!["config","user.name","测试"],vec!["config","user.email","test@local"]] {
+            assert!(Command::new("git").arg("-C").arg(path).args(args).output().unwrap().status.success());
+        }
+        fs::write(path.join("README.md"),"initial\n").unwrap();
+        for args in [vec!["add","."],vec!["commit","-m","准备仓库"]] {
+            assert!(Command::new("git").arg("-C").arg(path).args(args).output().unwrap().status.success());
+        }
+    }
+    let role=json!({"program":std::env::current_exe().unwrap(),"provider":"adapter","model":"multiple-repositories","args":["--ignored","--exact","stage_role_child","--nocapture","--quiet","--","{context}","{report}"]});
+    let session=Session::open(&fixture.0.join("data"),&[],vec![]).unwrap();
+    let input=json!({"name":"跨仓库准备与恢复","agent":{"requirement":"main和api两仓value均返回99","cwd":main,"repositories":{"api":api},"worker":role,"reviewer":role,"max_agent_calls":10,"auto_merge":false,"checks":{"syntax":"true"}}});
+    let task=session.create_task(serde_json::from_value(input).unwrap()).unwrap();let id=task["id"].as_str().unwrap();
+    session.start_task(id, |_|{}).unwrap().join().unwrap();
+    let run=fixture.0.join("data/native-runs").join(id);let paused=agent_workflow::read(&run).unwrap();
+    assert_eq!(paused.calls,10);assert!(!main.join("app.rs").exists());assert!(!api.join("app.rs").exists());
+    session.task_operation(id,"budget",json!({"max_agent_calls":50})).unwrap();
+    session.start_task(id, |_|{}).unwrap().join().unwrap();
+    let saved=agent_workflow::read(&run).unwrap();
+    assert_eq!(session.list_tasks()[0]["status"],"Succeeded","{}",saved.last_error);
+    assert_eq!(saved.calls,24);
+    let checkpoint=auto_monitor_core::run_checkpoint::open_run(&saved.checkpoint_directory,&saved.binding).unwrap();
+    assert_eq!(checkpoint.accepted.len(),11);
+    assert_eq!(checkpoint.receipts["/development/approvals"].as_array().unwrap().len(),8);
+    assert_eq!(checkpoint.receipts["/development/implementations"].as_array().unwrap().len(),2);
+    for path in [&main,&api] {
+        let output=Command::new("git").arg("-C").arg(path).args(["show","main:app.rs"]).output().unwrap();
+        assert!(output.status.success());
+        let source=String::from_utf8(output.stdout).unwrap();
+        let library=fixture.0.join(if path==&main {"main-final.rlib"} else {"api-final.rlib"});
+        assert!(Command::new("rustc").args(["--crate-type","lib","--crate-name","accepted","-"]).arg("-o").arg(library).stdin(std::process::Stdio::piped()).spawn().and_then(|mut child| {
+            use std::io::Write;child.stdin.take().unwrap().write_all(source.as_bytes())?;child.wait()
+        }).unwrap().success());
+        let harness=fixture.0.join(if path==&main {"main-check"} else {"api-check"});
+        let library=fixture.0.join(if path==&main {"main-final.rlib"} else {"api-final.rlib"});
+        let renamed=library.with_file_name(if path==&main {"libmain_final.rlib"} else {"libapi_final.rlib"});
+        fs::rename(library,&renamed).unwrap();
+        let mut child=Command::new("rustc").args(["--crate-name","acceptance_check","-"]).arg("--extern").arg(format!("accepted={}",renamed.display())).arg("-o").arg(&harness).stdin(std::process::Stdio::piped()).spawn().unwrap();
+        use std::io::Write;
+        child.stdin.take().unwrap().write_all(b"extern crate accepted; fn main() { assert_eq!(accepted::value(), 99); }").unwrap();
+        assert!(child.wait().unwrap().success());assert!(Command::new(&harness).status().unwrap().success());
+    }
+}
+
+#[test]
+fn legacy_python_source_comments_are_checked_by_native_controller() {
+    let root=root();let mut state=state(&root.0);
+    for task in state.tasks.iter_mut().skip(4) {task.contract.insert("file".into(),json!("app.py"));}
+    for task in state.tasks.iter_mut().take(4) {if ["scaffold","function_contracts"].contains(&task.contract["development_stage"].as_str().unwrap()) {task.contract.insert("edit_files".into(),json!(["app.py"]));}}
+    fs::write(root.0.join("app.py"),"def value(): pass\n").unwrap();
+    for i in 0..4 {
+        sequence::prepare(&root.0,&mut state).unwrap();
+        let name=write(&root.0,i);let mut doc=document(sequence::PREPARATION[i]);
+        if i>0 {doc["functions"][0]["file"]=json!("app.py");doc["functions"][0]["signature"]=json!("def value():");}
+        fs::write(root.0.join(&name),doc.to_string()).unwrap();
+        if i==3 {fs::write(root.0.join("app.py"),format!("# AM-CONTRACT value: {COMMENT}\ndef value(): pass\n")).unwrap();}
+        let report=review(&state);sequence::accept(&root.0,&mut state,&[name],&report).unwrap();
+        state.accepted.push(state.next_pending().unwrap().id.clone());
+    }
+    state.receipts.get_mut("/development/approvals").unwrap()[3].as_object_mut().unwrap().remove("source_policy");
+    sequence::prepare(&root.0,&mut state).unwrap();assert!(sequence::submission(&root.0,&state,&[]).unwrap().is_none());
 }

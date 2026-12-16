@@ -1,0 +1,41 @@
+{
+  "scope": "本轮五个Rust生产文件相对4f04b70的增改可执行行；含死代码清理，不含两个预存文件、测试及JSON合同",
+  "source_root": "/tmp/auto-monitor-pipeline-fixes",
+  "baseline_repository": "/home/skn/code/auto_moniter",
+  "sources": {
+    "crates/auto-monitor-core/src/development_sequence.rs": "100b3b0b9ae2daacf0ebeb0f184643785b08b58cf1684c6ee7483399f2787a23",
+    "crates/auto-monitor-core/src/source_contracts.rs": "47ba9e2b925512802c321815b2536b840eefe406d4d8c5d98722d8a16b6670f1",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "cc50269cb555805d26bd1972fe7e772900b9019869124f2a7f8fd90a60eb6984",
+    "crates/auto-monitor-core/src/lib.rs": "cc737c2650e9590fc30dfc0ed18edc5c087e62b2b0d3e3aaa7a01430eb07daaf",
+    "crates/auto-monitor-core/src/pipeline_policy.rs": "7bb5d903aaf793cf2ee31beac99c368a6f1a9addf2d2362368b747dc08ac9921"
+  },
+  "profile_directory": "/tmp/development-fixes-coverage/profiles/fca6945b38aa457ea8389ffb51bd7e32",
+  "objects": {
+    "protocol_reports": "/tmp/development-fixes-coverage/bin/protocol_reports",
+    "run_checkpoint": "/tmp/development-fixes-coverage/bin/run_checkpoint",
+    "design_pipeline": "/tmp/development-fixes-coverage/bin/design_pipeline",
+    "auto_monitor_core": "/tmp/development-fixes-coverage/bin/auto_monitor_core",
+    "development_sequence": "/tmp/development-fixes-coverage/bin/development_sequence"
+  },
+  "binary_hashes": {
+    "protocol_reports": "f6b1c8c2078897cfe7a644f4c283dbeb982db38d3af6dc1a6cf98c38e1fbdd85",
+    "run_checkpoint": "7c548bbde4e07028c6da61cfb49a20a2eb4ae0d75f5e6abd43f9bd535dcee300",
+    "design_pipeline": "d463fd6b3fd99c8bd8bcd97fb90fc95948b96a368e25a5eea47dca9b84382cb7",
+    "auto_monitor_core": "713a1112f77a0f16a809d8f029c20c82f4230a8a9c2ebf28e723ea9355f2e09e",
+    "development_sequence": "83e9cb42b010abefc78dff57bf3c8233e8a864907d8ca4a20d7354ecd221fdc4"
+  },
+  "profile_pids": {
+    "protocol_reports": 4,
+    "run_checkpoint": 15,
+    "design_pipeline": 20,
+    "auto_monitor_core": 1352,
+    "development_sequence": 2581
+  },
+  "results": {
+    "protocol_reports": 0,
+    "run_checkpoint": 0,
+    "design_pipeline": 0,
+    "auto_monitor_core": 0,
+    "development_sequence": 0
+  }
+}

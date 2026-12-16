@@ -1,0 +1,19 @@
+(node:2) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+node:internal/modules/run_main:122
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: The input did not match the regular expression /3\.0 KiB/. Input:
+
+'<div><small>CPU 核心数</small><strong>4 核</strong></div><div><small>1 / 5 / 15 分钟负载</small><strong>1.00 / 2.00 / 3.00</strong></div><div><small>任务本地进程内存</small><strong>3 KiB</strong></div><div><small>任务本地进程数</small><strong>5</strong></div>'
+
+    at file:///home/skn/code/auto_moniter/docs/evidence/development-sequence-fixes-2026-12-16/measure-frontend.mjs:89:8 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: '<div><small>CPU 核心数</small><strong>4 核</strong></div><div><small>1 / 5 / 15 分钟负载</small><strong>1.00 / 2.00 / 3.00</strong></div><div><small>任务本地进程内存</small><strong>3 KiB</strong></div><div><small>任务本地进程数</small><strong>5</strong></div>',
+  expected: /3\.0 KiB/,
+  operator: 'match'
+}
+
+Node.js v22.13.0

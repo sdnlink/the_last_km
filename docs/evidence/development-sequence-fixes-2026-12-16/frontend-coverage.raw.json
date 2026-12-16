@@ -1,0 +1,1146 @@
+[
+  {
+    "scriptId": "148",
+    "url": "file:///home/skn/code/auto_moniter/console/static/core.js",
+    "functions": [
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 0,
+            "endOffset": 7893,
+            "count": 1
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "toast",
+        "ranges": [
+          {
+            "startOffset": 209,
+            "endOffset": 440,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "config",
+        "ranges": [
+          {
+            "startOffset": 448,
+            "endOffset": 644,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "requestScope",
+        "ranges": [
+          {
+            "startOffset": 645,
+            "endOffset": 1335,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "api",
+        "ranges": [
+          {
+            "startOffset": 1343,
+            "endOffset": 2196,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "fragment",
+        "ranges": [
+          {
+            "startOffset": 2204,
+            "endOffset": 2606,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "refresh",
+        "ranges": [
+          {
+            "startOffset": 2614,
+            "endOffset": 3485,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "watch",
+        "ranges": [
+          {
+            "startOffset": 3493,
+            "endOffset": 3539,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "runAction",
+        "ranges": [
+          {
+            "startOffset": 3547,
+            "endOffset": 4090,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "selectNavigation",
+        "ranges": [
+          {
+            "startOffset": 4098,
+            "endOffset": 4444,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "initialize",
+        "ranges": [
+          {
+            "startOffset": 4452,
+            "endOffset": 7892,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      }
+    ]
+  },
+  {
+    "scriptId": "154",
+    "url": "file:///home/skn/code/auto_moniter/console/static/dialogs.js",
+    "functions": [
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 0,
+            "endOffset": 42056,
+            "count": 1
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 921,
+            "endOffset": 976,
+            "count": 4
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "beginTaskDialog",
+        "ranges": [
+          {
+            "startOffset": 1096,
+            "endOffset": 1275,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "currentTaskDialog",
+        "ranges": [
+          {
+            "startOffset": 1276,
+            "endOffset": 1454,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "showTaskDialog",
+        "ranges": [
+          {
+            "startOffset": 1455,
+            "endOffset": 1662,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "bindTaskDialog",
+        "ranges": [
+          {
+            "startOffset": 1663,
+            "endOffset": 1811,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "settleTaskDialog",
+        "ranges": [
+          {
+            "startOffset": 1812,
+            "endOffset": 2042,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "currentCreate",
+        "ranges": [
+          {
+            "startOffset": 2043,
+            "endOffset": 2145,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "providerOptions",
+        "ranges": [
+          {
+            "startOffset": 2185,
+            "endOffset": 2526,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "selectedModels",
+        "ranges": [
+          {
+            "startOffset": 2534,
+            "endOffset": 2865,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "modelChoices",
+        "ranges": [
+          {
+            "startOffset": 2873,
+            "endOffset": 4981,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "backendChoices",
+        "ranges": [
+          {
+            "startOffset": 4982,
+            "endOffset": 5609,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "bindModels",
+        "ranges": [
+          {
+            "startOffset": 5610,
+            "endOffset": 6140,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "acceptanceContext",
+        "ranges": [
+          {
+            "startOffset": 6141,
+            "endOffset": 6324,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "updateTaskType",
+        "ranges": [
+          {
+            "startOffset": 6332,
+            "endOffset": 7371,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "acceptanceChanged",
+        "ranges": [
+          {
+            "startOffset": 7372,
+            "endOffset": 7549,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "scanAcceptance",
+        "ranges": [
+          {
+            "startOffset": 7550,
+            "endOffset": 9210,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "modeOmitsExecution",
+        "ranges": [
+          {
+            "startOffset": 9291,
+            "endOffset": 9376,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "selectedIdsForMode",
+        "ranges": [
+          {
+            "startOffset": 9472,
+            "endOffset": 9572,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "checksForMode",
+        "ranges": [
+          {
+            "startOffset": 9657,
+            "endOffset": 9782,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "moduleExecutionCommands",
+        "ranges": [
+          {
+            "startOffset": 9863,
+            "endOffset": 10212,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "applyVerificationModeToCreatePayload",
+        "ranges": [
+          {
+            "startOffset": 10437,
+            "endOffset": 11564,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "acceptancePlan",
+        "ranges": [
+          {
+            "startOffset": 11565,
+            "endOffset": 12261,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "setAcceptanceScanForTest",
+        "ranges": [
+          {
+            "startOffset": 12351,
+            "endOffset": 12434,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "bindCreateFormForTest",
+        "ranges": [
+          {
+            "startOffset": 12511,
+            "endOffset": 12560,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "confirmDelete",
+        "ranges": [
+          {
+            "startOffset": 12568,
+            "endOffset": 13096,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "openMigration",
+        "ranges": [
+          {
+            "startOffset": 13104,
+            "endOffset": 13654,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "showRemovableChecks",
+        "ranges": [
+          {
+            "startOffset": 13655,
+            "endOffset": 14115,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "openResume",
+        "ranges": [
+          {
+            "startOffset": 14123,
+            "endOffset": 15675,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "openRoles",
+        "ranges": [
+          {
+            "startOffset": 15683,
+            "endOffset": 16821,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "ensure",
+        "ranges": [
+          {
+            "startOffset": 16849,
+            "endOffset": 17499,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "configureForm",
+        "ranges": [
+          {
+            "startOffset": 17500,
+            "endOffset": 18851,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "updateCreateSupervision",
+        "ranges": [
+          {
+            "startOffset": 18852,
+            "endOffset": 19148,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "updateProviderHint",
+        "ranges": [
+          {
+            "startOffset": 19149,
+            "endOffset": 19832,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "renderDirectionHistory",
+        "ranges": [
+          {
+            "startOffset": 19833,
+            "endOffset": 22277,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "openCreate",
+        "ranges": [
+          {
+            "startOffset": 22286,
+            "endOffset": 22670,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "refreshDirection",
+        "ranges": [
+          {
+            "startOffset": 22671,
+            "endOffset": 22796,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "currentDirectionSession",
+        "ranges": [
+          {
+            "startOffset": 22797,
+            "endOffset": 22936,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "pollDirection",
+        "ranges": [
+          {
+            "startOffset": 22937,
+            "endOffset": 23603,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "openDirection",
+        "ranges": [
+          {
+            "startOffset": 23611,
+            "endOffset": 24553,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "confirmStop",
+        "ranges": [
+          {
+            "startOffset": 24561,
+            "endOffset": 24744,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "openGitRecord",
+        "ranges": [
+          {
+            "startOffset": 24752,
+            "endOffset": 26455,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "bind",
+        "ranges": [
+          {
+            "startOffset": 26456,
+            "endOffset": 42055,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      }
+    ]
+  },
+  {
+    "scriptId": "158",
+    "url": "file:///home/skn/code/auto_moniter/console/static/pages/detail.js",
+    "functions": [
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 0,
+            "endOffset": 21228,
+            "count": 1
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "previewAPI",
+        "ranges": [
+          {
+            "startOffset": 991,
+            "endOffset": 1047,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "loadDialogStyles",
+        "ranges": [
+          {
+            "startOffset": 1050,
+            "endOffset": 1254,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "showPreviewPrompt",
+        "ranges": [
+          {
+            "startOffset": 1256,
+            "endOffset": 1553,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "renderPreview",
+        "ranges": [
+          {
+            "startOffset": 1554,
+            "endOffset": 2556,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "changePreview",
+        "ranges": [
+          {
+            "startOffset": 2557,
+            "endOffset": 2798,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "renderDispatch",
+        "ranges": [
+          {
+            "startOffset": 2799,
+            "endOffset": 3613,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "loadDispatch",
+        "ranges": [
+          {
+            "startOffset": 3614,
+            "endOffset": 4280,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "render",
+        "ranges": [
+          {
+            "startOffset": 4281,
+            "endOffset": 5996,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "renderUsage",
+        "ranges": [
+          {
+            "startOffset": 5997,
+            "endOffset": 8544,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "deliveryDiagnosis",
+        "ranges": [
+          {
+            "startOffset": 8545,
+            "endOffset": 9702,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "renderRequirements",
+        "ranges": [
+          {
+            "startOffset": 9703,
+            "endOffset": 16307,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "loadLogs",
+        "ranges": [
+          {
+            "startOffset": 16308,
+            "endOffset": 17691,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "mount",
+        "ranges": [
+          {
+            "startOffset": 17699,
+            "endOffset": 21227,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      }
+    ]
+  },
+  {
+    "scriptId": "163",
+    "url": "file:///home/skn/code/auto_moniter/console/static/pages/tasks.js",
+    "functions": [
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 0,
+            "endOffset": 8102,
+            "count": 1
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "needsAttention",
+        "ranges": [
+          {
+            "startOffset": 525,
+            "endOffset": 617,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "waiting",
+        "ranges": [
+          {
+            "startOffset": 633,
+            "endOffset": 695,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "running",
+        "ranges": [
+          {
+            "startOffset": 711,
+            "endOffset": 755,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "labels",
+        "ranges": [
+          {
+            "startOffset": 770,
+            "endOffset": 932,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "syncTaskLocation",
+        "ranges": [
+          {
+            "startOffset": 934,
+            "endOffset": 1705,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "filterTasks",
+        "ranges": [
+          {
+            "startOffset": 1706,
+            "endOffset": 2500,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "taskRow",
+        "ranges": [
+          {
+            "startOffset": 2501,
+            "endOffset": 5764,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "renderTasks",
+        "ranges": [
+          {
+            "startOffset": 5765,
+            "endOffset": 6494,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "selectFilter",
+        "ranges": [
+          {
+            "startOffset": 6495,
+            "endOffset": 6640,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "mount",
+        "ranges": [
+          {
+            "startOffset": 6648,
+            "endOffset": 8101,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      }
+    ]
+  },
+  {
+    "scriptId": "164",
+    "url": "file:///home/skn/code/auto_moniter/console/static/pages/resources.js",
+    "functions": [
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 0,
+            "endOffset": 2535,
+            "count": 1
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "renderResources",
+        "ranges": [
+          {
+            "startOffset": 317,
+            "endOffset": 1412,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "drawChart",
+        "ranges": [
+          {
+            "startOffset": 1413,
+            "endOffset": 2219,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      },
+      {
+        "functionName": "mount",
+        "ranges": [
+          {
+            "startOffset": 2228,
+            "endOffset": 2534,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": false
+      }
+    ]
+  },
+  {
+    "scriptId": "165",
+    "url": "file:///home/skn/code/auto_moniter/console/static/pages/resources.js",
+    "functions": [
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 0,
+            "endOffset": 2535,
+            "count": 1
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "renderResources",
+        "ranges": [
+          {
+            "startOffset": 317,
+            "endOffset": 1412,
+            "count": 62
+          },
+          {
+            "startOffset": 385,
+            "endOffset": 392,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 708,
+            "endOffset": 720,
+            "count": 1950
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 787,
+            "endOffset": 802,
+            "count": 1950
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 855,
+            "endOffset": 894,
+            "count": 2
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 1036,
+            "endOffset": 1055,
+            "count": 186
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 1174,
+            "endOffset": 1213,
+            "count": 2
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 1291,
+            "endOffset": 1388,
+            "count": 248
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "drawChart",
+        "ranges": [
+          {
+            "startOffset": 1413,
+            "endOffset": 2219,
+            "count": 124
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 1478,
+            "endOffset": 1524,
+            "count": 3900
+          },
+          {
+            "startOffset": 1517,
+            "endOffset": 1523,
+            "count": 0
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 1591,
+            "endOffset": 1653,
+            "count": 620
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 1721,
+            "endOffset": 1852,
+            "count": 3900
+          },
+          {
+            "startOffset": 1759,
+            "endOffset": 1792,
+            "count": 3898
+          },
+          {
+            "startOffset": 1793,
+            "endOffset": 1796,
+            "count": 2
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 1887,
+            "endOffset": 1951,
+            "count": 3900
+          },
+          {
+            "startOffset": 1907,
+            "endOffset": 1912,
+            "count": 3776
+          },
+          {
+            "startOffset": 1913,
+            "endOffset": 1918,
+            "count": 124
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "mount",
+        "ranges": [
+          {
+            "startOffset": 2228,
+            "endOffset": 2534,
+            "count": 1
+          }
+        ],
+        "isBlockCoverage": true
+      },
+      {
+        "functionName": "",
+        "ranges": [
+          {
+            "startOffset": 2251,
+            "endOffset": 2531,
+            "count": 62
+          }
+        ],
+        "isBlockCoverage": true
+      }
+    ]
+  }
+]

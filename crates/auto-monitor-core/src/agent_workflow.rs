@@ -1,3 +1,4 @@
+// AM-CONTRACT F21: 输入原任务运行目录、控制通道及输出回调；返回WorkflowOutcome或错误；本轮改动只同步控制器登记的各仓workspace roots，并沿原执行/恢复门禁复核全仓准备；保留原预算、角色调用和发布事务，不推断成功；验收：FIX4
 //! Native role execution and deterministic routing of candidate and review artifacts.
 use crate::{
     execution::{run_with_limits, ExecutionRequest, ExecutionTimeouts, OutputStream},
@@ -1080,6 +1081,7 @@ pub fn run(
         if state.config.task_type == "code" {
             checkpoint.receipts.insert(crate::development_sequence::REQUIRED.into(), json!(true));
             checkpoint.receipts.insert(crate::development_sequence::ROOT.into(), json!(state.workspace));
+            checkpoint.receipts.insert(crate::development_sequence::ROOTS.into(), json!(state.repository_workspaces.iter().map(|(name, repo)| (name.clone(), repo.workspace.clone())).collect::<BTreeMap<_,_>>()));
             save_run(&journal, &checkpoint).map_err(err)?;
         }
         if checkpoint.phase == RunPhase::Execute

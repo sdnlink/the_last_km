@@ -1,0 +1,21 @@
+glibc 2.28
+	linux-vdso.so.1 (0x00007fff8b684000)
+	libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1 (0x00007f495fa10000)
+	librt.so.1 => /lib/x86_64-linux-gnu/librt.so.1 (0x00007f495fa06000)
+	libpthread.so.0 => /lib/x86_64-linux-gnu/libpthread.so.0 (0x00007f495f9e5000)
+	libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6 (0x00007f495f862000)
+	libdl.so.2 => /lib/x86_64-linux-gnu/libdl.so.2 (0x00007f495f85d000)
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007f495f69a000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007f4961cba000)
+auto-monitor-cli
+Usage: auto-monitor-cli [--help] [--version]
+       auto-monitor-cli tasks <list|create|run|logs|detail|progress|history|pause|stop|directions|queue|queue-move|queue-remove|budget|roles|checks|resource-usage|cleanup|workspace-cleanup|cache-cleanup|archive|delete|delete-preview|delete-archive|archives|archive-detail|restore-task|report-draft|retry-report|replan-recovery|recovery-followup|plan-approval|approve-plan|approve-module|execution-settings|retention-settings|retention-preview|retention-apply|business-progress|git-record|audit-history|activate|rollback|publication-queue|history-evaluate|deployment-status|deployment-request|deployment-decide|deployment-apply|deployment-rollback> --data-dir <path> [--file <path>] [--task <id>] [--module <id>]
+       auto-monitor-cli mcp [--data-dir <path>] --file <operation.json>
+       auto-monitor-cli agents-install [--data-dir <path>] --file <operation.json>
+       auto-monitor-cli agents-installations [--data-dir <path>] [--file <filter.json>]
+       auto-monitor-cli providers [--settings <path>]
+       auto-monitor-cli <resources|retention-settings|retention-preview|retention-apply|status|runs|watch|pause|stop|continue|history|history-evaluate|cleanup|doctor|supervision|acceptance-scan|acceptance-preflight|experience|evolve|selftest> [--data-dir <path>] [--task <id>] [--file <path>]
+       auto-monitor-cli watch [--data-dir <path>] [--iterations <count>] [--interval-ms <100-60000>]
+       auto-monitor-cli evolve --file <task.json> [--data-dir <path>] [--cycles <1-100>] [--plan-only] [--evidence-root <path>]
+       auto-monitor-cli guard --state-dir <path> [--max-restarts <count>] [--restart-delay-ms <0-60000>] [--stop-timeout-ms <0-600000>] -- <program> [args...]
+       auto-monitor-cli run --task <id> --module <id> --cwd <path> -- <program> [args...]

@@ -1,6 +1,6 @@
 import {i18n,i18nHTML,locale} from '../i18n.js';
 import {$,$$,escape,badge,taskButtons,stableHTML,taskNarrativeHTML,stateLabel,duration,newestFirst,recordTime} from '/ui.js';
-import {api,watch,toast,refresh} from '/core.js';
+import {api,watch,toast} from '/core.js';
 import {attachmentLinks} from '/attachments.js';
 import {failureHTML,automaticRecoveryHTML,gitHistoryHTML,renderWorkflow,selectWorkflowStage,renderConclusions,requirementReviewHTML,fullLogURL} from '/task-view.js';
 import {pagedList,resetPage,onPaginationChange,getPager,pageView,controlsHTML} from '/pagination.js';

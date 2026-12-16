@@ -376,3 +376,117 @@ class DevelopmentSequencePipelineTests(unittest.TestCase):
         report = self.monitor(worker, reviewer, task_type='documentation', function_dispatch=False, full_function_plan=False).run()
         self.assertEqual(report.status, 'done', report.summary)
         self.assertEqual(len(worker.calls), 1)
+
+
+class DevelopmentSequenceFixTests(unittest.TestCase):
+    setUp = DevelopmentSequenceTests.setUp
+    write = DevelopmentSequenceTests.write
+    approve = DevelopmentSequenceTests.approve
+    def test_last_verification_is_required_after_every_later_change(self):
+        rows = deepcopy(self.tasks)
+        rows[-1]['delivery_scope'] = 'module'
+        rows.append({**rows[4], 'id': 'LATE', 'delivery_scope': 'requirement',
+                     'depends_on': [rows[3]['id'], rows[-1]['id']]})
+        with self.assertRaisesRegex(ValueError, '最后一项'):
+            sequence.validate_plan(rows, set(), [], self.revision)
+
+    def test_current_version_receipt_is_required_for_verification_only_replan(self):
+        for i in range(4): self.approve(i)
+        final = deepcopy(self.tasks[-1])
+        final['depends_on'] = [self.tasks[3]['id'], 'OLD']
+        accepted = self.accepted | {'OLD'}
+        with self.assertRaises(ValueError): sequence.validate_plan([final], accepted, self.approvals, self.revision)
+        review = {'action': 'accept', 'task_id': 'OLD', 'input_revision': self.revision, 'candidate_id': 'candidate'}
+        receipt = sequence.implementation_receipt({**self.tasks[4], 'id': 'OLD'}, self.revision, review)
+        sequence.validate_plan([final], accepted, self.approvals, self.revision, [receipt])
+        for mutate in [('input_revision', 'old'), ('spec_version', 'old'), ('repository', 'other'),
+                       ('task_id', 'unaccepted'), ('candidate_id', '')]:
+            with self.subTest(mutate=mutate), self.assertRaises(ValueError):
+                sequence.validate_plan([final], accepted, self.approvals, self.revision, [{**receipt, mutate[0]: mutate[1]}])
+        for key, value in [('action', 'submit'), ('task_id', 'foreign'), ('input_revision', 'old'), ('candidate_id', '')]:
+            with self.assertRaises(ValueError): sequence.implementation_receipt(self.tasks[4], self.revision, {**review, key:value})
+
+    def test_contracts_reject_literal_changes_and_fake_comments_in_strings(self):
+        before = 'def parse_input():\n    return """\n# original\n"""\n'
+        (self.root / 'app.py').write_text(before)
+        for i in range(3): self.approve(i)
+        current = self.tasks[3]
+        baseline = sequence.before(self.root, current, self.accepted, self.approvals, self.revision)
+        name = self.write('function_contracts')
+        marker = '# AM-CONTRACT parse_input: ' + COMMENT
+        for changed in [marker + '\n' + before.replace('# original', '# changed'),
+                        before.replace('# original', marker)]:
+            (self.root / 'app.py').write_text(changed)
+            with self.assertRaises(ValueError):
+                sequence.submission(self.root,current,self.accepted,self.approvals,self.revision,baseline,[name,'app.py'])
+        (self.root / 'app.py').write_text(marker + '\n' + before)
+        sequence.submission(self.root,current,self.accepted,self.approvals,self.revision,baseline,[name,'app.py'])
+
+    def test_saved_verification_cannot_publish_without_current_implementation_record(self):
+        from types import SimpleNamespace
+        for i in range(4): self.approve(i)
+        host=SimpleNamespace(config=SimpleNamespace(task_type='code',cwd=self.root),run_dir=self.root/'run',
+            function_tasks=SimpleNamespace(current=self.tasks[-1],accepted=[{'task':t} for t in self.tasks[:5]]))
+        state={'input_revision':self.revision,'development_approvals':self.approvals,
+               'development_baseline':{'task_id':self.tasks[-1]['id'],'input_revision':self.revision,'source':{}}}
+        saved=deepcopy(state)
+        with self.assertRaises(ValueError): sequence.prepare(host,state)
+        with self.assertRaises(ValueError): sequence.check(host,state)
+        with self.assertRaises(ValueError): sequence.check(host,state,{'action':'accept'})
+        self.assertEqual(state,saved)
+        implementation_review={'action':'accept','task_id':self.tasks[4]['id'],'input_revision':self.revision,'candidate_id':'current'}
+        state['development_implementations']=[sequence.implementation_receipt(self.tasks[4],self.revision,implementation_review)]
+        sequence.prepare(host,state)
+        self.assertIsNone(sequence.check(host,state))
+
+    def test_reviewed_legacy_contracts_remain_usable(self):
+        for i in range(4): self.approve(i)
+        self.approvals[3].pop('source_policy')
+        sequence.before(self.root,self.tasks[4],self.accepted,self.approvals,self.revision)
+        self.assertIsNone(sequence.submission(self.root,self.tasks[4],self.accepted,self.approvals,self.revision,{},[]))
+
+    def test_old_in_progress_contract_baseline_is_not_resampled(self):
+        from types import SimpleNamespace
+        for i in range(3): self.approve(i)
+        host = SimpleNamespace(config=SimpleNamespace(task_type='code',cwd=self.root),run_dir=self.root/'run',
+            function_tasks=SimpleNamespace(current=self.tasks[3],accepted=[{'task':t} for t in self.tasks[:3]]))
+        state={'input_revision':self.revision,'development_approvals':self.approvals,
+               'development_baseline':{'task_id':self.tasks[3]['id'],'input_revision':self.revision,'source':{'old':'digest'}}}
+        saved=deepcopy(state)
+        with self.assertRaisesRegex(ValueError,'不能自动重采'): sequence.prepare(host,state)
+        self.assertEqual(state,saved)
+
+
+class DevelopmentSequenceFixPipelineTests(unittest.TestCase):
+    development_stages = True
+    setUp = pipeline_tests.ProtocolPipelineTests.setUp
+    monitor = pipeline_tests.ProtocolPipelineTests.monitor
+    scripts = DevelopmentSequencePipelineTests.scripts
+
+    def test_late_implementation_is_rejected_before_any_worker_starts(self):
+        worker, reviewer = self.scripts()
+        rows=reviewer.scripts[0]['verdict']['plan']
+        rows[-1]['delivery_scope']='module'
+        rows.append({**rows[4],'id':'LATE','delivery_scope':'requirement','depends_on':[rows[3]['id'],rows[-1]['id']]})
+        reviewer.scripts=[deepcopy(reviewer.scripts[0]) for _ in range(3)]
+        worker.scripts=[]
+        result=self.monitor(worker,reviewer,max_rounds=10).run()
+        self.assertEqual(result.status,'action_required',result.summary)
+        self.assertIn('最后一项',result.summary)
+        self.assertFalse(worker.calls)
+
+    def test_implementation_receipt_survives_final_verification_resume(self):
+        worker, reviewer=self.scripts()
+        result=self.monitor(worker,reviewer,max_rounds=8,max_agent_calls=12).run()
+        self.assertEqual(result.status,'budget_exceeded',result.summary)
+        state=json.loads((self.run/'protocol-pipeline.json').read_text())
+        records=state['development_implementations']
+        self.assertEqual(len(records),1)
+        self.assertEqual(records[0]['input_revision'],state['input_revision'])
+        worker2,reviewer2=self.scripts()
+        worker2.scripts=worker2.scripts[-1:];reviewer2.scripts=reviewer2.scripts[-1:]
+        result=self.monitor(worker2,reviewer2,max_rounds=8,max_agent_calls=14,resume=True).run()
+        self.assertEqual(result.status,'done',result.summary)
+        saved=json.loads((self.run/'protocol-pipeline.json').read_text())
+        self.assertEqual(saved['development_implementations'],records)
+        self.assertEqual(len(worker2.calls),1)

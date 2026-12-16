@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "FIX1",
+    "FIX2",
+    "FIX3",
+    "FIX4"
+  ],
+  "content": "新增两个纯源码合同模块，复用原有阶段和协议路径；现有函数保留作为改动框架，新模块仅占位。共享JSON保存已知注释样式。原生按仓库筛选准备批准并在全局实施前复核全部仓库。实施记录独立存储于现有检查点，与 accepted 同一事务发布。单仓既有角色路径保持。",
+  "functions": [
+    {
+      "id": "F1",
+      "file": "auto_monitor/source_contracts.py",
+      "symbol": "_layout",
+      "signature": "def _layout(source, name):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F2",
+      "file": "auto_monitor/source_contracts.py",
+      "symbol": "inspect_contracts",
+      "signature": "def inspect_contracts(source, name):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F3",
+      "file": "auto_monitor/source_contracts.py",
+      "symbol": "marker",
+      "signature": "def marker(source, name, identifier, comment):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F4",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "validate_plan",
+      "signature": "def validate_plan(tasks, accepted, approvals, revision, implementations=()):",
+      "criterion_ids": [
+        "FIX2",
+        "FIX3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F5",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "_code",
+      "signature": "def _code(root, name):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F6",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "before",
+      "signature": "def before(root, task, accepted, approvals, revision):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F7",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "submission",
+      "signature": "def submission(root, task, accepted, approvals, revision, baseline, changed):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F8",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "prepare",
+      "signature": "def prepare(host, state):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F9",
+      "file": "auto_monitor/protocol_pipeline.py",
+      "symbol": "_plan",
+      "signature": "def _plan(host, message, state):",
+      "criterion_ids": [
+        "FIX3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F10",
+      "file": "auto_monitor/protocol_pipeline.py",
+      "symbol": "_accept",
+      "signature": "def _accept(host, message, state, records):",
+      "criterion_ids": [
+        "FIX3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F11",
+      "file": "crates/auto-monitor-core/src/source_contracts.rs",
+      "symbol": "layout",
+      "signature": "fn layout(source: &[u8], name: &str)",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F12",
+      "file": "crates/auto-monitor-core/src/source_contracts.rs",
+      "symbol": "inspect_contracts",
+      "signature": "pub(crate) fn inspect_contracts(source: &[u8], name: &str)",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F13",
+      "file": "crates/auto-monitor-core/src/source_contracts.rs",
+      "symbol": "marker",
+      "signature": "pub(crate) fn marker(source: &[u8], name: &str, identifier: &str, comment: &str)",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F14",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "current",
+      "signature": "fn current(",
+      "criterion_ids": [
+        "FIX4"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F15",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "validate_plan",
+      "signature": "pub fn validate_plan(",
+      "criterion_ids": [
+        "FIX2",
+        "FIX3",
+        "FIX4"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F16",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "code",
+      "signature": "fn code(",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F17",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "predecessors",
+      "signature": "fn predecessors",
+      "criterion_ids": [
+        "FIX4"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F18",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "prepare",
+      "signature": "pub fn prepare(",
+      "criterion_ids": [
+        "FIX1",
+        "FIX4"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F19",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "submission",
+      "signature": "pub fn submission(",
+      "criterion_ids": [
+        "FIX1",
+        "FIX4"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F20",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "accept",
+      "signature": "pub fn accept(",
+      "criterion_ids": [
+        "FIX3",
+        "FIX4"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F21",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run(",
+      "criterion_ids": [
+        "FIX4"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F22",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "implementation_receipt",
+      "signature": "def implementation_receipt(task, revision, review):",
+      "criterion_ids": [
+        "FIX3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F23",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "repository",
+      "signature": "fn repository(task: &Value) -> &str",
+      "criterion_ids": [
+        "FIX4"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F24",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "validate_repository_plan",
+      "signature": "fn validate_repository_plan(",
+      "criterion_ids": [
+        "FIX3",
+        "FIX4"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F25",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "global_prepared",
+      "signature": "fn global_prepared(",
+      "criterion_ids": [
+        "FIX4"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "F26",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "accepted_implementation",
+      "signature": "fn accepted_implementation(",
+      "criterion_ids": [
+        "FIX3"
+      ],
+      "steps": [],
+      "comment": ""
+    }
+  ]
+}

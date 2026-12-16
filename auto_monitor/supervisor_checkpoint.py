@@ -9,7 +9,6 @@ import hashlib
 import json
 import math
 import os
-import re
 
 from auto_monitor.verdict import Verdict
 from auto_monitor.reasoning import snapshot as reasoning_snapshot

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "FRONT-CLEAN1"
+  ],
+  "content": "用户确认全仓去除死代码及不当硬编码，保留使用中的兼容入口。ESLint扫描web/console/static/tools共96个JavaScript文件，发现6处未使用绑定：core.js的i18nHTML/escape，dialogs.js的icon，pages/detail.js的refresh，pages/tasks.js的i18nHTML，以及pages/resources.js的disk局部变量。仅删除这些无引用导入和纯JSON数据的未使用磁盘百分比计算；保留同一模块剩余导入，模块副作用与页面逻辑不变，不新增界面功能。对资源页只验证现有CPU/内存渲染计算及采样回调，使用真实源模块与临时依赖适配采集V8原始覆盖；不将Node模块检查声称浏览器视觉验收。运行已有前端单元测试与ESLint；桌面原生全目标Clippy已通过。",
+  "functions": []
+}

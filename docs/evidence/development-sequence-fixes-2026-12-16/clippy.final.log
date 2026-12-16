@@ -1,0 +1,41 @@
+    Checking bitflags v2.13.2
+   Compiling getrandom v0.4.3
+   Compiling rustix v1.1.6
+    Checking linux-raw-sys v0.12.1
+    Checking fastrand v2.5.0
+    Checking auto-monitor-bootstrap v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-bootstrap)
+    Checking tower-http v0.6.11
+    Checking rusqlite v0.38.0
+    Checking reqwest v0.13.5
+    Checking auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Checking tempfile v3.27.0
+    Checking auto-monitor-cli v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-cli)
+    Checking auto-monitor-web v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-web)
+    Finished `dev` profile [unoptimized] target(s) in 17.46s
+{
+  "applied": true,
+  "removed_bytes": 35786148,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "candidates": 289,
+      "reclaimable_bytes": 35786148,
+      "removed_bytes": 35786148,
+      "reason": "保留 92 个当前构建根及 454 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 1 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 2 个当前构建根及 193 个依赖节点"
+    }
+  ]
+}

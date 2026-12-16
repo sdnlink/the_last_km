@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "FRONT-CLEAN1"
+  ],
+  "content": "引用已有renderResources函数作为存活框架；其签名、采样数据、CPU/内存计算、图表及任务统计均保留。其他修改仅删除core.js/dialogs.js/pages/detail.js/pages/tasks.js的未使用命名导入，保留各模块其他导入与初始化副作用。前端源码尚未修改。",
+  "functions": [
+    {
+      "id": "FC1",
+      "file": "console/static/pages/resources.js",
+      "symbol": "renderResources",
+      "signature": "function renderResources() {",
+      "criterion_ids": [
+        "FRONT-CLEAN1"
+      ],
+      "steps": [],
+      "comment": ""
+    }
+  ]
+}

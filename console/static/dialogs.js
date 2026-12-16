@@ -1,5 +1,5 @@
 import {browserTimeZone,i18n,i18nHTML,locale} from './i18n.js';
-import {$,escape,icon,timeLabel,dateTimeLabel,newestFirst,stableHTML} from './ui.js';
+import {$,escape,timeLabel,dateTimeLabel,newestFirst,stableHTML} from './ui.js';
 import {paginate,resetPage,onPaginationChange} from './pagination.js';
 import {api,config,fragment,toast,runAction,refresh} from './core.js';
 import {attachmentInput,attachmentLinks,clearAttachmentDraft} from './attachments.js';

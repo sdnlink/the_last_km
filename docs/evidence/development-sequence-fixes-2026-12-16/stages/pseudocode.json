@@ -1,0 +1,404 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "FIX1",
+    "FIX2",
+    "FIX3",
+    "FIX4"
+  ],
+  "content": "先逐项确定文件头字节保留、阶段末项、版本绑定实施记录和按仓准备屏障的正常/非法/恢复路径，再实施。以下步骤仅为伪代码，不改源码。",
+  "functions": [
+    {
+      "id": "F1",
+      "file": "auto_monitor/source_contracts.py",
+      "symbol": "_layout",
+      "signature": "def _layout(source, name):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [
+        "按共享合同选择已知注释样式；无扩展但已知hash解释器shebang也支持，其他语法明确拒绝",
+        "保存UTF8 BOM及完整首行shebang；Python/Ruby编码声明前的最多两行作为受保护前缀；PHP要求独立完整开启行，XML声明须为完整单行",
+        "返回注释起止符及固定插入点字节偏移；不读取或删除正文里的注释、字符串；缺失换行/不支持布局报告准备错误"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F2",
+      "file": "auto_monitor/source_contracts.py",
+      "symbol": "inspect_contracts",
+      "signature": "def inspect_contracts(source, name):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [
+        "取得固定布局，原始字节不变；仅从插入点开始扫描一个连续的规范 AM-CONTRACT 注释块",
+        "每行须是实际文件头的完整注释，拒绝换行注入、续行反斜杠/trigraph、块终止符/HTML双连字符；遇到非契约原文立即停止",
+        "对插入点偏移和删除该连续块后的完整原文计算摘要，返回摘要及真正头部契约行；偏移参与摘要防止移走shebang/编码声明"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F3",
+      "file": "auto_monitor/source_contracts.py",
+      "symbol": "marker",
+      "signature": "def marker(source, name, identifier, comment):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [
+        "根据同一布局生成规范单行契约；检查编号和正文非空",
+        "拒绝嵌入CR/LF/NEL/U+2028/U+2029、续行、注释终止符及可被当作编码声明的文本",
+        "返回完整注释字符串，不修改源文件"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F4",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "validate_plan",
+      "signature": "def validate_plan(tasks, accepted, approvals, revision, implementations=()):",
+      "criterion_ids": [
+        "FIX2",
+        "FIX3"
+      ],
+      "steps": [
+        "计划非空且全局最后一项必须是 verification",
+        "Python依旧校验四阶段顺序；Rust按repository分组调用仓库校验，允许同名相对产物",
+        "实施之前所有仓库准备阶段必须在计划前序或当前批准中齐备，实施直接依赖每仓函数契约派单",
+        "仅剩验证时，只接受匹配当前版本、当前仓库、已接收派单且有Reviewer绑定的 implementation 记录；不推断历史 accepted 数量"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F5",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "_code",
+      "signature": "def _code(root, name):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [
+        "按原路径边界读取源文件字节",
+        "调用inspect_contracts返回摘要，不再按行首删除一般注释"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F6",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "before",
+      "signature": "def before(root, task, accepted, approvals, revision):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [
+        "沿原规则校验前置批准",
+        "契约阶段为每个涉及文件记录新的完整原文摘要；实现继续校验冻结函数目标"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F7",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "submission",
+      "signature": "def submission(root, task, accepted, approvals, revision, baseline, changed):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [
+        "保留原产物、路径、函数清单和版本校验",
+        "契约源码须有头部实际契约标记，完整原文摘要与新策略基线一致",
+        "新批准记录绑定source_policy和仓库；实现/验证保留已审核标记，新策略必须仍在文件头；旧已批准合同沿原兼容路径"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F8",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "prepare",
+      "signature": "def prepare(host, state):",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [
+        "复用原前置检查；Rust实施前执行全仓准备屏障",
+        "同派单/版本/仓库既有基线保持，旧契约摘要策略缺少编号则拒绝重采并要求恢复重规划",
+        "新基线记录source_policy=2、来源仓库、原始快照及源码摘要，先持久化后调用Worker"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F9",
+      "file": "auto_monitor/protocol_pipeline.py",
+      "symbol": "_plan",
+      "signature": "def _plan(host, message, state):",
+      "criterion_ids": [
+        "FIX3"
+      ],
+      "steps": [
+        "沿原流程展开并排序计划",
+        "传入独立development_implementations记录进行阶段验证，历史accepted集合不自行证明已实施"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F10",
+      "file": "auto_monitor/protocol_pipeline.py",
+      "symbol": "_accept",
+      "signature": "def _accept(host, message, state, records):",
+      "criterion_ids": [
+        "FIX3"
+      ],
+      "steps": [
+        "沿原候选检查、发布、合并完成路径",
+        "实际implementation成功接收时追加绑定版本的实施记录；同一候选重入不重复",
+        "与原accepted及准备批准一起持久化，不因检查失败或仅提交角色报告登记实施"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F11",
+      "file": "crates/auto-monitor-core/src/source_contracts.rs",
+      "symbol": "layout",
+      "signature": "fn layout(source: &[u8], name: &str)",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [
+        "按共享合同选择已知注释样式；无扩展但已知hash解释器shebang也支持，其他语法明确拒绝",
+        "保存UTF8 BOM及完整首行shebang；Python/Ruby编码声明前的最多两行作为受保护前缀；PHP要求独立完整开启行，XML声明须为完整单行",
+        "返回注释起止符及固定插入点字节偏移；不读取或删除正文里的注释、字符串；缺失换行/不支持布局报告准备错误"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F12",
+      "file": "crates/auto-monitor-core/src/source_contracts.rs",
+      "symbol": "inspect_contracts",
+      "signature": "pub(crate) fn inspect_contracts(source: &[u8], name: &str)",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [
+        "取得固定布局，原始字节不变；仅从插入点开始扫描一个连续的规范 AM-CONTRACT 注释块",
+        "每行须是实际文件头的完整注释，拒绝换行注入、续行反斜杠/trigraph、块终止符/HTML双连字符；遇到非契约原文立即停止",
+        "对插入点偏移和删除该连续块后的完整原文计算摘要，返回摘要及真正头部契约行；偏移参与摘要防止移走shebang/编码声明"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F13",
+      "file": "crates/auto-monitor-core/src/source_contracts.rs",
+      "symbol": "marker",
+      "signature": "pub(crate) fn marker(source: &[u8], name: &str, identifier: &str, comment: &str)",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [
+        "根据同一布局生成规范单行契约；检查编号和正文非空",
+        "拒绝嵌入CR/LF/NEL/U+2028/U+2029、续行、注释终止符及可被当作编码声明的文本",
+        "返回完整注释字符串，不修改源文件"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F14",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "current",
+      "signature": "fn current(",
+      "criterion_ids": [
+        "FIX4"
+      ],
+      "steps": [
+        "复用输入版本及冻结需求版本筛选",
+        "调用方按repository进一步隔离，不改变历史记录"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F15",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "validate_plan",
+      "signature": "pub fn validate_plan(",
+      "criterion_ids": [
+        "FIX2",
+        "FIX3",
+        "FIX4"
+      ],
+      "steps": [
+        "计划非空且全局最后一项必须是 verification",
+        "Python依旧校验四阶段顺序；Rust按repository分组调用仓库校验，允许同名相对产物",
+        "实施之前所有仓库准备阶段必须在计划前序或当前批准中齐备，实施直接依赖每仓函数契约派单",
+        "仅剩验证时，只接受匹配当前版本、当前仓库、已接收派单且有Reviewer绑定的 implementation 记录；不推断历史 accepted 数量"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F16",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "code",
+      "signature": "fn code(",
+      "criterion_ids": [
+        "FIX1"
+      ],
+      "steps": [
+        "按原路径边界读取源文件字节",
+        "调用inspect_contracts返回摘要，不再按行首删除一般注释"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F17",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "predecessors",
+      "signature": "fn predecessors",
+      "criterion_ids": [
+        "FIX4"
+      ],
+      "steps": [
+        "按当前派单repository筛选前置批准并核对阶段及accepted",
+        "只读同一仓库当前根目录的产物，核对摘要；跨仓批准不能代替本仓批准"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F18",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "prepare",
+      "signature": "pub fn prepare(",
+      "criterion_ids": [
+        "FIX1",
+        "FIX4"
+      ],
+      "steps": [
+        "复用原前置检查；Rust实施前执行全仓准备屏障",
+        "同派单/版本/仓库既有基线保持，旧契约摘要策略缺少编号则拒绝重采并要求恢复重规划",
+        "新基线记录source_policy=2、来源仓库、原始快照及源码摘要，先持久化后调用Worker"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F19",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "submission",
+      "signature": "pub fn submission(",
+      "criterion_ids": [
+        "FIX1",
+        "FIX4"
+      ],
+      "steps": [
+        "保留原产物、路径、函数清单和版本校验",
+        "契约源码须有头部实际契约标记，完整原文摘要与新策略基线一致",
+        "新批准记录绑定source_policy和仓库；实现/验证保留已审核标记，新策略必须仍在文件头；旧已批准合同沿原兼容路径"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F20",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "accept",
+      "signature": "pub fn accept(",
+      "criterion_ids": [
+        "FIX3",
+        "FIX4"
+      ],
+      "steps": [
+        "重新校验submission和Reviewer绑定；准备批准按阶段+版本+仓库幂等登记",
+        "implementation单独登记版本/仓库/candidate及Reviewer记录，与发布/accepted检查点一起保存",
+        "已有同一事务记录不重复，不允许另一候选覆盖原接收"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F21",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run(",
+      "criterion_ids": [
+        "FIX4"
+      ],
+      "steps": [
+        "仓库选择完成后同步控制器登记的repository->workspace roots",
+        "原执行/恢复阶段使用同一全仓准备门禁；不改变预算、角色或发布事务"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F22",
+      "file": "auto_monitor/development_sequence.py",
+      "symbol": "implementation_receipt",
+      "signature": "def implementation_receipt(task, revision, review):",
+      "criterion_ids": [
+        "FIX3"
+      ],
+      "steps": [
+        "校验implementation派单与本轮Reviewer accept的task_id/input_revision/candidate绑定",
+        "返回含当前版本、仓库main及Reviewer结论的记录；无写盘副作用",
+        "错误绑定拒绝，接收事务负责幂等追加"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F23",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "repository",
+      "signature": "fn repository(task: &Value) -> &str",
+      "criterion_ids": [
+        "FIX4"
+      ],
+      "steps": [
+        "显式repository为仓库名称；旧合同缺省返回main",
+        "只用于已验证派单或控制器记录，不查外部工作区"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F24",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "validate_repository_plan",
+      "signature": "fn validate_repository_plan(",
+      "criterion_ids": [
+        "FIX3",
+        "FIX4"
+      ],
+      "steps": [
+        "仅选当前输入/需求版本及指定仓库的准备批准，核对顺序和accepted",
+        "按原规则逐份校验四准备阶段、产物唯一及需求映射/依赖",
+        "验证之前须已有本仓当前版本的实施接收记录或本组前序实施，不要求每仓单独安排全局最终验收"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F25",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "global_prepared",
+      "signature": "fn global_prepared(",
+      "criterion_ids": [
+        "FIX4"
+      ],
+      "steps": [
+        "从本轮计划及当前准备批准确定涉及仓库",
+        "按控制器登记的roots读取各仓准备产物并校验四阶段、accepted、版本和摘要",
+        "缺少仓库绑定/批准或产物变化拒绝启动实施；绝不切到当前仓库猜读其他仓库文件"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "F26",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "accepted_implementation",
+      "signature": "fn accepted_implementation(",
+      "criterion_ids": [
+        "FIX3"
+      ],
+      "steps": [
+        "读取独立implementation记录",
+        "筛选输入版本、冻结需求版本、repository、accepted中task_id、非空candidate及Reviewer accept绑定",
+        "仅匹配记录为真；缺记录、旧版本、其他仓或未登记接收均为假"
+      ],
+      "comment": ""
+    }
+  ]
+}

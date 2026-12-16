@@ -1,4 +1,4 @@
-import {i18n,i18nHTML,locale} from '../i18n.js';
+import {i18n,locale} from '../i18n.js';
 import {$,$$,escape,icon,duration,percent,bytes,badge,taskButtons,taskNarrative,stableHTML,rolesHTML,dateTimeLabel} from '/ui.js';
 import {api,watch,refresh,selectNavigation} from '/core.js';
 import {paginate,resetPage,onPaginationChange} from '/pagination.js';

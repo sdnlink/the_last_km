@@ -1,0 +1,5 @@
+F1: plan accepted with implementation after verification
+F2: old accepted ID permitted current verification without current implementation
+F3: contracts accepted executable string change: '\n# before\n' -> '\n# changed during contracts\n'
+F1 lifecycle status: done
+F1 accepted stages: ['design_document', 'scaffold', 'pseudocode', 'function_contracts', 'implementation', 'verification', 'implementation']

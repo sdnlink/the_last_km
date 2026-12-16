@@ -1,7 +1,6 @@
 """Typed role messages. Validation here concerns the wire contract, not acceptance."""
 from copy import deepcopy
 import json
-import re
 
 from auto_monitor import function_tasks
 

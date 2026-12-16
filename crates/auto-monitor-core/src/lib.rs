@@ -25,6 +25,7 @@ pub mod planning;
 pub mod supervisor;
 mod workflow_contract;
 pub mod development_sequence;
+mod source_contracts;
 
 pub mod recovery;
 

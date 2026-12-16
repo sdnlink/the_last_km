@@ -1,3 +1,4 @@
+// AM-CONTRACT FC1: 输入现有API采样state及页面节点；输出原CPU/内存文本、图表和任务资源统计；无采样时返回；仅移除未使用磁盘百分比局部值，保留内存计算与全部现有渲染副作用；不改mount订阅、API路径及历史采样规则；验收：FRONT-CLEAN1
 import {i18n} from '../i18n.js';
 import {$,escape,bytes,percent,stateLabel} from '/ui.js';
 import {api,watch} from '/core.js';
@@ -6,8 +7,7 @@ function renderResources() {
   const r = state.resources;
   if (!r) return;
   $('#resource-sampling').innerHTML=stateLabel('complete',i18n('已采样 · 每 3 秒更新'));
-  const memory = (r.memory_used / r.memory_total) * 100,
-    disk = (r.disk_used / r.disk_total) * 100;
+  const memory = (r.memory_used / r.memory_total) * 100;
   $("#chart-cpu-value").textContent = percent(r.cpu_percent);
   $("#chart-memory-value").textContent = percent(memory);
   drawChart(

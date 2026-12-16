@@ -1,0 +1,244 @@
+--- a/auto_monitor/development_sequence.py
++++ b/auto_monitor/development_sequence.py
+@@ -0,0 +1,7 @@
++# AM-CONTRACT F27: 输入host、当前state及可选Reviewer接收消息；返回原提交检查结果或准备批准列表；当前派单为verification时，先核对当前版本、仓库和accepted中implementation记录；缺失或错误绑定在发布及接收写入前抛ValueError；不修改源码、账本或预算，合法状态沿原check继续；验收：FIX3
++# AM-CONTRACT F4: 输入剩余任务、accepted编号、准备批准、输入版本及implementation记录；成功返回None；须四阶段有序、最后只读验证，验证前有本轮实施或版本绑定且已接收的实施记录；旧版本和无关历史编号不得替代实施；拒绝抛ValueError；不改输入；验收：FIX2,FIX3
++# AM-CONTRACT F5: 输入源码根目录与相对路径；返回新头部契约策略的源码摘要；仅只读已验证路径，缺失、越界、符号链接、非法UTF8或布局拒绝；不再过滤正文中的注释状字符串；验收：FIX1
++# AM-CONTRACT F6: 输入根目录、派单、accepted、准备批准和版本；返回契约阶段逐文件摘要，其他阶段空映射；前置批准或实施目标不符则拒绝；只读源码，不改保存基线；验收：FIX1
++# AM-CONTRACT F7: 输入根目录、派单、批准、版本、首次基线及实际变更路径；准备阶段返回待审核产物绑定行，其他阶段返回None；契约阶段要求固定头部实际标记及完整原文摘要不变；实现/验证保留已审核标记；不合格抛ValueError；无状态写入；验收：FIX1
++# AM-CONTRACT F8: 输入host和当前检查点state；成功返回None；只为新派单/版本保存首次摘要、源码快照及source_policy=2；同一轮不重采；旧策略契约基线拒绝并要求恢复重规划；前置检查失败不推进，不改源码；验收：FIX1
++# AM-CONTRACT F22: 输入implementation任务、当前输入版本及Reviewer接收消息；返回main仓库的task_id/input_revision/spec_version/candidate/Reviewer绑定字典；版本、角色、候选或任务不符抛ValueError；纯函数，调用方负责事务和重入；验收：FIX3
+@@ -6 +13 @@
+-from auto_monitor.candidate_checks import digest
++from auto_monitor import source_contracts
+@@ -60 +67 @@
+-def validate_plan(tasks, accepted, approvals, revision):
++def validate_plan(tasks, accepted, approvals, revision, implementations=()):
+@@ -61,0 +69 @@
++    _require(bool(tasks) and tasks[-1].get('development_stage') == 'verification', '计划最后一项 development_stage 必须是只读 verification')
+@@ -89 +97,6 @@
+-                _require(implemented or bool(completed) and bool(accepted - {row['task_id'] for row in completed}),
++                _require(implemented or any(row.get('input_revision') == revision and row.get('spec_version') == revision
++                         and row.get('repository') == 'main' and row.get('task_id') in accepted
++                         and _text(row.get('candidate_id')) and row.get('review', {}).get('action') == 'accept'
++                         and row['review'].get('task_id') == row['task_id']
++                         and row['review'].get('input_revision') == revision
++                         and row['review'].get('candidate_id') == row['candidate_id'] for row in implementations),
+@@ -103,3 +116 @@
+-    source = _read(root, name).decode('utf-8')
+-    prefix = '#' if Path(name).suffix in ('.py', '.pyi', '.rb', '.sh') else '//'
+-    return digest(''.join(line for line in source.splitlines(keepends=True) if not line.lstrip().startswith(prefix)))
++    return source_contracts.inspect_contracts(_read(root, name), name)[0]
+@@ -180,4 +191,10 @@
+-            source = _read(root, row['file']).decode('utf-8')
+-            prefix = '#' if Path(row['file']).suffix in ('.py', '.pyi', '.rb', '.sh') else '//'
+-            marker = f'{prefix} AM-CONTRACT {row["id"]}: {row["comment"]}'
+-            _require(row['signature'] in source and any(line.strip() == marker for line in source.splitlines()),
++            raw = _read(root, row['file'])
++            source = raw.decode('utf-8')
++            if prior[3].get('source_policy') == 2:
++                marker = source_contracts.marker(raw, row['file'], row['id'], row['comment'])
++                present = marker in source_contracts.inspect_contracts(raw, row['file'])[1]
++            else:
++                prefix = '#' if Path(row['file']).suffix in ('.py', '.pyi', '.rb', '.sh') else '//'
++                marker = f'{prefix} AM-CONTRACT {row["id"]}: {row["comment"]}'
++                present = any(line.strip() == marker for line in source.splitlines())
++            _require(row['signature'] in source and present,
+@@ -200,3 +217,3 @@
+-                prefix = '#' if Path(row['file']).suffix in ('.py', '.pyi', '.rb', '.sh') else '//'
+-                marker = f'{prefix} AM-CONTRACT {row["id"]}: {row["comment"]}'
+-                _require(any(line.strip() == marker for line in source.splitlines()), '源码缺少对应函数的完整契约注释：' + row['id'])
++                raw = _read(root, row['file'])
++                marker = source_contracts.marker(raw, row['file'], row['id'], row['comment'])
++                _require(marker in source_contracts.inspect_contracts(raw, row['file'])[1], '源码缺少对应函数的完整契约注释：' + row['id'])
+@@ -206 +223 @@
+-            'artifact': task['development_artifact'], 'sha256': checksum, 'document': value}
++            'artifact': task['development_artifact'], 'sha256': checksum, 'document': value, 'source_policy': 2}
+@@ -232,0 +250,2 @@
++    if task.get('development_stage') == 'verification':
++        validate_plan([task], accepted, approvals, revision, state.get('development_implementations', []))
+@@ -233,0 +253,3 @@
++    if (task.get('development_stage') == 'function_contracts' and baseline.get('task_id') == task['id']
++            and baseline.get('input_revision') == revision):
++        _require(baseline.get('source_policy') == 2, '旧函数契约基线不能自动重采，请保留候选并恢复重规划')
+@@ -238 +260 @@
+-                                         'source': source, 'snapshot': file_snapshot(root, ignore_dir=host.run_dir)}
++                                         'source': source, 'snapshot': file_snapshot(root, ignore_dir=host.run_dir), 'source_policy': 2}
+@@ -246,0 +269,2 @@
++    if task.get('development_stage') == 'verification':
++        validate_plan([task], accepted, approvals, revision, state.get('development_implementations', []))
+@@ -265,0 +290,8 @@
++
++
++def implementation_receipt(task, revision, review):
++    _require(task.get('development_stage') == 'implementation' and review.get('action') == 'accept'
++             and review.get('task_id') == task['id'] and review.get('input_revision') == revision
++             and _text(review.get('candidate_id')), '实施接收记录必须绑定当前任务、版本和 Reviewer 候选')
++    return {'task_id': task['id'], 'input_revision': revision, 'spec_version': revision,
++            'repository': 'main', 'candidate_id': review['candidate_id'], 'review': review}
+--- a/auto_monitor/source_contracts.py
++++ b/auto_monitor/source_contracts.py
+@@ -0,0 +1,98 @@
++# AM-CONTRACT C4: 输入UTF8源码字节及文件名；返回注释样式和固定偏移；去掉未使用的解码结果变量但保留UTF8验证；数据无效仍抛ValueError或UnicodeError；解释器及样式由共享合同推导，无源码写入；验收：CLEAN1
++# AM-CONTRACT F1: 输入UTF8源码字节及项目相对文件名；返回注释起止符和固定插入字节偏移；保护BOM、完整shebang及语言声明；未知语法、无换行声明或非规范布局抛ValueError；纯函数不改源码；验收：FIX1
++# AM-CONTRACT F2: 输入源码字节及文件名；返回完整原文摘要和真实文件头契约行列表；仅剔除固定插入点连续契约块，偏移及其他字节计入摘要；非法续行、分隔符、注释注入抛ValueError；不修改输入；验收：FIX1
++# AM-CONTRACT F3: 输入源码字节、文件名、函数编号和契约正文；返回该语言的完整单行契约注释；要求编号与正文非空且不能改变注释边界或编码声明；不合法抛ValueError；无I/O；验收：FIX1
++"""Exact source preservation around a bounded contract-comment header."""
++import hashlib
++import json
++from pathlib import Path
++import re
++import shlex
++
++CONTRACT = json.loads(Path(__file__).with_name('development_sequence_contract.json').read_text())
++PROFILES = CONTRACT['comment_styles']
++
++
++def _layout(source, name):
++    source.decode('utf-8')
++    extension = Path(name).suffix.lower()
++    style = next((row for row in PROFILES if extension in row['extensions']), None)
++    bom = 3 if source.startswith(b'\xef\xbb\xbf') else 0
++    first = source[bom:].split(b'\n', 1)[0]
++    if style is None and not extension and first.startswith(b'#!'):
++        words = shlex.split(first[2:].decode('utf-8'))
++        command = Path(words.pop(0)).name.lower() if words else ''
++        if command == 'env':
++            if words and words[0] == '-S':
++                words.pop(0)
++            while words and '=' in words[0] and not words[0].startswith('-'):
++                words.pop(0)
++            command = Path(words[0]).name.lower() if words else ''
++        interpreter = command.rstrip('0123456789.')
++        if interpreter in CONTRACT['hash_interpreters']:
++            style = next(row for row in PROFILES if row['prefix'] == '#')
++    if style is None:
++        raise ValueError('源码契约不支持该注释语法，请在框架阶段准备已支持的源码：' + name)
++    offset = bom
++    if first.startswith(b'#!') and not first.startswith(b'#!['):
++        end = source.find(b'\n', bom)
++        if end < 0:
++            raise ValueError('源码 shebang 须为完整换行行：' + name)
++        offset = end + 1
++    if extension in ('.py', '.pyi', '.rb'):
++        position = bom
++        for _ in range(2):
++            end = source.find(b'\n', position)
++            line = source[position:end + 1] if end >= 0 else source[position:]
++            if re.match(rb'^[ \t\f]*#.*?coding[:=][ \t]*[-_.a-zA-Z0-9]+', line):
++                if end < 0:
++                    raise ValueError('源码编码声明须为完整换行行：' + name)
++                offset = end + 1
++            if end < 0 or not (line.lstrip().startswith(b'#') or not line.strip()):
++                break
++            position = end + 1
++    opening = style.get('opening', '')
++    if opening:
++        end = source.find(b'\n', offset)
++        line = source[offset:].decode('utf-8').split('\n', 1)[0].strip()
++        valid = line == opening if opening == '<?php' else line.startswith('<?xml ') and line.endswith('?>')
++        if not valid or end < 0:
++            raise ValueError('源码语言声明须独立成完整首行：' + name)
++        offset = end + 1
++    return style['prefix'], style['suffix'], offset
++
++
++def inspect_contracts(source, name):
++    prefix, suffix, offset = _layout(source, name)
++    position, lines = offset, []
++    start = (prefix + ' AM-CONTRACT ').encode()
++    while source[position:].startswith(start):
++        end = source.find(b'\n', position)
++        if end < 0:
++            raise ValueError('契约注释须以换行结束')
++        line = source[position:end].decode('utf-8').removesuffix('\r')
++        if suffix and not line.endswith(suffix):
++            raise ValueError('契约注释终止符不完整')
++        payload = line[len(prefix) + 1:len(line) - len(suffix) if suffix else None]
++        if (any(char in payload for char in '\0\r\n\x85\u2028\u2029')
++                or payload.rstrip().endswith(('\\', '??/'))
++                or suffix and suffix.strip() in payload
++                or prefix == '<!--' and '--' in payload
++                or Path(name).suffix.lower() == '.php' and '?>' in payload
++                or prefix == '#' and re.search(r'coding[:=]\s*[-_.a-zA-Z0-9]+', payload)):
++            raise ValueError('契约注释不能包含换行、续行、注释终止符或编码声明')
++        lines.append(line)
++        position = end + 1
++    normalized = str(offset).encode() + b'\0' + source[:offset] + source[position:]
++    return hashlib.sha256(normalized).hexdigest(), lines
++
++
++def marker(source, name, identifier, comment):
++    prefix, suffix, offset = _layout(source, name)
++    if not identifier.strip() or not comment.strip():
++        raise ValueError('函数契约编号和正文不能为空')
++    result = f'{prefix} AM-CONTRACT {identifier}: {comment}{suffix}'
++    # Validate the generated line at the same fixed insertion point.
++    if result not in inspect_contracts(source[:offset] + result.encode() + b'\n' + source[offset:], name)[1]:
++        raise ValueError('契约注释不能占用语言声明或跨越多行')
++    return result
+--- a/auto_monitor/protocol_pipeline.py
++++ b/auto_monitor/protocol_pipeline.py
+@@ -0,0 +1,2 @@
++# AM-CONTRACT F9: 输入host、规划Reviewer消息及state；返回暂存模块账本和排序后的任务；向阶段校验传入当前implementation账本；非法引用、依赖、阶段或版本拒绝；不激活派单、不写源码；验收：FIX3
++# AM-CONTRACT F10: 输入host、当前Reviewer接收消息、state及角色记录；返回本需求是否交付完成；只在候选检查、发布及合并成功后，把版本绑定implementation记录与accepted同事务登记；重入不重复；失败保留发布恢复状态，不提前接收；验收：FIX3
+@@ -524 +526 @@
+-        development_sequence.validate_plan(ordered, accepted, state.get('development_approvals', []), state['input_revision'])
++        development_sequence.validate_plan(ordered, accepted, state.get('development_approvals', []), state['input_revision'], state.get('development_implementations', []))
+@@ -640,0 +643,5 @@
++    if host.config.task_type == 'code' and task.get('development_stage') == 'implementation':
++        receipt = development_sequence.implementation_receipt(task, state['input_revision'], message)
++        implementations = state.setdefault('development_implementations', [])
++        if receipt not in implementations:
++            implementations.append(receipt)
+--- a/auto_monitor/dispatch_inputs.py
++++ b/auto_monitor/dispatch_inputs.py
+@@ -3,2 +2,0 @@
+-import json
+-import os
+@@ -6 +3,0 @@
+-import time
+@@ -9 +5,0 @@
+-from auto_monitor import candidate_checks, readiness_proof
+@@ -11 +6,0 @@
+-from auto_monitor.workspace import workspace_fingerprint
+--- a/auto_monitor/pipeline_protocol.py
++++ b/auto_monitor/pipeline_protocol.py
+@@ -4 +3,0 @@
+-import re
+--- a/auto_monitor/quality.py
++++ b/auto_monitor/quality.py
+@@ -3 +2,0 @@
+-import fnmatch
+@@ -9 +7,0 @@
+-from auto_monitor.workspace import file_snapshot
+--- a/auto_monitor/supervisor.py
++++ b/auto_monitor/supervisor.py
+@@ -0,0 +1 @@
++# AM-CONTRACT C2: 输入Supervisor当前配置和检查点；返回RunReport；删除没有读取方的历史局部变量初始化/赋值，保留records、stall、gap、tree及预算恢复和原状态写入；清理不能改变恢复或协议执行结果；验收：CLEAN1
+@@ -39 +40 @@
+-from auto_monitor.supervisor_models import SessionCleanupError, BudgetExceeded, LogFn, RecoveryError, RoundRecord, RunConfig, RunReport, _CompletedTurn, _EXECUTION_DEFAULTS
++from auto_monitor.supervisor_models import SessionCleanupError, BudgetExceeded, LogFn, RecoveryError, RoundRecord, RunConfig, RunReport, _EXECUTION_DEFAULTS
+@@ -320,4 +320,0 @@
+-        worker_failures = 0
+-        reviewer_failures = 0
+-        last_worker: Verdict | None = None
+-        last_review: Verdict | None = None
+@@ -327,2 +323,0 @@
+-            worker_failures, reviewer_failures = loaded[4], loaded[5]
+-            last_worker, last_review = loaded[6], loaded[7]
+--- a/auto_monitor/supervisor_checkpoint.py
++++ b/auto_monitor/supervisor_checkpoint.py
+@@ -12 +11,0 @@
+-import re
+--- a/console/tasks.py
++++ b/console/tasks.py
+@@ -0,0 +1 @@
++# AM-CONTRACT C3: 输入任务编号、操作名及可选数据；返回原操作结果字典；resume继续调用reasoning_settings校验并保存参数，仅删除未使用FIELDS导入；原TaskError和持久化/启动副作用保持；验收：CLEAN1
+@@ -1497 +1498 @@
+-                    from auto_monitor.reasoning import FIELDS, settings as reasoning_settings
++                    from auto_monitor.reasoning import settings as reasoning_settings
+--- a/tools/package-desktop-runtime.py
++++ b/tools/package-desktop-runtime.py
+@@ -4 +3,0 @@
+-import shutil

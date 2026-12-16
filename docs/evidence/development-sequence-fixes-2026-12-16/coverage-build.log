@@ -1,0 +1,15 @@
+   Compiling auto-monitor-core v0.4.7 (/tmp/auto-monitor-pipeline-fixes/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 20.51s
+{
+  "applied": true,
+  "removed_bytes": 167107998,
+  "profiles": [
+    {
+      "profile": "/tmp/auto-monitor-codex-coverage/target/debug",
+      "candidates": 8,
+      "reclaimable_bytes": 167107998,
+      "removed_bytes": 167107998,
+      "reason": "保留 23 个当前构建根及 248 个依赖节点"
+    }
+  ]
+}

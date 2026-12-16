@@ -1,7 +1,6 @@
 """Copy only native runtime assets; no Python/Ruby backend is distributed."""
 import argparse
 import json
-import shutil
 import subprocess
 from pathlib import Path
 

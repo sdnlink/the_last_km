@@ -1,0 +1,114 @@
+[
+  {
+    "stage": "design_document",
+    "artifact": "stages/design_document.json",
+    "sha256": "0a21c62212f42e4a32d2250f7360adc4816dbf7572b563c57d03c4747b5fb5d5",
+    "reviewer": "/root/review_design",
+    "verdict": "accept"
+  },
+  {
+    "stage": "scaffold",
+    "artifact": "stages/scaffold.json",
+    "sha256": "773fd4fd269e4db76d3e5c3fdd62f7cbdb150947cb6b91987afeece094267ac0",
+    "reviewer": "/root/review_design",
+    "verdict": "accept"
+  },
+  {
+    "stage": "pseudocode",
+    "artifact": "stages/pseudocode.json",
+    "sha256": "4e4b767f95894e854afdc6fd92ec9e2453dc207aa55885903a1c8415f5724b7f",
+    "reviewer": "/root/review_design",
+    "verdict": "accept"
+  },
+  {
+    "stage": "function_contracts",
+    "artifact": "stages/function_contracts.json",
+    "sha256": "63e8a700916c66bbada8efec54647ccde53f35a7512c279da82832bf9c8fa3d5",
+    "reviewer": "/root/review_design",
+    "verdict": "accept"
+  },
+  {
+    "stage": "design_document",
+    "artifact": "cleanup-stages/design_document.json",
+    "sha256": "bac3a0d950b372d7e459a8d5d34518a825e05299774ded1d13956568c278aee5",
+    "reviewer": "/root/cleanup_stage_review",
+    "verdict": "accept"
+  },
+  {
+    "stage": "scaffold",
+    "artifact": "cleanup-stages/scaffold.json",
+    "sha256": "5623292d75ed938fe709d85d5dff5266ea00f208cb5c1949fecdd07d376927dd",
+    "reviewer": "/root/cleanup_stage_review",
+    "verdict": "accept"
+  },
+  {
+    "stage": "pseudocode",
+    "artifact": "cleanup-stages/pseudocode.json",
+    "sha256": "2de92a1fbd5af7532bddd6aabf4f2e3c2af29c2cd30d3aa9cd9542c7698de1c6",
+    "reviewer": "/root/cleanup_stage_review",
+    "verdict": "accept"
+  },
+  {
+    "stage": "function_contracts",
+    "artifact": "cleanup-stages/function_contracts.json",
+    "sha256": "1151d93f7fb2c83aa027e87a97d313dd57fb4cc5b08482b1ce9fc440baca3021",
+    "reviewer": "/root/cleanup_stage_review",
+    "verdict": "accept"
+  },
+  {
+    "stage": "scaffold",
+    "artifact": "stages/revision-2/scaffold.json",
+    "sha256": "88b165d186c0b3cf9935b92e83c2093b36f820372f21420e98fde1e91809c79f",
+    "reviewer": "/root/review_design",
+    "verdict": "accept",
+    "reason": "explicit scope revision for saved review/publish boundary"
+  },
+  {
+    "stage": "pseudocode",
+    "artifact": "stages/revision-2/pseudocode.json",
+    "sha256": "bc06a2d37e46d3028189af9d67157c24da5515f82cec385c4da71ac15f34782b",
+    "reviewer": "/root/review_design",
+    "verdict": "accept",
+    "reason": "explicit scope revision for saved review/publish boundary"
+  },
+  {
+    "stage": "function_contracts",
+    "artifact": "stages/revision-2/function_contracts.json",
+    "sha256": "f3d4d95c57185178c5578490276f2137565aac9aa5a7c5e50fa338dc417fc737",
+    "reviewer": "/root/review_design",
+    "verdict": "accept",
+    "reason": "explicit scope revision for saved review/publish boundary"
+  },
+  {
+    "stage": "design_document",
+    "artifact": "frontend-cleanup-stages/design_document.json",
+    "sha256": "17545b3833ccfe6220d12cc752d039596ffc71093592152ae8b56a988c0a2cfd",
+    "reviewer": "1a9c1ceb-6944-4274-96d3-5422f07cfcfa",
+    "verdict": "accept",
+    "source": "frontend-stage-review-messages.json"
+  },
+  {
+    "stage": "scaffold",
+    "artifact": "frontend-cleanup-stages/scaffold.json",
+    "sha256": "ff61d3719d3ff9c26eeb2ba1363fcd5748c7426ccef5844b28f78a1674f4b49f",
+    "reviewer": "1a9c1ceb-6944-4274-96d3-5422f07cfcfa",
+    "verdict": "accept",
+    "source": "frontend-stage-review-messages.json"
+  },
+  {
+    "stage": "pseudocode",
+    "artifact": "frontend-cleanup-stages/pseudocode.json",
+    "sha256": "6c219f0978af8bd4eca2675fcb800672b0093c985009e81f2bb9affa28007465",
+    "reviewer": "1a9c1ceb-6944-4274-96d3-5422f07cfcfa",
+    "verdict": "accept",
+    "source": "frontend-stage-review-messages.json"
+  },
+  {
+    "stage": "function_contracts",
+    "artifact": "frontend-cleanup-stages/function_contracts.json",
+    "sha256": "1f3e56f2abccd95cb4b793b62ddd2c873f64a5088d5cfe292bd7bb0f67536673",
+    "reviewer": "1a9c1ceb-6944-4274-96d3-5422f07cfcfa",
+    "verdict": "accept",
+    "source": "frontend-stage-review-messages.json"
+  }
+]

@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CLEAN1"
+  ],
+  "content": "复用4个存活函数作为清理后的框架，不新增业务函数。明确删除未引用approve_configuration/continuation；module层冗余导入涉及supervisor_checkpoint.py/dispatch_inputs.py/quality.py/supervisor.py/pipeline_protocol.py/tools/package-desktop-runtime.py；只删静态证明未使用的导入。保留实际UTF8校验、历史状态读取、有效integration_checks与所有使用中的兼容入口。尚未实施这些清理。 用户已确认整个仓库。补充ESLint全仓扫描证据：frontend-static.initial.json共96个JS文件6项无用绑定。按同一CLEAN1设计，新增存活函数C5 renderResources，删除未使用disk计算，其他5项仅删无用导入，保持所有界面行为。旧4个函数清理已验收，作为现有候选保留；当前尚未更改前端源码。",
+  "functions": [
+    {
+      "id": "C1",
+      "file": "crates/auto-monitor-core/src/pipeline_policy.rs",
+      "symbol": "context",
+      "signature": "pub(crate) fn context(state: &RunCheckpoint)",
+      "criterion_ids": [
+        "CLEAN1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "C2",
+      "file": "auto_monitor/supervisor.py",
+      "symbol": "Supervisor._run_locked",
+      "signature": "    def _run_locked(self) -> RunReport:",
+      "criterion_ids": [
+        "CLEAN1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "C3",
+      "file": "console/tasks.py",
+      "symbol": "action",
+      "signature": "    def action(self, ident: str, action: str, data: dict | None = None) -> dict:",
+      "criterion_ids": [
+        "CLEAN1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "C4",
+      "file": "auto_monitor/source_contracts.py",
+      "symbol": "_layout",
+      "signature": "def _layout(source, name):",
+      "criterion_ids": [
+        "CLEAN1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "C5",
+      "file": "console/static/pages/resources.js",
+      "symbol": "renderResources",
+      "signature": "function renderResources() {",
+      "criterion_ids": [
+        "CLEAN1"
+      ],
+      "steps": [],
+      "comment": ""
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+# AM-CONTRACT C2: 输入Supervisor当前配置和检查点；返回RunReport；删除没有读取方的历史局部变量初始化/赋值，保留records、stall、gap、tree及预算恢复和原状态写入；清理不能改变恢复或协议执行结果；验收：CLEAN1
 """Keep a coding agent working until an independent review accepts the result."""
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from auto_monitor.quality import Quality
 from auto_monitor.metering import UsageMeter
 from auto_monitor.approved_history import ApprovedHistory
 from auto_monitor.requirement_queue import RequirementQueue
-from auto_monitor.supervisor_models import SessionCleanupError, BudgetExceeded, LogFn, RecoveryError, RoundRecord, RunConfig, RunReport, _CompletedTurn, _EXECUTION_DEFAULTS
+from auto_monitor.supervisor_models import SessionCleanupError, BudgetExceeded, LogFn, RecoveryError, RoundRecord, RunConfig, RunReport, _EXECUTION_DEFAULTS
 from auto_monitor.command_runner import _paseo_archive, _paseo_stop, _terminate, run_command
 from auto_monitor.supervisor_agents import AgentExecution
 from auto_monitor.supervisor_checkpoint import RunCheckpoint
@@ -317,15 +318,9 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
         stall = 0
         previous_gap_key = ""
         previous_tree = ""
-        worker_failures = 0
-        reviewer_failures = 0
-        last_worker: Verdict | None = None
-        last_review: Verdict | None = None
         if loaded:
             records, stall, previous_gap_key, previous_tree = loaded[0], loaded[1], loaded[2], loaded[3]
             self._records = records
-            worker_failures, reviewer_failures = loaded[4], loaded[5]
-            last_worker, last_review = loaded[6], loaded[7]
             self.log(
                 f"resumed at round {self._next_round} "
                 f"worker_session={self.worker_session_id or '-'} "

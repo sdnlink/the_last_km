@@ -1,0 +1,9 @@
+
+running 4 tests
+test wrong_binding_rejects_checkpoint_and_foreign_journal_without_writing ... ok
+test semantic_corruption_and_stale_writes_do_not_discard_acceptances ... ok
+test corrupt_files_are_neither_repaired_nor_hidden_by_the_other_record ... ok
+test durable_route_ahead_of_checkpoint_recovers_acceptance_without_duplicate ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+

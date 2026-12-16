@@ -1,14 +1,9 @@
 """Local readiness inputs and exact checkpoint binding for deferred assignments."""
 
-import json
-import os
 from pathlib import Path
-import time
 
 from auto_monitor.paths import PROJECT_STATE_NAMES
-from auto_monitor import candidate_checks, readiness_proof
 from auto_monitor.quality import relative_path
-from auto_monitor.workspace import workspace_fingerprint
 
 WAIT_FILE = 'dispatch-input-wait.json'
 DELIVERY_WAIT_FILE = 'delivery-input-wait.json'

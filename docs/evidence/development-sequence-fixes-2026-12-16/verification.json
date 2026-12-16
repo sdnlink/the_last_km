@@ -1,0 +1,78 @@
+{
+  "base": "4f04b70",
+  "candidate_manifest_sha256": "1572a385dfbed702805d12ecd0b981f96305046751fdc7c188ff1d232951ca1e",
+  "python": {
+    "covered_lines": "131/131",
+    "coverage_tests": 53,
+    "regression_tests": 134,
+    "unique_tests": 172,
+    "failures": 0
+  },
+  "rust": {
+    "covered_lines": "538/538",
+    "suites": {
+      "auto_monitor_core": {
+        "passed": 114,
+        "helper_entries": 1
+      },
+      "development_sequence": {
+        "passed": 32,
+        "helper_entries": 1
+      },
+      "design_pipeline": {
+        "passed": 2,
+        "helper_entries": 1
+      },
+      "protocol_reports": {
+        "passed": 10,
+        "helper_entries": 0
+      },
+      "run_checkpoint": {
+        "passed": 4,
+        "helper_entries": 0
+      }
+    },
+    "passed": 162,
+    "failures": 0
+  },
+  "static": {
+    "pyflakes": "passed, zero diagnostics",
+    "clippy": "passed, zero warnings; core/cli/web/bootstrap all targets",
+    "desktop_clippy": "passed, zero warnings; desktop all targets"
+  },
+  "native_cli": {
+    "built_from": "/tmp/auto-monitor-pipeline-fixes",
+    "sha256": "2db2fa17c698c99d07fbe3f8a831b25c2c0c30dcda3f0fcb36ce2438ff533a38",
+    "glibc": "2.28",
+    "smoke": "passed"
+  },
+  "logs": {
+    "python.coverage.log": "c6e3f3d23ba5454246801e4d4f14d018239b3274810781ab4cba73a0e4caa8e1",
+    "python.regression.log": "f12dfaadcc6ed1918501319a9694d3d155dc6fc650a9e04e5bf8366c0ccb52b8",
+    "python.static.final.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "clippy.final.log": "60e7e209acb6f000af60b88946168ce3cf696e0d63ddf144b6cd77f7caa74a5f",
+    "native.coverage-run.log": "5fdd473238727fd97397af7ee061b83da967b074f7c72d8e8065de73954949fd",
+    "rust.coverage.log": "9b6e22d55570e7cea678d35b4a986ef8b54bcd2333cadfc702f14be3eeb5afae",
+    "native-cli-build.log": "b8344b074a2cc04d4cd71a1d59f599ab4b31fecc32096a6ace9a56308c85bca1",
+    "native-cli-smoke.log": "40da66d0250a05f3447933e2840573966eaaa5e18bb5ca4cf53afd0dce6bf7e2",
+    "desktop-clippy.log": "0c02fcb5503a108534c82e7bd7e69e2f6d7f20e651321d772f04624b598a5e4d",
+    "frontend-static.final.json": "c9642c0f97b26006e90d199f0e54a3a6f470df8be31a201fe14a7a3c6de01c7a",
+    "frontend-tests.final.log": "833109cf2ec3744592ba2262ecac91e9d2acbbd3489e304cf774e97a79e5cc79",
+    "frontend-coverage.log": "6a30e83eb20dc0379f87468950e05f76e94ce84010c82de955fc874af62b8153",
+    "frontend-coverage.raw.json": "c90a142317ae669e01cddd3d669c983f91f9005c5ee07d13f24707c368a8e53f",
+    "frontend-coverage.json": "7b8ec6d4ccdfabc1620db01b83618d002d8c22fb17f0059429abe9563003599d",
+    "measure-frontend.mjs": "9276d737c8fbb599d485c0fa544ec13189571cf7f8512f2e704f2b18047465a8",
+    "stage-reviews.json": "19dbe938cfc7a94badc13d091ec618fb6caa165494cea4ba78024acbebdb07a6",
+    "frontend-stage-review-messages.json": "3678a8653d77e188daa9aab54413efed461c7c1f5b6cf3ebb902c249d8a3fc97"
+  },
+  "frontend": {
+    "static_files": 96,
+    "static_errors": 0,
+    "static_warnings": 0,
+    "tests": 124,
+    "failures": 0,
+    "covered_lines": "6/6",
+    "resource_samples": 62,
+    "observation": "Node executes original modules and real UI formatting; resource HTTP/scheduler boundary adapted; no browser visual claim"
+  }
+}

@@ -1,0 +1,13 @@
+...F.................
+======================================================================
+FAIL: test_missing_stage_plan_never_starts_worker_and_stops_after_format_budget (tests.test_development_sequence.DevelopmentSequencePipelineTests.test_missing_stage_plan_never_starts_worker_and_stops_after_format_budget)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/skn/code/auto_moniter/tests/test_development_sequence.py", line 282, in test_missing_stage_plan_never_starts_worker_and_stops_after_format_budget
+    self.assertIn('development_stage', report.summary)
+AssertionError: 'development_stage' not found in '角色报告格式仍未修正：开发阶段门禁：计划最后一项必须是只读 verification'
+
+----------------------------------------------------------------------
+Ran 21 tests in 11.311s
+
+FAILED (failures=1)

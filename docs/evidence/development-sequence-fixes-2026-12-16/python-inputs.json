@@ -1,0 +1,25 @@
+{
+  "scope": "本轮十个 Python 源码/构建工具文件相对4f04b70的增改可执行行；含死代码清理，不含测试/JSON合同/文档；只有删除的文件增改行计0",
+  "base": "4f04b70",
+  "sources": {
+    "auto_monitor/development_sequence.py": "cdb570dae9db1d0c27c34412159f83053215514f3e6f4e1fbcf72dbc8f480dcb",
+    "auto_monitor/source_contracts.py": "5fb19beb2a163f50497def5a6da5f00832adc4c1332ba3e30e6ac4118618053d",
+    "auto_monitor/protocol_pipeline.py": "61df690a2da0102e0104928de63aca0a2c5e322d1320d5113379ebd559af2f2a",
+    "auto_monitor/dispatch_inputs.py": "fcfca6e60e095a56841a209628a0c489c81beb36e20224cc25e0004a02d2540c",
+    "auto_monitor/pipeline_protocol.py": "3ab2047edbac791f5823918ea9e5ed49ccfbcf0259eda22899210515b1e93bb1",
+    "auto_monitor/quality.py": "a207c22224997eedc18da6263dfbf5e68afdffc2d10b4f127555c75aa3038c20",
+    "auto_monitor/supervisor.py": "62c8afaa2e84f5cdde75b319fb98de7dda671c5bc6f5aca23f58312609914177",
+    "auto_monitor/supervisor_checkpoint.py": "1d469283e4629d3dad1f50a1f648f2361c60880d981b0c63c78aa385939eb64d",
+    "console/tasks.py": "6fc7e6e5dba17db93b66f73b733cee62c56a78b2999b9063ea92cbc9e83d177c",
+    "tools/package-desktop-runtime.py": "499be7f9e13a9464d05f1501b92e2be679f8292b09113d88361233e9770d3491"
+  },
+  "tests": [
+    "tests.test_development_sequence",
+    "tests.test_source_contracts",
+    "tests.test_reasoning_effort.ReasoningEffortTests.test_saved_task_resume_can_override_and_clear_effort_without_changing_model_or_budget",
+    "tests.test_desktop_runtime_packaging",
+    "tests.test_pipeline_protocol_contract",
+    "tests.test_role_handoff",
+    "tests.test_candidate_checks.CandidateCheckReuseTests"
+  ]
+}

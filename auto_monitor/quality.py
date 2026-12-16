@@ -1,12 +1,10 @@
 """Monitor-owned requirements, immutable test baselines and verified progress."""
 import copy
-import fnmatch
 import json
 import shlex
 import re
 from pathlib import Path
 
-from auto_monitor.workspace import file_snapshot
 
 
 DEFAULTS = {'protect_tests': True, 'verified_progress': True, 'no_progress_limit': 12,

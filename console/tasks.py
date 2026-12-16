@@ -1,3 +1,4 @@
+# AM-CONTRACT C3: 输入任务编号、操作名及可选数据；返回原操作结果字典；resume继续调用reasoning_settings校验并保存参数，仅删除未使用FIELDS导入；原TaskError和持久化/启动副作用保持；验收：CLEAN1
 """Persist task definitions and delegate execution to the existing supervisor CLI."""
 
 from __future__ import annotations
@@ -1494,7 +1495,7 @@ class TaskStore:
                     saved_state = read_json(run / 'state.json')
                     usage = saved_state.get('usage', {})
                     additions = data or {}
-                    from auto_monitor.reasoning import FIELDS, settings as reasoning_settings
+                    from auto_monitor.reasoning import settings as reasoning_settings
                     from auto_monitor.cli import build_parser
                     role_args = build_parser().parse_args(arguments)
                     try:

@@ -1,0 +1,19 @@
+(node:3) ExperimentalWarning: VM Modules is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+node:internal/modules/run_main:122
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+'25.0%' !== '25%'
+
+    at file:///home/skn/code/auto_moniter/docs/evidence/development-sequence-fixes-2026-12-16/measure-frontend.mjs:86:8 {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: '25.0%',
+  expected: '25%',
+  operator: 'strictEqual'
+}
+
+Node.js v22.13.0

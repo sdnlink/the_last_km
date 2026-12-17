@@ -13,6 +13,7 @@ impl Project {
                 .as_nanos()
         ));
         fs::create_dir(&root).unwrap();
+        let root = root.canonicalize().unwrap();
         let project = Self(root);
         for args in [
             vec!["init", "-b", "main"],

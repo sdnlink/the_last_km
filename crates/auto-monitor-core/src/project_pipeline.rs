@@ -601,6 +601,7 @@ mod tests {
                 .as_nanos()
         ));
         fs::create_dir(&root).unwrap();
+        let root = root.canonicalize().unwrap();
         let report_path = root.join("report.json");
         let receipt_path = root.join("receipt.json");
         let rule = TestReport {

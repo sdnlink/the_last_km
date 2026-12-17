@@ -27,6 +27,7 @@ fn root() -> Fixture {
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     fs::create_dir_all(&path).unwrap();
+    let path = path.canonicalize().unwrap();
     fs::write(path.join("app.rs"), SKELETON).unwrap();
     Fixture(path)
 }

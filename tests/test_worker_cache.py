@@ -102,7 +102,7 @@ class WorkerCacheTests(unittest.TestCase):
         (self.project/'src').mkdir()
         (self.project/'src/main.rs').write_text('fn main() { println!("cache probe"); }')
         target=worker_cache.cargo_target(self.project,self.run)
-        env={**os.environ,'CARGO_TARGET_DIR':str(target)}
+        env={**os.environ,'CARGO_TARGET_DIR':str(target),'CARGO_TERM_COLOR':'never'}
         for index in range(2):
             result=subprocess.run([cargo,'build','--offline','-v'],cwd=self.project,env=env,capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)

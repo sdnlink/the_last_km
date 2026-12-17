@@ -52,11 +52,11 @@ fn relative_evidence_resolves_only_existing_unambiguous_files_and_keeps_original
     assert_eq!(changes.len(), 2);
     assert_eq!(
         report["execution_results"][0]["artifacts"][0],
-        workspace.join("docs/design.md").to_str().unwrap()
+        workspace.join("docs/design.md").canonicalize().unwrap().to_str().unwrap()
     );
     assert_eq!(
         report["execution_results"][0]["artifacts"][1],
-        execution.join("check.log").to_str().unwrap()
+        execution.join("check.log").canonicalize().unwrap().to_str().unwrap()
     );
     assert!(resolve_artifact_paths(&mut report, &workspace, &execution)
         .unwrap()

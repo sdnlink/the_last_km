@@ -249,6 +249,7 @@ mod tests {
                 .as_nanos()
         ));
         fs::create_dir_all(&path).unwrap();
+    let path = path.canonicalize().unwrap();
         git(&path, &["init", "-b", "main"]).unwrap();
         git(&path, &["config", "user.name", "Test"]).unwrap();
         git(&path, &["config", "user.email", "test@localhost"]).unwrap();

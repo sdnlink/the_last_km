@@ -3,7 +3,7 @@
   "source_root": "/tmp/acceptance-coverage-handoff-candidate",
   "files": {
     "crates/auto-monitor-core/src/agent_turn.rs": "143c3a111b997ce5acd5dae3e7f78639dc36e96c39381c119a91d0085e43b3f7",
-    "crates/auto-monitor-core/src/agent_workflow.rs": "be341ab9b95697fde9b743fca5d6da9450b3fd3784d1d07f29a749d193ac6189",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "4b7e71f1562ff7db97cd55d83cab1372d394c379d21ae7d5118a727675f271a5",
     "crates/auto-monitor-core/src/pipeline_policy.rs": "caaf272dea0850057e7d13d6d8e2a542d3a87bd1156b6ecc95fde4f807aa508c",
     "crates/auto-monitor-core/src/planning.rs": "8d98bfb01f1ed4069f2d0a6b992acc7cbeaff64067f97f59c1793edb0e12fbf7",
     "crates/auto-monitor-core/src/protocol.rs": "157d82113e0ea1dd3a2d9be72f1c03a53c16c2f45bd3ecd6e7b68bc3a1fdb558",
@@ -13,9 +13,9 @@
     "crates/auto-monitor-core/tests/plan_validation.rs": "7033fe58209d9dee4c597bf774c9f265a01c9ec6d01ba66745a93b0fcac80888",
     "crates/auto-monitor-core/tests/protocol_reports.rs": "4803cc27bba2ad2a6550083b8626f37c7e645b16f45a53adec5b7aeff66fd29f",
     "crates/auto-monitor-core/tests/role_routing.rs": "91528f704eb009adb6fba97d3e13a5d1f7d246b44aadfeecfff31ffecb0fa426",
-    "docs/protocol-pipeline.md": "145e294b99ddcdae7ce0f88b6e0b516751300fb16e080600b77affb863ab4d68",
+    "docs/protocol-pipeline.md": "bba906331b63b1e1c3db9dda46baf19b155f677a8946d0873f111f8dcebfa72a",
     "crates/auto-monitor-core/src/agent_report_correction.rs": "bbe79d2a59c56d0672504d8dc539e4b921554f6247553fbbcd701515c5120b08",
-    "crates/auto-monitor-core/src/workflow_edge_tests.rs": "d4226dc057097aa89b411452afe72448f62ef55472f4d58fd82411b22987ca8a",
+    "crates/auto-monitor-core/src/workflow_edge_tests.rs": "37b86601f216ff15e03d226b9fbaada63bcec50cf8f559a1951112f7d26097e4",
     "docs/cli-reference.md": "973474a47d0bd75860873423aa7402834be96f5276e6d742548098315a44c36e"
   },
   "excluded_preexisting": [

@@ -1,0 +1,136 @@
+
+running 119 tests
+test agent_handoff::tests::intake_and_writable_implementation_keep_their_own_permissions_and_expected_results ... ok
+test agent_handoff::tests::unknown_role_stages_fail_before_any_model_invocation ... ok
+test agent_handoff::tests::every_stage_has_one_role_and_only_parser_allowed_transitions ... ok
+test agent_installation::tests::damaged_installation_ids_are_rejected_without_overwriting_receipts_or_starting_work ... ok
+test agent_installation::tests::existing_installation_is_preserved_and_finished_history_is_bounded ... ok
+test agent_installation::tests::installer_child ... ignored, 由父测试派生真实安装子进程
+test agent_installation::tests::known_install_methods_do_not_accept_arbitrary_urls_or_commands ... ok
+test agent_installation::tests::official_script_arguments_run_locally_without_interactive_input ... ok
+test agent_installation::tests::old_receipts_are_scrubbed_on_read_and_owner_updates_without_replaying_installations ... ok
+test agent_installation::tests::repeated_targets_share_jobs_and_global_concurrency_is_bounded ... ok
+test agent_installation::tests::restart_marks_abandoned_installations_without_replaying_them ... ok
+test agent_installation::tests::actual_output_is_redacted_bounded_and_failures_are_not_success ... ok
+test agent_installation::tests::unregistered_diagnostic_credentials_are_masked_before_display_and_storage ... ok
+test agent_skills::tests::current_task_and_its_requests_control_optional_guidance ... ok
+test agent_skills::tests::embedded_guidance_has_source_identity_and_preserves_the_user_interface_rule ... ok
+test agent_skills::tests::engineering_guidance_follows_code_tasks_and_does_not_expand_report_repairs ... ok
+test agent_skills::tests::role_guidance_preserves_review_and_readonly_execution_responsibilities ... ok
+test agent_workflow::delivery::source_publication::tests::concurrent_publication_waits_without_creating_a_second_intent ... ok
+test agent_installation::tests::shutdown_stops_actual_child_and_keeps_partial_output ... ok
+test agent_workflow::delivery::source_publication::tests::lock_io_failure_remains_an_error_and_releases_the_open_handle ... ok
+test agent_workflow::delivery::source_publication::tests::expected_ref_publication_updates_checkout_and_rejects_stale_approval ... ok
+test agent_workflow::delivery::source_publication::tests::prepared_git_ref_is_locked_and_interrupted_checkout_recovers ... ok
+test agent_workflow::delivery::source_publication::tests::publication_queue_retains_order_across_reopen_and_reclaims_cancelled_or_published_entries ... ok
+test agent_workflow::delivery::source_publication::tests::stopped_queue_owner_releases_its_slot_but_an_unfinished_checkout_keeps_it ... ok
+test agent_workflow::edge_tests::automatic_acceptance_preserves_deferred_and_blocked_publication_outcomes ... ok
+test agent_workflow::edge_tests::blocked_phase_progress_can_use_existing_replan_without_a_managed_escalation ... ok
+test agent_workflow::edge_tests::ci_configuration_is_protected_even_before_files_exist ... ok
+test agent_workflow::edge_tests::exhausted_environment_wait_requires_manual_recovery_but_storage_cleanup_remains_actionable ... ok
+test agent_workflow::edge_tests::same_frozen_plan_continues_to_assignments_without_repeating_initial_red_checks ... FAILED
+test agent_workflow::execution_policy::tests::authentication_and_business_errors_are_not_transport_retries ... ok
+test agent_workflow::execution_policy::tests::bounded_lines_and_unterminated_error_preserve_transport_detection ... ok
+test agent_workflow::execution_policy::tests::chunked_errors_stderr_and_start_events_do_not_hide_retry_exhaustion ... ok
+test agent_workflow::managed_limits::tests::historical_revision_counters_are_charged_once_and_scope_stays_per_task ... ok
+test agent_workflow::managed_limits::tests::revised_requirements_and_rulings_never_renew_attempts ... ok
+test agent_workflow::managed_limits::tests::structured_limits_do_not_require_optional_plan_confirmation ... ok
+test agent_workflow::project_pipeline::edge_tests::numstat_failure_after_successful_path_check_propagates_without_a_scope_receipt ... ok
+test agent_workflow::project_pipeline::edge_tests::policy_growth_after_metadata_is_bounded_and_cannot_be_accepted ... ok
+test agent_workflow::project_pipeline::edge_tests::strict_acceptance_checks_gate_binding_even_for_automatic_design_acceptance ... ok
+test agent_workflow::project_pipeline::edge_tests::strict_draft_rejects_requirements_without_objective_checks ... ok
+test agent_workflow::project_pipeline::edge_tests::strict_scope_rejects_protected_and_production_documents_and_bad_git_refs ... ok
+test agent_workflow::project_pipeline::edge_tests::test_report_replacement_with_directory_refuses_receipt_and_recovers ... ok
+test agent_workflow::project_pipeline::tests::policy_validation_rejects_unknown_versions_and_unbound_project_checks ... ok
+test agent_workflow::project_pipeline::tests::test_counts_require_a_report_with_enough_passed_tests_and_bounded_skips ... ok
+test agent_workflow::verification::script_tests::integration_refuses_a_missing_source_ref_before_running_checks_or_saving_a_pass ... ok
+test agent_workflow::verification::script_tests::powershell_materialization_preserves_unicode_and_encodes_the_script_path_as_data ... ok
+test agent_workflow::delivery::source_publication::tests::worktrees_share_a_bounded_queue_and_io_failures_keep_existing_entries ... ok
+test codex_auth::failure_tests::failed_model_messages_explain_unavailable_models_and_redact_keys ... ok
+test codex_auth::tests::device_output_never_includes_arbitrary_diagnostics_or_partial_codes ... ok
+test codex_auth::tests::only_a_completed_model_reply_confirms_connectivity ... ok
+test codex_auth::transient_failure_tests::final_error_wins_over_reconnecting_notices_and_explains_transient_gateway_status ... ok
+test codex_configuration::tests::scoped_providers_validate_and_preserve_responses_auth_without_secrets_in_argv ... ok
+test console_session::delete::tests::command_preview_cleanup_normalizes_the_project_parent_alias ... ok
+test console_session::delete::tests::deletes_task_checkout_on_its_branch_or_detached_after_branch_cleanup ... ok
+test console_session::delete::tests::deletion_journal_cannot_target_another_task_or_a_parent_directory ... ok
+test console_session::delete::tests::detached_checkout_deletion_recovers_from_saved_journal ... ok
+test console_session::delete::tests::interrupted_deletion_finishes_without_creating_an_archive_or_leaving_a_journal ... ok
+test console_session::delete::tests::preview_and_journal_refuse_checkout_on_another_named_branch ... ok
+test agent_workflow::verification::script_tests::preparation_milestone_skips_future_app_gates_but_final_delivery_runs_them ... ok
+test console_session::retention::apply::tests::interrupted_cleanup_restores_original_bytes_and_discard_count ... ok
+test deployment_approval::tests::approval_errors_keep_the_saved_request_and_release_the_lock ... ok
+test deployment_approval::tests::interrupted_release_reconciles_only_its_approved_preimage_and_native_transaction ... ok
+test diagnostic_redaction::tests::direct_roles_without_an_explicit_key_receive_the_generic_diagnostic_filter ... ok
+test console_session::delete::tests::preview_and_journal_refuse_checkout_replaced_with_foreign_repository ... ok
+test evolution_activation::tests::any_user_change_prevents_all_source_rollbacks ... ok
+test evolution_evidence::tests::accepted_faults_are_not_reissued_and_proactive_review_is_bound_to_all_source_heads ... ok
+test evolution_evidence::tests::collects_only_fault_leads_redacts_them_and_preserves_the_evidence ... ok
+test evolution_evidence::tests::imports_typed_legacy_incidents_and_native_checkpoint_faults_without_business_rejections ... ok
+test evolution_evidence::tests::live_locks_bad_json_and_links_cannot_supply_a_fault_lead ... ok
+test evolution_evidence::tests::malformed_roots_and_oversized_files_are_bounded_without_creating_state ... ok
+test evolution_evidence::tests::system_parent_aliases_are_resolved_but_evidence_symlinks_are_rejected ... ok
+test legacy_audit::tests::a_rejected_legacy_audit_update_is_not_presented_as_an_accepted_closure ... ok
+test mcp::settings::diagnostic_tests::diagnostic_copies_mask_unregistered_credentials_without_changing_numeric_fields ... ok
+test native_activation::tests::completed_operation_unlocks_even_with_an_inherited_file_description ... ok
+test native_activation::tests::interrupted_first_install_removal_can_be_completed_twice ... ok
+test native_activation::tests::interrupted_restore_is_reconciled_and_foreign_change_is_preserved ... ok
+test native_activation::tests::tampered_backup_never_replaces_the_candidate ... ok
+test native_isolation::tests::protected_scope_matches_components_and_project_root ... ok
+test native_isolation::tests::seatbelt_paths_are_parameters_and_protected_roots_are_explicit ... ok
+test native_lifecycle::tests::desktop_listening_is_not_ready_until_the_webview_reports_initialization ... ok
+test native_lifecycle::tests::handoff_rejects_an_old_process_and_requires_an_acknowledgement_for_this_action ... ok
+test evolution_activation::tests::multi_repository_rollback_retains_history_and_recovers_partial_merge ... ok
+test native_service_upgrade::tests::health_response_from_another_instance_or_pid_is_not_readiness ... ok
+test native_supervision::tests::cron_uses_local_time_and_skips_missing_dst_hour ... ok
+test native_wait::tests::a_configuration_update_invalidates_a_readiness_observation_before_mutation ... ok
+test native_preview::tests::accepted_nonblocking_socket_receives_fragmented_headers ... ok
+test provider_usage::tests::identical_physical_requests_are_both_charged_and_recovery_does_not_charge_twice ... ok
+test providers::capability_tests::only_declared_reasoning_levels_are_forwarded_without_private_metadata ... ok
+test providers::windows_codex::tests::cached_cli_is_discovered_without_path_and_staging_copies_are_ignored ... ok
+test providers::windows_codex::tests::store_desktop_executable_resolves_to_the_bundled_cli_and_never_to_an_app_alias ... ok
+test recovery::tests::replan_retry_identity_ignores_request_order_and_spacing_but_tracks_changed_work ... ok
+test recovery::tests::restarting_a_saved_referee_call_reuses_its_retry_admission ... ok
+test source_contracts::tests::actual_interpreter_and_php_close_tag_boundaries ... ok
+test source_contracts::tests::invalid_layout_and_comment_injections_are_rejected ... ok
+test native_wait::tests::long_retry_delay_and_a_reserved_last_resume_survive_an_incomplete_transition ... ok
+test source_contracts::tests::string_contents_and_original_continuations_cannot_be_normalized_away ... ok
+test workflow_contract::tests::acceptance_continuation_validates_defaults_overrides_and_terminal_boundaries ... ok
+test workflow_contract::tests::acceptance_ledger_requires_review_phase_and_no_open_blockers ... ok
+test workflow_contract::tests::acceptance_script_shell_preserves_old_receipts_and_binds_new_versions ... ok
+test workflow_contract::tests::an_unbound_historical_blocker_is_preserved_without_inventing_a_requirement ... ok
+test workflow_contract::tests::coverage_continuation_retains_frozen_spec_checks_and_remaining_task_identity ... ok
+test workflow_contract::tests::managed_review_uses_finding_identity_and_does_not_block_on_out_of_scope_issues ... ok
+test workflow_contract::tests::new_incremental_coverage_rules_require_all_changed_lines ... ok
+test workflow_contract::tests::new_input_carries_unresolved_issues_and_consumed_rounds_without_resetting_history ... ok
+test workflow_contract::tests::obsolete_future_gates_recheck_the_saved_candidate_without_resetting_budget ... ok
+test workflow_contract::tests::omitted_unresolved_findings_still_count_as_consecutive_acceptance_failure ... ok
+test workflow_contract::tests::planned_fix_and_omitted_issue_never_close_without_verified_explicit_decision ... ok
+test workflow_contract::tests::referee_order_to_fix_is_not_a_completed_repair ... ok
+test workflow_contract::tests::repeated_acceptance_failure_arbitrates_even_when_finding_identity_changes ... ok
+test workflow_contract::tests::replanning_cannot_retire_required_revalidation ... ok
+test workflow_contract::tests::review_boundaries_reject_missing_failed_stale_and_unfrozen_gates_without_writes ... ok
+test workflow_contract::tests::spec_change_migrates_issues_invalidates_acceptance_and_preserves_history_and_budget ... ok
+test workflow_contract::tests::spec_migration_failure_is_atomic_when_revalidation_has_no_owner ... ok
+test workflow_contract::tests::staged_checks_preserve_final_obligations_and_historical_fallback ... ok
+test workflow_contract::tests::staged_recovery_accepts_a_renumbered_checked_tree_but_refuses_other_bindings ... ok
+test workflow_contract::tests::stale_acceptance_blocks_unrelated_dependents_until_covering_revalidation ... ok
+test workflow_contract::tests::structured_worker_can_replan_without_changing_frozen_requirements ... ok
+test workflow_contract::tests::unknown_acceptance_reference_cannot_advance_or_change_the_ledger ... ok
+test workflow_contract::tests::user_revision_replans_after_arbitration_and_requires_new_verification ... ok
+test source_contracts::tests::supported_headers_preserve_original_bytes_and_directives ... ok
+
+failures:
+
+---- agent_workflow::edge_tests::same_frozen_plan_continues_to_assignments_without_repeating_initial_red_checks stdout ----
+
+thread 'agent_workflow::edge_tests::same_frozen_plan_continues_to_assignments_without_repeating_initial_red_checks' (426) panicked at crates/auto-monitor-core/src/workflow_edge_tests.rs:16:53:
+called `Result::unwrap()` on an `Err` value: "角色执行器须为现有可执行文件的绝对路径"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    agent_workflow::edge_tests::same_frozen_plan_continues_to_assignments_without_repeating_initial_red_checks
+
+test result: FAILED. 117 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 2.91s
+

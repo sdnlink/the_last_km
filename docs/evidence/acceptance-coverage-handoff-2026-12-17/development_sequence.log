@@ -2,9 +2,9 @@
 running 33 tests
 test already_reviewed_legacy_comments_remain_usable_for_implementation ... ok
 test an_already_approved_stage_cannot_be_accepted_for_another_candidate ... ok
-test artifact_tampering_and_foreign_function_inventory_are_rejected ... ok
 test all_stages_require_independent_review_before_implementation ... ok
 test changed_frozen_spec_cannot_reuse_same_input_revision_approvals ... ok
+test artifact_tampering_and_foreign_function_inventory_are_rejected ... ok
 test common_acceptance_requires_the_current_stage_review_and_an_intact_artifact ... ok
 test contracts_reject_literal_changes_and_old_pending_baselines ... ok
 test contracts_require_real_comments_and_cannot_change_executable_text ... ok
@@ -34,5 +34,5 @@ test rejected_native_artifact_returns_to_writable_worker_without_report_only_loo
 test unaccepted_or_wrong_version_predecessors_cannot_start_later_stage ... ok
 test two_repositories_resume_after_preparation_and_deliver_with_the_real_stage_gate ... ok
 
-test result: ok. 32 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 40.61s
+test result: ok. 32 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 27.14s
 

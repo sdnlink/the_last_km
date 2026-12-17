@@ -1,0 +1,70 @@
+{
+  "observed_at": 1797473170,
+  "reviewer": "/root/recovery_review",
+  "verdict": "accept",
+  "scope": "同输入同冻结版本Plan续接及已有coverage交接修复候选，排除两处无关预存解析修改",
+  "findings": [],
+  "notes": [
+    "同版本续接先执行原规格、脚本和权限校验；首次或新输入保留SpecCheck。",
+    "真实run回归核对阶段、冻结版本、预算、调用数与未重跑初始红灯。",
+    "回归从保存的冻结状态恢复；未完整重演首次开发，现场任务和App验收依实际后续回执判断。"
+  ],
+  "coverage": {
+    "measured": 61,
+    "hit": 61,
+    "report": "coverage.json"
+  },
+  "checks": {
+    "protocol_reports": {
+      "passed": 11,
+      "failed": 0,
+      "ignored": 0,
+      "log": "protocol_reports.log"
+    },
+    "plan_validation": {
+      "passed": 15,
+      "failed": 0,
+      "ignored": 0,
+      "log": "plan_validation.log"
+    },
+    "auto_monitor_core": {
+      "passed": 118,
+      "failed": 0,
+      "ignored": 1,
+      "log": "auto_monitor_core.log"
+    },
+    "role_routing": {
+      "passed": 5,
+      "failed": 0,
+      "ignored": 1,
+      "log": "role_routing.log"
+    },
+    "plan_coverage": {
+      "passed": 5,
+      "failed": 0,
+      "ignored": 0,
+      "log": "plan_coverage.log"
+    },
+    "development_sequence": {
+      "passed": 32,
+      "failed": 0,
+      "ignored": 1,
+      "log": "development_sequence.log"
+    },
+    "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker": {
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "log": "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker.log"
+    },
+    "invalid_terminal_handoff_is_rejected_before_final_publication": {
+      "passed": 1,
+      "failed": 0,
+      "ignored": 0,
+      "log": "invalid_terminal_handoff_is_rejected_before_final_publication.log"
+    }
+  },
+  "passed": 188,
+  "ignored": 3,
+  "candidate_manifest_sha256": "9b45d5ed232ba903938408a3d3d7d588548c9a8b1c818e419f7fd767df65844f"
+}

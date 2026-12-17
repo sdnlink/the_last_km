@@ -1,5 +1,5 @@
    Compiling auto-monitor-cli v0.4.7 (/tmp/acceptance-coverage-handoff-candidate/crates/auto-monitor-cli)
-    Finished `dev` profile [unoptimized] target(s) in 4.55s
+    Finished `dev` profile [unoptimized] target(s) in 5.01s
 {
   "applied": true,
   "removed_bytes": 0,

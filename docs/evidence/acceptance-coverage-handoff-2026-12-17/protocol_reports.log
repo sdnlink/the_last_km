@@ -9,8 +9,8 @@ test only_reviewer_acceptance_can_select_the_next_coverage_handoff ... ok
 test rejects_each_binding_mismatch_without_repairing_it ... ok
 test rejects_invalid_json_non_objects_and_incomplete_or_unknown_top_level_fields ... ok
 test validates_top_level_field_types_summary_and_action_requirements ... ok
-test rejects_cross_role_payloads_and_preserves_fields_only_in_their_own_stage ... ok
 test wait_probes_are_additive_and_reject_commands_unsafe_paths_and_unbounded_probes ... ok
+test rejects_cross_role_payloads_and_preserves_fields_only_in_their_own_stage ... ok
 
 test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 

@@ -55,5 +55,33 @@
     "sha256": "25c87a46ffef668531a72fd6c17e8a1f35b7cbfd2845c660bfed81438b60173b",
     "reviewer": "/root/handoff_reviewer",
     "verdict": "accept"
+  },
+  {
+    "stage": "design_document",
+    "artifact": "frozen-plan-stages/design_document.json",
+    "sha256": "fcea7124a6c6c257bdbe08852d24586f546a7003652ef4ebecc3119b3e9c76b8",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept"
+  },
+  {
+    "stage": "scaffold",
+    "artifact": "frozen-plan-stages/scaffold.json",
+    "sha256": "f9fbce1790ed6b9d640d2e32f6d483bf99fd9c526011091911f1a03450980c52",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept"
+  },
+  {
+    "stage": "pseudocode",
+    "artifact": "frozen-plan-stages/pseudocode.json",
+    "sha256": "d2b8ab85d73dd26f2e2896fbf4f72ef4a6454d9192283e381edcb68a89e7ef2f",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept"
+  },
+  {
+    "stage": "function_contracts",
+    "artifact": "frozen-plan-stages/function_contracts.json",
+    "sha256": "2ff984c50fe8870b26a141a51fb3255ba636d502f4e58e5d2918996df947fd00",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept"
   }
 ]

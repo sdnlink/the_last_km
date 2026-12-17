@@ -57,12 +57,17 @@
       }
     },
     "crates/auto-monitor-core/src/agent_workflow.rs": {
-      "measured": 2,
-      "hit": 2,
+      "measured": 7,
+      "hit": 7,
       "missing": [],
       "counts": {
-        "2104": 49,
-        "2105": 49
+        "1929": 2,
+        "1930": 1,
+        "1932": 1,
+        "1933": 1,
+        "1934": 1,
+        "2111": 49,
+        "2112": 49
       }
     },
     "crates/auto-monitor-core/src/agent_turn.rs": {
@@ -70,9 +75,9 @@
       "hit": 3,
       "missing": [],
       "counts": {
-        "366": 300,
+        "366": 303,
         "367": 96,
-        "368": 204
+        "368": 207
       }
     },
     "crates/auto-monitor-core/src/planning.rs": {
@@ -90,10 +95,10 @@
       "hit": 4,
       "missing": [],
       "counts": {
-        "208": 732,
-        "218": 558,
+        "208": 735,
+        "218": 559,
         "219": 17,
-        "220": 549
+        "220": 550
       }
     },
     "crates/auto-monitor-core/src/agent_report_correction.rs": {
@@ -107,20 +112,20 @@
       }
     }
   },
-  "measured": 56,
-  "hit": 56,
+  "measured": 61,
+  "hit": 61,
   "profiles": {
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/7-2714848488303819671_0.profraw": "2ece57f7ce4f1056689982f4c8768cf5b3ad9c2bd3dfeac2979aaedb8dbf1afb",
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/3-2714848488303819671_0.profraw": "6609cc1b4f98025b79e848dcc30dfaaa4a7e33e09d504c05399c852cdd26dbf1",
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/13-4220135784591326101_0.profraw": "a0312eb2894a1eae29f888e4c54a1b6b73c6c2ab33bd0ccc02b6459f1d0a9e40",
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/19-4220135784591326101_0.profraw": "3c0eda2d22d9891cbd9a208351b7190698380a24c2a11eb8adc959d8a49324b9",
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/39-4220135784591326101_0.profraw": "39d217ecee96059b97b246f6a9a4302155168991bc86e64fb11a15e6e2998b1f",
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/5549-9285661446759505477_0.profraw": "5643aff713fde36d3df2f19b99bc28c1db2887f92cc987aec008c9ceb9609e8d",
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/1263-12134956423589022552_0.profraw": "ee9f5d97b4ced1211514bc115747167e1794562e445446686b39cdcdf3c4d9a8",
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/11-2714848488303819671_0.profraw": "310208dd2d53e7121b270ddb3182633d9c8f92d70f4eaf8026f2718089acf9a0",
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/5561-15710766554957486934_0.profraw": "d247d1938f7aaa791e4417ad0c854ce0826539ca22bc16eba41180c133d1b5b2",
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/1285-17539635141945583231_0.profraw": "c8ef44e9de551e3dc4cf72baf028ff9ae74e40b19072284f3c557cb0657c34af",
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/6051-15710766554957486934_0.profraw": "40964f5e33b5b1c01206df8e90a4fc3acb3ff6988091dfc1e020cb0f905e79fd",
-    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/1269-2173221452006799450_0.profraw": "b6c70152f29042f4bcb7aebed02bc6e709fa4a21ea6acc74803cb08a4b9c7f03"
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/4-9285666944317644357_0.profraw": "b0cb1b7815ea5e7d91b58f0ea17641762d777971cbda4874713788b7ddb7ef43",
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/32-11199360754045924195_0.profraw": "93e03cf8026ace1afdeff3bce403512ddef65f13c34a125e91d1b37efb2dce33",
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/1320-17539640658831074943_0.profraw": "a0e511243a93002e453513b55442377073e3791b91309ddc720facc2d9f2feb3",
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/1308-2714853985861958551_0.profraw": "4b50856121bf2c264cb26e25daf5e31c03b37e9569503ade331029345db7bdcc",
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/16-2173226949564938330_0.profraw": "5951e9d8e836173fdc807cfecd6dc18f6f0966872fa23207b9a4a2a3794d1ff4",
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/1314-12134961921147161432_0.profraw": "a2815165e2c83f0ae70b10d618fc20a6af586bfbfd97757f5a1c2f5ce4369ab2",
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/5584-15710772622672534358_0.profraw": "a403b0a00cce7d7447182d508e269d106e5b9c922842c84ce59f53471748fd2a",
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/38-11199360754045924195_0.profraw": "7e95ec8478134d404eb80385829a95a39a26ebcb2a5986bf1a4bab9d82324edf",
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/1312-2714853985861958551_0.profraw": "25178b71912ecf9f8d175bfa33773049808a08b31d56108b0ef795b179dc5f4c",
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/1304-2714853985861958551_0.profraw": "0e9c47b9cca48111efcfb00ef8b3150406572dd16e2061e24d6f62c28613a220",
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/58-11199360754045924195_0.profraw": "cc49a4c38eaf712525d746a26177ddcc61ffa86032fdf8bbfe7ca1b64b3ac310",
+    "/tmp/acceptance-handoff-profiles/094becd79ab747698b0a99d1bbe954c7/6074-15710772622672534358_0.profraw": "746bb92f54255619071904c8fb40c2369d22a49a125fb97e30cf95b193eaa2bf"
   }
 }

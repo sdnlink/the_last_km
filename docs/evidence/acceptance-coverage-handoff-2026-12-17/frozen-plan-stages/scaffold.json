@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "FROZEN1"
+  ],
+  "content": "引用既有agent_workflow::run中Plan分支及现有freeze_draft，不新增函数或状态。保持run签名与现有H7，新增H11仅映射同版本重排的行为；尚未改源码。",
+  "functions": [
+    {
+      "id": "H11",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run(",
+      "criterion_ids": [
+        "FROZEN1"
+      ],
+      "steps": [],
+      "comment": ""
+    }
+  ]
+}

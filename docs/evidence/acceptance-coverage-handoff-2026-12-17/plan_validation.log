@@ -1,7 +1,7 @@
 
 running 15 tests
-test accepts_and_preserves_complete_ordered_contracts_and_accepted_coverage ... ok
 test accepts_and_preserves_concrete_verification_with_mathematical_bold_given ... ok
+test accepts_and_preserves_complete_ordered_contracts_and_accepted_coverage ... ok
 test assignment_handoff_accepts_only_supported_next_stages ... ok
 test assignment_limit_counts_normalized_contract_using_reference_json_spacing ... ok
 test compares_registered_first_assignment_after_normalization_and_preserves_input ... ok
@@ -16,5 +16,5 @@ test validates_integration_targets_and_verification_write_boundaries ... ok
 test validates_structured_assertions_in_english_and_chinese ... ok
 test complete_plan_limit_counts_original_json_with_reference_spacing ... ok
 
-test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.88s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
 

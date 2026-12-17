@@ -1,0 +1,15 @@
+   Compiling auto-monitor-core v0.4.7 (/tmp/acceptance-coverage-handoff-candidate/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 26.08s
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/tmp/auto-monitor-codex-coverage/target/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 25 个当前构建根及 250 个依赖节点"
+    }
+  ]
+}

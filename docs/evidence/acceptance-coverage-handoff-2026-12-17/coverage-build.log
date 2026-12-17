@@ -1,5 +1,5 @@
    Compiling auto-monitor-core v0.4.7 (/tmp/acceptance-coverage-handoff-candidate/crates/auto-monitor-core)
-    Finished `test` profile [unoptimized] target(s) in 3m 08s
+    Finished `test` profile [unoptimized] target(s) in 3m 44s
 {
   "applied": true,
   "removed_bytes": 0,

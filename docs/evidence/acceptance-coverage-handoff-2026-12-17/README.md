@@ -7,8 +7,9 @@
 - Reviewer 的 `review/accept` 报告可填写 `after_accept=coverage`，派单也可声明相同默认值。报告的非 null 值优先；省略或 `continue` 保持原执行行为。发布前拒绝未知路由及没有剩余派单的 coverage。
 - 发布成功后，原接收事务同时保存 accepted、coverage 阶段、绑定的交接回执及剩余计划提案。提案保留未接收派单的编号和依赖、冻结规格及原验收脚本；不重跑已接收 Worker，不改预算。coverage 仍经独立 Reviewer 接收或退回，不绕过开发阶段与业务验收。
 - 普通任务在裁判要求重排后，若规划修正耗尽并保存当前输入版本的明确停滞，也可使用原 `replan-recovery` 入口。活动任务、旧版本、无阻塞及其他阶段不因此开放。原事务继续保存修正要求、审计和累计用量。
+- 已冻结的同输入、同规格重规划，先经过原完整规格和脚本校验，再保存 `freeze_draft` 准备的 `PlanAssignments` 状态，不把已完成的候选送回初始红灯。首次或新版本保留原 SpecCheck。`live-frozen-baseline-loop.json` 保存真实任务的 A-10 已成功却被重新要求失败的原始回执；新增真实运行测试覆盖该恢复路径及版本、预算保持。
 
-`stages/` 保存主修复的四阶段产物；`recovery-stages/` 保存现场发现恢复入口缺口后的四阶段补充产物。`stage-reviews.json` 记录实际独立 Reviewer 接收与摘要。
+`stages/` 保存主修复的四阶段产物；`recovery-stages/`、`frozen-plan-stages/` 分别保存现场发现恢复入口和同版本基线续接缺口后的四阶段补充产物。`stage-reviews.json` 记录实际独立 Reviewer 接收与摘要。
 
 ## 候选与验证
 
@@ -35,3 +36,5 @@ python3.12 docs/evidence/acceptance-coverage-handoff-2026-12-17/measure-coverage
 ```
 
 脚本中的 LLVM、构建目录和候选目录属于本次验证环境，不是应用运行配置。最终回执以实际日志及摘要为准。
+
+续接会话已重新汇总同一候选的实际 LLVM profile，七个生产文件的增改可执行行命中 61/61。八组检查共 188 项通过、3 项辅助进程入口 ignored；`final-review.json` 保存独立 Reviewer 结论及逐组计数。最后一次修正测试准备后，`candidate-files.json` 的测试源码摘要已同步，生产源码和实际测试程序摘要核对一致。

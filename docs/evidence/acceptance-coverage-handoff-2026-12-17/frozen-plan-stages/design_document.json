@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "FROZEN1"
+  ],
+  "content": "真实task-3第66次Plan已逐字返回当前冻结规格及11份验收脚本，但agent_workflow::run在freeze_draft校验后丢弃updated的PlanAssignments状态，强制重进SpecCheck；对已完成T-3文档的A-10期待失败，实际退出0，使有效候选再次回Plan。这是同一输入版本剩余派单重规划的衔接缺陷。最小修复：沿已有freeze_draft先执行全部规格/脚本/权限/检查校验；若旧checkpoint已有当前input_revision冻结规格（enabled）且updated与旧spec_version相同，则保存updated并直接沿其既有PlanAssignments阶段继续。新规格、不同版本或未冻结仍走原SpecCheck。无新字段、API、配置或批准层；不修改历史失败，不重跑已接收Worker，不改原预算。测试真实typed流程：首次仍执行预期失败基线，接收文档后返回Plan同版本重排，原断言现已成功，续跑不得再次做初始红灯；剩余派单仍要四准备阶段、coverage与最终验证。只涉及已有run一函数分支及测试。",
+  "functions": []
+}

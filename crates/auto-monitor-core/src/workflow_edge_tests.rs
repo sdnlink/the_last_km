@@ -2,6 +2,55 @@ use super::*;
 use project_pipeline::edge_tests::Project;
 
 #[test]
+fn same_frozen_plan_continues_to_assignments_without_repeating_initial_red_checks() {
+    let project = Project::new();
+    fs::write(project.0.join("completed.md"), "已完成的文档候选\n").unwrap();
+    project.git(&["add", "completed.md"]);
+    project.git(&["commit", "-m", "准备已完成候选"]);
+    let directory = project.0.join("saved-run");
+    let mut config = project.state().config;
+    config.worker = serde_json::from_value(json!({"program":std::env::current_exe().unwrap(),"provider":"adapter","args":["{context}","{report}"]})).unwrap();
+    config.reviewer = config.worker.clone();
+    config.task_type = "code".into();
+    config.max_agent_calls = 1;
+    config.checks.insert("baseline".into(),
+        "test -f completed.md || { echo DOCUMENT_MISSING; exit 7; }".into());
+    config.checks.insert("syntax".into(), "git diff --check".into());
+    initialize(&directory, "frozen-replan", config).unwrap();
+    let mut state = read(&directory).unwrap();
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    let requirements = json!([
+        {"id":"R1","criterion_id":"main:1","requirement":"交付文档","acceptance":"文档存在",
+         "check_ids":["baseline"],"precheck_ids":["syntax"],"red_checks":[{"check_id":"baseline","failure_marker":"DOCUMENT_MISSING"}]},
+        {"id":"R2","criterion_id":"req:1:1","requirement":"只读验证","acceptance":"重读文档",
+         "check_ids":["baseline"]}
+    ]);
+    // A resumed run already froze this exact specification before implementation.
+    crate::workflow_contract::freeze_requirements(&mut checkpoint,
+        serde_json::from_value(requirements.clone()).unwrap(), vec![]).unwrap();
+    let frozen_version = crate::workflow_contract::version(&checkpoint).clone();
+    checkpoint.receipts.insert(crate::workflow_contract::REQUIRED.into(), json!(true));
+    state.calls = 1;
+    account_usage(&directory, &mut state, true).unwrap();
+    checkpoint.budget.used = serde_json::from_value(state.used_budget()).unwrap();
+    let original_budget = checkpoint.budget.clone();
+    let mut report = turn::template(RunPhase::Plan, &state, &checkpoint);
+    report["spec"] = requirements;
+    state.pending = Some(report);
+    state.pending_phase = Some(RunPhase::Plan);
+    save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    persist(&directory, &mut state).unwrap();
+    run(&directory, &AtomicU8::new(0), |_, _| {}).unwrap();
+    let after = read(&directory).unwrap();
+    let saved = open_run(&after.checkpoint_directory, &after.binding).unwrap();
+    assert_eq!(saved.phase, RunPhase::PlanAssignments, "{}", after.last_error);
+    assert_eq!(*crate::workflow_contract::version(&saved), frozen_version);
+    assert_eq!(saved.budget, original_budget);
+    assert_eq!(after.calls, 1, "消费捕获报告不新增模型调用");
+    assert!(!directory.join("spec-check").exists(), "不对已实现候选重跑初始红灯");
+}
+
+#[test]
 fn blocked_phase_progress_can_use_existing_replan_without_a_managed_escalation() {
     for phase in [RunPhase::Plan, RunPhase::PlanAssignments, RunPhase::Coverage] {
         let project = Project::new();

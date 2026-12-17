@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "FROZEN1"
+  ],
+  "content": "引用既有agent_workflow::run中Plan分支及现有freeze_draft，不新增函数或状态。保持run签名与现有H7，新增H11仅映射同版本重排的行为；尚未改源码。",
+  "functions": [
+    {
+      "id": "H11",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run(",
+      "criterion_ids": [
+        "FROZEN1"
+      ],
+      "steps": [
+        "沿现有Plan dispatch流程先调用validate_draft与freeze_draft，在updated上完整核对规格、脚本和冻结权限。",
+        "只有checkpoint的enabled为true（冻结规格属于当前input_revision）且updated.spec_version与旧版本完全相同，才保存updated并返回；updated.phase已由freeze_draft设为PlanAssignments。",
+        "初次冻结、不同输入或新版本仍沿原SpecCheck执行初始红灯，不改变任何验收断言。",
+        "保持旧失败回执、候选、accepted和累计预算，不在本轮直接派发或启动实施。"
+      ],
+      "comment": "输入原运行目录、控制及回调；已完成freeze_draft校验的同输入同冻结版本Plan报告沿updated的PlanAssignments续接，不重复初始红灯；首次或新版本保留SpecCheck；不改验收断言、候选、已接收记录和累计预算；验收FROZEN1"
+    }
+  ]
+}

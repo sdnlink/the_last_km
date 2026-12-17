@@ -1,0 +1,82 @@
+{
+  "call": 67,
+  "stage": "plan",
+  "input_revision": "0e33c27e0f234a2ce58be6de2458e3f75c4d8015d4e613d604fc8af0c412455d",
+  "spec_version": "7223653e4ff49bbdaf77a54460401432d456b465c0a83c94f5e98cfcf386f94c",
+  "baseline_check": {
+    "attempts": 1,
+    "base_commit": "5d43fee94ad6131f8a07235f74693dac21004a44",
+    "checks": {
+      "A-10": {
+        "artifact_paths": [
+          "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/1-stdout.log",
+          "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/1-stderr.log"
+        ],
+        "check_id": "A-10",
+        "command": "/bin/sh /home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/A-10.sh",
+        "coverage_profiles": null,
+        "detail": null,
+        "exit_code": 0,
+        "failure_digest": null,
+        "interruption": null,
+        "passed": true,
+        "stderr": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/1-stderr.log",
+        "stdout": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/1-stdout.log",
+        "stdout_observation": {
+          "bytes": 71,
+          "integer": null,
+          "sha256": "6de00ad78938a1024efb572b4d3611dbe54d4137ef32c71e3046b5f00fa1b602"
+        }
+      },
+      "A-10:syntax": {
+        "artifact_paths": [
+          "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/0-stdout.log",
+          "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/0-stderr.log"
+        ],
+        "check_id": "A-10:syntax",
+        "command": "/bin/sh -n /home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/A-10.sh",
+        "coverage_profiles": null,
+        "detail": null,
+        "exit_code": 0,
+        "failure_digest": null,
+        "interruption": null,
+        "passed": true,
+        "stderr": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/0-stderr.log",
+        "stdout": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/0-stdout.log",
+        "stdout_observation": {
+          "bytes": 0,
+          "integer": null,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "A-11:syntax": {
+        "artifact_paths": [
+          "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/2-stdout.log",
+          "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/2-stderr.log"
+        ],
+        "check_id": "A-11:syntax",
+        "command": "/bin/sh -n /home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/A-11.sh",
+        "coverage_profiles": null,
+        "detail": null,
+        "exit_code": 0,
+        "failure_digest": null,
+        "interruption": null,
+        "passed": true,
+        "stderr": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/2-stderr.log",
+        "stdout": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/spec-check/000066/attempt-0001/2-stdout.log",
+        "stdout_observation": {
+          "bytes": 0,
+          "integer": null,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      }
+    },
+    "failures": [
+      "A-10 在 1 次基线检查中有 0 次按预期失败，要求至少 1 次"
+    ],
+    "input_revision": "0e33c27e0f234a2ce58be6de2458e3f75c4d8015d4e613d604fc8af0c412455d",
+    "passed": false,
+    "repository": "main",
+    "tree": "b572f9b0a5fe087303213e36c316274dc138e11a"
+  }
+}

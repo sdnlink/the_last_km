@@ -502,14 +502,29 @@ fn stage_role_child() {
                 }
             }
             let output_root = Path::new(context["execution_root"].as_str().unwrap());
+            fs::create_dir_all(output_root).unwrap();
             let mut results = vec![];
             for id in context["task"]["check_ids"].as_array().unwrap() {
                 let command = context["checks"][id.as_str().unwrap()].as_str().unwrap();
-                let result = std::process::Command::new("/bin/sh")
+                #[cfg(unix)]
+                let result = std::process::Command::new("sh")
                     .current_dir(root)
                     .args(["-c", command])
                     .output()
                     .unwrap();
+                #[cfg(windows)]
+                let result = {
+                    let script = if command == "true" {
+                        "exit 0"
+                    } else {
+                        "if ((Test-Path app.rs) -and ((Get-Content -Raw app.rs).Contains('{ 99 }'))) { exit 0 }; Write-Output EXPECTED_BASELINE_FAILURE; exit 1"
+                    };
+                    std::process::Command::new("powershell.exe")
+                        .current_dir(root)
+                        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+                        .output()
+                        .unwrap()
+                };
                 assert!(result.status.success(), "{stage}: {command}");
                 let stdout = output_root.join(format!("{}.stdout", id.as_str().unwrap()));
                 let stderr = stdout.with_extension("stderr");

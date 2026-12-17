@@ -66,9 +66,15 @@ fn relative_evidence_resolves_only_existing_unambiguous_files_and_keeps_original
         "check.log",
         "missing.log",
         "../outside",
-        "C:\\report.txt",
         "",
     ] {
+        let mut report = json!({"execution_results":[{"artifacts":["docs/design.md",invalid]}]});
+        let original = report.clone();
+        assert!(resolve_artifact_paths(&mut report, &workspace, &execution).is_err());
+        assert_eq!(report, original);
+    }
+    #[cfg(windows)]
+    for invalid in [r"C:\report.txt", r"\\server\share\report.txt"] {
         let mut report = json!({"execution_results":[{"artifacts":["docs/design.md",invalid]}]});
         let original = report.clone();
         assert!(resolve_artifact_paths(&mut report, &workspace, &execution).is_err());

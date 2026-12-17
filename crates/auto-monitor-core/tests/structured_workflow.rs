@@ -1379,7 +1379,13 @@ esac
     }
     let state = agent_workflow::read(&run).unwrap();
     let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
-    assert_eq!(checkpoint.accepted, ["PREP-design_document", "PREP-scaffold", "PREP-pseudocode", "PREP-function_contracts", "BUILD", "VERIFY"]);
+    let mut expected_accepted=vec!["PREP-design_document".to_owned(),"PREP-scaffold".into(),"PREP-pseudocode".into(),"PREP-function_contracts".into()];
+    if model=="change-approved" {
+        let suffix=&checkpoint.receipts["/contract/spec"]["version"].as_str().unwrap()[..8];
+        expected_accepted.extend(["design_document","scaffold","pseudocode","function_contracts"].map(|stage|format!("PREP-{stage}-{suffix}")));
+    }
+    expected_accepted.extend(["BUILD".into(),"VERIFY".into()]);
+    assert_eq!(checkpoint.accepted, expected_accepted);
     assert_eq!(
         fs::read_to_string(project.join("app.txt")).unwrap(),
         "delivered\n"

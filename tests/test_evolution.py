@@ -146,10 +146,14 @@ class EvolutionTests(unittest.TestCase):
     def test_clean_validation_rejects_candidate_depending_on_uncommitted_ignored_files(self):
         self.config.provider=IgnoredDependencyWorker('worker',list(self.worker.scripts))
         record=self.engine.run()
-        self.assertEqual(record['monitor_status'],'done',record.get('summary'))
-        self.assertEqual(record['phase'],'candidate_failed',record.get('summary'))
+        # The controller now checks an isolated source copy before Reviewer.
+        self.assertEqual(record['monitor_status'],'failed',record.get('summary'))
+        self.assertEqual(record['phase'],'rejected',record.get('summary'))
         self.assertTrue((Path(record['workspace'])/'.auto-monitor/value.txt').is_file())
-        self.assertFalse((Path(record['validation_workspace'])/'.auto-monitor/value.txt').exists())
+        logs=list(self.engine.directory.rglob('*check-002.log'))
+        self.assertTrue(logs)
+        self.assertTrue(any('FileNotFoundError' in path.read_text() and 'value.txt' in path.read_text() for path in logs))
+        self.assertEqual(len(self.config.provider.calls),1)
         self.assertEqual(git(self.source,'rev-parse','HEAD'),self.base)
 
     def test_local_source_changes_during_evolution_are_preserved(self):

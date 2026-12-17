@@ -15,9 +15,10 @@ pub fn plan(context: &Value, report: &mut Value) {
     let criteria: Vec<_> = criteria.into_iter().collect();
     let mut preparation=Vec::new();
     let mut previous=String::new();
+    let suffix=if context["accepted"].as_array().is_some_and(|rows|rows.iter().any(|id|id.as_str().unwrap_or("").starts_with("PREP-"))) {format!("-{}",&context["report_template"]["spec_version"].as_str().unwrap_or("replan")[..8])}else{String::new()};
     for stage in STAGES {
-        let id=format!("PREP-{stage}");
-        let file=format!("docs/development/{stage}.json");
+        let id=format!("PREP-{stage}{suffix}");
+        let file=format!("docs/development/{stage}{suffix}.json");
         let mut task=tasks[0].clone();
         let object=task.as_object_mut().unwrap();
         for field in ["kind","targets","integration_scope","atomic_reason","publication_source_task"] {object.remove(field);}

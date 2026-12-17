@@ -11,6 +11,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '${{ matrix.python }}'
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -27,6 +28,7 @@ jobs:
           ln -sf "$(command -v python)" "$test_tools_dir/python"
           ln -sf "$(command -v python)" "$test_tools_dir/python3"
           ln -sf "$(command -v node)" "$test_tools_dir/node"
+          for tool in cargo rustc rustdoc; do ln -sf "$(command -v "$tool")" "$test_tools_dir/$tool"; done
           PATH="$test_tools_dir:/usr/bin:/bin" python -m unittest discover -q
       - run: node --test tests/*.mjs
       - run: git diff --check

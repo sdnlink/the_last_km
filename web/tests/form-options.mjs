@@ -48,7 +48,8 @@ export async function openTaskSetting(page,name){
  await menu.getByRole('menuitemradio',{name,exact:true}).click();
 }
 export async function openWorkspaceSection(page,title){
- if(title==='开发方案与验收确认'){await page.getByRole('tab',{name:'需求',exact:true}).click();const back=page.getByRole('button',{name:/^返回(需求总览|分析记录)$/});while(await back.isVisible())await back.click();await page.getByRole('navigation',{name:'需求页面',exact:true}).getByRole('button',{name:title,exact:true}).click();return;}
+ if(title==='交付版本'){await page.getByRole('tab',{name:'交付',exact:true}).click();await page.getByRole('button',{name:'查看版本详情',exact:true}).click();return;}
+ if(['开发方案与验收确认','待处理与后续需求'].includes(title)){await page.getByRole('tab',{name:'需求',exact:true}).click();const back=page.getByRole('button',{name:/^返回(需求总览|分析记录)$/});while(await back.isVisible())await back.click();await page.getByRole('navigation',{name:'需求页面',exact:true}).getByRole('button',{name:title,exact:true}).click();return;}
  if(title==='预览设置'){await openWorkspacePanel(page,page.locator('.task-page .preview-panel'));return;}
  const panel=page.locator('.task-page details').filter({has:page.locator('summary').getByText(title,{exact:true})}).last();await openWorkspacePanel(page,panel);
 }

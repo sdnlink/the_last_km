@@ -20,6 +20,9 @@ from tests.test_protocol_pipeline import ProtocolProvider, message
 
 class ReasoningEffortTests(unittest.TestCase):
     def setUp(self):
+        # Isolate role settings / selected checks from code-stage artifact validation.
+        for operation in ('validate_plan', 'prepare', 'check'):
+         self.enterContext(patch('auto_monitor.development_sequence.' + operation, return_value=None))
         temporary=tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root=Path(temporary.name)

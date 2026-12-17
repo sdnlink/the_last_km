@@ -20,6 +20,9 @@ from tests.support import ScriptedProvider,_verdict
 
 class AcceptanceGuideTests(unittest.TestCase):
  def setUp(self):
+  # Isolate role settings / selected checks from code-stage artifact validation.
+  for operation in ('validate_plan', 'prepare', 'check'):
+   self.enterContext(patch('auto_monitor.development_sequence.' + operation, return_value=None))
   self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name);self.project=self.root/'project with space';self.project.mkdir()
   self.env=patch.dict(os.environ,{'AUTO_MONITER_STATE_DIR':str(self.root/'state')});self.env.start()
   self.store=TaskStore(self.root/'console',self.project)
@@ -189,7 +192,7 @@ class AcceptanceGuideTests(unittest.TestCase):
   agent.chmod(0o700)
   with patch.dict(os.environ,{'PATH':str(binaries)+os.pathsep+os.environ['PATH']}):
    view=self.store.create({'title':'协议真实命令','requirement':'implement fixture','provider':'codex','reviewer':'codex',
-    'verification_mode':'executable','acceptance_plan':self.plan(['python-unittest']),
+    'task_type':'documentation','verification_mode':'executable','acceptance_plan':self.plan(['python-unittest'],kind='documentation'),
     'review_isolation':'provider','auto_start':True})
    deadline=time.monotonic()+20
    while time.monotonic()<deadline:

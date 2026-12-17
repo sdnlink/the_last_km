@@ -29,15 +29,15 @@ const input=path.join(root,'input.json');await writeFile(input,JSON.stringify({n
 const settings=path.join(root,'mcp.json');await writeFile(settings,JSON.stringify({action:'mcp-settings'}));const initial=JSON.parse(execute(binary,['mcp','--data-dir',data,'--file',settings]));
 await writeFile(settings,JSON.stringify({action:'mcp-save',id:'multi-evolution',revision:initial.new_revision,profile:{transport:'stdio',program:process.execPath,args:[path.resolve('web/tests/native-model.cjs')],cwd:main,environment:{}}}));execute(binary,['mcp','--data-dir',data,'--file',settings]);
 const evolve=expected=>JSON.parse(execute(binary,['evolve','--data-dir',data,'--file',input],expected));
-const rejected=evolve(1);assert.equal(rejected.calls,8);assert.equal(rejected.current.candidate.passed,false);for(const [name,directory]of Object.entries({main,api}))assert.equal(git(directory,'rev-parse','HEAD'),before[name]);
+const rejected=evolve(1);assert.equal(rejected.calls,24);assert.equal(rejected.current.candidate.passed,false);for(const [name,directory]of Object.entries({main,api}))assert.equal(git(directory,'rev-parse','HEAD'),before[name]);
 const originalLog=rejected.current.candidate.results[1].stderr,originalBytes=await readFile(originalLog);
 await writeFile(path.join(root,'environment-ready'),'ready');
-const partial=evolve(1);assert.equal(partial.calls,8);assert.equal(partial.current.candidate.passed,true);assert.equal(partial.current.promotion.repositories.api.status,'merged');assert.equal(partial.current.promotion.repositories.main.status,'prepared');
+const partial=evolve(1);assert.equal(partial.calls,24);assert.equal(partial.current.candidate.passed,true);assert.equal(partial.current.promotion.repositories.api.status,'merged');assert.equal(partial.current.promotion.repositories.main.status,'prepared');
 const apiCommit=git(api,'rev-parse','HEAD');assert.notEqual(apiCommit,before.api);assert.equal(git(main,'rev-parse','HEAD'),before.main);assert.equal(await exists(path.join(main,'app.txt')),false);
 await unlink(path.join(main,'.git/index.lock'));
-const completed=evolve(0);assert.equal(completed.calls,8);assert.equal(completed.status,'completed');assert.equal(git(api,'rev-parse','HEAD'),apiCommit);assert.deepEqual(await readFile(originalLog),originalBytes);
+const completed=evolve(0);assert.equal(completed.calls,24);assert.equal(completed.status,'completed');assert.equal(git(api,'rev-parse','HEAD'),apiCommit);assert.deepEqual(await readFile(originalLog),originalBytes);
 const commits={main:git(main,'rev-parse','HEAD'),api:apiCommit};
 for(const [name,directory]of Object.entries({main,api})){assert.equal(completed.history[0].verification.promotion.repositories[name].status,'merged');assert.equal(await readFile(path.join(directory,'app.txt'),'utf8'),'delivered by native MCP\n');assert.ok(!git(directory,'worktree','list','--porcelain').includes('auto-monitor-shared'));}
-assert.equal(completed.history[0].verification.cleanup.removed,true);assert.equal(evolve(0).calls,8);assert.equal(git(main,'rev-parse','HEAD'),commits.main);
+assert.equal(completed.history[0].verification.cleanup.removed,true);assert.equal(evolve(0).calls,24);assert.equal(git(main,'rev-parse','HEAD'),commits.main);
 const checks=(await readFile(path.join(root,'checks.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);assert.equal(checks.length,6,'baseline two checks; candidate failure two; candidate retry two; promotion resume must not recheck');assert.equal(new Set(checks.map(row=>row.cache)).size,2);
 const receipt={passed:true,platform:process.platform,calls:completed.calls,commits,independent_checks:checks.length,partial_merge_recovered:true,models_repeated:false,original_failure_retained:true,workspaces_removed:true};await writeFile(path.join(root,'receipt.json'),JSON.stringify(receipt,null,2));console.log(JSON.stringify(receipt));

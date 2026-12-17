@@ -120,8 +120,7 @@ class ProtocolPipelineTests(unittest.TestCase):
                     'Path("crates/core/Cargo.toml").write_text(\'[package]\\nname="core-model"\\nversion="0.1.0"\\nedition="2021"\\n\')\n'
                     'Path("crates/core/src/lib.rs").write_text("pub fn id() -> u8 { 1 }\\n")\n'
                     'Path("crates/core/tests/shared_models.rs").write_text("#[test] fn id_is_preserved() { assert_eq!(core_model::id(), 1); }\\n")\n'
-                    'import subprocess\n'
-                    'subprocess.run(["cargo", "generate-lockfile", "--offline", "--manifest-path", "crates/core/Cargo.toml"], check=True)')
+                    'Path("crates/core/Cargo.lock").write_text(\'version = 3\\n\\n[[package]]\\nname = "core-model"\\nversion = "0.1.0"\\n\')')
         def review(context):
             self.assertTrue(any('--manifest crates/core/Cargo.toml' in command
                                 for command in context['approved_check_commands']))

@@ -59,7 +59,7 @@ for(const scenario of ['ready','rollback','concurrent','interrupted']) {
    await unlink(path.join(project,'user-work.txt')); // The check receipt is reused; it must not write the user file again.
    result=evolve(1);assert.equal(result.status,'rolled_back');
  } else result=evolve(scenario==='ready'?0:1);
- const calls=result.calls;assert.equal(calls,6);
+ const calls=result.calls;assert.equal(calls,14);
  const after=await wait(()=>health(address));assert.notEqual(after.pid,initial.pid);assert.notEqual(after.instance,initial.instance);
  if(scenario==='ready'||scenario==='interrupted') {assert.equal(result.status,'completed');assert.deepEqual(await readFile(installed),await readFile(web));assert.notEqual(git(project,'rev-parse','HEAD'),base);assert.equal(result.history[0].verification.activation.phase,'ready');}
  else {assert.equal(result.status,'rolled_back');assert.deepEqual(await readFile(installed),previous);assert.equal(git(project,'rev-parse','HEAD^{tree}'),baseTree);const rollback=result.current.source_rollback.main.commit;const candidate=result.current.promotion.repositories.main.candidate;assert.equal(git(project,'rev-list','--parents','-n','1',rollback),`${rollback} ${candidate}`);assert.equal(result.current.activation.phase,'rolled_back');assert.ok(result.current.activation.failure);const startup=result.current.activation.diagnostics.find(row=>row.phase==='probing');assert.ok((await readFile(startup.stderr,'utf8')).length>0);assert.equal(result.current.activation.startup_exit.code,2);}

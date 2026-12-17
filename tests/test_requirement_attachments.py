@@ -154,6 +154,8 @@ class RequirementAttachmentTests(unittest.TestCase):
         self.assertTrue(Path(record['image_paths'][0]).read_bytes().startswith(b'\x89PNG'))
 
     def test_images_reach_native_vision_and_full_documents_reach_protocol_roles(self):
+        for operation in ("validate_plan", "prepare", "check"):
+            self.enterContext(patch("auto_monitor.development_sequence." + operation, return_value=None))
         picture = self.upload('首页.png', PNG)
         document = self.upload()
         run = self.root / 'run'
@@ -170,7 +172,7 @@ class RequirementAttachmentTests(unittest.TestCase):
                 case.assertIn('--image', extra)
                 image = extra[extra.index('--image')+1]
                 case.assertEqual(Path(image).read_bytes(), PNG)
-                context = json.loads(prompt_file.read_text().split('本轮结构化输入：\n')[1])
+                context = json.JSONDecoder().raw_decode(prompt_file.read_text().split('本轮结构化输入：\n', 1)[1])[0]
                 attached = context['requirement_attachments']
                 case.assertEqual(len(attached), 2)
                 case.assertIn('增加区域筛选', Path(attached[1]['text_path']).read_text())

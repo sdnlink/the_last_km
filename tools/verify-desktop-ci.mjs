@@ -29,7 +29,7 @@ for(const phase of [1,2,3,4]){
   if(git('show','HEAD:app.txt')!=='delivered by native MCP')throw Error('Original branch HEAD does not contain delivery');
   const commit=git('rev-parse','HEAD');if(commit===initial)throw Error('No business commit created');
   const accepted=workflow.deliveries.filter(row=>row.kind==='accepted');
-  if(accepted.length!==2||accepted.some(row=>!row.accepted_at||!row.commit))throw Error('Accepted delivery timestamps or commits missing');
+  if(accepted.length!==6||accepted.some(row=>!row.accepted_at||!row.commit))throw Error('Accepted delivery timestamps or commits missing');
   if(phase===3){deliveredCalls=workflow.calls;deliveredCommit=commit;await writeFile(path.join(root,'ai-delivery.json'),JSON.stringify({platform:process.platform,commit,calls:workflow.calls,accepted,at:new Date().toISOString()},null,2));}
   else if(workflow.calls!==deliveredCalls||commit!==deliveredCommit)throw Error('Restart repeated model calls or business commits');
  }

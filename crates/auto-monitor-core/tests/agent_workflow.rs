@@ -50,7 +50,7 @@ fn setup() -> (Fixture, PathBuf, Value) {
     git(&project, &["add", "."]);
     git(&project, &["commit", "-m", "初始化测试项目"]);
     let role = json!({"program":std::env::current_exe().unwrap(),"provider":"adapter","args":["--ignored","--exact","role_child","--nocapture","--quiet","--","{context}","{report}"]});
-    let input = json!({"name":"完整原生开发闭环","agent":{"requirement":"实现 app.txt 内容 delivered 并实测后发布","cwd":project,"worker":role,"reviewer":role,"referee":role,"max_agent_calls":30,"auto_merge":true}});
+    let input = json!({"name":"完整原生开发闭环","agent":{"task_type":"documentation","requirement":"交付 app.txt 内容 delivered 并实测后发布","cwd":project,"worker":role,"reviewer":role,"referee":role,"max_agent_calls":30,"auto_merge":true}});
     (Fixture(root.clone()), project, input)
 }
 
@@ -4716,7 +4716,7 @@ fn selected_project_checks_survive_budget_resume_and_missing_dependencies_do_not
     git(&project, &["commit", "-m", "增加真实 Node 验收测试数据"]);
     let found = scan(&ScanRequest {
         cwd: project.clone(),
-        task_type: "code".into(),
+        task_type: "documentation".into(),
         python: String::new(),
     })
     .unwrap();
@@ -4791,7 +4791,7 @@ fn stale_or_forged_project_check_selection_is_rejected_before_creating_worktrees
     fs::write(project.join("test.cjs"), "throw new Error('must not run')").unwrap();
     let found = scan(&ScanRequest {
         cwd: project.clone(),
-        task_type: "code".into(),
+        task_type: "documentation".into(),
         python: String::new(),
     })
     .unwrap();
@@ -4802,7 +4802,7 @@ fn stale_or_forged_project_check_selection_is_rejected_before_creating_worktrees
         .unwrap()
         .command
         .clone();
-    input["agent"]["acceptance_plan"] = json!({"signature":found.signature,"python":found.python,"task_type":"code","selected_ids":["node-test"]});
+    input["agent"]["acceptance_plan"] = json!({"signature":found.signature,"python":found.python,"task_type":"documentation","selected_ids":["node-test"]});
     input["agent"]["checks"] = json!({"check:1":command});
     let session = Session::open(&fixture.0.join("data"), &[], vec![]).unwrap();
     let mut forged = input.clone();
@@ -4824,7 +4824,7 @@ fn stale_or_forged_project_check_selection_is_rejected_before_creating_worktrees
     );
     let fresh = scan(&ScanRequest {
         cwd: project.clone(),
-        task_type: "code".into(),
+        task_type: "documentation".into(),
         python: String::new(),
     })
     .unwrap();
@@ -4835,9 +4835,9 @@ fn stale_or_forged_project_check_selection_is_rejected_before_creating_worktrees
         .unwrap()
         .command
         .clone();
-    let mut input = serde_json::json!({"name":"检查未提交入口","agent":{"cwd":project,"requirement":"核对已有检查","worker":{"program":std::env::current_exe().unwrap()},"reviewer":{"program":std::env::current_exe().unwrap()}}});
+    let mut input = serde_json::json!({"name":"检查未提交入口","agent":{"task_type":"documentation","cwd":project,"requirement":"核对已有检查","worker":{"program":std::env::current_exe().unwrap()},"reviewer":{"program":std::env::current_exe().unwrap()}}});
     input["agent"]["cwd"] = json!(project);
-    input["agent"]["acceptance_plan"] = json!({"signature":fresh.signature,"python":fresh.python,"task_type":"code","selected_ids":["node-test"]});
+    input["agent"]["acceptance_plan"] = json!({"signature":fresh.signature,"python":fresh.python,"task_type":"documentation","selected_ids":["node-test"]});
     input["agent"]["checks"] = json!({"check:1":command});
     assert!(session
         .create_task(serde_json::from_value(input).unwrap())

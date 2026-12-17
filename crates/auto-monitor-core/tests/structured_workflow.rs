@@ -1,5 +1,8 @@
 #![cfg(target_os = "linux")]
 
+#[path = "support/development.rs"]
+mod development;
+
 use auto_monitor_core::{
     agent_workflow,
     console_session::{CreateTask, ModuleEvent, Session},
@@ -55,6 +58,10 @@ fn role_artifact() {
     assert_eq!(context["handoff"]["binding"]["candidate_id"], context["report_template"]["candidate_id"]);
     let workspace = Path::new(context["workspace"].as_str().unwrap());
     let mut report = context["report_template"].clone();
+    if development::turn(&context, &mut report) {
+        fs::write(output, report.to_string()).unwrap();
+        return;
+    }
     let workflow = &context["workflow_contract"];
     let typed = context["development_kind"] == "bugfix";
     let generated = context["development_kind"] == "feature";
@@ -67,6 +74,11 @@ fn role_artifact() {
     let model = context["agent"]["model"].as_str().unwrap();
     if model.starts_with("managed-") {
         managed_role(&context, &mut report, model == "managed-stalled");
+        if stage=="plan_assignments" && context["development_sequence"]["required"]==true { development::plan(&context, &mut report); }
+        if stage=="execute" && context["development_sequence"]["required"]==true && context["task"]["kind"]!="verification" {
+            let file=if model=="managed-coverage" {if report["task_id"]=="BUILD-A" {"a.c"} else {"b.c"}} else if report["task_id"]=="BUILD-A" {"a.txt"} else {"b.txt"};
+            development::implement(workspace,file);
+        }
         fs::write(output, report.to_string()).unwrap();
         if stage=="execute" && report["task_id"]=="BUILD-A" {
             println!("managed-candidate-captured");
@@ -519,6 +531,8 @@ fn role_artifact() {
         }
         _ => panic!("unexpected stage {stage}: {context}"),
     }
+    if ["plan","plan_assignments"].contains(&stage) { development::plan(&context, &mut report); }
+    if stage=="execute" && report["task_id"]=="BUILD" { development::implement(workspace,"app.txt"); }
     fs::write(output, serde_json::to_vec(&report).unwrap()).unwrap();
 }
 
@@ -723,7 +737,7 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
             None
         };
         let mut input = json!({
-            "name":"受控模块交付","agent":{"requirement":"先交付 A 再交付 B","cwd":project,"managed_plan":true,
+            "name":"受控模块交付","agent":{"task_type":"documentation","requirement":"先交付 A 再交付 B","cwd":project,"managed_plan":true,
             "manual_module_acceptance":["a"],"worker":role,"reviewer":role,"referee":role,"auto_merge":true,
             "modules":[{"id":"a","title":"模块 A","acceptance":["内容为 ready"],"checks":["a"]},
                 {"id":"b","title":"模块 B","acceptance":["内容为 ready"],"checks":["b"],"depends_on":["a"]}],
@@ -1232,7 +1246,7 @@ esac
         let checkpoint = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
         let regression = &checkpoint.receipts["/publication/integration"]["result"];
         assert_eq!(regression["passed"], true);
-        assert!(saved.deliveries.iter().all(|row| row["kind"] != "accepted"));
+        assert!(saved.deliveries.iter().filter(|row| row["task_id"]=="BUILD" || row["task_id"]=="VERIFY").all(|row| row["kind"] != "accepted"));
         let report = Path::new(regression["report"].as_str().unwrap());
         match model {
             "integration-report-missing" => fs::remove_file(report).unwrap(),
@@ -1365,7 +1379,7 @@ esac
     }
     let state = agent_workflow::read(&run).unwrap();
     let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
-    assert_eq!(checkpoint.accepted, ["BUILD", "VERIFY"]);
+    assert_eq!(checkpoint.accepted, ["PREP-design_document", "PREP-scaffold", "PREP-pseudocode", "PREP-function_contracts", "BUILD", "VERIFY"]);
     assert_eq!(
         fs::read_to_string(project.join("app.txt")).unwrap(),
         "delivered\n"

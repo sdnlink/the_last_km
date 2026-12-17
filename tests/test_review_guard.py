@@ -88,6 +88,11 @@ class ReviewGuardTests(unittest.TestCase):
         self.assertEqual(restored['review_arbitration']['limits']['same_candidate'],2)
         with self.assertRaises(ValueError):policy({'review_limits':{'planning':0}})
     def setUp(self):
+        # These tests isolate promotion/recovery or review arbitration; code-stage
+        # artifacts and end-to-end approval are exercised by test_development_sequence.
+        from unittest.mock import patch
+        for operation in ('validate_plan', 'prepare', 'check'):
+            self.enterContext(patch('auto_monitor.development_sequence.' + operation, return_value=None))
         temporary=tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root=Path(temporary.name)

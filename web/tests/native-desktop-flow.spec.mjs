@@ -34,7 +34,7 @@ test('native command and MCP AI UI flows survive four real backend restarts',{ti
    await page.waitForFunction(()=>window.nativeAcceptanceResult,{},{timeout:120000});
    const result=await page.evaluate(()=>window.nativeAcceptanceResult);assert.equal(result.passed,true,JSON.stringify(result));
    assert.equal(await readFile(path.join(work,'calls'),'utf8'),phase===1?'one\n':'one\ntwo\n');
-   if(phase>=3){const workflow=JSON.parse(await readFile(path.join(data,'native-runs/task-2/workflow.json'),'utf8'));const commit=git('rev-parse','HEAD');assert.equal(git('show','HEAD:app.txt'),'delivered by native MCP');assert.equal(workflow.deliveries.filter(row=>row.kind==='accepted').length,2);
+   if(phase>=3){const workflow=JSON.parse(await readFile(path.join(data,'native-runs/task-2/workflow.json'),'utf8'));const commit=git('rev-parse','HEAD');assert.equal(git('show','HEAD:app.txt'),'delivered by native MCP');assert.equal(workflow.deliveries.filter(row=>row.kind==='accepted').length,6);
     if(phase===3){acceptedCalls=workflow.calls;acceptedCommit=commit;}else{assert.equal(workflow.calls,acceptedCalls);assert.equal(commit,acceptedCommit);}
    }
   }finally{

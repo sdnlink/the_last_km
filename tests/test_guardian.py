@@ -51,7 +51,7 @@ class GuardianTests(unittest.TestCase):
             process = subprocess.Popen([
                 sys.executable, "-m", "auto_monitor", "run", "task", "--cwd", str(root),
                 "--provider", "command", "--exec", worker.start_template, "--reviewer", "codex",
-                "--run-dir", str(root / "run"), "--guard", "--guard-delay", "0",
+                "--task-type", "documentation", "--run-dir", str(root / "run"), "--guard", "--guard-delay", "0",
             ], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=environment)
             try:
                 deadline = time.monotonic() + 5

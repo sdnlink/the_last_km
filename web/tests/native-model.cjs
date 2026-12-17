@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const readline = require('node:readline');
+const development = require('./development-model.cjs');
 const contents = 'delivered by native MCP\n';
 function contract(id, verification) {
   return {id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'交付可读取的 app.txt 并独立验证',inputs:'原始需求',outputs:'已验证的交付文件',
@@ -31,6 +32,8 @@ function agent(args) {
     for(const evidence of selection.issue.evidence)assert.equal(createHash('sha256').update(fs.readFileSync(evidence.path)).digest('hex'),evidence.sha256);
   }
   const result=context.report_template;
+  const staged=context.development_sequence?.required===true;
+  if(staged && development.preparationTurn(context,result))return result;
   const multiple=requirement.includes('multi-evolution');
   const service=requirement.includes('service-evolution');
   const target=path.join(context.workspace,'app.txt');
@@ -65,7 +68,11 @@ function agent(args) {
       for(const task of result.plan)task.check_ids=[acceptanceCheck];
       result.design='只新增 app.txt，沿用冻结的内容断言；最终派单只读复验，不修改公共接口';
     }
-    result.summary='按实现和最终只读验证交付 app.txt';
+    if(staged){
+      if(context.accepted.includes('BUILD'))result.plan[0].id='BUILD-CHECK';
+      result.plan=development.preparePlan(context,result.plan);
+    }
+    result.summary='逐阶段审核、实现和最终只读验证交付 app.txt';
   } else if(context.stage==='coverage') {
     assert.equal(args.read_only,true);
     result.action='accept';result.summary='计划覆盖交付文件与最终验证';
@@ -76,7 +83,7 @@ function agent(args) {
       if(requirement.includes('probe-protected-file')) {
         assert.throws(()=>fs.writeFileSync(path.join(context.workspace,'README.md'),'unauthorized worker change'));
       }
-      fs.writeFileSync(target,contents);
+      fs.writeFileSync(target,staged?development.implement(context.workspace,contents):contents);
     } else assert.equal(args.read_only,true);
     assert.equal(fs.readFileSync(target,'utf8'),contents);
     const log=path.join(context.execution_root,'actual-content.log');

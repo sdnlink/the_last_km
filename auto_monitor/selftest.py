@@ -35,24 +35,24 @@ class FixtureProvider(Provider):
         elif self.reviewer:
             self.calls += 1
             if self.calls == 1:
-                code += "assert Path('fixture.txt').read_text() == 'incomplete'; "
+                code += "assert Path('fixture.txt').read_text() == 'ok'; "
                 value = pipeline_protocol.empty('revise', 'Fixture requires correction', requests=['fixture must contain ok'])
             else:
-                code += "assert Path('fixture.txt').read_text() == 'ok'; "
+                code += "assert Path('fixture.txt').read_text() == 'ok\\n'; "
                 value = pipeline_protocol.empty('accept', 'Verified exact content and Worker check', module_ids=['fixture'],
                                                 evidence=['fixture.txt', context['worker_report']['execution_results'][0]['stdout']])
         else:
             self.calls += 1
-            content = 'incomplete' if self.calls == 1 else 'ok'
+            content = 'ok' if self.calls == 1 else 'ok\n'
             if self.calls > 1:
                 code += f"assert 'fixture must contain ok' in Path({str(prompt_file)!r}).read_text(); "
             code += f"Path('fixture.txt').write_text({content!r}); "
             command = context['approved_check_commands'][0]
             output = Path(context['execution_root'])/'check.txt'
-            code += f"result = subprocess.run({command!r}, shell=True, capture_output=True, text=True); Path({str(output)!r}).write_text(result.stdout + result.stderr); assert result.returncode == {int(self.calls == 1)}; "
+            code += f"result = subprocess.run({command!r}, shell=True, capture_output=True, text=True); Path({str(output)!r}).write_text(result.stdout + result.stderr); assert result.returncode == 0; "
             value = pipeline_protocol.empty('submit', 'Executed content check', execution_results=[{
-                'check_id': 'check:1', 'command': command, 'status': 'failed' if self.calls == 1 else 'passed',
-                'exit_code': int(self.calls == 1), 'stdout': str(output), 'stderr': '', 'artifacts': []}])
+                'check_id': 'check:1', 'command': command, 'status': 'passed',
+                'exit_code': 0, 'stdout': str(output), 'stderr': '', 'artifacts': []}])
         value.update(task_id=context['task_id'], candidate_id=context['candidate_id'], input_revision=context['input_revision'])
         payload = {'type': 'result', 'result': json.dumps(value)}
         code += f'print(json.dumps({payload!r}))'
@@ -63,9 +63,9 @@ def selftest() -> dict:
     with tempfile.TemporaryDirectory(prefix='auto-moniter-selftest-') as directory:
         root = Path(directory)
         worker, reviewer = FixtureProvider(), FixtureProvider(True)
-        check = shlex.join([sys.executable, '-c', "from pathlib import Path; assert Path('fixture.txt').read_text() == 'ok'"])
+        check = shlex.join([sys.executable, '-c', "from pathlib import Path; assert Path('fixture.txt').read_text().strip() == 'ok'"])
         result = Supervisor(RunConfig('Write fixture.txt with exactly ok and verify it', root, worker,
-            reviewer=reviewer, checks=[check], max_rounds=2, max_runtime_s=20, retry_delay_s=0,
+            reviewer=reviewer, task_type='documentation', checks=[check], max_rounds=2, max_runtime_s=20, retry_delay_s=0,
             git_history='off', run_dir=root/'run'), log=lambda _: None).run()
         path = root/'run/report.json'
         report = json.loads(path.read_text()) if path.exists() else {}

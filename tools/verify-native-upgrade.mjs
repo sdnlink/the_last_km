@@ -50,11 +50,19 @@ if(phase!=='prepare'){
  const commandHistory=snapshot.find(row=>row.id===before.command_id);assert.equal(commandHistory.status,'Succeeded');
  // Read logs through the same CLI interface with an explicit module ID.
  const logs=JSON.parse(execute(candidate,['tasks','logs','--data-dir',data,'--task',before.command_id,'--module','module-1']));assert.ok(Buffer.from(logs.stdout).toString('utf8').includes('旧版执行日志'));
- await command(candidate,'budget',{max_agent_calls:20},before.task_id);
+ await command(candidate,'budget',{max_agent_calls:30},before.task_id);
+ // The old plan has no stage approvals: observe the refusal before requesting a public replan.
+ execute(candidate,['tasks','run','--data-dir',data,'--task',before.task_id],1);
+ const blocked=(await command(candidate,'list')).find(row=>row.id===before.task_id);
+ assert.equal(blocked.workflow.calls,before.calls,'Legacy refusal must not invoke a model');
+ assert.ok(blocked.workflow.recovery_replan_revision);
+ await assertPreserved(before.evidence);
+ await command(candidate,'replan-recovery',{revision:blocked.workflow.recovery_replan_revision,request:'保留旧版 BUILD 交付、候选和历史证据，为当前代码输入补齐四份独立准备派单、BUILD-CHECK 实施核对和最终 VERIFY；不得重跑旧 BUILD，不改原交付文本。'},before.task_id);
  execute(candidate,['tasks','run','--data-dir',data,'--task',before.task_id]);
- const after=await read(workflow(before.task_id));assert.equal(after.calls,6,'Upgrade must execute only VERIFY and its review');assert.ok(after.elapsed_seconds>=before.elapsed_seconds);
- const accepted=after.deliveries.filter(row=>row.kind==='accepted');assert.equal(accepted.length,2);const original=accepted.find(row=>row.task_id==='BUILD');assert.equal(original.commit,before.record.commit);assert.equal(original.accepted_at,before.record.accepted_at);
- assert.equal(git('rev-parse','HEAD'),before.source_commit,'Read-only final verification must not create another business commit');
+ const after=await read(workflow(before.task_id));assert.equal(after.calls,before.calls+14,'Upgrade replans, reviews four preparations, checks implementation and verifies once');assert.ok(after.elapsed_seconds>=before.elapsed_seconds);
+ const accepted=after.deliveries.filter(row=>row.kind==='accepted');assert.equal(accepted.length,7);const original=accepted.find(row=>row.task_id==='BUILD');assert.equal(original.commit,before.record.commit);assert.equal(original.accepted_at,before.record.accepted_at);
+ assert.equal(git('merge-base',before.source_commit,'HEAD'),before.source_commit,'Upgrade preserves the old accepted business commit');
+ assert.equal(git('show','HEAD:app.txt'),'delivered by native MCP');
  assert.equal((await readFile(path.join(root,'command-work','command-count'),'utf8')),'one\n','Opening upgraded data must not repeat old commands');
  await assertPreserved(before.evidence);
  const manifest=await command(candidate,'delivery-manifest',undefined,before.task_id);assert.ok(manifest);

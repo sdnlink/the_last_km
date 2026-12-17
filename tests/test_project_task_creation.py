@@ -14,6 +14,9 @@ from tests import test_project_workspace as fixtures
 
 class ParallelCreationTests(unittest.TestCase):
     def setUp(self):
+        # This suite isolates branch creation and publication from stage validation.
+        for operation in ("validate_plan", "prepare", "check"):
+            self.enterContext(patch("auto_monitor.development_sequence." + operation, return_value=None))
         fixtures.ProjectWorkspaceTests.setUp(self)
         binary = self.root/'bin'
         binary.mkdir()

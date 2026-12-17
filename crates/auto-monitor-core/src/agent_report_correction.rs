@@ -1,3 +1,4 @@
+// AM-CONTRACT H10: 输入工作流和只读检查点；返回已有恢复入口revision或None；当前版本的规划停滞可来自managed reason或phase-progress.blocked，仍须awaiting且停止；活动、旧输入、无阻塞或非适用阶段拒绝；不写状态，不改变候选、预算及审计事务；验收RECOVER1
 //! User-requested correction of a captured report, with optimistic binding and an audit record.
 use super::*;
 pub(super) const OPERATOR_REPLAN: &str = "/recovery/operator-replan";
@@ -17,7 +18,9 @@ pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint)
         checkpoint.phase,
         RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage
     ) && phase_progress::awaiting_revised_plan(checkpoint)
-        && managed_limits::reason(checkpoint).is_some();
+        && (managed_limits::reason(checkpoint).is_some()
+            || checkpoint.receipts.get(phase_progress::RECEIPT)
+                .is_some_and(|progress| progress["blocked"].is_string()));
     let development_blocked = checkpoint.receipts.get("/development/blocked")
         .is_some_and(|row|row["binding"] == json!(state.binding));
     ((in_recovery || blocked_plan || development_blocked) && state.active_since.is_none())

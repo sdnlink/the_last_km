@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "RECOVER1"
+  ],
+  "content": "现场task-3接收路由已被Reviewer识别，但旧Plan报告遗漏冻结脚本，修正耗尽后phase-progress.blocked保存明确停滞，UI提示补充修正要求。现有replan_revision仅检查managed_limits::reason，普通非managed任务的phase-progress阻塞无法使用已有replan-recovery入口。仅修复现有入口的适用判断：Plan/PlanAssignments/Coverage、当前输入版本awaiting_revised_plan、已停止且managed reason或phase-progress.blocked字符串存在时提供原有revision。沿原replan函数保存审计并清除循环阻塞，不新建API，不放宽规格与角色校验，不重置累计预算或历史；active任务或旧输入阻塞仍不得操作。测试三种规划阶段、当前/旧输入、活动/停止、无阻塞与既有managed路径。用于原task-3通过已有replan-recovery补充明确请求，逐字复用已冻结spec及acceptance_tests，不伪造接收。",
+  "functions": []
+}

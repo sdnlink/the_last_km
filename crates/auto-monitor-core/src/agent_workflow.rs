@@ -1,3 +1,4 @@
+// AM-CONTRACT H7: 输入运行目录、控制信号与输出回调；Review接收在发布前只读校验交接，原发布成功后沿route_report同事务登记接收及下一阶段；错误保留候选、历史和预算；不绕过开发或验证门禁；验收HANDOFF1,HANDOFF2,HANDOFF4
 // AM-CONTRACT F21: 输入原任务运行目录、控制通道及输出回调；返回WorkflowOutcome或错误；本轮改动只同步控制器登记的各仓workspace roots，并沿原执行/恢复门禁复核全仓准备；保留原预算、角色调用和发布事务，不推断成功；验收：FIX4
 //! Native role execution and deterministic routing of candidate and review artifacts.
 use crate::{
@@ -2100,6 +2101,8 @@ pub fn run(
                     };
                     // Publication must succeed before advancing the acceptance ledger.
                     if checkpoint.phase == RunPhase::Review && report["action"] == "accept" {
+                        crate::workflow_contract::pipeline::validate_continuation(&checkpoint, &report)
+                            .map_err(|error| format!("report-format: {error}"))?;
                         if state.config.task_type == "code" {
                             let tree = candidate_tree(&state.workspace, &directory.join("development-review-index"))?;
                             let task = checkpoint.next_pending().ok_or("缺少开发阶段派单")?;

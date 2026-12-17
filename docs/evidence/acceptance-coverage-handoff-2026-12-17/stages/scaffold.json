@@ -1,0 +1,130 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "HANDOFF1",
+    "HANDOFF2",
+    "HANDOFF3",
+    "HANDOFF4"
+  ],
+  "content": "H1/H2已在真实pipeline_policy.rs搭建todo占位，其他为既有函数引用；仅Rust核心接入，使用原save_run与发布链路，无新依赖。H7在Reviewer accept发布前调用H1，H4在原子接收前调用H2。H2构造仅剩余派单的既有Plan格式proposal，附当前冻结spec与acceptance_tests，保留全部编号和预算。H3/H5/H6只暴露和解释after_accept。H8/H9接入预存after_accept校验，不纳入其他预存功能。既有C1合同需更新为准确支持路由的上下文，框架阶段不改可执行文本。",
+  "functions": [
+    {
+      "id": "H1",
+      "file": "crates/auto-monitor-core/src/pipeline_policy.rs",
+      "symbol": "validate_continuation",
+      "signature": "pub(crate) fn validate_continuation<'a>(state: &'a RunCheckpoint, report: &'a Value) -> Result<&'a str, String>",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "H2",
+      "file": "crates/auto-monitor-core/src/pipeline_policy.rs",
+      "symbol": "continuation",
+      "signature": "pub(crate) fn continuation(state: &mut RunCheckpoint, report: &Value) -> Result<Option<RunPhase>, String>",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "H3",
+      "file": "crates/auto-monitor-core/src/pipeline_policy.rs",
+      "symbol": "context",
+      "signature": "pub(crate) fn context(state: &RunCheckpoint) -> Result<Value,String>",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "H4",
+      "file": "crates/auto-monitor-core/src/supervisor.rs",
+      "symbol": "accept_current_assignment",
+      "signature": "pub(crate) fn accept_current_assignment(state: &mut RunCheckpoint) -> Result<RunPhase, RouteError>",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "H5",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "template",
+      "signature": "pub(super) fn template(",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "H6",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "prompt",
+      "signature": "fn prompt(context: &Value, report: &Path) -> String",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "H7",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run(",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "H8",
+      "file": "crates/auto-monitor-core/src/protocol.rs",
+      "symbol": "parse_report",
+      "signature": "pub fn parse_report(",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "H9",
+      "file": "crates/auto-monitor-core/src/planning.rs",
+      "symbol": "Assignment::parse",
+      "signature": "fn parse(index: usize, value: &'a Value) -> Result<Self, PlanIssue>",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [],
+      "comment": ""
+    }
+  ]
+}

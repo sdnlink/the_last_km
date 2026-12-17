@@ -1,0 +1,57 @@
+{
+  "task_id": "task-3",
+  "observed_at": 1797471431,
+  "calls": 66,
+  "phase": "plan",
+  "accepted": [
+    "T-1",
+    "T-2"
+  ],
+  "binding": {
+    "run_id": "task-3",
+    "candidate_id": "b572f9b0a5fe087303213e36c316274dc138e11a",
+    "input_revision": "0e33c27e0f234a2ce58be6de2458e3f75c4d8015d4e613d604fc8af0c412455d"
+  },
+  "spec_version": "7223653e4ff49bbdaf77a54460401432d456b465c0a83c94f5e98cfcf386f94c",
+  "elapsed_seconds": 10231.345639622996,
+  "authorized": {
+    "max_agent_calls": 1000,
+    "max_runtime_seconds": 36000
+  },
+  "active_since": 1797471225,
+  "error": "",
+  "after_accept_receipt": null,
+  "reports": [
+    {
+      "call": 63,
+      "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000063/report.json",
+      "sha256": "f0362644d6dc5bfbd1a51e7ec94ff072f81547baadb771aff27435d13d2e36d1",
+      "action": "dispatch",
+      "summary": "纠正上一轮等待结论：当前协议已支持接收报告填写after_accept=coverage，不因after_accept、approved_configuration或followup尚为空而等待额外配置。阶段检查选择已排除未来App入口，恢复应复用已保存的独立审阅与有效证据，续接T-3接收及coverage。本轮不修改冻结需求、不重新派发实施、不宣称接收已落地。",
+      "acceptance_tests": 0
+    },
+    {
+      "call": 64,
+      "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000064/report.json",
+      "sha256": "2f7a0d4356ce7777ee2992931a4bf06740783874d6006aca670061a74d303072",
+      "action": "dispatch",
+      "summary": "纠正上一轮等待结论：当前协议已支持接收报告填写after_accept=coverage，不因after_accept、approved_configuration或followup尚为空而等待额外配置。阶段检查选择已排除未来App入口，恢复应复用已保存的独立审阅与有效证据，续接T-3接收及coverage。本轮不修改冻结需求、不重新派发实施、不宣称接收已落地。",
+      "acceptance_tests": 0
+    },
+    {
+      "call": 65,
+      "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000065/report.json",
+      "sha256": "4b101821a3bb6b428e6bea0f10a797aeb70d2d8d5a62d74a3525c400000473e8",
+      "action": "dispatch",
+      "summary": "仅修正 report_error：本轮不修改冻结需求，将重复提交的 spec 改为 null，沿用现有冻结规格及其 acceptance_tests，不重新登记或删除 A-10。保留上一轮流转结论：续接 T-3 独立接收，在 review 接收报告中明确 after_accept=coverage，接收落地后重新 coverage。本轮未实施、运行检查或重新取证，未宣称接收或后续配置已经完成。",
+      "acceptance_tests": 0
+    }
+  ],
+  "replan_audit": {
+    "audit": "report-corrections/65-d3bbe162cf0760e72ea57ac54ddc89d825bd560b80dffebd1e9f645e8a43be58-replan.json",
+    "calls": 65,
+    "phase": "plan",
+    "saved": true
+  },
+  "conclusion": "已通过原恢复入口保存修正要求并发起后续模型调用；T-3未接收时不声称真实coverage交接或App完成。"
+}

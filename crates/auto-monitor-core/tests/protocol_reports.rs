@@ -40,6 +40,26 @@ fn report(action: &str) -> Value {
     })
 }
 
+#[test]
+fn only_reviewer_acceptance_can_select_the_next_coverage_handoff() {
+    for mode in [json!("continue"), json!("coverage"), Value::Null] {
+        let mut value = report("accept");
+        value["after_accept"] = mode;
+        assert!(parse(&value, ProtocolStage::Review).is_ok());
+    }
+    for mode in [json!("plan"), json!(true), json!(2), json!({})] {
+        let mut value = report("accept");
+        value["after_accept"] = mode;
+        assert!(parse(&value, ProtocolStage::Review).is_err());
+    }
+    for (action, stage) in [("submit",ProtocolStage::Execute), ("dispatch",ProtocolStage::Plan),
+        ("accept",ProtocolStage::Coverage), ("revise",ProtocolStage::Review), ("replan",ProtocolStage::Recover)] {
+        let mut value = report(action);
+        value["after_accept"] = json!("coverage");
+        assert!(parse(&value, stage).is_err(), "{action} {stage:?}");
+    }
+}
+
 fn parse(
     value: &Value,
     stage: ProtocolStage,

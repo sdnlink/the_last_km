@@ -1,0 +1,51 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 52.51s
+     Running tests/agent_workflow.rs (target/debug/deps/agent_workflow-4fcf45b7ae5a1be6)
+
+running 1 test
+test publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker ... FAILED
+
+failures:
+
+---- publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker stdout ----
+
+thread 'publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker' (60) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:1108:9:
+assertion `left == right` failed: review-report: 角色执行失败：exit status: 101 None；原始日志 /tmp/native-agent-59-0/data/native-runs/task-1/turns/000003
+  left: Recover
+ right: Coverage
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 151 filtered out; finished in 0.21s
+
+error: test failed, to rerun pass `-p auto-monitor-core --test agent_workflow`
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 92 个当前构建根及 454 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 1 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 2 个当前构建根及 193 个依赖节点"
+    }
+  ]
+}

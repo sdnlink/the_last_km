@@ -1,3 +1,5 @@
+// AM-CONTRACT H5: 输入角色阶段、工作流与检查点；输出相同绑定的报告模板；仅Review新增可选after_accept=null，旧报告缺省行为兼容；无状态写入；验收HANDOFF3
+// AM-CONTRACT H6: 输入本轮上下文与报告路径；输出角色提示，明确after_accept可在原发布接收链路直接交接coverage且无需额外配置审批；保留角色和阶段边界；无状态写入；验收HANDOFF3
 //! Build and execute one native role turn, preserving original output.
 use super::*;
 
@@ -361,6 +363,9 @@ pub(super) fn template(
             None => {}
         }
     }
+    if stage == RunPhase::Review {
+        template["after_accept"] = Value::Null;
+    }
     if crate::workflow_contract::enabled(checkpoint) {
         template["spec_version"] = crate::workflow_contract::version(checkpoint).clone();
         match stage {
@@ -511,6 +516,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     project_mode=directory 表示普通目录任务，workspace 是系统维护的隔离快照，Git 仅是内部快照实现。只在 workspace 完成工作，不要求用户初始化 Git 或准备分支；系统在 Reviewer 接收后写回原目录。仍需实际检查与独立审查。\n\
     merge_execute/merge_review 表示原分支更新后的合并候选，只读取证；发现需修复的内容时，Reviewer 按本轮协议报告问题，交由可写 Worker 修复。\n\
     阶段检查以 workflow_contract.verification_requirements 和当前派单 check_ids 为准，最终 requirement 交付仍执行完整冻结验收；生产源码改动仍须运行适用的覆盖检查。阶段或文件权限冲突但不改变冻结需求时，Worker 可返回 replan 与具体 requests，由控制器交 Referee 裁决，再按裁决返工或交 Reviewer 调整剩余派单，不必伪造 submit 或反复修正报告。修改冻结需求仍须 request_change。revise/replan 的 requests 必须包含至少一条具体修改要求或重新规划指令；即使已给出 summary 或完整 plan，也不能省略 requests。报告格式错误由原角色在只读模式修正，不能要求用户填写角色协议字段。\n\
+    接收后需要覆盖审查时，规划派单可填写 after_accept=coverage，Reviewer 在 review 的 accept 报告也可填写 after_accept=coverage，报告非null值优先于派单默认值。控制器在发布前校验，发布成功后一次保存接收记录、剩余派单提案及 coverage 阶段；中断后沿保存阶段继续，不重跑已接收 Worker。省略或 continue 沿原下一派单执行，最终派单没有剩余计划时使用 continue。此路由已由程序支持，无需额外配置审批，不因 approved_configuration 或 followup 尚为空而等待；仍须独立接收且不能绕过开发阶段或业务检查。\n\
     wait 必须说明不可替代的外部条件和责任方。wait_probe 为可选对象，以 kind 区分：path_exists（repository=main，location=source 或 workspace，path=项目相对路径）、tcp_ready（address=数字 IP:端口）、retry_after（seconds=15，允许 15–3600 秒）或 configuration_changed。retry_after 仅用于暂时不可用；同一等待最多自动续跑 3 次。未提供探测条件时仅观察执行配置变化。探测只触发原角色续跑，不证明业务成功；不能用文字猜测恢复、执行任意探测命令或要求 Watcher 做正式检查。\n\
     execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。artifacts 中每一项必须是实际文件的绝对路径；requirements.evidence_paths 是项目相对路径，但填入 artifacts 时须加 workspace 前缀。日志和本轮取证文件须使用 execution_root 下的绝对路径。stdout/stderr 可为原文或日志绝对路径，不把日志内容误填到 artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回，包括空字符串。Plan/Coverage 尚未派单，task_id 和 candidate_id 都为空；Recover 无当前派单时 task_id 为空。不要用 binding.run_id 替代派单 task_id，也不要把规划报告中的空 candidate_id 替换为 binding.candidate_id。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过。未启用冻结需求的 Reviewer 可用 dispatch 重新规划。\n\
     protected_paths 是各仓库内禁止修改的相对文件或目录，read_only 表示本轮源码整体只读；执行目录和缓存仍可用于报告与取证。command_directory 是命令的默认目录，可能与 workspace 不同。先读取 workspace 下适用的 AGENTS.md 和相关子目录指引；核对项目时显式指定 workspace 路径，报告、脚本和证据写到 execution_root，不在源码目录初始化执行器配置。filesystem_receipt 记录本轮实际文件保护范围，能力受限不扩大派单权限或允许只读角色修改源码。Reviewer 不得将保护路径列入可修改范围，需要变更权限时明确反馈给用户。严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\

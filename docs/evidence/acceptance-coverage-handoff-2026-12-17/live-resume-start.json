@@ -1,0 +1,20 @@
+{
+  "calls": 62,
+  "phase": "plan",
+  "accepted": [
+    "T-1",
+    "T-2"
+  ],
+  "binding": {
+    "run_id": "task-3",
+    "candidate_id": "b572f9b0a5fe087303213e36c316274dc138e11a",
+    "input_revision": "0e33c27e0f234a2ce58be6de2458e3f75c4d8015d4e613d604fc8af0c412455d"
+  },
+  "elapsed_seconds": 9962.399727541995,
+  "budgets": {
+    "max_agent_calls": 1000,
+    "max_runtime_seconds": 36000
+  },
+  "cli_sha256": "eb578a3711a1ce10701d839bcdc126f032a315dac860912fcebdb0c40d302347",
+  "previous_report": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000062/report.json"
+}

@@ -1,3 +1,4 @@
+// AM-CONTRACT H9: 输入派单序号与JSON；返回合法Assignment或PlanIssue；可选after_accept仅continue或coverage，保持既有编号、权限和计划校验；无状态写入；验收HANDOFF1,HANDOFF3
 //! Validation of complete reviewer plans before assignment dispatch.
 
 use crate::protocol::ProtocolReport;
@@ -33,6 +34,7 @@ const OPTIONAL_FIELDS: &[&str] = &[
     "edit_files",
     "review_test",
     "publication_check_ids",
+    "after_accept",
     "dispatch_requirements",
     "publication_source_task",
     "development_stage",
@@ -652,6 +654,9 @@ impl<'a> Assignment<'a> {
         } else {
             Vec::new()
         };
+        if task.get("after_accept").is_some_and(|value|!matches!(value.as_str(),Some("continue"|"coverage"))) {
+            return Err(issue("after_accept","expected continue or coverage"));
+        }
         if publication.iter().any(|check| !checks.contains(check)) {
             return Err(issue(
                 "publication_check_ids",

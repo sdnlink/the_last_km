@@ -1,0 +1,85 @@
+{
+  "base": "8339883f3388093e6b9f809d6b2c1402cbd57a19",
+  "candidate_manifest_sha256": "e70d350f38e77ef429f00c950f7ac569964b3ab4aafa04800c4b08a4cf8bde3a",
+  "tests": {
+    "role_routing": {
+      "passed": 5,
+      "failed": 0,
+      "helper_entries": 1
+    },
+    "auto_monitor_core": {
+      "passed": 117,
+      "failed": 0,
+      "helper_entries": 1
+    },
+    "plan_coverage": {
+      "passed": 5,
+      "failed": 0,
+      "helper_entries": 0
+    },
+    "plan_validation": {
+      "passed": 15,
+      "failed": 0,
+      "helper_entries": 0
+    },
+    "development_sequence": {
+      "passed": 32,
+      "failed": 0,
+      "helper_entries": 1
+    },
+    "protocol_reports": {
+      "passed": 11,
+      "failed": 0,
+      "helper_entries": 0
+    },
+    "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker": {
+      "passed": 1,
+      "failed": 0,
+      "helper_entries": 0
+    },
+    "invalid_terminal_handoff_is_rejected_before_final_publication": {
+      "passed": 1,
+      "failed": 0,
+      "helper_entries": 0
+    }
+  },
+  "passed": 187,
+  "changed_executable_lines": {
+    "hit": 56,
+    "measured": 56,
+    "source_files": 7
+  },
+  "clippy": "core/cli all-targets -D warnings passed",
+  "native": {
+    "desktop_core": "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core",
+    "desktop_core_sha256": "173a01ab3e810faee4def853f9c955654baa99d74000b6ddd48a889cfb8026c3",
+    "cli": "/tmp/auto-monitor-codex-coverage/target/debug/auto-monitor-cli",
+    "cli_sha256": "f2b0dbbff7a0a67d7343389fd9d9f2bf3d0c0893fbf8b8621aee025cc17ec734",
+    "glibc": "glibc 2.28",
+    "smoke": "--help and private loader --list passed; no GUI or iOS acceptance claim"
+  },
+  "logs": {
+    "protocol_reports.log": "984222cddcc416fee7edf5528648bfb750ec1426adcc700a5de4218f15b0e213",
+    "development_sequence.log": "dedf8399f4974b5cb4fac04d0885fe1a6a7ccea2454b021bbea4a7ac67aba3a1",
+    "coverage.log": "5b4f5c68f2f6990a7408cdf8d782537f34c3c812134f76d64bffb4b05a46e664",
+    "cli-build.log": "d3da7c0791a18aec828435ab032ac7223e66880cd4194628b9ef56bdd9536d50",
+    "clippy.log": "933699b7d481cf1f93d15a82c2aa9587770bb320dd9ffc4a70529c65766c9b67",
+    "handoff-integration.context-assertion.log": "03aeedfeb937360065bfda90545219ba1d98c93253195393b5344d18bc8d4791",
+    "auto_monitor_core.log": "af48edacd5bb930a1f6b02b78ab8acb079235f2b17b8e91097e366bc4bf7f23f",
+    "before-handoff.log": "b5eceb93d1d73b09d57a495114983b07bb8b3d202bfac32a3c8a51746ca7ea32",
+    "desktop-build.log": "b51df05fe6f3813e2ee01b470d09a59683bbb100e7bfa03396bad40d92584986",
+    "core-tests.log": "aa715d75058f5aa2a54050b752ac1f84b8e2ba75b2f9ca4b89b9be839d8011bf",
+    "handoff-integration.initial.log": "ee06297485330b988a22e6d18f204916dc2f715050ae2c9a2543f573b5a34f5d",
+    "test-results.log": "9c5770efee9c36972184718bd76a23a9ffef52d75b8461c47be1e49106b58eaf",
+    "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker.log": "25a38fe31b7e9b8d539bd4e41b8d44646b432e4856d8991dd8ecb0b2dd53e722",
+    "invalid_terminal_handoff_is_rejected_before_final_publication.log": "162356c6304b1cfa7de734fb54f7d041383dffe2e4ce6d264cb9f6f147e29139",
+    "coverage-build.log": "f8ed71167ff826a517e3e1c5e7e06bad7977b64f24c59a7607c0273f80f8d941",
+    "desktop-smoke.log": "f9f00334eedf36be1b41b4901432573bb4af765207b991424e8f003b6a238fb6",
+    "role_routing.log": "8dd3b3c35016b5086d5be0c5a7556e930aba68d3425320d63289abc3724b5f7d",
+    "desktop-libraries.log": "d7c15ecc9376a1f0d2d4f75b63835963dc09cb185bc0623775ce786867c49c64",
+    "plan_validation.log": "e471028d8ad0b9b94f17cff7b749a1e4147892976229597f073b0a2274f463e4",
+    "handoff-integration.log": "03aeedfeb937360065bfda90545219ba1d98c93253195393b5344d18bc8d4791",
+    "plan_coverage.log": "a8984fed206c7e8aaa4b94598451331ec1eabefb7bd8f074754c739996a4e133",
+    "llvm-diagnostics.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+}

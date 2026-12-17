@@ -1,0 +1,59 @@
+[
+  {
+    "stage": "design_document",
+    "artifact": "stages/design_document.json",
+    "sha256": "a1b5964e5800ca11d729c2223b4ae5f3cb0b3827dc9eb45f02d273c4efa71eea",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept",
+    "note": "发布前校验路由；发布后在同一检查点保存accepted、提案和phase"
+  },
+  {
+    "stage": "scaffold",
+    "artifact": "stages/scaffold.json",
+    "sha256": "7fc6d3c7cc132d1aa019eac117e06f403a99c2d02d2ba22cafb61834eb3d9511",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept"
+  },
+  {
+    "stage": "pseudocode",
+    "artifact": "stages/pseudocode.json",
+    "sha256": "d537b659f98df5d7324da964e79bfa50a069825c10c7fc0d36ca65efed7e0c13",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept"
+  },
+  {
+    "stage": "function_contracts",
+    "artifact": "stages/function_contracts.json",
+    "sha256": "d33f189a27499ce0b60148d4bf3fafba63e0d173c45a4c5f4d4cba54787860b2",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept"
+  },
+  {
+    "stage": "design_document",
+    "artifact": "recovery-stages/design_document.json",
+    "sha256": "4133572dea6f2c0022f1d64f5443152ccef9396b1ffec32de41a04a8e026f6b8",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept"
+  },
+  {
+    "stage": "scaffold",
+    "artifact": "recovery-stages/scaffold.json",
+    "sha256": "3ba24a944cf88e418ed59a68ae49e82b187dc9b662bd3b8d3da58a7844756d10",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept"
+  },
+  {
+    "stage": "pseudocode",
+    "artifact": "recovery-stages/pseudocode.json",
+    "sha256": "35c87577c68b06bff14cf63ed57a277fb375a40ec1b37dd59cdbdb77ebb1a1b8",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept"
+  },
+  {
+    "stage": "function_contracts",
+    "artifact": "recovery-stages/function_contracts.json",
+    "sha256": "25c87a46ffef668531a72fd6c17e8a1f35b7cbfd2845c660bfed81438b60173b",
+    "reviewer": "/root/handoff_reviewer",
+    "verdict": "accept"
+  }
+]

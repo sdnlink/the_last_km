@@ -2,6 +2,58 @@ use super::*;
 use crate::run_checkpoint::{RunBinding, RunBudget};
 
 #[test]
+fn acceptance_continuation_validates_defaults_overrides_and_terminal_boundaries() {
+    let mut state = checkpoint();
+    let original = state.clone();
+    for value in [json!({}), json!({"after_accept":null}), json!({"after_accept":"continue"})] {
+        assert_eq!(pipeline::validate_continuation(&state, &value).unwrap(), "continue");
+        assert_eq!(pipeline::continuation(&mut state, &value).unwrap(), None);
+        assert_eq!(state, original);
+    }
+    state.tasks[0].contract.insert("after_accept".into(), json!("coverage"));
+    assert_eq!(pipeline::validate_continuation(&state, &Value::Null).unwrap(), "coverage");
+    assert_eq!(pipeline::validate_continuation(&state, &json!({"after_accept":null})).unwrap(), "coverage");
+    assert_eq!(pipeline::validate_continuation(&state, &json!({"after_accept":"continue"})).unwrap(), "continue");
+    let mut automatic = state.clone();
+    assert_eq!(pipeline::continuation(&mut automatic, &Value::Null).unwrap(), Some(RunPhase::Coverage));
+    assert!(automatic.receipts[PROPOSAL]["summary"].is_string());
+    assert_eq!(automatic.receipts[PROPOSAL]["evidence"], json!([]));
+    for value in [json!("plan"), json!(true), json!(7), json!({}), json!([])] {
+        assert!(pipeline::validate_continuation(&state, &json!({"after_accept":value})).is_err());
+    }
+    state.tasks[0].contract.insert("after_accept".into(), Value::Null);
+    assert!(pipeline::validate_continuation(&state, &Value::Null).is_err());
+    state.tasks[0].contract.insert("after_accept".into(), json!("coverage"));
+    state.accepted.push("VERIFY".into());
+    let before = state.clone();
+    assert!(pipeline::continuation(&mut state, &Value::Null).unwrap_err().contains("后续派单"));
+    assert_eq!(state, before);
+    state.accepted.push("BUILD".into());
+    assert!(pipeline::validate_continuation(&state, &Value::Null).unwrap_err().contains("缺少当前派单"));
+}
+
+#[test]
+fn coverage_continuation_retains_frozen_spec_checks_and_remaining_task_identity() {
+    let mut state = checkpoint();
+    let before = state.clone();
+    let report = json!({"action":"accept","summary":"准备完成，审核后续阶段",
+        "evidence":["原候选回执"],"after_accept":"coverage"});
+    assert_eq!(pipeline::continuation(&mut state, &report).unwrap(), Some(RunPhase::Coverage));
+    let proposal = &state.receipts[PROPOSAL];
+    assert_eq!(proposal["plan"], json!([before.tasks[1]]));
+    assert_eq!(proposal["spec"], before.receipts[SPEC]["requirements"]);
+    assert_eq!(proposal["acceptance_tests"], before.receipts[TESTS]);
+    assert_eq!(state.budget, before.budget);
+    assert_eq!(state.accepted, before.accepted);
+    assert_eq!(state.tasks, before.tasks);
+    assert_eq!(state.receipts[pipeline::FOLLOWUP]["binding"], json!(before.binding));
+    assert_eq!(state.receipts[pipeline::FOLLOWUP]["spec_version"], *version(&before));
+    let context = pipeline::context(&state).unwrap();
+    assert_eq!(context["supported_after_accept"], json!(["continue", "coverage"]));
+    assert!(context.get("supports_execution_configuration").is_none());
+}
+
+#[test]
 fn review_boundaries_reject_missing_failed_stale_and_unfrozen_gates_without_writes() {
     use crate::{run_checkpoint::{create_run, open_run}, supervisor::{advance_role, route_report, ReportRole}};
     for variant in ["missing", "failed", "task", "candidate", "input", "spec", "stale-spec", "unfrozen", "no-task"] {

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "RECOVER1"
+  ],
+  "content": "仅引用既有replan_revision函数，不新增函数或API；后续沿已有replan/commit事务保存恢复要求与审计，当前源码不改。",
+  "functions": [
+    {
+      "id": "H10",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "replan_revision",
+      "signature": "pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Option<String>",
+      "criterion_ids": [
+        "RECOVER1"
+      ],
+      "steps": [
+        "保留现有recover及development_blocked逻辑。",
+        "blocked_plan仍限定三种规划阶段和当前input_revision的awaiting_revised_plan；停滞证据允许managed reason或phase-progress.blocked字符串。",
+        "仍只在active_since为空时返回原revision；无阻塞、旧输入、其他阶段或活动任务返回None。",
+        "由既有replan检查revision，保存原候选/预算/任务和审计，并用begin_operator_replan解除当前阻塞；不新增控制分支。"
+      ],
+      "comment": "输入工作流和只读检查点；返回已有恢复入口revision或None；当前版本的规划停滞可来自managed reason或phase-progress.blocked，仍须awaiting且停止；活动、旧输入、无阻塞或非适用阶段拒绝；不写状态，不改变候选、预算及审计事务；验收RECOVER1"
+    }
+  ]
+}

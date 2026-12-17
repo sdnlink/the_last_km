@@ -1,3 +1,4 @@
+// AM-CONTRACT H8: 输入JSON、可信角色阶段和绑定；返回已校验报告或ProtocolError；after_accept非null仅允许Review接收且值为continue或coverage，跨角色和非法值拒绝；无状态写入；验收HANDOFF1,HANDOFF3
 use serde_json::{Map, Value};
 use std::fmt;
 
@@ -204,6 +205,7 @@ pub fn parse_report(
                 "diagnosis",
                 "design",
                 "acceptance_tests",
+                "after_accept",
             ]
             .contains(field)
         })
@@ -213,6 +215,9 @@ pub fn parse_report(
         ));
     }
 
+    if object.get("after_accept").is_some_and(|value|!value.is_null()
+        && (stage!=ProtocolStage::Review || object.get("action").and_then(Value::as_str)!=Some("accept")
+            || !matches!(value.as_str(),Some("continue"|"coverage")))) {return Err(invalid("after_accept is only valid on Reviewer acceptance"));}
     if object.get("version").and_then(Value::as_i64) != Some(VERSION) {
         return Err(ProtocolError::UnsupportedVersion);
     }

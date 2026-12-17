@@ -1,0 +1,8 @@
+{
+  "crates/auto-monitor-core/src/pipeline_policy.rs": "e2015b3795b488b77a5d535ca28973daedbcbc3476fd3614ac44d9c3505817bb",
+  "crates/auto-monitor-core/src/supervisor.rs": "6448bed2cbb28e1705bc4ecf78ca28290372f8590785874fdd8d06bd9e412464",
+  "crates/auto-monitor-core/src/agent_turn.rs": "accb5db1c522b75f48d240845683732576e12ff525660ff47e8c85ca2bcc5dba",
+  "crates/auto-monitor-core/src/agent_workflow.rs": "cc50269cb555805d26bd1972fe7e772900b9019869124f2a7f8fd90a60eb6984",
+  "crates/auto-monitor-core/src/protocol.rs": "a31cb88227e7c28d362fa7abf9c748df6786e97fae00f25cd775a236c9bac380",
+  "crates/auto-monitor-core/src/planning.rs": "81ea8af0db2826f3988d5ca3269bdf2fce2a9e8d509f6848743cf6e3faa40631"
+}

@@ -1,0 +1,126 @@
+{
+  "scope": "相对8339883，本轮七个Rust生产文件增改的LLVM可执行行；排除测试、文档和两处无关预存解析片段。",
+  "files": {
+    "crates/auto-monitor-core/src/pipeline_policy.rs": {
+      "measured": 35,
+      "hit": 35,
+      "missing": [],
+      "counts": {
+        "11": 118,
+        "12": 118,
+        "13": 117,
+        "14": 117,
+        "15": 117,
+        "16": 96,
+        "17": 21,
+        "18": 21,
+        "20": 111,
+        "21": 3,
+        "22": 108,
+        "23": 108,
+        "24": 118,
+        "26": 56,
+        "27": 56,
+        "28": 49,
+        "29": 5,
+        "30": 5,
+        "31": 5,
+        "32": 10,
+        "33": 5,
+        "34": 5,
+        "35": 5,
+        "36": 5,
+        "37": 5,
+        "38": 5,
+        "39": 5,
+        "40": 5,
+        "42": 5,
+        "43": 5,
+        "44": 5,
+        "45": 5,
+        "47": 5,
+        "48": 56,
+        "79": 3
+      }
+    },
+    "crates/auto-monitor-core/src/supervisor.rs": {
+      "measured": 6,
+      "hit": 6,
+      "missing": [],
+      "counts": {
+        "774": 50,
+        "775": 50,
+        "776": 50,
+        "778": 49,
+        "779": 3,
+        "780": 215
+      }
+    },
+    "crates/auto-monitor-core/src/agent_workflow.rs": {
+      "measured": 2,
+      "hit": 2,
+      "missing": [],
+      "counts": {
+        "2104": 49,
+        "2105": 49
+      }
+    },
+    "crates/auto-monitor-core/src/agent_turn.rs": {
+      "measured": 3,
+      "hit": 3,
+      "missing": [],
+      "counts": {
+        "366": 300,
+        "367": 96,
+        "368": 204
+      }
+    },
+    "crates/auto-monitor-core/src/planning.rs": {
+      "measured": 3,
+      "hit": 3,
+      "missing": [],
+      "counts": {
+        "657": 288,
+        "658": 4,
+        "659": 284
+      }
+    },
+    "crates/auto-monitor-core/src/protocol.rs": {
+      "measured": 4,
+      "hit": 4,
+      "missing": [],
+      "counts": {
+        "208": 732,
+        "218": 558,
+        "219": 17,
+        "220": 549
+      }
+    },
+    "crates/auto-monitor-core/src/agent_report_correction.rs": {
+      "measured": 3,
+      "hit": 3,
+      "missing": [],
+      "counts": {
+        "21": 12,
+        "22": 12,
+        "23": 12
+      }
+    }
+  },
+  "measured": 56,
+  "hit": 56,
+  "profiles": {
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/7-2714848488303819671_0.profraw": "2ece57f7ce4f1056689982f4c8768cf5b3ad9c2bd3dfeac2979aaedb8dbf1afb",
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/3-2714848488303819671_0.profraw": "6609cc1b4f98025b79e848dcc30dfaaa4a7e33e09d504c05399c852cdd26dbf1",
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/13-4220135784591326101_0.profraw": "a0312eb2894a1eae29f888e4c54a1b6b73c6c2ab33bd0ccc02b6459f1d0a9e40",
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/19-4220135784591326101_0.profraw": "3c0eda2d22d9891cbd9a208351b7190698380a24c2a11eb8adc959d8a49324b9",
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/39-4220135784591326101_0.profraw": "39d217ecee96059b97b246f6a9a4302155168991bc86e64fb11a15e6e2998b1f",
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/5549-9285661446759505477_0.profraw": "5643aff713fde36d3df2f19b99bc28c1db2887f92cc987aec008c9ceb9609e8d",
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/1263-12134956423589022552_0.profraw": "ee9f5d97b4ced1211514bc115747167e1794562e445446686b39cdcdf3c4d9a8",
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/11-2714848488303819671_0.profraw": "310208dd2d53e7121b270ddb3182633d9c8f92d70f4eaf8026f2718089acf9a0",
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/5561-15710766554957486934_0.profraw": "d247d1938f7aaa791e4417ad0c854ce0826539ca22bc16eba41180c133d1b5b2",
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/1285-17539635141945583231_0.profraw": "c8ef44e9de551e3dc4cf72baf028ff9ae74e40b19072284f3c557cb0657c34af",
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/6051-15710766554957486934_0.profraw": "40964f5e33b5b1c01206df8e90a4fc3acb3ff6988091dfc1e020cb0f905e79fd",
+    "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975/1269-2173221452006799450_0.profraw": "b6c70152f29042f4bcb7aebed02bc6e709fa4a21ea6acc74803cb08a4b9c7f03"
+  }
+}

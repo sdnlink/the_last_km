@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "HANDOFF1",
+    "HANDOFF2",
+    "HANDOFF3",
+    "HANDOFF4"
+  ],
+  "content": "同一9项函数清单，固定路由优先级、发布前校验及同检查点提交语义；伪代码阶段不改源码。最终真实task-3若触发旧计划开发阶段保护，按原任务重规划引用已保存文档，不绕过门禁、重置预算或伪造历史接收。",
+  "functions": [
+    {
+      "id": "H1",
+      "file": "crates/auto-monitor-core/src/pipeline_policy.rs",
+      "symbol": "validate_continuation",
+      "signature": "pub(crate) fn validate_continuation<'a>(state: &'a RunCheckpoint, report: &'a Value) -> Result<&'a str, String>",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [
+        "读取当前派单；优先报告中非null after_accept，其次派单默认值，其次continue。",
+        "值须为continue或coverage；coverage必须还有其他未接收派单。",
+        "不写状态，返回路由字符串；缺派单、非法值、空剩余提案均返回具体错误。"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "H2",
+      "file": "crates/auto-monitor-core/src/pipeline_policy.rs",
+      "symbol": "continuation",
+      "signature": "pub(crate) fn continuation(state: &mut RunCheckpoint, report: &Value) -> Result<Option<RunPhase>, String>",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [
+        "调用H1校验，continue直接返回None，保持原默认执行/结束。",
+        "coverage时筛出除本派单外未接收任务，使用当前冻结spec.requirements和/contract/tests构造现有dispatch提案；无冻结spec时保留null。",
+        "保存PROPOSAL和FOLLOWUP（binding、task_id、spec_version、after_accept、review）；返回Some(Coverage)，不写磁盘、不改预算和accepted。"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "H3",
+      "file": "crates/auto-monitor-core/src/pipeline_policy.rs",
+      "symbol": "context",
+      "signature": "pub(crate) fn context(state: &RunCheckpoint) -> Result<Value,String>",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [
+        "沿用原只读上下文；增加supported_after_accept=[continue,coverage]，让Reviewer看到真实可用能力。",
+        "保持原有效检查范围和历史配置读取，不宣告execution_configuration为可用接口。"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "H4",
+      "file": "crates/auto-monitor-core/src/supervisor.rs",
+      "symbol": "accept_current_assignment",
+      "signature": "pub(crate) fn accept_current_assignment(state: &mut RunCheckpoint) -> Result<RunPhase, RouteError>",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [
+        "保留阶段、客观检查、开发阶段批准、阻断问题和绑定提交校验。",
+        "克隆当前派单编号和已存/review/<id>报告；调用H2处理合法路由。",
+        "在成功后push accepted；返回H2的Coverage或原有Execute/Done。路由和accepted由route原save_run一起持久化。"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "H5",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "template",
+      "signature": "pub(super) fn template(",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [
+        "仅Review模板增加after_accept=null，省略仍兼容旧报告。",
+        "保持角色、输入、候选、任务及全部现有字段。"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "H6",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "prompt",
+      "signature": "fn prompt(context: &Value, report: &Path) -> String",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [
+        "向既有角色提示补充可选派单after_accept及Review accept after_accept；说明只有发布成功后进入coverage。",
+        "声明无额外配置审批，不能因缺approved_configuration等待；coverage复用剩余派单且不直接启动Worker。",
+        "Plan在既有冻结合同下只需补计划时，沿现有角色协议处理，不冒充业务通过。"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "H7",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run(",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [
+        "Review accept既有开发与冻结检查通过后，在publish前调用H1，非法路由作为报告格式错误退回原Reviewer。",
+        "保留原publish成功才route_report顺序，不另存accepted或设置phase。"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "H8",
+      "file": "crates/auto-monitor-core/src/protocol.rs",
+      "symbol": "parse_report",
+      "signature": "pub fn parse_report(",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [
+        "允许可选after_accept字段；非null值仅在Review action=accept且为continue或coverage时有效。",
+        "Worker、Plan、Coverage、拒绝、非法类型或值拒绝；其余解析保持原样。不纳入预存execution_configuration功能。"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "H9",
+      "file": "crates/auto-monitor-core/src/planning.rs",
+      "symbol": "Assignment::parse",
+      "signature": "fn parse(index: usize, value: &'a Value) -> Result<Self, PlanIssue>",
+      "criterion_ids": [
+        "HANDOFF1",
+        "HANDOFF2",
+        "HANDOFF3"
+      ],
+      "steps": [
+        "允许派单after_accept可选字段，值仅continue或coverage；其余规划校验不变。",
+        "不纳入无关预存integration_check_ids选择器。"
+      ],
+      "comment": ""
+    }
+  ]
+}

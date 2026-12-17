@@ -1,0 +1,16 @@
+
+running 11 tests
+test accepts_empty_bindings_and_preserves_all_valid_fields_without_side_effects ... ok
+test adds_only_legacy_retired_task_ids_and_preserves_complete_report_values ... ok
+test distinguishes_unsupported_version_values ... ok
+test accepts_each_stage_action_and_rejects_actions_from_other_stages ... ok
+test empty_template_fields_are_compatible_but_scalar_payloads_are_not_authority ... ok
+test only_reviewer_acceptance_can_select_the_next_coverage_handoff ... ok
+test rejects_each_binding_mismatch_without_repairing_it ... ok
+test rejects_invalid_json_non_objects_and_incomplete_or_unknown_top_level_fields ... ok
+test validates_top_level_field_types_summary_and_action_requirements ... ok
+test rejects_cross_role_payloads_and_preserves_fields_only_in_their_own_stage ... ok
+test wait_probes_are_additive_and_reject_commands_unsafe_paths_and_unbounded_probes ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+

@@ -1,0 +1,92 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+warning: unused variable: `state`
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:11:41
+   |
+11 | pub(crate) fn validate_continuation<'a>(state: &'a RunCheckpoint, report: &'a Value) -> Result<&'a str, String> {
+   |                                         ^^^^^ help: if this is intentional, prefix it with an underscore: `_state`
+   |
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `report`
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:11:67
+   |
+11 | pub(crate) fn validate_continuation<'a>(state: &'a RunCheckpoint, report: &'a Value) -> Result<&'a str, String> {
+   |                                                                   ^^^^^^ help: if this is intentional, prefix it with an underscore: `_report`
+
+warning: unused variable: `state`
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:15:28
+   |
+15 | pub(crate) fn continuation(state: &mut RunCheckpoint, report: &Value) -> Result<Option<RunPhase>, String> {
+   |                            ^^^^^ help: if this is intentional, prefix it with an underscore: `_state`
+
+warning: unused variable: `report`
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:15:55
+   |
+15 | pub(crate) fn continuation(state: &mut RunCheckpoint, report: &Value) -> Result<Option<RunPhase>, String> {
+   |                                                       ^^^^^^ help: if this is intentional, prefix it with an underscore: `_report`
+
+warning: function `validate_continuation` is never used
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:11:15
+   |
+11 | pub(crate) fn validate_continuation<'a>(state: &'a RunCheckpoint, report: &'a Value) -> Result<&'a str, String> {
+   |               ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `continuation` is never used
+  --> crates/auto-monitor-core/src/pipeline_policy.rs:15:15
+   |
+15 | pub(crate) fn continuation(state: &mut RunCheckpoint, report: &Value) -> Result<Option<RunPhase>, String> {
+   |               ^^^^^^^^^^^^
+
+warning: `auto-monitor-core` (lib) generated 6 warnings (run `cargo fix --lib -p auto-monitor-core` to apply 4 suggestions)
+    Finished `test` profile [unoptimized] target(s) in 16.78s
+     Running tests/role_routing.rs (target/debug/deps/role_routing-ce633a175b8b5927)
+
+running 1 test
+test accepted_assignment_hands_remaining_plan_to_coverage_in_one_saved_transition ... FAILED
+
+failures:
+
+---- accepted_assignment_hands_remaining_plan_to_coverage_in_one_saved_transition stdout ----
+
+thread 'accepted_assignment_hands_remaining_plan_to_coverage_in_one_saved_transition' (67) panicked at crates/auto-monitor-core/tests/role_routing.rs:44:5:
+assertion `left == right` failed
+  left: Execute
+ right: Coverage
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    accepted_assignment_hands_remaining_plan_to_coverage_in_one_saved_transition
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p auto-monitor-core --test role_routing`
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 92 个当前构建根及 454 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 1 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 2 个当前构建根及 193 个依赖节点"
+    }
+  ]
+}

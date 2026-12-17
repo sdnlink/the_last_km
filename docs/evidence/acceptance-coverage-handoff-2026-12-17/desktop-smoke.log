@@ -1,0 +1,4 @@
+Usage: auto-monitor-desktop [--task-file <path>]... [--module-config <path>] [--data-dir <path>] [--health-bind <loopback-ip:port>]
+Headless: auto-monitor-desktop doctor [--data-dir <path>] [--task <id>] [--file <path>]
+The optional trusted JSON configuration is an array of {task_id, module_id, program, args, cwd}.
+Use absolute program and cwd paths and separate args as an array of strings.

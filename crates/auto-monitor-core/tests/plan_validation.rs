@@ -52,6 +52,21 @@ fn valid_tasks() -> Value {
     ])
 }
 
+#[test]
+fn assignment_handoff_accepts_only_supported_next_stages() {
+    for mode in [json!("continue"), json!("coverage")] {
+        let mut tasks = valid_tasks();
+        tasks[0]["after_accept"] = mode;
+        let parsed = report(tasks);
+        with_context(None, |context| validate_plan(&parsed, context)).unwrap();
+    }
+    for mode in [json!("plan"), Value::Null, json!(true), json!({})] {
+        let mut tasks = valid_tasks();
+        tasks[0]["after_accept"] = mode;
+        rejects(tasks, &[("plan[0].after_accept", Some("BUILD"), "expected continue or coverage")]);
+    }
+}
+
 fn with_context<T>(first: Option<&Value>, operation: impl FnOnce(&PlanContext<'_>) -> T) -> T {
     let accepted = BTreeMap::from([("BASE", &["core:1"][..])]);
     let modules = BTreeMap::from([

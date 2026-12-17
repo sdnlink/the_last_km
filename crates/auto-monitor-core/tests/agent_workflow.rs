@@ -1067,12 +1067,96 @@ fn role_child() {
             }
         }
     }
+    if requirement.contains("handoff-routing") {
+        if context["stage"] == "plan" && requirement.contains("assignment-default") {
+            report["plan"][0]["after_accept"] = json!("coverage");
+        }
+        if context["stage"] == "review" && context["task"]["id"] == "BUILD"
+            && !requirement.contains("assignment-default")
+        {
+            assert!(report.get("after_accept").is_some(), "模板须暴露接收交接字段");
+            report["after_accept"] = json!("coverage");
+        }
+        if context["stage"] == "coverage" && context["accepted"] == json!(["BUILD"]) {
+            assert_eq!(context["proposal"]["plan"].as_array().unwrap().len(), 1);
+            assert_eq!(context["proposal"]["plan"][0]["id"], "VERIFY");
+            assert!(context["accepted_deliveries"].as_array().unwrap().iter()
+                .any(|row| row["task_id"] == "BUILD" && row["kind"] == "accepted"));
+        }
+    }
+    if requirement.contains("terminal-coverage") && context["stage"] == "review"
+        && context["task"]["id"] == "VERIFY"
+    {
+        report["after_accept"] = json!("coverage");
+    }
     fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
     println!(
         "native-role-report-ready:{}:{}",
         context["stage"].as_str().unwrap(),
         context["task"]["id"].as_str().unwrap_or("")
     );
+}
+
+#[test]
+fn invalid_terminal_handoff_is_rejected_before_final_publication() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("terminal-coverage 拒绝空剩余计划");
+    input["agent"]["task_type"] = json!("documentation");
+    input["agent"]["max_agent_calls"] = json!(6);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let state = agent_workflow::read(&data.join("native-runs").join(id)).unwrap();
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(checkpoint.accepted, ["BUILD"]);
+    assert_eq!(checkpoint.phase, RunPhase::Review);
+    assert!(state.last_error.contains("after_accept=coverage"), "{}", state.last_error);
+    assert!(!state.deliveries.iter().any(|row| row["kind"] == "accepted" && row["task_id"] == "VERIFY"));
+    assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(), "delivered");
+}
+
+#[test]
+fn publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker() {
+    for mode in ["review-report", "assignment-default"] {
+        let (fixture, project, mut input) = setup();
+        input["agent"]["requirement"] = json!(format!("handoff-routing {mode} 完成交付"));
+        input["agent"]["task_type"] = json!("documentation");
+        input["agent"]["max_agent_calls"] = json!(4);
+        let data = fixture.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+        let id = task["id"].as_str().unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let run = data.join("native-runs").join(id);
+        let before = agent_workflow::read(&run).unwrap();
+        let saved = open_run(&before.checkpoint_directory, &before.binding).unwrap();
+        let last_stdout = fs::read_to_string(run.join(format!("turns/{:06}/stdout.log", before.calls))).unwrap_or_default();
+        let last_stderr = fs::read_to_string(run.join(format!("turns/{:06}/stderr.log", before.calls))).unwrap_or_default();
+        assert_eq!(saved.phase, RunPhase::Coverage, "{mode}: {}\n{last_stdout}\n{last_stderr}", before.last_error);
+        assert_eq!(saved.accepted, ["BUILD"]);
+        assert_eq!(saved.receipts["/planning/after-accept"]["after_accept"], "coverage");
+        assert_eq!(before.calls, 4);
+        assert_eq!(before.deliveries.iter().filter(|row| row["kind"] == "accepted" && row["task_id"] == "BUILD").count(), 1);
+        assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(), "delivered");
+        let revision = before.binding.input_revision.clone();
+        session.task_operation(id, "budget", json!({"max_agent_calls":20})).unwrap();
+        drop(session);
+        let reopened = Session::open(&data, &[], vec![]).unwrap();
+        reopened.start_task(id, |_| {}).unwrap().join().unwrap();
+        let after = agent_workflow::read(&run).unwrap();
+        let checkpoint = open_run(&after.checkpoint_directory, &after.binding).unwrap();
+        assert_eq!(checkpoint.phase, RunPhase::Done, "{mode}: {}", after.last_error);
+        assert_eq!(checkpoint.accepted, ["BUILD", "VERIFY"]);
+        assert_eq!(after.calls, 7, "coverage、最终验证Worker、Reviewer各一次");
+        assert_eq!(after.binding.input_revision, revision);
+        assert!(after.elapsed_seconds >= before.elapsed_seconds);
+        let context: Value = serde_json::from_slice(&fs::read(run.join("turns/000005/context.json")).unwrap()).unwrap();
+        assert_eq!(context["stage"], "coverage");
+        assert_eq!(context["accepted"], json!(["BUILD"]));
+        assert_eq!(after.deliveries.iter().filter(|row| row["kind"] == "accepted" && row["task_id"] == "BUILD").count(), 1);
+    }
 }
 
 #[test]

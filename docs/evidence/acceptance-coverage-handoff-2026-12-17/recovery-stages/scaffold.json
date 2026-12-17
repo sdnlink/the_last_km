@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "RECOVER1"
+  ],
+  "content": "仅引用既有replan_revision函数，不新增函数或API；后续沿已有replan/commit事务保存恢复要求与审计，当前源码不改。",
+  "functions": [
+    {
+      "id": "H10",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "replan_revision",
+      "signature": "pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Option<String>",
+      "criterion_ids": [
+        "RECOVER1"
+      ],
+      "steps": [],
+      "comment": ""
+    }
+  ]
+}

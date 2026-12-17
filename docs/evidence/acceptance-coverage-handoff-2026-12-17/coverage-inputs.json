@@ -1,0 +1,93 @@
+{
+  "source_root": "/tmp/acceptance-coverage-handoff-candidate",
+  "profile_directory": "/tmp/acceptance-handoff-profiles/97e07b8826b14e6fae284e1fe162c975",
+  "sources": {
+    "crates/auto-monitor-core/src/pipeline_policy.rs": "caaf272dea0850057e7d13d6d8e2a542d3a87bd1156b6ecc95fde4f807aa508c",
+    "crates/auto-monitor-core/src/supervisor.rs": "595d4a8e1722020123c1822ae6014e18d5a7e438c9a613b974c78c9700620934",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "be341ab9b95697fde9b743fca5d6da9450b3fd3784d1d07f29a749d193ac6189",
+    "crates/auto-monitor-core/src/agent_turn.rs": "143c3a111b997ce5acd5dae3e7f78639dc36e96c39381c119a91d0085e43b3f7",
+    "crates/auto-monitor-core/src/planning.rs": "8d98bfb01f1ed4069f2d0a6b992acc7cbeaff64067f97f59c1793edb0e12fbf7",
+    "crates/auto-monitor-core/src/protocol.rs": "157d82113e0ea1dd3a2d9be72f1c03a53c16c2f45bd3ecd6e7b68bc3a1fdb558",
+    "crates/auto-monitor-core/src/agent_report_correction.rs": "bbe79d2a59c56d0672504d8dc539e4b921554f6247553fbbcd701515c5120b08"
+  },
+  "objects": {
+    "role_routing": "/tmp/auto-monitor-codex-coverage/target/debug/deps/role_routing-daa303a1995a01ba",
+    "auto_monitor_core": "/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+    "plan_coverage": "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_coverage-a0c755c8af770379",
+    "plan_validation": "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_validation-c54be688aa32d535",
+    "development_sequence": "/tmp/auto-monitor-codex-coverage/target/debug/deps/development_sequence-756b39588a94497b",
+    "protocol_reports": "/tmp/auto-monitor-codex-coverage/target/debug/deps/protocol_reports-eb678946808cddcb",
+    "agent_workflow": "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985"
+  },
+  "binary_hashes": {
+    "role_routing": "ad641c36ab4075b086d415d1e97b789b9627ecd18814efa4301148202eb0b5e3",
+    "auto_monitor_core": "cdb2c0fae50e8e3bcb07f4c86efa8ceaec4c01a3f8276ad43983efb483251d0d",
+    "plan_coverage": "5b174e77d604a403411ced5b00306128feec2f44b14bd3910a0e47aded053fff",
+    "plan_validation": "9ebc565dd1a99f136524f75e9fec45f0648c8875b1665e8c7ab8495f7279c120",
+    "development_sequence": "2c3fa204a7ec94adf8fb6a027d1865ad1c69ea5596205bfc51c6887cfcaa8d36",
+    "protocol_reports": "7704e1ee9ff4dfba9ed62e757fd8cc2905abaffef8093c700765ddd4bb02da95",
+    "agent_workflow": "01afed10ebbd6b997ba0406d6835a40f3079be0d41991e54404a04a63ed78598"
+  },
+  "results": {
+    "role_routing": {
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/role_routing-daa303a1995a01ba",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    "auto_monitor_core": {
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    "plan_coverage": {
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_coverage-a0c755c8af770379",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    "plan_validation": {
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_validation-c54be688aa32d535",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    "development_sequence": {
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/development_sequence-756b39588a94497b",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    "protocol_reports": {
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/protocol_reports-eb678946808cddcb",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker": {
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+        "--test-threads=2",
+        "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker",
+        "--exact"
+      ],
+      "exit_code": 0
+    },
+    "invalid_terminal_handoff_is_rejected_before_final_publication": {
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+        "--test-threads=2",
+        "invalid_terminal_handoff_is_rejected_before_final_publication",
+        "--exact"
+      ],
+      "exit_code": 0
+    }
+  }
+}

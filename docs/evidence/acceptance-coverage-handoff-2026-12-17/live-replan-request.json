@@ -1,0 +1,4 @@
+{
+  "revision": "d3bbe162cf0760e72ea57ac54ddc89d825bd560b80dffebd1e9f645e8a43be58",
+  "request": "只修正原规划报告的机械遗漏，保留当前冻结需求、脚本和原预算。Plan dispatch必须逐字返回当前 workflow_contract.frozen_spec.requirements 为spec，并逐字返回同一 frozen_spec.acceptance_tests 为acceptance_tests（亦保存于检查点/contract/tests），不得返回spec=null或空脚本导致A-10未登记。不改变任何冻结R编号、A-10–A-20脚本或验收预期；Plan阶段plan为空。冻结后交原Worker在plan_assignments为旧代码计划补齐独立design_document、scaffold、pseudocode、function_contracts、implementation和最终verification。保留已接收T-1/T-2及原T-3–T-7编号和依赖；复用既有文档和候选，可新增编号，不重复实施已接收设计。为T-3准备派单选择after_accept=coverage，接收报告可直接选择同一路由，不再等待额外配置。未经coverage批准不得实施App；不手工编辑检查点、Git或历史报告，不伪造接收，不绕过开发阶段和原业务要求。"
+}

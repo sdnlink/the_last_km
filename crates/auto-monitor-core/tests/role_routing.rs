@@ -24,6 +24,59 @@ fn binding() -> RunBinding {
     }
 }
 
+#[test]
+fn accepted_assignment_hands_remaining_plan_to_coverage_in_one_saved_transition() {
+    let (directory, binding) = fixture();
+    let mut state = open_run(directory.path(), &binding).unwrap();
+    state.tasks.push(RunTask {
+        id: "FINAL".into(),
+        depends_on: vec!["FIRST".into()],
+        contract: serde_json::from_value(json!({"kind":"verification"})).unwrap(),
+    });
+    state.budget.used.insert("calls".into(), json!(62));
+    auto_monitor_core::run_checkpoint::save_run(directory.path(), &state).unwrap();
+    route_report(directory.path(), &binding, ReportRole::Worker,
+        &report("submit", "保留原候选").to_string()).unwrap();
+    let mut accepted = report("accept", "准备文档通过，续审剩余计划");
+    accepted["after_accept"] = json!("coverage");
+    route_report(directory.path(), &binding, ReportRole::Reviewer, &accepted.to_string()).unwrap();
+    let after = open_run(directory.path(), &binding).unwrap();
+    assert_eq!(after.phase, RunPhase::Coverage);
+    assert_eq!(after.accepted, ["FIRST"]);
+    assert_eq!(after.budget, state.budget);
+    assert_eq!(after.binding, binding);
+    assert_eq!(after.tasks, state.tasks);
+    assert_eq!(after.receipts["/planning/proposal"]["plan"], json!([state.tasks[1]]));
+    assert_eq!(after.receipts["/planning/after-accept"]["task_id"], "FIRST");
+    assert_eq!(after.receipts["/review/FIRST"], accepted);
+    assert!(route_report(directory.path(), &binding, ReportRole::Reviewer, &accepted.to_string()).is_err());
+    assert_eq!(open_run(directory.path(), &binding).unwrap(), after, "恢复后不能重复接收");
+    let mut revision = report("revise", "补齐后续检查映射");
+    revision["task_id"] = json!("");
+    revision["candidate_id"] = json!("");
+    revision["requests"] = json!(["仅修订剩余FINAL派单，保留FIRST接收"]);
+    let modules = Default::default();
+    auto_monitor_core::supervisor::route_coverage(directory.path(), &binding,
+        auto_monitor_core::supervisor::PlanningRole::CoverageReviewer {proposal: &after.receipts["/planning/proposal"]},
+        &revision.to_string(), &auto_monitor_core::supervisor::CoverageCriteria {modules: &modules, requirement_criteria: &[]}).unwrap();
+    let revised = open_run(directory.path(), &binding).unwrap();
+    assert_eq!(revised.phase, RunPhase::Plan);
+    assert_eq!(revised.accepted, after.accepted);
+    assert_eq!(revised.budget, after.budget);
+}
+
+#[test]
+fn coverage_handoff_refuses_empty_remaining_plan_without_changing_acceptance() {
+    let (directory, binding) = fixture();
+    route_report(directory.path(), &binding, ReportRole::Worker,
+        &report("submit", "候选已保存").to_string()).unwrap();
+    let before = open_run(directory.path(), &binding).unwrap();
+    let mut accepted = report("accept", "没有后续派单");
+    accepted["after_accept"] = json!("coverage");
+    assert!(route_report(directory.path(), &binding, ReportRole::Reviewer, &accepted.to_string()).is_err());
+    assert_eq!(open_run(directory.path(), &binding).unwrap(), before);
+}
+
 fn report(action: &str, summary: &str) -> Value {
     json!({
         "version": 1, "action": action, "summary": summary,

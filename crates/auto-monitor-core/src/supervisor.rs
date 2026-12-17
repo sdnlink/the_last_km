@@ -1,3 +1,4 @@
+// AM-CONTRACT H4: 输入Review阶段检查点；先校验检查、开发批准、问题及绑定提交，读取当前Reviewer报告并准备合法交接；成功后登记当前派单一次并返回Coverage或原Execute/Done；错误不保存接收；由route_report原子保存；验收HANDOFF1,HANDOFF2
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
@@ -770,8 +771,13 @@ pub(crate) fn accept_current_assignment(state: &mut RunCheckpoint) -> Result<Run
     }
     let task_id = state.next_pending().ok_or(RouteError::NoPendingTask)?.id.clone();
     bound_submission(state, &task_id)?;
+    let review = state.receipts.get(&format!("/review/{task_id}")).cloned().unwrap_or(Value::Null);
+    let continuation = crate::workflow_contract::pipeline::continuation(state, &review)
+        .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
     state.accepted.push(task_id);
-    Ok(if state.tasks.iter().any(|task| !state.accepted.contains(&task.id)) {
+    Ok(if let Some(phase) = continuation {
+        phase
+    } else if state.tasks.iter().any(|task| !state.accepted.contains(&task.id)) {
         RunPhase::Execute
     } else {
         RunPhase::Done

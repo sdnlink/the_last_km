@@ -1,0 +1,10 @@
+{
+  "calls": 65,
+  "phase": "plan",
+  "accepted": [
+    "T-1",
+    "T-2"
+  ],
+  "error": "裁判已要求重排，规划角色多次修正后仍无法给出可执行的新派单。report-format: 规划须提供待冻结的结构化 spec。请补充具体修正要求并继续开发。",
+  "recovery_replan_revision": null
+}

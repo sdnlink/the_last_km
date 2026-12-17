@@ -1,0 +1,16 @@
+    Checking auto-monitor-core v0.4.7 (/tmp/acceptance-coverage-handoff-candidate/crates/auto-monitor-core)
+    Checking auto-monitor-cli v0.4.7 (/tmp/acceptance-coverage-handoff-candidate/crates/auto-monitor-cli)
+    Finished `dev` profile [unoptimized] target(s) in 32.27s
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/tmp/acceptance-handoff-clippy/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 66 个当前构建根及 237 个依赖节点"
+    }
+  ]
+}

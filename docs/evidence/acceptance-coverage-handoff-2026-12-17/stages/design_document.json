@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "HANDOFF1",
+    "HANDOFF2",
+    "HANDOFF3",
+    "HANDOFF4"
+  ],
+  "content": "修复原生Auto Monitor接收派单后无法进入coverage的代码断点。沿用现有after_accept字段，不新增配置审批、控制平面、旁路或用户填写协议。Reviewer可在accept报告用after_accept=coverage，规划合同可给派单相同默认值；省略或continue保持原有下一派单/Done行为。控制器先按既有流程完成候选检查和发布，再在同一检查点提交中保存接收、下一阶段和剩余计划提案，沿现有Coverage Reviewer处理；拒绝和失败不推进。coverage接收到的提案只含未接收派单，保留编号、依赖、冻结需求、证据与预算；不修改已接收成果，不直接启动Worker，不允许跳过四准备阶段。报告模板及上下文明确支持字段，恢复原任务时Reviewer能通过现有Plan->派单/Review协议选择路由，不手工改现场检查点或伪造accept。无剩余派单时不得选择coverage以生成空提案。测试正常接收、默认/continue、错误字段/角色、重开检查点、coverage拒绝及通过后的下一阶段、发布中断续接和原预算保持。HANDOFF1=受控路由语义及默认兼容；HANDOFF2=发布后原子持久化与恢复无重复接收；HANDOFF3=模板、上下文和文档可用且不宣告未实现execution_configuration；HANDOFF4=用原task-3真实恢复，确认T-3接收后发生coverage调用，后续iOS工具缺口按事实记录，不以此修复声称App完成。范围仅原生Rust流水线及文档；Python流水线无同一断点且不增加新特性。两处预存planning/protocol修改保留，提交仅纳入本轮after_accept所需原有片段，排除无关execution_configuration/integration_check_ids片段。",
+  "functions": []
+}

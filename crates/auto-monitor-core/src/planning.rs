@@ -34,6 +34,7 @@ const OPTIONAL_FIELDS: &[&str] = &[
     "edit_files",
     "review_test",
     "publication_check_ids",
+    "integration_check_ids",
     "after_accept",
     "dispatch_requirements",
     "publication_source_task",
@@ -654,6 +655,12 @@ impl<'a> Assignment<'a> {
         } else {
             Vec::new()
         };
+        if task.contains_key("integration_check_ids") {
+            let selected=list("integration_check_ids",1,200,512,true)?;
+            if selected.iter().any(|id|!checks.contains(id)) || publication.iter().any(|id|!selected.contains(id)) {
+                return Err(issue("integration_check_ids","expected a nonempty subset of check_ids including publication checks"));
+            }
+        }
         if task.get("after_accept").is_some_and(|value|!matches!(value.as_str(),Some("continue"|"coverage"))) {
             return Err(issue("after_accept","expected continue or coverage"));
         }

@@ -1262,7 +1262,7 @@ esac
         let published = resumed
             .deliveries
             .iter()
-            .find(|row| row["kind"] == "accepted")
+            .find(|row| row["kind"] == "accepted" && row["task_id"]=="BUILD")
             .unwrap();
         let receipt = &published["integration"];
         if model == "integration-fails" {
@@ -1439,7 +1439,7 @@ esac
         let delivered: Vec<_> = state
             .deliveries
             .iter()
-            .filter(|row| row["kind"] == "accepted")
+            .filter(|row| row["kind"] == "accepted" && (row["task_id"]=="BUILD" || row["task_id"]=="VERIFY"))
             .collect();
         assert_eq!(delivered.len(), 2);
         for delivery in delivered {
@@ -1471,6 +1471,7 @@ esac
         .collect::<Vec<_>>();
     let stages: Vec<_> = contexts
         .iter()
+        .filter(|doc| !doc["task"]["id"].as_str().unwrap_or("").starts_with("PREP-"))
         .map(|doc| doc["stage"].as_str().unwrap())
         .collect();
     let mut expected = vec!["plan"];

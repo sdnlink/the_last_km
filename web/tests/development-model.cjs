@@ -74,6 +74,9 @@ function implement(root,contents) {
   const file=path.join(root,source);
   assert.equal(fs.readFileSync(file,'utf8'),`// AM-CONTRACT deliver: ${comment}\n${skeleton}`);
   fs.writeFileSync(file,`// AM-CONTRACT deliver: ${comment}\n${signature} { return ${JSON.stringify(contents)}; }\nmodule.exports = deliver;\n`);
-  delete require.cache[file];return require(file)();
+  const vm=require('node:vm');
+  const sandbox={module:{exports:{}}};
+  vm.runInNewContext(fs.readFileSync(file,'utf8'),sandbox,{filename:file});
+  return sandbox.module.exports();
 }
 module.exports={preparePlan,preparationTurn,implement,stages};

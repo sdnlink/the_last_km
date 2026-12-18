@@ -1,0 +1,322 @@
+{
+  "recorded_at": "2026-12-18T21:16:28.836253+08:00",
+  "base_commit": "5e1dc443462700986035591931afe2edf016761f",
+  "source_sha256": {
+    "auto_monitor/development_sequence_contract.json": "e9943c7fdbf7838f369b7f53a6ba7d0ea6b178afb2d34b89d3e1407d0644cd8d",
+    "crates/auto-monitor-core/src/agent_report_correction.rs": "c41d325a452b466eebf106f39595c109708336dfed6c03b56e3c75686d6c3192",
+    "crates/auto-monitor-core/src/development_sequence.rs": "9a292c256be7c8fae15416d7643ed70b534380b66443ad156d3fda62e9ab8469",
+    "crates/auto-monitor-core/src/planning.rs": "a2145ac72b5922b81b9618697b3317335207b63130e806f3cfe71c02b5801ba4",
+    "crates/auto-monitor-core/src/workflow_contract.rs": "b4dbb5e93a3dc9b92bea49138c4ad4563b9a0e792ec41bae1dc7e9b66ec0a1a5",
+    "crates/auto-monitor-core/src/workflow_contract_tests.rs": "d8d0f7373d7470ae3de13789a00f9a1c1bfbbf249d355ed238bcc8c79e02c309",
+    "crates/auto-monitor-core/src/workflow_edge_tests.rs": "d3babd5bd93615598946bf66e2f925d837e8f21f9005c3c29c7685bdd6936aa8",
+    "crates/auto-monitor-core/tests/development_sequence.rs": "590023f0171ecf987c72363dcb917aa844b3f7d0a6ebf55eedd7732f09bc3067",
+    "crates/auto-monitor-core/tests/plan_validation.rs": "972f387d075ef1ed0ae5013cedf65811c83db54e933f836314c4cf76b9f5e57f",
+    "docs/mandatory-development-sequence.md": "867d477918559cc435ae4565ea5638d1cd6b8d2cd5b9bf7663d6a1849e9c1bde"
+  },
+  "review": "本会话自审及实际本地测试；真实任务Reviewer记录见000090、000095、000096",
+  "checks": {
+    "passed": 197,
+    "ignored": 2,
+    "failed": 0,
+    "results": [
+      {
+        "log": "logs/coverage-auto_monitor_core.log",
+        "passed": 129,
+        "failed": 0,
+        "ignored": 1
+      },
+      {
+        "log": "logs/coverage-development_sequence.log",
+        "passed": 33,
+        "failed": 0,
+        "ignored": 1
+      },
+      {
+        "log": "logs/coverage-plan_validation.log",
+        "passed": 16,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "log": "logs/coverage-protocol-final.log",
+        "passed": 18,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "log": "logs/publication-final.log",
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0
+      }
+    ],
+    "clippy": {
+      "exit_code": 0,
+      "log": "logs/clippy-delivery.log"
+    },
+    "coverage": {
+      "file": "coverage.json",
+      "hit": 47,
+      "measured": 47,
+      "scope": "本次三个Rust生产文件增改LLVM DA行；不等于分支覆盖、全仓覆盖或业务App验收。"
+    }
+  },
+  "restoration_end_condition": {
+    "t3_accepted": true,
+    "routed_to_coverage": true,
+    "coverage_review_turn": "000096",
+    "review_outcome": "revise_remaining_plan",
+    "t3_still_accepted": true,
+    "t3_in_remaining_assignments": false,
+    "current_phase": "plan",
+    "current_call": 97,
+    "limit": "已解决T-3恢复；不表示后续App已经实施、检查已批准或代码已合入main。"
+  },
+  "live": {
+    "binding": {
+      "run_id": "task-3",
+      "candidate_id": "b572f9b0a5fe087303213e36c316274dc138e11a",
+      "input_revision": "ce6c45e2d9c46a038161fb6394fc934ef90a5d5c4e067e305c02c40d595f1454"
+    },
+    "active_since": 1797599671,
+    "accepted": [
+      "T-1",
+      "T-2",
+      "T-3"
+    ],
+    "remaining": [
+      "T-8",
+      "T-9",
+      "T-10",
+      "T-4",
+      "T-5",
+      "T-6",
+      "T-7"
+    ],
+    "t3_contract": {
+      "id": "T-3",
+      "development_stage": "design_document",
+      "delivery_scope": "function",
+      "file": "docs/development/design_document.json",
+      "check_ids": [
+        "A-10",
+        "A-21",
+        "git-diff"
+      ],
+      "integration_check_ids": [
+        "A-10",
+        "A-21",
+        "git-diff"
+      ],
+      "after_accept": "coverage"
+    },
+    "t3_delivery": {
+      "commit": "cd7914e991726c1d221a81c7f41283db0e2cc773",
+      "tree": "3e4aea538e86af74767c513190f961acbd813212",
+      "merged": false,
+      "available": false,
+      "accepted_at": 1797599565,
+      "development_stage": "design_document"
+    },
+    "verification": {
+      "passed": true,
+      "checks": [
+        {
+          "check_id": "git-diff-check",
+          "passed": true,
+          "exit_code": 0,
+          "stdout": null,
+          "stderr": null
+        },
+        {
+          "check_id": "A-10",
+          "passed": true,
+          "exit_code": 0,
+          "stdout": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/verification/000094/attempt-0001/0-stdout.log",
+          "stderr": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/verification/000094/attempt-0001/0-stderr.log"
+        },
+        {
+          "check_id": "A-21",
+          "passed": true,
+          "exit_code": 0,
+          "stdout": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/verification/000094/attempt-0001/1-stdout.log",
+          "stderr": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/verification/000094/attempt-0001/1-stderr.log"
+        }
+      ]
+    },
+    "configuration_persisted": false,
+    "original_rounds": 9,
+    "cumulative_rounds": 10,
+    "preparation_rounds": {
+      "814007e113a43a08c471018fe2331699b7af9f8c4525faab1791bf2bc4e14f32": 1
+    },
+    "budget": {
+      "authorized": {
+        "calls": 1000,
+        "cost_usd": 0.0,
+        "file_size_mb": 0,
+        "max_agent_state_mb": 0,
+        "max_history_mb": 0,
+        "max_shared_cache_mb": 0,
+        "memory_mb": 0,
+        "seconds": 36000,
+        "tokens": 0
+      },
+      "used": {
+        "calls": 97,
+        "cost_usd": 0.0,
+        "seconds": 15468.384865596994,
+        "tokens": 21438658,
+        "unknown_cost_turns": 97,
+        "unknown_token_turns": 14
+      }
+    },
+    "new_operator_replan_requested": false,
+    "operator_replan_at": 1797588615,
+    "original_one_time_spec_replan_revision": "c444fce5fac83da1b2c8969d5dfe7e4a6c9a2237907bdaa0d2976bf382bba418",
+    "report_corrections": [
+      {
+        "at": 1797597496,
+        "audit": "report-corrections/89-0f6eead2996aaf36677f5f8fa57268e08f6b9300445ec5f97a7b68f8a77d60a8.json",
+        "calls": 89,
+        "saved": true
+      },
+      {
+        "at": 1797598193,
+        "audit": "report-corrections/89-3fec56d06f0882ca5267d9251901b868f4a32c915b57d8be8916fb5eb79498e5.json",
+        "calls": 89,
+        "saved": true
+      }
+    ],
+    "checkpoint_path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/revisions/ce6c45e2d9c46a038161fb6394fc934ef90a5d5c4e067e305c02c40d595f1454/state.json",
+    "checkpoint_sha256_at_capture": "3f32182fafebbee2a8b9e71698022342b111b464e4d5feafdf181d22146ad202",
+    "observations": [
+      {
+        "turn": "000089",
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000089/report.json",
+        "sha256": "4395b7450a19366fc7a4565095d8bf5fc95022cb5b935a445deea63a494f1e90",
+        "action": "dispatch",
+        "summary": "仅修正report_error指定的准备派单文件范围：T-8、T-10的edit_files由目录改为当前阶段JSON及明确的Swift生产文件，实际源码操作仍限functions清单；四个准备派单test_files均为空，不修改验收测试。保留角色、绑定、冻结需求、派单编号、依赖、阶段门、接收后coverage路由及既有证据。本轮未修改文件、实施、运行检查或重新取证。"
+      },
+      {
+        "turn": "000090",
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000090/report.json",
+        "sha256": "93809913049c9780a94903cf0eaa5bc494a2fece47080c625fc2a29dfca25a29",
+        "action": "accept",
+        "summary": "通过本轮拆解计划覆盖审查。提案覆盖冻结R10–R20、唯一四阶段准备链、两个完整业务阶段及最终只读验证；保留已接收T-1、T-2和原派单编号。允许按提案推进T-3设计准备交付。业务检查及collector仍须在T-3接收后的coverage批准并持久化，本报告不开放App实施，也不代表任何App验收通过。"
+      },
+      {
+        "turn": "000091",
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000091/report.json",
+        "sha256": "41d68034a4cb0db3ed1aefe6272f5a588621dee30c6d3a6e602232403a0eb5f3",
+        "action": "submit",
+        "summary": "仅新增授权设计准备 JSON，覆盖 R10–R20、两阶段业务、接口与恢复边界、唯一准备链及未批准配置缺口，functions=[]。A-10、A-21、git-diff 实测通过；三份既有 Markdown 字节未变。待 Reviewer 独立审阅，接收后的 coverage 路由尚未生效。保留轮次上限错误及历史预算，不自行重置。"
+      },
+      {
+        "turn": "000092",
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000092/report.json",
+        "sha256": "245b5ac981b9a120d94c3b1971d3e9e021ad849e576cc9dad0f8e3a2ec7e78f3",
+        "action": "submit",
+        "summary": "仅新增授权设计准备 JSON，覆盖 R10–R20、两阶段业务、接口与恢复边界、唯一准备链及未批准配置缺口，functions=[]。A-10、A-21、git-diff 实测通过；三份既有 Markdown 字节未变。待 Reviewer 独立审阅，接收后的 coverage 路由尚未生效。保留轮次上限错误及历史预算，不自行重置。"
+      },
+      {
+        "turn": "000093",
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000093/report.json",
+        "sha256": "f935c7aa953d3a205d2d6b03c624e6af5001ed46accdb61dd174796de3e3929d",
+        "action": "submit",
+        "summary": "仅新增授权设计准备 JSON，覆盖 R10–R20、两阶段业务、接口与恢复边界、唯一准备链及未批准配置缺口，functions=[]。A-10、A-21、git-diff 实测通过；三份既有 Markdown 字节未变。待 Reviewer 独立审阅，接收后的 coverage 路由尚未生效。保留轮次上限错误及历史预算，不自行重置。"
+      },
+      {
+        "turn": "000094",
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000094/report.json",
+        "sha256": "2bf7796d72e7ce7c36ed48e204ac9173f440af02d071901503747bc5d70ed070",
+        "action": "submit",
+        "summary": "已修正授权设计JSON的content类型及长度：改为15817字符的设计文本，保留D01–D12和恢复预期原文，将重复验收全文改为冻结版本引用及摘要。控制器真实阶段校验、A-10、A-21、git-diff均通过。三份Markdown字节未变，functions=[]，未修改App或历史。待Reviewer独立接收；coverage路由尚未保存生效。"
+      },
+      {
+        "turn": "000095",
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000095/report.json",
+        "sha256": "b127c4cedc9075c36be3ac814087087385252154be2e4519342c1b479408adc3",
+        "action": "accept",
+        "summary": "接收本轮设计准备产物。已独立核对当前文件与submitted_tree一致，仅新增授权JSON，三份Markdown逐字未变。原始revision回执中的inbox-2、inbox-3与设计引用一致；D01–D12决策表、数学夹具及统一恢复预期逐字保留。产物结构合法，content为字符串、functions=[]，覆盖R10–R20、唯一准备链、两阶段业务闭环、接口和恢复边界、阶段检查及配置批准顺序。T-1/T-2受R11/R20变更影响已核对，既有成果可继续复用。候选绑定的A-10、A-21及git-diff客观门通过，无本派单未闭合问题。请求接收后进入coverage；IOS检查、collector、工程宿主基线授权和后续实施仍待审阅批准，本结论不代表App业务验收通过或路由已持久化。"
+      },
+      {
+        "turn": "000096",
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000096/report.json",
+        "sha256": "49412346a044ea86e5743ce798df6e576386b64d98ff95e10f7fc96341a92359",
+        "action": "revise",
+        "summary": "剩余计划保留了唯一准备链、两个完整业务闭环和最终只读验证，需求范围与依赖总体完整；但尚未完成本次coverage要求的业务检查关联、可执行配置及工程宿主基线授权顺序，需一次修订。保留T-1、T-2、T-3已接收成果，不重派或重跑T-3。本轮未修改文件、执行App检查或批准未解析的命令模板。"
+      }
+    ],
+    "preserved_historical_evidence": [
+      {
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000054/report.json",
+        "sha256": "85629cea55aaf62e2902ae870929c6a2ac48fd5783989e1a4a4ecc9b2bcfd37e"
+      },
+      {
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000055/report.json",
+        "sha256": "6fca92e32318af5f922b45764aae73d2e689537783eb5c7119d883f1f6206583"
+      },
+      {
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000056/report.json",
+        "sha256": "7a2edde12245d1d7b8b3243d2825c0390df16f2b5374541ee443ce85e0171a45"
+      },
+      {
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000057/report.json",
+        "sha256": "373cc2bde02fe52c437e2ae10c747fb583ee40631a8f932d8b124d5546d00b5f"
+      },
+      {
+        "path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000058/report.json",
+        "sha256": "3930e437f2b28a3d5494cea1b086e982f736ea4e03af1236bc553a83bf0622e4"
+      },
+      {
+        "directory": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/verification",
+        "files": 262,
+        "manifest_sha256": "312af5ef2ba052be25861f70e64fbecf39109c1a40652257434efb40ca720495"
+      },
+      {
+        "directory": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/integration",
+        "files": 174,
+        "manifest_sha256": "78e56afcbecad92fef48d9210790aabbb04e37092f3427ab165035da9f870f69"
+      }
+    ]
+  },
+  "publication": {
+    "source_root": "/home/skn/code/trival_world",
+    "source_branch": "main",
+    "task_branch": "auto-monitor/cac2fbdc00d7449d-task-3",
+    "auto_merge": true,
+    "refs": {
+      "main": "0504950172585201f467c52001023b078d678e85",
+      "auto-monitor/cac2fbdc00d7449d-task-3": "cd7914e991726c1d221a81c7f41283db0e2cc773"
+    },
+    "tracked_files": {
+      "main": [
+        "docs/design.md"
+      ],
+      "auto-monitor/cac2fbdc00d7449d-task-3": [
+        "docs/design.md",
+        "docs/development/design_document.json",
+        "docs/implementation-decisions.md",
+        "docs/verification-plan.md"
+      ]
+    },
+    "swift_files": 0,
+    "reason": "主分支已有T-1设计文档；旧T-3因未接收未发布，新T-3为设计准备并按原策略暂留任务分支。当前没有App源码；实际实施、独立验收和合入检查通过后由控制器发布。未手动合并未通过成果或改写Git引用。"
+  },
+  "native": {
+    "build_exit_code": 0,
+    "artifact_sha256": {
+      "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+      "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "08273dbe8dbbf98b54a65cdde2fe232f75ed4c3852065a1bbe5276c8a626ee0a"
+    },
+    "result": "window=4194307\ntask_succeeded=passed\n",
+    "host_glibc": "2.28",
+    "screenshot_sha256": "98c3d9fa96293c8c426c27f77ef5728b1c993d85a2c77cc886cd933513f1fb80",
+    "dependencies_sha256": "4fb16eacb0177d98c601fc06264a6717ccbaea7be3152b32a8c8012c4bf65828",
+    "scope": "实际普通原生窗口运行命令，私有图形库及loader；无Python运行依赖、Docker或宿主glibc替换；非全量功能迁移验收。"
+  },
+  "raw_evidence": "/tmp/t3-plan-repair-evidence",
+  "committed": false,
+  "user_window_restarted": false
+}

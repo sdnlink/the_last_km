@@ -1,0 +1,21 @@
+
+running 16 tests
+test accepts_and_preserves_concrete_verification_with_mathematical_bold_given ... ok
+test accepts_and_preserves_complete_ordered_contracts_and_accepted_coverage ... ok
+test assignment_handoff_accepts_only_supported_next_stages ... ok
+test assignment_limit_counts_normalized_contract_using_reference_json_spacing ... ok
+test compares_registered_first_assignment_after_normalization_and_preserves_input ... ok
+test distinguishes_duplicate_missing_forward_and_cyclic_dependencies ... ok
+test final_assignment_can_cover_two_hundred_requirement_and_check_ids ... ok
+test large_preparation_inventory_keeps_explicit_paths_without_expanding_implementation ... ok
+test rejects_generic_verification_with_mathematical_bold_given ... ok
+test rejects_invalid_ids_unknown_modules_and_delivery_scope ... ok
+test reports_missing_and_mistyped_nested_fields ... ok
+test requires_exact_first_assignment_and_final_requirement_delivery ... ok
+test requires_known_own_and_complete_criteria ... ok
+test validates_integration_targets_and_verification_write_boundaries ... ok
+test validates_structured_assertions_in_english_and_chinese ... ok
+test complete_plan_limit_counts_original_json_with_reference_spacing ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.35s
+

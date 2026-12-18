@@ -1,0 +1,1 @@
+{"version":1,"stage":"design_document","criterion_ids":["REC2"],"content":"独立Reviewer000090已批准新设计准备阶段，随后may_attempt仍用历史累计9轮阻止执行。保留原rounds和所有失败，为本输入、本冻结版本、本仓、本准备阶段独立记录preparation_rounds；同阶段换候选或产物路径不能新增额度。准备仍执行原检查、独立审核及三次相同失败上限，实施和非准备仍用原累计轮数，预算不变。","functions":[],"review":{"reviewer":"本会话源码核对，非独立Reviewer","decision":"accepted"}}

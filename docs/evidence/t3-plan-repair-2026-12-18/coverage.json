@@ -1,0 +1,69 @@
+{
+  "base_commit": "5e1dc443462700986035591931afe2edf016761f",
+  "scope": "本次三个Rust生产文件增改LLVM DA行；不等于分支覆盖、全仓覆盖或业务App验收。",
+  "files": {
+    "crates/auto-monitor-core/src/development_sequence.rs": {
+      "sha256": "9a292c256be7c8fae15416d7643ed70b534380b66443ad156d3fda62e9ab8469",
+      "hit": 11,
+      "measured": 11,
+      "missing": {}
+    },
+    "crates/auto-monitor-core/src/planning.rs": {
+      "sha256": "a2145ac72b5922b81b9618697b3317335207b63130e806f3cfe71c02b5801ba4",
+      "hit": 2,
+      "measured": 2,
+      "missing": {}
+    },
+    "crates/auto-monitor-core/src/agent_report_correction.rs": {
+      "sha256": "c41d325a452b466eebf106f39595c109708336dfed6c03b56e3c75686d6c3192",
+      "hit": 22,
+      "measured": 22,
+      "missing": {}
+    },
+    "crates/auto-monitor-core/src/workflow_contract.rs": {
+      "sha256": "b4dbb5e93a3dc9b92bea49138c4ad4563b9a0e792ec41bae1dc7e9b66ec0a1a5",
+      "hit": 12,
+      "measured": 12,
+      "missing": {}
+    }
+  },
+  "hit": 47,
+  "measured": 47,
+  "profile_directory": "/tmp/t3-plan-repair-evidence/profiles-c500b4f6b64d42a887de927424d1f47c",
+  "objects": {
+    "plan_validation": "/tmp/t3-plan-repair-evidence/target/debug/deps/plan_validation-c54be688aa32d535",
+    "development_sequence": "/tmp/t3-plan-repair-evidence/target/debug/deps/development_sequence-756b39588a94497b",
+    "auto_monitor_core": "/tmp/t3-plan-repair-evidence/target/debug/deps/auto_monitor_core-9f656f7e54aff338"
+  },
+  "object_sha256": {
+    "plan_validation": "94583cdc562ee0d15d21bfafcca99b7bebca626a5331c423432d2491c80bd902",
+    "development_sequence": "6e47c23027aeffa8b81ee15ba021431443193394df5ae6d86cd41a25aaa7f827",
+    "auto_monitor_core": "193320233995c22ad11f89b2a2ebeaed9cb417365c4fdf297209523560d1fb96"
+  },
+  "results": [
+    {
+      "name": "plan_validation",
+      "command": [
+        "/tmp/t3-plan-repair-evidence/target/debug/deps/plan_validation-c54be688aa32d535",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "development_sequence",
+      "command": [
+        "/tmp/t3-plan-repair-evidence/target/debug/deps/development_sequence-756b39588a94497b",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "auto_monitor_core",
+      "command": [
+        "/tmp/t3-plan-repair-evidence/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    }
+  ]
+}

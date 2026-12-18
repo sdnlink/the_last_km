@@ -67,6 +67,29 @@ fn assignment_handoff_accepts_only_supported_next_stages() {
     }
 }
 
+#[test]
+fn large_preparation_inventory_keeps_explicit_paths_without_expanding_implementation() {
+    for stage in ["scaffold", "function_contracts"] {
+        for count in [23, 200, 201] {
+            let mut tasks = valid_tasks();
+            tasks[0]["development_stage"] = json!(stage);
+            tasks[0]["development_artifact"] = json!("docs/preparation.json");
+            tasks[0]["file"] = json!("docs/preparation.json");
+            tasks[0]["delivery_scope"] = json!("function");
+            tasks[0]["test_files"] = json!([]);
+            tasks[0]["review_test"] = Value::Null;
+            tasks[0]["dispatch_requirements"] = Value::Null;
+            tasks[0]["edit_files"] = json!((0..count).map(|i|format!("src/f{i}.rs")).collect::<Vec<_>>());
+            let parsed = report(tasks);
+            let result = with_context(None, |context|validate_plan(&parsed, context));
+            assert_eq!(result.is_ok(), count<=200, "{stage}/{count}: {result:?}");
+        }
+    }
+    let mut tasks = valid_tasks();
+    tasks[0]["edit_files"] = json!((0..21).map(|i|format!("src/f{i}.rs")).collect::<Vec<_>>());
+    rejects(tasks, &[("plan[0].edit_files", Some("BUILD"), "invalid list or list entries")]);
+}
+
 fn with_context<T>(first: Option<&Value>, operation: impl FnOnce(&PlanContext<'_>) -> T) -> T {
     let accepted = BTreeMap::from([("BASE", &["core:1"][..])]);
     let modules = BTreeMap::from([

@@ -1,0 +1,1 @@
+{"version":1,"stage":"design_document","criterion_ids":["PLAN1","REC1"],"content":"隔离回放发现准备清单23文件超过原20文件上限。仅scaffold和function_contracts允许最多200个显式路径，仍受16KiB派单、函数清单、独立Reviewer和阶段源码门保护；不新增现场路径、不放宽实施或只读权限。修正报告须完整派单校验，先记录旧phase-progress，再仅释放同输入的格式阻塞，不重置entries/arbitrated/预算或开启第二次重规划。","functions":[],"review":{"reviewer":"本会话源码核对，非独立Reviewer","decision":"accepted"}}

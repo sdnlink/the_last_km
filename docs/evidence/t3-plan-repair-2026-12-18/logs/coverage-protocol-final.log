@@ -1,0 +1,32 @@
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized] target(s) in 41.41s
+     Running tests/plan_coverage.rs (target/debug/deps/plan_coverage-0566f2bb96045b41)
+
+running 6 tests
+test publication_gate_persists_new_input_and_accepted_predecessors ... ok
+test existing_owners_and_dependency_cycles_block_dispatch ... ok
+test publication_gate_recovers_from_original_binding_after_a_second_input_update ... ok
+test coverage_persists_check_configuration_and_stage_mapping_only_after_acceptance ... ok
+test approved_forward_references_preserve_contracts_and_dispatch_the_prerequisite ... ok
+test coverage_feedback_reopens_planning_and_preserves_retained_pending_work ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+     Running tests/protocol_reports.rs (target/debug/deps/protocol_reports-eb43aacf231ed055)
+
+running 12 tests
+test distinguishes_unsupported_version_values ... ok
+test adds_only_legacy_retired_task_ids_and_preserves_complete_report_values ... ok
+test rejects_each_binding_mismatch_without_repairing_it ... ok
+test accepts_empty_bindings_and_preserves_all_valid_fields_without_side_effects ... ok
+test rejects_invalid_json_non_objects_and_incomplete_or_unknown_top_level_fields ... ok
+test execution_configuration_is_a_proposal_or_coverage_acceptance_not_a_role_override ... ok
+test only_reviewer_acceptance_can_select_the_next_coverage_handoff ... ok
+test validates_top_level_field_types_summary_and_action_requirements ... ok
+test empty_template_fields_are_compatible_but_scalar_payloads_are_not_authority ... ok
+test accepts_each_stage_action_and_rejects_actions_from_other_stages ... ok
+test wait_probes_are_additive_and_reject_commands_unsafe_paths_and_unbounded_probes ... ok
+test rejects_cross_role_payloads_and_preserves_fields_only_in_their_own_stage ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

@@ -1,0 +1,1 @@
+Err(Plan(PlanError { issues: [PlanIssue { path: "plan[1].edit_files", task_id: Some("T-8"), message: "invalid list or list entries" }] }))

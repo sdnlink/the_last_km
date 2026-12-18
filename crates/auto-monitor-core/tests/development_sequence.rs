@@ -762,6 +762,35 @@ fn invalid_stage_metadata_approval_ledger_and_incomplete_plan_are_rejected() {
 }
 
 #[test]
+fn stage_field_errors_name_the_assignment_and_exact_contract_field() {
+    let original = stages()[0].clone();
+    for (field, value, expected) in [
+        ("development_artifact", Value::Null, "字符串"),
+        ("development_artifact", json!("design.md"), ".json"),
+        ("file", json!("wrong.json"), "docs/development/design_document.json"),
+        ("delivery_scope", json!("module"), "function"),
+        ("test_files", json!(["tests/app.rs"]), "[]"),
+    ] {
+        let mut task = original.clone();
+        task[field] = value;
+        if field == "development_artifact" && task[field].is_string() { task["file"] = task[field].clone(); }
+        let error = sequence::fields(&task).unwrap_err();
+        for part in ["STEP0", field, expected, "实际为"] { assert!(error.contains(part), "{error}"); }
+    }
+    let fixture = root();
+    let checkpoint = state(&fixture.0);
+    let mut plan = stages();
+    plan[5]["depends_on"] = json!(["STEP4"]);
+    let error = sequence::validate_plan(&checkpoint, &plan).unwrap_err();
+    for part in ["STEP5", "depends_on", "STEP3", "STEP4", "实际为"] { assert!(error.contains(part), "{error}"); }
+    let instructions: Value = serde_json::from_str(sequence::CONTRACT).unwrap();
+    let text = instructions["instructions"].as_str().unwrap();
+    for part in ["delivery_scope=\"function\"", "development_artifact=\"\"", "test_files=[]", "直接列入", "content必须是1–16000字符的字符串", "module_ids=[]"] {
+        assert!(text.contains(part), "missing shared instruction: {part}");
+    }
+}
+
+#[test]
 fn malformed_function_inventory_missing_real_scaffold_and_stale_baseline_are_rejected() {
     let root = root();
     let mut state = state(&root.0);

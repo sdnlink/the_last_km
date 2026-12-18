@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "PLAN1",
+    "REC1",
+    "PUB1"
+  ],
+  "content": "同一函数清单和伪代码，补齐源码文件头契约；不修改可执行文本。",
+  "functions": [
+    {
+      "id": "P1",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "fields",
+      "signature": "pub fn fields(task: &Value) -> Result<&str, String>",
+      "criterion_ids": [
+        "PLAN1"
+      ],
+      "steps": [
+        "保留所有阶段门；校验失败逐项报告task.id、stage、field、expected、actual；artifact缺失明确实施验证须空字符串；准备file/scope/test_files不合并报错。"
+      ],
+      "comment": "保留所有阶段门；校验失败逐项报告task.id、stage、field、expected、actual；artifact缺失明确实施验证须空字符串；准备file/scope/test_files不合并报错。"
+    },
+    {
+      "id": "P2",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "validate_repository_plan",
+      "signature": "fn validate_repository_plan(state: &RunCheckpoint, tasks: &[Value], repository: &str) -> Result<(), String>",
+      "criterion_ids": [
+        "PLAN1"
+      ],
+      "steps": [
+        "准备链顺序与依赖仍严格检查；实施和验证缺直接function_contracts依赖时报告任务编号、depends_on和缺失前置编号。"
+      ],
+      "comment": "准备链顺序与依赖仍严格检查；实施和验证缺直接function_contracts依赖时报告任务编号、depends_on和缺失前置编号。"
+    },
+    {
+      "id": "P3",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "correct",
+      "signature": "pub(super) fn correct(directory: &Path, state: &mut WorkflowState, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "REC1"
+      ],
+      "steps": [
+        "先校验原绑定及协议；代码PlanAssignments dispatch在checkpoint克隆上validate_plan，非法则不写任何事务或修改内存；合法修正沿原pending阶段保存，保留失败记录和budget，再由原Reviewer审核。"
+      ],
+      "comment": "先校验原绑定及协议；代码PlanAssignments dispatch在checkpoint克隆上validate_plan，非法则不写任何事务或修改内存；合法修正沿原pending阶段保存，保留失败记录和budget，再由原Reviewer审核。"
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码核对，非独立模型Reviewer",
+    "decision": "accepted",
+    "reason": "全部为既有函数；不新增Worker执行或Git权限。"
+  }
+}

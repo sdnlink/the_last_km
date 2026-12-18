@@ -1,0 +1,4 @@
+    Checking auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Checking auto-monitor-cli v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-cli)
+    Checking auto-monitor-web v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-web)
+    Finished `dev` profile [unoptimized] target(s) in 38.73s

@@ -1,0 +1,22 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 28.60s
+     Running unittests src/lib.rs (target/debug/deps/auto_monitor_core-01dab7222bb13706)
+
+running 1 test
+test agent_workflow::edge_tests::planning_report_correction_validates_stages_before_writing_and_preserves_original_stop ... FAILED
+
+failures:
+
+---- agent_workflow::edge_tests::planning_report_correction_validates_stages_before_writing_and_preserves_original_stop stdout ----
+
+thread 'agent_workflow::edge_tests::planning_report_correction_validates_stages_before_writing_and_preserves_original_stop' (2287250) panicked at crates/auto-monitor-core/src/workflow_edge_tests.rs:49:111:
+called `Result::unwrap()` on an `Err` value: "修正报告未通过派单校验：plan[0].kind (P0): expected integration or verification"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    agent_workflow::edge_tests::planning_report_correction_validates_stages_before_writing_and_preserves_original_stop
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 128 filtered out; finished in 0.03s
+
+error: test failed, to rerun pass `-p auto-monitor-core --lib`

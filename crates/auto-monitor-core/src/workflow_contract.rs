@@ -1,3 +1,4 @@
+// AM-CONTRACT P5: preparation_round_key按输入、冻结版本、仓库、准备阶段生成计数键，不含候选或产物路径；may_attempt保留原重复失败门；finish_verification另记准备计数且累计rounds和预算不清零。验收REC2
 //! Structured artifacts owned by the deterministic workflow coordinator.
 use crate::run_checkpoint::{RunCheckpoint, RunPhase, RunTask};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -331,6 +332,8 @@ struct Ledger {
     rulings: BTreeMap<String, Ruling>,
     #[serde(default)]
     rounds: u8,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    preparation_rounds: BTreeMap<String, u8>,
     #[serde(default)]
     previous_blockers: Option<usize>,
     #[serde(default)]
@@ -1042,9 +1045,18 @@ pub(crate) fn require_verified(state: &RunCheckpoint) -> Result<(), String> {
     Ok(())
 }
 
+fn preparation_round_key(state: &RunCheckpoint) -> Option<String> {
+    let task = state.next_pending()?;
+    crate::development_sequence::preparing(task).then(|| crate::execution_evidence::digest(json!([
+        state.binding.input_revision, version(state), task.contract.get("repository").and_then(Value::as_str).unwrap_or("main"),
+        task.contract.get("development_stage")
+    ]).to_string().as_bytes()))
+}
+
 pub(crate) fn may_attempt(state: &RunCheckpoint, round_limit: u8) -> Result<bool, String> {
     let ledger = ledger(state)?;
-    Ok(ledger.rounds < round_limit && ledger.repeated_gate_failures < 3)
+    let rounds = preparation_round_key(state).map_or(ledger.rounds, |key| ledger.preparation_rounds.get(&key).copied().unwrap_or(0));
+    Ok(rounds < round_limit && ledger.repeated_gate_failures < 3)
 }
 
 pub(crate) fn has_blocking_issues(state: &RunCheckpoint) -> Result<bool, String> {
@@ -1055,6 +1067,9 @@ pub(crate) fn finish_verification(state: &mut RunCheckpoint, result: Value) -> R
     let key = ledger_key(state)?;
     let mut ledger = ledger(state)?;
     ledger.rounds += 1;
+    if let Some(stage) = preparation_round_key(state) {
+        *ledger.preparation_rounds.entry(stage).or_default() += 1;
+    }
     let passed = result["passed"] == true;
     let task = state.next_pending().ok_or("缺少当前派单")?;
     let requirements = requirements_for(state, task)?;

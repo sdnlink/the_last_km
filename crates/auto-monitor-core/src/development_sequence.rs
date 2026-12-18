@@ -9,6 +9,7 @@
 // AM-CONTRACT F24: 输入检查点、单仓剩余任务切片及仓库名；成功Result<()>；只选本仓当前版本准备批准，核对顺序、映射和依赖；验证须有前序实施或本仓已接收实施回执；不要求每仓重复全局最终验证；失败Err，不写状态；验收：FIX3,FIX4
 // AM-CONTRACT F25: 输入当前源码根和检查点；返回Result<()>；确定本轮全部涉及仓库，使用控制器登记roots及各仓当前批准校验完整准备链和摘要；缺root、缺批准、错误版本或篡改返回Err；只读，不触发角色调用；验收：FIX4
 // AM-CONTRACT F26: 输入检查点及仓库名；返回bool；仅input_revision/spec_version/仓库/已接收task_id及Reviewer accept候选全部绑定的implementation记录为true；缺失、旧版本、异仓、未接收或坏绑定均false；不修改账本；验收：FIX3
+// AM-CONTRACT P1: fields和validate_repository_plan保留原阶段门，错误报告任务、字段、预期及实际值；不修改报告，不替代角色验收。验收PLAN1
 //! Ordered development artifacts, reviewed prerequisites and immutable function inventory.
 use crate::run_checkpoint::{RunCheckpoint, RunTask};
 use serde_json::{json, Value};
@@ -86,28 +87,28 @@ fn relative(name: &str) -> Result<(), String> {
 
 /// The metadata is optional for non-code tasks; code orchestration requires it.
 pub fn fields(task: &Value) -> Result<&str, String> {
+    let check = |ok: bool, field: &str, expected: &str| require(ok, &format!(
+        "派单 {}（development_stage={}）字段 {field} 应为 {expected}，实际为 {}",
+        task["id"], task["development_stage"], task[field]));
     let stage = task["development_stage"]
         .as_str()
         .ok_or("开发阶段门禁：代码派单须明确 development_stage；旧任务请保留候选并重新规划")?;
     require(STAGES.contains(&stage), "未知 development_stage")?;
     let artifact = task["development_artifact"]
         .as_str()
-        .ok_or("开发阶段门禁：须填写 development_artifact")?;
+        .ok_or_else(|| format!("开发阶段门禁：派单 {} 字段 development_artifact 须为字符串；准备阶段填 JSON 相对路径，implementation/verification 填空字符串，实际为 {}", task["id"], task["development_artifact"]))?;
     require(
         (stage == "verification") == (task["kind"] == "verification"),
         "verification 必须是只读验证派单",
     )?;
     if PREPARATION.contains(&stage) {
         relative(artifact)?;
-        require(
-            artifact.ends_with(".json")
-                && task["file"] == artifact
-                && task["delivery_scope"] == "function"
-                && array(&task["test_files"]).is_empty(),
-            "准备派单须使用当前 JSON 产物和 function 范围，不能修改验收测试",
-        )?;
+        check(artifact.ends_with(".json"), "development_artifact", "以 .json 结尾的项目相对路径")?;
+        check(task["file"] == artifact, "file", artifact)?;
+        check(task["delivery_scope"] == "function", "delivery_scope", "function")?;
+        check(array(&task["test_files"]).is_empty(), "test_files", "[]（准备阶段不能修改验收测试）")?;
     } else {
-        require(artifact.is_empty(), "实施和验证不能另行声明准备产物")?;
+        check(artifact.is_empty(), "development_artifact", "空字符串（实施和验证不能另行声明准备产物）")?;
     }
     Ok(stage)
 }
@@ -656,7 +657,8 @@ fn validate_repository_plan(state: &RunCheckpoint, tasks: &[Value], repository: 
             require(!PREPARATION.contains(&stage), "准备阶段不能重复或混入实施")?;
             require(
                 previous.is_some_and(|id| strings(&task["depends_on"]).contains(id)),
-                "实施和验证须显式依赖 function_contracts 派单",
+                &format!("派单 {} 字段 depends_on 须显式包含 function_contracts 派单 {}，实际为 {}",
+                    task["id"], previous.unwrap_or("<缺失>"), task["depends_on"]),
             )?;
             if stage == "implementation" {
                 implemented = true;

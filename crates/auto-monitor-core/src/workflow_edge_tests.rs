@@ -2,6 +2,73 @@ use super::*;
 use project_pipeline::edge_tests::Project;
 
 #[test]
+fn planning_report_correction_validates_stages_before_writing_and_preserves_original_stop() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.config.task_type = "code".into();
+    state.project_policies.clear();
+    state.calls = 89;
+    let stages = ["design_document", "scaffold", "pseudocode", "function_contracts", "implementation", "verification"];
+    let mut plan: Vec<_> = stages.iter().enumerate().map(|(i,stage)| json!({
+        "id":format!("P{i}"),"module_id":"main","file":if i<4{format!("docs/{stage}.json")}else{"app.rs".into()},
+        "symbol":"deliver","objective":"交付并核对本阶段","inputs":"已冻结需求","outputs":"已核对产物",
+        "boundaries":["保持当前授权"],"verification":["Given 当前产物 | When 读取实际JSON | Then 内容符合阶段要求"],
+        "depends_on":if i==0{json!([])}else if i<4{json!([format!("P{}",i-1)])}else{json!(["P3"])},
+        "delivery_scope":if i==5{"requirement"}else{"function"},"criterion_ids":["main:1","req:1:1"],"check_ids":["syntax"],
+        "edit_files":[],"test_files":[],"dispatch_requirements":null,"review_test":null,
+        "development_stage":stage,"development_artifact":if i<4{format!("docs/{stage}.json")}else{String::new()},
+        "kind":if i==5{json!("verification")}else{Value::Null}
+    })).collect();
+    for task in &mut plan { if task["kind"].is_null() { task.as_object_mut().unwrap().remove("kind"); } }
+    let checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"plan_assignments","tasks":[],"accepted":[],
+        "budget":{"authorized":{"calls":1000},"used":{"calls":90}},"receipts":{
+            "/recovery/spec-replan":{"binding":state.binding,"revision":"used-once"},
+            "/contract/spec-check":{"passed":true},"/contract/verification-history/original":{"passed":false},
+            "/recovery/phase-progress":{"input_revision":state.binding.input_revision,"awaiting_revised_plan":true,"blocked":"旧格式阻塞","entries":[["plan_assignments",1]],"arbitrated":true}}})).unwrap();
+    fs::create_dir_all(&state.checkpoint_directory).unwrap();
+    crate::run_checkpoint::create_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    let mut report = turn::template(RunPhase::PlanAssignments, &state, &checkpoint);
+    report["action"] = json!("dispatch");report["summary"] = json!("仅修正报告字段，不改变流转依据");report["plan"] = json!(plan);
+    let valid = report.clone();
+    report["plan"][0]["delivery_scope"] = json!("module");
+    state.invalid_report = Some(report.clone());
+    state.last_error = "原始派单校验失败".into();
+    let draft = report_correction::draft(&project.0, &state).unwrap();
+    let before = serde_json::to_value(&state).unwrap();
+    let error = report_correction::correct(&project.0, &mut state, &json!({"revision":draft["revision"],"report":report})).unwrap_err();
+    assert!(error.contains("P0") && error.contains("delivery_scope") && error.contains("function"),"{error}");
+    assert_eq!(serde_json::to_value(&state).unwrap(), before);
+    assert_eq!(open_run(&state.checkpoint_directory, &state.binding).unwrap(), checkpoint);
+    assert!(!project.0.join("report-update.json").exists());
+    assert!(!project.0.join("report-corrections").exists());
+    let mut invalid_assertion = valid.clone();
+    invalid_assertion["plan"][0]["verification"] = json!(["Given 设计JSON | When 读取 | Then结构正确"]);
+    let error = report_correction::correct(&project.0, &mut state, &json!({"revision":draft["revision"],"report":invalid_assertion})).unwrap_err();
+    assert!(error.contains("verification"),"{error}");
+    assert_eq!(serde_json::to_value(&state).unwrap(), before);
+    assert!(!project.0.join("report-corrections").exists());
+    report_correction::correct(&project.0, &mut state, &json!({"revision":draft["revision"],"report":valid})).unwrap();
+    let saved = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(saved.phase, RunPhase::PlanAssignments);
+    assert_eq!(saved.budget, checkpoint.budget);
+    let mut expected_receipts = checkpoint.receipts.clone();
+    expected_receipts.get_mut(phase_progress::RECEIPT).unwrap()["blocked"] = Value::Null;
+    assert_eq!(saved.receipts, expected_receipts);
+    let audit:Value=serde_json::from_slice(&fs::read(fs::read_dir(project.0.join("report-corrections")).unwrap().next().unwrap().unwrap().path()).unwrap()).unwrap();
+    assert_eq!(audit["previous_phase_progress"], checkpoint.receipts[phase_progress::RECEIPT]);
+    assert_eq!(audit["previous_error"], before["last_error"]);
+    assert_eq!(state.calls, 89);
+    assert_eq!(state.pending, Some(valid.clone()));
+    assert_eq!(state.pending_phase, Some(RunPhase::PlanAssignments));
+    assert_eq!(state.invalid_report, None);
+    state.config.task_type = "documentation".into();
+    let draft = report_correction::draft(&project.0, &state).unwrap();
+    report_correction::correct(&project.0, &mut state, &json!({"revision":draft["revision"],"report":valid})).unwrap();
+    assert_eq!(open_run(&state.checkpoint_directory, &state.binding).unwrap(), saved);
+}
+
+#[test]
 fn exhausted_baseline_replan_preserves_failure_and_requires_current_stopped_binding() {
     let project = Project::new();
     let mut state = project.state();

@@ -1,0 +1,161 @@
+{
+  "checked_at": "2026-12-18T20:29:58.131569+08:00",
+  "task_id": "task-3",
+  "binding": {
+    "run_id": "task-3",
+    "candidate_id": "b572f9b0a5fe087303213e36c316274dc138e11a",
+    "input_revision": "ce6c45e2d9c46a038161fb6394fc934ef90a5d5c4e067e305c02c40d595f1454"
+  },
+  "status": "Failed",
+  "phase": "plan_assignments",
+  "calls": 89,
+  "active_since": null,
+  "last_error": "裁判已要求重排，规划角色多次修正后仍无法给出可执行的新派单。report-format: 开发阶段门禁：准备派单须使用当前 JSON 产物和 function 范围，不能修改验收测试。请补充具体修正要求并继续开发。",
+  "accepted": [
+    "T-1",
+    "T-2"
+  ],
+  "baseline": {
+    "passed": true,
+    "attempts": 0,
+    "input_revision": "ce6c45e2d9c46a038161fb6394fc934ef90a5d5c4e067e305c02c40d595f1454",
+    "tree": "b572f9b0a5fe087303213e36c316274dc138e11a",
+    "spec_version": "e4612aafed10fccf45a8eb1ef835bc3c30dd617ba14e47f2f848fdb488740433",
+    "recovery_revision": "c444fce5fac83da1b2c8969d5dfe7e4a6c9a2237907bdaa0d2976bf382bba418"
+  },
+  "latest_role": "Worker",
+  "latest_turn": "000089",
+  "plan_fields": [
+    {
+      "id": "T-3",
+      "development_stage": "design_document",
+      "delivery_scope": "module",
+      "development_artifact_present": true,
+      "development_artifact": "docs/development/design_document.json",
+      "depends_on": [
+        "T-1",
+        "T-2"
+      ],
+      "test_files": []
+    },
+    {
+      "id": "T-8",
+      "development_stage": "scaffold",
+      "delivery_scope": "module",
+      "development_artifact_present": true,
+      "development_artifact": "docs/development/scaffold.json",
+      "depends_on": [
+        "T-3"
+      ],
+      "test_files": []
+    },
+    {
+      "id": "T-9",
+      "development_stage": "pseudocode",
+      "delivery_scope": "module",
+      "development_artifact_present": true,
+      "development_artifact": "docs/development/pseudocode.json",
+      "depends_on": [
+        "T-8"
+      ],
+      "test_files": []
+    },
+    {
+      "id": "T-10",
+      "development_stage": "function_contracts",
+      "delivery_scope": "module",
+      "development_artifact_present": true,
+      "development_artifact": "docs/development/function_contracts.json",
+      "depends_on": [
+        "T-9"
+      ],
+      "test_files": []
+    },
+    {
+      "id": "T-4",
+      "development_stage": "implementation",
+      "delivery_scope": "module",
+      "development_artifact_present": false,
+      "development_artifact": null,
+      "depends_on": [
+        "T-3",
+        "T-8",
+        "T-9",
+        "T-10"
+      ],
+      "test_files": [
+        "WalkWorld/Tests/Domain",
+        "WalkWorld/Tests/Data",
+        "WalkWorld/Tests/Features",
+        "WalkWorld/UITests"
+      ]
+    },
+    {
+      "id": "T-5",
+      "development_stage": "verification",
+      "delivery_scope": "module",
+      "development_artifact_present": false,
+      "development_artifact": null,
+      "depends_on": [
+        "T-4"
+      ],
+      "test_files": []
+    },
+    {
+      "id": "T-6",
+      "development_stage": "implementation",
+      "delivery_scope": "module",
+      "development_artifact_present": false,
+      "development_artifact": null,
+      "depends_on": [
+        "T-3",
+        "T-8",
+        "T-9",
+        "T-10",
+        "T-5"
+      ],
+      "test_files": [
+        "WalkWorld/Tests/CustomRoutes/Domain",
+        "WalkWorld/Tests/CustomRoutes/Data",
+        "WalkWorld/Tests/CustomRoutes/Features",
+        "WalkWorld/Tests/CustomRoutes/UI"
+      ]
+    },
+    {
+      "id": "T-7",
+      "development_stage": "verification",
+      "delivery_scope": "requirement",
+      "development_artifact_present": false,
+      "development_artifact": null,
+      "depends_on": [
+        "T-5",
+        "T-6"
+      ],
+      "test_files": []
+    }
+  ],
+  "current_t3": {
+    "id": "T-3",
+    "check_ids": [
+      "A-10",
+      "git-diff"
+    ],
+    "file": "docs/implementation-decisions.md"
+  },
+  "configuration_persisted": false,
+  "one_time_spec_replan_recorded": true,
+  "raw_files": {
+    "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/workflow.json": "b2060b5562239bbeeb726e4a9e9de1de6edfe327979c25b79e52a9fdd97801d2",
+    "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/revisions/ce6c45e2d9c46a038161fb6394fc934ef90a5d5c4e067e305c02c40d595f1454/state.json": "8a6fd8f5b23d77bf35bc922453e3c80dcd55c779e9b4322b402c02b1dc7eba1d",
+    "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000087/report.json": "43279419ccfe0faa399c69f3a66997023e43641ddd1ad5d36cd5c832bc53e468",
+    "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000088/report.json": "ad9b5be1a3ce52f7e782ff043112892eb825cdbad45bd78f1b25e14d5b6813a0",
+    "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000089/report.json": "4395b7450a19366fc7a4565095d8bf5fc95022cb5b935a445deea63a494f1e90",
+    "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000089/context.json": "aa17070c74523c6db672c3773df5c3658f21a6e5a1b9aad7b06ce3041542d4ac"
+  },
+  "runtime_mutations": false,
+  "restart_requested": false,
+  "recovery_requested": false,
+  "finding": "准备派单delivery_scope=module违反function门禁；修正回合未改此字段。后续还有缺少development_artifact空字符串、T-5/T-7未直接依赖T-10的问题。",
+  "owner": "Auto Monitor控制器/开发阶段协议维护方；修复提示、逐字段错误及支持的保存报告续办路径，实际计划须由Worker拆解、Reviewer审核。",
+  "waiting_for": "配置/协议能力修订；不继续同动作重试，不手动改任务检查点或预算。"
+}

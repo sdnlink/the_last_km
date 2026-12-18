@@ -1,0 +1,17 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+error[E0603]: function `repository` is private
+    --> crates/auto-monitor-core/src/workflow_contract.rs:1051:84
+     |
+1051 |         state.binding.input_revision, version(state), crate::development_sequence::repository(&json!(task)),
+     |                                                                                    ^^^^^^^^^^ private function
+     |
+note: the function `repository` is defined here
+    --> crates/auto-monitor-core/src/development_sequence.rs:599:1
+     |
+ 599 | fn repository(task: &Value) -> &str {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0603`.
+error: could not compile `auto-monitor-core` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `auto-monitor-core` (lib test) due to 1 previous error

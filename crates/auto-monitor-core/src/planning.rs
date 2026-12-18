@@ -1,4 +1,5 @@
 // AM-CONTRACT H9: 输入派单序号与JSON；返回合法Assignment或PlanIssue；可选after_accept仅continue或coverage，保持既有编号、权限和计划校验；无状态写入；验收HANDOFF1,HANDOFF3
+// AM-CONTRACT P4: Assignment::parse仅scaffold/function_contracts支持200显式文件，其余仍20；保留路径、只读和16KiB门，纯校验不写源码。验收PLAN1
 //! Validation of complete reviewer plans before assignment dispatch.
 
 use crate::protocol::ProtocolReport;
@@ -640,7 +641,8 @@ impl<'a> Assignment<'a> {
             ));
         }
         if task.contains_key("edit_files") {
-            let edits = list("edit_files", 0, 20, 512, true)?;
+            let limit = if matches!(value["development_stage"].as_str(), Some("scaffold" | "function_contracts")) { 200 } else { 20 };
+            let edits = list("edit_files", 0, limit, 512, true)?;
             if !edits.is_empty()
                 && (task.contains_key("kind") || edits.iter().any(|file| !exact_path(file)))
             {

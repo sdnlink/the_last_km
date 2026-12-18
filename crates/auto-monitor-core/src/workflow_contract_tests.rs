@@ -2,6 +2,33 @@ use super::*;
 use crate::run_checkpoint::{RunBinding, RunBudget};
 
 #[test]
+fn preparation_rounds_preserve_cumulative_failures_and_cannot_restart_on_candidate_or_path_changes() {
+    let mut state = checkpoint();
+    let task = &mut state.tasks[0];
+    task.contract.insert("development_stage".into(), json!("design_document"));
+    task.contract.insert("development_artifact".into(), json!("docs/design.json"));
+    let ledger_id = ledger_key(&state).unwrap();
+    state.receipts.insert(ledger_id.clone(), json!({"issues":{},"responses":{},"rulings":{},"rounds":9}));
+    let budget = state.budget.clone();
+    assert!(may_attempt(&state, 5).unwrap());
+    for _ in 0..5 { finish_verification(&mut state,json!({"passed":true,"checks":[]})).unwrap(); }
+    assert_eq!(state.receipts[&ledger_id]["rounds"],14);
+    assert_eq!(state.budget,budget);
+    assert!(!may_attempt(&state, 5).unwrap());
+    state.binding.candidate_id="different-candidate".into();
+    state.tasks[0].contract.insert("development_artifact".into(),json!("docs/renamed.json"));
+    assert!(!may_attempt(&state, 5).unwrap());
+    state.tasks[0].contract.insert("development_stage".into(),json!("scaffold"));
+    assert!(may_attempt(&state, 5).unwrap());
+    state.receipts.get_mut(&ledger_id).unwrap()["repeated_gate_failures"]=json!(3);
+    assert!(!may_attempt(&state, 5).unwrap());
+    state.tasks[0].contract.remove("development_stage");
+    assert!(!may_attempt(&state, 5).unwrap());
+    state.tasks.clear();
+    assert!(preparation_round_key(&state).is_none());
+}
+
+#[test]
 fn acceptance_continuation_validates_defaults_overrides_and_terminal_boundaries() {
     let mut state = checkpoint();
     let original = state.clone();

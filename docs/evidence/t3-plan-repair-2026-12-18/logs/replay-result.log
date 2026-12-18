@@ -1,0 +1,1 @@
+Err(Plan(PlanError { issues: [PlanIssue { path: "plan[0].verification", task_id: Some("T-3"), message: "fill in the setup, operation and observable expected result" }] }))

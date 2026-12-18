@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "REC2"
+  ],
+  "content": "对新批准准备阶段独立计数，原累计和失败保持。",
+  "functions": [
+    {
+      "id": "P5",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "preparation_round_key",
+      "signature": "fn preparation_round_key(state: &RunCheckpoint) -> Option<String>",
+      "criterion_ids": [
+        "REC2"
+      ],
+      "steps": [
+        "当前派单不是准备或缺失返回None；是准备则计算input_revision、spec_version、repository、stage摘要，不纳入候选和产物路径。"
+      ]
+    },
+    {
+      "id": "P6",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "may_attempt",
+      "signature": "pub(crate) fn may_attempt(state: &RunCheckpoint, round_limit: u8) -> Result<bool, String>",
+      "criterion_ids": [
+        "REC2"
+      ],
+      "steps": [
+        "准备阶段读取当前阶段计数，其余原rounds；仍同时要求repeated_gate_failures小于3。"
+      ]
+    },
+    {
+      "id": "P7",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "finish_verification",
+      "signature": "pub(crate) fn finish_verification(state: &mut RunCheckpoint, result: Value) -> Result<(), String>",
+      "criterion_ids": [
+        "REC2"
+      ],
+      "steps": [
+        "原rounds照常增加；准备阶段另在新map增加当前key计数；其他verification处理和历史回执保持。"
+      ]
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码核对，非独立Reviewer",
+    "decision": "accepted"
+  }
+}

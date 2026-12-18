@@ -1,5 +1,6 @@
 // AM-CONTRACT REC1: 仅已停止且绑定当前版本、明确耗尽的spec_check提供恢复；原revision校验后保存一次性重规划授权，旧失败归档且不改passed或预算。 验收：FIX3
 // AM-CONTRACT H10: 输入工作流和只读检查点；返回已有恢复入口revision或None；当前版本的规划停滞可来自managed reason或phase-progress.blocked，仍须awaiting且停止；活动、旧输入、无阻塞或非适用阶段拒绝；不写状态，不改变候选、预算及审计事务；验收RECOVER1
+// AM-CONTRACT P3: correct在代码拆解报告落盘前校验开发阶段计划；失败不写事务或变更状态，合法修正保留绑定、阶段、失败及预算，不自动重规划或接收。验收REC1
 //! User-requested correction of a captured report, with optimistic binding and an audit record.
 use super::*;
 pub(super) const OPERATOR_REPLAN: &str = "/recovery/operator-replan";
@@ -179,7 +180,7 @@ pub(super) fn correct(
         _ => return Err("当前报告阶段不能手动修正，请保留现场核对恢复阶段".into()),
     };
     let expected = turn::template(phase, state, &checkpoint);
-    crate::protocol::parse_report(
+    let parsed = crate::protocol::parse_report(
         &raw,
         stage,
         crate::protocol::ExpectedBindings {
@@ -189,8 +190,28 @@ pub(super) fn correct(
         },
     )
     .map_err(|e| format!("修正报告未通过结构或版本校验：{e}"))?;
+    if state.config.task_type == "code" && phase == RunPhase::PlanAssignments && canonical["action"] == "dispatch" {
+        crate::development_sequence::validate_plan(&checkpoint, canonical["plan"].as_array().map(Vec::as_slice).unwrap_or(&[]))
+            .map_err(|error| format!("修正报告未通过开发阶段校验：{error}"))?;
+        let catalog = acceptance::catalog(&state.config);
+        let modules = acceptance::module_criteria(&catalog);
+        let modules: BTreeMap<_, Vec<_>> = modules.iter().map(|(id,values)| (id.as_str(),values.iter().map(String::as_str).collect())).collect();
+        let accepted: BTreeMap<_, Vec<_>> = checkpoint.tasks.iter().filter(|task|checkpoint.accepted.contains(&task.id))
+            .map(|task|(task.id.as_str(),task.contract.get("criterion_ids").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect())).collect();
+        let requirements = acceptance::requirement_criteria(&catalog);
+        crate::planning::validate_plan(&parsed, &crate::planning::PlanContext {
+            accepted: &accepted.iter().map(|(&id,values)|(id,values.as_slice())).collect(),
+            modules: &modules.iter().map(|(&id,values)|(id,values.as_slice())).collect(),
+            requirement_criteria: &requirements.iter().map(String::as_str).collect::<Vec<_>>(), expected_first: None,
+        }).map_err(|error| format!("修正报告未通过派单校验：{error}"))?;
+    }
     let at = now();
-    let audit = json!({"at":at,"operator":"user","binding":state.binding,"call":state.calls,"stage":phase,"revision":current,"original":original,"replacement":report});
+    let audit = json!({"at":at,"operator":"user","binding":state.binding,"call":state.calls,"stage":phase,"revision":current,"original":original,"replacement":report,
+        "previous_error":state.last_error,"previous_phase_progress":checkpoint.receipts.get(phase_progress::RECEIPT)});
+    if state.config.task_type == "code" && phase == RunPhase::PlanAssignments && canonical["action"] == "dispatch"
+        && phase_progress::awaiting_revised_plan(&checkpoint) {
+        checkpoint.receipts.get_mut(phase_progress::RECEIPT).unwrap()["blocked"] = Value::Null;
+    }
     state.pending = Some(report.clone());
     state.pending_phase = Some(phase);
     state.invalid_report = None;

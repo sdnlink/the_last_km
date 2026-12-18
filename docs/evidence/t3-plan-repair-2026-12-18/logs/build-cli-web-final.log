@@ -1,0 +1,4 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+   Compiling auto-monitor-cli v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-cli)
+   Compiling auto-monitor-web v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-web)
+    Finished `dev` profile [unoptimized] target(s) in 1m 20s

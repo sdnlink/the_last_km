@@ -1,0 +1,29 @@
+{
+  "base_commit": "86c34885e66e94b565fa55f999924a7745dd61dd",
+  "scope": "本次增改JS非注释生产行；当前源码逐字匹配的V8观测，UTF-16偏移及最内层范围行命中；不代表分支覆盖。",
+  "files": {
+    "web/app.js": {
+      "sha256": "b8a07968e619b632f6502417dcd12709dc37c0c5af7a09479646dfe3253c4767",
+      "hit": 29,
+      "measured": 29,
+      "matching_observations": 19,
+      "missing": {}
+    },
+    "web/workspace-ui.js": {
+      "sha256": "c953bf7a27b852765fa8e17c58ffb40dc027a2b441a6349842a6f74448651af4",
+      "hit": 1,
+      "measured": 1,
+      "matching_observations": 29,
+      "missing": {}
+    },
+    "web/task-management-ui.js": {
+      "sha256": "192e8d207491ccd628846ebb8a52d62947662b28b95d2d9fa59c95cdad277a66",
+      "hit": 5,
+      "measured": 5,
+      "matching_observations": 19,
+      "missing": {}
+    }
+  },
+  "hit": 35,
+  "measured": 35
+}

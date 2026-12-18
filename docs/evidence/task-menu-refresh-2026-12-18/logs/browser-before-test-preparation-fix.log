@@ -1,0 +1,161 @@
+TAP version 13
+# Subtest: finished tasks reuse cached logs and do not redraw unchanged snapshots
+ok 1 - finished tasks reuse cached logs and do not redraw unchanged snapshots
+  ---
+  duration_ms: 14407.099624
+  ...
+# Subtest: hidden tasks update only their list status, then hydrate once on selection
+not ok 2 - hidden tasks update only their list status, then hydrate once on selection
+  ---
+  duration_ms: 5837.043166
+  location: '/home/skn/code/auto_moniter/web/tests/refresh-efficiency.spec.mjs:59:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    detached task is not updated
+    
+    4 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 4
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/refresh-efficiency.spec.mjs:68:9)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: hidden windows stop polling and synchronize missed events on return
+ok 3 - hidden windows stop polling and synchronize missed events on return
+  ---
+  duration_ms: 8959.410533
+  ...
+# Subtest: memory-only sessions retain streamed output without polling disk logs
+ok 4 - memory-only sessions retain streamed output without polling disk logs
+  ---
+  duration_ms: 2919.545364
+  ...
+# Subtest: unfocused native windows freeze task rendering and catch up without stopping work
+ok 5 - unfocused native windows freeze task rendering and catch up without stopping work
+  ---
+  duration_ms: 8201.319143
+  ...
+# Subtest: retention settings, preview, stale rejection, prune and archive at 1100px
+not ok 6 - retention settings, preview, stale rejection, prune and archive at 1100px
+  ---
+  duration_ms: 284.879908
+  location: '/home/skn/code/auto_moniter/web/tests/retention.spec.mjs:8:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    browserType.launch: Executable doesn't exist at /home/skn/.cache/ms-playwright/chromium_headless_shell-1259/chrome-headless-shell-linux64/chrome-headless-shell
+    ╔════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright was just installed or updated.       ║
+    ║ Please run the following command to download new browsers: ║
+    ║                                                            ║
+    ║     npx playwright install                                 ║
+    ║                                                            ║
+    ║ <3 Playwright Team                                         ║
+    ╚════════════════════════════════════════════════════════════╝
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/retention.spec.mjs:11:31)
+  ...
+# Subtest: retention settings, preview, stale rejection, prune and archive at 390px
+not ok 7 - retention settings, preview, stale rejection, prune and archive at 390px
+  ---
+  duration_ms: 253.573535
+  location: '/home/skn/code/auto_moniter/web/tests/retention.spec.mjs:8:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    browserType.launch: Executable doesn't exist at /home/skn/.cache/ms-playwright/chromium_headless_shell-1259/chrome-headless-shell-linux64/chrome-headless-shell
+    ╔════════════════════════════════════════════════════════════╗
+    ║ Looks like Playwright was just installed or updated.       ║
+    ║ Please run the following command to download new browsers: ║
+    ║                                                            ║
+    ║     npx playwright install                                 ║
+    ║                                                            ║
+    ║ <3 Playwright Team                                         ║
+    ╚════════════════════════════════════════════════════════════╝
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/retention.spec.mjs:11:31)
+  ...
+# Subtest: task menu survives refresh and updates permissions at 1100px (HTTP)
+ok 8 - task menu survives refresh and updates permissions at 1100px (HTTP)
+  ---
+  duration_ms: 5842.673116
+  ...
+# Subtest: task menu survives refresh and updates permissions at 1100px (IPC)
+ok 9 - task menu survives refresh and updates permissions at 1100px (IPC)
+  ---
+  duration_ms: 5511.962443
+  ...
+# Subtest: task menu survives refresh and updates permissions at 390px (HTTP)
+not ok 10 - task menu survives refresh and updates permissions at 390px (HTTP)
+  ---
+  duration_ms: 4553.565975
+  location: '/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:11:64'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:31:143)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: task menu survives refresh and updates permissions at 390px (IPC)
+not ok 11 - task menu survives refresh and updates permissions at 390px (IPC)
+  ---
+  duration_ms: 14820.259907
+  location: '/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:11:64'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.click: Timeout 10000ms exceeded.
+    Call log:
+    [2m  - waiting for locator('.task-button[data-task-id="task-2"]')[22m
+    [2m    - locator resolved to <button type="button" aria-label="后台目标" class="task-button" aria-haspopup="menu" aria-pressed="false" data-task-id="task-2" data-task-state="Pending" aria-describedby="task-state-1">…</button>[22m
+    [2m  - attempting click action[22m
+    [2m    2 × waiting for element to be visible, enabled and stable[22m
+    [2m      - element is visible, enabled and stable[22m
+    [2m      - scrolling into view if needed[22m
+    [2m      - done scrolling[22m
+    [2m      - <button type="button" tabindex="-1" role="menuitem">恢复任务</button> from <div role="menu" popover="manual" aria-label="任务操作" data-task-id="task-1" class="workspace-menu task-context-menu">…</div> subtree intercepts pointer events[22m
+    [2m    - retrying click action[22m
+    [2m    - waiting 20ms[22m
+    [2m    2 × waiting for element to be visible, enabled and stable[22m
+    [2m      - element is visible, enabled and stable[22m
+    [2m      - scrolling into view if needed[22m
+    [2m      - done scrolling[22m
+    [2m      - <button type="button" tabindex="-1" role="menuitem">恢复任务</button> from <div role="menu" popover="manual" aria-label="任务操作" data-task-id="task-1" class="workspace-menu task-context-menu">…</div> subtree intercepts pointer events[22m
+    [2m    - retrying click action[22m
+    [2m      - waiting 100ms[22m
+    [2m    19 × waiting for element to be visible, enabled and stable[22m
+    [2m       - element is visible, enabled and stable[22m
+    [2m       - scrolling into view if needed[22m
+    [2m       - done scrolling[22m
+    [2m       - <button type="button" tabindex="-1" role="menuitem">恢复任务</button> from <div role="menu" popover="manual" aria-label="任务操作" data-task-id="task-1" class="workspace-menu task-context-menu">…</div> subtree intercepts pointer events[22m
+    [2m     - retrying click action[22m
+    [2m       - waiting 500ms[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:33:152)
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 6
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 73993.959186

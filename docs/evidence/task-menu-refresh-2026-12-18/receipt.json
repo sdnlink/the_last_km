@@ -1,0 +1,111 @@
+{
+  "base_commit": "86c34885e66e94b565fa55f999924a7745dd61dd",
+  "recorded_at": "2026-12-18T10:30:17.890217+00:00",
+  "scope": "任务菜单刷新稳定性、状态权限同步、任务管理退出设置导航及报告修正对话框",
+  "review": "本会话自审，不冒充独立Reviewer或真实业务接收",
+  "source_sha256": {
+    "docs/requirements-and-delivery-overview.md": "2f8479ed8d8ec6fb73bf60161b4d2fbe1d4c67e1e4304a3dc00869fbfbfd13f2",
+    "web/app.js": "b8a07968e619b632f6502417dcd12709dc37c0c5af7a09479646dfe3253c4767",
+    "web/task-management-ui.js": "192e8d207491ccd628846ebb8a52d62947662b28b95d2d9fa59c95cdad277a66",
+    "web/tests/requirements-resources.spec.mjs": "9a973f103bd7f3d6c2e9de617d3997fb9fbcb22d4ba58e3885067650c58915e9",
+    "web/tests/retention.spec.mjs": "6a51abd7e951bd7d9125f044ca288c0ed980382ca1822910d7f99215b9fea0ab",
+    "web/tests/task-management.spec.mjs": "fd0b04c60ffee6f50f8734d414a05e4a96327259a02793fab7197aff65395083",
+    "web/tests/task-menu-refresh.spec.mjs": "c36e7699de49f58796a31f2148ae7b886fe0b553b7223e8c7ff34f20dd748d04",
+    "web/workspace-ui.js": "c953bf7a27b852765fa8e17c58ffb40dc027a2b441a6349842a6f74448651af4"
+  },
+  "coverage": {
+    "file": "coverage.json",
+    "hit": 35,
+    "measured": 35,
+    "limit": "本次增改JS非注释生产行；当前源码逐字匹配的V8观测，UTF-16偏移及最内层范围行命中；不代表分支覆盖。"
+  },
+  "browser": {
+    "unique_passed": 15,
+    "cases": {
+      "finished tasks reuse cached logs and do not redraw unchanged snapshots": "logs/verified-browser.log",
+      "hidden windows stop polling and synchronize missed events on return": "logs/verified-browser.log",
+      "memory-only sessions retain streamed output without polling disk logs": "logs/verified-browser.log",
+      "unfocused native windows freeze task rendering and catch up without stopping work": "logs/verified-browser.log",
+      "frozen requirements, consolidated resources and task menu at 1100px": "logs/verified-browser.log",
+      "frozen requirements, consolidated resources and task menu at 390px": "logs/verified-browser.log",
+      "retention settings, preview, stale rejection, prune and archive at 1100px": "logs/verified-browser.log",
+      "retention settings, preview, stale rejection, prune and archive at 390px": "logs/verified-browser.log",
+      "archive, restore logs and correct a captured report at 1100px": "logs/menu-management-current.log",
+      "archive, restore logs and correct a captured report at 390px": "logs/menu-management-current.log",
+      "task menu survives refresh and updates permissions at 1100px (HTTP)": "logs/menu-management-current.log",
+      "task menu survives refresh and updates permissions at 1100px (IPC)": "logs/menu-management-current.log",
+      "task menu survives refresh and updates permissions at 390px (HTTP)": "logs/menu-management-current.log",
+      "task menu survives refresh and updates permissions at 390px (IPC)": "logs/menu-management-current.log",
+      "hidden tasks update only their list status, then hydrate once on selection": "logs/background-current.log"
+    },
+    "current_critical_suite": {
+      "file": "logs/menu-management-current.log",
+      "passed": 6,
+      "failed": 0,
+      "command": "CHROME_BIN=/usr/bin/google-chrome PLAYWRIGHT_MODULE=/tmp/e01-home-review/node_modules/playwright/index.mjs AUTO_MONITOR_UI_COVERAGE=/tmp/task-menu-refresh-evidence node --test --test-concurrency=1 web/tests/task-menu-refresh.spec.mjs web/tests/task-management.spec.mjs"
+    },
+    "background_retest": {
+      "file": "logs/background-current.log",
+      "passed": 1,
+      "failed": 0,
+      "command": "CHROME_BIN=/usr/bin/google-chrome PLAYWRIGHT_MODULE=/tmp/e01-home-review/node_modules/playwright/index.mjs AUTO_MONITOR_UI_COVERAGE=/tmp/task-menu-refresh-evidence node --test --test-name-pattern='^hidden tasks update' web/tests/refresh-efficiency.spec.mjs"
+    },
+    "reuse": "综合批次14通过1失败；复用其未受末次后台控件同步影响的8个检查，末次重测菜单/管理6项及后台1项全部通过。不是声称综合批次退出0。",
+    "early_failures_retained": true,
+    "ipc_limit": "IPC场景用真实HTTP服务承接Tauri桥接，不等同于原生WebView"
+  },
+  "native": {
+    "build_exit_code": 0,
+    "build_log": "logs/build-native-final.log",
+    "window_check_exit_code": 0,
+    "result": "native/result.txt",
+    "host_glibc": "2.28",
+    "observation": "真正原生窗口通过界面启动sleep/printf并右键打开菜单；等待10秒及执行完成后菜单仍在，归档/删除由禁用变为可用；本会话逐张查看截图。",
+    "screenshots_sha256": {
+      "menu-before.png": "b8a82f708969a9f390e9472386a09ca45a2bafa7c8904223a6ce31fca8214df4",
+      "menu-after.png": "98c3d9fa96293c8c426c27f77ef5728b1c993d85a2c77cc886cd933513f1fb80"
+    },
+    "artifact_sha256": {
+      "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+      "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "a9f05206ec16841dc27b2a1af18710f73ccd63eae4528c320d48d29424cc2915"
+    },
+    "runtime": "私有GTK/WebKit和loader；依赖解析无not found/libpython；不使用Docker或更换宿主glibc；未验证旧版全部业务。"
+  },
+  "raw_observations": {
+    "directory": "/tmp/task-menu-refresh-evidence",
+    "v8_sha256": {
+      "management-before-reload-1100-1797589481848.json": "b039823ab4dd16698c83c6d0be64acb0a5f342e459ce578e9ae854f7928f2804",
+      "management-before-reload-1100-1797589476450.json": "ea2e2277e865bb93eb5480e1d891df7b4bc7ecdbff54d78362d47d083c0225c8",
+      "management-before-reload-390-1797589498172.json": "e8bb8550973896d135b68efa316dab1fc56fb1b622de10e0ef7fe50c38dde258",
+      "management-before-reload-1100-1797589479100.json": "382982c54c88aacc0a3829b948d90f9fd4989efdb67c2aa10e55c1684133c567",
+      "management-before-reload-390-1797589505684.json": "8792fd05306f230415965bb584e41846bd24e8fde63dc0003a73280aa47abd1c",
+      "menu-390-true.json": "29bdad0279f8874f604da6e87fffb5c852ae58a9b467c86f13f8725a6dd4db7b",
+      "management-before-reload-390-1797589503447.json": "286e33ff0e346f70e8d88d7d78e561c6b6f05cdbbb63e4e842c4043464248c4a",
+      "management-before-reload-1100-1797589136446.json": "22bc149be98de97247b65e4718c90454d4e6963b8b751ae07028532c330a4476",
+      "refresh-unfocused_native_windows_freeze_task_rendering_and_catch_up_without_stopping_work.json": "d4152cb2b43eddca535700253b76f4c4f3f74b93a1d2d541a26bf7a8ea0856cd",
+      "management-before-reload-390-1797589500421.json": "de24cb963586c4fa0abb85d0ac0af7f6ccf8848b5e86cee6f399eb8c131bd069",
+      "management-before-reload-1100-1797589134431.json": "4f9cec0355850e66541a795fb2077a2062e57255c2c981face6642468cfa2fc9",
+      "management-before-reload-390-1797589517067.json": "deb020a400e4b7846401adc8051411b0fd9bd5a6b6dd03b2a40b903b8834b6cc",
+      "management-before-reload-390-1797589155036.json": "57e2b7ceeab23027278ffc172e4a26648518d8b70ee68dc507cdfeebbc1a515c",
+      "management-before-reload-1100-1797589490033.json": "44bc2ef492183ffe3bb116b9a21383f0a82ff64547e50edd65d995ca73d44500",
+      "menu-1100-true.json": "beed2112b772d5b29c3231bee9638ac3dc7ce53d41df91a951314bf23ffaed34",
+      "management-390.json": "871a27612d9b21b803fd7db11fc0810ed6aad4bcb09a5b353a2ac45fac6541ec",
+      "management-before-reload-390-1797589163432.json": "ff90d2daf2750da2aee6c2742fb26115f0f304724bba0a2ebb988bce93ebb37e",
+      "management-before-reload-390-1797589512368.json": "6991b0df15811af6d7e0d0dc8b489d4ce57d22d45aef5eaf41303add940468ab",
+      "refresh-hidden_windows_stop_polling_and_synchronize_missed_events_on_return.json": "ccedb89b37fb562330b60e6230934844b7fe1d0c004cc8cb62c06214e75416a9",
+      "refresh-finished_tasks_reuse_cached_logs_and_do_not_redraw_unchanged_snapshots.json": "a2e9501dc4b5a150c6183dd8319642e11de8e8510e1366e73bcba8af8ed7cc58",
+      "management-before-reload-1100-1797589495324.json": "ec391a92cc4eeb4e33f12c8e90e24174911001fa1cbd62508cc0b2322677ffaf",
+      "management-before-reload-1100-1797589147059.json": "093b2a2b671b8528d917995a5f460895860b6e2b83032b0eff84bc4d050c3b7d",
+      "menu-1100-false.json": "e12f5bce44fd0c0f14abccd383e572291309911236382de4b16e12c46782f794",
+      "refresh-hidden_tasks_update_only_their_list_status__then_hydrate_once_on_selection.json": "4aa771a509ef440d930fb341c72e4a3f19493df01f7ee3eed654ac46bf90b770",
+      "management-1100.json": "8a96598dc90c4aae0b669a7e3549ed2d304262cb97cd67bfd96e5360af98dfe2",
+      "management-before-reload-1100-1797589473383.json": "28ec663b8dd845e02a7da2ad90c433217c54c2be179403fd7e112aee25d4593f",
+      "management-before-reload-390-1797589153151.json": "bea3cf94c7dd59a3edd86d0f5860c284e44c73dd60c94e02a588c9be0f2ecba1",
+      "refresh-memory_only_sessions_retain_streamed_output_without_polling_disk_logs.json": "daf876b9b32b9f5f9c8449874f134ff7f2f24460bf688876cab6cb39632293d9",
+      "menu-390-false.json": "b3b9e8afe4627767c9f7d21293a52deda76d85c1283ed6060101df7a047f95a2"
+    }
+  },
+  "actual_user_task_state_modified": false,
+  "user_desktop_restarted": false,
+  "committed": false
+}

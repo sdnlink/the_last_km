@@ -1,4 +1,5 @@
 // AM-CONTRACT NAV1: 将资源配额原面板移入运行与资源，将缓存清理原表单移入日志保留与清理；移除重复菜单并迁移旧本地导航值。 验收：UI3
+// AM-CONTRACT MENU2: workspaceTabs保留任务管理对话框在任务页，设置导航不再列出任务管理；右键入口仍能打开报告修正。验收NAV1
 import {followLatest} from './log-ui.js';
 // Reuse the existing panels and listeners; navigation only changes their placement.
 let sequence=0;
@@ -70,6 +71,7 @@ export function workspaceTabs(page,task){
   else if(node.classList.contains('execution-dashboard')){dashboard=node;activity.append(node);}
   else if(node.classList.contains('panel')||node.classList.contains('empty-state'))rawBody.append(node);
   else if(node.classList.contains('browser-panel'))panes.get('browser').append(node);
+  else if(node.classList.contains('task-management'))continue;
   else settings.append(node);
  }
  if(dashboard&&task.kind!=='legacy'){

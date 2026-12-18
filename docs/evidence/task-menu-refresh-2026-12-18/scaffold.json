@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": ["MENU1", "MENU2", "MENU3", "NAV1"],
+  "content": "沿用web/app.js菜单及任务刷新、web/task-management-ui.js已有报告和危险操作处理、web/workspace-ui.js工作区分配。新增两个局部菜单辅助函数，其余复用现有签名。HTTP和Tauri共用同一界面。",
+  "functions": [
+    {"id":"M1","file":"web/app.js","symbol":"closeTaskMenu","signature":"closeTaskMenu(restoreFocus=false)","criterion_ids":["MENU3"]},
+    {"id":"M2","file":"web/app.js","symbol":"syncTaskMenu","signature":"syncTaskMenu(taskId)","criterion_ids":["MENU1","MENU2","MENU3"]},
+    {"id":"M3","file":"web/app.js","symbol":"showTaskDirectories","signature":"showTaskDirectories(taskId,trigger)","criterion_ids":["MENU1","MENU2","MENU3","NAV1"]},
+    {"id":"M4","file":"web/app.js","symbol":"updateTask","signature":"updateTask(task)","criterion_ids":["MENU2"]},
+    {"id":"N1","file":"web/workspace-ui.js","symbol":"workspaceTabs","signature":"workspaceTabs(page,task)","criterion_ids":["NAV1"]},
+    {"id":"N2","file":"web/task-management-ui.js","symbol":"taskManagement","signature":"taskManagement(task,transport,refresh,removed,report)","criterion_ids":["NAV1"]}
+  ],
+  "review": {"reviewer":"本会话源码核对，非独立模型Reviewer","decision":"accepted","reason":"现有函数骨架已核对；新增辅助函数仅管理临时DOM，不增加任务操作接口。"}
+}

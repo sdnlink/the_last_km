@@ -1,4 +1,5 @@
 // AM-CONTRACT CONTEXT1: 右键菜单复用受控任务操作和目录入口，异步响应隔离；方案入口打开真实子页，不改变审批或删除权限。验收UI4
+// AM-CONTRACT MENU1: closeTaskMenu、syncTaskMenu和showTaskDirectories管理菜单打开轮次、当前权限和焦点；updateTask在后台任务同样同步菜单；轮询不重建菜单，关闭后的目录结果不得覆盖新菜单。验收MENU1、MENU2、MENU3
 import {workspaceTabs,executionDashboard,taskPhase} from "./workspace-ui.js";
 import {browserPanel} from "./browser-ui.js";
 import {retentionCreation,retentionPanel} from "./retention-ui.js";
@@ -73,32 +74,50 @@ const taskDirectoryDialog = document.createElement("div");
 taskDirectoryDialog.className = "workspace-menu task-context-menu";
 taskDirectoryDialog.setAttribute("role", "menu");
 taskDirectoryDialog.setAttribute("aria-label", "任务操作");
-taskDirectoryDialog.setAttribute('popover','auto');
+taskDirectoryDialog.setAttribute('popover','manual');
 document.body.append(taskDirectoryDialog);
 let directoryRequest=0,contextTrigger=null;
+const contextActions=new Map();
+function closeTaskMenu(restoreFocus=false) {
+  if(!taskDirectoryDialog.matches(':popover-open'))return;
+  ++directoryRequest;
+  taskDirectoryDialog.hidePopover();
+  if(restoreFocus)(contextTrigger?.isConnected?contextTrigger:taskButtons.find(button=>button.dataset.taskId===taskDirectoryDialog.dataset.taskId))?.focus();
+}
+function syncTaskMenu(taskId) {
+  if(taskDirectoryDialog.dataset.taskId!==taskId||!taskDirectoryDialog.matches(':popover-open'))return;
+  const focused=document.activeElement;
+  for(const [button,source] of contextActions){
+    button.hidden=source.hidden;button.disabled=source.disabled;
+    if(button.textContent!==source.textContent)button.textContent=source.textContent;
+  }
+  if(taskDirectoryDialog.contains(focused)&&(focused.hidden||focused.disabled))taskDirectoryDialog.querySelector('[role="menuitem"]:not([hidden]):not(:disabled)')?.focus();
+}
 taskDirectoryDialog.addEventListener('keydown',event=>{
   if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key)||event.isComposing)return;event.preventDefault();
-  const buttons=[...taskDirectoryDialog.querySelectorAll('[role="menuitem"]:not(:disabled)')],index=buttons.indexOf(document.activeElement);
+  const buttons=[...taskDirectoryDialog.querySelectorAll('[role="menuitem"]:not([hidden]):not(:disabled)')],index=buttons.indexOf(document.activeElement);
   buttons[event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus();
 });
-taskDirectoryDialog.addEventListener('toggle',event=>{if(event.newState==='closed'&&taskDirectoryDialog.contains(document.activeElement))contextTrigger?.focus();});
+document.addEventListener('pointerdown',event=>{if(!taskDirectoryDialog.contains(event.target))closeTaskMenu();},true);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.isComposing&&taskDirectoryDialog.matches(':popover-open')){event.preventDefault();event.stopPropagation();closeTaskMenu(true);}},true);
 
 async function showTaskDirectories(taskId, trigger) {
-  if(taskDirectoryDialog.matches(':popover-open'))taskDirectoryDialog.hidePopover();
+  closeTaskMenu();contextActions.clear();
   const ticket=++directoryRequest,view=views.get(taskId);contextTrigger=trigger;taskDirectoryDialog.dataset.taskId=taskId;
+  view?.management.update(view.task,true);
   const content = document.createElement("div");
   content.setAttribute("aria-live", "polite");
   content.textContent = "正在读取任务目录";
   const actions=document.createElement('div'),error=document.createElement('p');error.setAttribute('role','alert');error.hidden=true;
-  const add=(label,action,disabled=false)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('role','menuitem');button.tabIndex=-1;button.disabled=disabled;button.addEventListener('click',()=>{taskDirectoryDialog.hidePopover();action();});actions.append(button);return button;};
-  for(const [action,button] of view?.controls||[]){if(!button.hidden)add(button.textContent,()=>button.click(),button.disabled);}
+  const add=(label,action,source)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('role','menuitem');button.tabIndex=-1;button.disabled=source?.disabled||false;button.hidden=source?.hidden||false;if(source)contextActions.set(button,source);button.addEventListener('click',()=>{closeTaskMenu();action();});actions.append(button);return button;};
+  for(const [action,button] of view?.controls||[])add(button.textContent,()=>button.click(),button);
   for(const button of view?.management.querySelectorAll(':scope>.management-actions>button')||[]){
-    add(button.textContent,()=>{if(button.dataset.action==='delete'&&!confirm(`删除任务“${view.task.name}”？此操作不可撤销。`))return;trigger.click();view.workspace.openSettings(view.management);button.click();},button.disabled);
+    add(button.textContent,()=>{if(button.dataset.action==='delete'&&!confirm(`删除任务“${view.task.name}”？此操作不可撤销。`))return;button.click();},button);
   }
-  if(view?.task.kind==='agent')add('修正角色报告',()=>{trigger.click();view.workspace.openSettings(view.management);const editor=view.management.querySelector('details');editor.open=true;editor.scrollIntoView({block:'nearest'});});
+  if(view?.task.kind==='agent')add('修正角色报告',()=>{taskButtons.find(button=>button.dataset.taskId===taskId)?.click();view.management.showModal();view.management.querySelector('details').open=true;});
   taskDirectoryDialog.replaceChildren(actions,content,error);
   const rect=trigger.getBoundingClientRect();taskDirectoryDialog.style.left=`${Math.max(8,Math.min(rect.right+8,innerWidth-288))}px`;taskDirectoryDialog.style.top=`${Math.max(8,Math.min(rect.top,innerHeight-360))}px`;
-  taskDirectoryDialog.showPopover();actions.querySelector('button:not(:disabled)')?.focus();
+  taskDirectoryDialog.showPopover();actions.querySelector('button:not([hidden]):not(:disabled)')?.focus();
   try {
     const directories = await transport.taskOperation(taskId, "task-directory");
     if(ticket!==directoryRequest)return;
@@ -121,7 +140,7 @@ async function showTaskDirectories(taskId, trigger) {
         error.hidden = true;
         try {
           await transport.taskOperation(taskId, "task-directory", { open: key });
-          if (ticket===directoryRequest&&taskDirectoryDialog.matches(':popover-open')) taskDirectoryDialog.hidePopover();
+          if (ticket===directoryRequest) closeTaskMenu();
         } catch (reason) {
           error.textContent = reason.message;
           error.hidden = false;
@@ -299,7 +318,7 @@ function addTask(task, transport) {
     page.append(panel);
   }
   if (!task.modules.length) page.append(emptyState("暂无模块"));
-  const management=taskManagement(task,transport,refreshTasks,async()=>{await refreshTasks();document.querySelector("#archives").click();});page.append(management);
+  const management=taskManagement(task,transport,refreshTasks,async()=>{await refreshTasks();document.querySelector("#archives").click();},report);page.append(management);
   if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
   const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));page.append(dashboard.statistics);
   const workspace=workspaceTabs(page,task);
@@ -424,7 +443,7 @@ function updateTask(task) {
   const view = views.get(task.id);
   if (!view) return;
   view.task = task;
-  view.management?.update(task);
+  view.management?.update(task,taskDirectoryDialog.dataset.taskId===task.id&&taskDirectoryDialog.matches(':popover-open'));
   const active = ["Running", "Pausing", "Stopping"].includes(task.status);
   const autoWaiting=automaticRecoveryPending(task),runnable=task.modules.some(module=>module.runnable),approval=task.workflow?.plan_approval?.status,needsApproval=["plan_pending","module_pending"].includes(approval);
   view.controls.get("start").hidden = active || needsApproval || !runnable || task.status === "Succeeded" || ["Paused", "Stopped", "Interrupted"].includes(task.status);
@@ -433,6 +452,7 @@ function updateTask(task) {
   view.controls.get("stop").hidden = !(active||autoWaiting) || task.status === "Stopping";
   view.controls.get("pause").textContent=autoWaiting?"暂停自动恢复":"在模块结束后暂停";
   view.controls.get("stop").textContent=autoWaiting?"停止自动恢复":"停止当前命令";
+  syncTaskMenu(task.id);
   view.phase?.update(task);
   const taskButton = taskButtons.find(button => button.dataset.taskId === task.id);
   if (taskButton && taskButton.dataset.taskState !== task.status) {
@@ -472,6 +492,7 @@ const refreshTasks = createRefreshQueue(async () => {
     const button=taskButtons[index];
     if (!tasks.some((task)=>task.id===button.dataset.taskId)) {
       const selected=button.getAttribute("aria-pressed")==="true";
+      if(taskDirectoryDialog.dataset.taskId===button.dataset.taskId)closeTaskMenu(true);
       views.get(button.dataset.taskId)?.workspace.dispose();for(const browser of views.get(button.dataset.taskId)?.page.querySelectorAll('.browser-panel')||[])browser.dispose?.();views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
       if (selected) { if(taskButtons.length) taskButtons[0].click();else showPage(welcomeState()); }
     }

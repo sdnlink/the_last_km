@@ -1,0 +1,97 @@
+TAP version 13
+# Subtest: task menu survives refresh and updates permissions at 1100px (HTTP)
+not ok 1 - task menu survives refresh and updates permissions at 1100px (HTTP)
+  ---
+  duration_ms: 6811.200985
+  location: '/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:11:64'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:28:204)
+    runNextTicks (node:internal/process/task_queues:65:5)
+    process.processImmediate (node:internal/timers:459:9)
+    process.callbackTrampoline (node:internal/async_hooks:130:17)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: task menu survives refresh and updates permissions at 1100px (IPC)
+not ok 2 - task menu survives refresh and updates permissions at 1100px (IPC)
+  ---
+  duration_ms: 5849.931672
+  location: '/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:11:64'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:28:204)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: task menu survives refresh and updates permissions at 390px (HTTP)
+not ok 3 - task menu survives refresh and updates permissions at 390px (HTTP)
+  ---
+  duration_ms: 5402.302183
+  location: '/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:11:64'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:28:204)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: task menu survives refresh and updates permissions at 390px (IPC)
+not ok 4 - task menu survives refresh and updates permissions at 390px (IPC)
+  ---
+  duration_ms: 5338.315417
+  location: '/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:11:64'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:28:204)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 0
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 25277.074905

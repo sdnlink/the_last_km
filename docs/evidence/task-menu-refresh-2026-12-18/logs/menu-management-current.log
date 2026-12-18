@@ -1,0 +1,42 @@
+TAP version 13
+# HEAD 目前位于 b3f2b4a 交付原生任务：修正结构后沿原候选继续验收
+# Subtest: archive, restore logs and correct a captured report at 1100px
+ok 1 - archive, restore logs and correct a captured report at 1100px
+  ---
+  duration_ms: 26125.529304
+  ...
+# HEAD 目前位于 892d3cb 交付原生任务：修正结构后沿原候选继续验收
+# Subtest: archive, restore logs and correct a captured report at 390px
+ok 2 - archive, restore logs and correct a captured report at 390px
+  ---
+  duration_ms: 21942.546472
+  ...
+# Subtest: task menu survives refresh and updates permissions at 1100px (HTTP)
+ok 3 - task menu survives refresh and updates permissions at 1100px (HTTP)
+  ---
+  duration_ms: 10820.866513
+  ...
+# Subtest: task menu survives refresh and updates permissions at 1100px (IPC)
+ok 4 - task menu survives refresh and updates permissions at 1100px (IPC)
+  ---
+  duration_ms: 9923.524102
+  ...
+# Subtest: task menu survives refresh and updates permissions at 390px (HTTP)
+ok 5 - task menu survives refresh and updates permissions at 390px (HTTP)
+  ---
+  duration_ms: 9702.69253
+  ...
+# Subtest: task menu survives refresh and updates permissions at 390px (IPC)
+ok 6 - task menu survives refresh and updates permissions at 390px (IPC)
+  ---
+  duration_ms: 9096.868929
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 91817.425606

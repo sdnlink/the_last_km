@@ -1,0 +1,103 @@
+TAP version 13
+# Subtest: finished tasks reuse cached logs and do not redraw unchanged snapshots
+ok 1 - finished tasks reuse cached logs and do not redraw unchanged snapshots
+  ---
+  duration_ms: 15731.748358
+  ...
+# Subtest: hidden tasks update only their list status, then hydrate once on selection
+not ok 2 - hidden tasks update only their list status, then hydrate once on selection
+  ---
+  duration_ms: 7163.068244
+  location: '/home/skn/code/auto_moniter/web/tests/refresh-efficiency.spec.mjs:59:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    detached task is not updated
+    
+    2 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 2
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/refresh-efficiency.spec.mjs:68:9)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: hidden windows stop polling and synchronize missed events on return
+ok 3 - hidden windows stop polling and synchronize missed events on return
+  ---
+  duration_ms: 10194.189009
+  ...
+# Subtest: memory-only sessions retain streamed output without polling disk logs
+ok 4 - memory-only sessions retain streamed output without polling disk logs
+  ---
+  duration_ms: 4404.548642
+  ...
+# Subtest: unfocused native windows freeze task rendering and catch up without stopping work
+ok 5 - unfocused native windows freeze task rendering and catch up without stopping work
+  ---
+  duration_ms: 8634.91475
+  ...
+# Subtest: frozen requirements, consolidated resources and task menu at 1100px
+ok 6 - frozen requirements, consolidated resources and task menu at 1100px
+  ---
+  duration_ms: 17320.685764
+  ...
+# Subtest: frozen requirements, consolidated resources and task menu at 390px
+ok 7 - frozen requirements, consolidated resources and task menu at 390px
+  ---
+  duration_ms: 17987.379619
+  ...
+# Subtest: retention settings, preview, stale rejection, prune and archive at 1100px
+ok 8 - retention settings, preview, stale rejection, prune and archive at 1100px
+  ---
+  duration_ms: 17445.109135
+  ...
+# Subtest: retention settings, preview, stale rejection, prune and archive at 390px
+ok 9 - retention settings, preview, stale rejection, prune and archive at 390px
+  ---
+  duration_ms: 17074.189917
+  ...
+# HEAD 目前位于 9fadc28 交付原生任务：修正结构后沿原候选继续验收
+# Subtest: archive, restore logs and correct a captured report at 1100px
+ok 10 - archive, restore logs and correct a captured report at 1100px
+  ---
+  duration_ms: 27431.740458
+  ...
+# HEAD 目前位于 d5e5902 交付原生任务：修正结构后沿原候选继续验收
+# Subtest: archive, restore logs and correct a captured report at 390px
+ok 11 - archive, restore logs and correct a captured report at 390px
+  ---
+  duration_ms: 21917.445933
+  ...
+# Subtest: task menu survives refresh and updates permissions at 1100px (HTTP)
+ok 12 - task menu survives refresh and updates permissions at 1100px (HTTP)
+  ---
+  duration_ms: 10495.044082
+  ...
+# Subtest: task menu survives refresh and updates permissions at 1100px (IPC)
+ok 13 - task menu survives refresh and updates permissions at 1100px (IPC)
+  ---
+  duration_ms: 9678.493114
+  ...
+# Subtest: task menu survives refresh and updates permissions at 390px (HTTP)
+ok 14 - task menu survives refresh and updates permissions at 390px (HTTP)
+  ---
+  duration_ms: 9516.782788
+  ...
+# Subtest: task menu survives refresh and updates permissions at 390px (IPC)
+ok 15 - task menu survives refresh and updates permissions at 390px (IPC)
+  ---
+  duration_ms: 8439.002581
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 14
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 213496.967285

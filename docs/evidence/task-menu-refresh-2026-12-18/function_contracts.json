@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "MENU1",
+    "MENU2",
+    "MENU3",
+    "NAV1"
+  ],
+  "content": "冻结函数契约；本阶段仅补充文件头契约，不改可执行文本。",
+  "functions": [
+    {
+      "id": "M1",
+      "file": "web/app.js",
+      "symbol": "closeTaskMenu",
+      "signature": "closeTaskMenu(restoreFocus=false)",
+      "criterion_ids": [
+        "MENU3"
+      ],
+      "steps": [
+        "仅在菜单已打开时递增轮次并关闭；按需要恢复仍连接的原入口或对应侧栏按钮焦点。"
+      ],
+      "comment": "仅在菜单已打开时递增轮次并关闭；按需要恢复仍连接的原入口或对应侧栏按钮焦点。"
+    },
+    {
+      "id": "M2",
+      "file": "web/app.js",
+      "symbol": "syncTaskMenu",
+      "signature": "syncTaskMenu(taskId)",
+      "criterion_ids": [
+        "MENU1",
+        "MENU2",
+        "MENU3"
+      ],
+      "steps": [
+        "只处理同任务且打开的菜单；目标任务不存在则关闭；对原菜单按钮逐一同步源按钮名称、hidden、disabled；失效焦点移至下一个有效选项。"
+      ],
+      "comment": "只处理同任务且打开的菜单；目标任务不存在则关闭；对原菜单按钮逐一同步源按钮名称、hidden、disabled；失效焦点移至下一个有效选项。"
+    },
+    {
+      "id": "M3",
+      "file": "web/app.js",
+      "symbol": "showTaskDirectories",
+      "signature": "showTaskDirectories(taskId,trigger)",
+      "criterion_ids": [
+        "MENU1",
+        "MENU2",
+        "MENU3",
+        "NAV1"
+      ],
+      "steps": [
+        "关闭上次菜单并绑定新任务/轮次；构建一次菜单和源按钮映射；显式控制关闭，目录加载只更新本轮内容；归档删除调用原处理器，报告编辑打开独立对话框。"
+      ],
+      "comment": "关闭上次菜单并绑定新任务/轮次；构建一次菜单和源按钮映射；显式控制关闭，目录加载只更新本轮内容；归档删除调用原处理器，报告编辑打开独立对话框。"
+    },
+    {
+      "id": "M4",
+      "file": "web/app.js",
+      "symbol": "updateTask",
+      "signature": "updateTask(task)",
+      "criterion_ids": [
+        "MENU2"
+      ],
+      "steps": [
+        "原任务状态及操作按钮先更新，再同步打开菜单；后台任务仍遵守原不重绘主体规则。"
+      ],
+      "comment": "原任务状态及操作按钮先更新，再同步打开菜单；后台任务仍遵守原不重绘主体规则。"
+    },
+    {
+      "id": "N1",
+      "file": "web/workspace-ui.js",
+      "symbol": "workspaceTabs",
+      "signature": "workspaceTabs(page,task)",
+      "criterion_ids": [
+        "NAV1"
+      ],
+      "steps": [
+        "任务管理对话框留在页面中，不加入设置菜单和设置内容；其余导航、本地存储及面板归属不变。"
+      ],
+      "comment": "任务管理对话框留在页面中，不加入设置菜单和设置内容；其余导航、本地存储及面板归属不变。"
+    },
+    {
+      "id": "N2",
+      "file": "web/task-management-ui.js",
+      "symbol": "taskManagement",
+      "signature": "taskManagement(task,transport,refresh,removed,report)",
+      "criterion_ids": [
+        "NAV1"
+      ],
+      "steps": [
+        "复用报告修正及归档删除逻辑，外壳改为对话框、隐藏重复危险操作入口；错误向原页面提示传播；保留原active/removing/busy及报告校验。"
+      ],
+      "comment": "复用报告修正及归档删除逻辑，外壳改为对话框、隐藏重复危险操作入口；错误向原页面提示传播；保留原active/removing/busy及报告校验。"
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码核对，非独立模型Reviewer",
+    "decision": "accepted",
+    "reason": "现有函数骨架已核对；新增辅助函数仅管理临时DOM，不增加任务操作接口。"
+  }
+}

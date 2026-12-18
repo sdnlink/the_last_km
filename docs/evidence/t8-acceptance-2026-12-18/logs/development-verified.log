@@ -1,0 +1,47 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 02s
+     Running tests/development_sequence.rs (target/debug/deps/development_sequence-3d762dfa37afa33e)
+
+running 36 tests
+test an_already_approved_stage_cannot_be_accepted_for_another_candidate ... ok
+test common_acceptance_requires_the_current_stage_review_and_an_intact_artifact ... ok
+test changed_frozen_spec_cannot_reuse_same_input_revision_approvals ... ok
+test corrected_review_reuses_the_same_artifact_and_candidate_without_replacing_original_approval ... ok
+test artifact_tampering_and_foreign_function_inventory_are_rejected ... ok
+test contracts_reject_literal_changes_and_old_pending_baselines ... ok
+test already_reviewed_legacy_comments_remain_usable_for_implementation ... ok
+test draft_must_be_exact_and_preparation_cannot_modify_business_files ... ok
+test final_readonly_must_follow_the_last_implementation ... ok
+test all_stages_require_independent_review_before_implementation ... ok
+test invalid_stage_metadata_approval_ledger_and_incomplete_plan_are_rejected ... ok
+test invalid_function_steps_unknown_requirements_and_duplicate_ids_are_rejected ... ok
+test contracts_require_real_comments_and_cannot_change_executable_text ... ok
+test cross_repository_plans_require_preparation_before_any_implementation ... ok
+test implementation_cannot_add_unreviewed_function_or_remove_contract_comment ... ok
+test malformed_function_inventory_missing_real_scaffold_and_stale_baseline_are_rejected ... ok
+test noncode_checkpoints_do_not_inherit_code_preparation_requirements ... ok
+test legacy_python_source_comments_are_checked_by_native_controller ... ok
+test missing_reordered_unbound_and_incomplete_plans_are_rejected ... ok
+test only_current_acceptance_can_approve_and_repeat_is_idempotent ... ok
+test path_escape_symlink_and_large_artifact_cannot_enter_review ... ok
+test old_acceptance_cannot_replace_version_bound_implementation ... ok
+test python_source_contracts_and_grouped_implementation_keep_the_same_function_inventory ... ok
+test native_plan_without_preparation_metadata_never_starts_worker ... ok
+test stage_field_errors_name_the_assignment_and_exact_contract_field ... ok
+test stage_role_child ... ignored, helper child; invoked by native lifecycle test
+test preparation_rework_retains_the_original_scope_baseline ... ok
+test three_invalid_native_artifacts_stop_without_reviewing_or_starting_scaffold ... ok
+test unaccepted_or_wrong_version_predecessors_cannot_start_later_stage ... ok
+test native_roles_enforce_four_reviews_before_code_and_complete_real_git_delivery ... ok
+test rejected_native_artifact_returns_to_writable_worker_without_report_only_loop ... ok
+test coverage_rejection_does_not_activate_a_preparation_plan_until_reviewer_acceptance ... ok
+test legacy_code_checkpoint_requires_operator_replan_without_spending_worker_calls ... ok
+test frozen_feature_defers_business_checks_until_implementation_and_keeps_scaffold_off_source_branch ... ok
+test rejected_review_does_not_persist_preparation_approval_and_corrected_review_resumes ... ok
+test two_repositories_resume_after_preparation_and_deliver_with_the_real_stage_gate ... ok
+
+test result: ok. 35 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 28.45s
+

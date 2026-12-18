@@ -1,0 +1,59 @@
+{
+  "base_commit": "c9163f18c96121cc8056f0b61bbfd7fd13217038",
+  "scope": "本次两个Rust生产文件增改LLVM DA行；不等于分支覆盖、全仓覆盖或业务App验收。",
+  "files": {
+    "crates/auto-monitor-core/src/development_sequence.rs": {
+      "sha256": "c01ae3ba5175daf50dd3f89580f0906e87a7158e516c5333d798e39649c2ca92",
+      "hit": 7,
+      "measured": 7,
+      "missing": {}
+    },
+    "crates/auto-monitor-core/src/agent_workflow.rs": {
+      "sha256": "e6eec1e45a30ffc3a3765f386fb9f0ca1697633e7d337e688a82250396f44f36",
+      "hit": 11,
+      "measured": 11,
+      "missing": {}
+    }
+  },
+  "hit": 18,
+  "measured": 18,
+  "profile_directory": "/tmp/t8-acceptance-evidence/profiles-5abd6913532c41da94c79be018576f75",
+  "objects": {
+    "auto_monitor_core": "/tmp/t3-plan-repair-evidence/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+    "development_sequence": "/tmp/t3-plan-repair-evidence/target/debug/deps/development_sequence-756b39588a94497b",
+    "agent_workflow": "/tmp/t3-plan-repair-evidence/target/debug/deps/agent_workflow-e1a60b7b2066b985"
+  },
+  "object_sha256": {
+    "auto_monitor_core": "f8bf64fd129eaba684b0494383e8f06bfe45ab5b610c89bdf554cd18ff2e6b61",
+    "development_sequence": "6c43c1c0cacb2502a4665f25a4657d8ec78a303b9c1c849ef848d36c53671af8",
+    "agent_workflow": "e6f85d3b17eb65d10260eed287df01ffd6d9755fd0fd5f6d0fe977135a49ffc5"
+  },
+  "results": [
+    {
+      "name": "auto_monitor_core",
+      "command": [
+        "/tmp/t3-plan-repair-evidence/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "development_sequence",
+      "command": [
+        "/tmp/t3-plan-repair-evidence/target/debug/deps/development_sequence-756b39588a94497b",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "agent_workflow",
+      "command": [
+        "/tmp/t3-plan-repair-evidence/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+        "--test-threads=2",
+        "corrected_report_keeps_original_output_requires_current_binding_and_resumes_the_candidate",
+        "--exact"
+      ],
+      "exit_code": 0
+    }
+  ]
+}

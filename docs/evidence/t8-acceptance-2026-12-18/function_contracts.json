@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "T8-1",
+    "T8-2",
+    "T8-3"
+  ],
+  "content": "沿相同冻结函数，先纯校验，后持久化；报告修正不改批准身份。",
+  "functions": [
+    {
+      "id": "T8A",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "原生工作流run",
+      "criterion_ids": [
+        "T8-1"
+      ],
+      "steps": [
+        "先验证after_accept、workflow_contract::review及协议；全部通过后才调用开发阶段批准并保存；发布和route_report保留原顺序。"
+      ],
+      "comment": "先验证after_accept、workflow_contract::review及协议；全部通过后才调用开发阶段批准并保存；发布和route_report保留原顺序。"
+    },
+    {
+      "id": "T8B",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "accept",
+      "signature": "pub fn accept(root: &Path, state: &mut RunCheckpoint, changed: &[String], review: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "T8-2"
+      ],
+      "steps": [
+        "查找本版本同仓同阶段批准；比较除review正文外全部字段，并要求原Reviewer action=accept且candidate_id相同；相同则保留原批准，差异拒绝；首次写入。"
+      ],
+      "comment": "查找本版本同仓同阶段批准；比较除review正文外全部字段，并要求原Reviewer action=accept且candidate_id相同；相同则保留原批准，差异拒绝；首次写入。"
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码核对，非独立模型Reviewer",
+    "decision": "accepted"
+  }
+}

@@ -340,6 +340,33 @@ fn only_current_acceptance_can_approve_and_repeat_is_idempotent() {
 }
 
 #[test]
+fn corrected_review_reuses_the_same_artifact_and_candidate_without_replacing_original_approval() {
+    let fixture = root();
+    let mut state = state(&fixture.0);
+    sequence::prepare(&fixture.0, &mut state).unwrap();
+    let name = write(&fixture.0, 0);
+    let mut original = review(&state);
+    original["summary"] = json!("原始接收结论");
+    original["issue_closures"] = json!([{"id":"gate:git-diff-check"}]);
+    sequence::accept(&fixture.0, &mut state, std::slice::from_ref(&name), &original).unwrap();
+    let saved = state.clone();
+    let mut corrected = original.clone();
+    corrected["summary"] = json!("移除重复关闭记录，产物与候选不变");
+    corrected["issue_closures"] = json!([]);
+    sequence::accept(&fixture.0, &mut state, std::slice::from_ref(&name), &corrected).unwrap();
+    assert_eq!(state, saved, "旧批准及原报告须保留");
+    corrected["candidate_id"] = json!("another-candidate");
+    assert!(sequence::accept(&fixture.0, &mut state, std::slice::from_ref(&name), &corrected).is_err());
+    assert_eq!(state, saved);
+    corrected["candidate_id"] = original["candidate_id"].clone();
+    let mut artifact = document("design_document");
+    artifact["content"] = json!("不同产物不得借用旧批准");
+    fs::write(fixture.0.join(&name),artifact.to_string()).unwrap();
+    assert!(sequence::accept(&fixture.0, &mut state, &[name], &corrected).is_err());
+    assert_eq!(state, saved);
+}
+
+#[test]
 fn common_acceptance_requires_the_current_stage_review_and_an_intact_artifact() {
     let root = root();
     let mut state = state(&root.0);
@@ -437,6 +464,16 @@ fn stage_role_child() {
         }
         "coverage" | "review" => {
             report["action"] = json!("accept");
+            if context["stage"] == "review" && context["agent"]["model"] == "review-preflight"
+                && context["task"]["development_stage"] == "scaffold" {
+                if context["repair_only"] == true {
+                    assert!(!context["development_sequence"]["approvals"].as_array().unwrap().iter()
+                        .any(|row|row["stage"]=="scaffold"), "无效审查报告不能留下准备批准");
+                    report["summary"]=json!("修正报告后接收同一骨架");
+                } else {
+                    report["issue_closures"]=json!([{"id":"gate:unknown","evidence":"不存在的关闭请求","candidate_tree":context["submitted_tree"]}]);
+                }
+            }
             if context["stage"] == "coverage"
                 && context["agent"]["model"] == "coverage-revise-once"
                 && context["feedback"].is_null()
@@ -555,6 +592,11 @@ fn native_roles_enforce_four_reviews_before_code_and_complete_real_git_delivery(
 fn frozen_feature_defers_business_checks_until_implementation_and_keeps_scaffold_off_source_branch()
 {
     lifecycle(true, "");
+}
+
+#[test]
+fn rejected_review_does_not_persist_preparation_approval_and_corrected_review_resumes() {
+    lifecycle(true, "review-preflight");
 }
 
 #[test]
@@ -701,7 +743,7 @@ fn lifecycle(frozen: bool, mode: &str) {
     assert_eq!(saved.accepted.len(), 6);
     assert_eq!(
         state.calls,
-        if mode == "legacy" || mode == "coverage-revise-once" {
+        if mode == "legacy" || mode == "coverage-revise-once" || mode == "review-preflight" {
             16
         } else if frozen || mode == "invalid-artifact-first" {
             15
@@ -839,7 +881,7 @@ fn an_already_approved_stage_cannot_be_accepted_for_another_candidate() {
     report["candidate_id"] = json!("different");
     assert!(sequence::accept(&root.0, &mut state, &[name], &report)
         .unwrap_err()
-        .contains("另一份产物"));
+        .contains("不同任务、产物或候选"));
 }
 
 #[test]

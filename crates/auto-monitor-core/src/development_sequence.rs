@@ -10,6 +10,7 @@
 // AM-CONTRACT F25: 输入当前源码根和检查点；返回Result<()>；确定本轮全部涉及仓库，使用控制器登记roots及各仓当前批准校验完整准备链和摘要；缺root、缺批准、错误版本或篡改返回Err；只读，不触发角色调用；验收：FIX4
 // AM-CONTRACT F26: 输入检查点及仓库名；返回bool；仅input_revision/spec_version/仓库/已接收task_id及Reviewer accept候选全部绑定的implementation记录为true；缺失、旧版本、异仓、未接收或坏绑定均false；不修改账本；验收：FIX3
 // AM-CONTRACT P1: fields和validate_repository_plan保留原阶段门，错误报告任务、字段、预期及实际值；不修改报告，不替代角色验收。验收PLAN1
+// AM-CONTRACT T8B: accept以除review正文外的产物身份及相同候选判断幂等，原批准不改写；摘要或关闭记录修正可续办，不同任务、候选、产物或版本仍拒绝。验收T8-2
 //! Ordered development artifacts, reviewed prerequisites and immutable function inventory.
 use crate::run_checkpoint::{RunCheckpoint, RunTask};
 use serde_json::{json, Value};
@@ -528,8 +529,13 @@ pub fn accept(
                 && entry["stage"] == row["stage"] && repository(entry) == repository(&row)
         });
         require(
-            existing.is_none_or(|entry| entry == &row),
-            "同一版本阶段已被另一份产物批准",
+            existing.is_none_or(|entry| {
+                let mut comparable = entry.clone();
+                comparable["review"] = row["review"].clone();
+                comparable == row && entry["review"]["action"] == "accept"
+                    && entry["review"]["candidate_id"] == review["candidate_id"]
+            }),
+            "同一版本阶段已有不同任务、产物或候选的批准，须核对原批准身份",
         )?;
         if existing.is_none() {
             approved

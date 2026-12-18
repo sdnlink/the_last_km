@@ -1,0 +1,144 @@
+{
+  "recorded_at": "2026-12-18T22:46:45.262616+08:00",
+  "base_commit": "c9163f18c96121cc8056f0b61bbfd7fd13217038",
+  "review": "本会话源码核对与测试；实际Reviewer接收复用原000109，不冒充新Reviewer调用",
+  "source_sha256": {
+    "auto_monitor/development_sequence_contract.json": "3bdee6169371db5c1d6d37616cb8608fe485986b94c6c09a1b74e7fa3a8da2d1",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "e6eec1e45a30ffc3a3765f386fb9f0ca1697633e7d337e688a82250396f44f36",
+    "crates/auto-monitor-core/src/development_sequence.rs": "c01ae3ba5175daf50dd3f89580f0906e87a7158e516c5333d798e39649c2ca92",
+    "crates/auto-monitor-core/tests/development_sequence.rs": "29453832e8ddb2c9d8ee465440c7df90fa1b917b804e83f74d7f4b365252c36b"
+  },
+  "checks": {
+    "passed": 165,
+    "ignored": 2,
+    "failed": 0,
+    "results": [
+      {
+        "name": "auto_monitor_core",
+        "command": [
+          "/tmp/t3-plan-repair-evidence/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+          "--test-threads=2"
+        ],
+        "exit_code": 0,
+        "log": "logs/coverage-auto_monitor_core.log",
+        "passed": 129,
+        "failed": 0,
+        "ignored": 1
+      },
+      {
+        "name": "development_sequence",
+        "command": [
+          "/tmp/t3-plan-repair-evidence/target/debug/deps/development_sequence-756b39588a94497b",
+          "--test-threads=2"
+        ],
+        "exit_code": 0,
+        "log": "logs/coverage-development_sequence.log",
+        "passed": 35,
+        "failed": 0,
+        "ignored": 1
+      },
+      {
+        "name": "agent_workflow",
+        "command": [
+          "/tmp/t3-plan-repair-evidence/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+          "--test-threads=2",
+          "corrected_report_keeps_original_output_requires_current_binding_and_resumes_the_candidate",
+          "--exact"
+        ],
+        "exit_code": 0,
+        "log": "logs/coverage-agent_workflow.log",
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0
+      }
+    ],
+    "coverage": {
+      "file": "coverage.json",
+      "hit": 18,
+      "measured": 18,
+      "scope": "本次两个Rust生产文件增改LLVM DA行；不等于分支覆盖、全仓覆盖或业务App验收。"
+    },
+    "clippy": {
+      "exit_code": 0,
+      "log": "logs/clippy.log"
+    }
+  },
+  "live_recovery": {
+    "saved_correction": {
+      "at": 1797604875,
+      "audit": "report-corrections/110-9546adc9d9121cc37e6a160ffcffef7065040b009adb878bc86b5ed716666fa5.json",
+      "calls": 110,
+      "saved": true
+    },
+    "audit_path": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/report-corrections/110-9546adc9d9121cc37e6a160ffcffef7065040b009adb878bc86b5ed716666fa5.json",
+    "audit_sha256": "fcf649668f021a4107f80c6a5d8222ba5f41b6fe3f43cb2b9f0ff489f158971a",
+    "original_report": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000110/report.json",
+    "reused_acceptance_report": "/home/skn/.local/share/auto-monitor/native/native-runs/task-3/turns/000109/report.json",
+    "report_sha256": {
+      "000108": "b41e11b9aa54133edcdbec0bacbe56ac8b351332f5ba550ed537a03d68045569",
+      "000109": "6dcc3f495e9a1e4bcec256123a3d516a2d0b4686b996e0acb0a017acaaa96937",
+      "000110": "ee3aa251e091bf2972a7471acc6f755e33167a8f7400af032622e3a3105d5892"
+    },
+    "original_approval_preserved": true,
+    "artifact_sha256": "6107bbc6e3ebd1a62a6deba9f7016d8278b7e905ff781536aed9a4cddf80ae0f",
+    "calls_at_correction": 110,
+    "current_calls": 111,
+    "phase": "execute",
+    "active_since": 1797604890,
+    "accepted": [
+      "T-1",
+      "T-2",
+      "T-3",
+      "T-8"
+    ],
+    "next_task": "T-9",
+    "t8_delivery": {
+      "commit": "fe76f8f4f970482a961df4318479f214f5a8aef2",
+      "tree": "93a076f7723876da8517e0baa35aed62582f71ec",
+      "accepted_at": 1797604883,
+      "merged": false,
+      "development_stage": "scaffold"
+    },
+    "budget": {
+      "authorized": {
+        "calls": 1000,
+        "cost_usd": 0.0,
+        "file_size_mb": 0,
+        "max_agent_state_mb": 0,
+        "max_history_mb": 0,
+        "max_shared_cache_mb": 0,
+        "memory_mb": 0,
+        "seconds": 36000,
+        "tokens": 0
+      },
+      "used": {
+        "calls": 111,
+        "cost_usd": 0.0,
+        "seconds": 18640.295161631,
+        "tokens": 26442491,
+        "unknown_cost_turns": 111,
+        "unknown_token_turns": 15
+      }
+    },
+    "new_replan_requested": false,
+    "t8_worker_reexecuted": false,
+    "checkpoint_sha256_at_capture": "5d868c380529fc70fd7fb62c94c6aef349eef57430b9eb27888070cd14a1e810",
+    "limit": "T-8已登记接收；后续任务沿正常流程继续，App业务及最终发布未在本轮验收。"
+  },
+  "native": {
+    "build_exit_code": 0,
+    "build_log": "logs/build-native.log",
+    "artifact_sha256": {
+      "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+      "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "1762ad2ddab1d60ed5fdc31998eee1e09fc058624c20fd4ecd722accd22f9070"
+    },
+    "result": "window=4194307\ntask_succeeded=passed\n",
+    "host_glibc": "2.28",
+    "screenshot_sha256": "98c3d9fa96293c8c426c27f77ef5728b1c993d85a2c77cc886cd933513f1fb80",
+    "dependency_list_sha256": "9b6fbd65bedf1537b295c439edd5c02c99fdedcf4897a90c41aed8a2b2455dea",
+    "scope": "普通发行程序实际窗口执行本地命令，私有图形库，无Python运行依赖、Docker或宿主glibc替换；非全量迁移验收。"
+  },
+  "raw_evidence": "/tmp/t8-acceptance-evidence",
+  "user_window_restarted": false,
+  "committed_at_capture": false
+}

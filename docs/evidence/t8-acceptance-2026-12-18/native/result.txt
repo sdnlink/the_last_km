@@ -1,0 +1,2 @@
+window=4194307
+task_succeeded=passed

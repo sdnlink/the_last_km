@@ -1,0 +1,246 @@
+{
+  "recorded_at": "2026-12-18T09:53:30.585093+00:00",
+  "base_commit": "48ed1c186bcee3f65902688d42b2df860a52653b",
+  "review": "本会话自审；不是独立Reviewer接收回执",
+  "source_sha256": {
+    "Cargo.toml": "44a6e0a5f0c5c6c9a0f4b155d2f5d6041a88c92b8f6b5cd9c195fb051869264f",
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "NOTICE": "c4f2902ef114d2e4f9006502df27be9817090bd13937ca47797b56bc5edd15e0",
+    "README.md": "606ebbeef35d2383026ad170ec00ab077ced6ecd3067dbb1b33ac298464910f1",
+    "README.zh-CN.md": "36cd7329f3409981f79122493f668676843f9941ba19b3372b231764d639d247",
+    "crates/auto-monitor-bootstrap/Cargo.toml": "9ea2d51a1cf9c070bab686e5b6c556da60ecc399660050fb792ddcc0753efb97",
+    "crates/auto-monitor-cli/Cargo.toml": "c38c9eab027d9f6c1b67b0cef530f0c84ebfb56f556451fdf2bf277c449a42ba",
+    "crates/auto-monitor-core/Cargo.toml": "16bc4d049f1dd66fbf1a3db767c6279b1088a83529434259e6fbb43763231f45",
+    "crates/auto-monitor-core/src/agent_report_correction.rs": "4397625f18d047fcaae4ae76732febb668bd0f10e22dde957e58a58a102aa181",
+    "crates/auto-monitor-core/src/agent_turn.rs": "18ae0a1b5f2c963b4d96e437ea2b54a3f0f1d3c8f954f43a7fd3d892a511b749",
+    "crates/auto-monitor-core/src/agent_verification.rs": "5f2ae73916e0cf6584af407d8bd7e795e5931be756f7b667ca35c7c62fca0df7",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "7dc1bed634b3c749e60f19c3450745de26fb5642c35d326cd277e1ad91045cae",
+    "crates/auto-monitor-core/src/execution_configuration.rs": "c7b1e07651beccb5393ed989983aa7241a90ae913a385356e0472e173d873b1e",
+    "crates/auto-monitor-core/src/pipeline_policy.rs": "2b5816c01ce77ad18b97fcfcb4a2ca7a96023157eccddaf0a4d62e36836240cb",
+    "crates/auto-monitor-core/src/protocol.rs": "49cc7de947d36dbb8b82108d6391dba069219dd2a3e9be1b1dd14f7254ef2c63",
+    "crates/auto-monitor-core/src/providers.rs": "4ba041f5aa9f52cf56319b02f7a579135337c0377f6e5c5187edfef97e2bae42",
+    "crates/auto-monitor-core/src/supervisor.rs": "c4f649434a1ceafc779a0098426e7abc449355742167b48b870a53b431a4325f",
+    "crates/auto-monitor-core/src/verification_script_tests.rs": "32eb17ec101d0cff891b874d9acfe5c2e38462234f8fe3ca09a9b0a9c6a8e39f",
+    "crates/auto-monitor-core/src/workflow_contract.rs": "981cb61d7f90a8899f4b486e18cc71dc7cddbe9e4052244e6a23fcd062820ed5",
+    "crates/auto-monitor-core/src/workflow_contract_tests.rs": "ae40a256a8010a2dbceaadcd39235bf0dc955f56a2b6e3765d475c8db875d310",
+    "crates/auto-monitor-core/src/workflow_edge_tests.rs": "10858703718ae54704ae2d61edb4a620125710a739a97705a16d881c1b3fce1a",
+    "crates/auto-monitor-core/tests/agent_workflow.rs": "a5c3bd0c59e9eff6052e746c367d03032c3d0424e2e06a0e31af5f2d7d8366dd",
+    "crates/auto-monitor-core/tests/plan_coverage.rs": "19f53abfd7518ed4bad58751665d00ef8160f14606d0569b5d613ebea493bb39",
+    "crates/auto-monitor-core/tests/protocol_reports.rs": "972c465e7c07575e8d4a41193fc4f36ba12c05d9093f493a35ea6ce2028a81b9",
+    "crates/auto-monitor-core/tests/provider_model_catalog.rs": "5bd1919ff0755ce5b6ea86d89b40a5b1521bea0d9e3129b43e8bb725ade247c0",
+    "crates/auto-monitor-desktop/Cargo.toml": "c4f36bc01061c2efa3ebdb196beb9d7e5c9449deb15162ce1aa72162e5b7f883",
+    "crates/auto-monitor-web/Cargo.toml": "2edad1a5366a9d4cd5a2b14e2f4e2e81e59701ab43d08762d3ae346c6864cce9",
+    "docs/cli-reference.md": "9f39c1ea97fa486c66b2a1175fb5abbe559199bc908c77479f23ab36a2b6828c",
+    "docs/native-provider-settings.md": "0b8f8562f1368f5258331a1719c6a4b6bc252f471d0dbde554b962821cd71311",
+    "docs/protocol-pipeline.md": "68b2a0163c35d07bfe9668a63c6a92b6a66caebd4848e1a56a5d4285152e7013",
+    "docs/requirements-and-delivery-overview.md": "95546af8a857f9516a9366498e3304d96c8d8688eba5071cb323649bab030382",
+    "pyproject.toml": "0b3e8cb32a387df4a958783bdf1d0ba9a6dda75699f59c934c9d1fa540868a2b",
+    "tools/build-desktop.sh": "158ebab3380a77fa105a52bfcd15f8ec9edb8712d34adc35e99a230b305c6c6e",
+    "web/acceptance-ui.js": "b23717785d007f6ae3e2e5771491af1ac241bf81c3e49d7ebe0e657ae5ce0186",
+    "web/agent-ui.js": "486363d2be192e492acaec7001f0ca6111483451ff7d5aab4ec5823f19d1c9c8",
+    "web/app.js": "381e60578716881335c54f0987ceb81144fc52fb47572d86832798c579dff486",
+    "web/localization.js": "b8bce82da80563395f2f1edb8b3dde3b5a5558a00edfa5e982a09fe7b6f28175",
+    "web/role-discovery.js": "357c8ce7673628c0bb59a898a891541c09147ccc3b4f58d21cdfce00429307bf",
+    "web/style.css": "91e9bf5c9bcc8146d42f8c7de159f0b93df1425e155beca689ca23b5cbeb9e15",
+    "web/tests/interface-design.spec.mjs": "430c8c5db22c20b7e8576a3cea5900208b86c56ecf3588eeaa19f21cd9f32b59",
+    "web/tests/requirements-resources.spec.mjs": "31734e0c746122d517af72a98de64ea4a3e0d8746a19c543d0730ca0c060fb06",
+    "web/tests/resources.spec.mjs": "5bb533a668b8f6732c7a81e3878e1c3f75cf63b4239ca25b1eebc334872f44e1",
+    "web/tests/role-model-capabilities.spec.mjs": "e0c4a7dfadf3f497b72f9c8ba6766c5c6d71f2f1053278e88c0b0153edb45015",
+    "web/workspace-ui.js": "197649ada93f414ea9510cdfd88edf6a9dc57766976c356659bfed43623b1825"
+  },
+  "coverage": {
+    "rust": {
+      "hit": 192,
+      "measured": 192,
+      "receipt": "rust-coverage.json"
+    },
+    "javascript": {
+      "hit": 88,
+      "measured": 88,
+      "receipt": "js-coverage.json"
+    },
+    "limit": "仅本次增改生产行，非全项目、分支或App业务验收"
+  },
+  "rust": {
+    "passed": 184,
+    "ignored": 5,
+    "failed": 0,
+    "results": [
+      {
+        "name": "protocol_reports",
+        "command": [
+          "/tmp/auto-monitor-codex-coverage/target/debug/deps/protocol_reports-eb678946808cddcb",
+          "--test-threads=2"
+        ],
+        "exit_code": 0,
+        "passed": 12,
+        "failed": 0,
+        "ignored": 0,
+        "log": "logs/protocol_reports.log"
+      },
+      {
+        "name": "plan_validation",
+        "command": [
+          "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_validation-c54be688aa32d535",
+          "--test-threads=2"
+        ],
+        "exit_code": 0,
+        "passed": 15,
+        "failed": 0,
+        "ignored": 0,
+        "log": "logs/plan_validation.log"
+      },
+      {
+        "name": "provider_model_catalog",
+        "command": [
+          "/tmp/auto-monitor-codex-coverage/target/debug/deps/provider_model_catalog-5536f32c1a0566ac",
+          "--test-threads=2"
+        ],
+        "exit_code": 0,
+        "passed": 2,
+        "failed": 0,
+        "ignored": 1,
+        "log": "logs/provider_model_catalog.log"
+      },
+      {
+        "name": "plan_coverage",
+        "command": [
+          "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_coverage-a0c755c8af770379",
+          "--test-threads=2"
+        ],
+        "exit_code": 0,
+        "passed": 6,
+        "failed": 0,
+        "ignored": 0,
+        "log": "logs/plan_coverage.log"
+      },
+      {
+        "name": "auto_monitor_core",
+        "command": [
+          "/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+          "--test-threads=2"
+        ],
+        "exit_code": 0,
+        "passed": 127,
+        "failed": 0,
+        "ignored": 1,
+        "log": "logs/auto_monitor_core.log"
+      },
+      {
+        "name": "structured_workflow",
+        "command": [
+          "/tmp/auto-monitor-codex-coverage/target/debug/deps/structured_workflow-3665b748ed9db6e8",
+          "--test-threads=2"
+        ],
+        "exit_code": 0,
+        "passed": 19,
+        "failed": 0,
+        "ignored": 3,
+        "log": "logs/structured_workflow.log"
+      },
+      {
+        "name": "codex_verification_starts_in_the_execution_directory_with_readonly_source",
+        "command": [
+          "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+          "--test-threads=2",
+          "codex_verification_starts_in_the_execution_directory_with_readonly_source",
+          "--exact"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "log": "logs/codex_verification_starts_in_the_execution_directory_with_readonly_source.log"
+      },
+      {
+        "name": "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker",
+        "command": [
+          "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+          "--test-threads=2",
+          "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker",
+          "--exact"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "log": "logs/publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker.log"
+      },
+      {
+        "name": "invalid_terminal_handoff_is_rejected_before_final_publication",
+        "command": [
+          "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+          "--test-threads=2",
+          "invalid_terminal_handoff_is_rejected_before_final_publication",
+          "--exact"
+        ],
+        "exit_code": 0,
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0,
+        "log": "logs/invalid_terminal_handoff_is_rejected_before_final_publication.log"
+      }
+    ]
+  },
+  "browser": {
+    "new_features": {
+      "passed": 4,
+      "failed": 0,
+      "log": "logs/ui-new-features.log"
+    },
+    "git_directory_menu_and_approval": {
+      "passed": 1,
+      "failed": 0,
+      "log": "logs/menu-approval.log"
+    },
+    "plain_directory_delivery": {
+      "passed": 0,
+      "failed": 1,
+      "log": "logs/existing-directory-delivery-failure.log",
+      "assertion": "delivery.written_to_directory 实际true，期望false；相关生产字段未修改，不计入通过"
+    }
+  },
+  "clippy": {
+    "command": "cargo clippy -p auto-monitor-core -p auto-monitor-web -p auto-monitor-cli --all-targets -- -D warnings",
+    "exit_code": 0,
+    "log": "logs/clippy.log"
+  },
+  "native": {
+    "result": "native/result.txt",
+    "host_glibc": "2.28",
+    "artifacts_sha256": {
+      "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+      "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "8b83f9ffa235473bf140352ba4cf1b98121a8217878f5800c4e7bb41712760e4",
+      "dist/native/linux-x86_64/LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "dist/native/linux-x86_64/NOTICE": "c4f2902ef114d2e4f9006502df27be9817090bd13937ca47797b56bc5edd15e0"
+    },
+    "observations": {
+      "window.png": {
+        "path": "/tmp/auto-monitor-controller-evidence/native-final/window.png",
+        "sha256": "00ffddb2b10df56a7e4f3f30a39facf1a3f07dcce5c615c921b6ba90ca1ce368"
+      },
+      "graphical-libraries.txt": {
+        "path": "/tmp/auto-monitor-controller-evidence/native-final/graphical-libraries.txt",
+        "sha256": "c18142439578cf12c02665ab95d97c0b3d400bab3cb4efc878c47b2bdf31fbf7"
+      },
+      "task-created.json": {
+        "path": "/tmp/auto-monitor-controller-evidence/native-final/task-created.json",
+        "sha256": "d348bd6f4a81bae6ad53dff6c0554cf7af2489b88cd217593a75af835a00273e"
+      }
+    },
+    "scope": "原生窗口实际启动printf并核对stdout；私有图形库；未完成旧版全功能或Apple验收"
+  },
+  "runtime_task_3": {
+    "modified": false,
+    "resumed": false,
+    "accepted": false,
+    "entered_coverage": false,
+    "reason": "现有现场输入版本已变；未跨版本重放000058，未修改真实检查点、历史失败或预算"
+  },
+  "license": {
+    "spdx": "Apache-2.0",
+    "canonical_local_source": "/usr/share/common-licenses/Apache-2.0",
+    "exact_match": true
+  },
+  "committed": false
+}

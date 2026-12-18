@@ -2,6 +2,95 @@ use super::*;
 use project_pipeline::edge_tests::Project;
 
 #[test]
+fn exhausted_baseline_replan_preserves_failure_and_requires_current_stopped_binding() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.calls = 84;
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"spec_check","tasks":[],"accepted":[],
+        "budget":{"authorized":{"calls":1000},"used":{"calls":84}},"receipts":{
+            "/planning/proposal":{"spec":[],"acceptance_tests":[]},
+            "/contract/spec-check":{"input_revision":state.binding.input_revision,"tree":state.binding.candidate_id,
+                "passed":false,"attempts":3,"failures":["已完成文档被要求失败"]}}})).unwrap();
+    let original = checkpoint.clone();
+    let revision = report_correction::replan_revision(&state, &checkpoint).unwrap();
+    state.active_since = Some(1);
+    assert!(report_correction::replan_revision(&state, &checkpoint).is_none());
+    state.active_since = None;
+    for (field,value) in [("input_revision",json!("old")),("tree",json!("old-tree")),("attempts",json!(2)),("passed",json!(true))] {
+        checkpoint = original.clone();
+        checkpoint.receipts.get_mut(crate::workflow_contract::SPEC_CHECK).unwrap()[field] = value;
+        assert!(report_correction::replan_revision(&state, &checkpoint).is_none(),"{field}");
+    }
+    checkpoint = original.clone();
+    fs::create_dir_all(&state.checkpoint_directory).unwrap();
+    crate::run_checkpoint::create_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    assert!(report_correction::replan(&project.0, &mut state, &json!({"revision":"stale","request":"仅修正基线归属"})).is_err());
+    report_correction::replan(&project.0, &mut state, &json!({"revision":revision,"request":"保留已有文档绿灯，新增业务继续红灯"})).unwrap();
+    let mut saved = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(saved.phase, RunPhase::Plan);
+    assert_eq!(saved.budget, original.budget);
+    assert_eq!(saved.receipts[crate::workflow_contract::SPEC_CHECK], original.receipts[crate::workflow_contract::SPEC_CHECK]);
+    assert_eq!(saved.receipts[report_correction::SPEC_REPLAN]["original_baseline"], original.receipts[crate::workflow_contract::SPEC_CHECK]);
+    saved.phase = RunPhase::SpecCheck;
+    assert!(report_correction::replan_revision(&state, &saved).is_none(),"同绑定不能更换措辞再次重开");
+    assert_eq!(state.calls, 84);
+}
+
+#[test]
+fn spec_replan_retries_only_a_changed_contract_and_archives_the_failed_baseline() {
+    for changed in [false,true] {
+        let project=Project::new();
+        fs::write(project.0.join("completed.md"),"已有文档").unwrap();
+        project.git(&["add","completed.md"]);project.git(&["commit","-m","保存基线恢复测试数据"]);
+        let directory=project.0.join("saved-run");
+        let mut config=project.state().config;config.max_agent_calls=84;
+        config.worker=serde_json::from_value(json!({"program":std::env::current_exe().unwrap(),"provider":"adapter","args":["{context}","{report}"]})).unwrap();
+        config.reviewer=config.worker.clone();config.checks.insert("baseline".into(),"test -s completed.md".into());
+        initialize(&directory,"spec-recovery",config).unwrap();
+        let mut state=read(&directory).unwrap();state.calls=84;
+        let mut checkpoint=open_run(&state.checkpoint_directory,&state.binding).unwrap();
+        checkpoint.phase=RunPhase::SpecCheck;
+        let original_proposal=json!({"spec":[{"id":"R1","criterion_id":"main:1","requirement":"准备文档","acceptance":"文档可读", "check_ids":["baseline"],"red_checks":[{"check_id":"baseline","failure_marker":"DOCUMENT_MISSING"}]}],"acceptance_tests":[]});
+        checkpoint.receipts.insert(crate::workflow_contract::PROPOSAL.into(),original_proposal.clone());
+        let original_failure=json!({"input_revision":state.binding.input_revision,"tree":state.binding.candidate_id,"passed":false,"attempts":3,"failures":["已有文档不应重新要求失败"]});
+        checkpoint.receipts.insert(crate::workflow_contract::SPEC_CHECK.into(),original_failure.clone());
+        save_run(&state.checkpoint_directory,&checkpoint).unwrap();persist(&directory,&mut state).unwrap();
+        let revision=report_correction::replan_revision(&state,&checkpoint).unwrap();
+        report_correction::replan(&directory,&mut state,&json!({"revision":revision,"request":"修正已有成果的基线归属，新增检查保持红灯"})).unwrap();
+        checkpoint=open_run(&state.checkpoint_directory,&state.binding).unwrap();checkpoint.phase=RunPhase::SpecCheck;
+        let proposal=checkpoint.receipts.get_mut(crate::workflow_contract::PROPOSAL).unwrap();proposal["summary"]=json!("仅改摘要不构成新配置");
+        if changed {proposal["spec"][0]["red_checks"]=json!([]);proposal["spec"][0]["green_checks"]=json!(["baseline"]);}
+        save_run(&state.checkpoint_directory,&checkpoint).unwrap();
+        run(&directory,&AtomicU8::new(0),|_,_|{}).unwrap();
+        state=read(&directory).unwrap();checkpoint=open_run(&state.checkpoint_directory,&state.binding).unwrap();
+        assert_eq!(state.calls,84,"不调用模型或Worker");
+        if changed {
+            assert_eq!(checkpoint.phase,RunPhase::Coverage,"{}",state.last_error);
+            assert_eq!(checkpoint.receipts[crate::workflow_contract::SPEC_CHECK]["passed"],true);
+            assert_eq!(checkpoint.receipts[crate::workflow_contract::SPEC_CHECK]["recovery_revision"],revision);
+            assert!(checkpoint.receipts.iter().any(|(key,value)|key.starts_with("/contract/spec-check-history/")&&value==&original_failure));
+        } else {
+            assert_eq!(checkpoint.phase,RunPhase::SpecCheck);
+            assert_eq!(checkpoint.receipts[crate::workflow_contract::SPEC_CHECK],original_failure);
+            assert!(!directory.join("spec-check").exists());
+        }
+    }
+}
+
+#[test]
+fn role_connection_mode_rejects_unknown_and_api_only_cli_modes() {
+    let project=Project::new();let mut config=project.state().config;
+    let role=json!({"program":std::env::current_exe().unwrap(),"provider":"codex"});
+    config.worker=serde_json::from_value(role.clone()).unwrap();config.reviewer=serde_json::from_value(role).unwrap();
+    for mode in ["","settings","cli"] {config.worker.connection_mode=mode.into();config.validate().unwrap();}
+    config.worker.connection_mode="unregistered".into();
+    assert!(config.validate().unwrap_err().contains("接入方式"));
+    config.worker.connection_mode="cli".into();config.worker.provider="glm".into();
+    assert!(config.validate().unwrap_err().contains("接入方式"));
+}
+
+#[test]
 fn same_frozen_plan_continues_to_assignments_without_repeating_initial_red_checks() {
     let project = Project::new();
     fs::write(project.0.join("completed.md"), "已完成的文档候选\n").unwrap();

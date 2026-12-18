@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# AM-CONTRACT DIST1: 原生构建成功后交付项目LICENSE和NOTICE，第三方许可证保持原样。验收LIC1
 set -euo pipefail
 
 task_project=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -118,4 +119,5 @@ else
     printf 'environment=native\nprofile=%s\n' "$task_profile" > "$task_output/build-environment.txt"
 fi
 chmod +x "$task_output/auto-monitor-desktop"
+install -m 644 "$task_project/LICENSE" "$task_project/NOTICE" "$task_output/"
 printf '图形程序已生成：%s\n' "$task_output/auto-monitor-desktop"

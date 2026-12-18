@@ -220,7 +220,10 @@ pub fn parse_report(
         && (stage!=ProtocolStage::Review || object.get("action").and_then(Value::as_str)!=Some("accept")
             || !matches!(value.as_str(),Some("continue"|"coverage")))) {return Err(invalid("after_accept is only valid on Reviewer acceptance"));}
     if object.get("execution_configuration").is_some_and(|value|!value.is_null())
-        && !matches!(stage,ProtocolStage::Plan|ProtocolStage::Coverage) {return Err(invalid("execution_configuration is only valid during planning or coverage"));}
+        && !matches!((stage,object.get("action").and_then(Value::as_str)),
+            (ProtocolStage::Plan,Some("dispatch"))|(ProtocolStage::Coverage,Some("accept"))) {
+        return Err(invalid("execution_configuration is only valid on a planning proposal or coverage acceptance"));
+    }
     if object.get("version").and_then(Value::as_i64) != Some(VERSION) {
         return Err(ProtocolError::UnsupportedVersion);
     }

@@ -12,6 +12,7 @@ default-members = ["crates/auto-monitor-core", "crates/auto-monitor-cli", "crate
 [workspace.package]
 version = "0.4.7"
 rust-version = "1.92"
+license = "Apache-2.0"
 
 # Reuse compiled dependencies; avoid multi-gigabyte per-change incremental sessions.
 [profile.dev]

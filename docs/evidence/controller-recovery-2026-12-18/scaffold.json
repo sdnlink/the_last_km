@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": ["FIX1", "FIX2", "FIX3", "UI1", "UI2", "UI3"],
+  "content": "引用既有 validate_draft/spec_check、replan_revision/replan、integration_checks/context、route_coverage、roleFields/readRole/applyModelCatalog、installRoleDiscovery、agentProgress、workspaceTabs 和 role turn 函数，不重建既有模块。新增执行配置解析模块和只读冻结需求视图框架。UI3 将资源配额原 DOM 移入 runtime，不复制表单或监听器。设计补充审查：接受用户新增的角色接入切换和资源配额迁移要求。",
+  "functions": [
+    {"id":"CONFIG1","file":"crates/auto-monitor-core/src/execution_configuration.rs","symbol":"commands","signature":"pub(crate) fn commands(state: &RunCheckpoint, report: &Value) -> Result<BTreeMap<String, String>, String>","criterion_ids":["FIX2"]},
+    {"id":"CONFIG2","file":"crates/auto-monitor-core/src/execution_configuration.rs","symbol":"approve","signature":"pub(crate) fn approve(state: &mut RunCheckpoint, report: &Value) -> Result<(), String>","criterion_ids":["FIX2"]},
+    {"id":"BASE1","file":"crates/auto-monitor-core/src/agent_verification.rs","symbol":"validate_draft/spec_check/freeze_draft/CheckRunner","signature":"既有函数签名不变；CheckRunner::new 增加冻结 collector 参数","criterion_ids":["FIX1","FIX2"]},
+    {"id":"REC1","file":"crates/auto-monitor-core/src/agent_report_correction.rs","symbol":"replan_revision/replan","signature":"既有函数签名不变","criterion_ids":["FIX3"]},
+    {"id":"ROUTE1","file":"crates/auto-monitor-core/src/pipeline_policy.rs","symbol":"integration_checks/context","signature":"既有函数签名不变","criterion_ids":["FIX2"]},
+    {"id":"ROUTE2","file":"crates/auto-monitor-core/src/supervisor.rs","symbol":"route_coverage","signature":"既有函数签名不变","criterion_ids":["FIX2"]},
+    {"id":"NATIVE1","file":"crates/auto-monitor-core/src/agent_workflow.rs","symbol":"run/RoleConfig","signature":"run 签名不变；RoleConfig 增加兼容旧数据的 connection_mode","criterion_ids":["FIX3","UI2"]},
+    {"id":"ROLE1","file":"crates/auto-monitor-core/src/agent_turn.rs","symbol":"invoke/template/prompt","signature":"既有函数签名不变","criterion_ids":["FIX1","FIX2","UI2"]},
+    {"id":"CAT1","file":"crates/auto-monitor-core/src/providers.rs","symbol":"model_catalog","signature":"既有函数签名不变","criterion_ids":["UI2"]},
+    {"id":"VIEW1","file":"web/acceptance-ui.js","symbol":"frozenRequirementsView","signature":"export function frozenRequirementsView()","criterion_ids":["UI1"]},
+    {"id":"FORM1","file":"web/agent-ui.js","symbol":"roleFields/readRole/applyModelCatalog/agentProgress","signature":"既有函数签名不变","criterion_ids":["UI1","UI2"]},
+    {"id":"DISC1","file":"web/role-discovery.js","symbol":"installRoleDiscovery","signature":"export function installRoleDiscovery(root,transport)","criterion_ids":["UI2"]},
+    {"id":"NAV1","file":"web/workspace-ui.js","symbol":"workspaceTabs/taskSettings","signature":"既有函数签名不变","criterion_ids":["UI3"]}
+  ],
+  "review":{"reviewer":"本会话源码审查，非独立模型审核","decision":"accepted","reason":"核对既有源码和四个确定性检查入口；新增框架仅为占位，后续实现不变更真实任务数据。"}
+}

@@ -1,4 +1,5 @@
 // AM-CONTRACT H4: 输入Review阶段检查点；先校验检查、开发批准、问题及绑定提交，读取当前Reviewer报告并准备合法交接；成功后登记当前派单一次并返回Coverage或原Execute/Done；错误不保存接收；由route_report原子保存；验收HANDOFF1,HANDOFF2
+// AM-CONTRACT ROUTE2: 规划仅预校验执行配置；独立coverage接收完整校验后同次保存，失败不批准配置。验收FIX2
 use std::{
     collections::{BTreeMap, BTreeSet},
     error::Error,
@@ -256,7 +257,11 @@ pub fn route_coverage(
     let outcome = match (stage, report.value()["action"].as_str()) {
         (ProtocolStage::Plan, Some("dispatch")) => {
             let proposal = prepare_proposal(directory, &state, report, criteria)?;
-            crate::agent_workflow::plan_approval::validate_proposed_checks(&state, &proposal.value()["plan"],
+            let mut configured = state.clone();
+            let commands = crate::workflow_contract::configuration::commands(&configured, proposal.value())
+                .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+            configured.receipts.insert(crate::workflow_contract::CHECKS.into(), serde_json::json!(commands));
+            crate::agent_workflow::plan_approval::validate_proposed_checks(&configured, &proposal.value()["plan"],
             )
                 .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
             if crate::agent_workflow::phase_progress::awaiting_revised_plan(&state) {
@@ -337,6 +342,13 @@ pub fn route_coverage(
                 crate::agent_workflow::plan_approval::validate_order(&state)
                     .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
                 crate::workflow_contract::freeze(&mut state, proposal.value())
+                    .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+                let configuration = if report.value()["execution_configuration"].is_null() {
+                    proposal.value()
+                } else { report.value() };
+                crate::workflow_contract::configuration::approve(&mut state, configuration)
+                    .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+                crate::agent_workflow::plan_approval::validate_proposed_checks(&state, &serde_json::json!(state.tasks))
                     .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
                 if let Some(gate) = state
                     .receipts

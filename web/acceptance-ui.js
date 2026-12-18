@@ -1,6 +1,23 @@
+// AM-CONTRACT VIEW1: 按冻结规格显示编号、业务要求和预期结果，标注当前/历史版本及来源；纯文本渲染，不将提案当批准。 验收：UI1
 // One acceptance editor and evidence view shared by HTTP and Tauri.
 const lines=(text)=>text.split("\n").map((value)=>value.trim()).filter(Boolean);
 const ids=(text)=>text.split(/[,，\n]/).map((value)=>value.trim()).filter(Boolean);
+export function frozenRequirementsView() {
+  const section=document.createElement('section'),heading=document.createElement('h3'),version=document.createElement('p'),list=document.createElement('ol'),sources=document.createElement('p');
+  section.className='frozen-requirements';section.setAttribute('aria-label','业务需求与预期结果');heading.textContent='业务需求与预期结果';version.setAttribute('role','status');sources.dataset.userContent='';section.append(heading,version,list,sources);let previous='';
+  section.update=detail=>{
+    const checkpoint=detail.checkpoint||{},spec=checkpoint.receipts?.['/contract/spec'],sourceIds=Object.keys(checkpoint.receipts||{}).filter(key=>key.startsWith('/input/'));
+    const key=JSON.stringify([spec,checkpoint.binding?.input_revision,sourceIds]);if(key===previous)return;previous=key;
+    section.hidden=!spec?.requirements?.length;if(section.hidden)return;
+    const current=spec.input_revision===checkpoint.binding?.input_revision;
+    version.textContent=`${current?'当前冻结版本':'上一版本，等待新需求评审'} · ${spec.version||'未记录版本'}`;
+    version.dataset.userContent='';sources.textContent=`需求来源：完整需求与附件${sourceIds.length?' · '+sourceIds.join(' · '):''}`;
+    list.replaceChildren(...spec.requirements.map(requirement=>{
+      const item=document.createElement('li'),title=document.createElement('h4'),expected=document.createElement('p');item.dataset.requirementId=requirement.id;title.textContent=`${requirement.id} · ${requirement.requirement}`;expected.textContent=requirement.acceptance;title.dataset.userContent=expected.dataset.userContent='';expected.className='requirement-expected';item.append(title,expected);return item;
+    }));
+  };
+  section.hidden=true;return section;
+}
 export function acceptanceEditor(root, discovery) {
   const manageLabel=document.createElement("label"),manage=document.createElement("input");
   manage.type="checkbox";

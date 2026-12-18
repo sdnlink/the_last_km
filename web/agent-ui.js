@@ -1,9 +1,10 @@
+// AM-CONTRACT FORM1: 加载需求详情时更新冻结视图；角色切换按钮选择应用接口或CLI，保留手输模型并按连接目录验证，保存和重载不丢选择。 验收：UI1、UI2
 import {installRoleDiscovery} from "./role-discovery.js";
 // Shared task inputs and operations for HTTP and Tauri.
 import {historyPanel, ordinaryProjectHistory, assignmentRecords} from "./history-ui.js";
 import {executionFields,configureExecutionFields,executionInput,executionCreation,diagnosticPanel} from "./execution-ui.js";
 import {browserPanel} from "./browser-ui.js";
-import { acceptanceEditor, acceptanceView, designDelivery, planApproval } from "./acceptance-ui.js";
+import { acceptanceEditor, acceptanceView, designDelivery, planApproval, frozenRequirementsView } from "./acceptance-ui.js";
 import {resourceFields,configureResourceFields,resourceInput,resourceCreation,resourcePanel} from "./resource-ui.js";
 import { projectChecks } from "./project-checks-ui.js";
 export function automaticRecoveryPending(task) {
@@ -23,6 +24,8 @@ let modelListSequence=0;
 export function roleFields(root, disabled=false) {
   for (const [role,title] of [["worker","Worker"],["reviewer","Reviewer"],["referee","Referee"]]) {
     const group=document.createElement("fieldset");group.dataset.role=role;const legend=document.createElement("legend");legend.textContent=title;group.append(legend);
+    const connection=document.createElement('input'),connectionBox=document.createElement('div'),connectionStatus=document.createElement('span'),connectionToggle=document.createElement('button');connection.type='hidden';connection.name=`${role}-connection`;connection.defaultValue='settings';connectionBox.className='role-connection';connectionStatus.dataset.roleConnection=role;connectionStatus.setAttribute('role','status');connectionToggle.type='button';connectionToggle.dataset.roleConnectionToggle=role;connectionToggle.hidden=true;connectionToggle.disabled=disabled;connectionBox.append(connection,connectionStatus,connectionToggle);group.append(connectionBox);
+    connectionToggle.addEventListener('click',()=>{connection.value=connection.value==='cli'?'settings':'cli';applyModelCatalog(root,root.agentModelCatalog);});
     for(const [name,title] of [["program","执行器绝对路径"],["model","模型"]]){
       const label=document.createElement("label");label.textContent=title;const input=document.createElement("input");input.name=`${role}-${name}`;input.disabled=disabled;input.required=false;
       if(name==="model"){
@@ -100,7 +103,7 @@ function readRole(root,role,prior={}){
   const effortError=root.querySelector(`[name="${role}-effort"]`).dataset.modelError;if(effortError)throw new Error(`${role}：${effortError}`);
   const provider=value('provider');if(role==='referee'&&!(provider==='mcp'?value('mcp-server'):value('program')))return null;
   if(provider!=='mcp'&&!value('program').trim())throw new Error(`未识别到 ${role} 的 ${provider} 执行器，请在执行器设置中安装，或在高级角色配置中填写路径`);
-  const output={...prior,program:provider==='mcp'?'':value('program'),provider,backend:value('backend'),model:value('model'),reasoning_effort:value('effort')};
+  const output={...prior,program:provider==='mcp'?'':value('program'),provider,backend:value('backend'),model:value('model'),reasoning_effort:value('effort'),connection_mode:provider==='mcp'?'settings':value('connection')};
   if(provider==='mcp'){const args=JSON.parse(value('mcp-arguments'));if(!args||Array.isArray(args)||typeof args!=='object')throw new Error('模型工具参数模板须为 JSON 对象');output.mcp={server:value('mcp-server').trim(),tool:value('mcp-tool').trim(),arguments:args};}
   else delete output.mcp;return output;
 }
@@ -111,17 +114,21 @@ export function applyModelCatalog(root, catalog) {
     const role=list.dataset.role;
     const provider=root.querySelector(`[name="${role}-provider"]`)?.value;
     const backend=root.querySelector(`[name="${role}-backend"]`)?.value;
+    const connection=root.querySelector(`[name="${role}-connection"]`);if(connection&&['glm','deepseek','mcp'].includes(provider))connection.value='settings';const cli=connection?.value==='cli',api=catalog?.connections?.[provider]?.api_configured;
+    const connectionStatus=root.querySelector(`[data-role-connection="${role}"]`),connectionToggle=root.querySelector(`[data-role-connection-toggle="${role}"]`);
+    if(connectionStatus){connectionStatus.textContent=provider==='mcp'?'通过 MCP 接入':api&&!cli?'已配置 API 接入（通过 CLI 执行）':'使用本机 CLI 登录与配置';connectionToggle.hidden=!api||catalog?.connections?.[provider]?.cli_supported===false;connectionToggle.textContent=cli?'改用应用 API':'改用 CLI';}
+    const providerModels=cli&&api?catalog?.cli_models?.[provider]:catalog?.models?.[provider],defaultModel=cli?'':catalog?.default_models?.[provider];
     const models=provider==="paseo"
       ?catalog?.paseo_backends?.find((item)=>item.id===backend)?.models||catalog?.models?.[backend]?.models||[]
-      :catalog?.models?.[provider]?.models||[];
+      :providerModels?.models||[];
     list.replaceChildren(...models.map((model)=>{
       const option=document.createElement("option");option.value=model.id;option.label=model.label||model.id;return option;
     }));
     const input=root.querySelector(`[name="${role}-model"]`),choices=root.querySelector(`[data-role-model="${role}"]`),effort=root.querySelector(`[name="${role}-effort"]`),notice=root.querySelector(`[data-role-effort="${role}"]`);
     if(choices){const placeholder=document.createElement('option');placeholder.value='';placeholder.textContent='选择可用模型';choices.replaceChildren(placeholder,...models.map(row=>{const option=document.createElement('option');option.value=row.id;option.textContent=row.label&&row.label!==row.id?`${row.label} · ${row.id}`:row.id;return option;}));choices.value=models.some(row=>row.id===input.value)?input.value:'';choices.hidden=!models.length;}
-    input.placeholder=catalog?.default_models?.[provider]?`沿用执行器配置：${catalog.default_models[provider]}`:"沿用执行器配置";
-    const model=models.find(row=>row.id===(input.value||catalog?.default_models?.[provider])),supported=model?.supported_reasoning_efforts,selected=effort.value;
-    const modelNotice=root.querySelector(`[data-role-model-status="${role}"]`),effective=input.value||catalog?.default_models?.[provider],unavailable=catalog?.models?.[provider]?.authoritative&&effective&&!model;
+    input.placeholder=defaultModel?`沿用执行器配置：${defaultModel}`:"沿用执行器配置";
+    const model=models.find(row=>row.id===(input.value||defaultModel)),supported=model?.supported_reasoning_efforts,selected=effort.value;
+    const modelNotice=root.querySelector(`[data-role-model-status="${role}"]`),effective=input.value||defaultModel,unavailable=providerModels?.authoritative&&effective&&!model;
     input.dataset.modelError=unavailable?'当前密钥的目录不包含此模型，请刷新并重新选择':'';input.setCustomValidity(input.dataset.modelError);if(modelNotice){modelNotice.hidden=!unavailable;modelNotice.textContent=input.dataset.modelError;}
 
     const known=Array.isArray(supported),values=known?supported:['low','medium','high','xhigh','max'];
@@ -362,14 +369,14 @@ export function agentPanel(task, transport, refresh, report) {
   requirementStats.className='requirement-stats';requirementStats.setAttribute('aria-label','需求处理数量');requirementState.className='requirement-state';requirementState.setAttribute('role','status');requirementActions.className='requirement-actions';
   for(const text of ['待处理补充','后续排队','分析记录']){const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');label.textContent=text;value.textContent='0';group.append(label,value);requirementStats.append(group);requirementCounts.push(value);}
   editRequirement.type=readRequirement.type='button';editRequirement.textContent='补充需求';readRequirement.textContent='查看完整需求';requirementActions.append(editRequirement,readRequirement);
-  const requirementSource=document.createElement('section'),sourceHeading=document.createElement('h3');requirementSource.className='requirement-source';sourceHeading.textContent='当前完整需求';requirementSource.append(sourceHeading,requirementText,attachments);
+  const requirementSource=document.createElement('section'),sourceHeading=document.createElement('h3'),frozenRequirements=frozenRequirementsView(),businessRequirements=document.createElement('section'),businessEmpty=document.createElement('p'),readSources=document.createElement('button');requirementSource.className='requirement-source';sourceHeading.textContent='当前完整需求';requirementSource.append(sourceHeading,requirementText,attachments);businessEmpty.textContent='尚未冻结业务需求';readSources.type='button';readSources.textContent='查看需求来源';readSources.addEventListener('click',()=>openRequirement('source'));businessRequirements.append(frozenRequirements,businessEmpty,readSources);
   requirements.append(requirementHeader,requirementPreview,requirementStats,requirementState,requirementActions);
   readRequirement.addEventListener('click',()=>openRequirement('source'));
   let requirementKey='',loadedRequirementKey=null,requirementsBusy=false,requirementRevision=0;
   requirements.load=async(force=false)=>{
     if(requirementsBusy||(!force&&loadedRequirementKey===requirementKey))return;
     requirementsBusy=true;const key=requirementKey;requirementRefresh.disabled=true;requirementError.hidden=true;
-    try{const detail=await transport.taskOperation(task.id,'detail');requirementText.textContent=detail.workflow.config.requirement;requirementPreview.textContent=detail.workflow.config.requirement.split(/\n\s*\n/)[0]||task.name;attachments.replaceChildren(...(detail.workflow.config.attachments||[]).map(path=>{const item=document.createElement('li');item.textContent=path;return item;}));attachments.hidden=!attachments.childElementCount;loadedRequirementKey=key;}
+    try{const detail=await transport.taskOperation(task.id,'detail');requirementText.textContent=detail.workflow.config.requirement;requirementPreview.textContent=detail.workflow.config.requirement.split(/\n\s*\n/)[0]||task.name;attachments.replaceChildren(...(detail.workflow.config.attachments||[]).map(path=>{const item=document.createElement('li');item.textContent=path;return item;}));attachments.hidden=!attachments.childElementCount;frozenRequirements.update(detail);businessEmpty.hidden=!frozenRequirements.hidden;loadedRequirementKey=key;}
     catch(error){requirementError.textContent=error.message||String(error);requirementError.hidden=false;}
     finally{requirementsBusy=false;requirementRefresh.disabled=false;if(requirementKey!==key&&!requirements.closest('[role="tabpanel"]')?.hidden)void requirements.load();}
   };
@@ -660,7 +667,7 @@ export function agentPanel(task, transport, refresh, report) {
     for(const input of roles.querySelectorAll("input,textarea,select,button"))input.disabled=true;
     try{const [detail,config]=await Promise.all([transport.taskOperation(task.id,"detail"),transport.serviceOperation("config")]);roles.resetRoleDiscovery();priorRoles=detail.workflow.config;roles.agentProviderExecutables=config?.providers||{};await mcpServers(roles,transport);
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
-      for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["backend","backend"],["effort","reasoning_effort"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":field==="backend"?"claude":"");roles.elements.namedItem(`${role}-provider`).dataset.previousProvider=roles.elements.namedItem(`${role}-provider`).value;for(const key of ['server','tool','arguments'])roles.elements.namedItem(`${role}-mcp-${key}`).value=key==='arguments'?JSON.stringify(value.mcp?.arguments||{prompt:'{prompt}'}):value.mcp?.[key]||'';syncMcpRole(roles,role);if(role==="referee"&&!priorRoles.referee)roles.elements.namedItem("referee-program").dataset.userEdited="true";}
+      for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["backend","backend"],["effort","reasoning_effort"],["connection","connection_mode"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":field==="backend"?"claude":field==="connection"?'settings':"");roles.elements.namedItem(`${role}-provider`).dataset.previousProvider=roles.elements.namedItem(`${role}-provider`).value;for(const key of ['server','tool','arguments'])roles.elements.namedItem(`${role}-mcp-${key}`).value=key==='arguments'?JSON.stringify(value.mcp?.arguments||{prompt:'{prompt}'}):value.mcp?.[key]||'';syncMcpRole(roles,role);if(role==="referee"&&!priorRoles.referee)roles.elements.namedItem("referee-program").dataset.userEdited="true";}
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
       await roles.discoverRolePrograms();roles.dataset.loaded="true";
     }catch(error){report(error);}finally{roles.removeAttribute("aria-busy");for(const input of roles.querySelectorAll("input,textarea,select,button"))input.disabled=false;}
@@ -687,7 +694,7 @@ export function agentPanel(task, transport, refresh, report) {
   });
   operation("激活已验收程序", [["source", "已验收程序绝对路径", "text"], ["destination", "安装目标绝对路径", "text"]], "activate", (data)=>({source:data.get("source"),destination:data.get("destination")}));
   operation("回滚已激活程序", [], "rollback", ()=>({}));
-  operation("清理空闲编译缓存", [], "cache-cleanup", ()=>({preview:false}));
+  const cacheCleanup=operation("清理空闲编译缓存", [], "cache-cleanup", ()=>({preview:false}));
   const queue=document.createElement("ol"),queueTitle=document.createElement("h3"),queueEmpty=document.createElement("p");queue.className="requirement-queue";queue.setAttribute('aria-label','后续需求队列');queueTitle.textContent='后续需求队列';queueEmpty.textContent='暂无后续需求';queueEmpty.className='requirement-queue-empty';operations.append(queueTitle,queue,queueEmpty);
   const configuration=document.createElement("details"),configurationTitle=document.createElement("summary");configurationTitle.textContent="运行与资源";configuration.dataset.settingsSection="runtime";configuration.append(configurationTitle);
   const configurationPause=document.createElement("button");configurationPause.type="button";configurationPause.textContent="暂停后调整运行配置";configurationPause.addEventListener("click",async()=>{configurationPause.disabled=true;try{await transport.taskAction(task.id,"pause");await refresh();}catch(error){report(error);}finally{configurationPause.disabled=false;}});configuration.append(configurationPause);
@@ -710,7 +717,7 @@ export function agentPanel(task, transport, refresh, report) {
   const metering=document.createElement("details"),meteringTitle=document.createElement("summary");meteringTitle.textContent="用量与预算";metering.dataset.settingsSection="usage";metering.append(meteringTitle,metrics,usage);
   const requirementWorkspace=document.createElement('section'),requirementLinks=document.createElement('nav'),pageHeader=document.createElement('header'),pageBack=document.createElement('button'),pageTitle=document.createElement('h2');
   requirementWorkspace.className='requirement-workspace';requirementLinks.className='requirement-links';requirementLinks.setAttribute('aria-label','需求页面');pageHeader.className='requirement-page-header';pageBack.type='button';pageTitle.tabIndex=-1;pageHeader.append(pageBack,pageTitle);
-  const requirementPages=new Map([['overview',[requirements,'需求总览']],['plan',[approvals,'开发方案与验收确认']],['queue',[operations,'待处理与后续需求']],['analyses',[analysisHistory,'需求分析记录']],['source',[requirementSource,'完整需求与附件']]]),requirementButtons=new Map();
+  const requirementPages=new Map([['overview',[requirements,'需求总览']],['business',[businessRequirements,'业务需求与预期结果']],['plan',[approvals,'开发方案与验收确认']],['queue',[operations,'待处理与后续需求']],['analyses',[analysisHistory,'需求分析记录']],['source',[requirementSource,'完整需求与附件']]]),requirementButtons=new Map();
   let requirementPage='overview',reviewId=null,inputReviewKey='';
   for(const [key,[node,label]] of requirementPages){
     if(key==='overview')continue;
@@ -718,21 +725,22 @@ export function agentPanel(task, transport, refresh, report) {
   }
   // Keep the shared approval loader and version checks; this workspace opens it as a page.
   approvals.open=true;approvals.querySelector(':scope>summary').hidden=true;
-  requirementWorkspace.append(requirements,requirementLinks,pageHeader,requirementError,approvals,operations,analysisHistory,requirementSource);
+  requirementWorkspace.append(requirements,requirementLinks,pageHeader,requirementError,businessRequirements,approvals,operations,analysisHistory,requirementSource);
   function renderRequirementPage(focus=false){
     if(reviewId&&![...analyses.children].some(row=>row.dataset.reviewId===reviewId))reviewId=null;
     requirementWorkspace.dataset.requirementPage=requirementPage;
     for(const [key,[node]] of requirementPages)node.hidden=key!==requirementPage;
     requirementLinks.hidden=requirementPage!=='overview';pageHeader.hidden=requirementPage==='overview';
-    const refreshHeader=requirementPage==='source'?pageHeader:requirementHeader;if(requirementRefresh.parentNode!==refreshHeader)refreshHeader.append(requirementRefresh);
+    const refreshHeader=['source','business'].includes(requirementPage)?pageHeader:requirementHeader;if(requirementRefresh.parentNode!==refreshHeader)refreshHeader.append(requirementRefresh);
     pageTitle.textContent=reviewId?'需求分析详情':requirementPages.get(requirementPage)[1];pageBack.textContent=reviewId?'返回分析记录':'返回需求总览';
     for(const item of analyses.children){const selected=item.dataset.reviewId===reviewId;item.hidden=Boolean(reviewId)&&!selected;item.querySelector('.requirement-review-link').hidden=Boolean(reviewId);item.querySelector('.requirement-record-body').hidden=!selected;}
     analyses.hidden=!analyses.childElementCount;analysisEmpty.hidden=Boolean(analyses.childElementCount);
     if(focus){requirementWorkspace.closest('.workspace-content')?.scrollTo(0,0);pageTitle.focus();}
   }
-  function openRequirement(name,id=null){requirementPage=name;reviewId=id;renderRequirementPage(name!=='overview');if(name==='source')void requirements.load();}
+  function openRequirement(name,id=null){requirementPage=name;reviewId=id;renderRequirementPage(name!=='overview');if(['source','business'].includes(name))void requirements.load();}
   pageBack.addEventListener('click',()=>{const previous=requirementPage;if(reviewId){const selected=[...analyses.children].find(row=>row.dataset.reviewId===reviewId);openRequirement('analyses');selected.querySelector('button').focus();}else{openRequirement('overview');requirementButtons.get(previous).focus();}});
   requirementWorkspace.showOverview=()=>openRequirement('overview');
+  requirementWorkspace.showApproval=()=>openRequirement('plan');
   panel.append(progress,metering,resources,preview,diagnosticPanel(transport,task.id),acceptance,deliveries,requirementWorkspace,roleDetails,configuration,detail,composerPanel);
   if (drawings) panel.append(drawings);
   if (versions) panel.append(versions);
@@ -809,7 +817,7 @@ export function agentPanel(task, transport, refresh, report) {
     }));
     queue.hidden=!queue.childElementCount;queueEmpty.hidden=Boolean(queue.childElementCount);
     renderRequirementPage();
-    for (const button of [...operations.querySelectorAll("button"),...configuration.querySelectorAll("form button")]){const form=button.closest("form");button.disabled=form?.dataset.submitting==="true"||form?.getAttribute("aria-busy")==="true"||(["Running", "Pausing", "Stopping"].includes(next.status)&&form?.dataset.liveInput!=="true");}
+    for (const button of [...operations.querySelectorAll("button"),...configuration.querySelectorAll("form button"),...cacheCleanup.querySelectorAll('button')]){const form=button.closest("form");button.disabled=form?.dataset.submitting==="true"||form?.getAttribute("aria-busy")==="true"||(["Running", "Pausing", "Stopping"].includes(next.status)&&form?.dataset.liveInput!=="true");}
   };
   panel.update(task);
   return panel;

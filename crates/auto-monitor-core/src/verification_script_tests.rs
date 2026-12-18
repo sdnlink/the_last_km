@@ -3,6 +3,64 @@ use crate::agent_workflow::project_pipeline::edge_tests::Project;
 use base64::Engine;
 
 #[test]
+#[cfg(unix)]
+fn existing_feature_baseline_is_green_but_new_behavior_and_bugfix_still_require_red() {
+    let project = Project::new();
+    fs::write(project.0.join("docs.md"), "已完成的准备文档").unwrap();
+    project.git(&["add","docs.md"]);project.git(&["commit","-m","保存已有文档测试数据"]);
+    let mut state = project.state();state.config.task_type="code".into();state.config.development_kind=Some(DevelopmentKind::Feature);state.project_policies.clear();
+    let directory=project.0.join(".git/run");fs::create_dir(&directory).unwrap();
+    let mut checkpoint: RunCheckpoint=serde_json::from_value(json!({"binding":state.binding,"phase":"plan","tasks":[],"accepted":[],
+        "budget":{"authorized":{},"used":{}},"receipts":{}})).unwrap();
+    let mut proposal=json!({"action":"dispatch","spec":[
+        {"id":"R10","criterion_id":"main:1","requirement":"交付准备文档","acceptance":"文档存在且可读","check_ids":["A-10"],"precheck_ids":["A-10:syntax"],"red_checks":[{"check_id":"A-10","failure_marker":"DOCUMENT_MISSING"}]}],
+        "acceptance_tests":[{"id":"A-10","source":"test -s docs.md || { echo DOCUMENT_MISSING; exit 1; }\n"}]});
+    workflow_contract::freeze_requirements(&mut checkpoint, workflow_contract::draft(&proposal).unwrap().unwrap(), workflow_contract::acceptance_tests(&proposal).unwrap()).unwrap();
+    proposal["spec"][0]["red_checks"]=json!([]);proposal["spec"][0]["green_checks"]=json!(["A-10"]);
+    validate_draft(&state,&checkpoint,&proposal).unwrap();
+    for field in ["requirement","acceptance","id"] {
+        let mut changed=proposal.clone();changed["spec"][0][field]=json!(if field=="id" {"R12"} else {"尚未实施的新业务"});
+        assert!(validate_draft(&state,&checkpoint,&changed).is_err(),"{field}");
+    }
+    let mut changed=proposal.clone();changed["acceptance_tests"][0]["source"]=json!("true\n");
+    assert!(validate_draft(&state,&checkpoint,&changed).is_err());
+    state.config.development_kind=Some(DevelopmentKind::Bugfix);
+    proposal["bug"]=json!({"observed":"实际失败","expected":"应通过","reproduction":"已有步骤","environment":"本机","evidence":"真实日志"});
+    assert!(validate_draft(&state,&checkpoint,&proposal).is_err());
+    state.config.development_kind=Some(DevelopmentKind::Feature);
+    proposal["spec"].as_array_mut().unwrap().push(json!({"id":"R11","criterion_id":"main:1","requirement":"实现App","acceptance":"App入口存在", "check_ids":["A-11"],"precheck_ids":["A-11:syntax"],"red_checks":[{"check_id":"A-11","failure_marker":"APP_MISSING"}]}));
+    proposal["acceptance_tests"].as_array_mut().unwrap().push(json!({"id":"A-11","source":"test -s app.swift || { echo APP_MISSING; exit 1; }\n"}));
+    validate_draft(&state,&checkpoint,&proposal).unwrap();
+    checkpoint.phase=RunPhase::SpecCheck;checkpoint.receipts.insert(workflow_contract::PROPOSAL.into(),proposal);
+    let before=checkpoint.clone();
+    let result=spec_check(&directory,&state,&checkpoint,&AtomicU8::new(0)).unwrap().unwrap();
+    assert_eq!(result["passed"],true,"{result}");
+    assert_eq!(result["checks"]["A-10"]["exit_code"],0);
+    assert_eq!(result["checks"]["A-11"]["exit_code"],1);
+    assert_eq!(checkpoint,before);
+}
+
+#[test]
+#[cfg(unix)]
+fn approved_collectors_enable_profiles_even_when_not_in_original_task_configuration() {
+    let project=Project::new();let mut state=project.state();
+    state.config.build_environment.insert("LLVM_PROFILE_FILE".into(),String::new());
+    state.config.coverage_collectors.insert("legacy".into(),crate::coverage_collection::LlvmCollector{
+        profdata:std::env::current_exe().unwrap(),cov:std::env::current_exe().unwrap(),binaries:vec!["test-binary".into()]});
+    let root=project.0.join(".git/check");fs::create_dir_all(root.join("scratch")).unwrap();
+    let checkpoint:RunCheckpoint=serde_json::from_value(json!({"binding":state.binding,"phase":"verify","tasks":[],"accepted":[],
+        "budget":{"authorized":{},"used":{}},"receipts":{"/contract/coverage-collectors":{"coverage":{}}}})).unwrap();
+    let control=AtomicU8::new(0);
+    let mut runner=CheckRunner::new(&root,&state,&checkpoint,&control,&project.0,&root,None);
+    let result=runner.run("coverage","test -n \"$LLVM_PROFILE_FILE\"",1).unwrap().unwrap();
+    assert_eq!(result["passed"],true,"{result}");assert!(result["coverage_profiles"].is_string());
+    let result=runner.run("ordinary","test -z \"${LLVM_PROFILE_FILE:-}\"",1).unwrap().unwrap();
+    assert_eq!(result["passed"],true,"{result}");assert!(result["coverage_profiles"].is_null());
+    let result=runner.run("legacy","test -n \"$LLVM_PROFILE_FILE\"",1).unwrap().unwrap();
+    assert_eq!(result["passed"],true,"{result}");assert!(result["coverage_profiles"].is_string());
+}
+
+#[test]
 fn integration_refuses_a_missing_source_ref_before_running_checks_or_saving_a_pass() {
     let project = Project::new();
     let mut state = project.state();

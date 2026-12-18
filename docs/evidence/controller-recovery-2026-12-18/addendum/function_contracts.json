@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "UI4",
+    "LIC1"
+  ],
+  "content": "文件头固定契约记录职责、输出与拒绝边界；保留既有任务权限，不把菜单或许可变更当控制器接收。",
+  "functions": [
+    {
+      "id": "CONTEXT1",
+      "file": "web/app.js",
+      "symbol": "showTaskDirectories/updateRunningTasks/addTask",
+      "signature": "既有函数签名不变",
+      "criterion_ids": [
+        "UI4"
+      ],
+      "steps": "右键或Shift+F10打开原生popover菜单；复用当前任务按钮与管理操作，运行中权限沿原按钮禁用。异步目录响应绑定菜单请求；危险删除确认，报告修正进入原任务页而非新弹窗。方案确认按钮进入真实方案子页，保留原验收逻辑。",
+      "comment": "右键菜单复用受控任务操作和目录入口，异步响应隔离；方案入口打开真实子页，不改变审批或删除权限。"
+    },
+    {
+      "id": "DIST1",
+      "file": "tools/build-desktop.sh",
+      "symbol": "native package entry",
+      "signature": "既有Shell入口",
+      "criterion_ids": [
+        "LIC1"
+      ],
+      "steps": "现有本机构建成功后，将根LICENSE及NOTICE复制到原生分发目录；不变更第三方许可，不重启运行任务。",
+      "comment": "原生构建成功后交付项目LICENSE和NOTICE，第三方许可证保持原样。"
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码审查，非独立模型审核",
+    "decision": "accepted",
+    "reason": "用户追加范围限于既有入口的组合及许可证分发；不修改运行检查点或第三方许可。"
+  }
+}

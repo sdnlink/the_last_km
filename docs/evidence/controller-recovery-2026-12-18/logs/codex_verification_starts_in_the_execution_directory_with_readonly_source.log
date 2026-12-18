@@ -1,0 +1,6 @@
+
+running 1 test
+test codex_verification_starts_in_the_execution_directory_with_readonly_source ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 152 filtered out; finished in 7.77s
+

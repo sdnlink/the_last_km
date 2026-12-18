@@ -1,0 +1,156 @@
+{
+  "scope": "本次Rust增改生产源码的LLVM DA行；不等同于分支覆盖或App验收",
+  "files": {
+    "crates/auto-monitor-core/src/execution_configuration.rs": {
+      "hit": 62,
+      "measured": 62,
+      "missing": {},
+      "sha256": "c7b1e07651beccb5393ed989983aa7241a90ae913a385356e0472e173d873b1e"
+    },
+    "crates/auto-monitor-core/src/agent_verification.rs": {
+      "hit": 47,
+      "measured": 47,
+      "missing": {},
+      "sha256": "5f2ae73916e0cf6584af407d8bd7e795e5931be756f7b667ca35c7c62fca0df7"
+    },
+    "crates/auto-monitor-core/src/agent_report_correction.rs": {
+      "hit": 23,
+      "measured": 23,
+      "missing": {},
+      "sha256": "4397625f18d047fcaae4ae76732febb668bd0f10e22dde957e58a58a102aa181"
+    },
+    "crates/auto-monitor-core/src/pipeline_policy.rs": {
+      "hit": 3,
+      "measured": 3,
+      "missing": {},
+      "sha256": "2b5816c01ce77ad18b97fcfcb4a2ca7a96023157eccddaf0a4d62e36836240cb"
+    },
+    "crates/auto-monitor-core/src/agent_workflow.rs": {
+      "hit": 24,
+      "measured": 24,
+      "missing": {},
+      "sha256": "7dc1bed634b3c749e60f19c3450745de26fb5642c35d326cd277e1ad91045cae"
+    },
+    "crates/auto-monitor-core/src/agent_turn.rs": {
+      "hit": 11,
+      "measured": 11,
+      "missing": {},
+      "sha256": "18ae0a1b5f2c963b4d96e437ea2b54a3f0f1d3c8f954f43a7fd3d892a511b749"
+    },
+    "crates/auto-monitor-core/src/providers.rs": {
+      "hit": 6,
+      "measured": 6,
+      "missing": {},
+      "sha256": "4ba041f5aa9f52cf56319b02f7a579135337c0377f6e5c5187edfef97e2bae42"
+    },
+    "crates/auto-monitor-core/src/protocol.rs": {
+      "hit": 4,
+      "measured": 4,
+      "missing": {},
+      "sha256": "49cc7de947d36dbb8b82108d6391dba069219dd2a3e9be1b1dd14f7254ef2c63"
+    },
+    "crates/auto-monitor-core/src/supervisor.rs": {
+      "hit": 12,
+      "measured": 12,
+      "missing": {},
+      "sha256": "c4f649434a1ceafc779a0098426e7abc449355742167b48b870a53b431a4325f"
+    },
+    "crates/auto-monitor-core/src/workflow_contract.rs": {
+      "hit": 0,
+      "measured": 0,
+      "missing": {},
+      "sha256": "981cb61d7f90a8899f4b486e18cc71dc7cddbe9e4052244e6a23fcd062820ed5"
+    }
+  },
+  "hit": 192,
+  "measured": 192,
+  "results": [
+    {
+      "name": "protocol_reports",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/protocol_reports-eb678946808cddcb",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "plan_validation",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_validation-c54be688aa32d535",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "provider_model_catalog",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/provider_model_catalog-5536f32c1a0566ac",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "plan_coverage",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_coverage-a0c755c8af770379",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "auto_monitor_core",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "structured_workflow",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/structured_workflow-3665b748ed9db6e8",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "codex_verification_starts_in_the_execution_directory_with_readonly_source",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+        "--test-threads=2",
+        "codex_verification_starts_in_the_execution_directory_with_readonly_source",
+        "--exact"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+        "--test-threads=2",
+        "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker",
+        "--exact"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "invalid_terminal_handoff_is_rejected_before_final_publication",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+        "--test-threads=2",
+        "invalid_terminal_handoff_is_rejected_before_final_publication",
+        "--exact"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "objects": {
+    "protocol_reports": "/tmp/auto-monitor-codex-coverage/target/debug/deps/protocol_reports-eb678946808cddcb",
+    "plan_validation": "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_validation-c54be688aa32d535",
+    "provider_model_catalog": "/tmp/auto-monitor-codex-coverage/target/debug/deps/provider_model_catalog-5536f32c1a0566ac",
+    "plan_coverage": "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_coverage-a0c755c8af770379",
+    "auto_monitor_core": "/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+    "structured_workflow": "/tmp/auto-monitor-codex-coverage/target/debug/deps/structured_workflow-3665b748ed9db6e8",
+    "agent_workflow": "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985"
+  }
+}

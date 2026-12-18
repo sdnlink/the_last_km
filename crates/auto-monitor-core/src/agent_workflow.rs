@@ -1,3 +1,4 @@
+// AM-CONTRACT NATIVE1: 同绑定的一次恢复仅在提案发生变化时允许重做基线；归档每次失败；角色接入方式持久化，默认兼容旧配置。 验收：FIX3、UI2
 // AM-CONTRACT H11: 输入原运行目录、控制及回调；已完成freeze_draft校验的同输入同冻结版本Plan报告沿updated的PlanAssignments续接，不重复初始红灯；首次或新版本保留SpecCheck；不改验收断言、候选、已接收记录和累计预算；验收FROZEN1
 // AM-CONTRACT H7: 输入运行目录、控制信号与输出回调；Review接收在发布前只读校验交接，原发布成功后沿route_report同事务登记接收及下一阶段；错误保留候选、历史和预算；不绕过开发或验证门禁；验收HANDOFF1,HANDOFF2,HANDOFF4
 // AM-CONTRACT F21: 输入原任务运行目录、控制通道及输出回调；返回WorkflowOutcome或错误；本轮改动只同步控制器登记的各仓workspace roots，并沿原执行/恢复门禁复核全仓准备；保留原预算、角色调用和发布事务，不推断成功；验收：FIX4
@@ -39,6 +40,8 @@ pub struct RoleConfig {
     pub model: String,
     #[serde(default)]
     pub reasoning_effort: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub connection_mode: String,
     /// Explicit adapter arguments. {context} and {report} are absolute JSON paths.
     #[serde(default)]
     pub args: Vec<String>,
@@ -312,6 +315,10 @@ impl AgentTask {
                 .contains(&role.reasoning_effort.as_str())
             {
                 return Err("推理强度无效".into());
+            }
+            if !["", "settings", "cli"].contains(&role.connection_mode.as_str())
+                || (role.connection_mode == "cli" && ["glm", "deepseek", "mcp", "adapter"].contains(&role.provider.as_str())) {
+                return Err("角色接入方式无效；此执行器不支持独立 CLI 登录".into());
             }
             if role.provider != "adapter" && !role.args.is_empty() {
                 return Err("原生角色不接受覆盖只读权限的附加参数".into());
@@ -1431,12 +1438,24 @@ pub fn run(
                     continue;
                 }
             }
-            let attempts = checkpoint
+            let mut attempts = checkpoint
                 .receipts
                 .get(crate::workflow_contract::SPEC_CHECK)
                 .filter(|receipt| receipt["input_revision"] == state.binding.input_revision)
                 .and_then(|receipt| receipt["attempts"].as_u64())
                 .unwrap_or(0);
+            let recovery = checkpoint.receipts.get(report_correction::SPEC_REPLAN)
+                .filter(|receipt| receipt["binding"] == json!(state.binding));
+            if let (Some(recovery), Some(proposal)) = (recovery, checkpoint.receipts.get(crate::workflow_contract::PROPOSAL)) {
+                let fingerprint = crate::execution_evidence::digest(json!([
+                    proposal["spec"],proposal["acceptance_tests"],proposal["execution_configuration"]
+                ]).to_string().as_bytes());
+                if recovery["original_proposal_digest"] != fingerprint
+                    && checkpoint.receipts.get(crate::workflow_contract::SPEC_CHECK)
+                        .is_none_or(|previous| previous["recovery_revision"] != recovery["revision"]) {
+                    attempts = 0;
+                }
+            }
             if attempts >= 3 {
                 return crate::native_wait::defer(
                     directory,
@@ -1454,6 +1473,13 @@ pub fn run(
                     let passed = result["passed"] == true;
                     result["attempts"] = json!(if passed { 0 } else { attempts + 1 });
                     result["input_revision"] = json!(state.binding.input_revision);
+                    if let Some(recovery) = recovery {
+                        result["recovery_revision"] = recovery["revision"].clone();
+                    }
+                    if let Some(previous) = checkpoint.receipts.get(crate::workflow_contract::SPEC_CHECK) {
+                        let digest = crate::execution_evidence::digest(previous.to_string().as_bytes());
+                        checkpoint.receipts.insert(format!("/contract/spec-check-history/{digest}"), previous.clone());
+                    }
                     checkpoint
                         .receipts
                         .insert(crate::workflow_contract::SPEC_CHECK.into(), result);

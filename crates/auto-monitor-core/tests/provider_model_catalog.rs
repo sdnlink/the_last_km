@@ -13,6 +13,22 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn catalog_exposes_connection_modes_without_credentials_or_model_calls() {
+    let root=env::temp_dir().join(format!("connection-catalog-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    fs::create_dir(&root).unwrap();let _cleanup=Fixture(root.clone());
+    let settings=root.join("agent-settings.json");
+    fs::write(&settings,json!({"agents":{"codex":{"auth_mode":"api_key","api_key":"synthetic-connection-secret","endpoint":"https://gateway.invalid/v1"},"glm":{"auth_mode":"api_key","api_key":"synthetic-glm-secret"}}}).to_string()).unwrap();
+    let options=DiscoveryOptions{settings_path:Some(settings),home_directory:Some(root),..Default::default()};
+    let catalog=model_catalog(&options,&BTreeMap::new(),&env::temp_dir());
+    assert_eq!(catalog["connections"]["codex"]["api_configured"],true);
+    assert_eq!(catalog["connections"]["codex"]["cli_supported"],true);
+    assert_eq!(catalog["connections"]["glm"]["cli_supported"],false);
+    assert!(catalog["cli_models"].is_object());
+    assert!(!catalog.to_string().contains("synthetic-"));
+    assert!(!catalog.to_string().contains("gateway.invalid"));
+}
+
+#[test]
 fn codex_catalog_reads_all_pages_and_preserves_fallbacks_without_model_calls() {
     let root = env::temp_dir().join(format!(
         "codex-catalog-{}-{}",

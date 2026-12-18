@@ -1,3 +1,4 @@
+// AM-CONTRACT CAT1: 目录附带无密钥连接状态及独立CLI目录；API目录不得作为CLI可用性证据。验收UI2
 //! Local provider discovery, private settings, permissions, and version probing.
 
 use crate::execution::{ExecutionError, ScopedEnvironment};
@@ -808,6 +809,7 @@ pub fn model_catalog(
     }
 
     let mut catalog = local_model_catalog(options);
+    let cli_models = catalog["models"].clone();
     let mut codex_gateway = false;
     // CLI caches belong to the account/provider that produced them. A custom
     // gateway has its own available IDs; saved manual input is not availability evidence.
@@ -978,7 +980,12 @@ pub fn model_catalog(
     }
     if let Some(settings)=options.settings_path.as_deref().and_then(|path|load_settings(path).ok()) {
         catalog["default_models"]=serde_json::json!(settings.agents.iter().filter_map(|(id,p)|p.model.as_deref().filter(|s|!s.is_empty()).map(|model|(id.clone(),model.to_owned()))).collect::<BTreeMap<_,_>>());
+        catalog["connections"]=serde_json::json!(settings.agents.iter().map(|(id,profile)| {
+            (id.clone(), serde_json::json!({"api_configured":profile.auth_mode.as_deref()==Some("api_key")
+                && profile.api_key().is_some_and(|key|!key.trim().is_empty()),"cli_supported":!["glm","deepseek"].contains(&id.as_str())}))
+        }).collect::<BTreeMap<_,_>>());
     }
+    catalog["cli_models"] = cli_models;
     catalog["paseo_backends"] = serde_json::Value::Array(backends);
     catalog["live"] = serde_json::Value::Bool(true);
     catalog["note"] = serde_json::Value::String(

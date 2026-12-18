@@ -1,3 +1,4 @@
+// AM-CONTRACT ROLE1: CLI角色移除该角色的应用API配置，不注入其密钥、endpoint或默认模型；提示和模板给出真实配置协议，不暗示绕过阶段。 验收：FIX1、FIX2、UI2
 // AM-CONTRACT H5: 输入角色阶段、工作流与检查点；输出相同绑定的报告模板；仅Review新增可选after_accept=null，旧报告缺省行为兼容；无状态写入；验收HANDOFF3
 // AM-CONTRACT H6: 输入本轮上下文与报告路径；输出角色提示，明确after_accept可在原发布接收链路直接交接coverage且无需额外配置审批；保留角色和阶段边界；无状态写入；验收HANDOFF3
 //! Build and execute one native role turn, preserving original output.
@@ -366,6 +367,9 @@ pub(super) fn template(
     if stage == RunPhase::Review {
         template["after_accept"] = Value::Null;
     }
+    if matches!(stage, RunPhase::Plan | RunPhase::Coverage) {
+        template["execution_configuration"] = Value::Null;
+    }
     if crate::workflow_contract::enabled(checkpoint) {
         template["spec_version"] = crate::workflow_contract::version(checkpoint).clone();
         match stage {
@@ -574,7 +578,10 @@ pub(super) fn invoke(
                 .ok_or("运行目录无效")?
                 .join("agent-settings.json"),
         );
-    let settings = crate::providers::load_settings(&settings_path).map_err(err)?;
+    let mut settings = crate::providers::load_settings(&settings_path).map_err(err)?;
+    if role.connection_mode == "cli" {
+        settings.agents.remove(&role.provider);
+    }
     let mcp_server = if role.provider == "mcp" {
         Some(crate::mcp::load(
             settings_path.parent().ok_or("设置目录无效")?,
@@ -904,7 +911,7 @@ pub(super) fn invoke(
         .filter(|_| !checkpoint.receipts.contains_key("/input/queue-analysis"))
     {
         instruction.push_str(match kind {
-            DevelopmentKind::Feature => "\n新功能：描述可观察行为、边界、非目标与公共接口。每个验收项须在基线按预期失败。Worker 提交设计后由 Reviewer 核对兼容性、范围和依赖。",
+            DevelopmentKind::Feature => "\n新功能：描述可观察行为、边界、非目标与公共接口。新增验收项须在基线按预期失败。保留已冻结且业务要求、验收、检查及脚本未变的既有功能时，可清空该项 red_checks 并用 green_checks 覆盖全部 check_ids，控制器仍会真实核对通过；不能将新增业务改成绿灯。Worker 提交设计后由 Reviewer 核对兼容性、范围和依赖。",
             DevelopmentKind::Bugfix => "\nBug 修复：在 bug 中记录现象、期望、复现、环境和证据，缺少信息时用 wait 说明。每个验收项须先以复现断言失败。偶发缺陷可在 red_checks 指定 runs（1–200）及 min_failures（1–runs）。基线只计入符合 failure_marker 的失败，其他错误直接阻止冻结。修复后同一检查必须重复通过全部次数。Worker 拆解时写根因位置、成因、测试缺口及最小修复，Reviewer 评审通过后才能改代码。发现同类问题另列待处理项。",
             DevelopmentKind::Refactor => "\n重构：定义可观察不变量、可度量结构目标和性能约束，用 green_checks 逐条引用在基线上通过的特征化检查。单仓库任务可在 baseline_comparisons 填写 {check_id,rule}，check_id 必须在 green_checks。rule 为 {kind:stdout_equal} 时，检查须向 stdout 输出非空且稳定的行为快照，逐字节对比。rule 为 {kind:metric_improvement,direction:increase 或 decrease,minimum_delta:整数} 时，stdout 只输出一个整数。minimum_delta 以检查输出的单位表示，负值表示允许回退的幅度。Worker 只做可独立验证的小步结构改动，发现缺陷另列待处理项。",
         });
@@ -919,6 +926,9 @@ pub(super) fn invoke(
                 "\n评审 Worker 提交的 plan 和 diagnosis/design。发现问题只退回 Worker 拆解。",
             );
         }
+    }
+    if matches!(stage,RunPhase::Plan|RunPhase::PlanAssignments|RunPhase::Coverage) && context.get("input_analysis").is_none() {
+        instruction.push_str("\n阶段检查归属写入派单 integration_check_ids，须为 check_ids 的非空子集并包含 publication_check_ids；最终 requirement 始终执行完整冻结检查。接收后的覆盖审查写 after_accept=coverage。执行配置可在规划提案或 coverage 的 accept 报告填写 execution_configuration={version:1,checks:{业务检查编号:实际命令},coverage_collectors:{覆盖检查编号:{profdata:本机工具绝对路径,cov:本机工具绝对路径,binaries:[执行目录相对二进制路径]}}}。只增补检查，不覆盖冻结脚本或命令；不填写未支持字段，不把未解析参数或尚不存在的工具当批准。Worker 的提案不是批准，控制器在 Reviewer 冻结/coverage 接收时保存配置及工具摘要；未经批准不启动后续实施。工具与设备缺口由后续有授权的 Worker 准备并实测，不要求用户填写协议配置。");
     }
     if stage == RunPhase::Plan && context.get("input_analysis").is_none() && cfg!(windows) {
         instruction.push_str("\nWindows 生成的验收脚本使用 shell=powershell，兼容 Windows PowerShell 5.1。脚本设置 $ErrorActionPreference = 'Stop'，通过 exit 0、实际失败的非零退出码和固定断言标记报告结果；无需 Bash、WSL 或额外安装。");

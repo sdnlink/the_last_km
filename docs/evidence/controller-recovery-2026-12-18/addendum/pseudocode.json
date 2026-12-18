@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "UI4",
+    "LIC1"
+  ],
+  "content": "按函数清单串联菜单打开、当前状态、异步请求、关闭与焦点恢复、删除取消、目录失败及原生许可分发。",
+  "functions": [
+    {
+      "id": "CONTEXT1",
+      "file": "web/app.js",
+      "symbol": "showTaskDirectories/updateRunningTasks/addTask",
+      "signature": "既有函数签名不变",
+      "criterion_ids": [
+        "UI4"
+      ],
+      "steps": "右键或Shift+F10打开原生popover菜单；复用当前任务按钮与管理操作，运行中权限沿原按钮禁用。异步目录响应绑定菜单请求；危险删除确认，报告修正进入原任务页而非新弹窗。方案确认按钮进入真实方案子页，保留原验收逻辑。"
+    },
+    {
+      "id": "DIST1",
+      "file": "tools/build-desktop.sh",
+      "symbol": "native package entry",
+      "signature": "既有Shell入口",
+      "criterion_ids": [
+        "LIC1"
+      ],
+      "steps": "现有本机构建成功后，将根LICENSE及NOTICE复制到原生分发目录；不变更第三方许可，不重启运行任务。"
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码审查，非独立模型审核",
+    "decision": "accepted",
+    "reason": "用户追加范围限于既有入口的组合及许可证分发；不修改运行检查点或第三方许可。"
+  }
+}

@@ -3,7 +3,7 @@ name = "auto-monitor"
 version = "0.4.7"
 description = "Supervise coding agents until an independent review accepts the work."
 readme = "README.md"
-license = {file = "LICENSE"}
+license = {text = "Apache-2.0"}
 requires-python = ">=3.11"
 classifiers = [
     "Operating System :: POSIX :: Linux",

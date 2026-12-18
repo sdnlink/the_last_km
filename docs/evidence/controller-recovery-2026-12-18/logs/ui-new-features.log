@@ -1,0 +1,30 @@
+TAP version 13
+# Subtest: frozen requirements, consolidated resources and task menu at 1100px
+ok 1 - frozen requirements, consolidated resources and task menu at 1100px
+  ---
+  duration_ms: 13463.320678
+  ...
+# Subtest: frozen requirements, consolidated resources and task menu at 390px
+ok 2 - frozen requirements, consolidated resources and task menu at 390px
+  ---
+  duration_ms: 12605.635346
+  ...
+# Subtest: role gateway models and declared efforts refresh without overwriting edits at 1100px
+ok 3 - role gateway models and declared efforts refresh without overwriting edits at 1100px
+  ---
+  duration_ms: 4001.855131
+  ...
+# Subtest: role gateway models and declared efforts refresh without overwriting edits at 390px
+ok 4 - role gateway models and declared efforts refresh without overwriting edits at 390px
+  ---
+  duration_ms: 3827.772563
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 34610.952043

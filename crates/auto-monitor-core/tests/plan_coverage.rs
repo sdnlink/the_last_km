@@ -139,6 +139,35 @@ fn proposal(outcome: CoverageRoute) -> Value {
 }
 
 #[test]
+fn coverage_persists_check_configuration_and_stage_mapping_only_after_acceptance() {
+    let mut preparation=contract("PREP", &[], "tests/prep.rs");
+    preparation["check_ids"]=json!(["business"]);
+    preparation["integration_check_ids"]=json!(["business"]);
+    preparation["after_accept"]=json!("coverage");
+    let followup=verification(&["PREP"]);
+    let mut run=Run::new(RunPhase::Plan,vec![],&[]);
+    let before=run.state();
+    let mut report=message("A","dispatch",json!([preparation,followup]));
+    report["execution_configuration"]=json!({"version":1,"checks":{"business":"test -s app.txt"}});
+    let pending=proposal(run.route(PlanningRole::Planner,report).unwrap());
+    assert!(!run.state().receipts.contains_key("/contract/execution-configuration"));
+    let mut invalid=message("A","accept",json!([]));
+    invalid["execution_configuration"]=json!({"version":1,"unknown":"not supported"});
+    let waiting=run.state();
+    assert!(run.route(PlanningRole::CoverageReviewer{proposal:&pending},invalid).is_err());
+    assert_eq!(run.state(),waiting);
+    run.route(PlanningRole::CoverageReviewer{proposal:&pending},message("A","accept",json!([]))).unwrap();
+    let saved=run.state();
+    assert_eq!(saved.phase,RunPhase::Execute);
+    assert_eq!(saved.tasks[0].contract["integration_check_ids"],json!(["business"]));
+    assert_eq!(saved.tasks[0].contract["after_accept"],"coverage");
+    assert_eq!(saved.receipts["/contract/checks"]["business"],"test -s app.txt");
+    assert_eq!(saved.receipts["/contract/execution-configuration"]["binding"],json!(run.binding));
+    assert_eq!(saved.budget,before.budget);
+    assert!(saved.accepted.is_empty(),"配置通过不等于业务交付接收");
+}
+
+#[test]
 fn approved_forward_references_preserve_contracts_and_dispatch_the_prerequisite() {
     let mut run = Run::new(RunPhase::Plan, vec![], &[]);
     let implement = contract("IMPLEMENT", &[], "tests/implement.rs");

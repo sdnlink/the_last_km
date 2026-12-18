@@ -1,0 +1,15 @@
+TAP version 13
+# Subtest: interface design in a Git folder without Git on PATH
+ok 1 - interface design in a Git folder without Git on PATH
+  ---
+  duration_ms: 12236.706616
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12670.993481

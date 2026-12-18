@@ -60,6 +60,19 @@ fn only_reviewer_acceptance_can_select_the_next_coverage_handoff() {
     }
 }
 
+#[test]
+fn execution_configuration_is_a_proposal_or_coverage_acceptance_not_a_role_override() {
+    for (action,stage,allowed) in [("dispatch",ProtocolStage::Plan,true),("accept",ProtocolStage::Coverage,true),
+        ("wait",ProtocolStage::Plan,false),("revise",ProtocolStage::Coverage,false),
+        ("submit",ProtocolStage::Execute,false),("accept",ProtocolStage::Review,false),
+        ("replan",ProtocolStage::Recover,false)] {
+        let mut value=report(action);value["execution_configuration"]=json!({"version":1,"checks":{"business":"true"}});
+        assert_eq!(parse(&value,stage).is_ok(),allowed,"{stage:?} {action}");
+        value["execution_configuration"]=Value::Null;
+        assert!(parse(&value,stage).is_ok());
+    }
+}
+
 fn parse(
     value: &Value,
     stage: ProtocolStage,

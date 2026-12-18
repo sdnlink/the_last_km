@@ -1,0 +1,32 @@
+TAP version 13
+# Subtest: interface design in a plain folder without Git on PATH
+not ok 1 - interface design in a plain folder without Git on PATH
+  ---
+  duration_ms: 10979.147882
+  location: '/home/skn/code/auto_moniter/web/tests/interface-design.spec.mjs:69:38'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/interface-design.spec.mjs:191:26)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# /tmp/native-design-browser-ECK9Vb
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11279.090355

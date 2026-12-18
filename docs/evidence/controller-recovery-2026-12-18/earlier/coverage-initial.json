@@ -1,0 +1,169 @@
+{
+  "scope": "本次Rust增改生产源码的LLVM DA行；不等同于分支覆盖或App验收",
+  "files": {
+    "crates/auto-monitor-core/src/execution_configuration.rs": {
+      "hit": 61,
+      "measured": 62,
+      "missing": {
+        "68": "return Err(\"覆盖率采集配置总数不能超过 30 项\".into());"
+      },
+      "sha256": "190b63533d27e25b96826c44180a56cda37ac927501178dc7b1a9f475a8b2c23"
+    },
+    "crates/auto-monitor-core/src/agent_verification.rs": {
+      "hit": 45,
+      "measured": 45,
+      "missing": {},
+      "sha256": "e4788add08933a7c4b2e835aa71488cdc0119661e597db7e7678a60c821adc42"
+    },
+    "crates/auto-monitor-core/src/agent_report_correction.rs": {
+      "hit": 23,
+      "measured": 23,
+      "missing": {},
+      "sha256": "4397625f18d047fcaae4ae76732febb668bd0f10e22dde957e58a58a102aa181"
+    },
+    "crates/auto-monitor-core/src/pipeline_policy.rs": {
+      "hit": 3,
+      "measured": 3,
+      "missing": {},
+      "sha256": "2b5816c01ce77ad18b97fcfcb4a2ca7a96023157eccddaf0a4d62e36836240cb"
+    },
+    "crates/auto-monitor-core/src/agent_workflow.rs": {
+      "hit": 14,
+      "measured": 24,
+      "missing": {
+        "321": "return Err(\"角色接入方式无效；此执行器不支持独立 CLI 登录\".into());",
+        "1450": "let fingerprint = crate::execution_evidence::digest(json!([",
+        "1451": "proposal[\"spec\"],proposal[\"acceptance_tests\"],proposal[\"execution_configuration\"]",
+        "1452": "]).to_string().as_bytes());",
+        "1453": "if recovery[\"original_proposal_digest\"] != fingerprint",
+        "1454": "&& checkpoint.receipts.get(crate::workflow_contract::SPEC_CHECK)",
+        "1455": ".is_none_or(|previous| previous[\"recovery_revision\"] != recovery[\"revision\"]) {",
+        "1456": "attempts = 0;",
+        "1457": "}",
+        "1477": "result[\"recovery_revision\"] = recovery[\"revision\"].clone();"
+      },
+      "sha256": "7dc1bed634b3c749e60f19c3450745de26fb5642c35d326cd277e1ad91045cae"
+    },
+    "crates/auto-monitor-core/src/agent_turn.rs": {
+      "hit": 11,
+      "measured": 11,
+      "missing": {},
+      "sha256": "18ae0a1b5f2c963b4d96e437ea2b54a3f0f1d3c8f954f43a7fd3d892a511b749"
+    },
+    "crates/auto-monitor-core/src/providers.rs": {
+      "hit": 0,
+      "measured": 6,
+      "missing": {
+        "812": "let cli_models = catalog[\"models\"].clone();",
+        "983": "catalog[\"connections\"]=serde_json::json!(settings.agents.iter().map(|(id,profile)| {",
+        "984": "(id.clone(), serde_json::json!({\"api_configured\":profile.auth_mode.as_deref()==Some(\"api_key\")",
+        "985": "&& profile.api_key().is_some_and(|key|!key.trim().is_empty()),\"cli_supported\":![\"glm\",\"deepseek\"].contains(&id.as_str())}))",
+        "986": "}).collect::<BTreeMap<_,_>>());",
+        "988": "catalog[\"cli_models\"] = cli_models;"
+      },
+      "sha256": "4ba041f5aa9f52cf56319b02f7a579135337c0377f6e5c5187edfef97e2bae42"
+    },
+    "crates/auto-monitor-core/src/protocol.rs": {
+      "hit": 3,
+      "measured": 4,
+      "missing": {
+        "225": "return Err(invalid(\"execution_configuration is only valid on a planning proposal or coverage acceptance\"));"
+      },
+      "sha256": "49cc7de947d36dbb8b82108d6391dba069219dd2a3e9be1b1dd14f7254ef2c63"
+    },
+    "crates/auto-monitor-core/src/supervisor.rs": {
+      "hit": 12,
+      "measured": 12,
+      "missing": {},
+      "sha256": "c4f649434a1ceafc779a0098426e7abc449355742167b48b870a53b431a4325f"
+    },
+    "crates/auto-monitor-core/src/workflow_contract.rs": {
+      "hit": 0,
+      "measured": 0,
+      "missing": {},
+      "sha256": "981cb61d7f90a8899f4b486e18cc71dc7cddbe9e4052244e6a23fcd062820ed5"
+    }
+  },
+  "hit": 172,
+  "measured": 190,
+  "results": [
+    {
+      "name": "plan_validation",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_validation-c54be688aa32d535",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "protocol_reports",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/protocol_reports-eb678946808cddcb",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "plan_coverage",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_coverage-a0c755c8af770379",
+        "--test-threads=2"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "structured_workflow",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/structured_workflow-3665b748ed9db6e8",
+        "--test-threads=2"
+      ],
+      "exit_code": 101
+    },
+    {
+      "name": "auto_monitor_core",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+        "--test-threads=2"
+      ],
+      "exit_code": 101
+    },
+    {
+      "name": "codex_verification_starts_in_the_execution_directory_with_readonly_source",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+        "--test-threads=2",
+        "codex_verification_starts_in_the_execution_directory_with_readonly_source",
+        "--exact"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+        "--test-threads=2",
+        "publication_and_acceptance_resume_directly_at_coverage_without_repeating_worker",
+        "--exact"
+      ],
+      "exit_code": 0
+    },
+    {
+      "name": "invalid_terminal_handoff_is_rejected_before_final_publication",
+      "command": [
+        "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985",
+        "--test-threads=2",
+        "invalid_terminal_handoff_is_rejected_before_final_publication",
+        "--exact"
+      ],
+      "exit_code": 0
+    }
+  ],
+  "objects": {
+    "plan_validation": "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_validation-c54be688aa32d535",
+    "protocol_reports": "/tmp/auto-monitor-codex-coverage/target/debug/deps/protocol_reports-eb678946808cddcb",
+    "plan_coverage": "/tmp/auto-monitor-codex-coverage/target/debug/deps/plan_coverage-a0c755c8af770379",
+    "structured_workflow": "/tmp/auto-monitor-codex-coverage/target/debug/deps/structured_workflow-3665b748ed9db6e8",
+    "auto_monitor_core": "/tmp/auto-monitor-codex-coverage/target/debug/deps/auto_monitor_core-9f656f7e54aff338",
+    "agent_workflow": "/tmp/auto-monitor-codex-coverage/target/debug/deps/agent_workflow-e1a60b7b2066b985"
+  }
+}

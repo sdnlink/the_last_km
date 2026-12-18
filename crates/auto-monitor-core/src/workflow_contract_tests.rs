@@ -50,7 +50,23 @@ fn coverage_continuation_retains_frozen_spec_checks_and_remaining_task_identity(
     assert_eq!(state.receipts[pipeline::FOLLOWUP]["spec_version"], *version(&before));
     let context = pipeline::context(&state).unwrap();
     assert_eq!(context["supported_after_accept"], json!(["continue", "coverage"]));
-    assert!(context.get("supports_execution_configuration").is_none());
+    assert_eq!(context["supports_execution_configuration"], true);
+}
+
+#[test]
+fn final_requirement_cannot_hide_frozen_checks_with_an_integration_selector() {
+    let mut state=checkpoint();
+    state.tasks[0].contract.insert("delivery_scope".into(),json!("module"));
+    state.tasks[0].contract.insert("check_ids".into(),json!(["preparation"]));
+    state.tasks[0].contract.insert("integration_check_ids".into(),json!(["preparation"]));
+    let preparation=pipeline::integration_checks(&state,&state.tasks[0]).unwrap();
+    assert_eq!(preparation,BTreeSet::from(["preparation".to_owned()]));
+    state.accepted.push("BUILD".into());
+    state.tasks[1].contract.insert("delivery_scope".into(),json!("requirement"));
+    state.tasks[1].contract.insert("integration_check_ids".into(),json!(["preparation"]));
+    let final_checks=pipeline::integration_checks(&state,&state.tasks[1]).unwrap();
+    assert!(final_checks.contains("behavior"));
+    assert!(final_checks.contains("preparation"));
 }
 
 #[test]

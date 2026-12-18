@@ -1,0 +1,4 @@
+window=4194307
+start_task=passed
+stdout=passed
+license=passed

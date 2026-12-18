@@ -1443,6 +1443,7 @@ fn saved_recovery_rejects_missing_submissions_exhausted_budgets_and_repeated_evi
 
 #[test]
 fn codex_verification_starts_in_the_execution_directory_with_readonly_source() {
+    for connection_mode in ["settings","cli"] {
     let (fixture, project, mut input) = setup();
     let wrapper = fixture.0.join("codex-adapter.py");
     let binary = fixture.0.join("role-child");
@@ -1454,11 +1455,16 @@ prompt=sys.stdin.read()
 context=json.loads(prompt.split('本轮输入：',1)[1].splitlines()[0])
 root=pathlib.Path(context['execution_root'])
 args=sys.argv[1:]
-assert os.environ['OPENAI_API_KEY']=='synthetic-task-codex-key'
-assert os.environ['OPENAI_BASE_URL']=='https://task-gateway.example/v1'
-assert 'model_provider="auto_monitor"' in args,args
-assert 'model_providers.auto_monitor.requires_openai_auth=false' in args,args
-assert 'model_providers.auto_monitor.wire_api="responses"' in args,args
+if {cli_mode}:
+    assert os.environ.get('OPENAI_API_KEY')!='synthetic-task-codex-key'
+    assert os.environ.get('OPENAI_BASE_URL')!='https://task-gateway.example/v1'
+    assert 'model_provider="auto_monitor"' not in args,args
+else:
+    assert os.environ['OPENAI_API_KEY']=='synthetic-task-codex-key'
+    assert os.environ['OPENAI_BASE_URL']=='https://task-gateway.example/v1'
+    assert 'model_provider="auto_monitor"' in args,args
+    assert 'model_providers.auto_monitor.requires_openai_auth=false' in args,args
+    assert 'model_providers.auto_monitor.wire_api="responses"' in args,args
 assert 'synthetic-task-codex-key' not in str(args)
 if sys.platform == 'linux':
     if context['stage'] in ('execute', 'merge_execute') and not context['repair_only']:
@@ -1488,12 +1494,13 @@ else:
     assert context['command_directory']==context['workspace']
 subprocess.run([{binary},'--ignored','--exact','role_child','--nocapture','--quiet','--',str(root/'context.json'),args[args.index('-o')+1]],check=True)
 "#,
-        binary = serde_json::to_string(&binary).unwrap()
+        binary = serde_json::to_string(&binary).unwrap(),
+        cli_mode = if connection_mode=="cli" {"True"} else {"False"}
     );
     fs::write(&wrapper, source).unwrap();
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
-    let role = json!({"program":wrapper,"provider":"codex"});
+    let role = json!({"program":wrapper,"provider":"codex","connection_mode":connection_mode});
     for name in ["worker", "reviewer", "referee"] {
         input["agent"][name] = role.clone();
     }
@@ -1519,6 +1526,7 @@ subprocess.run([{binary},'--ignored','--exact','role_child','--nocapture','--qui
         "delivered"
     );
     assert!(!project.join(".agents").exists());
+    }
 }
 
 #[test]

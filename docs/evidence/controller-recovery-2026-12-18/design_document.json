@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": ["FIX1", "FIX2", "FIX3", "UI1", "UI2"],
+  "content": "FIX1：新功能规划允许保留已冻结且业务要求、验收和脚本未改变的既有成果，以 green_checks 真实核对；新增业务与 Bug 修复仍须红灯。不改写旧失败。FIX2：execution_configuration 使用 version=1、checks 和 coverage_collectors，拒绝未知字段和覆盖已有冻结命令；规划可提出配置，只有 Reviewer 需求冻结或 coverage 接收才保存，collector 须解析并冻结真实本机工具。派单已有 integration_check_ids 和 after_accept 沿既有计划校验与接收事务持久化，不另造接收入口；最终 requirement 不得通过选择器省略冻结检查。FIX3：已停止且同输入版本基线失败三次的 spec_check 可通过原 revision 绑定的 replan-recovery 请求一次配置恢复。原基线、提案和预算保留；仅新提案获得一次重新检查机会，同候选同输入不能换措辞无限重开。保存报告和接收后 coverage 仍走原发布事务，跨版本旧报告不得直接接收。UI1：需求页增加冻结业务要求与预期结果、冻结版本及原始确认来源；不将任务恢复指令写成用户确认或验收通过。UI2：角色页标识应用设置的 API 接入，提供切换 CLI 的按钮并按角色保存；CLI 模式不注入应用 API 凭据、endpoint 或默认模型。保留现有 CLI 桥接执行，不宣称直接 HTTP 调用模型或已验证接口可用。兼容旧配置默认沿用应用设置。只改仓库源码及测试，不修改真实 task-3、不运行收费模型、不发布桌面制品。验证覆盖配置拒绝、持久化重开、跨版本、预算保持、红绿基线、阶段完整性和浏览器宽窄屏、刷新、保存及纯文本安全显示。新增可执行行按实际覆盖测量交付，缺口明示。",
+  "functions": [],
+  "review": {"reviewer": "本会话源码审查，非独立模型审核", "decision": "accepted", "reason": "沿既有协议、角色权限与事务边界实施，不添加手改检查点或伪造接收路径；不自动恢复真实运行。"}
+}

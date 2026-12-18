@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "UI4",
+    "LIC1"
+  ],
+  "content": "引用已存在的任务目录入口、任务管理DOM、右键/键盘事件及原生打包入口；不增加任务写入API或重复管理表单。",
+  "functions": [
+    {
+      "id": "CONTEXT1",
+      "file": "web/app.js",
+      "symbol": "showTaskDirectories/updateRunningTasks/addTask",
+      "signature": "既有函数签名不变",
+      "criterion_ids": [
+        "UI4"
+      ]
+    },
+    {
+      "id": "DIST1",
+      "file": "tools/build-desktop.sh",
+      "symbol": "native package entry",
+      "signature": "既有Shell入口",
+      "criterion_ids": [
+        "LIC1"
+      ]
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码审查，非独立模型审核",
+    "decision": "accepted",
+    "reason": "用户追加范围限于既有入口的组合及许可证分发；不修改运行检查点或第三方许可。"
+  }
+}

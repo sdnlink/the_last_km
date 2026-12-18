@@ -1,5 +1,19 @@
 # 角色职责流水线
 
+## 原生阶段配置与恢复
+
+Rust 派单可声明 `integration_check_ids`（`check_ids` 的非空子集，包含发布检查）和 `after_accept: "coverage"`。模块准备只运行适用门；已接收派单保留当时登记的检查归属，最终 `requirement` 交付仍执行完整冻结验收，不能用选择器省略未来业务义务。接收与发布成功后，控制器同次保存 accepted、剩余计划提案和 coverage 路由；配置调整或 Referee 报告本身不等于接收。
+
+规划的 `dispatch` 可提出执行配置，独立 coverage 的 `accept` 可批准提案配置或提供修订配置：
+
+```json
+{"execution_configuration":{"version":1,"checks":{"business-tests":"实际检查命令"},"coverage_collectors":{"business-tests":{"profdata":"/绝对路径/llvm-profdata","cov":"/绝对路径/llvm-cov","binaries":["执行目录内的测试二进制"]}}}}
+```
+
+省略字段保持既有行为。未知字段、替换冻结命令/脚本、未登记的 collector 检查、未解析或不存在的工具路径均拒绝，不静默忽略。规划提案不启动后续 Worker；控制器在 Reviewer 需求冻结或 coverage 接收时保存命令、真实工具摘要及输入/冻结版本来源，并保留旧配置历史。沿用原有执行隔离、方案确认、开发阶段及最终验收门；API、设备或工程环境缺口不变成用户填写协议的任务。失败返回具体配置原因，不能假装批准。
+
+已有文档或功能不能通过删除产物重新制造红灯。新功能规划允许仅对业务内容、验收、检查和脚本均未改变的冻结需求使用全量 `green_checks`；新增业务及 Bug 修复仍须原红灯规则。同版本冻结要求的变更仍经原批准流程。耗尽的 `spec_check` 使用[一次性恢复重规划](cli-reference.md)保存修正依据，不手工改检查点、失败回执、Git 引用或累计预算；旧角色报告跨输入版本时不能直接重放接收。
+
 本文的 `protocol-pipeline.json` 描述对应 Python 兼容入口，已接入控制器独立命令检查。Rust 原生的冻结契约流程使用 `state.json` 与 routing journal；两套入口的需求冻结、工具及权限边界尚未完全一致。按传送带原则发现的缺口、此次加固和未完成项见[传送带强制约束审计](conveyor-enforcement-audit.md)。不能将角色提示约定视为所有后端均已实现的工具权限边界。
 
 所有新任务及可迁移的历史审核任务统一使用 `pipeline_mode=protocol`。传送带负责协议校验、消息路由、检查点、运行控制及已批准命令的独立检查；业务实施交给 Worker，业务验收判断交给 Reviewer。

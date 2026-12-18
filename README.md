@@ -6,6 +6,8 @@ Every code task now requires separately reviewed design documents, a real scaffo
 
 [中文](README.zh-CN.md) · [Pipeline](docs/protocol-pipeline.md) · [License](LICENSE)
 
+Licensed under the [Apache License 2.0](LICENSE). Third-party materials retain their own licenses.
+
 ## Native migration
 
 The Rust core, CLI, HTTP server and Tauri desktop live in `crates/`; `web/` contains their shared frontend. Native entry points now connect planning, independent coverage review, Worker/Reviewer/Referee cycles, per-assignment Git delivery, source-branch merging, cumulative budgets, multi-cycle evolution, attachments and legacy-task import. Python entry points remain available until full parity is accepted. See the [migration status and native setup](docs/multi-platform-migration.md). Independent evolution checks and read-only planning are documented in [native evolution](docs/native-evolution.md).

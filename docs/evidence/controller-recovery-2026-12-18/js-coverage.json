@@ -1,0 +1,49 @@
+{
+  "scope": "仅当前源码逐字匹配的V8观测；本次增改JS非注释行，按最内层范围核对行命中，不代表分支覆盖；CSS不计入可执行行",
+  "files": {
+    "web/acceptance-ui.js": {
+      "hit": 13,
+      "measured": 13,
+      "matching_sessions": 11,
+      "missing": {},
+      "sha256": "b23717785d007f6ae3e2e5771491af1ac241bf81c3e49d7ebe0e657ae5ce0186"
+    },
+    "web/agent-ui.js": {
+      "hit": 22,
+      "measured": 22,
+      "matching_sessions": 11,
+      "missing": {},
+      "sha256": "486363d2be192e492acaec7001f0ca6111483451ff7d5aab4ec5823f19d1c9c8"
+    },
+    "web/app.js": {
+      "hit": 39,
+      "measured": 39,
+      "matching_sessions": 13,
+      "missing": {},
+      "sha256": "381e60578716881335c54f0987ceb81144fc52fb47572d86832798c579dff486"
+    },
+    "web/workspace-ui.js": {
+      "hit": 5,
+      "measured": 5,
+      "matching_sessions": 11,
+      "missing": {},
+      "sha256": "197649ada93f414ea9510cdfd88edf6a9dc57766976c356659bfed43623b1825"
+    },
+    "web/role-discovery.js": {
+      "hit": 0,
+      "measured": 0,
+      "matching_sessions": 11,
+      "missing": {},
+      "sha256": "357c8ce7673628c0bb59a898a891541c09147ccc3b4f58d21cdfce00429307bf"
+    },
+    "web/localization.js": {
+      "hit": 9,
+      "measured": 9,
+      "matching_sessions": 11,
+      "missing": {},
+      "sha256": "b8bce82da80563395f2f1edb8b3dde3b5a5558a00edfa5e982a09fe7b6f28175"
+    }
+  },
+  "hit": 88,
+  "measured": 88
+}

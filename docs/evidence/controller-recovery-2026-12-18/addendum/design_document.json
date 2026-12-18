@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "UI4",
+    "LIC1"
+  ],
+  "content": "用户补充：任务管理操作及原目录弹窗集成至任务右键菜单，运行中的任务入口同样支持；修改项目许可为Apache-2.0并保持原版权归属。复用原危险操作、权限、报告修正和目录接口。",
+  "functions": [],
+  "review": {
+    "reviewer": "本会话源码审查，非独立模型审核",
+    "decision": "accepted",
+    "reason": "用户追加范围限于既有入口的组合及许可证分发；不修改运行检查点或第三方许可。"
+  }
+}

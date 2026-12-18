@@ -16,6 +16,8 @@ pub(crate) const WORK_PLAN: &str = "/contract/work-plan";
 const MAX_ISSUES: usize = 200;
 #[path = "pipeline_policy.rs"]
 pub(crate) mod pipeline;
+#[path = "execution_configuration.rs"]
+pub(crate) mod configuration;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

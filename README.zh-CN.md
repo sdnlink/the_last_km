@@ -6,6 +6,8 @@
 
 [English](README.md) · [流水线](docs/protocol-pipeline.md) · [许可](LICENSE)
 
+项目采用 [Apache-2.0 许可](LICENSE)，第三方材料保留各自的许可条款。
+
 ## 多平台迁移
 
 Rust 核心、CLI、HTTP 服务和 Tauri 桌面位于 `crates/`，共享前端位于 `web/`。原生入口已接通需求规划、独立覆盖审核、Worker/Reviewer/Referee 循环、逐项 Git 提交与原分支合并、累计预算恢复、多周期演进、附件和历史任务导入。CLI、HTTP 与 Tauri 共用任务状态、日志和管理操作。Python 入口在全部能力验收完成前保留。启动方式、验证与功能差距见[多平台迁移状态](docs/multi-platform-migration.md)。

@@ -1,3 +1,4 @@
+// AM-CONTRACT BASE1: 仅对未改变的已冻结需求允许green_checks；新功能与Bug新增检查保留红灯；真实执行并保存回执；runner按批准collector采集。 验收：FIX1、FIX2
 //! Coordinator-owned checks against the exact submitted Git tree.
 use super::*;
 use crate::workflow_contract;
@@ -47,7 +48,11 @@ pub(super) fn validate_draft(
         if !state.project_policies.is_empty() && spec.iter().any(|row| row.check_ids.is_empty()) {
             return Err("严格流水线要求每条验收项至少关联一个客观检查".into());
         }
-        let commands = spec_commands(state, checkpoint)?;
+        let mut commands = spec_commands(state, checkpoint)?;
+        let mut configured = checkpoint.clone();
+        configured.receipts.insert(workflow_contract::CHECKS.into(), json!(commands));
+        commands = workflow_contract::configuration::commands(&configured, report)?;
+        workflow_contract::configuration::approve(&mut configured, report)?;
         let repetitions = planned_repetitions(&spec);
         if repetitions
             .values()
@@ -74,6 +79,9 @@ pub(super) fn validate_draft(
         } else {
             workflow_contract::acceptance_tests(report)?
         };
+        let frozen_tests = workflow_contract::acceptance_tests(&json!({
+            "acceptance_tests":checkpoint.receipts.get(workflow_contract::TESTS)
+        }))?;
         validate_test_shells(&tests)?;
         let known: BTreeSet<_> = tests
             .iter()
@@ -123,11 +131,31 @@ pub(super) fn validate_draft(
             {
                 return Err("基线对比适用于单仓库重构任务".into());
             }
+            let preserves_existing = if row.red_checks.is_empty() && !row.green_checks.is_empty() {
+                let previous = checkpoint.receipts.get("/contract/spec")
+                    .and_then(|spec| spec["requirements"].as_array())
+                    .and_then(|rows| rows.iter().find(|previous| previous["id"] == row.id))
+                    .map(|previous| serde_json::from_value::<workflow_contract::Requirement>(previous.clone()))
+                    .transpose().map_err(err)?;
+                previous.is_some_and(|mut previous| {
+                    previous.red_checks = row.red_checks.clone();
+                    previous.green_checks = row.green_checks.clone();
+                    json!(previous) == json!(row)
+                        && row.check_ids.iter().all(|id| row.green_checks.contains(id))
+                        && row.check_ids.iter().all(|id| {
+                            let previous = frozen_tests.iter().find(|test| &test.id == id);
+                            let proposed = tests.iter().find(|test| &test.id == id);
+                            previous == proposed && (previous.is_some()
+                                || checkpoint.receipts.get(workflow_contract::CHECKS).and_then(|checks|checks.get(id)) == commands.get(id).map(|command|json!(command)).as_ref())
+                        })
+                })
+            } else { false };
             match state.config.development_kind {
+                Some(DevelopmentKind::Feature) if preserves_existing => {},
                 Some(DevelopmentKind::Feature | DevelopmentKind::Bugfix)
                     if row.red_checks.is_empty() =>
                 {
-                    return Err("新功能和 Bug 修复的每条需求须提供基线预期失败的验收检查".into())
+                    return Err("新增功能和 Bug 修复须提供基线预期失败检查；仅未改变要求、验收及脚本的既有功能可用 green_checks 保留".into())
                 }
                 Some(DevelopmentKind::Refactor)
                     if row.green_checks.is_empty() || !row.red_checks.is_empty() =>
@@ -266,6 +294,7 @@ pub(super) fn freeze_draft(
     checkpoint
         .receipts
         .insert(workflow_contract::CHECKS.into(), json!(commands));
+    workflow_contract::configuration::approve(checkpoint, report)?;
     checkpoint.phase = RunPhase::PlanAssignments;
     Ok(())
 }
@@ -312,7 +341,10 @@ pub(super) fn spec_check(
         .join("spec-check")
         .join(format!("{:06}", state.calls));
     let root = new_check_attempt(&call_root)?;
-    let mut commands = spec_commands(state, checkpoint)?;
+    let mut configured = checkpoint.clone();
+    configured.receipts.insert(workflow_contract::CHECKS.into(), json!(spec_commands(state, checkpoint)?));
+    let mut commands = workflow_contract::configuration::commands(&configured, proposal)?;
+    workflow_contract::configuration::approve(&mut configured, proposal)?;
     add_frozen_tests(&root, &tests, &mut commands)?;
     let base = git(&state.workspace, &["rev-parse", "HEAD"])?;
     let tree = git(&state.workspace, &["rev-parse", "HEAD^{tree}"])?;
@@ -326,6 +358,7 @@ pub(super) fn spec_check(
     let mut runner = CheckRunner::new(
         directory,
         state,
+        checkpoint,
         control,
         &worktree.path,
         &root,
@@ -398,7 +431,6 @@ fn spec_commands(
     if let Some(frozen) = checkpoint
         .receipts
         .get(workflow_contract::CHECKS)
-        .filter(|_| workflow_contract::enabled(checkpoint))
     {
         let frozen: BTreeMap<String, String> =
             serde_json::from_value(frozen.clone()).map_err(err)?;
@@ -631,6 +663,7 @@ pub(super) fn run(
         let mut runner = CheckRunner::new(
             directory,
             state,
+            checkpoint,
             control,
             &worktree.path,
             &root,
@@ -779,8 +812,10 @@ pub(super) fn integration_check(
     let requirements = workflow_contract::frozen_requirements(checkpoint)?;
     let task = checkpoint.next_pending().ok_or("缺少待合入派单")?;
     let applicable_tests = workflow_contract::pipeline::integration_checks(checkpoint, task)?;
-    if state.config.managed_plan
-        && task.contract.get("delivery_scope").and_then(Value::as_str) != Some("requirement")
+    if task.contract.get("delivery_scope").and_then(Value::as_str) != Some("requirement")
+        && (state.config.managed_plan
+            || task.contract.get("delivery_scope").and_then(Value::as_str) == Some("module")
+            || crate::development_sequence::preparing(task))
     {
         commands.retain(|id, _| applicable_tests.contains(id));
     }
@@ -823,6 +858,7 @@ pub(super) fn integration_check(
     let mut runner = CheckRunner::new(
         directory,
         state,
+        checkpoint,
         control,
         &worktree.path,
         &root,
@@ -934,6 +970,7 @@ pub(super) fn arbitration_check(
     let mut runner = CheckRunner::new(
         directory,
         state,
+        checkpoint,
         control,
         &worktree.path,
         &root,
@@ -1206,6 +1243,7 @@ fn check_reproduction(check: &Value, expected: &workflow_contract::RedCheck) -> 
 struct CheckRunner<'a> {
     directory: &'a Path,
     state: &'a WorkflowState,
+    checkpoint: &'a RunCheckpoint,
     control: &'a AtomicU8,
     cwd: &'a Path,
     root: &'a Path,
@@ -1218,6 +1256,7 @@ impl<'a> CheckRunner<'a> {
     fn new(
         directory: &'a Path,
         state: &'a WorkflowState,
+        checkpoint: &'a RunCheckpoint,
         control: &'a AtomicU8,
         cwd: &'a Path,
         root: &'a Path,
@@ -1226,6 +1265,7 @@ impl<'a> CheckRunner<'a> {
         Self {
             directory,
             state,
+            checkpoint,
             control,
             cwd,
             root,
@@ -1341,7 +1381,8 @@ impl<'a> CheckRunner<'a> {
             );
         }
         let profiles = root.join("scratch").join(format!("profiles-{index}"));
-        if state.config.coverage_collectors.contains_key(id) {
+        let collect = state.config.coverage_collectors.contains_key(id) || self.checkpoint.receipts.get(COLLECTORS).is_some_and(|collectors| collectors.get(id).is_some());
+        if collect {
             fs::create_dir(&profiles).map_err(err)?;
             environment.insert(
                 "LLVM_PROFILE_FILE".into(),
@@ -1445,7 +1486,7 @@ impl<'a> CheckRunner<'a> {
             json!({"check_id":id,"command":command,"exit_code":result.status.code(),"passed":passed,
         "stdout":stdout,"stderr":stderr,"artifact_paths":artifacts,"interruption":result.interruption,
         "failure_digest":failure_digest,"stdout_observation":observation,"detail":report_error,
-        "coverage_profiles":state.config.coverage_collectors.contains_key(id).then_some(profiles)}),
+        "coverage_profiles":collect.then_some(profiles)}),
         )
     }
 

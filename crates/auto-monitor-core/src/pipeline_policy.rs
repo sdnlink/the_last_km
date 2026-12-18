@@ -1,7 +1,8 @@
+// AM-CONTRACT ROUTE1: 模块按已声明阶段选择，已接收历史保持原归属；最终requirement始终包含完整冻结检查；上下文声明实际已实现能力。 验收：FIX2
 // AM-CONTRACT H1: 输入只读当前检查点和Reviewer报告；按报告非null值、派单默认值、continue的优先级返回路由；缺派单、非法类型或值、coverage无剩余派单均Err；不改状态；发布前调用；验收HANDOFF1,HANDOFF2
 // AM-CONTRACT H2: 输入可变检查点与已绑定Reviewer接收报告；校验后continue返回None；coverage保留冻结spec和测试、筛选剩余派单并写入既有proposal及绑定路由回执，返回Some(Coverage)；不写磁盘、预算或accepted，由调用方同次保存；验收HANDOFF1,HANDOFF2
-// AM-CONTRACT H3: 输入检查点；输出只读有效检查及路由上下文，supported_after_accept只声明continue和coverage；不宣告未实现执行配置接口，不改变状态；验收HANDOFF3
-// AM-CONTRACT C1: 输入检查点；返回有效检查选择与历史策略只读上下文Result<Value,String>；不宣告未启用的执行配置能力；检查合同无效时沿原路径返回Err；不写状态，integration_checks保持原行为；验收：CLEAN1
+// AM-CONTRACT H3: 输入检查点；输出只读有效检查、continue/coverage路由及version=1执行配置能力，不改变状态；验收HANDOFF3
+// AM-CONTRACT C1: 输入检查点；返回有效检查选择与历史策略上下文；阶段选择不缩小最终requirement合同，错误沿原路径返回；不写状态；验收FIX2
 //! Durable stage policy shared by planning, publication and continuation.
 use super::*;
 pub(crate) const CAPABILITIES: &str = "stage-policy-1";
@@ -61,7 +62,8 @@ pub(crate) fn integration_checks(state: &RunCheckpoint, task: &RunTask) -> Resul
         if assignment.id!=task.id {
             selected.extend(declared(assignment,"check_ids"));
             selected.extend(declared(assignment,"publication_check_ids"));
-        } else if assignment.contract.contains_key("integration_check_ids") {
+        } else if assignment.contract.get("delivery_scope").and_then(Value::as_str) != Some("requirement")
+            && assignment.contract.contains_key("integration_check_ids") {
             selected.extend(declared(assignment,"integration_check_ids"));
         } else {
             for requirement in verification_requirements(state,assignment)? {
@@ -77,6 +79,7 @@ pub(crate) fn integration_checks(state: &RunCheckpoint, task: &RunTask) -> Resul
 pub(crate) fn context(state: &RunCheckpoint) -> Result<Value,String> {
     let task=state.next_pending();
     Ok(json!({"version":CAPABILITIES,"supported_after_accept":["continue","coverage"],
+        "supports_execution_configuration":true,"execution_configuration_version":1,
         "current_task":task.map(|task|&task.id),"integration_check_ids":task.map(|task|integration_checks(state,task)).transpose()?,
         "verification_requirements":task.map(|task|verification_requirements(state,task)).transpose()?,
         "after_accept":task.and_then(|task|task.contract.get("after_accept")),"followup":state.receipts.get(FOLLOWUP),

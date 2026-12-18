@@ -1,3 +1,4 @@
+// AM-CONTRACT NAV1: 将资源配额原面板移入运行与资源，将缓存清理原表单移入日志保留与清理；移除重复菜单并迁移旧本地导航值。 验收：UI3
 import {followLatest} from './log-ui.js';
 // Reuse the existing panels and listeners; navigation only changes their placement.
 let sequence=0;
@@ -88,6 +89,9 @@ export function workspaceTabs(page,task){
 }
 
 function taskSettings(root,task,id,trigger,header){
+ const runtime=root.querySelector(':scope>details[data-settings-section="runtime"]'),quotas=[...root.querySelectorAll(':scope>details')].find(panel=>panel.querySelector(':scope>summary')?.textContent==='资源配额'),retention=root.querySelector(':scope>.retention-panel'),cache=runtime?.querySelector('form[data-operation="cache-cleanup"]');
+ if(runtime&&quotas)runtime.append(quotas);
+ if(retention&&cache)retention.append(cache);
  const panels=[...root.querySelectorAll(':scope>details:has(>summary)')];
  const priority=panel=>panel.dataset.settingsSection==='roles'?0:panel.dataset.settingsSection==='runtime'?1:2;
  panels.sort((a,b)=>priority(a)-priority(b));
@@ -103,6 +107,7 @@ function taskSettings(root,task,id,trigger,header){
    option.setAttribute('aria-checked',String(entry===panel));
   }
   panel.open=true;
+  if(panel===runtime&&quotas)quotas.open=true;
   try{localStorage.setItem(`auto-monitor.settings.${task.id}`,options.get(panel).dataset.category);}catch{}
  };
  for(const [index,panel] of panels.entries()){
@@ -129,6 +134,7 @@ function taskSettings(root,task,id,trigger,header){
  return {...popup,select,restore(){
   if(selected)return;
   let saved='';try{saved=localStorage.getItem(`auto-monitor.settings.${task.id}`)||'';}catch{}
+  if(saved==='资源配额'||saved==='资源与配额')saved='runtime';
   select(panels.find(panel=>options.get(panel).dataset.category===saved)||panels[0]);
  }};
 }

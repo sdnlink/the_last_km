@@ -1,0 +1,19 @@
+dbus-daemon[2176190]: [session uid=1000 pid=2176190] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.1' (uid=1000 pid=2176205 comm="/home/skn/code/auto_moniter/dist/native/linux-x86_")
+dbus-daemon[2176217]: writing oom_score_adj error: Permission denied
+dbus-daemon[2176190]: [session uid=1000 pid=2176190] Activating service name='org.gtk.vfs.Daemon' requested by ':1.2' (uid=1000 pid=2176217 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[2176221]: writing oom_score_adj error: Permission denied
+dbus-daemon[2176190]: [session uid=1000 pid=2176190] Successfully activated service 'org.gtk.vfs.Daemon'
+dbus-daemon[2176190]: [session uid=1000 pid=2176190] Activating service name='org.freedesktop.portal.Documents' requested by ':1.2' (uid=1000 pid=2176217 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[2176229]: writing oom_score_adj error: Permission denied
+fusermount: failed to access mountpoint /run/user/1000/gvfs: Permission denied
+dbus-daemon[2176190]: [session uid=1000 pid=2176190] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.4' (uid=1000 pid=2176229 comm="/usr/libexec/xdg-document-portal")
+dbus-daemon[2176235]: writing oom_score_adj error: Permission denied
+dbus-daemon[2176190]: [session uid=1000 pid=2176190] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[2176190]: [session uid=1000 pid=2176190] Successfully activated service 'org.freedesktop.portal.Documents'
+dbus-daemon[2176190]: [session uid=1000 pid=2176190] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.2' (uid=1000 pid=2176217 comm="/usr/libexec/xdg-desktop-portal")
+dbus-daemon[2176246]: writing oom_score_adj error: Permission denied
+
+(xdg-desktop-portal-gtk:2176246): dbind-WARNING **: 17:41:24.333: Couldn't connect to accessibility bus: Failed to connect to socket /tmp/desktop-runtime/at-spi/bus_0: 没有那个文件或目录
+dbus-daemon[2176190]: [session uid=1000 pid=2176190] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+dbus-daemon[2176190]: [session uid=1000 pid=2176190] Successfully activated service 'org.freedesktop.portal.Desktop'
+A connection to the bus can't be made

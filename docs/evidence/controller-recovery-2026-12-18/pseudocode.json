@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "FIX1",
+    "FIX2",
+    "FIX3",
+    "UI1",
+    "UI2",
+    "UI3"
+  ],
+  "content": "框架审核后逐函数记录正常、拒绝及恢复路径；本阶段不改可执行源码。用户补充：缓存清理复用原操作并迁移至日志保留与清理，不删除持续跟踪与恢复或任务巡检。",
+  "functions": [
+    {
+      "id": "CONFIG1",
+      "file": "crates/auto-monitor-core/src/execution_configuration.rs",
+      "symbol": "commands",
+      "signature": "pub(crate) fn commands(state: &RunCheckpoint, report: &Value) -> Result<BTreeMap<String, String>, String>",
+      "criterion_ids": [
+        "FIX2"
+      ],
+      "steps": "解析version、checks、collector；拒绝未知字段、不合法命令或替换冻结检查；返回合并的只读命令表。"
+    },
+    {
+      "id": "CONFIG2",
+      "file": "crates/auto-monitor-core/src/execution_configuration.rs",
+      "symbol": "approve",
+      "signature": "pub(crate) fn approve(state: &mut RunCheckpoint, report: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "FIX2"
+      ],
+      "steps": "先完整验证命令、collector和真实工具，再同次修改回执；失败不写状态；按输入和规格版本绑定并归档历史配置。"
+    },
+    {
+      "id": "BASE1",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "validate_draft/spec_check/freeze_draft/CheckRunner",
+      "signature": "既有函数签名不变；CheckRunner::new 增加冻结 collector 参数",
+      "criterion_ids": [
+        "FIX1",
+        "FIX2"
+      ],
+      "steps": "仅对未改变的已冻结需求允许green_checks；新功能与Bug新增检查保留红灯；真实执行并保存回执；runner按批准collector采集。"
+    },
+    {
+      "id": "REC1",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "replan_revision/replan",
+      "signature": "既有函数签名不变",
+      "criterion_ids": [
+        "FIX3"
+      ],
+      "steps": "仅已停止且绑定当前版本、明确耗尽的spec_check提供恢复；原revision校验后保存一次性重规划授权，旧失败归档且不改passed或预算。"
+    },
+    {
+      "id": "ROUTE1",
+      "file": "crates/auto-monitor-core/src/pipeline_policy.rs",
+      "symbol": "integration_checks/context",
+      "signature": "既有函数签名不变",
+      "criterion_ids": [
+        "FIX2"
+      ],
+      "steps": "模块按已声明阶段选择，已接收历史保持原归属；最终requirement始终包含完整冻结检查；上下文声明实际已实现能力。"
+    },
+    {
+      "id": "ROUTE2",
+      "file": "crates/auto-monitor-core/src/supervisor.rs",
+      "symbol": "route_coverage",
+      "signature": "既有函数签名不变",
+      "criterion_ids": [
+        "FIX2"
+      ],
+      "steps": "提案只做配置预校验；Coverage接收先校验配置和最终计划再原子保存；拒绝不批准配置；沿既有接收后coverage事务。"
+    },
+    {
+      "id": "NATIVE1",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run/RoleConfig",
+      "signature": "run 签名不变；RoleConfig 增加兼容旧数据的 connection_mode",
+      "criterion_ids": [
+        "FIX3",
+        "UI2"
+      ],
+      "steps": "同绑定的一次恢复仅在提案发生变化时允许重做基线；归档每次失败；角色接入方式持久化，默认兼容旧配置。"
+    },
+    {
+      "id": "ROLE1",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke/template/prompt",
+      "signature": "既有函数签名不变",
+      "criterion_ids": [
+        "FIX1",
+        "FIX2",
+        "UI2"
+      ],
+      "steps": "CLI角色移除该角色的应用API配置，不注入其密钥、endpoint或默认模型；提示和模板给出真实配置协议，不暗示绕过阶段。"
+    },
+    {
+      "id": "CAT1",
+      "file": "crates/auto-monitor-core/src/providers.rs",
+      "symbol": "model_catalog",
+      "signature": "既有函数签名不变",
+      "criterion_ids": [
+        "UI2"
+      ],
+      "steps": "模型目录附带无密钥的连接状态及CLI独立模型目录；不得将API模型目录误作CLI可用性证明。"
+    },
+    {
+      "id": "VIEW1",
+      "file": "web/acceptance-ui.js",
+      "symbol": "frozenRequirementsView",
+      "signature": "export function frozenRequirementsView()",
+      "criterion_ids": [
+        "UI1"
+      ],
+      "steps": "按冻结规格显示编号、业务要求和预期结果，标注当前/历史版本及来源；纯文本渲染，不将提案当批准。"
+    },
+    {
+      "id": "FORM1",
+      "file": "web/agent-ui.js",
+      "symbol": "roleFields/readRole/applyModelCatalog/agentProgress",
+      "signature": "既有函数签名不变",
+      "criterion_ids": [
+        "UI1",
+        "UI2"
+      ],
+      "steps": "加载需求详情时更新冻结视图；角色切换按钮选择应用接口或CLI，保留手输模型并按连接目录验证，保存和重载不丢选择。"
+    },
+    {
+      "id": "DISC1",
+      "file": "web/role-discovery.js",
+      "symbol": "installRoleDiscovery",
+      "signature": "export function installRoleDiscovery(root,transport)",
+      "criterion_ids": [
+        "UI2"
+      ],
+      "steps": "刷新应用设置时同步安全连接状态；不覆盖用户显式连接选择、模型或路径。"
+    },
+    {
+      "id": "NAV1",
+      "file": "web/workspace-ui.js",
+      "symbol": "workspaceTabs/taskSettings",
+      "signature": "既有函数签名不变",
+      "criterion_ids": [
+        "UI3"
+      ],
+      "steps": "将资源配额原面板移入运行与资源，将缓存清理原表单移入日志保留与清理；移除重复菜单并迁移旧本地导航值。"
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码审查，非独立模型审核",
+    "decision": "accepted",
+    "reason": "覆盖失败不写入、版本隔离和重复恢复拒绝；保留原接收和预算。"
+  }
+}

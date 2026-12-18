@@ -1,3 +1,4 @@
+// AM-CONTRACT DISC1: 刷新应用设置时同步安全连接状态；不覆盖用户显式连接选择、模型或路径。 验收：UI2
 // Resolve the selected CLI without running it; keep paths explicitly entered by the user.
 const catalogRoots=new Set();let catalogEventsBound=false;
 function refreshVisibleCatalogs(){for(const root of catalogRoots){if(!root.isConnected){catalogRoots.delete(root);continue;}if(root.getClientRects().length)void root.refreshRoleModels();}}

@@ -1,7 +1,9 @@
+// AM-CONTRACT REC1: 仅已停止且绑定当前版本、明确耗尽的spec_check提供恢复；原revision校验后保存一次性重规划授权，旧失败归档且不改passed或预算。 验收：FIX3
 // AM-CONTRACT H10: 输入工作流和只读检查点；返回已有恢复入口revision或None；当前版本的规划停滞可来自managed reason或phase-progress.blocked，仍须awaiting且停止；活动、旧输入、无阻塞或非适用阶段拒绝；不写状态，不改变候选、预算及审计事务；验收RECOVER1
 //! User-requested correction of a captured report, with optimistic binding and an audit record.
 use super::*;
 pub(super) const OPERATOR_REPLAN: &str = "/recovery/operator-replan";
+pub(super) const SPEC_REPLAN: &str = "/recovery/spec-replan";
 
 pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Option<String> {
     let in_recovery = checkpoint.phase == RunPhase::Recover
@@ -23,8 +25,19 @@ pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint)
                 .is_some_and(|progress| progress["blocked"].is_string()));
     let development_blocked = checkpoint.receipts.get("/development/blocked")
         .is_some_and(|row|row["binding"] == json!(state.binding));
-    ((in_recovery || blocked_plan || development_blocked) && state.active_since.is_none())
-        .then(|| revision(state, checkpoint.phase, &json!(state.last_error)))
+    let blocked_spec = checkpoint.phase == RunPhase::SpecCheck
+        && checkpoint.receipts.get(crate::workflow_contract::PROPOSAL).is_some_and(|proposal| proposal["spec"].is_array())
+        && checkpoint.receipts.get(crate::workflow_contract::SPEC_CHECK).is_some_and(|receipt| {
+            receipt["input_revision"] == state.binding.input_revision && receipt["passed"] == false
+                && receipt["attempts"].as_u64().is_some_and(|attempts| attempts >= 3)
+                && receipt["tree"].as_str().is_some_and(|tree| tree==state.binding.candidate_id
+                    || state.binding.candidate_id==format!("{}:{tree}",state.active_repository))
+        })
+        && !checkpoint.receipts.get(SPEC_REPLAN).is_some_and(|receipt|receipt["binding"] == json!(state.binding));
+    ((in_recovery || blocked_plan || development_blocked || blocked_spec) && state.active_since.is_none())
+        .then(|| revision(state, checkpoint.phase, &json!({"error":state.last_error,
+            "baseline":checkpoint.receipts.get(crate::workflow_contract::SPEC_CHECK),
+            "proposal":checkpoint.receipts.get(crate::workflow_contract::PROPOSAL)})))
 }
 
 pub(super) fn replan(
@@ -57,6 +70,16 @@ pub(super) fn replan(
         "original":state.pending.as_ref().or(state.invalid_report.as_ref()),
         "request":request,"at":now()
     });
+    if checkpoint.phase == RunPhase::SpecCheck {
+        let proposal = &checkpoint.receipts[crate::workflow_contract::PROPOSAL];
+        checkpoint.receipts.insert(SPEC_REPLAN.into(), json!({
+            "binding":state.binding,"revision":revision,
+            "original_proposal_digest":crate::execution_evidence::digest(json!([
+                proposal["spec"],proposal["acceptance_tests"],proposal["execution_configuration"]
+            ]).to_string().as_bytes()),
+            "original_baseline":checkpoint.receipts.get(crate::workflow_contract::SPEC_CHECK)
+        }));
+    }
     checkpoint.receipts.insert(
         OPERATOR_REPLAN.into(),
         json!({

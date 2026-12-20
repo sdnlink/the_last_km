@@ -41,14 +41,6 @@ class ExecutionResumeTests(unittest.TestCase):
                 thread.join(timeout=3)
             self.assertFalse(thread.is_alive())
 
-    def checkpoint(self, root, **settings):
-        monitor = Supervisor(RunConfig("task", root, ScriptedProvider("worker", []),
-                                       reviewer=ScriptedProvider("reviewer", []), run_dir=root / "run", **settings), log=lambda _: None)
-        monitor.request_stop()
-        self.assertEqual(monitor.run().status, "stopped")
-        return root / "run"
-
-
     def test_cli_resume_distinguishes_omission_from_explicit_default(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

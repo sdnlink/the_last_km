@@ -7,29 +7,11 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
-from types import SimpleNamespace
 
-from auto_monitor.check_git_tree import inspect_checks
-from auto_monitor.local_tests import bound_reuse_key, catalog, command, reuse_key
+from auto_monitor.local_tests import catalog, command
 
 
 class LocalTestTests(unittest.TestCase):
-    def test_bound_reuse_key_changes_with_declared_input_and_environment(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory).resolve()
-            test = root / 'test_behavior.py'
-            test.write_text('import unittest\n')
-            path = root / 'input.json'
-            path.write_text('{"value": 1}')
-            check = command(root, test.name) + ' --git-tree ' + 'a' * 40
-            key = bound_reuse_key(root, check, [path.name])
-            self.assertIsNotNone(key)
-            with patch.dict('os.environ', {'TEST_REUSE_ENVIRONMENT': 'changed'}):
-                self.assertNotEqual(key, bound_reuse_key(root, check, [path.name]))
-            path.write_text('{"value": 2}')
-            self.assertNotEqual(key, bound_reuse_key(root, check, [path.name]))
-            self.assertIsNone(bound_reuse_key(root, command(root, test.name), [path.name]))
-
     def test_bound_python_check_records_nested_cargo_execution_root(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
@@ -61,15 +43,22 @@ class LocalTestTests(unittest.TestCase):
             environment = next(json.loads(line.split('=', 1)[1]) for line in result.stdout.splitlines()
                                if line.startswith('check_environment='))
             self.assertEqual(environment['git_tree'], tree)
+            self.assertEqual(environment['test_blob'], subprocess.check_output(
+                [*git, 'rev-parse', f'{tree}:test_behavior.py'], text=True).strip())
             if sys.platform == 'linux':
-                self.assertEqual(environment['paths']['project']['path'], project_root)
+                self.assertNotIn('capture_error', environment)
+                for field in ('captured_at', 'cpu_model', 'mount_namespace'):
+                    self.assertTrue(environment[field])
+                self.assertGreater(environment['logical_cpus'], 0)
                 self.assertGreater(environment['memory_bytes'], 0)
-                self.assertTrue(environment['paths']['temporary']['filesystem'])
-                from auto_monitor.check_git_tree import environment_problems
+                self.assertEqual(environment['paths']['project']['path'], project_root)
                 self.assertEqual(environment['paths']['database']['path'], project_root)
-                self.assertEqual(environment_problems(result.stdout, [tree], ['database']), [])
-                without_evidence = result.stdout.split('check_environment=', 1)[0]
-                self.assertTrue(environment_problems(without_evidence, [tree], ['database']))
+                for name in ('project', 'temporary', 'database'):
+                    path = environment['paths'][name]
+                    for field in ('device', 'filesystem', 'mount_options'):
+                        self.assertTrue(path[field])
+                    self.assertTrue(Path(path['mount']).is_absolute())
+                    self.assertTrue(Path(path['path']).is_relative_to(path['mount']))
 
 
     def test_git_tree_check_runs_both_exact_candidates_and_rejects_wrong_blob(self):
@@ -95,32 +84,19 @@ class LocalTestTests(unittest.TestCase):
             blob = git('hash-object', test.name)
             argv = shlex.split(command(root, test.name))
             argv.extend(['--git-tree', trees[0], '--git-tree', trees[1], '--test-blob', blob])
-            report, = inspect_checks(root, [shlex.join(argv)])
-            self.assertEqual(report['status'], 'ready')
-            self.assertEqual([item['git_tree'] for item in report['candidates']], trees)
             result = subprocess.run(argv, cwd=root, capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count('source_verified=true'), 2)
+            bindings = [line.split()[:2] for line in result.stdout.splitlines() if line.startswith('git_tree=')
+                        and ' project_root=' in line]
+            self.assertEqual(bindings, [[f'git_tree={tree}', f'test_blob={blob}'] for tree in trees])
+            verified = [line for line in result.stdout.splitlines() if line.endswith(' source_verified=true')]
+            self.assertEqual(verified, [f'git_tree={tree} exit_code=0 source_verified=true' for tree in trees])
             self.assertIn('dirty workspace', source.read_text())
             argv[-1] = '0' * len(blob)
-            report, = inspect_checks(root, [shlex.join(argv)])
-            self.assertEqual(report['status'], 'blocked')
             result = subprocess.run(argv, cwd=root, capture_output=True, text=True, timeout=10)
             self.assertNotEqual(result.returncode, 0)
+            self.assertIn('专项测试对象与登记值不符', result.stderr)
             self.assertNotIn('test_result', result.stderr)
-
-    @unittest.skipUnless(shutil.which('node'), 'Node required')
-    def test_node_reuse_requires_the_same_known_local_environment(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory).resolve()
-            check = command(root, 'test_behavior.cjs')
-            key = reuse_key(root, check)
-            self.assertIsNotNone(key)
-            self.assertIsNone(reuse_key(root, check + ' && true'))
-            with patch.dict('os.environ', {'TEST_REUSE_ENVIRONMENT': 'changed'}):
-                self.assertNotEqual(reuse_key(root, check), key)
-            (root / 'node_modules').mkdir()
-            self.assertIsNone(reuse_key(root, check))
 
     def test_unittest_runner_requires_real_non_skipped_assertions(self):
         with tempfile.TemporaryDirectory() as directory:

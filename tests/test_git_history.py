@@ -4,14 +4,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from auto_monitor.git_history import GitHistory, GitHistoryError
-from auto_monitor.review_impact import python_impact
-from auto_monitor.supervisor import RunConfig, Supervisor
-from auto_monitor.workspace import evidence_paths, file_snapshot
 from console.git_records import GitRecordError, read_git_record
-from tests.support import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider
 
 
 def git(cwd, *args):
@@ -36,21 +32,6 @@ class GitProjectFixture(unittest.TestCase):
 
 
 class GitHistoryTests(GitProjectFixture):
-    def test_python_impact_reads_changed_symbols_and_calls_from_candidate(self):
-        (self.project / 'app.py').write_text('def render():\n    return False\n')
-        (self.project / 'test_app.py').write_text('from app import render\ndef test_render():\n    assert not render()\n')
-        git(self.project, 'add', '.')
-        base = git(self.project, 'write-tree').decode().strip()
-        (self.project / 'app.py').write_text('def render():\n    return True\n')
-        git(self.project, 'add', 'app.py')
-        head = git(self.project, 'write-tree').decode().strip()
-        (self.project / 'test_app.py').unlink()
-
-        history = GitHistory.open(self.project, self.run)
-        impact = python_impact(history.git, base, head)
-        self.assertIn('app.py:1 render', impact)
-        self.assertIn('test_app.py:3 test_render calls render', impact)
-
     def test_console_reads_immutable_git_object_and_preserves_worktree_and_index(self):
         history = GitHistory.open(self.project, self.run)
         (self.project / 'app.py').write_text('staged input\n')
@@ -81,7 +62,6 @@ class GitHistoryTests(GitProjectFixture):
         (self.project / 'app.py').write_text('unstaged input\n')
         original_head = git(self.project, 'rev-parse', 'HEAD')
         original_index = git(self.project, 'show', ':app.py')
-        baseline = file_snapshot(self.project)
         history = GitHistory.open(self.project, self.run, 'required')
         before = history.begin_round(1)
         (self.project / 'app.py').write_text('worker implementation\n')
@@ -92,7 +72,7 @@ class GitHistoryTests(GitProjectFixture):
         self.assertEqual(git(self.project, 'rev-parse', 'HEAD'), original_head)
         self.assertEqual(git(self.project, 'show', ':app.py'), original_index)
         self.assertEqual(worker['changed_files'], ['app.py'])
-        self.assertEqual(evidence_paths(self.project, [worker['record']], baseline=baseline), [])
+        self.assertNotIn(worker['record'], worker['changed_files'])
         data = json.loads(git(self.project, 'show', worker['commit'] + ':' + worker['record']))
         self.assertEqual(data['result']['summary'], 'first conclusion')
         review = history.record(1, 'reviewer', {'status': 'continue'}, before=worker['commit'])
@@ -109,7 +89,8 @@ class GitHistoryTests(GitProjectFixture):
         self.assertEqual(set(worker['changed_files']), {'app.py', 'new [file].bin', 'link'})
         self.assertEqual(git(self.project, 'show', worker['commit'] + ':new [file].bin'), b'\0\xffbinary')
         self.assertIn(b'120000 blob', git(self.project, 'ls-tree', worker['commit'], 'link'))
-        self.assertIn('deleted file', history.review_context())
+        self.assertEqual(git(self.project, 'diff', '--name-status', worker['base'], worker['commit'], '--', 'app.py'),
+                         b'D\tapp.py\n')
 
     def test_unchanged_rounds_and_resume_keep_immutable_past_records(self):
         history = GitHistory.open(self.project, self.run)

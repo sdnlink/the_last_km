@@ -1,5 +1,6 @@
 // AM-CONTRACT CONTEXT1: 右键菜单复用受控任务操作和目录入口，异步响应隔离；方案入口打开真实子页，不改变审批或删除权限。验收UI4
 // AM-CONTRACT MENU1: closeTaskMenu、syncTaskMenu和showTaskDirectories管理菜单打开轮次、当前权限和焦点；updateTask在后台任务同样同步菜单；轮询不重建菜单，关闭后的目录结果不得覆盖新菜单。验收MENU1、MENU2、MENU3
+// AM-CONTRACT WEB-CLEAN1: showTaskDirectories 沿任务控件的插入顺序登记按钮，保留各按钮的实际状态和操作。
 import {workspaceTabs,executionDashboard,taskPhase} from "./workspace-ui.js";
 import {browserPanel} from "./browser-ui.js";
 import {retentionCreation,retentionPanel} from "./retention-ui.js";
@@ -110,7 +111,7 @@ async function showTaskDirectories(taskId, trigger) {
   content.textContent = "正在读取任务目录";
   const actions=document.createElement('div'),error=document.createElement('p');error.setAttribute('role','alert');error.hidden=true;
   const add=(label,action,source)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('role','menuitem');button.tabIndex=-1;button.disabled=source?.disabled||false;button.hidden=source?.hidden||false;if(source)contextActions.set(button,source);button.addEventListener('click',()=>{closeTaskMenu();action();});actions.append(button);return button;};
-  for(const [action,button] of view?.controls||[])add(button.textContent,()=>button.click(),button);
+  for(const button of view?.controls.values()||[])add(button.textContent,()=>button.click(),button);
   for(const button of view?.management.querySelectorAll(':scope>.management-actions>button')||[]){
     add(button.textContent,()=>{if(button.dataset.action==='delete'&&!confirm(`删除任务“${view.task.name}”？此操作不可撤销。`))return;button.click();},button);
   }
@@ -579,7 +580,7 @@ function welcomeState() {
 
 async function initialize() {
   transport = createTransport();
-  initializeSettings(transport, report);
+  initializeSettings(transport);
   initializeArchives(transport,refreshTasks,(id)=>taskButtons.find(button=>button.dataset.taskId===id)?.click(),showPage);
   initializeOverview(transport,(id)=>taskButtons.find((button)=>button.dataset.taskId===id)?.click(),report,showPage);
   const legacyDialog=document.querySelector("#legacy-dialog");

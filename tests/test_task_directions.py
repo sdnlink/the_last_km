@@ -6,10 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from auto_monitor.directions import Directions
-from auto_monitor.providers import PreparedCommand
-from auto_monitor.supervisor import RunConfig, Supervisor
 from console.tasks import TaskStore, TaskError
-from tests.support import ScriptedProvider, _verdict
 
 
 class TaskDirectionsTests(unittest.TestCase):
@@ -46,13 +43,13 @@ class TaskDirectionsTests(unittest.TestCase):
             run.mkdir()
             (run / 'live.jsonl').write_text(json.dumps({'kind': 'result', 'at': '2026-11-06T03:00:00Z',
                                                       'role': 'worker', 'round': 1, 'text': '第一次检查结果'}) + '\n')
-            overview = store.overview()
+            overview = store.task_summaries()
             self.assertEqual(len(overview['tasks']), 2)
             self.assertEqual({t['status'] for t in overview['tasks']}, {'queued', 'cancelled'})
             with (run / 'live.jsonl').open('a') as stream:
                 stream.write(json.dumps({'kind': 'result', 'at': '2026-11-06T03:00:01Z', 'role': 'worker',
                                          'round': 1, 'text': '新的检查结果'}) + '\n')
-            updated = next(t for t in store.overview()['tasks'] if t['id'] == first['id'])
+            updated = store.detail(first['id'])
             self.assertEqual(updated['activity']['events'][-1]['text'], '新的检查结果')
 
     def test_directions_have_bounded_storage_without_dropping_prior_messages(self):
@@ -73,7 +70,7 @@ class TaskDirectionsTests(unittest.TestCase):
             run = Path(first['run_dir'])
             run.mkdir()
             (run / 'state.json').write_text(json.dumps({'status': 'running', 'usage': 'invalid-usage'}))
-            views = {task['id']: task for task in store.overview()['tasks']}
+            views = {task['id']: task for task in store.task_summaries()['tasks']}
             self.assertEqual(len(views), 2)
             self.assertEqual(views[first['id']]['status'], 'unknown')
             self.assertEqual(views[second['id']]['status'], 'queued')

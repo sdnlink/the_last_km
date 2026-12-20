@@ -3,13 +3,10 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from auto_monitor.storage import write_json
-from auto_monitor.supervisor import Supervisor
 from console.diagnostics import console_result, diagnose
 from console.tasks import TaskStore
-from tests.support import ScriptedProvider, _verdict
 
 
 class FailureDiagnosticTests(unittest.TestCase):

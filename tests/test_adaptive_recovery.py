@@ -1,4 +1,4 @@
-"""Recovery limits survive restart; evidence is required for learned successes."""
+"""Read historical repair experience without updating project state."""
 import contextlib
 import io
 import json
@@ -8,9 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_monitor.adaptive_recovery import RecoveryJournal
 from auto_monitor.experience import Experience
-from tests.support import final_task
 
 
 class AdaptiveRecoveryTests(unittest.TestCase):
@@ -21,70 +19,25 @@ class AdaptiveRecoveryTests(unittest.TestCase):
         env=patch.dict(os.environ,{'AUTO_MONITER_STATE_DIR':str(self.root/'private')})
         env.start();self.addCleanup(env.stop)
         self.run=self.root/'run';self.run.mkdir()
-        self.task=final_task()
         self.experience=Experience(self.root,self.run)
 
-    def receipt(self, passed, index=1, tree='candidate'):
-        return {'checks':[{'status':'passed' if passed else 'check_failed'}],
-                'passed':passed,'complete':True,'source_changed':False,
-                'context':{'commands':['python -m unittest'],'round':index,'tree':tree}}
+    def test_cli_reads_saved_experience_without_rewriting_it(self):
+        from auto_monitor.cli import main
 
-    def test_distinct_errors_get_finite_retries_and_restart_cannot_reset_them(self):
-        context={'tree':'source','kind':'planning'}
-        for index in range(4):
-            self.assertTrue(RecoveryJournal(self.run).admit(context,'error '+str(index)))
-        self.assertFalse(RecoveryJournal(self.run).admit(context,'new error'))
-        self.assertFalse(RecoveryJournal(self.run).admit(context,'error 0'))
-        self.assertTrue(RecoveryJournal(self.run).admit({**context,'tree':'new source'},'error 0'))
-
-    def test_repeating_the_same_error_is_not_progress(self):
-        journal=RecoveryJournal(self.run)
-        self.assertTrue(journal.admit({'tree':'source'},'invalid module'))
-        self.assertFalse(RecoveryJournal(self.run).admit({'tree':'source'},'invalid module'))
-        journal.recovered({'tree':'source'})
-        self.assertEqual(journal.read()['episodes'][0]['status'],'recovered')
-
-    def test_corrupt_journal_is_preserved_and_cannot_grant_new_retries(self):
-        journal=RecoveryJournal(self.run)
-        journal.path.write_text('{')
-        with self.assertRaises(ValueError):
-            journal.admit({},'error')
-        self.assertEqual(journal.path.read_text(),'{')
-
-    def test_no_success_is_learned_from_failure_or_passing_tests_alone(self):
-        self.experience.observe(self.task,self.receipt(False))
-        self.experience.confirm('F1','candidate')
-        self.assertEqual(self.experience.prompt(),'')
-        self.experience.observe(self.task,self.receipt(True,2,'fixed'))
-        self.assertEqual(self.experience.prompt(),'')
-        self.experience.confirm('F1','wrong tree')
-        self.assertEqual(self.experience.prompt(),'')
-        self.experience.confirm('F1','fixed')
-        self.assertIn('verified_repairs',self.experience.prompt())
-        self.experience.confirm('F1','fixed')
-        self.assertEqual(self.experience.read()['lessons'][0]['successes'],1)
-
-    def test_experience_is_project_scoped_and_observations_are_idempotent(self):
-        self.experience.observe(self.task,self.receipt(False))
-        self.experience.observe(self.task,self.receipt(False))
-        self.assertEqual(self.experience.read()['lessons'][0]['failures'],1)
-        other=Experience(self.root/'other-project',self.run)
-        self.assertEqual(other.prompt(),'')
-        other_run=Experience(self.root,self.root/'other-run')
-        other_run.observe(self.task,self.receipt(True,2,'fixed'))
-        other_run.confirm('F1','fixed')
-        self.assertEqual(other_run.prompt(),'')
-
-    def test_environment_and_source_change_are_not_successful_repairs(self):
-        receipt=self.receipt(False)
-        receipt['checks'][0]['status']='environment_unavailable'
-        self.experience.observe(self.task,receipt)
-        self.assertFalse(self.experience.path.exists())
-        self.experience.observe(self.task,self.receipt(False))
-        receipt=self.receipt(True,2,'fixed');receipt['source_changed']=True
-        self.experience.observe(self.task,receipt)
-        self.experience.confirm('F1','fixed')
-        self.assertEqual(self.experience.prompt(),'')
+        self.experience.directory.mkdir(parents=True)
+        proof = {'run': str(self.run), 'round': 1, 'tree': 'candidate', 'task_id': 'F1'}
+        lesson = {'id': '1e4862714f0a29457ee8f3799cfbcb4a6d4793bf892a8db4256e5c919b21717f',
+                  'targets': ['app.py::parse_input'], 'failures': 1, 'successes': 1,
+                  'observed': proof, 'recovered': {**proof, 'round': 2, 'tree': 'fixed'},
+                  'confirmed': {**proof, 'round': 2, 'tree': 'fixed'}}
+        saved = json.dumps({'version': 1, 'lessons': [lesson]})
+        self.experience.path.write_text(saved)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(main(['experience', '--cwd', str(self.root)]), 0)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result['verified_repairs'], 1)
+        self.assertEqual(result['lessons'], [{'targets': lesson['targets'], 'failures': 1, 'successes': 1}])
+        self.assertEqual(self.experience.path.read_text(), saved)
 
     def test_memory_symlink_and_malformed_records_are_refused(self):
         self.experience.directory.mkdir(parents=True)

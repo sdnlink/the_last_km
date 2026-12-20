@@ -1,6 +1,6 @@
 import {i18n,locale} from '../i18n.js';
 import {$,$$,escape,icon,duration,percent,bytes,badge,taskButtons,taskNarrative,stableHTML,rolesHTML,dateTimeLabel} from '/ui.js';
-import {api,watch,refresh,selectNavigation} from '/core.js';
+import {api,watch,refresh} from '/core.js';
 import {paginate,resetPage,onPaginationChange} from '/pagination.js';
 const params=new URLSearchParams(location.search);
 const defaultSort='newest';
@@ -14,7 +14,7 @@ function syncTaskLocation(){
  for(const [key,value,fallback] of [['status',state.filter,'all'],['q',state.search,''],['sort',state.sort,defaultSort]]){
   if(value===fallback)url.searchParams.delete(key);else url.searchParams.set(key,value);
  }
- history.replaceState(null,'',url);selectNavigation('tasks');
+ history.replaceState(null,'',url);
  $('#page-title').textContent=i18n('开发任务');$('#breadcrumb').textContent=i18n('开发任务');
  document.title=i18n('开发任务')+i18n(' · Auto Monitor 开发控制台');
  $$('.filter').forEach(el=>{const selected=el.dataset.filter===state.filter;el.classList.toggle('active',selected);el.setAttribute('aria-pressed',String(selected));});

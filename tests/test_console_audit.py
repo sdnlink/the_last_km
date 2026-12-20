@@ -1,20 +1,14 @@
 import json
 import os
-import sys
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from auto_monitor.directions import Directions
-from auto_monitor.live import LiveOutput, public_events
-from auto_monitor.providers import PreparedCommand, resolve_provider
+from auto_monitor.live import LiveOutput
 from auto_monitor.storage import write_json
-from auto_monitor.supervisor import Supervisor
-from console.recovery import resume_arguments
 from console.tasks import TaskStore
-from tests.support import ScriptedProvider, _verdict
 
 
 class ConsoleAuditTests(unittest.TestCase):
@@ -29,7 +23,7 @@ class ConsoleAuditTests(unittest.TestCase):
             (run / 'requirement.md').write_text('Actual task')
             (run / 'supervisor.lock').touch()
             store = TaskStore(root / 'data', root, [custom])
-            tasks = store.overview()['tasks']
+            tasks = [store.detail(row['id']) for row in store.task_summaries()['tasks']]
             self.assertEqual([task['run_dir'] for task in tasks], [str(run)])
 
     def test_corrupt_receipt_keeps_running_task_visible_and_controllable(self):
@@ -45,7 +39,7 @@ class ConsoleAuditTests(unittest.TestCase):
             with (run / 'supervisor.lock').open('a') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 store = TaskStore(root / 'data', root)
-                task = store.overview()['tasks'][0]
+                task = store.detail(store.task_summaries()['tasks'][0]['id'])
                 self.assertEqual(task['status'], 'running')
                 self.assertIn('stop', task['actions'])
                 self.assertTrue(task['direction_error'])

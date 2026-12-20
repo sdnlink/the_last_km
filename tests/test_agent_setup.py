@@ -11,7 +11,7 @@ import unittest
 from http.client import HTTPConnection
 from unittest.mock import patch
 
-from auto_monitor.agent_settings import AGENTS, read_settings
+from auto_monitor.agent_settings import read_settings
 from auto_monitor.providers import ProviderError, resolve_provider
 from auto_monitor.redaction import redact
 from auto_monitor.supervisor import run_command

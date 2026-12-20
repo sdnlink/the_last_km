@@ -12,7 +12,7 @@ from auto_monitor.storage import write_json
 from auto_monitor.supervisor import Supervisor, RunConfig
 from auto_monitor.workspace import file_lock
 from console.tasks import TaskStore
-from tests.support import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider
 
 
 class ControlRequestTests(unittest.TestCase):

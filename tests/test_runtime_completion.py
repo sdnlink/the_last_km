@@ -1,20 +1,14 @@
-import json
 import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from auto_monitor.cli import build_parser
 from auto_monitor.locking import workspace_lease, workspaces_overlap
-from auto_monitor.providers import resolve_provider
 from auto_monitor.selftest import selftest
-from auto_monitor.storage import write_json
-from auto_monitor.supervisor import Supervisor, RunConfig
 from auto_monitor.workspace import LockError
-from tests.support import ScriptedProvider
 from console.tasks import TaskStore, TaskError
 
 
@@ -114,19 +108,6 @@ class RuntimeCompletionTests(unittest.TestCase):
         self.assertNotEqual(store._get(task['id'])['cwd'],str(self.project))
         for value in ['true',1,None]:
             with self.subTest(value=value),self.assertRaises(TaskError):self.create(auto_merge_main=value)
-
-    def checkpoint(self):
-        store, task = self.create()
-        run = Path(task['run_dir']); run.mkdir()
-        config = RunConfig('', self.project, resolve_provider('codex'), reviewer=resolve_provider('codex'), review_isolation='strict')
-        state = {'cwd': str(self.project), 'status': 'budget_exceeded', 'checks': [], 'rounds': [],
-                 'provider_config': Supervisor._provider_config(SimpleNamespace(config=config)),
-                 'usage': {'elapsed_s': 7201, 'agent_calls': 100, 'max_runtime_s': 7200, 'max_agent_calls': 100}}
-        write_json(run / 'state.json', state)
-        write_json(run / 'report.json', {'status': 'budget_exceeded', 'rounds': 0, 'summary': 'budget exhausted', 'stop_reason': 'budget_exceeded'})
-        (run / 'supervisor.lock').touch(); (run / 'requirement.md').write_text('task')
-        return store, task, run
-
 
     def test_installed_smoke_requires_independent_review_and_feedback(self):
         report = selftest()

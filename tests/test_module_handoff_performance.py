@@ -1,5 +1,4 @@
 """Real loop and Git regression checks for bounded module handoff."""
-import json
 import subprocess
 import tempfile
 import unittest
@@ -7,10 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from auto_monitor.git_history import GitHistory
-from auto_monitor.supervisor import RunConfig, Supervisor
 from auto_monitor.workspace import file_snapshot, snapshot_fingerprint, workspace_fingerprint
-from tests.support import BRIEF
-from tests.support import ScriptedProvider, _verdict
 
 
 class ModuleHandoffTests(unittest.TestCase):
@@ -85,14 +81,3 @@ class AuditScopeTests(unittest.TestCase):
         # Repeated findings retain their existing IDs, not duplicate issues.
         reported,_=audit.update(['M2/summary missing'],[],3,'same',['M1'],lambda _: [],known_modules={'M1','M2','M3'})
         self.assertEqual(reported,['AUD-2'])
-
-    def test_legacy_scope_repair_retains_states_and_ambiguous_or_unknown_ownership(self):
-        from auto_monitor.audit import AuditLedger
-        audit=AuditLedger()
-        audit.record(['M2／future page missing','M9/unknown','Shared issue mentions M2 elsewhere'],1,['M1'])
-        before=[(i['id'],i['summary'],i['status']) for i in audit.items]
-        changes=audit.reconcile_modules({'M1','M2'})
-        self.assertEqual(changes,[{'id':'AUD-1','before':['M1'],'after':['M2']}])
-        self.assertEqual(before,[(i['id'],i['summary'],i['status']) for i in audit.items])
-        self.assertEqual([i['module_ids'] for i in audit.items],[['M2'],['M1'],['M1']])
-        self.assertEqual(audit.reconcile_modules({'M1','M2'}),[])

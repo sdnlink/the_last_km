@@ -98,7 +98,6 @@ class ProtocolSupport:
         self.worker_session_id = ''
         self.reviewer_session_id = ''
         self._active_reviewer_id = ''
-        self._drop_worker_session = False
         self._audit_feedback = None
         self._review_feedback = None
         self._write_state(records, 'running', 0, '', self._delivery_tree)

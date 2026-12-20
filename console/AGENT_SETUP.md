@@ -37,3 +37,9 @@ Kimi 的 API Key 模式需要填写模型 ID；“接口类型”支持 `kimi`�
 配置保存在 `<data-dir>/agents.json`，权限为 `0600`。模型进程启动前按所选 Agent 注入环境变量，API Key 不进入命令参数，worker 与 reviewer 分别使用各自的配置，控制台 API 不返回密钥。安装和版本检测不验证账户额度或实际模型调用能力。
 
 控制台启动的任务会自动加载配置。如需在命令行使用同一份配置，可显式设置 `AUTO_MONITER_AGENT_SETTINGS` 为该文件的绝对路径，再运行 `python3 -m auto_monitor run ...`。未指定该变量的既有 CLI 用法继续沿用本机配置。
+
+## 模型目录
+
+新建任务时分别为 Worker 和 Reviewer 选择执行器与模型。使用 Paseo 时可分别选择后端。模型列表随执行器或后端更新。目录没有所需模型时，可选择「自定义模型 ID」。刷新目录会保留任务名称、需求和已选模型。模型目录表示实际发现的选项，调用能力仍取决于账户权限及服务配置。
+
+Python 兼容控制台通过 `/api/config` 返回 `agent_catalog`，显式刷新使用 `POST /api/agents/refresh`。原生桌面和 Web 的行为见 [原生执行器设置](../docs/native-provider-settings.md)。Python 控制台早期设计与验收原文可通过 `git show a9cdb1a:docs/web-agent-model-catalog.md` 查阅。

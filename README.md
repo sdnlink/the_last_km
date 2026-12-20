@@ -116,7 +116,7 @@ The console launches tasks with these profiles automatically. When running it as
 
 Checks are optional input. Reviewer defines observable acceptance and Worker prepares dependencies and execution evidence. The Python coordinator runs approved targeted commands before review and the full check list on final acceptance and merge candidates. Failed commands block publication. Configured checks require Bubblewrap; environment probes run before role calls, setup failures preserve the candidate without consuming rework, and interrupted checks reuse intact results from the same bound attempt. See [command checks and recovery](docs/protocol-pipeline.md#控制器独立检查).
 
-See the [console guide](console/README.md), [CLI reference](docs/cli-reference.md), [acceptance guide](ACCEPTANCE_GUIDE.md), and [operations](OPERATIONS.md).
+See the [console guide](console/README.md), [CLI reference](docs/cli-reference.md), [acceptance and evidence](QUALITY_POLICY.md#验收与证据), and [operations](OPERATIONS.md).
 
 ## Resume and retain evidence
 

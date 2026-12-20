@@ -1,5 +1,5 @@
 import {openExecutionLogs} from "./form-options.mjs";
-import {openWorkspaceSection,openWorkspacePanel} from "./form-options.mjs";
+import {openWorkspacePanel} from "./form-options.mjs";
 // Real Chromium and the native HTTP service; no AI provider calls.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {createInterface} from 'node:readline';

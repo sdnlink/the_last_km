@@ -12,15 +12,12 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from auto_monitor import __version__
-from auto_monitor.adaptive_recovery import RecoveryJournal
 from auto_monitor.cli import build_parser, main
-from auto_monitor.console_watch import MAX_RESPONSE_BYTES, snapshot as console_snapshot
 from auto_monitor.events import record as record_event
 from auto_monitor.failures import classify
 from auto_monitor.health import run_health
 from auto_monitor.live import LiveOutput
 from auto_monitor.metering import UsageMeter
-from auto_monitor.quality import Quality
 from auto_monitor.quota import history_roots
 from auto_monitor.redaction import redact, register_secrets, safe
 from auto_monitor.runlog import diagnostic_summary

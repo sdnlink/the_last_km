@@ -250,15 +250,6 @@ nav {
   height: 17px;
 }
 
-.nav-count {
-  margin-left: auto;
-  font-family: monospace;
-  background: var(--surface-2);
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 11px;
-}
-
 .sidebar-footer {
   margin-top: auto;
   padding: 20px 10px 0;

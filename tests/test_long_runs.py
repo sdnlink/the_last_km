@@ -1,19 +1,14 @@
 import json
 import os
-import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_monitor.cli import _progress_text
-from auto_monitor.health import run_health
-from auto_monitor.history import prune_files
 from auto_monitor.providers import PreparedCommand
 from auto_monitor.storage import write_json
-from auto_monitor.supervisor import RunConfig, Supervisor, run_command
-from tests.support import ScriptedProvider, _verdict
+from auto_monitor.supervisor import run_command
 
 
 class PersistenceAndProcessTests(unittest.TestCase):

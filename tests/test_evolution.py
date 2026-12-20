@@ -5,7 +5,6 @@ import io
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -93,8 +92,8 @@ class EvolutionTests(unittest.TestCase):
         task=final_task(file='auto_monitor/supervisor.py')
         task.update(symbol='repair_target',test_files=['tests/test_evolution_fix.py'],check_ids=['auto:1'])
         planning=plan(task)
-        submitted=result('F1','done',status='done',file='auto_monitor/supervisor.py')
-        approved=result('F1','accepted',status='done',file='auto_monitor/supervisor.py')
+        submitted=result('done',status='done',file='auto_monitor/supervisor.py')
+        approved=result('accepted',status='done',file='auto_monitor/supervisor.py')
         self.worker=EvolutionWorker('worker',[submitted])
         self.reviewer=EvolutionReviewer('reviewer',[planning,approved])
         self.config=RunConfig('',self.source,self.worker,reviewer=self.reviewer,

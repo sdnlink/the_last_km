@@ -1,14 +1,7 @@
-import json
-import tempfile
 import unittest
-from pathlib import Path
-from unittest.mock import patch
 
-from auto_monitor.audit import AuditLedger, MAX_OPEN
-from auto_monitor.supervisor import Supervisor
-from tests.test_audit_issues import resolution, reviewed
-from tests.test_modules import PLAN, outcome
-from tests.support import ScriptedProvider, _verdict
+from auto_monitor.audit import AuditLedger
+from tests.test_audit_issues import resolution
 
 
 class CollaborationEdgeTests(unittest.TestCase):

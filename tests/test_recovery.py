@@ -1,19 +1,11 @@
-import json
 import os
-import shlex
 import signal
 import subprocess
 import sys
-import tempfile
-import time
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from auto_monitor.processes import process_identity, recover_process
-from auto_monitor.providers import resolve_provider
-from auto_monitor.supervisor import RunConfig, Supervisor
-from tests.support import ScriptedProvider, _verdict
 
 
 class RecoveryTests(unittest.TestCase):

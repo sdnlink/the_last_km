@@ -222,7 +222,6 @@ class ProtocolReceiptContextTests(unittest.TestCase):
             fixture.doCleanups()
     def test_real_protocol_round_forwards_registered_receipt_to_next_worker(self):
         from tests.test_protocol_pipeline import ProtocolProvider, ProtocolPipelineTests, message
-        from auto_monitor.protocol_pipeline import _context
         fixture = ProtocolPipelineTests()
         fixture.setUp()
         try:
@@ -330,7 +329,7 @@ class ProtocolReceiptContextTests(unittest.TestCase):
 
     def test_protocol_context_reuses_one_receipt_across_distinct_candidate_trees(self):
         """Exercise receipt intake followed by the production next-Worker context."""
-        from tests.test_protocol_pipeline import ProtocolPipelineTests, ProtocolProvider, message
+        from tests.test_protocol_pipeline import ProtocolPipelineTests, ProtocolProvider
         from auto_monitor.protocol_pipeline import _context
         from auto_monitor.workspace import workspace_fingerprint
         fixture = ProtocolPipelineTests()

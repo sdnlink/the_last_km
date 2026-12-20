@@ -31,7 +31,6 @@ from auto_monitor.directions import Directions
 from auto_monitor.git_history import GitHistory, GitHistoryError
 from auto_monitor.publication import StagedChangesConflict
 from auto_monitor.business_recovery import BusinessHeadChanged
-from auto_monitor.project_workspace import ProjectInputsChanged
 from auto_monitor.locking import workspace_lease
 from auto_monitor.quality import Quality
 from auto_monitor.metering import UsageMeter
@@ -74,7 +73,6 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
         sink = log or timestamped_log
         self.log = lambda message: sink(redact(message))
         self.run_dir = (config.run_dir or default_run_dir(self.config.cwd)).expanduser().resolve()
-        self.schema_path = self.run_dir / "verdict.schema.json"
         self._stop = False
         self._stop_event = threading.Event()
         self._child: subprocess.Popen[str] | None = None
@@ -82,7 +80,6 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
         self.worker_session_id = ""
         self.reviewer_session_id = ""
         self._next_round = 1
-        self._drop_worker_session = False
         self._resume_refused = ""
         self._resume_loaded = not config.resume
         self._stop_requested = False
@@ -90,8 +87,6 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
         self._records: list[RoundRecord] = []
         self._review_feedback: Verdict | None = None
         self._audit_feedback: Verdict | None = None
-        self._rounds_since_review = 0
-        self._worker_seconds_since_review = 0.0
         self._stop_reason = ""
         self._baseline_saved = False
         self._recovery_note = ""
@@ -107,7 +102,6 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
         self._last_invocation = {}
         self._last_worker_invocation = {}
         self.project = None
-        self._project_replan = False
         self._delivery_diagnosis = {}
         self._started = time.monotonic()
         self._elapsed_before = 0.0
@@ -127,7 +121,6 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
         self.directions = Directions(self.run_dir)
         self._direction_ids = {'worker': [], 'reviewer': [], 'referee': []}
         self.git_history: GitHistory | None = None
-        self._git_before = ''
         self.quality = Quality({}, {})
         self.meter = UsageMeter()
         self.requirements_review = {}
@@ -196,11 +189,6 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
                     while True:
                         try:
                             return self._run_locked()
-                        except ProjectInputsChanged:
-                            self._check_budget()
-                            self._project_replan = True
-                            self.config.resume = True
-                            self._started = time.monotonic()
                         except BusinessHeadChanged:
                             self._check_budget()
                             if self._stop_requested or not self._sync_business_head(self._records):
@@ -240,7 +228,6 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
 
 
     def _run_locked(self) -> RunReport:
-        self._publication_resolution_seen = None
         private_directory(self.run_dir)
         if self.config.worker_isolation == "strict":
             try:
@@ -374,7 +361,6 @@ class Supervisor(RunCheckpoint, AgentExecution, ProtocolSupport, Publication):
                     self._event('project_change_detected', source=self.project.current.get('source_commit',''),
                                 note='Current call may finish; reviewer will refresh the next worker assignment')
             except (OSError, ValueError, subprocess.SubprocessError) as exc:
-                self._project_replan = True
                 self._event('project_observation_failed', reason=str(exc))
         self._check_storage_quota()
         maintain_run_storage(self)

@@ -575,7 +575,6 @@ class RunCheckpoint:
         latest_worker = next((record for record in reversed(records) if record.role == "worker"), None)
         if latest_worker and latest_worker.failure and self.config.provider.name != "paseo":
             self.worker_session_id = ""
-            self._drop_worker_session = True
         latest_review = next((record for record in reversed(records) if record.role == "reviewer"), None)
         if latest_review and latest_review.failure:
             self.reviewer_session_id = ""

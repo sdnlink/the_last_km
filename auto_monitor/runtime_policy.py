@@ -1,4 +1,4 @@
-"""Bounded transport waits and durable end-of-budget handoffs."""
+"""Bounded waits for provider transport retries."""
 import json
 import re
 import time
@@ -50,7 +50,3 @@ class RetryWatch:
 
     def exhausted(self):
         return bool(self.limit_s and self.since is not None and time.monotonic()-self.since >= self.limit_s)
-
-
-def reserve_seconds(max_runtime):
-    return min(120, max_runtime * .05) if max_runtime >= 300 else 0

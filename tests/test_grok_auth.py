@@ -1,10 +1,7 @@
 import json,tempfile,unittest
 from pathlib import Path
-from auto_monitor.failures import classify
-from auto_monitor.supervisor import Supervisor,RunConfig
 from auto_monitor.providers import resolve_provider
 from auto_monitor.live import public_events
-from tests.support import ScriptedProvider,_verdict
 from console.tasks import TaskStore
 
 class GrokAuthenticationTests(unittest.TestCase):

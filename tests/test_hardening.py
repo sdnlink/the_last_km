@@ -1,33 +1,17 @@
-import contextlib
-import io
 import json
 import os
-import signal
-import subprocess
 import sys
 import tempfile
-import threading
-import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_monitor.guardian import Guardian
 from auto_monitor.isolation import WorkerIsolation
 from auto_monitor.paths import default_run_dir
-from auto_monitor.paths import workspace_lock
-from auto_monitor.providers import PreparedCommand, ProviderError, resolve_provider
-from auto_monitor.redaction import redact, safe
+from auto_monitor.providers import PreparedCommand, ProviderError
+from auto_monitor.redaction import safe
 from auto_monitor.service import main as service_main
-from auto_monitor.supervisor import RunConfig, Supervisor, run_command
-from tests.support import _verdict
-
-
-def ignore_shutdown(config, sender):
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    (config.run_dir / "unresponsive.pid").write_text(str(os.getpid()))
-    while True:
-        time.sleep(1)
+from auto_monitor.supervisor import run_command
 
 
 class HardeningTests(unittest.TestCase):

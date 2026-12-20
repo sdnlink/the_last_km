@@ -1,18 +1,14 @@
 """Exercise real loop transitions; a protocol failure is not an implementation gap."""
 import json
-import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from auto_monitor.approved_history import ApprovedHistory
 from auto_monitor.audit import AuditLedger
 from auto_monitor.modules import ModuleLedger
 from auto_monitor.supervisor import RunConfig, Supervisor
-from tests.support import ScriptedProvider, _verdict
-from tests.support import BRIEF
 
 
 class ScopedConclusionTests(unittest.TestCase):
@@ -47,7 +43,7 @@ class ScopedConclusionTests(unittest.TestCase):
                       2, 'a'*64, lambda _: [])
         self.assertEqual(audit.invalidate('b'*64, {'B', 'FINAL'}, ['b.py']), ['AUD-1'])
 
-    def test_delta_review_base_survives_history_reload(self):
+    def test_history_reload_preserves_saved_legacy_review_tree(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             subprocess.run(['git', 'init', '-q', str(root)], check=True)
@@ -58,18 +54,15 @@ class ScopedConclusionTests(unittest.TestCase):
             base = history.begin_round(1)
             (root / 'app.py').write_text('reviewed\n')
             history.prepare_review(1, base)
-            reviewed = history.candidate['commit']
-            history.remember_review(1)
+            receipt = {'round': 1, 'tree': history.candidate['commit']}
+            saved = json.loads(history.state_path.read_text())
+            history.state_path.write_text(json.dumps({**saved, 'last_reviewed': receipt}))
             (root / 'new.py').write_text('new behavior\n')
             history = ApprovedHistory(root, run)
             base = history.begin_round(2)
             history.prepare_review(2, base)
-            context = history.review_context()
-            self.assertIn('Previous completed business review tree: ' + reviewed, context)
-            delta = context.split('Delta:\n', 1)[1]
-            self.assertIn('new.py', delta)
-            self.assertNotIn('diff --git a/app.py', delta)
-            self.assertIn('cumulative diff remains available', context)
+            self.assertEqual(history.export()['last_reviewed'], receipt)
+            self.assertEqual(json.loads(history.state_path.read_text())['last_reviewed'], receipt)
 
 
 class ResumeBusinessHeadTests(unittest.TestCase):

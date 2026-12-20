@@ -1,5 +1,4 @@
 """Task role overrides must preserve checkpoint policy and isolate sessions."""
-import json
 import os
 import subprocess
 import tempfile
@@ -7,11 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from auto_monitor.cli import build_parser
-from auto_monitor.providers import resolve_provider
 from auto_monitor.providers import _which
-from auto_monitor.role_changes import authorized_change
-from auto_monitor.storage import write_json
-from auto_monitor.supervisor import Supervisor, RunConfig
 from console.roles import prepare
 from console.tasks import TaskStore, TaskError
 
@@ -56,27 +51,6 @@ class RoleChangeTests(unittest.TestCase):
             with self.subTest(data=data), self.assertRaises(ValueError):
                 prepare(args,data,self.root)
 
-    def monitor(self, provider='codex', **kw):
-        return Supervisor(RunConfig('Original requirement',self.root,resolve_provider(provider),
-            reviewer=resolve_provider('codex',role='reviewer'),run_dir=self.run,git_history='off',
-            model='grok-4.5' if provider=='grok' else 'old',reviewer_model='gpt-6.1-sol',**kw),log=lambda _:None)
-
-    def checkpoint(self):
-        first=self.monitor();first.request_stop();self.assertEqual(first.run().status,'stopped')
-        state=json.loads((self.run/'state.json').read_text())
-        state.update(session_id='old-worker',reviewer_session_id='old-reviewer',active_reviewer_session_id='old-active')
-        write_json(self.run/'state.json',state)
-        return state
-
-    def save_stopped_policy(self, monitor):
-        # Test saved strict policy and authorization, not OS namespace support.
-        # No role may execute while constructing this stopped checkpoint.
-        with patch('auto_monitor.supervisor.ReviewIsolation') as boundary:
-            boundary.return_value.wrap.side_effect = AssertionError('A stopped policy fixture must not execute an agent')
-            monitor.request_stop()
-            self.assertEqual(monitor.run().status, 'stopped')
-
-
     def test_queued_task_override_does_not_change_other_tasks_or_checks(self):
         subprocess.run(['git','init','-q',str(self.root)],check=True)
         with patch.dict(os.environ,{'AUTO_MONITER_STATE_DIR':str(self.root/'state')}):
@@ -93,13 +67,3 @@ class RoleChangeTests(unittest.TestCase):
             self.assertEqual(len(updated['role_changes']),1)
             store.action(task['id'],'cancel')
             with self.assertRaises(TaskError):store.action(task['id'],'roles',{'provider':'codex'})
-
-
-    def _strip_isolation_defaults(self, run):
-        state = json.loads((run / 'state.json').read_text())
-        config = dict(state['provider_config'])
-        for key in ('review_isolation', 'worker_isolation', 'protect_paths'):
-            config.pop(key, None)
-        state['provider_config'] = config
-        write_json(run / 'state.json', state)
-        return state

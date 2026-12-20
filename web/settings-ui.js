@@ -4,7 +4,7 @@ import {retentionPanel} from "./retention-ui.js";
 import {supervisionPanel} from "./supervision-ui.js";
 import {mcpPanel} from "./mcp-ui.js";
 import {diagnosticPanel} from "./execution-ui.js";
-export function initializeSettings(transport, report) {
+export function initializeSettings(transport) {
   const open=document.querySelector('#agent-settings'),dialog=document.querySelector('#settings-dialog'),form=document.querySelector('#settings-form'),list=document.querySelector('#provider-list'),output=document.querySelector('#provider-result'),error=document.querySelector('#provider-error');
   const field=name=>form.elements.namedItem(name),value=name=>field(name).value;
   const modelChoices=document.createElement('datalist'),modelOptions=document.createElement('select');modelChoices.id='provider-model-choices';field('model').setAttribute('aria-label','模型');field('model').setAttribute('list',modelChoices.id);field('model').after(modelChoices);modelOptions.setAttribute('aria-label','可用模型');modelOptions.hidden=true;field('model').after(modelOptions);modelOptions.addEventListener('change',()=>{if(modelOptions.value){field('model').value=modelOptions.value;field('model').dispatchEvent(new Event('input',{bubbles:true}));}});

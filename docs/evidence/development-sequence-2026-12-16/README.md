@@ -1,6 +1,6 @@
 # 强制开发阶段验证回执
 
-本轮落实所有代码任务的 `design_document → scaffold → pseudocode → function_contracts → implementation → verification`，复用原有 Worker、控制器检查和 Reviewer 链路。需求与合同见 [开发顺序](../../mandatory-development-sequence.md)，函数职责和失败行为见 [伪代码](../../development-sequence-pseudocode.md)。每份准备派单单独审核后才能进入下一阶段。程序校验顺序、版本、产物摘要、函数清单、源码签名和注释；Reviewer 仍负责设计、骨架、伪代码和业务语义。这里的运行测试使用模拟角色子进程，不冒充真实模型的内容评审。
+本轮落实所有代码任务的 `design_document → scaffold → pseudocode → function_contracts → implementation → verification`，复用原有 Worker、控制器检查和 Reviewer 链路。现行要求见 [开发顺序](../../mandatory-development-sequence.md)。本轮验证所用的原始伪代码可通过 `git show 4f04b70:docs/development-sequence-pseudocode.md` 复核。每份准备派单单独审核后才能进入下一阶段。程序校验顺序、版本、产物摘要、函数清单、源码签名和注释；Reviewer 仍负责设计、骨架、伪代码和业务语义。这里的运行测试使用模拟角色子进程，不冒充真实模型的内容评审。
 
 最终结果：Python 阶段专项 21 项与扩展回归 134 项通过，共 155 个不同测试；Python 覆盖采集运行 36 项，其中 15 项与扩展回归重合。原生五组共 151 项通过，另有 3 个由父测试启动的辅助角色入口。Python 本轮增改可执行行命中 257/257，Rust 命中 639/639。构建、Clippy 和技能格式校验退出成功；Clippy 保留下面说明的两个既有警告。
 

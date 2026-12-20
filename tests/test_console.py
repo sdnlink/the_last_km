@@ -1,10 +1,8 @@
 import json
 import os
 import subprocess
-import sys
 import tempfile
 import threading
-import time
 import unittest
 from http.client import HTTPConnection
 from hashlib import sha256
@@ -50,15 +48,6 @@ class ConsoleTests(unittest.TestCase):
         return self.store.create({'title': '测试开发任务', 'requirement': '实现接口并补充测试',
                                   'cwd': str(self.project), 'provider': 'codex', 'reviewer': 'codex', 'workflow':'review-first', **extra})
 
-    def wait_for(self, predicate):
-        deadline = time.monotonic() + 12
-        while time.monotonic() < deadline:
-            result = predicate()
-            if result:
-                return result
-            time.sleep(0.05)
-        self.fail('task did not reach the expected state')
-
     def test_persistence_validation_and_cancel(self):
         task = self.create()
         restored = TaskStore(self.root / 'data', self.project)
@@ -96,7 +85,7 @@ class ConsoleTests(unittest.TestCase):
         with patch('console.tasks.discover_providers', return_value={}):
             with self.assertRaises(TaskError):
                 self.create(auto_start=True)
-        self.assertEqual(self.store.overview()['tasks'], [])
+        self.assertEqual(self.store.task_summaries()['tasks'], [])
 
 
     def test_discover_existing_run_and_reject_unconfirmed_done(self):
@@ -105,7 +94,7 @@ class ConsoleTests(unittest.TestCase):
         write_json(run / 'state.json', {'cwd': str(self.project), 'status': 'done', 'rounds': []})
         (run / 'supervisor.lock').touch()
         (run / 'requirement.md').write_text('已有运行任务')
-        task = self.store.overview()['tasks'][0]
+        task = self.store.detail(self.store.task_summaries()['tasks'][0]['id'])
         self.assertFalse(task['managed'])
         self.assertEqual(task['title'], '已有运行任务')
         self.assertEqual(task['status'], 'interrupted')
@@ -120,7 +109,7 @@ class ConsoleTests(unittest.TestCase):
         (archive/'.catalog-ignore').touch()
         write_json(run/'state.json',{'cwd':str(self.project),'status':'failed'})
         write_json(run/'report.json',{'status':'failed','summary':'Historical copy'})
-        self.assertEqual(self.store.overview()['tasks'],[])
+        self.assertEqual(self.store.task_summaries()['tasks'], [])
         self.assertTrue((run/'state.json').exists())
 
     def test_pending_publication_is_not_complete_or_offered_as_a_new_task(self):

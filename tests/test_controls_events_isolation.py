@@ -1,22 +1,13 @@
-import contextlib
-import io
 import json
-import shlex
-import subprocess
-import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_monitor.cli import main
 from auto_monitor.events import record
 from auto_monitor.failures import classify
 from auto_monitor.isolation import ReviewIsolation
 from auto_monitor.providers import PreparedCommand, ProviderError
-from auto_monitor.supervisor import RunConfig, Supervisor
-from tests.support import ScriptedProvider, _verdict
 
 
 class EventsErrorsIsolationTests(unittest.TestCase):

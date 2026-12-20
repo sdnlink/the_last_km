@@ -39,7 +39,7 @@ auto_monitor = ["skills/*/SKILL.md", "engineering_standards.md", "role_handoff.j
 console = ["static/*", "static/pages/*", "static/fragments/*", "debug_preview.mjs"]
 
 [tool.setuptools.data-files]
-"share/doc/auto-moniter" = ["README.md", "README.zh-CN.md", "OPERATIONS.md", "CHANGELOG.md", "QUALITY_POLICY.md", "ACCEPTANCE_GUIDE.md", "WORKFLOW.md"]
+"share/doc/auto-moniter" = ["README.md", "README.zh-CN.md", "OPERATIONS.md", "CHANGELOG.md", "QUALITY_POLICY.md", "WORKFLOW.md"]
 "share/doc/auto-moniter/deploy" = ["deploy/auto-moniter@.service", "deploy/task.example.json"]
-"share/doc/auto-moniter/skills/paseo-watch" = ["skills/paseo-watch/SKILL.md"]
+"share/doc/auto-moniter/skills/paseo-watch" = ["auto_monitor/skills/paseo-watch/SKILL.md"]
 "share/doc/auto-moniter/tools" = ["tools/soak.py", "tools/certify_backend.py"]

@@ -1,5 +1,4 @@
 import {selectContentCheck,prepareContentChecks} from "./form-options.mjs";
-import {openWorkspaceSection} from "./form-options.mjs";
 import {openAdvancedTaskOptions} from "./form-options.mjs";
 // Real Chrome, local roles, HTTP and Git; no model calls.
 import test from 'node:test';import assert from 'node:assert/strict';

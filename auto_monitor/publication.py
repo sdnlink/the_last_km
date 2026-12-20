@@ -269,21 +269,6 @@ class StagedChangesConflict(GitHistoryError):
     """Publication needs a staging decision; keep the candidate resumable."""
 
 
-def check_unborn_staging(history):
-    """Detect an unavoidable first-publication conflict before any model calls."""
-    if not history.business_commits or history.business_head['commit']:
-        return
-    empty = history.git('hash-object', '-t', 'tree', '--stdin', data=b'').decode().strip()
-    staged = set(filter(None, history.git('diff', '--cached', '--name-only', '-z', empty).split(b'\0')))
-    overlap = sorted(staged & entries(history, history.initial).keys())
-    if overlap:
-        paths = ', '.join(os.fsdecode(path) for path in overlap[:10])
-        raise StagedChangesConflict(
-            f'Business branch has no initial commit and {len(overlap)} staged source paths overlap '
-            f'the publication baseline: {paths}. Preserve staging, commit the existing input baseline '
-            'separately, then resume this run; do not add the pending worker files to that baseline.')
-
-
 def _reviewed_checks(receipt, index):
     """Describe the receipt supplied after Watcher's candidate and approval gates."""
     if not receipt:

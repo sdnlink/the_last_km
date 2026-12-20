@@ -1,7 +1,7 @@
 """Stage immutable review trees; create commits only after joint acceptance."""
 import json
 from pathlib import Path
-from auto_monitor.paths import PROJECT_STATE_EXCLUDES, history_directory
+from auto_monitor.paths import history_directory
 from auto_monitor.git_history import GitHistory, GitHistoryError
 from auto_monitor.business_recovery import BusinessHeadChanged, validate_change
 
@@ -171,64 +171,6 @@ class ApprovedHistory(GitHistory):
             names = [os.fsencode(prefix / path) for path in paths]
             self.candidate['assignment_rebased'] = any(candidate.get(name) != preview.get(name) for name in names)
 
-    def refresh_assignment_preview(self, files):
-        if (not self.business_commits or not self.business_head['commit']
-                or not self.candidate.get('publication_paths')
-                or self.candidate.get('assignment_base') and not self.candidate.get('publication_conflict')
-                or self.last_business_commit.get('round') == self.candidate['round']):
-            return
-        self.verify()
-        old = dict(self.candidate)
-        try:
-            self._prepare_business_tree(files)
-            self._save()
-        except (OSError, ValueError, GitHistoryError):
-            self.candidate = old
-            raise
-
-    def review_context(self):
-        self.verify()
-        candidate = self.candidate
-        head = candidate['commit']
-        base = self.last_reviewed.get('tree') or self.initial
-        patch = self.git('diff', '--no-ext-diff', '--no-textconv', '--stat', base, head,
-                         '--', '.', *PROJECT_STATE_EXCLUDES).decode(errors='replace')
-        changes = self.git('diff', '--no-ext-diff', '--no-textconv', base, head,
-                           '--', '.', *PROJECT_STATE_EXCLUDES).decode(errors='replace')
-        from auto_monitor.runlog import clipped
-        from auto_monitor.review_impact import python_impact
-        impact = python_impact(self.git, base, head)
-        return '\n'.join([
-            'Pending immutable Git TREE snapshot, not an approved commit.',
-            f'Worker checkpoint: {head}', f'Worker conclusion: {candidate["record"]}',
-            f'Previous completed business review tree: {base}',
-            'Inspect this delta and its affected callers, requirements and open AUDs:',
-            self.diff_command(base, head),
-            'Reuse unchanged verified findings from the previous business audit. '
-            'Reopen them only for a changed dependency, changed evidence, failed check or concrete counterexample. '
-            'Do not repeat a full audit or demand another identical test run just because the round changed.',
-            'The cumulative diff remains available when shared behavior or missing scope requires it:',
-            self.diff_command(self.initial, head),
-            ('Business target: ' + self.business_head['ref'] + '\nExact code publication diff '
-             + ('(limited to the approved assignment paths):\n' if 'publication_paths' in candidate
-                else '(including initially dirty input):\n')
-             + self.diff_command(self.business_head['commit'], self.candidate['business_tree'])
-             if self.business_commits and self.business_head['commit'] else
-             'Unborn business branch: review the complete candidate source before its first code commit.'),
-            'Account for the publication diff before approval; reuse already verified unchanged portions. '
-            'Describe the changes and evidence supporting your review. '
-
-            'No file writes, tests, builds or Git commits are permitted for the reviewer.',
-            *([clipped(impact, 8000)] if impact else []),
-            'Delta stat:\n' + clipped(patch, 12000),
-            'Use the Git command above if the delta excerpt is truncated.\nDelta:\n'
-            + clipped(changes, 12000 if impact else 24000)])
-
-    def remember_review(self, index):
-        if self.candidate.get('round') == index:
-            self.last_reviewed = {'round': index, 'tree': self.candidate['commit']}
-            self._save()
-
     def _commit(self, tree, message):
         if not getattr(self, '_defer_refs', False):
             return super()._commit(tree, message)
@@ -239,11 +181,6 @@ class ApprovedHistory(GitHistory):
     def _save(self):
         if not getattr(self, '_defer_refs', False):
             super()._save()
-
-    def review_problems(self,evidence):
-        if not self.candidate or not any(self.candidate['commit'] in item for item in evidence):
-            return ['Review must cite the full pending worker tree snapshot hash']
-        return []
 
     def record(self,index,role,data,*,before,raw=''):
         if not self.head:

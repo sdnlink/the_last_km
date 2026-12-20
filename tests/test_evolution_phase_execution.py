@@ -2,7 +2,6 @@
 import copy
 from datetime import datetime, timedelta, timezone
 import json
-from pathlib import Path
 import time
 import unittest
 from unittest.mock import patch
@@ -13,7 +12,6 @@ from auto_monitor.storage import write_json
 from auto_monitor.supervisor import Supervisor
 from tests import test_evolution as evolution_fixtures
 from tests.support import result as task_result
-from tests.support import ScriptedProvider
 
 
 class PowerLoss(BaseException):
@@ -109,8 +107,8 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
         final.update(id='F2', kind='verification', depends_on=['F1'], test_files=[], check_ids=['regression:1'])
         planning.update(plan=[first, final])
         fixture.reviewer.scripts = [{'verdict': planning},
-            task_result('F1', 'accepted', file=first['file']),
-            task_result('F2', 'accepted', status='done', file=final['file'])]
+            task_result('accepted', file=first['file']),
+            task_result('accepted', status='done', file=final['file'])]
 
         class RepairThenVerify(evolution_fixtures.EvolutionWorker):
             def _command(self, session, prompt, read_only):
@@ -119,8 +117,8 @@ class EvolutionPhaseExecutionTests(unittest.TestCase):
                 from tests.test_protocol_pipeline import ProtocolProvider
                 return ProtocolProvider._command(self, session, prompt, read_only)
 
-        fixture.worker = RepairThenVerify('worker', [task_result('F1', 'done', file=first['file']),
-            task_result('F2', 'done', status='done', file=final['file'])])
+        fixture.worker = RepairThenVerify('worker', [task_result('done', file=first['file']),
+            task_result('done', status='done', file=final['file'])])
         fixture.config.provider = fixture.worker
         original_control = Supervisor._process_control
 

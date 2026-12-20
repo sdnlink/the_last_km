@@ -59,6 +59,14 @@ fn role_artifact() {
     let workspace = Path::new(context["workspace"].as_str().unwrap());
     let mut report = context["report_template"].clone();
     if development::turn(&context, &mut report) {
+        if stage == "review" && context["agent"]["model"] == "managed-coverage" {
+            report["acceptance_evidence"] = json!(context["workflow_contract"]["requirements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| json!({"ref_requirement":row["id"],"check_id":"syntax"}))
+                .collect::<Vec<_>>());
+        }
         fs::write(output, report.to_string()).unwrap();
         return;
     }
@@ -562,6 +570,7 @@ fn managed_role(context: &Value, report: &mut Value, stalled: bool) {
                     .zip(["a", "b", "a"])
                 {
                     row["precheck_ids"] = json!(["syntax"]);
+                    row["check_ids"].as_array_mut().unwrap().push(json!("syntax"));
                     row["red_checks"] =
                         json!([{"check_id":check,"failure_marker":"MISSING_FEATURE"}]);
                     row["acceptance_paths"] = json!(["driver.c"]);
@@ -978,7 +987,8 @@ int main(void) { return a() + b() == 1 || a() + b() == 2 ? 0 : 1; }
         project.join(".auto-monitor-pipeline.json"),
         json!({
             "version":1,"required_checks":["a","b"],"protected_paths":["driver.c"],
-            "coverage":{"check_id":"coverage","source_paths":["a.c","b.c","binary.c"]}
+            "coverage":{"check_id":"coverage","source_paths":["a.c","b.c","binary.c"],
+                "exempt_paths":["docs/development","delivery.sh"]}
         })
         .to_string(),
     )

@@ -1,14 +1,11 @@
-import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
-from auto_monitor.providers import resolve_provider, TurnResult
 from auto_monitor.supervisor import RecoveryError, RunConfig, Supervisor
-from tests.support import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider
 
 
 class ShutdownFailureTests(unittest.TestCase):

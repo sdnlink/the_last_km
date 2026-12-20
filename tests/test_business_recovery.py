@@ -1,28 +1,14 @@
 """New branch input must continue work while invalidating old approval and checks."""
-import json
-import re
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from auto_monitor.approved_history import ApprovedHistory
 from auto_monitor.git_history import GitHistoryError
 from auto_monitor.quality import Quality
-from auto_monitor.supervisor import RunConfig, Supervisor
 from auto_monitor.workspace import file_snapshot
 from auto_monitor.business_recovery import update_baseline
-from tests.support import BRIEF
-from tests.support import ScriptedProvider, _verdict
-
-
-class SnapshotReviewer(ScriptedProvider):
-    def _command(self, session, prompt, read_only):
-        match = re.search(r'Worker checkpoint: ([0-9a-f]{40,64})', prompt.read_text())
-        if match:
-            self.scripts[0]['verdict']['evidence'].append(match[1])
-        return super()._command(session, prompt, read_only)
 
 
 class BusinessRecoveryTests(unittest.TestCase):
@@ -61,25 +47,6 @@ class BusinessRecoveryTests(unittest.TestCase):
         for parent in parents:
             argv.extend(('-p', parent))
         return self.git(*argv, '-m', 'Rewritten metadata')
-
-    def monitor(self, worker, reviewer, **options):
-        return Supervisor(RunConfig('Original requirement', self.project, worker, reviewer=reviewer,
-            workflow='review-first', git_history='required', run_dir=self.run, retry_delay_s=0,
-            quality_policy={'protect_tests':True}, max_rounds=5, max_agent_calls=12,
-            checks=['git diff --check'], **options), log=lambda _:None)
-
-    def pause_before_work(self):
-        monitor = self.monitor(ScriptedProvider('worker', []), ScriptedProvider('reviewer', []))
-        monitor.request_stop()
-        self.assertEqual(monitor.run().status, 'stopped')
-        return json.loads((self.run/'state.json').read_text())
-
-    def delivery(self, **options):
-        worker = ScriptedProvider('worker', [{'verdict':_verdict('done', evidence=['app.py']), 'touch':'project/app.py'}])
-        reviewer = SnapshotReviewer('reviewer', [{'verdict':{}, 'text':json.dumps(BRIEF)},
-            {'verdict':_verdict('done', evidence=['app.py'])}])
-        return self.monitor(worker, reviewer, **options), worker, reviewer
-
 
     def test_branch_switch_and_rewritten_history_are_rejected_without_changing_history(self):
         history = ApprovedHistory(self.project, self.run)

@@ -1,11 +1,8 @@
 """Deployment tasks run operational work and require run-specific remote evidence."""
 
-import copy
 import contextlib
 import io
-import json
 import os
-import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -13,13 +10,10 @@ from unittest.mock import patch
 
 from auto_monitor.cli import build_parser
 from auto_monitor.cli import _run
-from auto_monitor.requirements_review import requirement_hash
-from auto_monitor.supervisor import RunConfig, Supervisor
 from auto_monitor.preflight import validate_task_type
 from console.acceptance import scan
 from console.tasks import TaskError, TaskStore
-from tests.support import BRIEF
-from tests.support import ScriptedProvider, _verdict
+from tests.support import ScriptedProvider
 
 
 class DeploymentTaskTests(unittest.TestCase):

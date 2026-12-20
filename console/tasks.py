@@ -625,15 +625,6 @@ class TaskStore:
         result['work']['conclusions'] = [c for c in result['work']['conclusions'] if c]
         return result
 
-    def overview(self) -> dict:
-        with self._lock:
-            sample = self.metrics.sample()
-            tasks = [self._view(meta, sample['processes']) for meta in self._catalog().values()]
-            tasks.sort(key=lambda item: item['created_at'], reverse=True)
-            return {'tasks': tasks, 'resources': {key: value for key, value in sample.items() if key != 'processes'},
-                    'discovery': {'roots': list(dict.fromkeys(str(p) for p in self.runs_dirs)), 'warnings': self._scan_warnings},
-                    'at': timestamp()}
-
     def add_direction(self, ident: str, data: dict, *, activate: bool = True) -> dict:
         with self._lock:
             meta = self._get(ident)

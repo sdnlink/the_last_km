@@ -1,36 +1,16 @@
 import json
 import os
 import shlex
-import signal
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
-from auto_monitor.guardian import Guardian
 from auto_monitor.processes import recover_process
 from auto_monitor.providers import resolve_provider
-from auto_monitor.supervisor import RunConfig, Supervisor
-from auto_monitor.workspace import file_lock
-from tests.support import _verdict, write_planning_reviewer
-
-
-def finish_then_crash(config, sender):
-    Supervisor(config).run()
-    os._exit(9)
-
-
-def crash_before_checkpoint_once(config, sender):
-    from auto_monitor.guardian import _monitor
-
-    requirement = config.run_dir / 'requirement.md'
-    if not requirement.exists():
-        requirement.write_text(config.requirement + '\n', encoding='utf-8')
-        os._exit(9)
-    _monitor(config, sender)
+from tests.support import write_planning_reviewer
 
 
 class GuardianTests(unittest.TestCase):

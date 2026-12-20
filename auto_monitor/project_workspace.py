@@ -15,10 +15,6 @@ from auto_monitor.storage import write_json
 from auto_monitor.workspace import file_lock, file_snapshot, _file_token, _ignored
 
 
-class ProjectInputsChanged(RuntimeError):
-    """Restart from durable watcher state instead of accepting a stale result."""
-
-
 def assignment_workspaces(values):
     """Parse operator-provided source prefixes, preferring the most specific."""
     if not isinstance(values, list) or len(values) > 30:
@@ -307,20 +303,11 @@ class ProjectWorkspace:
             'interrupted_assignment':self.interrupted_assignment,
             'merged_source':self.state.get('merged_source',self.manifest['source_commit'])},durable=True)
 
-    @property
-    def needs_review(self):
-        return self.signature != self.reviewed or bool(self.local_changes)
-
     def mark_reviewed(self, signature):
         self.reviewed = signature
         self.local_changes = []
         self.interrupted_assignment = None
         self.save()
-
-    def retain_assignment(self, task):
-        if task:
-            self.interrupted_assignment = task
-            self.save()
 
     def waiting(self):
         peers = {p['id']:p for p in self.current.get('peers',[])}
@@ -377,28 +364,9 @@ class ProjectWorkspace:
                 self.state['merged_source'] = commit
         self.save()
 
-    def note_changes(self, files):
-        self.local_changes = list(files)[:100]
-        self.save()
-
     def context(self):
         return {**{k:self.manifest[k] for k in ('source_root','source_cwd','source_ref','branch','scope','dependencies')},
                 'repository_role':'task_delivery','task_checkout':str(self.cwd),
                 **self.current,'sync_errors':self.sync_errors,'local_changes':self.local_changes,
                 'interrupted_assignment':self.interrupted_assignment,
                 'delivery':'Reviewed work is committed to this task branch. Configured main integration uses a separately verified merge candidate; original workspace drafts are preserved.'}
-
-    def scope_errors(self, before, after):
-        if not self.scope:
-            return []
-        return [str(Path(name).relative_to(self.cwd)) for name in before.keys() | after.keys()
-                if before.get(name) != after.get(name) and not contains(self.scope,str(Path(name).relative_to(self.cwd)))]
-
-    def pending_scope_errors(self):
-        """Check the whole unpublished delta, so a later no-op cannot hide it."""
-        if not self.scope:
-            return []
-        names = git(self.cwd,'diff','--no-renames','--relative','--name-only','-z','HEAD','--','.').split('\0')
-        names += git(self.cwd,'ls-files','--others','--exclude-standard','-z','--','.').split('\0')
-        return sorted({name for name in names if name and not _ignored(self.cwd/name,self.run,cwd=self.cwd)
-                       and not contains(self.scope,name)})

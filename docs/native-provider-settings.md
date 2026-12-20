@@ -113,6 +113,8 @@ HTTP `/api/service/<action>` 和 Tauri `service_operation` 共用以下接口：
 
 协议与参数依据：[Codex 认证](https://developers.openai.com/codex/auth)、[CLI 命令](https://developers.openai.com/codex/cli/reference)、[配置参考](https://developers.openai.com/codex/config-reference)。回归入口：`cargo test -p auto-monitor-core --test codex_auth --test provider_model_catalog`、`node --test web/tests/codex-auth.spec.mjs`；真实 Tauri WebView 使用启用 `desktop-acceptance` 的构建运行 `node tools/verify-codex-auth-native.mjs`。测试使用受控 CLI 和模拟凭据，不替代真实账户、网关和费用的现场验收。
 
+历史交付的原始记录包括[核心回归](evidence/codex-authorization/rust-targeted.log)、[浏览器验收](evidence/codex-authorization/browser.log)、[Linux WebView](evidence/codex-authorization/native-auth.json)及[源码与制品回执](evidence/codex-authorization/receipt.json)。
+
 ### 自定义网关模型列表
 
 Codex 配置为 API Key 且保存了自定义服务地址时，模型目录改为使用该地址的 `GET /models`，例如基础地址 `http://gateway:8080/v1` 对应 `http://gateway:8080/v1/models`。请求携带已保存的 Bearer Key，不发起推理；不跟随重定向，时限 8 秒、响应上限 2 MiB、最多读取 5000 个模型 ID。HTTP 错误、无效 JSON 或缺少 `data` 时保留已填模型输入但清空可用目录，不混入其他账户的 Codex 缓存。
@@ -125,6 +127,8 @@ Codex 配置为 API Key 且保存了自定义服务地址时，模型目录改�
 
 配置保存后，先前版本的已完成授权/测试结果隐藏，提示重新测试连接。连接失败优先显示最后的 `turn.failed`，没有最终失败事件才使用最后一条错误；不将第一条 `Reconnecting...` 当作最终原因。HTTP 503 明确显示网关暂时不可用、稍后重试，不误导用户重新填写密钥。详情在窄窗口自动换行，保留凭据脱敏。
 
+换 Key 的历史验证保留了 [模型目录对照](evidence/codex-key-rotation/current-key-models.json)、[核心回归](evidence/codex-key-rotation/core-tests.log)、[Chrome](evidence/codex-key-rotation/browser.log)、[Linux WebView](evidence/codex-key-rotation/native.json)及[源码与制品回执](evidence/codex-key-rotation/receipt.json)。完整交付记录可通过 `git show 196f80d:docs/codex-key-rotation.md` 查阅。
+
 ### 界面区分本机 CLI 与应用 API 配置
 
 “接入方式”明确区分两种来源：
@@ -135,6 +139,8 @@ Codex 配置为 API Key 且保存了自定义服务地址时，模型目录改�
 | API 接口 · 在应用中配置 | 显示“API 接口配置”中的模型、地址与 Key，以及“API 接口连接”。“查看 API Key 状态”只说明本应用密钥是否保存；“测试连接”验证应用保存的接口，不把 CLI 共享登录混入该状态。 |
 
 两种方式都通过本机 CLI 执行，路径始终可见。切换方式保留已输入模型、地址和已存密钥，不自动删除或改写配置；保存后才生效。本次仅调整界面组织与状态说明，后台认证字段仍使用 `auth_mode=existing/api_key`，旧设置保持兼容。非 Codex 执行器继续展示原配置能力。
+
+接入方式的历史验证包括 [Chrome](evidence/codex-connection-modes/browser.log)、[Linux WebView](evidence/codex-connection-modes/native.json)及[源码与制品回执](evidence/codex-connection-modes/receipt.json)。历史截图可查看 [本机 CLI 模式](evidence/codex-connection-modes/local-cli-390.png)和[API 接口模式](evidence/codex-connection-modes/api-390.png)。完整交付记录可通过 `git show 196f80d:docs/codex-connection-modes.md` 查阅。
 
 ### 角色模型与推理强度
 

@@ -177,32 +177,6 @@ class GitHistory:
         return shlex.join(['git', '-C', str(self.cwd), 'diff', '--no-ext-diff', '--no-textconv', base, head,
                            '--', '.', *PROJECT_STATE_EXCLUDES])
 
-    def review_context(self) -> str:
-        self.verify()
-        worker = self.last_worker
-        base, head = worker['base'], worker['commit']
-        patch = self.git('diff', '--no-ext-diff', '--no-textconv', '--stat', base, head,
-                         '--', '.', *PROJECT_STATE_EXCLUDES).decode(errors='replace')
-        changes = self.git('diff', '--no-ext-diff', '--no-textconv', base, head,
-                           '--', '.', *PROJECT_STATE_EXCLUDES).decode(errors='replace')
-        return '\n'.join(['Git review in the target project is required.',
-                          f'Project directory: {self.cwd}', f'Worker conclusion: {worker["record"]}',
-                          f'Worker checkpoint: {head}', f'Round baseline: {base}',
-                          'Run BOTH commands and inspect their actual changes against the requirement and worker conclusion:',
-                          self.diff_command(base, head), self.diff_command(self.initial, head),
-                          'The first diff isolates this worker round; the second covers all work since the run baseline.',
-                          'Untracked additions and deletions are included in these Git checkpoints.',
-                          'Cite the FULL worker checkpoint hash in your evidence, plus changed-file evidence.',
-                          'Do not edit files or create Git commits; the monitor records your conclusion after you return.',
-                          'Actual Git diff stat:\n' + clipped(patch, 12000),
-                          'Monitor-executed round Git diff (run the commands above to inspect beyond this excerpt):\n' +
-                          clipped(changes, 32000)])
-
-    def review_problems(self, evidence: list[str]) -> list[str]:
-        if not any(self.last_worker['commit'] in item for item in evidence):
-            return ['Git review evidence must cite the full worker checkpoint hash: ' + self.last_worker['commit']]
-        return []
-
     def export(self) -> dict:
         return {'version': 1, 'enabled': True, 'project': str(self.cwd), 'ref': self.ref,
                 'directory': str(self.directory), 'initial': self.initial, 'head': self.head,

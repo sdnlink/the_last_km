@@ -5,7 +5,6 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
-import sys
 import tempfile
 import threading
 import unittest
@@ -13,11 +12,9 @@ from http.client import HTTPConnection
 from unittest.mock import patch
 
 from auto_monitor.cli import build_parser
-from auto_monitor.supervisor import RunConfig, Supervisor
 from console.acceptance import preflight, scan, select
 from console.server import ConsoleServer
 from console.tasks import TaskError, TaskStore
-from tests.support import ScriptedProvider, _verdict
 
 
 class NodeAcceptanceTests(unittest.TestCase):

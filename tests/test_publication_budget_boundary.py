@@ -1,44 +1,18 @@
 """A known stop or exhausted budget must not start a new local publication."""
-import json
-import re
 import subprocess
 import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from auto_monitor.git_history import GitHistoryError
 from auto_monitor.publication import PublicationRefused, publish
-from auto_monitor.supervisor import BudgetExceeded, RunConfig, Supervisor
+from auto_monitor.supervisor import BudgetExceeded
 from tests.test_business_publication import BusinessPublicationTests
-from tests.test_modules import PLAN, outcome
-from tests.support import BRIEF
-from tests.support import ScriptedProvider
 
 
 def git(root, *args):
     return subprocess.check_output(['git', '-C', str(root), *args], stderr=subprocess.DEVNULL).decode().strip()
-
-
-class Clock:
-    def __init__(self):
-        self.now = 0.0
-
-    def __call__(self):
-        return self.now
-
-
-class Reviewer(ScriptedProvider):
-    def __init__(self, root, scripts):
-        super().__init__('reviewer', scripts)
-        self.root = root
-
-    def _command(self, session, prompt, read_only):
-        if self.calls:
-            self.scripts[0]['verdict']['evidence'].append(
-                re.search(r'Worker checkpoint: ([0-9a-f]{40,64})', prompt.read_text()).group(1))
-        return super()._command(session, prompt, read_only)
 
 
 class PublicationBudgetBoundaryTests(unittest.TestCase):
@@ -54,30 +28,6 @@ class PublicationBudgetBoundaryTests(unittest.TestCase):
                         'user.email=fixture@local', 'commit', '-qm', 'initial'], check=True)
         self.before = git(self.root, 'rev-parse', 'HEAD')
         self.run = self.root / 'run'
-
-    def _monitor(self, clock):
-        worker = ScriptedProvider('worker', [{'verdict': outcome(['A'], plan=PLAN), 'touch': 'app.py'}])
-        reviewer = Reviewer(self.root, [
-            {'verdict': {}, 'text': json.dumps(BRIEF)},
-            {'verdict': outcome(['A'])},
-        ])
-        monitor = Supervisor(RunConfig(
-            'task', self.root, worker, reviewer=reviewer, workflow='review-first',
-            git_history='required', run_dir=self.run, max_rounds=1, retry_delay_s=0,
-            checks=['true'], modules=PLAN, max_runtime_s=10,
-        ), log=lambda _: None)
-        monitor._elapsed = lambda: clock.now
-        return monitor
-
-    def _assert_unpublished(self, report):
-        self.assertNotEqual(report.status, 'done')
-        self.assertEqual(git(self.root, 'rev-parse', 'HEAD'), self.before)
-        history = json.loads((self.run / 'git-history.json').read_text())
-        self.assertFalse(history.get('head'))
-        state = json.loads((self.run / 'state.json').read_text())
-        self.assertNotEqual(state['modules'][0]['status'], 'accepted')
-        self.assertTrue(report.summary or report.records[-1].verdict.gaps)
-
 
     def test_budget_during_preparation_and_stop_before_transaction_keep_refs(self):
         fixture = BusinessPublicationTests()

@@ -1,16 +1,11 @@
-import json
-import shlex
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from auto_monitor.cli import build_parser
-from auto_monitor.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.supervisor import run_command
 from auto_monitor.providers import PreparedCommand
-from auto_monitor.workspace import file_lock
-from tests.support import ScriptedProvider, _verdict
 
 
 class SupervisionTests(unittest.TestCase):

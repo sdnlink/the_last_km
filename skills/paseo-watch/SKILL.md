@@ -1,1 +1,0 @@
-../../auto_monitor/skills/paseo-watch/SKILL.md

@@ -1,15 +1,10 @@
 import copy
 import json
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from auto_monitor.audit import AuditCapacityError, AuditLedger, KEEP_CLOSED, MAX_BYTES, MAX_OPEN
-from auto_monitor.health import run_health
-from auto_monitor.supervisor import RunConfig, Supervisor
-from tests.test_modules import PLAN, outcome
-from tests.support import ScriptedProvider, _verdict
+from tests.support import _verdict
 
 
 TREE = "a" * 64

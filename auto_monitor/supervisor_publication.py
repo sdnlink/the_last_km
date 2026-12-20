@@ -37,12 +37,6 @@ class Publication:
         recovery_wait.adopted(self.run_dir)
 
 
-    def _business_head_changed(self):
-        return (isinstance(self.git_history, ApprovedHistory)
-                and self.git_history.business_commits
-                and self.git_history._business_identity() != self.git_history.business_head)
-
-
     def _sync_business_head(self, records):
         if self.project:
             self.project.sync()
@@ -70,15 +64,9 @@ class Publication:
         reopened = self.audit.invalidate(identity)
         self.quality.state['checks'] = {}
         self._delivery_tree = ''
-        self._final_check_receipt = None
         self.worker_session_id = self.reviewer_session_id = self._active_reviewer_id = ''
-        self._drop_worker_session = True
-        self._impact_snapshot = current
-        self._worker_seconds_since_review = 0.0
         self._business_update_count = history.business_update_count
         self._business_input = {'before': before, 'after': dict(history.business_head), 'count': self._business_update_count}
-        if self.project:
-            self._project_replan = True
         self._recovery_count += 1
         self._no_progress = 0
         self._recovery_note = (

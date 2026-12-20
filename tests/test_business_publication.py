@@ -1,7 +1,6 @@
 """Only reviewed code reaches the business branch; index and recovery stay safe."""
 import json
 import os
-import re
 import subprocess
 import tempfile
 import unittest
@@ -9,12 +8,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 from auto_monitor.approved_history import ApprovedHistory
-from auto_monitor.git_history import GitHistory, GitHistoryError
-from auto_monitor.publication import publish, index_path, check_unborn_staging
+from auto_monitor.git_history import GitHistoryError
+from auto_monitor.publication import publish, index_path
 from auto_monitor.supervisor import RunConfig, Supervisor
 from auto_monitor.workspace import workspace_fingerprint
-from tests.support import BRIEF
-from tests.support import ScriptedProvider, _verdict
+from tests.support import _verdict
 
 
 def git(root, *args):
@@ -54,19 +52,17 @@ class UnbornPublicationTests(unittest.TestCase):
         files = file_snapshot(self.root, ignore_dir=self.run)
         baseline = history.begin_round(1)
         app.write_text(previous_work.replace('last = 1', 'last = 2'))
-        history.prepare_review(1, baseline, publication_paths=['app.py'])
-        legacy = history.candidate['business_tree']
-        self.assertIn('first = 2', git(self.root, 'show', legacy + ':app.py'))
+        history.prepare_review(1, baseline, publication_paths=['app.py'], assignment_files=files)
 
         history = ApprovedHistory(self.root, self.run)
-        history.refresh_assignment_preview(files)
         tree = history.candidate['business_tree']
         self.assertTrue(history.candidate['assignment_rebased'])
         self.assertEqual(git(self.root, 'show', tree + ':app.py'), original.replace('last = 1', 'last = 2').strip())
         self.assertEqual(app.read_text(), previous_work.replace('last = 1', 'last = 2'))
 
     def test_conflict_recovery_retains_candidate_and_only_applies_bound_resolution(self):
-        from auto_monitor.publication_merge import RESOLUTION, resolution_key
+        from auto_monitor.publication import business_tree
+        from auto_monitor.publication_merge import PublicationConflict, RESOLUTION, resolution_key
         from auto_monitor.storage import write_json
         from auto_monitor.workspace import file_snapshot
 
@@ -88,13 +84,14 @@ class UnbornPublicationTests(unittest.TestCase):
         patch_text = 'diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-baseline\n+integrated\n'
         wrong_scope = patch_text.replace('app.py', 'other.py').replace('-baseline\n', '-other\n')
         write_json(self.run / RESOLUTION, {'binding': resolution_key(conflict), 'patch': wrong_scope})
-        history.refresh_assignment_preview(files)
-        self.assertIn('publication_conflict', history.candidate)
+        index = self.run / 'test-code-index'
+        with self.assertRaises(PublicationConflict) as error:
+            business_tree(history, index)
+        self.assertEqual(error.exception.binding, conflict)
 
         write_json(self.run / RESOLUTION, {'binding': resolution_key(conflict), 'patch': patch_text, 'source': conflict})
-        history.refresh_assignment_preview(files)
-        self.assertNotIn('publication_conflict', history.candidate)
-        self.assertEqual(git(self.root, 'show', history.candidate['business_tree'] + ':app.py'), 'integrated')
+        tree = business_tree(history, index)
+        self.assertEqual(git(self.root, 'show', tree + ':app.py'), 'integrated')
         self.assertEqual(git(self.root, 'show', 'HEAD:app.py'), 'baseline')
         self.assertEqual(app.read_text(), 'candidate\n')
 
@@ -147,23 +144,6 @@ class UnbornPublicationTests(unittest.TestCase):
         self.assertFalse(interrupted_baseline_publication({**state, 'summary': 'GitHistoryError: Missing ref'}))
 
 
-    def monitor(self, worker=None, reviewer=None, **options):
-        return Supervisor(RunConfig('task', self.root, worker or ScriptedProvider('worker', []),
-            reviewer=reviewer or ScriptedProvider('reviewer', []), workflow='review-first',
-            git_history='required', run_dir=self.run, retry_delay_s=0,
-            max_rounds=3, checks=['test -f app.py'], **options), log=lambda _:None)
-
-    def reviewer(self, planning=True):
-        class Reviewer(ScriptedProvider):
-            def _command(inner, session, prompt, read_only):
-                match = re.search(r'Worker checkpoint: ([0-9a-f]{40,64})', prompt.read_text())
-                if match:
-                    inner.scripts[0]['verdict']['evidence'].append(match[1])
-                return super()._command(session, prompt, read_only)
-        return Reviewer('reviewer', ([{'verdict':{}, 'text':json.dumps(BRIEF)}] if planning else [])
-                        + [{'verdict':_verdict('done', evidence=['app.py', 'new.py'])}])
-
-
     def test_subproject_does_not_block_or_consume_staged_sibling(self):
         self.stage_baseline()
         sub = self.root/'sub'
@@ -172,7 +152,6 @@ class UnbornPublicationTests(unittest.TestCase):
         self.run.mkdir()
         history = ApprovedHistory(sub, self.run)
         original = index_path(history).read_bytes()
-        check_unborn_staging(history)
         history.prepare_review(1, history.begin_round(1))
         publish(history, 1, _verdict('done'), _verdict('done'), '', '')
         self.assertEqual(git(self.root, 'diff', '--cached', '--name-only').splitlines(), ['app.py', 'other.py'])
@@ -465,7 +444,6 @@ class BusinessPublicationTests(unittest.TestCase):
         history=ApprovedHistory(self.root,self.run)
         before=history.begin_round(1)
         (self.root/'app.py').write_text('review candidate survives interruption\n')
-        original=history._save
         def crash_before_save():
             raise OSError('interrupted before work checkpoint save')
         with patch.object(history,'_save',side_effect=crash_before_save):

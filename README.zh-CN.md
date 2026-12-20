@@ -124,7 +124,7 @@ export AUTO_MONITER_AGENT_SETTINGS=/path/to/console-data/agents.json
 
 验收命令可省略。Reviewer 定义可验证行为，Worker 准备环境并采集实际结果；Python 传送带在审核前独立执行已批准命令，最终验收及合并候选运行完整检查，失败不能发布。配置命令时需要 Bubblewrap；调用角色前先探测环境，准备故障不消耗业务返工次数，同轮中断恢复复用有效单项回执。详见[控制器独立检查](docs/protocol-pipeline.md#控制器独立检查)。所有角色使用当前结构化协议。
 
-Web 创建、日志查看与恢复见 [控制台](console/README.md)。CLI 参数见 [完整参考](docs/cli-reference.md)。检查与证据见 [验收指南](ACCEPTANCE_GUIDE.md)。
+Web 创建、日志查看与恢复见 [控制台](console/README.md)。CLI 参数见 [完整参考](docs/cli-reference.md)。检查与证据见 [验收与证据](QUALITY_POLICY.md#验收与证据)。
 
 ## 恢复与数据
 

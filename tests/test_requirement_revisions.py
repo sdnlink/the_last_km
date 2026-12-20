@@ -5,9 +5,7 @@ import unittest
 from pathlib import Path
 
 from auto_monitor.directions import Directions
-from auto_monitor.supervisor import RunConfig, Supervisor
 from console.tasks import TaskStore
-from tests.support import ScriptedProvider, _verdict
 
 
 class RequirementRevisionTests(unittest.TestCase):

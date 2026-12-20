@@ -1,10 +1,7 @@
 """Real Git isolation, dependency acceptance, and concurrent-input recovery."""
-import concurrent.futures
-import json
 import os
 import subprocess
 import tempfile
-import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,11 +9,7 @@ from unittest.mock import patch
 from auto_monitor.locking import workspace_lease
 from auto_monitor.project_workspace import ProjectWorkspace, create, dirty_state, git, task_status, validate_scope
 from auto_monitor.storage import write_json
-from auto_monitor.supervisor import RunConfig, Supervisor
 from auto_monitor.workspace import file_lock, file_snapshot
-from tests.test_business_recovery import SnapshotReviewer
-from tests.support import BRIEF
-from tests.support import ScriptedProvider, _verdict
 
 
 class ProjectWorkspaceTests(unittest.TestCase):
@@ -113,12 +106,11 @@ class ProjectWorkspaceTests(unittest.TestCase):
     def test_unscoped_tasks_can_share_files_with_legacy_scoped_tasks(self):
         legacy = self.workspace()
         project = self.workspace([])
-        before = file_snapshot(project.cwd)
         (project.cwd/'app.py').write_text('independent task edit\n')
         (project.cwd/'new_test.py').write_text('new regression asset\n')
-        self.assertEqual(project.scope_errors(before,file_snapshot(project.cwd)),[])
-        self.assertEqual(project.pending_scope_errors(),[])
         self.assertEqual(ProjectWorkspace.open(project.cwd,project.run).scope,[])
+        self.assertEqual((project.cwd/'app.py').read_text(), 'independent task edit\n')
+        self.assertEqual((project.cwd/'new_test.py').read_text(), 'new regression asset\n')
         self.assertEqual((legacy.cwd/'app.py').read_text(),'original\n')
 
     def test_existing_linked_source_worktree_uses_repository_relative_ownership(self):
@@ -172,7 +164,7 @@ class ProjectWorkspaceTests(unittest.TestCase):
         b.mark_reviewed(b.signature)
         (a.cwd/'app.py').write_text('unaccepted draft\n')
         self.assertTrue(b.observe(force=True))
-        self.assertTrue(b.needs_review)
+        self.assertNotEqual(b.signature, b.reviewed)
         self.assertIn('app.py',b.current['peers'][0]['unaccepted_changes']['files'])
         b.sync()
         self.assertEqual((b.cwd/'app.py').read_text(),'original\n')
@@ -188,7 +180,8 @@ class ProjectWorkspaceTests(unittest.TestCase):
         self.assertEqual((a.cwd/'app.py').read_text(),'worker draft\n')
         self.assertEqual((a.cwd/'notes.txt').read_text(),'keep me')
         a.mark_reviewed(a.signature)
-        self.assertFalse(ProjectWorkspace.open(a.cwd,a.run).needs_review)
+        resumed = ProjectWorkspace.open(a.cwd,a.run)
+        self.assertEqual(resumed.reviewed, resumed.signature)
 
     def test_conflict_preserves_index_and_work_and_reports_to_reviewer(self):
         a=self.workspace()
@@ -229,24 +222,3 @@ class ProjectWorkspaceTests(unittest.TestCase):
         a.sync()
         self.assertIn('rewritten',' '.join(a.sync_errors))
         self.assertEqual(git(a.cwd,'rev-parse','HEAD'),commit)
-
-    def test_scope_check_includes_prior_turn_changes_and_rename_source(self):
-        a=self.workspace()
-        (a.cwd/'other.py').write_text('out of scope\n')
-        self.assertIn('other.py',a.pending_scope_errors())
-        git(a.cwd,'mv','shared.py','app2.py')
-        self.assertIn('shared.py',a.pending_scope_errors())
-        self.assertIn('app2.py',a.pending_scope_errors())
-
-    def monitor(self,project,worker,reviewer,**options):
-        return Supervisor(RunConfig('Original requirement',project.cwd,worker,reviewer=reviewer,
-            workflow='review-first',git_history='required',run_dir=project.run,retry_delay_s=0,
-            max_rounds=4,max_agent_calls=15,checks=['git diff --check'],**options),log=lambda _:None)
-
-    def worker(self,project,name='app.py',count=1):
-        return ScriptedProvider('worker',[{'verdict':_verdict('done',evidence=[name]),
-                'touch':str(project.cwd/name)} for _ in range(count)])
-
-    def reviewer(self,count=1):
-        return SnapshotReviewer('reviewer',[{'verdict':{},'text':json.dumps(BRIEF)} for _ in range(count)]
-                      +[{'verdict':_verdict('done',evidence=['app.py'])}])

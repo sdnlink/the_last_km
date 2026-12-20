@@ -1,7 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=Auto Monitor
-Comment=Auto Monitor
 Exec=auto-monitor-desktop
 Icon=auto-monitor-desktop
 Terminal=false

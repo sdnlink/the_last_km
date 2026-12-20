@@ -1,7 +1,7 @@
 // Real Reviewer subprocess, readonly native isolation, durable queue and browser controls.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {spawn,execFileSync} from 'node:child_process';import {createInterface} from 'node:readline';
-import {mkdtemp,mkdir,writeFile,readFile,readdir,rm,chmod} from 'node:fs/promises';import {tmpdir} from 'node:os';import path from 'node:path';
+import {mkdtemp,mkdir,writeFile,readFile,rm,chmod} from 'node:fs/promises';import {tmpdir} from 'node:os';import path from 'node:path';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 for(const width of [1100,390])test(`Reviewer analyzes composer requirements before queueing at ${width}px`,{timeout:90000},async(t)=>{
  const root=await mkdtemp(path.join(tmpdir(),'reviewer-intake-')),project=path.join(root,'project'),data=path.join(root,'data');await mkdir(project);

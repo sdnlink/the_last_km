@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from auto_monitor.cli import build_parser
 from auto_monitor.providers import resolve_provider
 from auto_monitor.supervisor import Supervisor
-from console.agent_catalog import discover, model_rows, text_models
+from console.agent_catalog import discover, text_models
 from console.tasks import TaskStore
 
 

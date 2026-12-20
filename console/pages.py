@@ -25,15 +25,14 @@ DETAIL_SECTIONS = {
 }
 
 
-def navigation(page, task_id, section):
-    def link(href, label, icon, key, *, count=False):
-        badge = '<span id="nav-count" hidden class="nav-count">0</span>' if count else ''
+def navigation():
+    def link(href, label, icon, key):
         return (f'<a class="nav-item" href="{href}" data-nav-key="{key}" title="{label}">'
-                f'<svg aria-hidden="true"><use href="#i-{icon}"/></svg><span>{label}</span>{badge}</a>')
+                f'<svg aria-hidden="true"><use href="#i-{icon}"/></svg><span>{label}</span></a>')
 
     return ('<div class="nav-section"><p>工作空间</p>'
             + link('/overview', '工作概览', 'grid', 'overview')
-            + link('/tasks', '开发任务', 'task', 'tasks', count=True)
+            + link('/tasks', '开发任务', 'task', 'tasks')
             + link('/progress', '实时协作', 'terminal', 'progress')
             + link('/resources', '资源监控', 'server', 'resources') + '</div>'
             + '<div class="nav-section"><p>配置</p>'
@@ -71,7 +70,7 @@ def _page_template(static_dir: Path, page: str, section: str, language: str) -> 
     styles = [page]
     if page in {'detail', 'progress'}:
         styles.insert(0, 'work')
-    shell = shell.replace('<!-- PAGE_CONTENT -->', content).replace('<!-- SIDE_NAVIGATION -->', navigation(page, '', section))
+    shell = shell.replace('<!-- PAGE_CONTENT -->', content).replace('<!-- SIDE_NAVIGATION -->', navigation())
     shell = translate_html(shell, language)
     shell = shell.replace('<!-- PAGE_STYLES -->', '\n'.join(f'<link rel="stylesheet" href="/pages/{name}.css" />' for name in styles))
     return shell, translate(title, language), translate(subtitle, language)

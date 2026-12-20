@@ -25,9 +25,6 @@ from console.localization import select_language, translate_html, localize_respo
 from console.supervision import SupervisionSchedule
 
 
-STATIC = Path(__file__).with_name('static')
-
-
 class ConsoleServer(ThreadingHTTPServer):
     daemon_threads = True
 

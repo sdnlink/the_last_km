@@ -112,36 +112,6 @@ def bindings(args):
     return result
 
 
-def inspect_checks(project, checks, commands=None):
-    from auto_monitor.local_test_runner import parser
-
-    runner = Path(__file__).with_name('local_test_runner.py').resolve()
-    reports = []
-    for index, command in enumerate(checks, 1):
-        if commands is not None and command not in commands:
-            continue
-        try:
-            argv = shlex.split(command)
-        except ValueError:
-            continue
-        if (len(argv) < 2 or Path(argv[1]) != runner
-                or not any(flag == '--git-tree' or flag.startswith('--git-tree=') for flag in argv[2:])):
-            continue
-        report = {'check_id': f'check:{index}'}
-        try:
-            args = parser(exit_on_error=False).parse_args(argv[2:])
-            if args.project.resolve() != project:
-                raise ValueError('候选树检查须从当前任务仓库读取 Git 对象。')
-            report.update(status='ready', test=args.path, candidates=[
-                {'git_tree': tree, 'test_blob': blob} for tree, blob, _ in bindings(args)])
-        except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            report.update(status='blocked', reason=str(exc))
-        except (SystemExit, argparse.ArgumentError):
-            report.update(status='blocked', reason='候选树检查的参数无效。')
-        reports.append(report)
-    return reports
-
-
 def execution_environment(root, *, database=None):
     """Record the machine and mounts available to the exact bound check process."""
     paths = {'project': root, 'temporary': root / os.environ.get('TMPDIR', tempfile.gettempdir())}
@@ -177,38 +147,6 @@ def execution_environment(root, *, database=None):
     except (OSError, RuntimeError) as exc:
         record['capture_error'] = str(exc)
     return record
-
-
-def environment_problems(output, trees, required_paths):
-    """Validate the environment envelope for each Git tree in a required check."""
-    if not trees:
-        return ['检查未绑定确切的 Git 树']
-    reports = {}
-    for line in output.splitlines():
-        if line.startswith('check_environment='):
-            try:
-                row = json.loads(line.split('=', 1)[1])
-            except ValueError:
-                continue
-            if isinstance(row, dict) and isinstance(row.get('git_tree'), str):
-                reports[row['git_tree']] = row
-    problems = []
-    for tree in trees:
-        row = reports.get(tree, {})
-        if (not row or row.get('capture_error') or not _OID.fullmatch(str(row.get('test_blob', '')))
-                or any(not isinstance(row.get(key), str) or not row[key] for key in ('captured_at', 'cpu_model', 'mount_namespace'))
-                or any(type(row.get(key)) is not int or row[key] <= 0 for key in ('logical_cpus', 'memory_bytes'))):
-            problems.append(f'Git 树 {tree} 缺少完整的同次运行硬件或挂载命名空间证据')
-            continue
-        paths = row.get('paths')
-        for name in required_paths:
-            path = paths.get(name) if isinstance(paths, dict) else None
-            if (not isinstance(path, dict) or any(not isinstance(path.get(key), str) or not path[key]
-                    for key in ('path', 'mount', 'device', 'filesystem', 'mount_options'))
-                    or not Path(path['path']).is_absolute() or not Path(path['mount']).is_absolute()
-                    or not Path(path['path']).is_relative_to(path['mount'])):
-                problems.append(f'Git 树 {tree} 缺少 {name} 的实际路径和挂载证据')
-    return problems
 
 
 def run_bound(args, runner):

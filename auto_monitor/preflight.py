@@ -38,12 +38,8 @@ def validate(config) -> None:
     if (config.referee is not None and type(config.referee) is not bool
             or not isinstance(config.referee_model, str) or len(config.referee_model) > 2000):
         raise ValueError('Invalid referee configuration')
-    if config.referee and (config.reviewer is None):
-        raise ValueError('Referee requires a configured independent reviewer')
     if config.workflow=='auto' and not config.resume:
         raise ValueError('Invalid workflow')
-    if config.function_dispatch and (config.workflow not in ('review-first','auto')):
-        raise ValueError('Function dispatch requires the review-first workflow')
     if not isinstance(config.quality_policy, dict):
         raise ValueError('Quality policy must be an object')
     if config.quality_policy:
@@ -59,8 +55,7 @@ def validate(config) -> None:
                 target = (config.cwd / name).resolve()
                 if not target.exists() or not target.is_relative_to(config.cwd):
                     raise ValueError('Validation paths must exist inside the project: ' + name)
-        if config.quality_policy['review_tools'] == 'files_only' and (
-                config.reviewer is None or config.reviewer.name != 'claude'):
+        if config.quality_policy['review_tools'] == 'files_only' and config.reviewer.name != 'claude':
             raise ValueError('files_only reviewer tools currently require native Claude')
         if config.quality_policy['review_tools'] == 'files_only' and config.review_isolation != 'strict':
             raise ValueError('files_only requires strict review isolation')
@@ -106,8 +101,6 @@ def validate(config) -> None:
     if not config.resume:
         from auto_monitor.check_environment import source_aliases
         source_aliases(config.check_source_aliases or [], config.checks)
-    if config.reviewer is None:
-        raise ValueError("Pass --reviewer; independent review is required")
     for provider in [config.provider, config.reviewer]:
         # Extension providers may construct commands without using binary;
         # their actual argv is still validated by subprocess.Popen.

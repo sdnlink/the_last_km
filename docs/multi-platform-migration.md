@@ -104,7 +104,7 @@ CLI 的 `tasks run` 输出原始 stdout/stderr，以任务执行结果返回退�
 | 需求、附件和增量需求 | `requirement_*.py`、`requirements_review.py`、`directions.py`、`console/attachments.py` | 原生任务支持创建、追加、调整及后续队列，支持图片、文本、PDF、Office；PDF 提取依赖本机 `pdftotext` |
 | 规划、覆盖审查和派单 | `protocol_plans.py`、`function_plan.py`、`dispatch_*.py`、`plan_changes.py` | 原生 Reviewer 规划、独立需求覆盖审查、依赖排序、范围校验和派单路由已接通 |
 | Worker → Reviewer 独立验收 | `protocol_pipeline.py`、`protocol_execution.py`、`supervisor*.py`、`pipeline_protocol.py` | 原生角色循环、只读审查、返修、检查证据绑定和候选接收已接通；Paseo daemon 会话控制已接入；受控会话完成归档失败恢复回归，真实模型角色会话仍待验收 |
-| Referee 与有限恢复 | `adaptive_recovery.py`、`business_recovery.py`、`recovery_wait.py`、`review_guard.py` | 原生 Referee 诊断与恢复路由、有限格式修复和重复路径阻断已接通；现场恢复依赖已登记的本机执行能力 |
+| Referee 与有限恢复 | `protocol_pipeline.py`、`business_recovery.py`、`recovery_wait.py`、`review_guard.py` | 原生 Referee 诊断与恢复路由、有限格式修复和重复路径阻断已接通；现场恢复依赖已登记的本机执行能力 |
 | 执行预算、额度和运行时间 | `limits.py`、`quota.py`、`metering.py`、`run_timing.py` | 原生流水线累计保存运行时间、模型调用与存储预算，支持追加上限后沿检查点恢复 |
 | 工作副本、Git 发布与回滚 | `workspace.py`、`project_workspace.py`、`publication*.py`、`main_merge*.py`、`pending_publication.py` | 多仓库隔离工作副本、逐派单提交与合并、冲突返工和交付清单已接通；不同仓库的 Git 引用不具备瞬时原子更新 |
 | 原生检查、函数范围、浏览器证据 | `local_test*.py`、`native_test*.py`、`function_*.py`、`test_observation.py`、`worker_artifacts.py` | 原生任务支持检查命令、允许修改范围、现场回执与候选证据复用；浏览器操作仍须由实际浏览器执行并回传对应候选证据 |

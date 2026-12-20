@@ -10,11 +10,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from auto_monitor.cli import main
-from auto_monitor.paths import project_runs_dir
 from auto_monitor.retention import run_storage
 from auto_monitor.storage import write_json
-from auto_monitor.supervisor import RunConfig, Supervisor
-from tests.support import ScriptedProvider, _verdict
 
 
 class RetentionTests(unittest.TestCase):
@@ -173,7 +170,6 @@ class RetentionTests(unittest.TestCase):
         run = self.run_dir("contains space")
         mounted = str(run / "mounted").replace(" ", r"\040")
         mountinfo = f"36 25 0:32 / {mounted} rw - tmpfs tmpfs rw\n"
-        from auto_monitor import retention
         original = Path.read_text
 
         def read(path, *args, **kwargs):

@@ -7,9 +7,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from auto_monitor.cli import main
-from auto_monitor.providers import resolve_provider
-from auto_monitor.supervisor import RunConfig, Supervisor
-from tests.support import ScriptedProvider
 
 
 class ReleaseTests(unittest.TestCase):

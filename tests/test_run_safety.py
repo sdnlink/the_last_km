@@ -1,20 +1,16 @@
 import contextlib
-import gzip
 import io
 import json
-import shlex
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
 
 from auto_monitor.cli import main
-from auto_monitor.providers import PreparedCommand, resolve_provider
-from auto_monitor.supervisor import RunConfig, Supervisor, run_command
-from auto_monitor.workspace import file_snapshot, preserve_tree, restore_reviewer_writes, workspace_fingerprint
-from tests.support import ScriptedProvider, _verdict
+from auto_monitor.providers import PreparedCommand
+from auto_monitor.supervisor import run_command
+from auto_monitor.workspace import file_snapshot, workspace_fingerprint
 
 
 class WorkspaceScopeTests(unittest.TestCase):
@@ -36,30 +32,6 @@ class WorkspaceScopeTests(unittest.TestCase):
             fingerprint = workspace_fingerprint(root)
             (root / "target/artifact").write_text("new build output")
             self.assertEqual(workspace_fingerprint(root), fingerprint)
-            backup = preserve_tree(root, root / ".auto-monitor")
-            self.assertEqual(len(backup.saved), 3)
-            # A reviewer cannot hide an added file by changing ignore rules.
-            (root / ".gitignore").write_text("hidden.py\n")
-            (root / "hidden.py").write_text("reviewer write")
-            tracked.write_text("reviewer edit")
-            restored = restore_reviewer_writes(root, backup)
-            self.assertIn("hidden.py", restored)
-            self.assertFalse((root / "hidden.py").exists())
-            self.assertEqual(tracked.read_text(), "tracked source")
-            self.assertEqual((root / ".gitignore").read_text(), "cache/\n*.generated\n")
-
-    def test_failed_restoration_keeps_the_original_backup(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "app.py").write_text("worker content")
-            backup = preserve_tree(root, root / ".auto-monitor")
-            (root / "app.py").write_text("reviewer content")
-            with patch("auto_monitor.workspace.shutil.copy2", side_effect=OSError("restore failed")):
-                with self.assertRaisesRegex(RuntimeError, "Backup retained"):
-                    restore_reviewer_writes(root, backup)
-            self.assertTrue(backup.root.exists())
-            self.assertEqual(backup.saved[str(root / "app.py")].read_text(), "worker content")
-            backup.cleanup()
 
 
 class UsefulOutputTests(unittest.TestCase):

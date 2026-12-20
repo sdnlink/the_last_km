@@ -8,14 +8,12 @@ import unittest
 from http.client import HTTPConnection
 from pathlib import Path
 from unittest.mock import patch
-from types import SimpleNamespace
 
 from console.acceptance import scan,select,preflight
 from console.tasks import TaskStore,TaskError
 from console.server import ConsoleServer
 from auto_monitor.cli import build_parser
-from auto_monitor.supervisor import RunConfig,Supervisor
-from tests.support import ScriptedProvider,_verdict
+from tests.support import _verdict
 
 
 class AcceptanceGuideTests(unittest.TestCase):

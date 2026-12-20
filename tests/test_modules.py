@@ -1,12 +1,8 @@
 import copy
-import json
-import tempfile
 import unittest
-from pathlib import Path
 
 from auto_monitor.modules import ModuleLedger, definitions
-from auto_monitor.supervisor import RunConfig, Supervisor
-from tests.support import ScriptedProvider, _verdict
+from tests.support import _verdict
 
 
 PLAN = [

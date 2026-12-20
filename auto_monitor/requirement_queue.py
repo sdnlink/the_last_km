@@ -1,3 +1,4 @@
+# AM-CONTRACT CLEAN1: _append 接收持锁且已校验的需求，为新条目分配 UUID 并按指定位置保存。
 """User-authored follow-up requirements; the supervisor checkpoint owns progress."""
 
 import json
@@ -78,31 +79,14 @@ class RequirementQueue:
             self._editable(state)
             return self._append(text, position, state, attachments=attachments)
 
-    def append_discovery(self, *, criterion, summary, quote, observation, validation, log, directions):
-        """Append one verified in-scope finding once, including across restarts."""
-        from auto_monitor.candidate_checks import digest
-
-        ident = digest([criterion, *(' '.join(text.split()).casefold() for text in (quote, observation, validation))])[:32]
-        text = f'{summary}\n\n原需求依据\n{quote}\n\n实际证据\n{observation}\n日志 {log}\n\n验收要求\n{validation}'
-        with self.directions.lock():
-            state = self.state()
-            self._editable(state)
-            if self.directions.messages() != directions:
-                raise ValueError('用户要求已更新，请按最新范围复核这个发现。')
-            if existing := next((row for row in self.items() if row['id'] == ident), None):
-                return existing
-            return self._append(text, 'last', state, ident=ident)
-
-    def _append(self, text, position, state, *, ident=None, attachments=None):
+    def _append(self, text, position, state, *, attachments=None):
         items = self.items()
         ids = [item['id'] for item in self.snapshot(state)['waiting']]
         if not isinstance(position, str) or position not in ['first', 'last', *ids]:
             raise ValueError('所选需求已离开等待队列，请刷新后重新选择插队位置')
         if len(items) >= self.MAX_ITEMS:
             raise ValueError('本任务排队需求已达到 31 条上限，请创建后续任务')
-        if len(text) > 4000:
-            raise ValueError('排队需求超过 4000 字。')
-        item = {'id': ident or uuid.uuid4().hex, 'text': text.strip(), 'at': now()}
+        item = {'id': uuid.uuid4().hex, 'text': text.strip(), 'at': now()}
         if attachments:
             item['attachments'] = attachments
         index = 0 if position == 'first' else len(ids) if position == 'last' else ids.index(position)

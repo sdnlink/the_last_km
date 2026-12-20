@@ -1,13 +1,9 @@
-"""Local readiness inputs and exact checkpoint binding for deferred assignments."""
+"""Validate readiness-receipt configuration for deferred assignments."""
 
 from pathlib import Path
 
 from auto_monitor.paths import PROJECT_STATE_NAMES
 from auto_monitor.quality import relative_path
-
-WAIT_FILE = 'dispatch-input-wait.json'
-DELIVERY_WAIT_FILE = 'delivery-input-wait.json'
-
 
 def validate_readiness(spec):
     if set(spec) != {'path', 'environment', 'executor', 'max_age_s'}:

@@ -1,5 +1,4 @@
 """Queued requests start after acceptance, never as amendments to the current work."""
-import json
 import os
 import subprocess
 import tempfile
@@ -7,15 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from auto_monitor import recovery_wait
 from auto_monitor.requirement_queue import RequirementQueue
 from auto_monitor.storage import write_json
-from auto_monitor.supervisor import RunConfig, Supervisor
 from console.tasks import TaskError, TaskStore
-from tests.test_requirement_follow_up import CitingReviewer
-from tests.support import BRIEF
-from tests.support import ScriptedProvider, _verdict
-from tests.support import FunctionWorker, task, plan, result, CHECK
 
 
 class RequirementQueueTests(unittest.TestCase):
@@ -33,24 +26,6 @@ class RequirementQueueTests(unittest.TestCase):
         (self.root / 'app.py').write_text('base\n')
         subprocess.run(['git', '-C', str(self.root), 'add', 'app.py'], check=True)
         subprocess.run(['git', '-C', str(self.root), 'commit', '-qm', 'base'], check=True)
-
-    def monitor(self, worker, reviewer, resume=False, **extra):
-        return Supervisor(RunConfig('' if resume else 'Implement current requirement only.', self.root,
-            worker, reviewer=reviewer, workflow='auto' if resume else 'review-first', resume=resume,
-            run_dir=self.run, git_history='required', checks=['test -f app.py'],
-            max_rounds=10, retry_delay_s=0, **extra), log=lambda _: None)
-
-    def reviewer(self, count):
-        scripts = []
-        for _ in range(count):
-            scripts.extend([{'verdict': {}, 'text': json.dumps(BRIEF)},
-                            {'verdict': _verdict('done', evidence=['app.py']), 'cite': True}])
-        return CitingReviewer(scripts, self.root)
-
-    def worker(self, count):
-        return ScriptedProvider('worker', [{'verdict': _verdict('done', evidence=['app.py']),
-                                           'touch': 'app.py'} for _ in range(count)])
-
 
     def test_active_or_completed_request_cannot_be_removed_or_used_as_insert_anchor(self):
         first = self.queue.append('ACTIVE')

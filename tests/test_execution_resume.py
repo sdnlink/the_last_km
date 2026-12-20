@@ -3,8 +3,6 @@ from unittest.mock import patch
 import contextlib
 import io
 import json
-import shlex
-import subprocess
 import sys
 import tempfile
 import threading
@@ -12,9 +10,8 @@ import unittest
 from pathlib import Path
 
 from auto_monitor.cli import main
-from auto_monitor.supervisor import RunConfig, Supervisor, _EXECUTION_DEFAULTS
-from auto_monitor.providers import resolve_provider
-from tests.support import ScriptedProvider, _verdict
+from auto_monitor.supervisor import RunConfig, Supervisor
+from tests.support import ScriptedProvider
 
 
 class ExecutionResumeTests(unittest.TestCase):

@@ -174,7 +174,7 @@ class GitMaintenanceTests(unittest.TestCase):
         stamp=time.time()-100*86400;os.utime(bundle,(stamp,stamp))
         preview=self.maintenance(operation='cleanup',keep_runs=0,older_than=0,keep_archives=0)
         self.assertTrue(preview['archives'][0]['selected']);self.assertTrue(bundle.exists())
-        preserved=self.maintenance(operation='cleanup',keep_runs=0,older_than=0,keep_archives=1,apply=True)
+        self.maintenance(operation='cleanup',keep_runs=0,older_than=0,keep_archives=1,apply=True)
         self.assertTrue(bundle.exists())
         applied=self.maintenance(operation='cleanup',keep_runs=0,older_than=0,keep_archives=0,apply=True)
         self.assertEqual(applied['errors'],[]);self.assertFalse(bundle.exists())
@@ -212,7 +212,7 @@ class GitMaintenanceTests(unittest.TestCase):
                 result=self.maintenance(operation='cleanup',keep_runs=0,older_than=0,apply=True)
                 row=next(v for v in result['runs'] if v['run_dir']==str(run))
                 self.assertFalse(row['selected'])
-                storage=run_storage(self.root,runs_dir=self.runs,keep_runs=0,older_than=0,apply=True)
+                run_storage(self.root,runs_dir=self.runs,keep_runs=0,older_than=0,apply=True)
                 self.assertTrue(run.exists())
                 with self.assertRaisesRegex(ValueError,'待恢复的提交记录'):
                     with inactive_run(run):

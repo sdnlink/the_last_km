@@ -1,6 +1,5 @@
 """A failed console startup must not leave its CLI waiting or running unowned."""
 import json
-import os
 import signal
 import subprocess
 import sys

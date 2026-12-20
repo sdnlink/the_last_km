@@ -1,7 +1,6 @@
 import contextlib
 import io
 import json
-import os
 import sys
 import tempfile
 import unittest
@@ -10,10 +9,9 @@ from pathlib import Path
 
 from auto_monitor.cli import main
 from auto_monitor.health import run_health
-from auto_monitor.providers import PreparedCommand, resolve_provider
-from auto_monitor.supervisor import RunConfig, Supervisor, run_command
+from auto_monitor.providers import PreparedCommand
+from auto_monitor.supervisor import run_command
 from auto_monitor.workspace import file_lock
-from tests.support import ScriptedProvider, _verdict
 
 
 class BudgetTests(unittest.TestCase):

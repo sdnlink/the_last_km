@@ -5,15 +5,12 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from auto_monitor import candidate_checks, dispatch_inputs, recovery_wait
+from auto_monitor import recovery_wait
 from auto_monitor.storage import write_json
 from auto_monitor.supervisor import RunConfig, Supervisor
 from console import lifecycle
 from console.tasks import TaskError, TaskStore
-from tests.support import FunctionWorker
-from tests.support import final_task, planning
-from tests.support import ScriptedProvider, _verdict
-from tests.support import CHECK, result, verification_task
+from tests.support import ScriptedProvider
 
 
 class LifecycleRecoveryTests(unittest.TestCase):

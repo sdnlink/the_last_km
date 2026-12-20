@@ -167,7 +167,7 @@ print(json.dumps({{'status':'continue','scope':'requirement','summary':'继续�
         self.wait_for(lambda: task['id'] not in self.original._children)
         run = Path(task['run_dir'])
         self.imported = TaskStore(self.root / 'imported-data', self.project, [run.parent])
-        found = self.imported.overview()['tasks'][0]
+        found = self.imported.detail(self.imported.task_summaries()['tasks'][0]['id'])
         self.assertFalse(found['managed'])
         self.assertIn('resume', found['actions'])
         return found, run
@@ -209,9 +209,9 @@ print(json.dumps({{'status':'continue','scope':'requirement','summary':'继续�
                 self.wait_for(lambda: request()[1]['status'] == 'running')
                 self.assertEqual(self.imported._get(ident)['launcher'], launcher)
                 restored = TaskStore(self.root / 'imported-data', self.project, [run.parent])
-                tasks = restored.overview()['tasks']
+                tasks = restored.task_summaries()['tasks']
                 self.assertEqual([t['id'] for t in tasks], [ident])
-                self.assertTrue(tasks[0]['managed'])
+                self.assertTrue(restored.detail(ident)['managed'])
                 saved_args = self.imported._get(ident)['resume_argv']
                 self.assertIn('--model=worker-fixture', saved_args)
                 self.assertIn('--reviewer-model=review-fixture', saved_args)

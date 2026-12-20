@@ -1,18 +1,13 @@
 import json
-import shlex
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
-from auto_monitor.quality import Quality, policy
 from auto_monitor.metering import UsageMeter
 from auto_monitor.modules import ModuleLedger
-from auto_monitor.supervisor import RunConfig, Supervisor
+from auto_monitor.supervisor import RunConfig
 from auto_monitor.providers import PreparedCommand
-from auto_monitor.verdict import Verdict
-from auto_monitor.workspace import file_snapshot
-from tests.support import ScriptedProvider, _verdict
+from tests.support import _verdict
 
 PLAN = _verdict('done')['modules']
 
@@ -22,9 +17,6 @@ class QualityPolicyTests(unittest.TestCase):
  def setUp(self):
   self.temp=tempfile.TemporaryDirectory(); self.root=Path(self.temp.name)
  def tearDown(self): self.temp.cleanup()
- def run_loop(self,worker,reviewer=None,**options):
-  return Supervisor(RunConfig('task',self.root,worker,reviewer=reviewer,no_review=reviewer is None,
-   git_history='off',run_dir=self.root/'run',retry_delay_s=0,modules=PLAN,**options),log=lambda _:None).run()
  def test_scoped_invalidation_propagates_dependencies_and_unknown_files_invalidate_all(self):
   plan=[{'id':'A','title':'A','acceptance':['ok'],'files':['a.py']},
         {'id':'B','title':'B','acceptance':['ok'],'files':['b.py'],'depends_on':['A']},

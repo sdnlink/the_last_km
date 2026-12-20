@@ -1,18 +1,9 @@
-import json
-import sys
-import tempfile
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from auto_monitor.audit import AuditLedger
 from auto_monitor.modules import ModuleLedger
-from auto_monitor.providers import PreparedCommand
-from auto_monitor.runtime_policy import RetryWatch, reserve_seconds
-from auto_monitor.supervisor import Supervisor
-from auto_monitor.verdict import Verdict
-from tests.support import ScriptedProvider, _verdict
-from tests.support import BRIEF
+from auto_monitor.runtime_policy import RetryWatch
 
 TREE='a'*64
 PLAN=[{'id':key,'title':key,'acceptance':['works']} for key in ['Web','Native']]

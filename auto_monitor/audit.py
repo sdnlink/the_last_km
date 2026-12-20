@@ -16,7 +16,6 @@ MAX_BYTES = 512 * 1024
 FINDING_KEY = re.compile(r'^([\w.-]+)\s*[/／:]\s*\[([^|\]\n]+)\|([^|\]\n]+)\|([^|\]\n]+)\|([^|\]\n]+)\]')
 _MODULE_PREFIX_RE = re.compile(r'^([A-Za-z0-9_.-]+)\s*[／/:：]')
 _AUD_ID_RE = re.compile(r'AUD-[1-9][0-9]{0,11}')
-_FOREIGN_AUD_RE = re.compile(r'^(AUD-[1-9][0-9]{0,11})\s*[:：]\s*(.+)$', re.S)
 
 
 def finding_key(text):
@@ -73,29 +72,6 @@ class AuditLedger:
 
     def export(self) -> dict:
         return {"next_id": self.next_id, "pruned_closed": self.pruned_closed, "items": copy.deepcopy(self.items)}
-
-    def local_findings(self, findings):
-        """Foreign references may describe new defects, never authorize closures.
-
-        Resolve against the ledger BEFORE allocation so a new local number
-        cannot accidentally alias a later foreign reference in the same review.
-        Keep the source reference as prose for provenance and stable deduplication.
-        """
-        known = {item['id'] for item in self.items}
-        result, references = [], []
-        for finding in findings:
-            if isinstance(finding, str) and len(finding.encode('utf-8')) > 2000:
-                raise AuditCapacityError('Audit finding exceeds 2000 UTF-8 bytes; simplify the finding before continuing')
-            text = _text(finding)
-            match = _FOREIGN_AUD_RE.match(text)
-            if match and match[1] not in known:
-                text = match[2] + f' [external audit reference: {match[1]}]'
-                if len(text.encode('utf-8')) > 2000:
-                    raise AuditCapacityError('Audit finding with provenance exceeds 2000 UTF-8 bytes; simplify the finding before continuing')
-                _text(text)
-                references.append({'source_id': match[1], 'finding': text})
-            result.append(text)
-        return result, references
 
     def _commit(self, items: list[dict], next_id: int) -> None:
         if sum(item["status"] != "resolved" for item in items) > MAX_OPEN:
@@ -171,22 +147,6 @@ class AuditLedger:
             raise
         self.items, self.next_id, self.pruned_closed = staged.items, staged.next_id, staged.pruned_closed
         return reported, closed
-
-    def reconcile_modules(self, known_modules) -> list[dict]:
-        """Repair legacy blanket ownership from the original reviewer prefix.
-
-        IDs, findings, states and resolution evidence are preserved. Unknown or
-        ambiguous prefixes keep their conservative saved ownership.
-        """
-        changes = []
-        for item in self.items:
-            modules = finding_modules(item['summary'], known_modules, item['module_ids'])
-            if modules != item['module_ids']:
-                changes.append({'id': item['id'], 'before': item['module_ids'], 'after': modules})
-                item['module_ids'] = modules
-                if item['resolution']:
-                    item['resolution'].pop('check_paths', None)
-        return changes
 
     def resolve(self, proposals: object, index: int, tree: str, check_evidence, *, check_paths=None) -> list[str]:
         proposals = resolutions(proposals)

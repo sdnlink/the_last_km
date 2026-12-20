@@ -171,6 +171,7 @@ require('node:fs').writeFileSync(${JSON.stringify(openedDirectory)},process.argv
   const run=path.join(state,'native-runs/task-1/workflow.json');
   const ready=JSON.parse(await readFile(run,'utf8'));
   assert.equal(ready.pending.task_id,'FINAL');
+  assert.match(await readFile(path.join(project,'design','方案对比.md'),'utf8'), /备选方案/);
   await assert.rejects(readFile(path.join(project,'design','设计规范.md')),{code:'ENOENT'});
   await finalSignoff.click();
   await page.locator('.task-button[data-task-state="Succeeded"]').waitFor();
@@ -181,6 +182,7 @@ require('node:fs').writeFileSync(${JSON.stringify(openedDirectory)},process.argv
   const headers={Origin:url};
   const progress=await page.request.post(`${url}/api/tasks/task-1/business-progress`,{headers,data:{}});
   const assignments=(await progress.json()).assignments;
+  const signedCommits=new Map();
   for (const assignment of assignments) {
     const response=await page.request.post(`${url}/api/tasks/task-1/git-record`,{
       headers,data:{delivery_id:assignment.delivery_id}
@@ -188,8 +190,9 @@ require('node:fs').writeFileSync(${JSON.stringify(openedDirectory)},process.argv
     assert.equal(response.ok(),true,await response.text());
     const result=await response.json();
     assert.equal(result.audit.status,'verified');
-    if (!gitRepo) assert.equal(result.delivery.written_to_directory,assignment.id==='FINAL');
+    if (!gitRepo) assert.equal(result.delivery.written_to_directory,['OPTIONS','FINAL'].includes(assignment.id));
     if (['OPTIONS','FINAL'].includes(assignment.id)) {
+      signedCommits.set(assignment.id,result.commit);
       assert.equal(result.audit.content.reviewer.action,'accept');
     } else {
       assert.equal(result.audit.content.reviewer,null);
@@ -202,8 +205,10 @@ require('node:fs').writeFileSync(${JSON.stringify(openedDirectory)},process.argv
   if(gitRepo){assert.match(git('show','main:design/设计规范.md'),/方案 B/);}
   else{
     await assert.rejects(readFile(path.join(project,'.git')),{code:'ENOENT'});
-    assert.equal(history.versions.length,1);
-    const restored=await page.request.post(`${url}/api/service/project-history`,{headers:{Origin:url},data:{path:project,action:'restore',commit:history.versions[0].commit}});
+    assert.deepEqual(new Set(history.versions.map(version=>version.commit)),new Set(signedCommits.values()));
+    const finalCommit=signedCommits.get('FINAL');
+    assert.ok(finalCommit);
+    const restored=await page.request.post(`${url}/api/service/project-history`,{headers:{Origin:url},data:{path:project,action:'restore',commit:finalCommit}});
     assert.equal(restored.ok(),true,await restored.text());
     assert.equal(await readFile(path.join((await restored.json()).workspace,'source.js'),'utf8'),'original\n');
     const next=await page.request.post(`${url}/api/tasks`,{headers:{Origin:url},data:{
@@ -211,6 +216,6 @@ require('node:fs').writeFileSync(${JSON.stringify(openedDirectory)},process.argv
     }});
     assert.equal(next.ok(),true,await next.text());
     const copy=path.join(state,'native-runs/task-2/checkout');
-    assert.equal(execFileSync(hostGit,['-C',copy,'rev-parse','HEAD'],{encoding:'utf8'}).trim(),history.versions[0].commit);
+    assert.equal(execFileSync(hostGit,['-C',copy,'rev-parse','HEAD'],{encoding:'utf8'}).trim(),finalCommit);
   }
 });

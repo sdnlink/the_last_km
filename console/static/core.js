@@ -75,7 +75,7 @@ export async function runAction(id, action) {
   catch(error){toast(error.message,true);}
   finally{pending.delete(id);$$(`[data-action][data-id="${id}"]`).forEach(el=>el.disabled=false);}
 }
-export function selectNavigation(page, filter='all', section='home') {
+function selectNavigation(page) {
   const selected=page==='detail'?'tasks':page;
   $$('[data-nav-key]').forEach(el=>{
     const current=el.dataset.navKey===selected;
@@ -89,8 +89,7 @@ export function initialize() {
   document.body.dataset.hidden=String(document.hidden);
   $('#connection').innerHTML=stateLabel('running',i18n('正在连接本地服务'));
   $('#workspace-name').textContent=document.body.dataset.workspace.split('/').filter(Boolean).at(-1)||'/';
-  const filter=new URLSearchParams(globalThis.location?.search||'').get('status')||'all';
-  selectNavigation(document.body.dataset.page,filter,document.querySelector('[data-section]')?.dataset?.section||'home');
+  selectNavigation(document.body.dataset.page);
   let backdropStart=null;
   const outside=(dialog,event)=>{
     const rect=dialog.getBoundingClientRect();

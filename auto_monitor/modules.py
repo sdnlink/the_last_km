@@ -96,31 +96,6 @@ class ModuleLedger:
         for item in proposed:
             self.items.setdefault(item["id"], {**item, "status": "pending", "evidence": [], "round": 0})
 
-    def coverage(self, worker, reviewer=None) -> list[str]:
-        verdicts = [worker] if reviewer is None else [worker, reviewer]
-        errors = []
-        if not self.items:
-            errors.append("Declare the full original requirement as modules with stable IDs and acceptance criteria before claiming completion.")
-        for verdict in verdicts:
-            if len(set(verdict.module_ids)) != len(verdict.module_ids) or set(verdict.module_ids) - self.items.keys():
-                errors.append("Completion names duplicate or unknown module IDs; use the monitor module ledger.")
-            if verdict.scope == "module" and not verdict.module_ids:
-                errors.append("Module completion must name the completed module_ids.")
-        covered = set(worker.module_ids)
-        if reviewer is not None:
-            covered &= set(reviewer.module_ids)
-        for key in covered & self.items.keys():
-            missing_deps = [dep for dep in self.items[key].get("depends_on", []) if self.items[dep]["status"] != "accepted" and dep not in covered]
-            if missing_deps:
-                errors.append(f"Module {key} requires accepted dependencies: {', '.join(missing_deps)}")
-        if all(verdict.scope == "requirement" for verdict in verdicts):
-            missing = {key for key, item in self.items.items() if item["status"] != "accepted"} - covered
-            if missing:
-                errors.append("Original requirement still has unaccepted modules: " + ", ".join(sorted(missing)))
-        elif not any(self.items[key]["status"] != "accepted" for key in covered if key in self.items):
-            errors.append("No new module was jointly accepted; implement the next pending module or verify the whole requirement.")
-        return errors
-
     def accept(self, worker, reviewer, index: int, tree: str = "") -> tuple[str, ...]:
         """Record joint acceptance and return only modules that changed state."""
         covered = set(worker.module_ids)

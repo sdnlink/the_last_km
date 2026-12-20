@@ -1,0 +1,224 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "CONVEYOR-1",
+    "CONVEYOR-2",
+    "CONVEYOR-3"
+  ],
+  "content": "核心投递、持久化和 CLI 入口契约位于真实源文件头。",
+  "functions": [
+    {
+      "id": "CV-1",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "status",
+      "signature": "pub fn status(directory: &Path) -> Result<Value, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [
+        "打开只读投影，返回当前阶段和所有可投递对象。",
+        "保持原状态语义和调用方可复查的结果。"
+      ],
+      "comment": "打开只读投影，返回当前阶段和所有可投递对象。"
+    },
+    {
+      "id": "CV-2",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "submit",
+      "signature": "pub fn submit(directory: &Path, actor: Role, raw: &str) -> Result<Value, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [
+        "解析信封，按可信角色追加，再返回新投影。",
+        "保持原状态语义和调用方可复查的结果。"
+      ],
+      "comment": "解析信封，按可信角色追加，再返回新投影。"
+    },
+    {
+      "id": "CV-3",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "message",
+      "signature": "fn message(raw: &str) -> Result<Message, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [
+        "校验信封字段、大小、编号和问题结构，不读取业务产物。",
+        "不接受与本轮投递或数据格式不符的输入。"
+      ],
+      "comment": "校验信封字段、大小、编号和问题结构，不读取业务产物。"
+    },
+    {
+      "id": "CV-4",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "recipient",
+      "signature": "fn recipient(stage: Stage) -> Option<Role>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [
+        "按阶段返回接收角色，内部队列和终态无接收者。",
+        "保持原状态语义和调用方可复查的结果。"
+      ],
+      "comment": "按阶段返回接收角色，内部队列和终态无接收者。"
+    },
+    {
+      "id": "CV-5",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "next_stage",
+      "signature": "fn next_stage(stage: Stage, verdict: Verdict) -> Option<Stage>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [
+        "使用封闭表返回后继阶段或拒绝未定义的动作。",
+        "保持原状态语义和调用方可复查的结果。"
+      ],
+      "comment": "使用封闭表返回后继阶段或拒绝未定义的动作。"
+    },
+    {
+      "id": "CV-6",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "ready",
+      "signature": "fn ready(state: &Status) -> Vec<Delivery<'_>>",
+      "criterion_ids": [
+        "CONVEYOR-1",
+        "CONVEYOR-3"
+      ],
+      "steps": [
+        "列出项目及派单可投递阶段，并按图判断前置派单是否完成。",
+        "保持原状态语义和调用方可复查的结果。"
+      ],
+      "comment": "列出项目及派单可投递阶段，并按图判断前置派单是否完成。"
+    },
+    {
+      "id": "CV-7",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "plan",
+      "signature": "fn plan(payload: &Value) -> Result<Vec<Assignment>, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [
+        "校验规划声明的 T 队列和依赖图，使用现有排序算法。",
+        "不接受与本轮投递或数据格式不符的输入。"
+      ],
+      "comment": "校验规划声明的 T 队列和依赖图，使用现有排序算法。"
+    },
+    {
+      "id": "CV-8",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "affected",
+      "signature": "fn affected(state: &Status, payload: &Value) -> Result<BTreeSet<String>, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [
+        "解析已存在的受影响 T 列表，拒绝未知、重复及空列表。",
+        "不接受与本轮投递或数据格式不符的输入。"
+      ],
+      "comment": "解析已存在的受影响 T 列表，拒绝未知、重复及空列表。"
+    },
+    {
+      "id": "CV-9",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "apply",
+      "signature": "fn apply(state: &mut Status, report: &Message, actor: Role) -> Result<(), String>",
+      "criterion_ids": [
+        "CONVEYOR-1",
+        "CONVEYOR-3"
+      ],
+      "steps": [
+        "核对当前投递和上条消息，查表转移并更新等待、轮次及派单列表。",
+        "不接受与本轮投递或数据格式不符的输入。"
+      ],
+      "comment": "核对当前投递和上条消息，查表转移并更新等待、轮次及派单列表。"
+    },
+    {
+      "id": "CV-10",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "snapshot",
+      "signature": "fn snapshot(state: &Status) -> Value",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [
+        "把可重放的项目与派单状态和路由目的地输出为 JSON。",
+        "保持原状态语义和调用方可复查的结果。"
+      ],
+      "comment": "把可重放的项目与派单状态和路由目的地输出为 JSON。"
+    },
+    {
+      "id": "CV-11",
+      "file": "crates/auto-monitor-core/src/conveyor_journal.rs",
+      "symbol": "lock",
+      "signature": "fn lock(directory: &Path) -> Result<File, String>",
+      "criterion_ids": [
+        "CONVEYOR-2"
+      ],
+      "steps": [
+        "打开并持有目录专用排他锁，读写共用该锁。",
+        "保持原状态语义和调用方可复查的结果。"
+      ],
+      "comment": "打开并持有目录专用排他锁，读写共用该锁。"
+    },
+    {
+      "id": "CV-12",
+      "file": "crates/auto-monitor-core/src/conveyor_journal.rs",
+      "symbol": "replay",
+      "signature": "fn replay(directory: &Path) -> Result<(Status, BTreeMap<String, Entry>), String>",
+      "criterion_ids": [
+        "CONVEYOR-2"
+      ],
+      "steps": [
+        "按连续编号重放完整原始信封并识别重复、日志损坏。",
+        "保持原状态语义和调用方可复查的结果。"
+      ],
+      "comment": "按连续编号重放完整原始信封并识别重复、日志损坏。"
+    },
+    {
+      "id": "CV-13",
+      "file": "crates/auto-monitor-core/src/conveyor_journal.rs",
+      "symbol": "read",
+      "signature": "pub(super) fn read(directory: &Path) -> Result<Status, String>",
+      "criterion_ids": [
+        "CONVEYOR-2"
+      ],
+      "steps": [
+        "锁内读取稳定消息日志，重建状态及队列。",
+        "保持原状态语义和调用方可复查的结果。"
+      ],
+      "comment": "锁内读取稳定消息日志，重建状态及队列。"
+    },
+    {
+      "id": "CV-14",
+      "file": "crates/auto-monitor-core/src/conveyor_journal.rs",
+      "symbol": "append",
+      "signature": "pub(super) fn append(directory: &Path, actor: Role, raw: &str, report: &Message) -> Result<Status, String>",
+      "criterion_ids": [
+        "CONVEYOR-2"
+      ],
+      "steps": [
+        "锁内核对重试、执行转移、原子保存事件后才返回新状态。",
+        "不接受与本轮投递或数据格式不符的输入。"
+      ],
+      "comment": "锁内核对重试、执行转移、原子保存事件后才返回新状态。"
+    },
+    {
+      "id": "CV-15",
+      "file": "crates/auto-monitor-cli/src/conveyor_commands.rs",
+      "symbol": "run",
+      "signature": "pub(super) fn run(args: &[OsString]) -> Result<i32, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [
+        "解析状态和投递操作，成功返回 JSON，拒收时附原消息。",
+        "不接受与本轮投递或数据格式不符的输入。"
+      ],
+      "comment": "解析状态和投递操作，成功返回 JSON，拒收时附原消息。"
+    }
+  ]
+}

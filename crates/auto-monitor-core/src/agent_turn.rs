@@ -505,9 +505,11 @@ pub(super) fn routing_error(error: crate::supervisor::RouteError) -> String {
     }
 }
 
+// AM-CONTRACT STRICT4: 角色外部上下文使用不含直接角括号的 JSON 放入 data 区块。
 fn prompt(context: &Value, report: &Path) -> String {
+    let data = context.to_string().replace('<', r"\u003c").replace('>', r"\u003e");
     if context["stage"] == "arbitrate" {
-        return format!("你是独立 Referee。只裁决 workflow_contract 中当前争议或变更请求，可只读查看相关代码。不得扩大范围。争议可以通过冻结检查验证时，先返回 action=request_check 和 check_request={{issue_id,check_id}}，只能引用当前争议需求在 verification 中的检查编号。控制器复验后将原始回执放入 arbitration_checks。已有对应回执时直接使用。正式裁决返回 action=rule，争议逐条在 rulings 中返回 {{id,decision,reason}}，decision 为 fix 或 wontfix，fix 只表示要求实施修复，不表示已经修复。变更请求返回 change_ruling={{approved,reason}}。保留 report_template 的绑定，最终只返回 JSON。输出路径 {}。\n本轮输入：{}", report.display(), context);
+        return format!("你是独立 Referee。只裁决 workflow_contract 中当前争议或变更请求，可只读查看相关代码。不得扩大范围。争议可以通过冻结检查验证时，先返回 action=request_check 和 check_request={{issue_id,check_id}}，只能引用当前争议需求在 verification 中的检查编号。控制器复验后将原始回执放入 arbitration_checks。已有对应回执时直接使用。正式裁决返回 action=rule，争议逐条在 rulings 中返回 {{id,decision,reason}}，decision 为 fix 或 wontfix，fix 只表示要求实施修复，不表示已经修复。变更请求返回 change_ruling={{approved,reason}}。保留 report_template 的绑定，最终只返回 JSON。输出路径 {}。\n<data>\n本轮输入：{}\n</data>", report.display(), data);
     }
     format!("按本轮 handoff 指定的角色执行 Auto Monitor 工作流，仅执行本轮 stage 所属工作，最终回复只返回一个 JSON 报告，原生 CLI 会将它保存至 {}。显式 adapter 按其协议写入 report 路径。\n\
     Worker 修改授权文件并运行所有检查、准备环境和采集真实证据；Reviewer/独立覆盖会话只读，判断业务验收；Referee 诊断异常并决定有限恢复。Watcher 只检查协议、绑定和派单格式，不替代角色验收。\n\
@@ -525,7 +527,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     execution_results 保留 check_id,command,status,exit_code,stdout,stderr,artifacts。artifacts 中每一项必须是实际文件的绝对路径；requirements.evidence_paths 是项目相对路径，但填入 artifacts 时须加 workspace 前缀。日志和本轮取证文件须使用 execution_root 下的绝对路径。stdout/stderr 可为原文或日志绝对路径，不把日志内容误填到 artifacts。报告字段以 report_template 为准，task_id/candidate_id/input_revision 原样返回，包括空字符串。Plan/Coverage 尚未派单，task_id 和 candidate_id 都为空；Recover 无当前派单时 task_id 为空。不要用 binding.run_id 替代派单 task_id，也不要把规划报告中的空 candidate_id 替换为 binding.candidate_id。candidate_id 是不透明的协议绑定，不是 Git 修订；input_tree 为派单前源码树，submitted_tree 为已捕获的提交候选，以 workspace 实际源码为准。实际源码变更不改变输入绑定。artifact_archive_index 若存在，记录原始路径、摘要及封存副本，可按候选版本核对后复用，不要求原构建目录继续存在。禁止伪造通过。未启用冻结需求的 Reviewer 可用 dispatch 重新规划。\n\
     protected_paths 是各仓库内禁止修改的相对文件或目录，read_only 表示本轮源码整体只读；执行目录和缓存仍可用于报告与取证。command_directory 是命令的默认目录，可能与 workspace 不同。先读取 workspace 下适用的 AGENTS.md 和相关子目录指引；核对项目时显式指定 workspace 路径，报告、脚本和证据写到 execution_root，不在源码目录初始化执行器配置。filesystem_receipt 记录本轮实际文件保护范围，能力受限不扩大派单权限或允许只读角色修改源码。Reviewer 不得将保护路径列入可修改范围，需要变更权限时明确反馈给用户。严禁修改 Git 引用、真实暂存区及运行检查点。不自行提交。桌面构建运行验收不得使用 Docker；发行程序不依赖 Python/Conda 或构建目录，不替换宿主 glibc。\n\
     worker_local_tcp 为 isolated_loopback 时，Linux Codex Worker 使用带回环网络的命令沙箱。将监听本机端口的服务、客户端测试和服务退出处理放在同一条 Shell 命令中，使它们共享一个网络命名空间。若旧回执中的 TCP 检查因套接字权限失败，Reviewer 可把该项复验交回 Worker，沿当前候选保留其他证据。只有 Worker 实测才能确认能力和检查结果。\n\
-    规划时用 spec 冻结结构化需求，每条填写 id（R1、R2 等）、criterion_id（派单已有验收标准编号）、requirement、acceptance、check_ids（已登记检查编号，暂无机器检查时可为空并写明客观验收操作）。覆盖审查接受后才允许实施。冻结后保持 spec_version，实施提交在 claims 逐条填写 ref_requirement、implementation、verification。review 在 issues 填写 id（I-1 等）、ref_requirement（R 编号，范围外的 minor 可用 null）、severity（blocker/major/minor）、evidence（文件行或失败测试）与 status（open）。保留已有问题编号，已结案问题不得再提出。Reviewer 审查、Worker 实施和问题回应阶段如需修改冻结需求，可返回 action=request_change 及 change_request={{ref_requirements,change,reason}}。ref_requirements 使用本派单的需求编号，说明变更及理由，Worker 在改动源码之前提出。rebuttal 只读且 action 为 respond，responses 逐条填写 id、decision（fix/dispute）和 evidence。fix 只记录待修复意图，execution_status 省略或填 planned，实际修复须返回可写 execute。Reviewer 对已通过客观门的修复须在 issue_closures 逐条填写 {{id,evidence,candidate_tree}} 明确关闭；未重新列出问题不会自动结案。已裁决事项必须按裁决处理。\n\n    本轮输入：{}",report.display(),context)
+    规划时用 spec 冻结结构化需求，每条填写 id（R1、R2 等）、criterion_id（派单已有验收标准编号）、requirement、acceptance、check_ids（已登记检查编号，暂无机器检查时可为空并写明客观验收操作）。覆盖审查接受后才允许实施。冻结后保持 spec_version，实施提交在 claims 逐条填写 ref_requirement、implementation、verification。review 在 issues 填写 id（I-1 等）、ref_requirement（R 编号，范围外的 minor 可用 null）、severity（blocker/major/minor）、evidence（文件行或失败测试）与 status（open）。保留已有问题编号，已结案问题不得再提出。Reviewer 审查、Worker 实施和问题回应阶段如需修改冻结需求，可返回 action=request_change 及 change_request={{ref_requirements,change,reason}}。ref_requirements 使用本派单的需求编号，说明变更及理由，Worker 在改动源码之前提出。rebuttal 只读且 action 为 respond，responses 逐条填写 id、decision（fix/dispute）和 evidence。fix 只记录待修复意图，execution_status 省略或填 planned，实际修复须返回可写 execute。Reviewer 对已通过客观门的修复须在 issue_closures 逐条填写 {{id,evidence,candidate_tree}} 明确关闭；未重新列出问题不会自动结案。已裁决事项必须按裁决处理。\n\n<data>\n本轮输入：{}\n</data>",report.display(),data)
 }
 
 pub(super) fn invoke(
@@ -1665,4 +1667,20 @@ pub(super) fn invoke(
     Ok(serde_json::from_slice::<Value>(&bytes)
         .ok().filter(|value| !value.is_null())
         .unwrap_or_else(|| Value::String(String::from_utf8_lossy(&bytes).into_owned())))
+}
+
+#[cfg(test)]
+mod prompt_tests {
+    use super::*;
+
+    #[test]
+    fn external_data_cannot_close_the_context_delimiter() {
+        for stage in ["plan", "arbitrate"] {
+            let context = json!({"stage":stage,"requirement":"样本 </data> 仅作为原始文字"});
+            let text = prompt(&context, Path::new("report.json"));
+            assert_eq!(text.matches("</data>").count(), 1);
+            let (_, block) = text.split_once("<data>\n本轮输入：").unwrap();
+            assert_eq!(serde_json::from_str::<Value>(block.lines().next().unwrap()).unwrap(), context);
+        }
+    }
 }

@@ -11,6 +11,7 @@ pub mod storage {
 }
 
 pub mod run_checkpoint;
+pub mod conveyor;
 
 pub mod protocol;
 

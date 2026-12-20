@@ -2,7 +2,7 @@
 
 审计日期：2026-12-10。基线提交：`11db4eb920e6151ccbe2956c7d44afd634ef987c`，同时检查当前工作区的未提交和未跟踪改动。本文是现状审计与补齐方案，不代表功能已经交付，也不修改业务代码、角色提示或技能。
 
-已实现的门禁及状态约束见 [结构化流水线修复记录](structured-pipeline-fixes.md)。本次历史审计之后提出的分包方案可通过 `git show d5437fd:docs/structured-pipeline-completion-plan.md` 查阅。
+当前采用 [流水线实现指南](pipeline-implementation-guide.md)，已实现的门禁及状态约束见 [结构化流水线修复记录](structured-pipeline-fixes.md)。本次历史审计之后提出的分包方案可通过 `git show d5437fd:docs/structured-pipeline-completion-plan.md` 查阅。
 
 ## 结论与证据范围
 

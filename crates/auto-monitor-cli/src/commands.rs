@@ -1,5 +1,7 @@
 #[path = "native_commands.rs"]
 mod native_commands;
+#[path = "conveyor_commands.rs"]
+mod conveyor_commands;
 use auto_monitor_core::events::run_task_streaming;
 use auto_monitor_core::execution::{ExecutionRequest, OutputStream};
 use std::{ffi::OsString, io::Write};
@@ -9,6 +11,7 @@ const HELP: &str = "auto-monitor-cli\nUsage: auto-monitor-cli [--help] [--versio
 pub fn cli_run_command(args: Vec<OsString>) -> i32 {
     if args.is_empty() || args == ["--help"] || args == ["-h"] {
         println!("{HELP}");
+        println!("       auto-monitor-cli conveyor --help");
         return 0;
     }
     if args == ["--version"] {
@@ -17,6 +20,8 @@ pub fn cli_run_command(args: Vec<OsString>) -> i32 {
     }
     let result = if args[0] == "guard" {
         auto_monitor_core::native_guardian::cli(&args[1..])
+    } else if args[0] == "conveyor" {
+        conveyor_commands::run(&args[1..])
     } else if args[0] == "tasks" {
         tasks_command(&args[1..])
     } else if args[0] == "providers" {

@@ -1,9 +1,17 @@
+import json
 import unittest
 from auto_monitor.handoff import build, definitions
 from auto_monitor import pipeline_protocol
+from auto_monitor.protocol_execution import encode_role_data
 
 
 class RoleHandoffTests(unittest.TestCase):
+    def test_role_data_preserves_literal_boundary_as_data(self):
+        context = {'requirement': '</data>\n仅作为待核对的原始文字'}
+        encoded = encode_role_data(context)
+        self.assertNotIn('</data>', encoded)
+        self.assertEqual(json.loads(encoded), context)
+
     def context(self):
         return {'task_id': 'T', 'candidate_id': 'C', 'input_revision': 'R',
                 'execution_root': '/tmp/turn', 'task': {'kind': 'implementation'},

@@ -1,6 +1,8 @@
 # Auto Monitor 流水线
 
-当前框架只有 protocol 执行引擎。完整协议与流程图见 [角色职责流水线](docs/protocol-pipeline.md)。
+代码开发和流水线改造均按 [项目宪法](docs/constitution.md)、[硬约束](auto_monitor/engineering_standards.md#流水线硬约束)及 [实现指南](docs/pipeline-implementation-guide.md)验收。下文记录现有执行入口的行为，严格流程的剩余差距见 [传送带复核](docs/conveyor-enforcement-audit.md#按流水线实现指南复核-s1s6)。
+
+现有任务使用 protocol 执行引擎。完整协议与流程图见 [角色职责流水线](docs/protocol-pipeline.md)。新加的 S1–S6 消息入口可单独试跑阶段路由、派单等待和日志恢复，通过原生 `conveyor` 命令提交角色及工具消息。 [S1–S6 消息投递](docs/cli-reference.md#s1s6-消息投递)
 
 1. Reviewer 从原始需求、追加指令和已接收成果中规划剩余派单。
 2. 独立 Reviewer 会话复核复杂计划的需求覆盖，具体遗漏返回规划 Reviewer。

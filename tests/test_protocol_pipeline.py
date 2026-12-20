@@ -1047,7 +1047,7 @@ class ProtocolPipelineTests(unittest.TestCase):
             *[message('accept',module_ids=['main']) for _ in range(3)]])
         report=self.monitor(worker,reviewer).run()
         self.assertEqual(report.status,'done',report.summary)
-        self.assertEqual([json.loads(call['prompt'].split('本轮结构化输入：\n')[1])['task']['id'] for call in worker.calls],
+        self.assertEqual([json.JSONDecoder().raw_decode(call['prompt'].split('本轮结构化输入：\n', 1)[1])[0]['task']['id'] for call in worker.calls],
                          ['IMPLEMENT','VERIFY','DELIVER'])
 
     def test_coverage_repair_can_reference_new_saved_draft_assignments(self):

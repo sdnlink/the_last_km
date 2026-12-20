@@ -6,6 +6,62 @@
 
 安装与角色配置见 [README](../README.zh-CN.md)，完整语义见 [流水线](protocol-pipeline.md)。以下参数直接由当前 CLI 生成。
 
+## S1–S6 消息投递
+
+原生 `conveyor` 命令提供独立的 S1–S6 消息入口。新版以 `schema_version: 1` 启动。新版日志使用 JSON Lines，阶段、发送方和动作按 `pipeline/routing.yaml` 路由。既有原型的无版本编号日志仍可重放，单次运行只能采用一种消息版本。现有 `tasks`、Web 和桌面任务仍使用原执行入口，各自沿已有检查点恢复。
+
+```sh
+auto-monitor-cli conveyor status --state-dir docs/log
+auto-monitor-cli conveyor submit --state-dir docs/log --as human --file intake.json
+```
+
+第一条消息示例 `intake.json`：
+
+```json
+{
+  "schema_version": 1,
+  "msg_id": "req-001-submission",
+  "task_id": "REQ-001",
+  "stage": "intake",
+  "from": "human",
+  "to": "reviewer",
+  "round": 1,
+  "verdict": "SUBMIT",
+  "issues": [],
+  "payload": { "g1": true, "g2": true },
+  "refs": { "requirement": "docs/raw/REQ-001.md" },
+  "ts": "2026-12-19T09:00:00+08:00"
+}
+```
+
+`REQ-编号` 表示新版的项目级消息。派单使用 `T-1` 起的编号。`status` 返回 `state` 及 `ready`，后者提供当前可投递的任务、阶段、接收角色及 `reply_to`。新版回复把该值放进 `parent_id`。投递查表后一旦进入队列边界或结束，消息的 `to` 填 `null`，再从返回的 `ready` 读取实际接收方。`--as` 表示调用方已核实的发送角色，须与 `from` 一致。`ts` 使用 RFC 3339 时间，`meta.tokens_in` 和 `meta.tokens_out` 记录已知用量，`round` 来自发送方。
+
+| 阶段 | 消息顺序 |
+| --- | --- |
+| S1 | `requirements` → `record_requirements` → 可选 `confirm_requirements` |
+| S2 | `design` → `design_review` → `record_design`，逐 T 推进 |
+| S3 | `design_consistency` → `freeze_design` → 可选 `confirm_design` |
+| S4 | `test_design` → `record_tests` → `coding` → `checks` → `tests` → `code_review` → `commit` |
+| S5 | `regression` |
+| S6 | `acceptance` → `confirm_acceptance` → `done` |
+
+`requirements/PASS` 在 `payload.tasks` 给出完整派单列表，每条含 `id`、`title`、`description`、`acceptance`、`depends_on`、`boundaries`。最后三项为字符串数组，验收和边界应至少各有一条。设计一致性和集成回归的 `REJECT` 在 `payload.affected_tasks` 指定需要返工的 T。最终确认的 `REJECT` 回到需求评审，新的完整派单列表可以显式指定需重做的旧派单，未变且已提交的派单继续保留。需求图变化会波及依赖已变派单的下游。
+
+`REJECT` 和 `NEED_INFO` 同时附 `issues`。`ESCALATE` 投递 Referee，`ESCALATE_HUMAN` 或 `NEED_INFO` 进入 `human_queue`。`RULED` 与 `RULED_BY_HUMAN` 默认回到挂起位置，必要时可指定该阶段合法的返工阶段 `payload.resume_stage`。`confirm_requirements` 和 `confirm_design` 用 `PASS` 确认，`confirm_acceptance` 用 `DONE` 确认。裁决消息中的问题编号保留在状态里，以拦截 Reviewer 对同一已裁决编号再次发出 `REJECT`。
+
+正常投递输出新状态。拒收退出码为 `2` 并把原始 JSON 文本放在 `original` 中。新版有效消息先追加到 `--state-dir/messages.jsonl` 后才返回，重开时重放已完整写入的消息。相同 `msg_id`、同一发送角色和完全相同的原文可安全重试。新版默认第 3 次同阶段返工、第 8 次同 T 返工或连续两轮 BLOCKER 数不减少时交 Referee。在 `intake.payload` 可设置 `stage_rounds` 与 `task_rounds`。日志同一条记录保留原始回复和升级原因。项目目录中的原始需求、详设、测试、Git tag、提交和追溯表仍由外部 Tool 执行。把日志目录仅开放给受信任的调用方。
+
+新版 `checks`、`tests` 和 `regression` 的通过或失败回执由确定性工具生成。
+
+```sh
+auto-monitor-cli conveyor tool-check --state-dir /path/to/run/log --file approved-checks.json
+auto-monitor-cli conveyor watchdog --state-dir /path/to/run/log --file watchdog-limits.json
+```
+
+检查配置由受信任的操作方提供，包含 `task_id`、`parent_id`、`workspace`、`timeout_seconds`、`commands`，以及回归失败要交回的 `affected_tasks`。每条命令指定 `id`、绝对 `program` 和结构化 `args`。工具在 Linux/macOS 使用候选只读、断网的执行边界，校验 Git 树和详设文件清单，将命令退出状态及日志写到 `tool-results/`。回归工作区须为干净的 `main`。日志目录须在候选工作区之外。
+
+`watchdog` 可从独立进程定期调用，按 `max_tokens`、`max_journal_bytes`、`deadline` 中已配置的限制检查。触发时写入 `watchdog/hold.json`，挂起新工具执行并停止正在执行的检查。检查暂停和失败日志后，人工可将暂停文件移至审计路径，并修订相应限制再续跑。Watchdog 不生成阶段结论。
+
 ## 原生任务的异常仲裁恢复
 
 用 `auto-monitor-cli tasks list --data-dir <数据目录>` 读取原任务的 `workflow.recovery_replan_revision`。将该值和规划修正要求分别写入 JSON 的 `revision`、`request` 字段。执行以下两条命令。

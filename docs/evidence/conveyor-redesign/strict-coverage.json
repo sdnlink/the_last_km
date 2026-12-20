@@ -1,0 +1,75 @@
+{
+  "scope": "原生 CLI 的 conveyor 测试。含工作树相对 HEAD 的新增模块和两个接入文件增改行。仅计 LLVM DA，排除测试行。不包含原生角色提示和 Python 路径。",
+  "files": {
+    "crates/auto-monitor-core/src/conveyor.rs": {
+      "sha256": "05eacb91305d716e9545e69db22c27cd640e9eaf46194948d3dd908bf6441bfa",
+      "hit": 386,
+      "measured": 387,
+      "missing": [
+        209
+      ]
+    },
+    "crates/auto-monitor-core/src/conveyor_journal.rs": {
+      "sha256": "e161ade07f30b7a61af9418a55be4ff7bc5af2b66dffba42ec81d5f191b10263",
+      "hit": 143,
+      "measured": 143,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/conveyor_rules.rs": {
+      "sha256": "d36b0f58c62425cbcd74fd1b7180bc20af01a98e40378e87c3ae2573be89a2ac",
+      "hit": 134,
+      "measured": 135,
+      "missing": [
+        81
+      ]
+    },
+    "crates/auto-monitor-core/src/conveyor_tool.rs": {
+      "sha256": "5ef4dc0c616aed5f982cc7644842ac3ea2b6b48fce409aa0800acaa466c70170",
+      "hit": 151,
+      "measured": 161,
+      "missing": [
+        45,
+        56,
+        65,
+        75,
+        93,
+        102,
+        103,
+        104,
+        112,
+        193
+      ]
+    },
+    "crates/auto-monitor-core/src/conveyor_watchdog.rs": {
+      "sha256": "41468d36b275c4a601df5804ac9dba7126b2f1e7ffc2591f1ea6d7f71a3025f9",
+      "hit": 45,
+      "measured": 47,
+      "missing": [
+        21,
+        53
+      ]
+    },
+    "crates/auto-monitor-core/src/native_isolation.rs": {
+      "sha256": "f643b47a384fbfd343199f5be4b7957f727553b4efe57506623fa0c521e184d0",
+      "hit": 8,
+      "measured": 9,
+      "missing": [
+        98
+      ]
+    },
+    "crates/auto-monitor-cli/src/conveyor_commands.rs": {
+      "sha256": "85b9677addac55bd830ed039745383dae5febe2344e012b7799dfddf2b23f88c",
+      "hit": 32,
+      "measured": 32,
+      "missing": []
+    },
+    "crates/auto-monitor-cli/src/commands.rs": {
+      "sha256": "7c53ba01f464f6f569fde51fe0dc2d91b06e940cbb259b4bb77fccdad9289669",
+      "hit": 3,
+      "measured": 3,
+      "missing": []
+    }
+  },
+  "hit": 902,
+  "measured": 917
+}

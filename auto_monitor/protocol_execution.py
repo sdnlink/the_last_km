@@ -17,6 +17,11 @@ from auto_monitor.supervisor_models import _CompletedTurn, SessionCleanupError
 from auto_monitor.worker_cache import cargo_target
 
 
+# AM-CONTRACT STRICT4: 外部上下文经脱敏及 JSON 角括号编码，保持对象语义和 data 边界。
+def encode_role_data(context):
+    return json.dumps(safe(context), ensure_ascii=False).replace('<', r'\u003c').replace('>', r'\u003e')
+
+
 def invoke(host, stage, prompt, index, *, verification=False):
     captured = host._protocol_state.get('captured_turn', {})
     if captured.get('stage') == stage and captured.get('round') == index:
@@ -106,7 +111,7 @@ def invoke(host, stage, prompt, index, *, verification=False):
         if marker:
             context, end = json.JSONDecoder().raw_decode(body)
             context['execution_source'] = str(root)
-            prompt = prefix+marker+json.dumps(context, ensure_ascii=False)+body[end:]
+            prompt = prefix+marker+encode_role_data(context)+body[end:]
         prompt += '\n本轮 daemon Worker 的执行源码副本：' + str(root) + '。只在副本和 execution_root 执行；原项目保持只读。'
     prompt_file.write_text(prompt, encoding='utf-8')
     messages = host.directions.messages()

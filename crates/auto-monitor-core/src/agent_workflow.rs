@@ -2833,7 +2833,8 @@ pub use repositories::RepositoryWorkspace;
 #[path = "agent_delivery.rs"]
 mod delivery;
 pub(crate) use delivery::publication_ready;
-use delivery::{candidate_tree, publish};
+pub(crate) use delivery::candidate_tree;
+use delivery::publish;
 #[path = "agent_acceptance.rs"]
 mod acceptance;
 pub use acceptance::RequirementDefinition;

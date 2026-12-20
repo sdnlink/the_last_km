@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CONVEYOR-1",
+    "CONVEYOR-2",
+    "CONVEYOR-3"
+  ],
+  "content": "列出消息协议、追加日志和 CLI 路由函数。函数签名及占位在准备阶段逐项核对。",
+  "functions": [
+    {
+      "id": "CV-1",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "status",
+      "signature": "pub fn status(directory: &Path) -> Result<Value, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-2",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "submit",
+      "signature": "pub fn submit(directory: &Path, actor: Role, raw: &str) -> Result<Value, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-3",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "message",
+      "signature": "fn message(raw: &str) -> Result<Message, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-4",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "recipient",
+      "signature": "fn recipient(stage: Stage) -> Option<Role>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-5",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "next_stage",
+      "signature": "fn next_stage(stage: Stage, verdict: Verdict) -> Option<Stage>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-6",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "ready",
+      "signature": "fn ready(state: &Status) -> Vec<Delivery<'_>>",
+      "criterion_ids": [
+        "CONVEYOR-1",
+        "CONVEYOR-3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-7",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "plan",
+      "signature": "fn plan(payload: &Value) -> Result<Vec<Assignment>, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-8",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "affected",
+      "signature": "fn affected(state: &Status, payload: &Value) -> Result<BTreeSet<String>, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-9",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "apply",
+      "signature": "fn apply(state: &mut Status, report: &Message, actor: Role) -> Result<(), String>",
+      "criterion_ids": [
+        "CONVEYOR-1",
+        "CONVEYOR-3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-10",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "snapshot",
+      "signature": "fn snapshot(state: &Status) -> Value",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-11",
+      "file": "crates/auto-monitor-core/src/conveyor_journal.rs",
+      "symbol": "lock",
+      "signature": "fn lock(directory: &Path) -> Result<File, String>",
+      "criterion_ids": [
+        "CONVEYOR-2"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-12",
+      "file": "crates/auto-monitor-core/src/conveyor_journal.rs",
+      "symbol": "replay",
+      "signature": "fn replay(directory: &Path) -> Result<(Status, BTreeMap<String, Entry>), String>",
+      "criterion_ids": [
+        "CONVEYOR-2"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-13",
+      "file": "crates/auto-monitor-core/src/conveyor_journal.rs",
+      "symbol": "read",
+      "signature": "pub(super) fn read(directory: &Path) -> Result<Status, String>",
+      "criterion_ids": [
+        "CONVEYOR-2"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-14",
+      "file": "crates/auto-monitor-core/src/conveyor_journal.rs",
+      "symbol": "append",
+      "signature": "pub(super) fn append(directory: &Path, actor: Role, raw: &str, report: &Message) -> Result<Status, String>",
+      "criterion_ids": [
+        "CONVEYOR-2"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CV-15",
+      "file": "crates/auto-monitor-cli/src/conveyor_commands.rs",
+      "symbol": "run",
+      "signature": "pub(super) fn run(args: &[OsString]) -> Result<i32, String>",
+      "criterion_ids": [
+        "CONVEYOR-1"
+      ],
+      "steps": [],
+      "comment": ""
+    }
+  ]
+}

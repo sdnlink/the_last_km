@@ -78,7 +78,7 @@ fn integration_report_intact(result: &Value) -> bool {
         && actual == expected
 }
 
-pub(super) fn candidate_tree(workspace: &Path, index: &Path) -> Result<String, String> {
+pub(crate) fn candidate_tree(workspace: &Path, index: &Path) -> Result<String, String> {
     let mut command = crate::execution::background_command("git");
     command
         .arg("-C")

@@ -89,6 +89,17 @@ pub(crate) fn isolate_check(
     isolate(request, &scratch, cache, false, protected_paths, true, None)
 }
 
+// AM-CONTRACT STRICT3: 检查命令只写本轮临时目录，源码只读，断网执行。
+pub(crate) fn isolate_conveyor_check(
+    request: &mut ExecutionRequest,
+    scratch: &Path,
+) -> Result<IsolationGuard, String> {
+    if !cfg!(any(target_os = "linux", target_os = "macos")) {
+        return Err("当前平台缺少该检查所需的只读和断网沙箱".into());
+    }
+    isolate(request, scratch, None, true, &[], true, None)
+}
+
 pub(crate) fn isolate_design_role(
     request: &mut ExecutionRequest,
     execution_root: &Path,

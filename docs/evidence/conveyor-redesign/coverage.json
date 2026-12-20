@@ -1,0 +1,32 @@
+{
+  "base": "e69dd010edf0c1a98ae8d1f35b4d162e8c7c2a6c",
+  "scope": "CLI 定向回归覆盖本次增改 Rust 生产 LLVM DA 行，排除测试、非执行声明及既有行。",
+  "files": {
+    "crates/auto-monitor-core/src/conveyor.rs": {
+      "sha256": "722c4cf40bab4205a7bd50429a6c170ad2a9425f1ffdcac43ce7f17e980af82f",
+      "hit": 320,
+      "measured": 320,
+      "missing": []
+    },
+    "crates/auto-monitor-core/src/conveyor_journal.rs": {
+      "sha256": "e2ebd971722377eaa9d24ce334bea2106ecc883303f867ac4a101ee486d7a59b",
+      "hit": 77,
+      "measured": 77,
+      "missing": []
+    },
+    "crates/auto-monitor-cli/src/conveyor_commands.rs": {
+      "sha256": "d68384596bec591193ac11ddb46becb974ace2137bbc0d41e8d06f0752dc4949",
+      "hit": 22,
+      "measured": 22,
+      "missing": []
+    },
+    "crates/auto-monitor-cli/src/commands.rs": {
+      "sha256": "7c53ba01f464f6f569fde51fe0dc2d91b06e940cbb259b4bb77fccdad9289669",
+      "hit": 3,
+      "measured": 3,
+      "missing": []
+    }
+  },
+  "hit": 422,
+  "measured": 422
+}

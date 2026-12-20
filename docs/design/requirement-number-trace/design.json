@@ -1,0 +1,1 @@
+{"version":1,"stage":"design_document","criterion_ids":["TTRACE1","TTRACE2","TTRACE3"],"functions":[],"content":{"TTRACE1":"Reviewer 需求先以原 T 编号落盘，Worker 收到同版本需求、路径和编号；恢复保留原文。","TTRACE2":"总体评审后的冻结材料、Git 提交与交付记录沿用原 T 编号；多需求派单记录全部编号。发布时逐条复验冻结需求页和共同详设。","TTRACE3":"兼容已有冻结和未完成的旧冻结事务；保留已接收和累计预算。"}}

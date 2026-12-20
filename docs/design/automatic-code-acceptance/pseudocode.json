@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": ["AUTO1", "AUTO2", "AUTO3"],
+  "functions": [
+    {"id":"AUTO-01","steps":["读取当前方案快照及前一个版本。受控代码任务到达 Execute 后登记当前版本和自动来源。已有同版本保留原回执。"]},
+    {"id":"AUTO-02","steps":["代码任务启用结构化需求和独立的详设审核，通过原控制器按依赖执行。"]},
+    {"id":"AUTO-03","steps":["在 Execute 前保存自动方案。在 Review 沿已保存候选继续，只有兼容任务需要模块签收。实施耗尽时先交有余额的 Referee 处理。"]}
+  ]
+}

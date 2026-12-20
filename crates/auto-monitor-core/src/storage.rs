@@ -50,13 +50,26 @@ pub fn save_task(path: impl AsRef<Path>, task: &Task) -> Result<(), StorageError
 }
 
 pub(crate) fn save_json(path: &Path, value: &impl serde::Serialize) -> Result<(), StorageError> {
+    save_with(path, |file| {
+        serde_json::to_writer(&mut *file, value)?;
+        file.write_all(b"\n")?;
+        Ok(())
+    })
+}
+
+// AM-CONTRACT FRZ-03: 同步并原子替换私有文本，写入失败时保留原文件。
+pub(crate) fn save_text(path: &Path, bytes: &[u8]) -> Result<(), StorageError> {
+    save_with(path, |file| Ok(file.write_all(bytes)?))
+}
+
+fn save_with(path: &Path, write: impl FnOnce(&mut File) -> Result<(), StorageError>) -> Result<(), StorageError> {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
     let file_name = path.file_name().unwrap_or_default().to_string_lossy();
     let temporary_path = temporary_path(parent, &file_name);
-    let result = write_snapshot(&temporary_path, path, value);
+    let result = write_snapshot(&temporary_path, path, write);
     if result.is_err() {
         let _ = fs::remove_file(&temporary_path);
     }
@@ -66,7 +79,7 @@ pub(crate) fn save_json(path: &Path, value: &impl serde::Serialize) -> Result<()
 fn write_snapshot(
     temporary_path: &Path,
     destination: &Path,
-    value: &impl serde::Serialize,
+    write: impl FnOnce(&mut File) -> Result<(), StorageError>,
 ) -> Result<(), StorageError> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
@@ -76,8 +89,7 @@ fn write_snapshot(
         options.mode(0o600);
     }
     let mut file = options.open(temporary_path)?;
-    serde_json::to_writer(&mut file, value)?;
-    file.write_all(b"\n")?;
+    write(&mut file)?;
     file.sync_all()?;
     drop(file);
     replace_snapshot(temporary_path, destination)?;

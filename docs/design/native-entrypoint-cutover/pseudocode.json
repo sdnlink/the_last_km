@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "ENTRY1",
+    "ENTRY2",
+    "ENTRY3",
+    "ENTRY4"
+  ],
+  "content": "使用实际原生命令、配置、数据存储和历史恢复证据核对。",
+  "functions": [
+    {
+      "id": "ENTRY-01",
+      "file": "auto_monitor/native_entrypoints.py",
+      "symbol": "role",
+      "signature": "role(provider, model, effort='', backend='', *, mode='', reviewer=False)",
+      "criterion_ids": [
+        "ENTRY1"
+      ],
+      "steps": [
+        "通过已有执行器定义核对模型、后端和路径，缺少依赖时拒绝启动。"
+      ]
+    },
+    {
+      "id": "ENTRY-02",
+      "file": "auto_monitor/native_entrypoints.py",
+      "symbol": "seconds",
+      "signature": "seconds(value)",
+      "criterion_ids": [
+        "ENTRY1"
+      ],
+      "steps": [
+        "读取现有持续时间语法，支持零值，无法精确表示时返回错误。"
+      ]
+    },
+    {
+      "id": "ENTRY-03",
+      "file": "auto_monitor/native_entrypoints.py",
+      "symbol": "run_options",
+      "signature": "run_options(args, requirement)",
+      "criterion_ids": [
+        "ENTRY1"
+      ],
+      "steps": [
+        "逐项核对参数授权采用同样的角色、保护范围、预算和检查；无法等价的显式配置拒绝。"
+      ]
+    },
+    {
+      "id": "ENTRY-04",
+      "file": "auto_monitor/native_entrypoints.py",
+      "symbol": "evolve",
+      "signature": "evolve(args)",
+      "criterion_ids": [
+        "ENTRY3"
+      ],
+      "steps": [
+        "解析执行选项与已有原生任务 JSON，保持累计预算由原生负责，旧发布事务交旧数据迁移。"
+      ]
+    },
+    {
+      "id": "ENTRY-05",
+      "file": "auto_monitor/native_entrypoints.py",
+      "symbol": "console",
+      "signature": "console(argv=None)",
+      "criterion_ids": [
+        "ENTRY2"
+      ],
+      "steps": [
+        "新任务目录启动原生 Web。选择旧专用参数或显式指定旧目录时由旧控制台维护检查点。"
+      ]
+    },
+    {
+      "id": "ENTRY-06",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "run",
+      "signature": "run(args, document=None)",
+      "criterion_ids": [
+        "ENTRY1"
+      ],
+      "steps": [
+        "两种输入共用已有幂等创建和原生恢复，避免用临时配置路径作为运行身份。"
+      ]
+    },
+    {
+      "id": "ENTRY-07",
+      "file": "auto_monitor/cli.py",
+      "symbol": "main",
+      "signature": "main(argv=None, *, native=False)",
+      "criterion_ids": [
+        "ENTRY1"
+      ],
+      "steps": [
+        "保留已有只读及运维参数，运行和演进走原生适配；校验失败直接返回。"
+      ]
+    },
+    {
+      "id": "ENTRY-08",
+      "file": "auto_monitor/cli.py",
+      "symbol": "entrypoint",
+      "signature": "entrypoint()",
+      "criterion_ids": [
+        "ENTRY1"
+      ],
+      "steps": [
+        "进入同一解析入口并启用原生执行路径。"
+      ]
+    }
+  ]
+}

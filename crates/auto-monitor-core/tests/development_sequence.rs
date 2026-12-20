@@ -3,6 +3,9 @@ use auto_monitor_core::{
     run_checkpoint::{RunBinding, RunBudget, RunCheckpoint, RunPhase},
 };
 use serde_json::{json, Value};
+#[path = "support/development.rs"]
+#[allow(dead_code)]
+mod development;
 use std::{
     collections::BTreeMap,
     fs,
@@ -423,39 +426,45 @@ fn stage_role_child() {
     let output = &args[split + 2];
     let mut report = context["report_template"].clone();
     let root = Path::new(context["workspace"].as_str().unwrap());
+    if development::worker_detail(&context, &mut report) {
+        fs::write(output, report.to_string()).unwrap();
+        return;
+    }
     let frozen = context["development_kind"] == "feature";
-    let rework = context["agent"]["model"] == "invalid-artifact-first";
-    let always_invalid = context["agent"]["model"] == "always-invalid-artifact";
+    let model = context["agent"]["model"].as_str().unwrap();
+    let rework = model == "invalid-artifact-first";
+    let always_invalid = model == "always-invalid-artifact";
     match context["stage"].as_str().unwrap() {
         "plan" => {
-            report["action"] = json!("dispatch");
-            if frozen {
-                report["plan"] = json!([]);
-                report["spec"] = json!(["main:1","req:1:1"].iter().enumerate().map(|(i,id)|json!({
+            report["spec"] = json!(["main:1","req:1:1"].iter().enumerate().map(|(i,id)| {
+                let mut row = json!({
                     "id":format!("R{}",i+1),"criterion_id":id,"requirement":"函数返回99","acceptance":"执行value得到99",
-                    "check_ids":["syntax","business"],"precheck_ids":["syntax"],"acceptance_paths":["README.md"],
-                    "red_checks":[{"check_id":"business","failure_marker":"EXPECTED_BASELINE_FAILURE"}]
-                })).collect::<Vec<_>>());
-            } else {
-                let mut plan = stages();
-                if context["agent"]["model"] == "invalid-plan" {
-                    plan[0].as_object_mut().unwrap().remove("development_stage");
-                    plan[0]
-                        .as_object_mut()
-                        .unwrap()
-                        .remove("development_artifact");
+                    "check_ids":["syntax"],"precheck_ids":["syntax"],"acceptance_paths":["README.md"]
+                });
+                if frozen {
+                    row["check_ids"] = json!(["syntax", "business"]);
+                    row["red_checks"] = json!([{"check_id":"business","failure_marker":"EXPECTED_BASELINE_FAILURE"}]);
                 }
-                if context["agent"]["model"] == "unauthorized-source-first" {
-                    plan[0]["edit_files"] = json!(["app.rs"]);
-                }
-                if context["agent"]["model"] == "multiple-repositories" { plan = repository_stages(); }
-                report["plan"] = json!(plan);
-            }
+                row
+            }).collect::<Vec<_>>());
         }
         "plan_assignments" => {
-            let mut plan = stages();
-            for row in plan.iter_mut().skip(4) {
-                row["check_ids"] = json!(["syntax", "business"]);
+            let mut plan = if model == "multiple-repositories" { repository_stages() } else { stages() };
+            if frozen {
+                for row in plan.iter_mut().skip(4) {
+                    row["check_ids"] = json!(["syntax", "business"]);
+                }
+            }
+            if model == "invalid-plan" {
+                let first = plan[0].as_object_mut().unwrap();
+                first.remove("development_stage");
+                first.remove("development_artifact");
+            }
+            if model == "unauthorized-source-first" {
+                plan[0]["edit_files"] = json!(["app.rs"]);
+            }
+            if model == "coverage-revise-once" && !context["feedback"].is_null() {
+                plan[0]["verification"] = json!(["核对接口说明、阶段产物、函数清单及逐条需求映射"]);
             }
             report["plan"] = json!(plan);
             report["design"] =
@@ -463,7 +472,6 @@ fn stage_role_child() {
             report["action"] = json!("dispatch");
         }
         "coverage" | "review" => {
-            report["action"] = json!("accept");
             if context["stage"] == "review" && context["agent"]["model"] == "review-preflight"
                 && context["task"]["development_stage"] == "scaffold" {
                 if context["repair_only"] == true {
@@ -477,6 +485,7 @@ fn stage_role_child() {
             if context["stage"] == "coverage"
                 && context["agent"]["model"] == "coverage-revise-once"
                 && context["feedback"].is_null()
+                && report["design_reviews"].get("T-2").is_some()
             {
                 report["action"] = json!("revise");
                 report["requests"] = json!(["补充阶段接口说明并保留四个准备阶段及其编号"]);
@@ -570,9 +579,8 @@ fn stage_role_child() {
                 results.push(json!({"check_id":id,"command":command,"status":"passed","exit_code":0,"stdout":stdout,"stderr":stderr,"artifacts":[stdout,stderr]}));
             }
             report["execution_results"] = json!(results);
-            if frozen {
-                report["claims"]=json!(["R1","R2"].iter().map(|id|json!({"ref_requirement":id,"implementation":"当前阶段产物已按本派单完成并核对","verification":"已执行当前阶段所声明的独立客观检查"})).collect::<Vec<_>>());
-            }
+            report["claims"]=json!(context["workflow_contract"]["requirements"].as_array().unwrap().iter()
+                .map(|row|json!({"ref_requirement":row["id"],"implementation":"当前阶段产物已按本派单完成并核对","verification":"已执行当前阶段所声明的独立客观检查"})).collect::<Vec<_>>());
             report["action"] = json!("submit");
         }
         _ => panic!(
@@ -580,6 +588,8 @@ fn stage_role_child() {
             context["stage"], context["report_error"]
         ),
     }
+    development::design_details(&context, &mut report);
+    development::review_design(&mut report);
     fs::write(output, report.to_string()).unwrap();
 }
 
@@ -662,7 +672,7 @@ fn lifecycle(frozen: bool, mode: &str) {
         input["agent"]["checks"]["business"]=json!("if test -f app.rs && grep -q '{ 99 }' app.rs; then exit 0; else echo EXPECTED_BASELINE_FAILURE; exit 1; fi");
     }
     if mode == "legacy" {
-        input["agent"]["max_agent_calls"] = json!(2);
+        input["agent"]["max_agent_calls"] = json!(7);
     }
     let task = session
         .create_task(serde_json::from_value(input).unwrap())
@@ -686,7 +696,7 @@ fn lifecycle(frozen: bool, mode: &str) {
             .unwrap();
         session.start_task(id, |_| {}).unwrap().join().unwrap();
         let blocked = agent_workflow::read(&run).unwrap();
-        assert_eq!(blocked.calls, 2);
+        assert_eq!(blocked.calls, 7);
         assert!(blocked.last_error.contains("重新规划"));
         let progress = agent_workflow::progress(&run).unwrap();
         assert!(
@@ -703,7 +713,7 @@ fn lifecycle(frozen: bool, mode: &str) {
             &state.binding,
         )
         .unwrap();
-        assert_eq!(state.calls, 3);
+        assert_eq!(state.calls, 6);
         assert!(checkpoint.accepted.is_empty());
         assert!(!project.join("app.rs").exists());
         assert!(state.last_error.contains("development_stage"));
@@ -715,11 +725,11 @@ fn lifecycle(frozen: bool, mode: &str) {
             &state.binding,
         )
         .unwrap();
-        assert_eq!(state.calls, 5);
+        assert_eq!(state.calls, 10);
         assert!(checkpoint.accepted.is_empty());
         assert_eq!(checkpoint.receipts["/development/rework/STEP0"], 3);
         session.start_task(id, |_| {}).unwrap().join().unwrap();
-        assert_eq!(agent_workflow::read(&run).unwrap().calls, 5);
+        assert_eq!(agent_workflow::read(&run).unwrap().calls, 10);
         return;
     }
     if session.list_tasks()[0]["status"] != "Succeeded" {
@@ -743,12 +753,14 @@ fn lifecycle(frozen: bool, mode: &str) {
     assert_eq!(saved.accepted.len(), 6);
     assert_eq!(
         state.calls,
-        if mode == "legacy" || mode == "coverage-revise-once" || mode == "review-preflight" {
-            16
-        } else if frozen || mode == "invalid-artifact-first" {
-            15
+        if mode == "legacy" {
+            24
+        } else if mode == "coverage-revise-once" {
+            23
+        } else if mode == "review-preflight" || mode == "invalid-artifact-first" {
+            20
         } else {
-            14
+            19
         }
     );
     if mode == "invalid-artifact-first" {
@@ -1054,7 +1066,7 @@ fn two_repositories_resume_after_preparation_and_deliver_with_the_real_stage_gat
     session.start_task(id, |_|{}).unwrap().join().unwrap();
     let saved=agent_workflow::read(&run).unwrap();
     assert_eq!(session.list_tasks()[0]["status"],"Succeeded","{}",saved.last_error);
-    assert_eq!(saved.calls,24);
+    assert_eq!(saved.calls,29);
     let checkpoint=auto_monitor_core::run_checkpoint::open_run(&saved.checkpoint_directory,&saved.binding).unwrap();
     assert_eq!(checkpoint.accepted.len(),11);
     assert_eq!(checkpoint.receipts["/development/approvals"].as_array().unwrap().len(),8);

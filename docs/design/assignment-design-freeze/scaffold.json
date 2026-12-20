@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "FREEZE1",
+    "FREEZE2",
+    "FREEZE3"
+  ],
+  "functions": [
+    {
+      "id": "FRZ-01",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs",
+      "symbol": "prepare",
+      "criterion_ids": [
+        "FREEZE1"
+      ]
+    },
+    {
+      "id": "FRZ-02",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs",
+      "symbol": "persist",
+      "criterion_ids": [
+        "FREEZE2",
+        "FREEZE3"
+      ]
+    },
+    {
+      "id": "FRZ-03",
+      "file": "crates/auto-monitor-core/src/storage.rs",
+      "symbol": "save_text",
+      "criterion_ids": [
+        "FREEZE2",
+        "FREEZE3"
+      ]
+    },
+    {
+      "id": "FRZ-04",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs",
+      "symbol": "record_input",
+      "criterion_ids": [
+        "FREEZE1"
+      ]
+    }
+  ]
+}

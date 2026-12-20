@@ -1,3 +1,4 @@
+# AM-CONTRACT FLOW-23: 主循环按共享规则处理角色报告及人工恢复。 验收 FLOW2。
 # AM-CONTRACT F9: 输入host、规划Reviewer消息及state；返回暂存模块账本和排序后的任务；向阶段校验传入当前implementation账本；非法引用、依赖、阶段或版本拒绝；不激活派单、不写源码；验收：FIX3
 # AM-CONTRACT F10: 输入host、当前Reviewer接收消息、state及角色记录；返回本需求是否交付完成；只在候选检查、发布及合并成功后，把版本绑定implementation记录与accepted同事务登记；重入不重复；失败保留发布恢复状态，不提前接收；验收：FIX3
 """Role-owned execution and acceptance, with a durable routing state machine."""
@@ -29,6 +30,7 @@ from auto_monitor.verdict import Verdict
 from auto_monitor.workspace import file_snapshot, workspace_fingerprint
 from auto_monitor.worker_cache import directory as worker_cache_directory, build_layout as build_cache_layout, build_key
 from auto_monitor.worker_artifacts import directory as worker_artifact_directory, relocate_context
+from auto_monitor.workflow_routes import transition
 
 FILE = 'protocol-pipeline.json'
 
@@ -708,8 +710,10 @@ def run(host, records):
     format_exhausted = _exhausted_format_stage(state)
     if state['phase'] == 'wait' and not format_exhausted and not state.get('controller_human'):
         attempts = state.get('format_attempts', 0) if state.get('controller_environment') else 0
-        state.update(phase=state.pop('resume_phase', None) or ('execute' if host.function_tasks.current else 'plan'),
+        resume = state.get('resume_phase') or ('execute' if host.function_tasks.current else 'plan')
+        state.update(phase=transition('wait', 'Human', 'resume-wait', resume),
                      format_attempts=attempts)
+        state.pop('resume_phase', None)
     captured = state.get('captured_turn') or {}
     state['storage_interruption_replay'] = bool(state.get('terminal_status') == 'budget_exceeded'
         and 'storage budget' in state.get('terminal_summary', '').lower()
@@ -944,7 +948,7 @@ def run(host, records):
             state.pop('resume_phase', None)
             state.pop('execution_retry', None)
             if phase == 'plan' and message['action'] == 'wait':
-                state.update(phase='recover' if host.config.referee else 'wait', error=message['summary'],
+                state.update(phase=transition(phase, 'Reviewer', 'wait', 'recover' if host.config.referee else 'wait'), error=message['summary'],
                              failed_stage='plan',
                              requests=message['requests'], wait_condition=message['wait_condition'])
                 if state['phase'] == 'wait':
@@ -952,16 +956,19 @@ def run(host, records):
                     return host._finish('action_required', message['summary'], records, None)
                 continue
             if phase == 'plan' or phase == 'review' and message['action'] == 'dispatch':
+                target = 'coverage' if len(effective_plan) >= 3 else 'execute'
+                transition(phase, 'Reviewer', 'dispatch', target)
                 if len(effective_plan) >= 3:
-                    state.update(proposal={**message,'plan':effective_plan}, phase='coverage')
+                    state.update(proposal={**message,'plan':effective_plan}, phase=target)
                 else:
                     _activate(host, message, state, records)
                 continue
             if phase == 'coverage':
                 if message['action'] == 'accept':
+                    transition(phase, 'Reviewer', 'accept', 'execute')
                     _activate(host, state.pop('proposal'), state, records)
                 else:
-                    state.update(phase='plan', requests=message['requests'])
+                    state.update(phase=transition(phase, 'Reviewer', 'revise', 'plan'), requests=message['requests'])
                 continue
             if phase == 'execute':
                 if message['action'] == 'submit':
@@ -995,14 +1002,18 @@ def run(host, records):
                 # Keep the protocol checkpoint bounded while retaining receipts
                 # referenced by the recent assignment history.
                 del ledger[:-2000]
+                worker_action = message['action']
+                worker_target = {'submit': 'checking', 'replan': 'recover',
+                                 'wait': 'recover' if host.config.referee else 'wait'}[worker_action]
                 state.update(worker_report=message, worker_report_round=index,
                              worker_report_at=records[-1].concluded_at,
-                             worker_report_root=state['execution_root'], phase='checking')
-                if message['action'] == 'replan':
-                    state.update(phase='recover', failed_stage='execute', error=message['summary'], requests=message['requests'])
+                             worker_report_root=state['execution_root'],
+                             phase=transition(phase, 'Worker', worker_action, worker_target))
+                if worker_action == 'replan':
+                    state.update(failed_stage='execute', error=message['summary'], requests=message['requests'])
                     host._event('worker_plan_revision_requested', task_id=message['task_id'], target='referee')
-                elif message['action'] == 'wait':
-                    state.update(phase='recover' if host.config.referee else 'wait', failed_stage='execute',
+                elif worker_action == 'wait':
+                    state.update(failed_stage='execute',
                                  error=message['summary'], requests=message['requests'])
                     if state['phase'] == 'wait':
                         state['resume_phase'] = 'execute'
@@ -1013,25 +1024,28 @@ def run(host, records):
                 _record(host, records, phase, message, turn, index, state['candidate_id'])
                 state['reviewer_report'] = message
                 state['reviewer_report_at'] = records[-1].concluded_at
-                if message['action'] == 'accept':
-                    state['phase'] = 'publish'
+                action = message['action']
+                if action == 'accept':
+                    state['phase'] = transition(phase, 'Reviewer', action, 'publish')
                     _persist(host, state, records)
                 elif message['action'] == 'revise' or message['action'] == 'wait' and message['requests']:
-                    state.update(phase='execute', requests=message['requests'])
+                    state.update(phase=transition(phase, 'Reviewer', action, 'execute'), requests=message['requests'])
                     host._event('reviewer_requests_forwarded', task_id=message['task_id'], target='worker')
                 else:
-                    state.update(phase='recover' if host.config.referee else 'wait', error=message['summary'])
+                    state.update(phase=transition(phase, 'Reviewer', action, 'recover' if host.config.referee else 'wait'), error=message['summary'])
             elif phase == 'recover':
                 _record(host, records, phase, message, turn, index, state.get('candidate_id', ''))
                 state['referee_report'] = message
                 state['referee_report_at'] = records[-1].concluded_at
                 state['requests'] = message['requests']
-                state['phase'] = {'retry_worker':'execute', 'retry_reviewer':'review', 'replan':'plan', 'wait':'wait'}[message['action']]
+                action = message['action']
+                target = {'retry_worker':'execute', 'retry_reviewer':'review', 'replan':'plan', 'wait':'wait'}[action]
                 if merge_recovery and message['action'] in ('retry_worker', 'retry_reviewer'):
-                    state['phase'] = 'merge_execute' if message['action'] == 'retry_worker' else 'merge_review'
+                    target = 'merge_' + target
                     state['main_merge']['requests'] = message['requests']
                     state['main_merge'].pop('format_attempts', None)
-                elif merge_recovery and message['action'] == 'replan':
+                state['phase'] = transition(phase, 'Referee', action, target)
+                if merge_recovery and action == 'replan':
                     from auto_monitor.main_merge_flow import request_repair
                     request_repair(state, message)
                 if merge_recovery and message['action'] != 'wait':

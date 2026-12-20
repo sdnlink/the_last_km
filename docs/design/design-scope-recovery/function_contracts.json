@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "DSR1"
+  ],
+  "content": "校验副本不改变原报告或任务状态，不生成重复审核或派单。",
+  "functions": [
+    {
+      "id": "DSR-01",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "correct",
+      "signature": "pub(super) fn correct(directory: &Path, state: &mut WorkflowState, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "DSR1"
+      ],
+      "steps": [
+        "从当前检查点取得逐条详设。",
+        "验证报告版本、文件边界和详设内容。",
+        "沿现有路径接收或原样退回。"
+      ],
+      "comment": "校验当前版本的原详设和路径；拒绝覆盖既有回执。"
+    },
+    {
+      "id": "DSR-02",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "assemble",
+      "signature": "pub(crate) fn assemble(state: &RunCheckpoint, proposal: &mut Value) -> Result<(), String>",
+      "criterion_ids": [
+        "DSR1"
+      ],
+      "steps": [
+        "从当前检查点取得逐条详设。",
+        "验证报告版本、文件边界和详设内容。",
+        "沿现有路径接收或原样退回。"
+      ],
+      "comment": "校验当前版本的原详设和路径；拒绝覆盖既有回执。"
+    }
+  ]
+}

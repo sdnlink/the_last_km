@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "SCOPE1",
+    "SCOPE2"
+  ],
+  "content": "校验路径，逐条对照实施派单，越界时沿原计划返工。",
+  "functions": [
+    {
+      "id": "DS-01",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "validate_detail",
+      "signature": "pub(super) fn validate_detail(number: &str, detail: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "SCOPE1",
+        "SCOPE2"
+      ],
+      "steps": [
+        "读取当前冻结策略和逐 T 回执。",
+        "在匹配的实施派单上复核路径；失败返回当前编号。"
+      ]
+    },
+    {
+      "id": "DS-02",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "assemble",
+      "signature": "pub(crate) fn assemble(state: &RunCheckpoint, proposal: &mut Value) -> Result<(), String>",
+      "criterion_ids": [
+        "SCOPE1",
+        "SCOPE2"
+      ],
+      "steps": [
+        "读取当前冻结策略和逐 T 回执。",
+        "在匹配的实施派单上复核路径；失败返回当前编号。"
+      ]
+    },
+    {
+      "id": "DS-03",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "freeze_draft",
+      "signature": "pub(super) fn freeze_draft(state: &WorkflowState, checkpoint: &mut RunCheckpoint, report: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "SCOPE1",
+        "SCOPE2"
+      ],
+      "steps": [
+        "读取当前冻结策略和逐 T 回执。",
+        "在匹配的实施派单上复核路径；失败返回当前编号。"
+      ]
+    },
+    {
+      "id": "DS-04",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "validate_dispatch_scope",
+      "signature": "fn validate_dispatch_scope(requirements: &[Value], tasks: &[Value], details: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "SCOPE1",
+        "SCOPE2"
+      ],
+      "steps": [
+        "读取当前冻结策略和逐 T 回执。",
+        "在匹配的实施派单上复核路径；失败返回当前编号。"
+      ]
+    }
+  ]
+}

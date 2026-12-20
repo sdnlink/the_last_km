@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "FDR1",
+    "FDR2"
+  ],
+  "functions": [],
+  "content": "复用已存在的 Watchdog 等待路径等待最终交付证据恢复，累计角色预算及原失败理由保留。"
+}

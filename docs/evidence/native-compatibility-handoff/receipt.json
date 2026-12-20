@@ -1,0 +1,52 @@
+{
+  "logs": [
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/compat-final/python-coverage.log",
+      "sha256": "8d78e5393aaf27bbb41f94dfb6f1c9a2a9abdcfde8bc0152fcd97bb9241f4193"
+    },
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/compat-final/wheel.log",
+      "sha256": "2aa438244c5ec6ccec6ffdae342daa5cc9c409db05ca09a301e6405d6e0a39b9"
+    },
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/compat-final/installed-status.json",
+      "sha256": "a37ad63ca36067b7104a75820d3350bb5c3fe2a9e3cac5ab63d829dcb65ac1a7"
+    },
+    {
+      "path": "/tmp/am-compat-business-fze82a48/run.log",
+      "sha256": "0f04cda1d0eebe5f2a9c39b06d53805fd44cc6de89f3a21bc6c11f56e4a135b3"
+    },
+    {
+      "path": "/tmp/am-compat-desktop.LqotvX/build.log",
+      "sha256": "eaa870dade45770cb73af4d747f272d3d31a69b60e5490aa1f18d377a4e92551"
+    },
+    {
+      "path": "/tmp/am-compat-desktop.LqotvX/desktop-status.json",
+      "sha256": "0d1a934a826649fb8af497ab2a6a4cff5a9bd18e81c7295d9458bac17983ba1b"
+    },
+    {
+      "path": "/tmp/am-compat-business-fze82a48/web-task-status.json",
+      "sha256": "5c98c86c23662db5f1072e0a7f3b9ee06301930895c0098c8b4a2ad0a2a8285d"
+    }
+  ],
+  "source_paths": [
+    "auto_monitor/native_handoff.py",
+    "auto_monitor/cli.py",
+    "crates/auto-monitor-core/src/console_session.rs",
+    "crates/auto-monitor-cli/src/commands.rs"
+  ],
+  "scope": "增改入口定向覆盖率，Rust 只测两个兼容请求分支，Python 测 native_handoff 模块及 CLI 原生分发块。未测完整增改生产范围，不能用于判定全量 100%。",
+  "source_digests": {
+    "auto_monitor/native_handoff.py": "98c8e96eb182d4c3188b8286a5bb86909a545fda38ae9a8072e50c1d9388a3ef",
+    "auto_monitor/cli.py": "545725e794a8137667478e9380bb8dbaa6ba67fb068d1021392119c8c5f11ce8",
+    "crates/auto-monitor-core/src/console_session.rs": "e3cf1205d4071e9e2e8ea722b301bc54955dff2ecdb6c6d7416b9d14c3708f85",
+    "crates/auto-monitor-cli/src/commands.rs": "bbf45b64c0f051658ae939a22b1f0499df95def7974943166b758d66c11dbacd"
+  },
+  "native_desktop": {
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "5ba5500d7cb29c1c0b232562b18ad17f688de13ffb2ab5cc5bb3a3c05e37a153",
+    "host_glibc": "2.28",
+    "entry_glibc": "2.28",
+    "verified_task": "task-1"
+  }
+}

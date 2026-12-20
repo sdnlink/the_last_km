@@ -1,3 +1,4 @@
+// AM-CONTRACT FLOW-06: 从活动表取角色，复用已版本化角色说明。 验收 FLOW1。
 //! Controller-owned role identity and structured handoff; no model-selected roles.
 use crate::protocol::ProtocolStage;
 use serde_json::{json, Value};
@@ -12,13 +13,14 @@ fn definitions() -> &'static Value {
 }
 
 pub(crate) fn identity(stage: &str) -> Result<(&'static str, &'static Value), String> {
+    let role = crate::workflow_routes::stage(stage)
+        .filter(|entry| entry.report.is_some())
+        .and_then(|entry| entry.role.as_deref())
+        .ok_or("交接阶段没有对应角色")?;
     let definition = definitions()["stages"]
         .get(stage)
         .ok_or("交接阶段没有对应角色定义")?;
-    Ok((
-        definition["role"].as_str().expect("内置阶段必须定义角色"),
-        definition,
-    ))
+    Ok((role, definition))
 }
 
 pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, String> {
@@ -33,12 +35,17 @@ pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, S
         return Err("该角色或交接阶段必须保持只读权限".into());
     }
     let template = &context["report_template"];
+    let stage_rules = crate::workflow_routes::stage(stage).ok_or("交接阶段没有对应规则")?;
     let actions: Vec<_> = definitions["routes"]
         .as_object()
         .expect("内置交接必须定义动作")
         .iter()
-        .filter(|(action, _)| protocol.allows(action))
-        .map(|(action, route)| (action.clone(), route.clone()))
+        .filter(|(action, _)| protocol.allows(action) && crate::workflow_routes::allows(stage, role, action))
+        .map(|(action, description)| {
+            let mut route = description.clone();
+            route["next_stages"] = json!(stage_rules.routes[role][action]);
+            (action.clone(), route)
+        })
         .collect();
     let routes: serde_json::Map<_, _> = actions.into_iter().collect();
     let refs: Vec<_> = [
@@ -101,7 +108,13 @@ mod tests {
             for action in definitions()["routes"].as_object().unwrap().keys() {
                 assert_eq!(
                     handoff["return_contract"]["routes"].get(action).is_some(),
-                    protocol.allows(action)
+                    protocol.allows(action) && crate::workflow_routes::allows(stage, role, action)
+                );
+            }
+            for (action, route) in handoff["return_contract"]["routes"].as_object().unwrap() {
+                assert_eq!(
+                    route["next_stages"],
+                    json!(crate::workflow_routes::stage(stage).unwrap().routes[role][action])
                 );
             }
             assert_eq!(handoff, build(&context, protocol).unwrap());

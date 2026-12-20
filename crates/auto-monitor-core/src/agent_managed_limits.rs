@@ -79,7 +79,7 @@ pub(super) fn attempt_limit(checkpoint: &RunCheckpoint) -> Option<&'static str> 
         return None;
     }
     match checkpoint.phase {
-        RunPhase::Execute if attempt_count(checkpoint) >= ATTEMPTS => {
+        RunPhase::Execute if attempt_count(checkpoint) >= ATTEMPTS && !final_attempt_available(checkpoint) => {
             Some("当前派单的实施尝试已达到上限")
         }
         RunPhase::Recover | RunPhase::Arbitrate if ruled(checkpoint) => {
@@ -87,6 +87,33 @@ pub(super) fn attempt_limit(checkpoint: &RunCheckpoint) -> Option<&'static str> 
         }
         _ => None,
     }
+}
+
+pub(super) fn request_limit_ruling(checkpoint: &mut RunCheckpoint) -> bool {
+    if ruled(checkpoint) {
+        return false;
+    }
+    let attempts = attempt_count(checkpoint);
+    let row = checkpoint.receipts.entry(key(checkpoint)).or_insert_with(|| json!({}));
+    if row["limit_ruling"] == true {
+        return false;
+    }
+    row["limit_ruling"] = json!(true);
+    row["limit_attempts"] = json!(attempts);
+    true
+}
+
+pub(super) fn allow_final_attempt(checkpoint: &mut RunCheckpoint) {
+    let key = key(checkpoint);
+    if let Some(row) = checkpoint.receipts.get_mut(&key).filter(|row| row["limit_ruling"] == true) {
+        row["final_attempt"] = json!(true);
+    }
+}
+
+pub(super) fn final_attempt_available(checkpoint: &RunCheckpoint) -> bool {
+    checkpoint.receipts.get(&key(checkpoint)).is_some_and(|row| {
+        row["final_attempt"] == true && row["limit_attempts"].as_u64() == Some(attempt_count(checkpoint))
+    })
 }
 
 pub(crate) fn record_ruling(checkpoint: &mut RunCheckpoint, replan: bool) -> Result<(), String> {
@@ -172,6 +199,24 @@ mod tests {
             },
             receipts: BTreeMap::from([(plan_approval::REQUIRED.into(), json!(true))]),
         }
+    }
+
+    #[test]
+    fn exhausted_implementation_can_receive_one_referee_directed_attempt() {
+        let mut state = checkpoint();
+        for _ in 0..ATTEMPTS {
+            record_attempt(&mut state);
+        }
+        assert!(attempt_limit(&state).is_some());
+        allow_final_attempt(&mut state);
+        assert!(attempt_limit(&state).is_some());
+        assert!(request_limit_ruling(&mut state));
+        assert!(!request_limit_ruling(&mut state));
+        allow_final_attempt(&mut state);
+        assert!(attempt_limit(&state).is_none());
+        record_attempt(&mut state);
+        allow_final_attempt(&mut state);
+        assert!(attempt_limit(&state).is_some());
     }
 
     #[test]

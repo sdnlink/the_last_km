@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": ["AUTO1", "AUTO2", "AUTO3"],
+  "functions": [
+    {"id":"AUTO-01","file":"crates/auto-monitor-core/src/agent_plan_approval.rs","symbol":"freeze_automatic_plan","criterion_ids":["AUTO1","AUTO2"]},
+    {"id":"AUTO-02","file":"crates/auto-monitor-core/src/agent_workflow.rs","symbol":"initialize","criterion_ids":["AUTO1"]},
+    {"id":"AUTO-03","file":"crates/auto-monitor-core/src/agent_workflow.rs","symbol":"run","criterion_ids":["AUTO2","AUTO3"]}
+  ]
+}

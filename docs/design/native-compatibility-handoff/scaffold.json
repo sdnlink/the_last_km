@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "criterion_ids": [
+    "COMPAT1",
+    "COMPAT2",
+    "COMPAT3",
+    "COMPAT4"
+  ],
+  "stage": "scaffold",
+  "content": {
+    "brief": "以实际 CLI、检查点和业务 Git 回执核对。"
+  },
+  "functions": [
+    {
+      "id": "COMP-01",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "binary",
+      "signature": "binary(name)",
+      "criterion_ids": [
+        "COMPAT1"
+      ]
+    },
+    {
+      "id": "COMP-02",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "task_command",
+      "signature": "task_command(binding, action, *options, capture=False)",
+      "criterion_ids": [
+        "COMPAT2"
+      ]
+    },
+    {
+      "id": "COMP-03",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "read_binding",
+      "signature": "read_binding(run_dir)",
+      "criterion_ids": [
+        "COMPAT2"
+      ]
+    },
+    {
+      "id": "COMP-04",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "run",
+      "signature": "run(args)",
+      "criterion_ids": [
+        "COMPAT1"
+      ]
+    },
+    {
+      "id": "COMP-05",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "control",
+      "signature": "control(binding, action)",
+      "criterion_ids": [
+        "COMPAT2"
+      ]
+    },
+    {
+      "id": "COMP-06",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "python_legacy_dir",
+      "signature": "python_legacy_dir(run_dir)",
+      "criterion_ids": [
+        "COMPAT3"
+      ]
+    },
+    {
+      "id": "COMP-07",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "create_task_with_legacy",
+      "signature": "现有签名并附可选兼容创建身份",
+      "criterion_ids": [
+        "COMPAT1"
+      ]
+    },
+    {
+      "id": "COMP-08",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "service_operation",
+      "signature": "现有签名",
+      "criterion_ids": [
+        "COMPAT3"
+      ]
+    },
+    {
+      "id": "COMP-09",
+      "file": "crates/auto-monitor-cli/src/commands.rs",
+      "symbol": "tasks_command",
+      "signature": "现有签名",
+      "criterion_ids": [
+        "COMPAT1"
+      ]
+    },
+    {
+      "id": "COMP-10",
+      "file": "auto_monitor/cli.py",
+      "symbol": "main",
+      "signature": "现有签名",
+      "criterion_ids": [
+        "COMPAT2"
+      ]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+# AM-CONTRACT FLOW-24: 合入执行和复审的阶段遵循共享规则。 验收 FLOW2。
 """Route post-commit merge verification to Worker and independent Reviewer."""
 from pathlib import Path
 from copy import deepcopy
@@ -12,6 +13,7 @@ from auto_monitor.supervisor_models import BudgetExceeded, SessionCleanupError
 from auto_monitor.task_types import guidance as task_guidance
 from auto_monitor.workspace import LockError, file_snapshot
 from auto_monitor.worker_artifacts import directory as worker_artifact_directory
+from auto_monitor.workflow_routes import transition
 
 
 def target_ref(host):
@@ -231,23 +233,26 @@ def advance(host,state,records):
             if message['action'] == 'dispatch':
                 state['merge_repair_proposal'] = message
         if stage=='execute' and message['action']=='replan':
-            state.update(phase='recover', failed_stage=phase, error=message['summary'], requests=message['requests'])
+            state.update(phase=transition(phase, 'Worker', 'replan', 'recover'),
+                         failed_stage=phase, error=message['summary'], requests=message['requests'])
             host._event('worker_plan_revision_requested', task_id=message['task_id'], target='referee', stage=phase)
         elif _input_revision(host)!=state['input_revision']:
             state.update(phase='plan',requests=['用户要求已更新，请保留已提交代码并修订剩余派单及合并验证。'])
         elif stage=='execute' and message['action']=='submit':
-            state['phase']='merge_checking'
+            state['phase'] = transition(phase, 'Worker', 'submit', 'merge_checking')
         elif message['action']=='accept':
             controller_checks.require(host, state, merge=True)
             plan['accepted_execution_results']=_accepted_results(plan.get('worker_report'),message)
             plan.pop('error',None)
-            state['phase']='merge_publish'
+            state['phase'] = transition(phase, 'Reviewer', 'accept', 'merge_publish')
         elif message['action'] in ('revise','dispatch'):
-            state.update(phase='merge_execute' if message['action']=='revise' else 'plan',
+            target = 'merge_execute' if message['action'] == 'revise' else 'plan'
+            state.update(phase=transition(phase, 'Reviewer', message['action'], target),
                 requests=['原分支合并验证未接收：'+message['summary'],
                           '合并验证原始记录：'+str(host.run_dir/f'{index:03d}-main-merge.json'),*message['requests']])
         else:
-            state.update(phase='wait',resume_phase=phase,wait_condition=message['wait_condition'])
+            state.update(phase=transition(phase, 'Worker' if stage == 'execute' else 'Reviewer', 'wait', 'wait'),
+                         resume_phase=phase, wait_condition=message['wait_condition'])
         state.pop('captured_turn',None)
         plan.pop('format_attempts',None);plan.pop('transport_attempts',None)
         plan.pop('format_stage',None)

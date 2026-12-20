@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "REF1",
+    "REF2"
+  ],
+  "content": "复用 WorkflowState 的任务存储和既有角色更新事务，持久化 Referee 是否继承。",
+  "functions": [
+    {
+      "id": "REF-01",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "initialize",
+      "signature": "pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(), String>",
+      "criterion_ids": [
+        "REF1"
+      ]
+    },
+    {
+      "id": "REF-02",
+      "file": "crates/auto-monitor-core/src/agent_management.rs",
+      "symbol": "manage",
+      "signature": "pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "REF1",
+        "REF2"
+      ]
+    }
+  ]
+}

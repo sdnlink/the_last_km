@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "DSR1"
+  ],
+  "content": "用已规范化报告的副本运行汇总校验；通过时保存原始修正；失败时保留原报告与累计预算。",
+  "functions": [
+    {
+      "id": "DSR-01",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "correct",
+      "signature": "pub(super) fn correct(directory: &Path, state: &mut WorkflowState, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "DSR1"
+      ],
+      "steps": [
+        "从当前检查点取得逐条详设。",
+        "验证报告版本、文件边界和详设内容。",
+        "沿现有路径接收或原样退回。"
+      ]
+    },
+    {
+      "id": "DSR-02",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "assemble",
+      "signature": "pub(crate) fn assemble(state: &RunCheckpoint, proposal: &mut Value) -> Result<(), String>",
+      "criterion_ids": [
+        "DSR1"
+      ],
+      "steps": [
+        "从当前检查点取得逐条详设。",
+        "验证报告版本、文件边界和详设内容。",
+        "沿现有路径接收或原样退回。"
+      ]
+    }
+  ]
+}

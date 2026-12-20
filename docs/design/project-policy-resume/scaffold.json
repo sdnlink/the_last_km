@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "PPR1",
+    "PPR2"
+  ],
+  "functions": [
+    {
+      "id": "PPR-01",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run(directory: &Path, control: &AtomicU8, mut emit: impl FnMut(&str, &[u8])) -> Result<WorkflowOutcome, String>",
+      "criterion_ids": [
+        "PPR1",
+        "PPR2"
+      ]
+    },
+    {
+      "id": "PPR-02",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "read",
+      "signature": "fn read(directory: &Path) -> Result<Option<WaitRecord>, String>",
+      "criterion_ids": [
+        "PPR1",
+        "PPR2"
+      ]
+    },
+    {
+      "id": "PPR-03",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "check",
+      "signature": "fn check(directory: &Path, state: &WorkflowState, record: &WaitRecord, config: &str) -> Result<(bool, Value), String>",
+      "criterion_ids": [
+        "PPR1",
+        "PPR2"
+      ]
+    }
+  ],
+  "content": "项目策略漂移期间等待，恢复冻结策略后沿原阶段自动继续；只读探测不发出验收结论。"
+}

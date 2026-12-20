@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "SCOPE1",
+    "SCOPE2"
+  ],
+  "content": "冻结逐 T 的文件清单并约束汇总派单。",
+  "functions": []
+}

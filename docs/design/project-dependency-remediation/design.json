@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "DEP1",
+    "DEP2"
+  ],
+  "functions": [],
+  "content": {
+    "DEP1": "解除 RustSec 对 SQLite、ZIP 和 JSON 依赖的发布阻断，保留原始报告，并用同一公告库复扫。",
+    "DEP2": "保留 ZIP 解压和只读 SQLite 发现行为。适配 ZIP 9 的文件名读取错误，使用原有原生构建与测试入口验证。"
+  }
+}

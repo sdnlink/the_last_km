@@ -6,7 +6,7 @@ mod development;
 use auto_monitor_core::{
     agent_workflow,
     console_session::{CreateTask, ModuleEvent, Session},
-    run_checkpoint::open_run,
+    run_checkpoint::{open_run, RunPhase},
 };
 use serde_json::{json, Value};
 use std::{
@@ -58,6 +58,22 @@ fn role_artifact() {
     assert_eq!(context["handoff"]["binding"]["candidate_id"], context["report_template"]["candidate_id"]);
     let workspace = Path::new(context["workspace"].as_str().unwrap());
     let mut report = context["report_template"].clone();
+    if development::worker_detail(&context, &mut report) {
+        if context["agent"]["model"] == "worker-design-resume" && context["worker_design_target"]["number"] == "T-1" {
+            if context["repair_only"] == true {
+                assert!(context["report_error"].as_str().unwrap().contains("本轮只接收 T-1"));
+            } else {
+                report["design_details"]["T-2"] = report["design_details"]["T-1"].clone();
+            }
+        }
+        if context["agent"]["model"] == "design-review-revise" && !context["feedback"].is_null() {
+            assert_eq!(context["worker_design_target"]["number"], "T-2");
+            assert_eq!(context["design_review"]["requirements"]["T-2"]["review"]["verdict"], "revise");
+            report["design_details"]["T-2"]["verification"] = json!("使用 BUILD 已通过的 app.txt 作为最终检查输入");
+        }
+        fs::write(output, report.to_string()).unwrap();
+        return;
+    }
     if development::turn(&context, &mut report) {
         if stage == "review" && context["agent"]["model"] == "managed-coverage" {
             report["acceptance_evidence"] = json!(context["workflow_contract"]["requirements"]
@@ -82,7 +98,20 @@ fn role_artifact() {
     let model = context["agent"]["model"].as_str().unwrap();
     if model.starts_with("managed-") {
         managed_role(&context, &mut report, model == "managed-stalled");
+        development::review_design(&mut report);
         if stage=="plan_assignments" && context["development_sequence"]["required"]==true { development::plan(&context, &mut report); }
+        if model == "managed-coverage" && stage == "plan_assignments"
+            && context["worker_details"]["T-1"]["files_touched"].is_object()
+        {
+            if context["repair_only"] == true {
+                assert!(context["report_error"].as_str().unwrap().contains("main/b.c 超出 T-1"));
+            } else if let Some(build) = report["plan"].as_array_mut().unwrap().iter_mut()
+                .find(|task| task["id"] == "BUILD-A")
+            {
+                build["edit_files"].as_array_mut().unwrap().push(json!("b.c"));
+            }
+        }
+        development::design_details(&context, &mut report);
         if stage=="execute" && context["development_sequence"]["required"]==true && context["task"]["kind"]!="verification" {
             let file=if model=="managed-coverage" {if report["task_id"]=="BUILD-A" {"a.c"} else {"b.c"}} else if report["task_id"]=="BUILD-A" {"a.txt"} else {"b.txt"};
             development::implement(workspace,file);
@@ -145,8 +174,11 @@ fn role_artifact() {
                  "precheck_ids":["syntax"],"red_checks":[{"check_id":"acceptance","failure_marker":"EXPECTED_BASELINE_FAILURE"}],
                  "acceptance_paths":["acceptance.sh"]}
             ]);
-            if (typed || generated || refactor) && stage == "plan" {
+            if context["development_sequence"]["required"] == true && stage == "plan" {
                 report["plan"] = json!([]);
+                if model == "requirement-dependency" {
+                    report["spec"][1]["depends_on"] = json!(["T-1"]);
+                }
                 if generated {
                     report["acceptance_tests"] = json!([{"id":"A-1","source":"test -f app.txt && test \"$(cat app.txt)\" = delivered || { echo EXPECTED_BASELINE_FAILURE; exit 7; }"}]);
                     for requirement in report["spec"].as_array_mut().unwrap() {
@@ -224,15 +256,25 @@ fn role_artifact() {
                 }
             }
             if stage == "plan_assignments" {
-                assert!(typed || generated || refactor);
                 assert_eq!(context["read_only"], true);
                 assert_eq!(workflow["baseline_check"]["passed"], true);
                 assert_eq!(workflow["frozen_spec"]["version"], report["spec_version"]);
                 report.as_object_mut().unwrap().remove("spec");
-                if generated || refactor {
+                if !typed {
                     report["design"] = json!("生成 app.txt，保留其他对外接口");
                 } else {
                     report["diagnosis"] = json!({"location":"app.txt","cause":"交付文件尚缺失","test_gap":"无既有测试覆盖","repair":"写入符合期望的交付内容"});
+                }
+                if model == "requirement-dependency" {
+                    let planning = &workflow["worker_planning_binding"];
+                    assert_eq!(planning["requirement_numbers"], json!({"R1":"T-1","R2":"T-2"}));
+                    assert_eq!(planning["spec_version"], report["spec_version"]);
+                    assert_eq!(workflow["worker_planning_spec"][1]["depends_on"], json!(["T-1"]));
+                    if context["repair_only"] == true {
+                        assert!(context["report_error"].as_str().unwrap().contains("前置需求 T-1"));
+                    } else {
+                        report["plan"][1]["depends_on"] = json!([]);
+                    }
                 }
             }
         }
@@ -393,6 +435,17 @@ fn role_artifact() {
                         "delivered\n"
                     } else if model=="explicit-closure" && workflow["issues"]["I-1"]["status"]=="fix_planned" {
                         "delivered\n"
+                    } else if model == "attempt-limit" {
+                        let ordered = context["receipts"]["/recovery/referee"]["action"] == "retry_worker";
+                        if ordered {
+                            "delivered\n"
+                        } else {
+                            fs::read_to_string(workspace.join("app.txt")).as_deref()
+                                .map_or("first failed candidate\n", |previous| {
+                                    if previous.starts_with("first") { "second failed candidate\n" }
+                                    else { "third failed candidate\n" }
+                                })
+                        }
                     } else if workflow["verification"]["passed"] != false {
                         "bad\n"
                     } else {
@@ -473,7 +526,7 @@ fn role_artifact() {
             {
                 assert!(workspace.join("repair.txt").is_file());
                 report["issue_closures"] = json!([{"id":"I-1","evidence":"核对重新提交后的真实结果及修复说明","candidate_tree":workflow["verification"]["tree"]}]);
-            } else if report["task_id"] == "BUILD" && workflow["rulings"]["I-1"].is_null() {
+            } else if model != "attempt-limit" && report["task_id"] == "BUILD" && workflow["rulings"]["I-1"].is_null() {
                 report["action"] = json!("revise");
                 report["issues"] = json!([{"id":"I-1","ref_requirement":"R1","severity":"blocker",
                     "evidence":"app.txt:1 需要对照断言说明","status":"open"}]);
@@ -537,9 +590,32 @@ fn role_artifact() {
             report["rulings"] =
                 json!([{"id":"I-1","decision":"wontfix","reason":"冻结断言核对通过"}]);
         }
+        "recover" if model == "attempt-limit" => {
+            assert_eq!(context["agent"]["role"], "Referee");
+            assert_eq!(fs::read_to_string(workspace.join("app.txt")).unwrap(), "third failed candidate\n");
+            report["action"] = json!("retry_worker");
+            report["requests"] = json!(["修复 app.txt 的内容为 delivered，并重新运行冻结验收"]);
+        }
         _ => panic!("unexpected stage {stage}: {context}"),
     }
     if ["plan","plan_assignments"].contains(&stage) { development::plan(&context, &mut report); }
+    development::design_details(&context, &mut report);
+    development::review_design(&mut report);
+    if model == "design-review-revise" && stage == "coverage" {
+        if report["design_reviews"].get("T-2").is_some() && context["feedback"].is_null() && context["repair_only"] != true {
+            report["action"] = json!("accept");
+            report["design_reviews"].as_object_mut().unwrap().remove("T-2");
+        } else if context["repair_only"] == true {
+            assert!(context["report_error"].as_str().unwrap().contains("T-2"));
+            report["action"] = json!("revise");
+            report["requests"] = json!(["补充 T-2 的最终验证输入"]);
+            report["design_reviews"]["T-2"]["verdict"] = json!("revise");
+            report["design_reviews"]["T-2"]["evidence"] = json!("VERIFY 未说明最终验证输入");
+        } else if !context["feedback"].is_null() {
+            assert!(report["design_reviews"].get("T-1").is_none());
+            assert_eq!(context["design_review"]["requirements"]["T-1"]["review"]["verdict"], "accept");
+        }
+    }
     if stage=="execute" && report["task_id"]=="BUILD" { development::implement(workspace,"app.txt"); }
     fs::write(output, serde_json::to_vec(&report).unwrap()).unwrap();
 }
@@ -634,7 +710,7 @@ fn managed_role(context: &Value, report: &mut Value, stalled: bool) {
                     } else {
                         fs::write(extra, "int unrelated;\n").unwrap();
                         fs::write(binary, b"\0\x01").unwrap();
-                        "int a(void) { return 1; }\nint unused(void) { return 2; }\n"
+                        "/* PUBLICATION_FIXTURE_HIGH */\nint a(void) { return 1; }\nint unused(void) { return 2; }\n"
                     };
                     fs::write(path, source).unwrap();
                 }
@@ -957,6 +1033,98 @@ fn managed_plan_lock_module_gate_and_terminal_retry_survive_restart() {
 #[test]
 #[ignore = "requires LLVM 13 compiler and profile runtime; run explicitly on the native acceptance host"]
 fn project_policy_measures_changed_code_without_a_reviewer_coverage_rule() {
+    run_strict_policy_publication(false);
+}
+
+#[test]
+#[ignore = "requires LLVM 13 compiler and profile runtime; run explicitly on the native acceptance host"]
+fn submitted_directions_do_not_replace_a_delivery_waiting_for_evidence() {
+    run_strict_policy_publication(true);
+}
+
+#[test]
+fn restoring_the_frozen_project_policy_resumes_through_the_supervisor() {
+    let fixture = Fixture(std::env::temp_dir().join(format!(
+        "policy-resume-{}-{}", std::process::id(),
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+    )));
+    let project = fixture.0.join("project");
+    fs::create_dir_all(&project).unwrap();
+    git(&project, &["init", "-b", "main"]);
+    git(&project, &["config", "user.name", "策略恢复验收"]);
+    git(&project, &["config", "user.email", "review@localhost"]);
+    let policy = project.join(".auto-monitor-pipeline.json");
+    let original = json!({"version":1,"required_checks":["docs"]}).to_string();
+    fs::write(&policy, &original).unwrap();
+    git(&project, &["add", "."]);
+    git(&project, &["commit", "-m", "冻结文档任务的项目策略"]);
+    let role = json!({"program":std::env::current_exe().unwrap(),"provider":"adapter","model":"unused",
+        "args":["--ignored","--exact","role_artifact","--nocapture","--","{context}","{report}"]});
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(json!({
+        "name":"核对冻结策略恢复","agent":{"task_type":"documentation","cwd":project,
+            "requirement":"核对文档","worker":role,"reviewer":role,"checks":{"docs":"git diff --check"}}
+    })).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let mut state = agent_workflow::read(&run).unwrap();
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    checkpoint.phase = RunPhase::Done;
+    checkpoint.tasks = vec![serde_json::from_value(json!({"id":"DOC","depends_on":[],
+        "delivery_scope":"requirement","criterion_ids":["main:1","req:1:1"]})).unwrap()];
+    checkpoint.accepted = vec!["DOC".into()];
+    let commit = Command::new("git").args(["rev-parse","HEAD"]).current_dir(&project).output().unwrap();
+    let commit = std::str::from_utf8(&commit.stdout).unwrap().trim();
+    state.deliveries.push(json!({"kind":"accepted","task_id":"DOC","repository":"main","commit":commit,"available":true,
+        "input_revision":state.binding.input_revision}));
+    state.calls = 1;
+    state.config.max_agent_calls = 1;
+    auto_monitor_core::run_checkpoint::save_run(&state.checkpoint_directory,&checkpoint).unwrap();
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+
+    fs::write(&policy, json!({"version":1,"required_checks":["different"]}).to_string()).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let wait_path = run.join("recovery-wait.json");
+    let mut wait: Value = serde_json::from_slice(&fs::read(&wait_path).unwrap()).unwrap();
+    assert_eq!(wait["probe"]["kind"], "project_policy_ready");
+    assert_eq!(wait["resume_phase"], "done");
+    assert_eq!(session.list_tasks()[0]["status"], "Failed");
+    assert!(!run.join("delivery-manifest.json").exists());
+    fs::copy(&wait_path, run.join("original-policy-wait.json")).unwrap();
+    wait["next_probe_at"] = json!(0);
+    fs::write(&wait_path, wait.to_string()).unwrap();
+    let listener = session.control_listener(|_| {});
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let observed: Value = serde_json::from_slice(&fs::read(&wait_path).unwrap()).unwrap();
+        if observed["last_observation"]["reason"].is_string() {
+            assert_eq!(observed["attempts"], 0);
+            fs::copy(&wait_path, run.join("blocked-policy-observation.json")).unwrap();
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "{observed}");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    drop(listener);
+    fs::write(policy, original).unwrap();
+    let mut wait: Value = serde_json::from_slice(&fs::read(&wait_path).unwrap()).unwrap();
+    wait["next_probe_at"] = json!(0);
+    fs::write(&wait_path, wait.to_string()).unwrap();
+    let listener = session.control_listener(|_| {});
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while session.list_tasks()[0]["status"] != "Succeeded" {
+        assert!(std::time::Instant::now() < deadline, "{}", session.list_tasks()[0]);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    drop(listener);
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, state.calls);
+    let manifest: Value = serde_json::from_slice(&fs::read(run.join("delivery-manifest.json")).unwrap()).unwrap();
+    assert_eq!(manifest["binding"], json!(state.binding));
+    assert_eq!(manifest["repositories"][0]["source_head"], commit);
+}
+
+fn run_strict_policy_publication(append_while_waiting: bool) {
     let fixture = Fixture(std::env::temp_dir().join(format!(
         "strict-coverage-{}-{}", std::process::id(),
         SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
@@ -986,7 +1154,10 @@ int main(void) { return a() + b() == 1 || a() + b() == 2 ? 0 : 1; }
     fs::write(
         project.join(".auto-monitor-pipeline.json"),
         json!({
-            "version":1,"required_checks":["a","b"],"protected_paths":["driver.c"],
+            "version":2,"required_checks":["a","b"],"protected_paths":["driver.c"],
+            "publication_checks":{"build":"build","lint":"lint","tests":"test-suite",
+                "secret_scan":"scan-secrets","security_scan":"scan-security"},
+            "test_reports":{"test-suite":{"minimum_executed":1}},
             "coverage":{"check_id":"coverage","source_paths":["a.c","b.c","binary.c"],
                 "exempt_paths":["docs/development","delivery.sh"]}
         })
@@ -1009,28 +1180,138 @@ int main(void) { return a() + b() == 1 || a() + b() == 2 ? 0 : 1; }
             "checks":{"syntax":"clang-13 -fsyntax-only driver.c",
                 "a":"grep -Fq 'int a(void) { return 1; }' a.c 2>/dev/null || { echo MISSING_FEATURE; exit 7; }",
                 "b":"grep -Fq 'int b(void) { return 1; }' b.c 2>/dev/null || { echo MISSING_FEATURE; exit 7; }",
+                "build":"clang-13 driver.c -o \"$AUTO_MONITOR_EXECUTION_ROOT/built-driver\"",
+                "lint":"clang-13 -Wall -Wextra -Werror -fsyntax-only driver.c",
+                "test-suite":"clang-13 driver.c -o \"$AUTO_MONITOR_EXECUTION_ROOT/test-driver\" && \"$AUTO_MONITOR_EXECUTION_ROOT/test-driver\" && printf '{\"passed\":1,\"failed\":0,\"skipped\":0}\\n' > \"$AUTO_MONITOR_TEST_REPORT\"",
+                "scan-secrets":"! grep -qs -- SYNTHETIC_SECRET_FIXTURE a.c b.c",
+                "scan-security":"! grep -qs -- PUBLICATION_FIXTURE_HIGH a.c b.c",
                 "coverage":"clang-13 -fprofile-instr-generate -fcoverage-mapping driver.c -o \"$AUTO_MONITOR_EXECUTION_ROOT/app\" && \"$AUTO_MONITOR_EXECUTION_ROOT/app\""},
             "coverage_collectors":{"coverage":{"profdata":"/usr/bin/llvm-profdata-13","cov":"/usr/bin/llvm-cov-13","binaries":["app"]}}
         }
     })).unwrap()).unwrap();
     let id = task["id"].as_str().unwrap();
     let run = data.join("native-runs").join(id);
-    session.start_task(id, |_| {}).unwrap().join().unwrap();
-    let draft = session
-        .task_operation(id, "plan-approval", json!({}))
-        .unwrap();
-    assert_eq!(
-        draft["status"],
-        "plan_pending",
-        "{}",
-        session.list_tasks()[0]
-    );
-    session
-        .task_operation(id, "approve-plan", json!({"revision":draft["revision"]}))
-        .unwrap();
-    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let evidence = run.join("final-evidence-fixture-backup.json");
+    let running = run.clone();
+    let backup = evidence.clone();
+    session.start_task(id, move |event| {
+        let ModuleEvent::Output { stream, bytes } = event.event else { return };
+        if stream == "stdout" && String::from_utf8_lossy(&bytes).lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .any(|event| event["task_id"] == "FINAL" && event["action"] == "accept")
+        {
+            let accepted = agent_workflow::read(&running).unwrap();
+            let final_delivery = accepted.deliveries.iter().rev()
+                .find(|row| row["kind"] == "accepted" && row["task_id"] == "FINAL").unwrap();
+            let report = Path::new(final_delivery["controller_check"]["report"].as_str().unwrap());
+            fs::copy(report, &backup).unwrap();
+            fs::write(report, "受控故障注入：最终验收前的原报告发生变化").unwrap();
+        }
+    }).unwrap().join().unwrap();
+    assert_eq!(session.list_tasks()[0]["status"], "Failed");
+    let accepted = agent_workflow::read(&run).unwrap();
+    assert!(accepted.last_error.contains("FINAL") && accepted.last_error.contains("客观检查原报告"),
+        "{}", accepted.last_error);
+    let wait_path = run.join("recovery-wait.json");
+    let mut wait: Value = serde_json::from_slice(&fs::read(&wait_path).unwrap()).unwrap();
+    assert_eq!(wait["probe"]["kind"], "final_evidence_ready");
+    assert_eq!(wait["resume_phase"], "done");
+    assert_eq!(wait["expected_calls"], accepted.calls);
+    fs::copy(&wait_path, run.join("final-delivery-original-wait.json")).unwrap();
+    assert!(!run.join("delivery-manifest.json").exists());
+    if append_while_waiting {
+        session.task_operation(id, "budget", json!({"max_agent_calls":accepted.calls})).unwrap();
+        let result = session.task_operation(id, "directions", json!({
+            "text":"追加一条待原清单完成后才分析的需求"
+        })).unwrap();
+        assert!(result["application_error"].is_null(), "{result}");
+        assert_eq!(result["status"], "pending", "{result}");
+        fs::write(run.join("final-delivery-deferred-input.json"), result.to_string()).unwrap();
+        session.task_operation(id, "queue", json!({"text":"另一个后续需求"})).unwrap();
+        assert_eq!(session.list_tasks()[0]["status"], "Failed");
+        assert_eq!(agent_workflow::read(&run).unwrap().binding, accepted.binding);
+        assert_eq!(agent_workflow::pending_inputs(&run).unwrap().as_array().unwrap().len(), 2);
+    }
+    let final_delivery = accepted.deliveries.iter().rev()
+        .find(|row| row["kind"] == "accepted" && row["task_id"] == "FINAL").unwrap();
+    let report = Path::new(final_delivery["controller_check"]["report"].as_str().unwrap());
+    wait["next_probe_at"] = json!(0);
+    fs::write(&wait_path, wait.to_string()).unwrap();
+    let listener = session.control_listener(|_| {});
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let observed: Value = serde_json::from_slice(&fs::read(&wait_path).unwrap()).unwrap();
+        if let Some(reason) = observed["last_observation"]["reason"].as_str() {
+            assert!(reason.contains("FINAL"), "{reason}");
+            assert_eq!(observed["attempts"], 0);
+            fs::copy(&wait_path, run.join("final-delivery-blocked-observation.json")).unwrap();
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "{observed}");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, accepted.calls);
+    assert!(!run.join("delivery-manifest.json").exists());
+    drop(listener);
+    fs::copy(evidence, report).unwrap();
+    let mut wait: Value = serde_json::from_slice(&fs::read(&wait_path).unwrap()).unwrap();
+    wait["next_probe_at"] = json!(0);
+    fs::write(&wait_path, wait.to_string()).unwrap();
+    let listener = session.control_listener(|_| {});
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    if append_while_waiting {
+        loop {
+            let saved = agent_workflow::read(&run).unwrap();
+            if saved.binding != accepted.binding {
+                assert_eq!(saved.calls, accepted.calls);
+                assert!(saved.config.requirement.contains("追加一条待原清单完成后才分析的需求"));
+                assert_eq!(saved.requirement_queue[0]["text"], "另一个后续需求");
+                let path = run.join("delivery-manifests").join(format!("{}.json", accepted.binding.input_revision));
+                let manifest: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+                assert_eq!(manifest["binding"], json!(accepted.binding));
+                assert_eq!(manifest["repositories"][0]["present_in_source"], true);
+                assert_eq!(manifest["repositories"][0]["source_head"],
+                    manifest["repositories"][0]["commit"]);
+                assert_eq!(agent_workflow::pending_inputs(&run).unwrap(), json!([]));
+                fs::write(run.join("final-delivery-input-order.json"), json!({
+                    "previous_binding":accepted.binding,"current_binding":saved.binding,
+                    "calls":saved.calls,"manifest":path,"queued":saved.requirement_queue
+                }).to_string()).unwrap();
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "{}", session.list_tasks()[0]);
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        drop(listener);
+        return;
+    }
+    while session.list_tasks()[0]["status"] != "Succeeded" {
+        assert!(std::time::Instant::now() < deadline, "{}", session.list_tasks()[0]);
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    drop(listener);
     let task = &session.list_tasks()[0];
     assert_eq!(task["status"], "Succeeded", "{task}");
+    let state = agent_workflow::read(&run).unwrap();
+    assert_eq!(state.calls, accepted.calls);
+    assert!(fs::read_dir(run.join("turns")).unwrap().flatten().any(|turn| {
+        fs::read(turn.path().join("context.json")).ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .is_some_and(|context| context["stage"] == "plan_assignments"
+                && context["repair_only"] == true
+                && context["report_error"].as_str().is_some_and(|error| error.contains("main/b.c 超出 T-1")))
+    }), "汇总派单超出 T-1 的文件应在 Reviewer 审核前被退回");
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(checkpoint.receipts["/approval/plan"]["source"], "reviewer");
+    assert!(session.task_operation(id, "approve-plan", json!({})).is_err());
+    assert!(run.join("delivery-manifest.json").is_file());
+    let calls = state.calls;
+    let committed = fs::read(project.join(".git/refs/heads/main")).unwrap();
+    drop(session);
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    assert_eq!(reopened.list_tasks()[0]["status"], "Succeeded");
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, calls);
+    assert_eq!(fs::read(project.join(".git/refs/heads/main")).unwrap(), committed);
     let verify = |directory: &str| {
         fs::read_dir(run.join(directory))
             .unwrap()
@@ -1049,6 +1330,23 @@ int main(void) { return a() + b() == 1 || a() + b() == 2 ? 0 : 1; }
         .flat_map(|gate| gate["checks"].as_array().unwrap())
         .any(|row| row["check_id"] == "project-pipeline:scope"
             && row["paths"] == json!(["unclassified.c", "binary.c"])));
+    assert!(gates.iter().filter(|gate| gate["task_id"]=="BUILD-A").flat_map(|gate| gate["checks"].as_array().unwrap())
+        .any(|row| row["check_id"]=="scan-security" && row["passed"]==false && row["exit_code"]==1));
+    assert!(gates.iter().filter(|gate| gate["task_id"].as_str().is_some_and(|id| id.starts_with("PREP-")))
+        .all(|gate| gate["checks"].as_array().unwrap().iter().all(|row| row["check_id"]!="scan-security")));
+    let manifest: Value = serde_json::from_slice(&fs::read(run.join("delivery-manifest.json")).unwrap()).unwrap();
+    let build = manifest["traceability"].as_array().unwrap().iter().find(|row| row["assignment"]=="BUILD-A").unwrap();
+    assert_eq!(build["acceptance_evidence"], json!([{"ref_requirement":"R1","check_id":"a"}]));
+    assert!(build["controller_check"]["artifact_hashes"].as_object().unwrap().keys()
+        .any(|path| path.ends_with("-test-report.json")));
+    for (category, id) in [("build","build"),("lint","lint"),("tests","test-suite"),
+        ("secret_scan","scan-secrets"),("security_scan","scan-security")] {
+        assert_eq!(build["publication_checks"][category]["check_id"], id);
+        assert_eq!(build["publication_checks"][category]["exit_code"], 0);
+        assert!(Path::new(build["publication_checks"][category]["stdout"].as_str().unwrap()).is_file());
+        assert!(verify("integration").iter().filter(|gate| gate["task_id"]=="BUILD-A")
+            .flat_map(|gate| gate["checks"].as_array().unwrap()).any(|row| row["check_id"]==id && row["passed"]==true));
+    }
     assert!(verify("integration")
         .iter()
         .flat_map(|gate| gate["checks"].as_array().unwrap())
@@ -1236,12 +1534,73 @@ esac
     }
     let controller = session.clone();
     let target = id.to_owned();
+    let freeze_resume = matches!(model, "freeze-resume" | "freeze-legacy");
+    let requirements_resume = model == "requirements-resume";
+    let design_review_resume = model == "design-review-resume";
+    let worker_design_resume = model == "worker-design-resume";
+    let legacy_freeze = model == "freeze-legacy";
+    let tamper = matches!(model, "delivery-freeze-file" | "delivery-freeze-tag" | "delivery-freeze-requirement");
+    let tamper_objective = matches!(model, "delivery-objective-report" | "delivery-objective-log");
+    let tamper_objective_log = model == "delivery-objective-log";
+    let tamper_tag = model == "delivery-freeze-tag";
+    let tamper_document = if model == "delivery-freeze-requirement" {
+        "docs/requirements/T-1.md"
+    } else {
+        "docs/design/design.md"
+    };
+    let test_run = run.clone();
+    let test_project = project.clone();
     session
         .start_task(id, move |event| {
-            if integration {
-                if let ModuleEvent::Output { bytes, .. } = event.event {
-                    if String::from_utf8_lossy(&bytes).contains("合入候选全量回归通过") {
-                        controller.control_task(&target, "pause").unwrap();
+            if let ModuleEvent::Output { bytes, .. } = event.event {
+                let text = String::from_utf8_lossy(&bytes);
+                if integration && text.contains("合入候选全量回归通过")
+                    || requirements_resume && text.contains("需求基线检查通过")
+                    || design_review_resume && text.lines().filter_map(|line|serde_json::from_str::<Value>(line).ok())
+                        .any(|event|event["phase"]=="coverage" && event["action"]=="accept_detail" && event["call"]==5)
+                    || worker_design_resume && text.lines().filter_map(|line|serde_json::from_str::<Value>(line).ok())
+                        .any(|event|event["phase"]=="plan_assignments" && event["action"]=="submit_detail" && event["call"]==3)
+                    || freeze_resume && text.lines().filter_map(|line|serde_json::from_str::<Value>(line).ok())
+                        .any(|event|event["phase"]=="coverage" && event["action"]=="accept")
+                {
+                    controller.control_task(&target, "pause").unwrap();
+                }
+                if tamper && text.lines().filter_map(|line|serde_json::from_str::<Value>(line).ok())
+                    .any(|event|event["phase"]=="arbitrate" && event["task_id"]=="BUILD" && event["action"]=="rule")
+                {
+                    let saved = agent_workflow::read(&test_run).unwrap();
+                    let checkpoint = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
+                    let freeze = &checkpoint.receipts["/planning/design-freeze"];
+                    if tamper_tag {
+                        let reference = freeze["tag"].as_str().unwrap();
+                        let object = Command::new("git").arg("-C").arg(&test_project)
+                            .args(["rev-parse", reference]).output().unwrap();
+                        assert!(object.status.success());
+                        fs::write(test_run.join("tag-copy"), object.stdout).unwrap();
+                        git(&test_project, &["update-ref", reference, "HEAD"]);
+                    } else {
+                        let file = test_run.join(freeze["directory"].as_str().unwrap()).join(tamper_document);
+                        fs::copy(&file, test_run.join("design-copy")).unwrap();
+                        fs::write(file, "被改变的详设").unwrap();
+                    }
+                }
+                if tamper_objective && text.lines().filter_map(|line|serde_json::from_str::<Value>(line).ok())
+                    .any(|event|event["phase"]=="arbitrate" && event["task_id"]=="BUILD" && event["action"]=="rule")
+                {
+                    let saved = agent_workflow::read(&test_run).unwrap();
+                    let checkpoint = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
+                    let gate = &checkpoint.receipts["/contract/verification"];
+                    let path = if tamper_objective_log {
+                        gate["checks"].as_array().unwrap().iter().find_map(|row| row["stdout"].as_str()).unwrap()
+                    } else {
+                        gate["report"].as_str().unwrap()
+                    };
+                    assert!(!test_project.join("app.txt").exists());
+                    fs::write(test_run.join("original-objective-gate.json"), serde_json::to_vec(gate).unwrap()).unwrap();
+                    if tamper_objective_log {
+                        fs::write(path, "故障注入：检查日志内容变化").unwrap();
+                    } else {
+                        fs::remove_file(path).unwrap();
                     }
                 }
             }
@@ -1249,6 +1608,119 @@ esac
         .unwrap()
         .join()
         .unwrap();
+    if worker_design_resume {
+        assert_eq!(session.list_tasks()[0]["status"], "Paused");
+        let mut saved = agent_workflow::read(&run).unwrap();
+        assert_eq!(saved.calls, 3);
+        let checkpoint = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
+        let details = &checkpoint.receipts["/contract/work-plan"]["worker_details"];
+        assert!(details["T-1"].is_object());
+        assert!(details["T-2"].is_null());
+        assert!(!checkpoint.receipts.contains_key("/planning/design-review"));
+        saved.pending = Some(serde_json::from_slice(&fs::read(run.join("turns/000003/report.json")).unwrap()).unwrap());
+        saved.pending_phase = Some(RunPhase::PlanAssignments);
+        fs::write(run.join("workflow.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let context: Value = serde_json::from_slice(&fs::read(run.join("turns/000004/context.json")).unwrap()).unwrap();
+        assert_eq!(context["worker_design_target"]["number"], "T-2");
+        assert_eq!(context["repair_only"], false);
+    }
+    if design_review_resume {
+        assert_eq!(session.list_tasks()[0]["status"], "Paused");
+        let mut saved = agent_workflow::read(&run).unwrap();
+        assert_eq!(saved.calls, 5);
+        let checkpoint = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
+        assert_eq!(checkpoint.receipts["/planning/design-review"]["requirements"]["T-1"]["review"]["verdict"], "accept");
+        assert!(checkpoint.receipts["/planning/design-review"]["requirements"]["T-2"]["review"].is_null());
+        assert!(!checkpoint.receipts.contains_key("/planning/design-freeze"));
+        saved.pending = Some(serde_json::from_slice(&fs::read(run.join("turns/000005/report.json")).unwrap()).unwrap());
+        saved.pending_phase = Some(RunPhase::Coverage);
+        fs::write(run.join("workflow.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let context: Value = serde_json::from_slice(&fs::read(run.join("turns/000006/context.json")).unwrap()).unwrap();
+        assert!(context["report_template"]["design_reviews"].get("T-1").is_none());
+        assert!(context["report_template"]["design_reviews"].get("T-2").is_some());
+    }
+    if requirements_resume {
+        assert_eq!(session.list_tasks()[0]["status"], "Paused");
+        let before = agent_workflow::read(&run).unwrap();
+        assert_eq!(before.calls, 1);
+        let checkpoint = open_run(&before.checkpoint_directory, &before.binding).unwrap();
+        let spec = &checkpoint.receipts["/contract/spec"];
+        let document = run.join(format!("planning/requirements/{}/docs/requirements/T-1.md", spec["version"].as_str().unwrap()));
+        fs::create_dir_all(document.parent().unwrap()).unwrap();
+        fs::write(&document, "不同的需求内容").unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let blocked = agent_workflow::read(&run).unwrap();
+        assert_eq!(blocked.calls, before.calls);
+        assert!(blocked.last_error.contains("Reviewer 需求落盘未完成"));
+        assert_eq!(fs::read_to_string(&document).unwrap(), "不同的需求内容");
+        fs::remove_file(document).unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+    }
+    if tamper {
+        let before = agent_workflow::read(&run).unwrap();
+        let checkpoint = open_run(&before.checkpoint_directory, &before.binding).unwrap();
+        let freeze = &checkpoint.receipts["/planning/design-freeze"];
+        assert!(before.last_error.contains("无法核对已审核详设"));
+        assert_eq!(before.pending.as_ref().unwrap()["task_id"], "BUILD");
+        assert_eq!(before.pending.as_ref().unwrap()["action"], "accept");
+        assert!(!project.join("app.txt").exists());
+        assert!(!checkpoint.accepted.contains(&"BUILD".to_owned()));
+        if tamper_tag {
+            let object = fs::read_to_string(run.join("tag-copy")).unwrap();
+            git(&project, &["update-ref", freeze["tag"].as_str().unwrap(), object.trim()]);
+        } else {
+            fs::copy(run.join("design-copy"), run.join(freeze["directory"].as_str().unwrap()).join(tamper_document)).unwrap();
+        }
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let resumed: Value = serde_json::from_slice(
+            &fs::read(run.join(format!("turns/{:06}/context.json", before.calls + 1))).unwrap(),
+        ).unwrap();
+        assert_eq!(resumed["task"]["id"], "VERIFY");
+    }
+    if freeze_resume {
+        assert_eq!(session.list_tasks()[0]["status"], "Paused");
+        let before = agent_workflow::read(&run).unwrap();
+        let mut checkpoint = open_run(&before.checkpoint_directory, &before.binding).unwrap();
+        assert!(checkpoint.receipts.contains_key("/planning/freeze-pending"));
+        if legacy_freeze {
+            let pending = checkpoint.receipts.get_mut("/planning/freeze-pending").unwrap();
+            pending.as_object_mut().unwrap().remove("numbered_requirements");
+            for (index, row) in pending["assignments"].as_array_mut().unwrap().iter_mut().enumerate() {
+                row["number"] = json!(format!("T-{}", index + 1));
+            }
+            auto_monitor_core::run_checkpoint::save_run(&before.checkpoint_directory, &checkpoint).unwrap();
+        }
+        let pending = &checkpoint.receipts["/planning/freeze-pending"];
+        let identifier = auto_monitor_core::execution_evidence::digest(&serde_json::to_vec(pending).unwrap());
+        let snapshot = run.join("planning").join(identifier);
+        fs::write(&snapshot, "故障模拟：无法创建冻结目录").unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        assert_eq!(session.list_tasks()[0]["status"], "Failed");
+        let failed = agent_workflow::read(&run).unwrap();
+        assert_eq!(failed.calls, before.calls);
+        assert!(failed.last_error.contains("详设冻结未完成"));
+        assert!(!project.join("app.txt").exists());
+        fs::remove_file(&snapshot).unwrap();
+        let design = snapshot.join("docs/design/design.md");
+        fs::create_dir_all(design.parent().unwrap()).unwrap();
+        fs::write(&design, "已有不同的设计内容").unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let failed = agent_workflow::read(&run).unwrap();
+        assert_eq!(failed.calls, before.calls);
+        assert!(failed.last_error.contains("冻结文件内容不匹配"));
+        assert_eq!(fs::read_to_string(&design).unwrap(), "已有不同的设计内容");
+        let tags = Command::new("git").arg("-C").arg(&project)
+            .args(["tag", "--list", "auto-monitor/design/*"]).output().unwrap();
+        assert!(tags.status.success() && tags.stdout.is_empty());
+        fs::remove_file(design).unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        let resumed: Value = serde_json::from_slice(
+            &fs::read(run.join(format!("turns/{:06}/context.json", before.calls + 1))).unwrap(),
+        ).unwrap();
+        assert_eq!(resumed["agent"]["role"],"Worker");
+    }
     if integration {
         assert_eq!(session.list_tasks()[0]["status"], "Paused");
         assert!(!project.join("app.txt").exists());
@@ -1335,6 +1807,98 @@ esac
         return;
     }
     assert_eq!(status["status"], "Succeeded", "{status}");
+    let manifest: Value = serde_json::from_slice(&fs::read(run.join("delivery-manifest.json")).unwrap()).unwrap();
+    let freezes = manifest["design_freezes"].as_array().unwrap();
+    assert!(!freezes.is_empty());
+    let trace = manifest["traceability"].as_array().unwrap();
+    let delivered = trace.iter().find(|row| row["assignment"] == "BUILD").unwrap();
+    assert!(delivered["commit"].is_string());
+    assert!(delivered["design_freeze"]["number"].as_str().unwrap().starts_with("T-"));
+    if legacy_freeze {
+        assert!(delivered["design_freeze"]["requirement_numbers"].is_null());
+    } else {
+        assert_eq!(delivered["design_freeze"]["requirement_numbers"], json!(["T-1"]));
+        let verification = trace.iter().find(|row| row["assignment"] == "VERIFY").unwrap();
+        assert_eq!(verification["design_freeze"]["requirement_numbers"], json!(["T-1", "T-2"]));
+        let commit = Command::new("git").arg("-C").arg(&project)
+            .args(["show", "-s", "--format=%s", delivered["commit"].as_str().unwrap()])
+            .output().unwrap();
+        assert!(commit.status.success());
+        assert!(String::from_utf8(commit.stdout).unwrap().contains("交付 T-1（BUILD）"));
+    }
+    assert!(delivered["checks"].as_array().unwrap().iter().any(|check| {
+        check["artifacts"].as_object().is_some_and(|artifacts| !artifacts.is_empty())
+    }));
+    assert_eq!(delivered["controller_check"]["tree"], delivered["tree"]);
+    if tamper_objective {
+        let original:Value = serde_json::from_slice(&fs::read(run.join("original-objective-gate.json")).unwrap()).unwrap();
+        let renewed = &delivered["controller_check"];
+        assert_eq!(renewed["tree"], original["tree"]);
+        assert_ne!(renewed["report"], original["report"]);
+        assert!(Path::new(renewed["report"].as_str().unwrap()).is_file());
+        let state = agent_workflow::read(&run).unwrap();
+        let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+        assert!(checkpoint.receipts.iter().any(|(key, value)| {
+            key.starts_with("/publication/objective-refresh/") && value["gate"] == original
+        }));
+        assert!(!checkpoint.receipts.contains_key("/publication/objective-refresh"));
+    }
+    assert!(delivered["controller_check"]["checks"].as_array().unwrap().iter().any(|check| {
+        check["id"].is_string() && check["passed"] == true
+    }));
+    let tags = Command::new("git").arg("-C").arg(&project)
+        .args(["tag", "--list", "auto-monitor/design/*"]).output().unwrap();
+    assert!(tags.status.success());
+    assert_eq!(String::from_utf8(tags.stdout).unwrap().lines().count(), freezes.len());
+    for freeze in freezes {
+        let saved = run.join(freeze["directory"].as_str().unwrap());
+        let reference = freeze["tag"].as_str().unwrap();
+        let tag = |suffix: &str| {
+            let result = Command::new("git").arg("-C").arg(&project)
+                .args(["rev-parse", &format!("{reference}{suffix}")]).output().unwrap();
+            assert!(result.status.success());
+            String::from_utf8(result.stdout).unwrap().trim().to_owned()
+        };
+        assert_ne!(tag(""), tag("^{}"));
+        assert_eq!(tag("^{}"), freeze["baselines"]["main"]);
+        assert_eq!(auto_monitor_core::execution_evidence::file_hash(&saved.join("freeze.json")).unwrap(), freeze["sha256"]);
+        let design = fs::read_to_string(saved.join("docs/design/design.md")).unwrap();
+        assert!(fs::read_to_string(saved.join(freeze["requirements"].as_str().unwrap())).unwrap().contains("生成交付文件"));
+        for row in freeze["assignments"].as_object().unwrap().values() {
+            let number = row["number"].as_str().unwrap();
+            assert_eq!(design.matches(&format!("## {number} 详设")).count(), 1);
+            assert!(saved.join(row["requirements"].as_str().unwrap()).is_file());
+        }
+    }
+    let worker = fs::read_dir(run.join("turns")).unwrap()
+        .map(|entry| entry.unwrap().path().join("context.json"))
+        .filter_map(|path| serde_json::from_slice::<Value>(&fs::read(path).ok()?).ok())
+        .find(|context| context["stage"] == "plan_assignments").unwrap();
+    let documents = &worker["workflow_contract"]["worker_planning_binding"]["documents"];
+    for number in ["T-1", "T-2"] {
+        let row = &documents[number];
+        let path = run.join(row["path"].as_str().unwrap());
+        assert_eq!(auto_monitor_core::execution_evidence::file_hash(&path).unwrap(), row["sha256"]);
+        assert!(fs::read_to_string(path).unwrap().starts_with(&format!("# {number} 需求")));
+    }
+    if model == "attempt-limit" {
+        let state = agent_workflow::read(&run).unwrap();
+        let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+        assert_eq!(checkpoint.receipts["/managed/task/BUILD"]["attempts"], 4);
+        assert_eq!(checkpoint.receipts["/managed/task/BUILD"]["rulings"], 1);
+        assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(), "delivered\n");
+        return;
+    }
+    if !legacy_freeze {
+        let build_turn = fs::read_dir(run.join("turns")).unwrap()
+            .filter_map(|entry| serde_json::from_slice::<Value>(&fs::read(entry.ok()?.path().join("context.json")).ok()?).ok())
+            .find(|context| context["stage"] == "execute" && context["task"]["id"] == "BUILD"
+                && context["binding"]["input_revision"] == delivered["input_revision"]
+                && context["report_template"]["spec_version"] == delivered["controller_check"]["spec_version"]).unwrap();
+        assert_eq!(build_turn["frozen_design"]["requirement_numbers"], json!(["T-1"]));
+        assert_eq!(build_turn["frozen_design"]["tag"], delivered["design_freeze"]["tag"]);
+        assert_eq!(build_turn["requirement_documents_root"], json!(run));
+    }
     if model == "coverage-native" {
         for phase in ["plan", "plan_assignments", "coverage", "execute", "review"] {
             assert!(fs::read_dir(run.join("turns")).unwrap().any(|turn| {
@@ -1488,14 +2052,21 @@ esac
     let stages: Vec<_> = contexts
         .iter()
         .filter(|doc| !doc["task"]["id"].as_str().unwrap_or("").starts_with("PREP-"))
+        .filter(|doc| doc["report_template"]["action"] != "submit_detail")
         .map(|doc| doc["stage"].as_str().unwrap())
         .collect();
     let mut expected = vec!["plan"];
     if model == "precheck-collision" {
         expected.extend(["plan", "plan"]);
     }
-    if kind.is_some() {
+    expected.push("plan_assignments");
+    if model == "requirement-dependency" {
         expected.push("plan_assignments");
+    }
+    if model == "design-review-revise" {
+        expected.extend(["coverage", "coverage", "coverage", "plan_assignments", "coverage"]);
+    } else {
+        expected.extend(["coverage", "coverage"]);
     }
     expected.extend(["coverage", "execute"]);
     if model == "change-approved" {
@@ -1505,11 +2076,13 @@ esac
             "plan",
             "plan_assignments",
             "coverage",
+            "coverage",
+            "coverage",
             "execute",
         ]);
         let plans: Vec<_> = contexts
             .iter()
-            .filter(|doc| doc["stage"] == "plan_assignments")
+            .filter(|doc| doc["stage"] == "plan_assignments" && doc["report_template"]["action"] == "dispatch")
             .collect();
         assert_ne!(
             plans[0]["report_template"]["spec_version"],
@@ -1562,6 +2135,26 @@ fn runs_baseline_checks_and_only_reviews_verified_candidates_then_routes_dispute
 }
 
 #[test]
+fn reviewer_requirement_dependency_blocks_incomplete_worker_plan_until_repaired() {
+    run_workflow(None, false, "requirement-dependency");
+}
+
+#[test]
+fn per_requirement_design_review_blocks_partial_acceptance_and_retains_unchanged_approval() {
+    run_workflow(None, false, "design-review-revise");
+}
+
+#[test]
+fn sequential_design_review_resumes_after_an_already_routed_detail_report() {
+    run_workflow(None, false, "design-review-resume");
+}
+
+#[test]
+fn worker_design_rejects_cross_requirement_submission_then_resumes_from_saved_detail() {
+    run_workflow(None, false, "worker-design-resume");
+}
+
+#[test]
 fn checks_cannot_redirect_coordinator_logs_through_writable_scratch() {
     run_workflow(None, false, "log-boundary");
 }
@@ -1579,6 +2172,33 @@ fn referee_can_request_only_frozen_checks_and_receives_candidate_bound_results()
 #[test]
 fn failed_arbitration_check_requires_worker_and_objective_gate_before_review() {
     run_workflow(Some("bugfix"), false, "arbitration-check-fails");
+}
+
+#[test]
+fn exhausted_code_attempts_use_referee_before_one_final_verified_retry() {
+    run_workflow(None, false, "attempt-limit");
+}
+
+#[test]
+fn design_freeze_recovers_saved_review_before_first_worker_dispatch() {
+    run_workflow(None, false, "freeze-resume");
+}
+
+#[test]
+fn historical_pending_design_freeze_keeps_its_recorded_assignment_numbers() {
+    run_workflow(None, false, "freeze-legacy");
+}
+
+#[test]
+fn reviewer_requirement_document_conflict_blocks_worker_until_recovered() {
+    run_workflow(None, false, "requirements-resume");
+}
+
+#[test]
+fn changed_design_or_tag_blocks_git_and_resumes_with_saved_review() {
+    for model in ["delivery-freeze-file", "delivery-freeze-tag", "delivery-freeze-requirement"] {
+        run_workflow(None, false, model);
+    }
 }
 
 #[test]
@@ -1600,6 +2220,13 @@ fn integration_regression_keeps_target_unchanged_until_repaired_candidate_passes
 fn publication_rechecks_missing_or_changed_integration_reports() {
     for model in ["integration-report-missing", "integration-report-changed"] {
         run_workflow(Some("feature"), false, model);
+    }
+}
+
+#[test]
+fn publication_rechecks_missing_objective_report_and_changed_objective_log() {
+    for model in ["delivery-objective-report", "delivery-objective-log"] {
+        run_workflow(None, false, model);
     }
 }
 

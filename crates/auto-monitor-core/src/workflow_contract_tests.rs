@@ -2,6 +2,58 @@ use super::*;
 use crate::run_checkpoint::{RunBinding, RunBudget};
 
 #[test]
+fn reviewer_dependencies_require_distinct_existing_acyclic_requirements() {
+    let original = json!({"spec":[
+        {"id":"R1","criterion_id":"main:1","requirement":"原始数据","acceptance":"数据可读","check_ids":[]},
+        {"id":"R2","criterion_id":"main:2","requirement":"汇总数据","acceptance":"核对总数","check_ids":[]}
+    ]});
+    let mut report = original.clone();
+    report["spec"][1]["depends_on"] = json!(["T-1"]);
+    assert!(draft(&report).unwrap().is_some());
+    assert!(json!(draft(&original).unwrap())[0].get("depends_on").is_none());
+    report["spec"][0]["depends_on"] = json!(["T-2"]);
+    assert!(draft(&report).err().unwrap().contains("cycle"));
+    report["spec"][0]["depends_on"] = json!(["T-3"]);
+    assert!(draft(&report).err().unwrap().contains("T-3"));
+    report["spec"][0]["depends_on"] = json!(["T-2", "T-2"]);
+    assert!(draft(&report).err().unwrap().contains("重复编号"));
+    report["spec"][0]["depends_on"] = json!([]);
+    report["spec"][0]["criterion_id"] = json!("main:2");
+    assert!(draft(&report).err().unwrap().contains("独立的 criterion_id"));
+}
+
+#[test]
+fn business_dependencies_require_all_prerequisite_deliveries_even_after_restart() {
+    let mut state = checkpoint();
+    let mut frozen = state.receipts[SPEC]["requirements"].clone();
+    frozen[1]["depends_on"] = json!([requirement_number(frozen[0]["id"].as_str().unwrap())]);
+    state.receipts.get_mut(SPEC).unwrap()["requirements"] = frozen.clone();
+    let first = &frozen[0]["criterion_id"];
+    let second = &frozen[1]["criterion_id"];
+    let mut plan = vec![
+        json!({"id":"preparation","development_stage":"design_document","depends_on":[],"criterion_ids":[first,second]}),
+        json!({"id":"first","depends_on":["preparation"],"criterion_ids":[first]}),
+        json!({"id":"module-check","kind":"verification","delivery_scope":"module","depends_on":["first"],"criterion_ids":[first]}),
+        json!({"id":"second","depends_on":["module-check"],"criterion_ids":[second]}),
+        json!({"id":"final","kind":"verification","delivery_scope":"requirement","depends_on":["second"],"criterion_ids":[first,second]})
+    ];
+    assert!(validate_assignment_dependencies(&state, &plan).is_ok());
+    plan[3]["depends_on"] = json!(["first"]);
+    assert!(validate_assignment_dependencies(&state, &plan).unwrap_err().contains("second"));
+    plan[3]["depends_on"] = json!(["preparation"]);
+    let mut only_preparation = plan.clone();
+    only_preparation.drain(1..3);
+    assert!(validate_assignment_dependencies(&state, &only_preparation).unwrap_err().contains("second"));
+    plan[3]["depends_on"] = json!(["module-check"]);
+    assert!(validate_assignment_dependencies(&state, &[json!({"id":"combined","depends_on":[],"criterion_ids":[first,second]})]).is_err());
+    state.tasks = serde_json::from_value(json!(plan[..3])).unwrap();
+    state.accepted = vec!["preparation".into(),"first".into(),"module-check".into()];
+    let before = state.clone();
+    assert!(validate_assignment_dependencies(&state, &plan[3..]).is_ok());
+    assert_eq!(state, before);
+}
+
+#[test]
 fn preparation_rounds_preserve_cumulative_failures_and_cannot_restart_on_candidate_or_path_changes() {
     let mut state = checkpoint();
     let task = &mut state.tasks[0];

@@ -1,0 +1,107 @@
+{
+  "base_commit": "f8670fbc91125f4603ad8472caef608afce90103",
+  "logs": [
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/test-current.log",
+      "sha256": "295657a6ba7e2234d6e10d0ee9788faa81038289e9fbc82f6accc1777a19c9d4"
+    },
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/role_pause.log",
+      "sha256": "d79e6451559bec778cdab51cf87febca54da678b5e7529db684a7de29605ec95"
+    },
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/native_supervision.log",
+      "sha256": "05c3e454fab7b150b12dc62616e189739458b1c1a42dba8456116214794dcf77"
+    },
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/agent-handoffs.log",
+      "sha256": "30a30728dd5aaac7cae05d3be9707ff08175d1236ecc372a73c11c7fb8bd1ed6"
+    },
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/clippy.log",
+      "sha256": "9c2e916ea9c51d7207fb5b3fa67575d4eeed689625e21d6b273ce360b7b9a7c1"
+    },
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/python-broad-current.log",
+      "sha256": "42e4db32e7b8139c8fca0d0b6c43c955af6c2a60c9ddcabe4e04f49e03fde09a"
+    },
+    {
+      "path": "/tmp/am-unification-desktop.kRJETV/build-and-ipc.log",
+      "sha256": "39410bac9ed3a534dfc7cff252cffbb3751a3c29dc984e4f27e81aee8260330c"
+    },
+    {
+      "path": "/tmp/am-unification-desktop.kRJETV/desktop-agent.log",
+      "sha256": "b5c50d7c46aed5d890da714c2cc67ee022be8b4c9dfd7710bf32fa67026cdb88"
+    },
+    {
+      "path": "/tmp/am-unification-desktop.kRJETV/desktop-agent-corrected.log",
+      "sha256": "ef2b3fb28c9bb06e38de1da5efdb1a35010ac0caa08b75b71f5cc6953ddb0909"
+    },
+    {
+      "path": "/tmp/am-unification-desktop.kRJETV/portable-build.log",
+      "sha256": "5725ec99fb99106138c3825afd4185e66b64019f40488df8925f82f66d95bb3b"
+    },
+    {
+      "path": "/tmp/am-unification-desktop.kRJETV/portable-agent.log",
+      "sha256": "cae7b0ea3e76c1bbec1582d7db9c1ca44eedae42b155f12c2378d01b4d1032e2"
+    },
+    {
+      "path": "/tmp/am-unification-desktop.kRJETV/portable-agent/native-watch.json",
+      "sha256": "048facc08a12cb687ea08697459e552272c314218b3b6c7c70acd397a06b1854"
+    },
+    {
+      "path": "/tmp/am-unification-desktop.kRJETV/maps/window.txt",
+      "sha256": "1f850d7d28fb0db53f1e04a56a8aed5746e7a228de4a53ce515f8436a13ee853"
+    },
+    {
+      "path": "/tmp/am-unification-desktop.kRJETV/maps/process-maps.txt",
+      "sha256": "47df2a6a866afe11fb6abc95f5976c1d425f652dc6722e7733f24bd5b44d0f72"
+    },
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/agent_workflow.log",
+      "sha256": "773c509c0ca0b2e37219d359196f8da57eb6667cd73445145fe610a10e0bf943"
+    },
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/llvm-export.log",
+      "sha256": "8df826232ae2c0793a1a680630ccebab623b07f1d190728c0919d06ace0deed7"
+    },
+    {
+      "path": "/tmp/am-unification-desktop.kRJETV/portable-window.log",
+      "sha256": "8c5490116150150f4543a11823d95cc2fba1147e1c0122a15871d060600b95b4"
+    },
+    {
+      "path": "/tmp/am-unification-desktop.kRJETV/portable-agent/native-watch.json",
+      "sha256": "048facc08a12cb687ea08697459e552272c314218b3b6c7c70acd397a06b1854"
+    },
+    {
+      "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/python-production-trace.log",
+      "sha256": "6495a1f2c26010d2cc824b971b8c9c6bbf92364a320a66b78cce045c849d67a1"
+    }
+  ],
+  "desktop": {
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "8d21e84a9fd71183968e19eb85f34f6cd9f8c0516647a0fe7e454348ae4ff45c",
+    "host_glibc": "2.28",
+    "minimum_entry_glibc": "2.28",
+    "window": "1040x720",
+    "business_phase": "done",
+    "role_calls": 8,
+    "accepted_tasks": [
+      "API",
+      "BUILD",
+      "VERIFY"
+    ]
+  },
+  "coverage_profile_diagnostics": {
+    "corrupt_retained": [
+      {
+        "path": "/tmp/auto-monitor-handoff-coverage.H9fWZi/invalid-profiles/15720111790616746838_0-12275.profraw",
+        "size": 45056,
+        "sha256": "5e26d145a054ac00ef9139261de534e524eb0ba5aa16f5c4c14a2a33d8a62bb4"
+      }
+    ],
+    "export_warnings": [
+      "warning: 2 functions have mismatched data"
+    ]
+  }
+}

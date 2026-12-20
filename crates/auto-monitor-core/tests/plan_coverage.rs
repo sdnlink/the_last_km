@@ -1,7 +1,7 @@
 use auto_monitor_core::planning::remember_draft;
 use auto_monitor_core::protocol::{parse_report, ExpectedBindings, ProtocolStage};
 use auto_monitor_core::run_checkpoint::{
-    create_run, open_run, RunBinding, RunCheckpoint, RunPhase, RunTask,
+    create_run, open_run, save_run, RunBinding, RunCheckpoint, RunPhase, RunTask,
 };
 use auto_monitor_core::supervisor::{
     planning_context, publication_gate, route_coverage, CoverageCriteria, CoverageRoute,
@@ -136,6 +136,35 @@ fn proposal(outcome: CoverageRoute) -> Value {
         panic!("expected independent coverage review");
     };
     report.into_value()
+}
+
+#[test]
+fn coverage_cannot_approve_a_stored_plan_missing_a_reviewer_dependency() {
+    let mut run = Run::new(RunPhase::Coverage, vec![], &[]);
+    let mut state = run.state();
+    let mut spec = json!([
+        {"id":"R1","criterion_id":"core:1","requirement":"保存快照","acceptance":"原文可读","check_ids":[]},
+        {"id":"R2","criterion_id":"req:1:1","requirement":"读取快照","acceptance":"内容一致","check_ids":[],"depends_on":["T-1"]}
+    ]);
+    for row in spec.as_array_mut().unwrap() {
+        for field in ["precheck_ids", "green_checks", "red_checks", "acceptance_paths"] {
+            row[field] = json!([]);
+        }
+    }
+    let mut plan = message("A", "dispatch", json!([contract("SAVE", &[], "tests/save.rs"), verification(&[])]));
+    plan["spec"] = spec.clone();
+    state.receipts.insert("/contract/spec".into(),
+        json!({"input_revision":"A","version":"frozen","requirements":spec}));
+    state.receipts.insert("/planning/proposal".into(), plan.clone());
+    save_run(&run.path, &state).unwrap();
+
+    let error = run.route(
+        PlanningRole::CoverageReviewer { proposal: &plan },
+        message("A", "accept", json!([])),
+    ).err().unwrap();
+    assert!(error.to_string().contains("须通过 depends_on 等待前置需求 T-1"));
+    assert_eq!(run.state(), state);
+    assert!(run.worker.is_empty());
 }
 
 #[test]

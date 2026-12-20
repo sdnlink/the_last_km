@@ -289,6 +289,7 @@ export function setupAgentCreation(form, fields, addModule, transport) {
     for (const input of agent.querySelectorAll("input,textarea,select,button")) input.disabled = !enabled;
     developmentKind.disabled=!enabled||deliveryType.value!=='code';
     developmentKind.closest('label').hidden=developmentKind.disabled;
+    acceptance.setManualApproval(deliveryType.value!=='code');
     fields.hidden = enabled;
     for (const input of fields.querySelectorAll("input,textarea,button")) input.disabled = enabled;
     addModule.hidden = enabled;
@@ -660,7 +661,14 @@ export function agentPanel(task, transport, refresh, report) {
   roles.append(saveRoles,roleMessage,roleError);roleDetails.append(roleSummary,roles);roleDetails.dataset.settingsSection="roles";
   let taskActive=false,rolesBusy=false;
   let priorRoles={};
-  roleDetails.addEventListener("toggle",async()=>{
+  let refereeInherited=false,refereeEdited=false;
+  const markRefereeEdited=event=>{
+    if(event.target.closest('fieldset[data-role="referee"]'))refereeEdited=true;
+  };
+  roles.addEventListener("input",markRefereeEdited);
+  roles.addEventListener("change",markRefereeEdited);
+  roles.querySelector('[data-role-connection-toggle="referee"]').addEventListener("click",markRefereeEdited);
+  const loadRoles=async()=>{
     if(!roleDetails.open)return;
     if(roles.dataset.loaded==='true'){await roles.refreshRoleModels?.();return;}
     roles.setAttribute("aria-busy","true");
@@ -669,13 +677,18 @@ export function agentPanel(task, transport, refresh, report) {
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
       for(const role of ["worker","reviewer","referee"]){const value=priorRoles[role]||{};for(const [field,key] of [["program","program"],["model","model"],["provider","provider"],["backend","backend"],["effort","reasoning_effort"],["connection","connection_mode"]])roles.elements.namedItem(`${role}-${field}`).value=value[key]||(field==="provider"?"codex":field==="backend"?"claude":field==="connection"?'settings':"");roles.elements.namedItem(`${role}-provider`).dataset.previousProvider=roles.elements.namedItem(`${role}-provider`).value;for(const key of ['server','tool','arguments'])roles.elements.namedItem(`${role}-mcp-${key}`).value=key==='arguments'?JSON.stringify(value.mcp?.arguments||{prompt:'{prompt}'}):value.mcp?.[key]||'';syncMcpRole(roles,role);if(role==="referee"&&!priorRoles.referee)roles.elements.namedItem("referee-program").dataset.userEdited="true";}
       if(config?.agent_catalog)applyModelCatalog(roles,config.agent_catalog);
-      await roles.discoverRolePrograms();roles.dataset.loaded="true";
+      await roles.discoverRolePrograms();
+      refereeInherited=detail.workflow.referee_inherits_reviewer===true;
+      refereeEdited=false;
+      roles.dataset.loaded="true";
     }catch(error){report(error);}finally{roles.removeAttribute("aria-busy");for(const input of roles.querySelectorAll("input,textarea,select,button"))input.disabled=false;}
-  });
+  };
+  roleDetails.addEventListener("toggle",loadRoles);
   roles.addEventListener("submit",async(event)=>{
     event.preventDefault();if(rolesBusy)return;rolesBusy=true;for(const input of roles.querySelectorAll("input,select,textarea,button"))input.disabled=true;roleError.hidden=true;
     try{
-      const value={};for(const role of ["worker","reviewer","referee"])value[role]=readRole(roles,role,priorRoles[role]);
+      const value={worker:readRole(roles,"worker",priorRoles.worker),reviewer:readRole(roles,"reviewer",priorRoles.reviewer)};
+      if(!refereeInherited||refereeEdited)value.referee=readRole(roles,"referee",priorRoles.referee);
       if(taskActive){
         roleMessage.textContent="等待当前角色结束并暂停，随后保存配置。当前输入已保留";
         await transport.taskAction(task.id,"pause");
@@ -688,7 +701,16 @@ export function agentPanel(task, transport, refresh, report) {
           await new Promise(resolve=>setTimeout(resolve,500));
         }
       }
-      await transport.taskOperation(task.id,"roles",value);priorRoles={...priorRoles,...value};roleMessage.textContent="角色配置已保存，下次运行使用新配置";await refresh();
+      await transport.taskOperation(task.id,"roles",value);
+      if(Object.hasOwn(value,"referee"))refereeInherited=value.referee===null&&priorRoles.task_type==="code";
+      if(refereeInherited){
+        roles.dataset.loaded="";
+        await loadRoles();
+      }else{
+        priorRoles={...priorRoles,...value};
+      }
+      refereeEdited=false;
+      roleMessage.textContent="角色配置已保存，下次运行使用新配置";await refresh();
     }catch(error){roleError.textContent=error.message||String(error);roleError.hidden=false;}
     finally{rolesBusy=false;for(const input of roles.querySelectorAll("input,select,textarea,button"))input.disabled=false;saveRoles.textContent=taskActive?"暂停并保存角色":"保存角色";}
   });

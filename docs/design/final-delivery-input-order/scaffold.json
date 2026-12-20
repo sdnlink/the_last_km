@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "FIO1",
+    "FIO2"
+  ],
+  "content": "延后交付期间保存的追加要求，等旧版本证据和清单完整后再按原入口应用；复用事务、队列和预算。",
+  "functions": [
+    {
+      "id": "FIO-01",
+      "file": "crates/auto-monitor-core/src/agent_inputs.rs",
+      "symbol": "apply",
+      "signature": "pub(super) fn apply(directory: &Path, state: &mut WorkflowState) -> Result<bool, String>",
+      "criterion_ids": [
+        "FIO1",
+        "FIO2"
+      ]
+    },
+    {
+      "id": "FIO-02",
+      "file": "crates/auto-monitor-core/src/agent_inputs.rs",
+      "symbol": "final_delivery_pending",
+      "signature": "pub(crate) fn final_delivery_pending(directory: &Path, state: &WorkflowState, checkpoint: &RunCheckpoint) -> Result<bool, String>",
+      "criterion_ids": [
+        "FIO1",
+        "FIO2"
+      ]
+    },
+    {
+      "id": "FIO-03",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run(directory: &Path, control: &AtomicU8, mut emit: impl FnMut(&str, &[u8])) -> Result<WorkflowOutcome, String>",
+      "criterion_ids": [
+        "FIO1",
+        "FIO2"
+      ]
+    },
+    {
+      "id": "FIO-04",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "poll_inputs",
+      "signature": "fn poll_inputs(&self) -> Result<(), String>",
+      "criterion_ids": [
+        "FIO1",
+        "FIO2"
+      ]
+    },
+    {
+      "id": "FIO-05",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "task_operation",
+      "signature": "pub fn task_operation(&self, task_id: &str, action: &str, payload: Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "FIO1",
+        "FIO2"
+      ]
+    }
+  ]
+}

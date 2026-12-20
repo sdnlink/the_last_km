@@ -14,6 +14,7 @@ fn hash(bytes: &[u8]) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect()
 }
+// Read the supported Office parts and report unreadable ZIP metadata.
 fn office_text(path: &Path, extension: &str) -> Result<String, String> {
     use std::io::Read;
     let mut archive = zip::ZipArchive::new(fs::File::open(path).map_err(|e| e.to_string())?)
@@ -26,7 +27,7 @@ fn office_text(path: &Path, extension: &str) -> Result<String, String> {
         if total > 32 * 1024 * 1024 {
             return Err("文档解压后超过 32 MiB".into());
         }
-        let name = file.name().to_owned();
+        let name = file.name().map_err(|e| e.to_string())?.into_owned();
         let relevant = match extension {
             "docx" => {
                 name == "word/document.xml"

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "FDE1"
+  ],
+  "content": "最终清单复核报告与日志，同时明示逐条需求检查引用。恢复时复用已有审核和累计预算。",
+  "functions": []
+}

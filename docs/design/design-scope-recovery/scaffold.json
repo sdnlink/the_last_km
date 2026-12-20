@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "DSR1"
+  ],
+  "content": "复用 correct 和 assemble；在只读校验后进入原修正审计和恢复。",
+  "functions": [
+    {
+      "id": "DSR-01",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "correct",
+      "signature": "pub(super) fn correct(directory: &Path, state: &mut WorkflowState, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "DSR1"
+      ]
+    },
+    {
+      "id": "DSR-02",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "assemble",
+      "signature": "pub(crate) fn assemble(state: &RunCheckpoint, proposal: &mut Value) -> Result<(), String>",
+      "criterion_ids": [
+        "DSR1"
+      ]
+    }
+  ]
+}

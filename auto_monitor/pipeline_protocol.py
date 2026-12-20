@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 
 from auto_monitor import function_tasks
+from auto_monitor.workflow_routes import actions as stage_actions, rules
 
 
 MODULES_SCHEMA = {'type': 'array',
@@ -30,13 +31,7 @@ ISSUE_RESOLUTIONS_SCHEMA = {'type': 'array',
            'required': ['id', 'summary', 'evidence']}}
 
 VERSION = 1
-ACTIONS = {
-    'plan': {'dispatch', 'wait'},
-    'execute': {'submit', 'replan', 'wait'},
-    'review': {'accept', 'revise', 'dispatch', 'wait'},
-    'coverage': {'accept', 'revise'},
-    'recover': {'retry_worker', 'retry_reviewer', 'replan', 'wait'},
-}
+ACTIONS = {name: stage_actions(name) for name in rules()['compatibility']['reports']}
 _STRINGS = ('summary', 'task_id', 'candidate_id', 'wait_condition', 'input_revision')
 _LISTS = ('requests', 'evidence', 'blockers', 'module_ids', 'retired_task_ids')
 _EXECUTION_FIELDS = {'check_id', 'command', 'status', 'exit_code', 'stdout', 'stderr', 'artifacts'}

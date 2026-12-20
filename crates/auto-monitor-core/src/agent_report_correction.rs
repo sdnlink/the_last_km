@@ -1,3 +1,5 @@
+// AM-CONTRACT FLOW-14: 在当前版本和允许阶段受理人工重规划。 验收 FLOW3。
+// AM-CONTRACT FLOW-15: 人工格式修正只回原角色与候选。 验收 FLOW3。
 // AM-CONTRACT REC1: 仅已停止且绑定当前版本、明确耗尽的spec_check提供恢复；原revision校验后保存一次性重规划授权，旧失败归档且不改passed或预算。 验收：FIX3
 // AM-CONTRACT H10: 输入工作流和只读检查点；返回已有恢复入口revision或None；当前版本的规划停滞可来自managed reason或phase-progress.blocked，仍须awaiting且停止；活动、旧输入、无阻塞或非适用阶段拒绝；不写状态，不改变候选、预算及审计事务；验收RECOVER1
 // AM-CONTRACT P3: correct在代码拆解报告落盘前校验开发阶段计划；失败不写事务或变更状态，合法修正保留绑定、阶段、失败及预算，不自动重规划或接收。验收REC1
@@ -87,7 +89,9 @@ pub(super) fn replan(
             "binding":state.binding,"request":request,"reason":state.last_error,"at":audit["at"]
         }),
     );
-    checkpoint.phase = RunPhase::Plan;
+    checkpoint.phase = crate::workflow_routes::transition(
+        checkpoint.phase, "Human", "replan-recovery", RunPhase::Plan,
+    )?;
     checkpoint.receipts.remove("/development/blocked");
     managed_limits::clear_escalation(&mut checkpoint);
     phase_progress::begin_operator_replan(&mut checkpoint);
@@ -153,6 +157,7 @@ pub(super) fn correct(
     let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
     let (phase, original) =
         selected(directory, state, &checkpoint)?.ok_or("没有待修正的角色报告")?;
+    crate::workflow_routes::transition(checkpoint.phase, "Human", "retry-report", phase)?;
     let current = revision(state, phase, &original);
     if payload
         .get("revision")
@@ -170,7 +175,8 @@ pub(super) fn correct(
         return Err("修正报告超过 2 MiB".into());
     }
     let stage = match phase {
-        RunPhase::Plan | RunPhase::PlanAssignments => crate::protocol::ProtocolStage::Plan,
+        RunPhase::Plan => crate::protocol::ProtocolStage::Plan,
+        RunPhase::PlanAssignments => crate::protocol::ProtocolStage::PlanAssignments,
         RunPhase::Coverage => crate::protocol::ProtocolStage::Coverage,
         RunPhase::Execute => crate::protocol::ProtocolStage::Execute,
         RunPhase::Review => crate::protocol::ProtocolStage::Review,
@@ -190,7 +196,14 @@ pub(super) fn correct(
         },
     )
     .map_err(|e| format!("修正报告未通过结构或版本校验：{e}"))?;
+    if phase == RunPhase::PlanAssignments && canonical["action"] == "submit_detail" {
+        super::worker_design::store(&mut checkpoint.clone(), &canonical)
+            .map_err(|error| format!("修正报告未通过逐条详设校验：{error}"))?;
+    }
     if state.config.task_type == "code" && phase == RunPhase::PlanAssignments && canonical["action"] == "dispatch" {
+        // Validate the same frozen details used during routing before saving the audit.
+        super::worker_design::assemble(&checkpoint, &mut canonical.clone())
+            .map_err(|error| format!("修正报告未通过冻结详设校验：{error}"))?;
         crate::development_sequence::validate_plan(&checkpoint, canonical["plan"].as_array().map(Vec::as_slice).unwrap_or(&[]))
             .map_err(|error| format!("修正报告未通过开发阶段校验：{error}"))?;
         let catalog = acceptance::catalog(&state.config);

@@ -2,6 +2,9 @@ use super::*;
 use std::io::Read;
 use std::path::Component;
 
+#[path = "project_pipeline_execution.rs"]
+mod execution;
+
 pub(super) const FILE: &str = ".auto-monitor-pipeline.json";
 const MAX_POLICY_BYTES: usize = 64 * 1024;
 
@@ -17,6 +20,34 @@ pub(crate) struct Policy {
     pub(super) protected_paths: Vec<String>,
     #[serde(default)]
     pub(super) test_reports: BTreeMap<String, TestReport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    publication_checks: Option<PublicationChecks>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PublicationChecks {
+    build: String,
+    lint: String,
+    tests: String,
+    secret_scan: String,
+    security_scan: String,
+}
+
+impl PublicationChecks {
+    // AM-CONTRACT PC-01: 枚举全部固定类别及其已登记的检查编号。
+    pub(super) fn check_ids(&self) -> [(&str, &str); 5] {
+        [
+            ("build", &self.build), ("lint", &self.lint), ("tests", &self.tests),
+            ("secret_scan", &self.secret_scan), ("security_scan", &self.security_scan),
+        ]
+    }
+}
+
+impl Policy {
+    pub(super) fn requires_design_file_scope(&self) -> bool {
+        self.version >= 2
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
@@ -42,6 +73,50 @@ pub(super) struct Coverage {
     pub(super) source_paths: Vec<String>,
     #[serde(default)]
     pub(super) exempt_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    additional_checks: BTreeMap<String, Vec<String>>,
+}
+
+impl Coverage {
+    // AM-CONTRACT PCG-01: 按主检查和附加检查枚举冻结范围。
+    fn groups(&self) -> impl Iterator<Item = (&str, &[String])> + '_ {
+        std::iter::once((self.check_id.as_str(), self.source_paths.as_slice())).chain(
+            self.additional_checks
+                .iter()
+                .map(|(id, paths)| (id.as_str(), paths.as_slice())),
+        )
+    }
+
+    fn sources(&self) -> impl Iterator<Item = &String> + '_ {
+        self.groups().flat_map(|(_, paths)| paths)
+    }
+
+    // AM-CONTRACT PCG-02: 校验覆盖组的编号、范围及豁免边界。
+    fn valid(&self, version: u32) -> bool {
+        if version < 2 && !self.additional_checks.is_empty()
+            || self.additional_checks.len() > 29
+            || self.additional_checks.contains_key(&self.check_id)
+            || !valid_paths(&self.exempt_paths)
+        {
+            return false;
+        }
+        let mut other_paths: Vec<_> = self.exempt_paths.iter().collect();
+        for (id, paths) in self.groups() {
+            if !valid_check_id(id)
+                || paths.is_empty()
+                || !valid_paths(paths)
+                || paths.iter().any(|path| {
+                    other_paths
+                        .iter()
+                        .any(|other| includes(path, other) || includes(other, path))
+                })
+            {
+                return false;
+            }
+            other_paths.extend(paths);
+        }
+        true
+    }
 }
 
 fn load(path: &Path) -> Result<Option<Policy>, String> {
@@ -82,25 +157,18 @@ fn load_with(
     }
     let policy: Policy = serde_json::from_slice(&bytes)
         .map_err(|error| format!("项目流水线策略无效 {}：{error}", path.display()))?;
-    if policy.version != 1
+    if !matches!(policy.version, 1 | 2)
         || policy.required_checks.len() > 30
         || policy.required_checks.iter().any(|id| !valid_check_id(id))
+        || policy.publication_checks.as_ref().is_some_and(|checks| {
+            checks.check_ids().iter().any(|(_, id)| !valid_check_id(id))
+        })
         || !valid_paths(&policy.protected_paths)
         || policy.test_reports.iter().any(|(id, report)| {
-            !policy.required_checks.contains(id) || report.minimum_executed == 0
+            report.minimum_executed == 0 || !(policy.required_checks.contains(id)
+                || policy.publication_checks.as_ref().is_some_and(|checks| checks.tests == *id))
         })
-        || policy.coverage.as_ref().is_some_and(|coverage| {
-            !valid_check_id(&coverage.check_id)
-                || coverage.source_paths.is_empty()
-                || !valid_paths(&coverage.source_paths)
-                || !valid_paths(&coverage.exempt_paths)
-                || coverage.source_paths.iter().any(|source| {
-                    coverage
-                        .exempt_paths
-                        .iter()
-                        .any(|exempt| includes(source, exempt) || includes(exempt, source))
-                })
-        })
+        || policy.coverage.as_ref().is_some_and(|coverage| !coverage.valid(policy.version))
     {
         return Err(format!(
             "项目流水线策略的版本、检查编号或路径范围无效：{}",
@@ -118,7 +186,7 @@ fn valid_check_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"_.:-".contains(&byte))
 }
 
-fn valid_paths(paths: &[String]) -> bool {
+pub(super) fn valid_paths(paths: &[String]) -> bool {
     paths.len() <= 200
         && paths.iter().all(|path| {
             !path.is_empty()
@@ -244,8 +312,17 @@ pub(super) fn read_policies(
     Ok(policies)
 }
 
-pub(crate) fn configure(config: &mut AgentTask) -> Result<BTreeMap<String, Policy>, String> {
+// AM-CONTRACT PE-01: 创建时补齐受管执行配置，再按当前仓库策略校验完整任务。
+pub(crate) fn configure(
+    config: &mut AgentTask,
+    setup_directory: Option<&Path>,
+) -> Result<BTreeMap<String, Policy>, String> {
     let policies = read_policies(config, &config.cwd)?;
+    if let Some(directory) = setup_directory
+        .filter(|_| !policies.is_empty() && matches!(config.task_type.as_str(), "code" | "documentation"))
+    {
+        execution::apply(directory, config)?;
+    }
     validate(config, &policies)?;
     if !policies.is_empty() {
         config.managed_plan = true;
@@ -291,19 +368,60 @@ pub(super) fn validate(
             }
         }
         if config.task_type == "code" {
+            if policy.version == 2 && policy.publication_checks.is_none() {
+                return Err(format!("仓库 {repository} 的第 2 版代码策略须配置 publication_checks"));
+            }
+            if let Some(checks) = &policy.publication_checks {
+                for (category, id) in checks.check_ids() {
+                    if config.checks.get(id).is_none_or(|command| command.trim().is_empty()) {
+                        return Err(format!("仓库 {repository} 的发布检查 {category} 缺少已登记命令 {id}"));
+                    }
+                }
+            }
             let coverage = policy
                 .coverage
                 .as_ref()
                 .ok_or_else(|| format!("仓库 {repository} 的流水线策略缺少代码覆盖范围"))?;
-            if !config.coverage_collectors.contains_key(&coverage.check_id) {
-                return Err(format!(
-                    "仓库 {repository} 缺少检查 {} 的受控覆盖率采集配置",
-                    coverage.check_id
-                ));
+            for (id, _) in coverage.groups() {
+                if !config.coverage_collectors.contains_key(id) {
+                    return Err(format!("仓库 {repository} 缺少检查 {id} 的受控覆盖率采集配置"));
+                }
             }
         }
     }
     Ok(())
+}
+
+// AM-CONTRACT PC-02: 选择当前仓库的正式代码发布检查，准备阶段沿原检查范围。
+pub(super) fn publication_checks<'a>(
+    state: &'a WorkflowState, task: &crate::run_checkpoint::RunTask,
+) -> Option<&'a PublicationChecks> {
+    if state.config.task_type != "code" || crate::development_sequence::preparing(task) {
+        return None;
+    }
+    state.project_policies.get(&state.active_repository)?.publication_checks.as_ref()
+}
+
+// AM-CONTRACT PC-03: 从当前候选的 Tool 结果索引每类发布检查和真实运行证据。
+pub(super) fn publication_check_evidence(
+    policy: &PublicationChecks, gate: &Value,
+) -> Result<BTreeMap<String, Value>, String> {
+    let checks = gate["checks"].as_array().ok_or("缺少发布检查结果")?;
+    policy.check_ids().into_iter().map(|(category, id)| {
+        let mut matches = checks.iter().filter(|row| row["check_id"] == id);
+        let result = matches.next().filter(|row| row["passed"] == true && row["exit_code"] == 0
+            && row["command"].as_str().is_some_and(|command| !command.trim().is_empty())
+            && row["artifact_paths"].as_array().is_some_and(|paths| {
+                ["stdout", "stderr"].iter().all(|field| {
+                    row[*field].as_str().is_some_and(|path| paths.contains(&row[*field])
+                        && gate["artifact_hashes"][path].is_string())
+                })
+            }))
+            .filter(|_| matches.next().is_none())
+            .ok_or_else(|| format!("发布检查 {category} 缺少 {id} 的候选通过回执"))?;
+        Ok((category.to_owned(), json!({"check_id":id,"exit_code":result["exit_code"],
+            "stdout":result["stdout"],"stderr":result["stderr"]})))
+    }).collect()
 }
 
 pub(crate) fn verify_current(state: &WorkflowState) -> Result<(), String> {
@@ -370,16 +488,12 @@ fn candidate_scope_with(
                         .and_then(|ext| ext.to_str())
                         .is_some_and(|ext| ["md", "mdx", "rst", "adoc", "txt"].contains(&ext))
                         || policy.coverage.as_ref().is_some_and(|coverage| {
-                            coverage
-                                .source_paths
-                                .iter()
-                                .any(|scope| includes(path, scope))
+                            coverage.sources().any(|scope| includes(path, scope))
                         })
                 }
                 _ => policy.coverage.as_ref().is_some_and(|coverage| {
                     !coverage
-                        .source_paths
-                        .iter()
+                        .sources()
                         .chain(&coverage.exempt_paths)
                         .any(|scope| includes(path, scope))
                 }),
@@ -413,10 +527,7 @@ fn candidate_scope_with(
                 .split_terminator('\0')
                 .filter_map(|row| {
                     row.strip_prefix("-\t-\t").filter(|path| {
-                        coverage
-                            .source_paths
-                            .iter()
-                            .any(|scope| includes(path, scope))
+                        coverage.sources().any(|scope| includes(path, scope))
                     })
                 })
                 .take(40usize.saturating_sub(invalid.len())),
@@ -430,22 +541,25 @@ fn candidate_scope_with(
     })))
 }
 
-pub(super) fn coverage_rule(
+// AM-CONTRACT PCG-03: 当前代码仓库按每个检查生成冻结的 100% 行覆盖门禁。
+pub(super) fn coverage_rules(
     state: &WorkflowState,
-) -> Option<crate::workflow_contract::DiffCoverage> {
+) -> Vec<crate::workflow_contract::DiffCoverage> {
     if state.config.task_type != "code" {
-        return None;
+        return Vec::new();
     }
-    let coverage = state
+    state
         .project_policies
-        .get(&state.active_repository)?
-        .coverage
-        .as_ref()?;
-    Some(crate::workflow_contract::DiffCoverage {
-        check_id: coverage.check_id.clone(),
-        paths: coverage.source_paths.clone(),
-        minimum_percent: 100,
-    })
+        .get(&state.active_repository)
+        .and_then(|policy| policy.coverage.as_ref())
+        .into_iter()
+        .flat_map(Coverage::groups)
+        .map(|(id, paths)| crate::workflow_contract::DiffCoverage {
+            check_id: id.to_owned(),
+            paths: paths.to_vec(),
+            minimum_percent: 100,
+        })
+        .collect()
 }
 
 #[derive(Deserialize)]
@@ -531,7 +645,7 @@ mod tests {
         assert!(load(&path).unwrap_err().contains("无效"));
         fs::write(&path, vec![b' '; MAX_POLICY_BYTES + 1]).unwrap();
         assert!(load(&path).unwrap_err().contains("64 KiB"));
-        save_json(&path, &json!({"version":2})).unwrap();
+        save_json(&path, &json!({"version":3})).unwrap();
         assert!(load(&path).unwrap_err().contains("版本"));
         save_json(
             &path,

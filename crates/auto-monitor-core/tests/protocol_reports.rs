@@ -85,6 +85,20 @@ fn parse(
 }
 
 #[test]
+fn worker_detail_is_exclusive_to_the_read_only_worker_planning_stage() {
+    let mut value = report("submit_detail");
+    value["design_details"] = json!({"T-1":{"solution":"实现交付","verification":"核对结果"}});
+    assert!(parse(&value, ProtocolStage::PlanAssignments).is_ok());
+    assert!(parse(&value, ProtocolStage::Plan).is_err());
+    assert!(parse(&value, ProtocolStage::Coverage).is_err());
+    value["plan"] = json!([{"id":"BUILD"}]);
+    assert!(parse(&value, ProtocolStage::PlanAssignments).is_err());
+    value["plan"] = json!([]);
+    value["spec"] = json!([{"id":"R1"}]);
+    assert!(parse(&value, ProtocolStage::PlanAssignments).is_err());
+}
+
+#[test]
 fn accepts_each_stage_action_and_rejects_actions_from_other_stages() {
     let cases = [
         (ProtocolStage::Plan, &["dispatch", "wait"][..], "submit"),

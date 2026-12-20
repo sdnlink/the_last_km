@@ -1,6 +1,6 @@
 # 开发控制台
 
-从仓库执行 `./start.sh`，安装依赖使用 `./install.sh`，重启使用 `./restart.sh`。自定义实例通过 `--data-dir` 与 `--port` 指定。控制台默认监听本机，运行数据与源码分开保存。
+从仓库执行 `./start.sh` 启动原生 Web。首次可用 `cargo build -p auto-monitor-cli -p auto-monitor-web` 构建，使用 `./install.sh` 安装 Python 命令入口。自定义实例通过 `--data-dir` 与 `--port` 指定。控制台默认监听本机，运行数据与源码分开保存。已有 Python 控制台可用 `./start.sh --legacy` 启动，并继续使用 `./restart.sh` 重启。
 
 创建任务时指定项目目录、原始需求、Worker、独立 Reviewer、可选 Referee 及预算。验收命令可以扫描或留空，后续由 Reviewer 规划。所有任务统一使用 protocol。
 
@@ -10,6 +10,6 @@
 
 恢复调度定期检查模型传输、会话清理、依赖交付、运行空间及已批准预算等条件；它不代跑检查或填写现场回执。旧执行器登记、补审授权及人工回执门禁已移除。历史证据仍可读取。
 
-HTTP 写操作需要控制台 CSRF 令牌。日志及 Worker 产物读取采用路径白名单、大小限制和符号链接校验。角色 API 凭据保存在用户私有设置中，公共日志进行脱敏。
+Python 兼容控制台的 HTTP 写操作需要 CSRF 令牌。原生 Web 的接口和数据目录见 [控制台迁移](../docs/multi-platform-migration.md)。
 
 Agent 安装、认证和模型设置见 [配置说明](AGENT_SETUP.md)。流水线见 [协议说明](../docs/protocol-pipeline.md)。

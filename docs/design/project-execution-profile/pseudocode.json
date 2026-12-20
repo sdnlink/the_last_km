@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "PE1",
+    "PE2",
+    "PE3"
+  ],
+  "content": "项目策略读取后执行四步：受管配置读取、精确项目匹配、合并受管键、按既有合同验证。新任务验证通过后才写入目录。",
+  "functions": [
+    {
+      "id": "PE-01",
+      "file": "crates/auto-monitor-core/src/project_pipeline.rs",
+      "symbol": "configure",
+      "signature": "pub(crate) fn configure(config: &mut AgentTask, setup_directory: Option<&Path>) -> Result<BTreeMap<String, Policy>, String>",
+      "criterion_ids": [
+        "PE1",
+        "PE3"
+      ],
+      "steps": [
+        "读取仓库策略。",
+        "严格非界面任务在创建时读取受管项目配置，成功后运行已有策略校验。",
+        "初始化与恢复继续使用输入中已固定的命令和采集器。"
+      ]
+    },
+    {
+      "id": "PE-02",
+      "file": "crates/auto-monitor-core/src/project_pipeline_execution.rs",
+      "symbol": "apply",
+      "signature": "pub(super) fn apply(directory: &Path, config: &mut AgentTask) -> Result<(), String>",
+      "criterion_ids": [
+        "PE1",
+        "PE2",
+        "PE3"
+      ],
+      "steps": [
+        "从控制器数据目录读取有限大小的项目配置。",
+        "以主仓及附加仓真实绝对路径匹配配置，收集该任务适用的内容。",
+        "先在副本合并冲突检查，全部通过才更新任务。"
+      ]
+    },
+    {
+      "id": "PE-03",
+      "file": "crates/auto-monitor-core/src/project_pipeline_execution.rs",
+      "symbol": "read",
+      "signature": "fn read(path: &Path) -> Result<BTreeMap<PathBuf, Execution>, String>",
+      "criterion_ids": [
+        "PE2",
+        "PE3"
+      ],
+      "steps": [
+        "缺少配置文件时返回空。",
+        "只读取任务目录内固定文件，拒绝符号链接、非普通文件、过大或格式无效的文件。",
+        "仅接受版本 1 及绝对路径键。",
+        "使用同一打开句柄复核类型和 Unix 文件身份。",
+        "读取至上限加一，边界竞态由真实文件替换测试复现。"
+      ]
+    },
+    {
+      "id": "PE-04",
+      "file": "crates/auto-monitor-core/src/project_pipeline_execution.rs",
+      "symbol": "merge",
+      "signature": "fn merge<T: PartialEq + Clone>(target: &mut BTreeMap<String, T>, source: &BTreeMap<String, T>) -> Result<(), String>",
+      "criterion_ids": [
+        "PE1",
+        "PE2"
+      ],
+      "steps": [
+        "追加未登记的编号或环境键。",
+        "已有同值允许重复，多仓或任务值冲突时返回键名。"
+      ]
+    },
+    {
+      "id": "PE-05",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "create_task_with_legacy",
+      "signature": "fn create_task_with_legacy(&self, mut input: CreateTask, mut legacy: Option<Value>, compatibility: Option<CompatibilityOrigin>) -> Result<Value, String>",
+      "criterion_ids": [
+        "PE1",
+        "PE3"
+      ],
+      "steps": [
+        "读取 Session 的数据目录。",
+        "在分配任务编号或创建工作副本前补齐严格项目的执行配置并验证。"
+      ]
+    },
+    {
+      "id": "PE-06",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "initialize",
+      "signature": "pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(), String>",
+      "criterion_ids": [
+        "PE3"
+      ],
+      "steps": [
+        "校验已组装任务及当前仓库策略，无需重读机器配置。",
+        "继续使用现有任务摘要和持久化机制。"
+      ]
+    },
+    {
+      "id": "PE-07",
+      "file": "crates/auto-monitor-core/src/project_pipeline_execution.rs",
+      "symbol": "read_with",
+      "signature": "fn read_with(path: &Path, open: impl FnOnce(&fs::OpenOptions, &Path) -> std::io::Result<fs::File>) -> Result<BTreeMap<PathBuf, Execution>, String>",
+      "criterion_ids": [
+        "PE2",
+        "PE3"
+      ],
+      "steps": [
+        "缺少配置文件时返回空。",
+        "只读取任务目录内固定文件，拒绝符号链接、非普通文件、过大或格式无效的文件。",
+        "仅接受版本 1 及绝对路径键。",
+        "使用同一打开句柄复核类型和 Unix 文件身份。",
+        "读取至上限加一，边界竞态由真实文件替换测试复现。"
+      ]
+    }
+  ]
+}

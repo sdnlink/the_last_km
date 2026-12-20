@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "PE1",
+    "PE2",
+    "PE3"
+  ],
+  "content": "PE1 Web、桌面、CLI 使用共同原生任务创建入口。严格项目用应用数据目录的受管绝对项目路径表登记 checks、coverage_collectors 和 build_environment，表单沿用原有可选检查。PE2 拒绝执行配置与任务输入或其他仓库的冲突，不展示命令和环境值，拒绝项目目录内的受管文件。PE3 清单缺失兼容原入口，坏清单拒绝严格任务创建；已有持久化任务和历史预算沿原有状态恢复。 文件打开后再次核对类型，Unix 核对 inode、设备及链接数。读取后仍核对 256 KiB 上限。",
+  "functions": []
+}

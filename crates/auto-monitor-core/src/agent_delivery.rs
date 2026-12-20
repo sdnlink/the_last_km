@@ -22,6 +22,7 @@ pub(super) fn publication_queue(state: &WorkflowState, run: &Path) -> Result<Val
 }
 
 pub(super) const INTEGRATION: &str = "/publication/integration";
+pub(super) const OBJECTIVE_REFRESH: &str = "/publication/objective-refresh";
 
 #[derive(Deserialize, Serialize)]
 pub(super) struct Integration {
@@ -55,11 +56,11 @@ impl Integration {
     }
 }
 
-fn integration_report_intact(result: &Value) -> bool {
+fn report_intact(result: &Value) -> bool {
     let Some(path) = result["report"]
         .as_str()
         .map(Path::new)
-        .filter(|path| path.is_file())
+        .filter(|path| path.is_file() && history::safe_path(path).is_ok())
     else {
         return false;
     };
@@ -76,6 +77,105 @@ fn integration_report_intact(result: &Value) -> bool {
         })
         .is_ok()
         && actual == expected
+}
+
+// AM-CONTRACT FDE-03: 核对已接收版本仍对应完整的控制器原报告和产物。
+pub(super) fn verify_final_evidence(delivery: &Value) -> Result<(), String> {
+    let controller = &delivery["controller_check"];
+    let Some(expected) = controller["report_sha256"].as_str() else {
+        return Ok(());
+    };
+    let path = Path::new(controller["report"].as_str().ok_or("缺少客观检查原报告路径")?);
+    history::safe_path(path)?;
+    if crate::execution_evidence::file_hash(path).as_deref() != Ok(expected) {
+        return Err("客观检查原报告缺失或已变化".into());
+    }
+    let integration = &delivery["integration"];
+    if !integration.is_null() && !report_intact(integration) {
+        return Err("合入回归原报告缺失或已变化".into());
+    }
+    for result in [controller, integration].into_iter().filter(|result| !result.is_null()) {
+        for (path, hash) in result["artifact_hashes"].as_object().ok_or("缺少检查产物摘要")? {
+            let file = Path::new(path);
+            history::safe_path(file)?;
+            let expected = hash.as_str().ok_or("检查产物摘要无效")?;
+            if crate::execution_evidence::file_hash(file).as_deref() != Ok(expected) {
+                return Err(format!("已接收的检查产物缺失或已变化：{path}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+// AM-CONTRACT PUB-04: 记录控制器实际检查涉及的每份产物，供提交及合入复核。
+pub(super) fn check_artifact_hashes(checks: &[Value]) -> Result<BTreeMap<String, String>, String> {
+    checks.iter()
+        .flat_map(|result| result["artifact_paths"].as_array().into_iter().flatten())
+        .map(|path| {
+            let path = path.as_str().ok_or("客观检查的证据路径无效")?;
+            let file = Path::new(path);
+            history::safe_path(file)?;
+            Ok((path.to_owned(), crate::execution_evidence::file_hash(file)?))
+        })
+        .collect()
+}
+
+// AM-CONTRACT PUB-01: Git 写入前，只接受当前候选的控制器报告及原始检查证据。
+fn verify_objective_evidence(checkpoint: &RunCheckpoint, repository: &str, tree: &str) -> Result<(), String> {
+    let gate = checkpoint.receipts.get(crate::workflow_contract::GATE).ok_or("缺少客观检查回执")?;
+    if !crate::workflow_contract::verified(checkpoint)
+        || gate["tree"] != tree
+        || gate["repository"] != repository
+    {
+        return Err("客观检查不属于当前源码候选、仓库、派单或规格".into());
+    }
+    if !report_intact(gate) {
+        return Err("客观检查原报告缺失或已变化".into());
+    }
+    let checks = gate["checks"].as_array().ok_or("缺少客观检查明细")?;
+    if checks.is_empty() || checks.iter().any(|row| row["passed"] != true) {
+        return Err("客观检查明细有缺项或失败".into());
+    }
+    let hashes = check_artifact_hashes(checks)?;
+    if gate["artifact_hashes"] != json!(hashes) {
+        return Err("客观检查原始产物摘要发生变化".into());
+    }
+    Ok(())
+}
+
+// AM-CONTRACT PUB-02: 保留审核和失效的证据，沿现有 Verify 复查原候选。
+fn defer_objective_evidence(
+    directory: &Path, state: &mut WorkflowState, checkpoint: &mut RunCheckpoint,
+    report: &Value, tree: &str, reason: &str,
+) -> Result<Publication, String> {
+    let key = crate::workflow_contract::GATE;
+    let invalid = checkpoint.receipts.get(key);
+    let id = crate::execution_evidence::digest(json!([invalid, reason]).to_string().as_bytes());
+    checkpoint.receipts.insert(format!("{OBJECTIVE_REFRESH}/{id}"), json!({"gate":invalid,"reason":reason,"at":now()}));
+    checkpoint.receipts.insert(OBJECTIVE_REFRESH.into(), json!({
+        "binding":state.binding,"task_id":report["task_id"],"tree":tree,"repository":state.active_repository,
+        "spec_version":crate::workflow_contract::version(checkpoint),"review":report
+    }));
+    checkpoint.phase = crate::workflow_routes::transition(RunPhase::Review, "Tool", "refresh_evidence", RunPhase::Verify)?;
+    save_run(&state.checkpoint_directory, checkpoint).map_err(err)?;
+    state.last_error = format!("交付前的客观证据须重新核对：{reason}");
+    state.pending = None;
+    state.pending_phase = None;
+    persist(directory, state)?;
+    Ok(Publication::Deferred)
+}
+
+// AM-CONTRACT PUB-05: 复检查验同一绑定后复用审核，检查失败时仍沿返工路径。
+pub(super) fn refreshed_review(state: &RunCheckpoint) -> Option<Value> {
+    let gate = state.receipts.get(crate::workflow_contract::GATE)?;
+    is_objective_refresh(state, gate).then(|| state.receipts[OBJECTIVE_REFRESH]["review"].clone())
+}
+
+// AM-CONTRACT PUB-06: 只认可初次证据所绑定的同仓、同派单及同树复验通过。
+pub(crate) fn is_objective_refresh(state: &RunCheckpoint, gate: &Value) -> bool {
+    gate["passed"] == true && state.receipts.get(OBJECTIVE_REFRESH).is_some_and(|refresh| {
+        ["binding","task_id","repository","spec_version","tree"].iter().all(|field| refresh[*field] == gate[*field])
+    })
 }
 
 pub(crate) fn candidate_tree(workspace: &Path, index: &Path) -> Result<String, String> {
@@ -110,6 +210,7 @@ pub(super) enum Publication {
     Published,
     Deferred,
     SourceBlocked(String),
+    FrozenEvidenceBlocked(String),
 }
 
 impl Publication {
@@ -118,7 +219,7 @@ impl Publication {
         match self {
             Self::Published => Ok(true),
             Self::Deferred => Ok(false),
-            Self::SourceBlocked(reason) => Err(reason),
+            Self::SourceBlocked(reason) | Self::FrozenEvidenceBlocked(reason) => Err(reason),
         }
     }
 }
@@ -139,6 +240,7 @@ pub(super) fn check_gate<'a>(
         })
 }
 
+// AM-CONTRACT TRACE-03: 冻结证据不符时保留原审核和候选，先修复证据再提交。
 pub(super) fn publish(
     directory: &Path,
     state: &mut WorkflowState,
@@ -184,6 +286,37 @@ pub(super) fn publish(
         &tree,
         automatic_check.is_some(),
     )?;
+    let task = checkpoint.next_pending().ok_or("缺少被接收派单")?;
+    let design_freeze = match plan_freeze::verify_delivery(directory, state, &checkpoint, task) {
+        Ok(freeze) => freeze,
+        Err(error) => return Ok(Publication::FrozenEvidenceBlocked(format!("无法核对已审核详设：{error}"))),
+    };
+    let requirement_numbers = design_freeze.as_ref().and_then(|freeze| {
+        freeze["requirement_numbers"].as_array()
+            .map(|numbers| numbers.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("、"))
+            .or_else(|| freeze["number"].as_str().map(str::to_owned))
+    });
+    let mut publication_checks = None;
+    if state.config.task_type == "code" {
+        let verified = verify_objective_evidence(&checkpoint, &state.active_repository, &tree)
+            .and_then(|()| project_pipeline::publication_checks(state, task)
+                .map(|policy| project_pipeline::publication_check_evidence(policy, &checkpoint.receipts[crate::workflow_contract::GATE]))
+                .transpose());
+        match verified {
+            Ok(checks) => publication_checks = checks,
+            Err(reason) => {
+                return defer_objective_evidence(directory, state, &mut checkpoint, report, &tree, &reason);
+            }
+        }
+    }
+    let controller_report_sha256 = if state.config.task_type == "code" {
+        let gate = &checkpoint.receipts[crate::workflow_contract::GATE];
+        let mut snapshot = serde_json::to_vec(gate).map_err(err)?;
+        snapshot.push(b'\n');
+        Some(crate::execution_evidence::digest(&snapshot))
+    } else {
+        None
+    };
     let task = checkpoint.next_pending().ok_or("缺少被接收派单")?;
     let results = checkpoint
         .receipts
@@ -322,11 +455,17 @@ pub(super) fn publish(
         }
         let mut args = vec!["-c", "commit.gpgSign=false", "commit-tree", tree.as_str()];
         args.extend(parents);
+        let title = requirement_numbers.as_deref().map_or_else(
+            || format!("交付原生任务 {}：{summary}", task.id),
+            |number| format!("交付 {number}（{}）：{summary}", task.id),
+        );
         let message = if state.config.managed_plan {
             let criteria = task.contract.get("criterion_ids").and_then(Value::as_array)
                 .into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join("、");
-            format!("交付原生任务 {}：{summary}\n\n验收通过：{criteria}\n实施尝试：{} 次",
-                task.id, managed_limits::attempt_count(&checkpoint))
+            format!("{title}\n\n验收通过：{criteria}\n实施尝试：{} 次",
+                managed_limits::attempt_count(&checkpoint))
+        } else if requirement_numbers.is_some() {
+            title
         } else {
             format!("交付原生任务：{summary}")
         };
@@ -380,13 +519,15 @@ pub(super) fn publish(
                 .and_then(|staged| staged.result)
                 .filter(|result| {
                     result["passed"] == true
-                        && integration_report_intact(result)
+                        && report_intact(result)
                         && result["artifact_hashes"].as_object().is_some_and(|hashes| {
                             hashes.iter().all(|(path, hash)| {
                                 crate::execution_evidence::file_hash(Path::new(path))
                                     .is_ok_and(|current| *hash == current)
                             })
                         })
+                        && project_pipeline::publication_checks(state, task)
+                            .is_none_or(|policy| project_pipeline::publication_check_evidence(policy, result).is_ok())
                 });
             if integration_result.is_none() {
                 let staged = Integration {
@@ -425,6 +566,25 @@ pub(super) fn publish(
         directory_project::publish(directory, state)?;
     }
     let mut delivery = json!({"kind":"accepted","repository":state.active_repository,"source_root":state.source_root(),"task_id":report["task_id"],"commit":commit,"tree":tree,"merged":merged,"accepted_at":now(),"input_revision":state.binding.input_revision,"module_id":task.contract.get("module_id"),"criterion_ids":task.contract.get("criterion_ids"),"delivery_scope":task.contract.get("delivery_scope"),"evidence":report["evidence"],"checks":results,"available":complete && intact && !hold_preparation,"development_stage":task.contract.get("development_stage")});
+    if let Some(check) = checkpoint.receipts.get(crate::workflow_contract::GATE).filter(|check| {
+        check["passed"] == true && check["tree"] == tree && check["task_id"] == task.id
+            && check["binding"] == json!(state.binding)
+    }) {
+        delivery["controller_check"] = json!({"tree":check["tree"],"spec_version":check["spec_version"],
+            "report":check["report"],"artifact_hashes":check["artifact_hashes"],
+            "checks":check["checks"].as_array().into_iter().flatten().map(|entry|json!({
+                "id":entry["check_id"],"exit_code":entry["exit_code"],"passed":entry["passed"],
+                "stdout":entry["stdout"],"stderr":entry["stderr"]})).collect::<Vec<_>>()});
+        if let Some(sha256) = controller_report_sha256 {
+            delivery["controller_check"]["report_sha256"] = json!(sha256);
+        }
+    }
+    if let Some(freeze) = design_freeze {
+        delivery["design_freeze"] = freeze;
+    }
+    if let Some(checks) = publication_checks {
+        delivery["publication_checks"] = json!(checks);
+    }
     if state.config.managed_plan {
         delivery["approval"] = plan_approval::delivery_receipt(&checkpoint, &report["task_id"]);
         delivery["conclusion"] = json!({"verdict":"passed","summary":report["summary"],
@@ -673,4 +833,65 @@ pub(super) fn recover_conflict(directory: &Path) -> Result<(), String> {
     }
     persist(directory, &mut state)?;
     fs::remove_file(path).map_err(err)
+}
+
+#[cfg(test)]
+mod objective_tests {
+    use super::*;
+    use crate::run_checkpoint::{RunBudget, RunTask};
+
+    #[test]
+    fn final_evidence_recognizes_legacy_deliveries_and_rejects_changed_accepted_artifacts() {
+        let root = std::env::temp_dir().join(format!("am-final-pub-{}-{}", std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir(&root).unwrap();
+        assert!(verify_final_evidence(&json!({})).is_ok());
+        let report = root.join("verify.json");
+        let log = root.join("verify.log");
+        let integration = root.join("integration.json");
+        fs::write(&report, "verified report").unwrap();
+        fs::write(&log, "verified output").unwrap();
+        let report_hash = crate::execution_evidence::file_hash(&report).unwrap();
+        let log_hash = crate::execution_evidence::file_hash(&log).unwrap();
+        let integration_report = json!({"report":integration,"artifact_hashes":{}});
+        save_json(&integration, &integration_report).unwrap();
+        let mut delivery = json!({"controller_check":{"report":report,"report_sha256":report_hash,
+            "artifact_hashes":{(log.to_str().unwrap()):log_hash}}, "integration":integration_report});
+        assert!(verify_final_evidence(&delivery).is_ok());
+        fs::write(&integration, "changed integration report").unwrap();
+        assert!(verify_final_evidence(&delivery).unwrap_err().contains("合入回归原报告"));
+        delivery.as_object_mut().unwrap().remove("integration");
+        fs::remove_file(&log).unwrap();
+        assert!(verify_final_evidence(&delivery).unwrap_err().contains("检查产物缺失"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn publication_rechecks_objective_result_identity_and_individual_verdicts() {
+        let root = std::env::temp_dir().join(format!("am-objective-pub-{}-{}", std::process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir(&root).unwrap();
+        let report = root.join("result.json");
+        let mut state = RunCheckpoint {
+            binding: RunBinding { run_id: "run".into(), input_revision: "input".into(), candidate_id: "candidate".into() },
+            phase: RunPhase::Review,
+            tasks: vec![RunTask { id: "BUILD".into(), depends_on: vec![], contract: Default::default() }],
+            accepted: vec![],
+            budget: RunBudget { authorized: Default::default(), used: Default::default() },
+            receipts: BTreeMap::new(),
+        };
+        let key = crate::workflow_contract::GATE;
+        let mut result = json!({"binding":state.binding,"task_id":"BUILD","spec_version":null,"tree":"tree",
+            "repository":"main","passed":true,"report":report,"checks":[{"check_id":"git-diff-check","passed":true}],
+            "artifact_hashes":{}});
+        save_json(&report, &result).unwrap();
+        state.receipts.insert(key.into(), result.clone());
+        verify_objective_evidence(&state, "main", "tree").unwrap();
+        assert!(verify_objective_evidence(&state, "different", "tree").unwrap_err().contains("不属于当前"));
+        result["checks"][0]["passed"] = json!(false);
+        save_json(&report, &result).unwrap();
+        state.receipts.insert(key.into(), result);
+        assert!(verify_objective_evidence(&state, "main", "tree").unwrap_err().contains("缺项或失败"));
+        fs::remove_dir_all(root).unwrap();
+    }
 }

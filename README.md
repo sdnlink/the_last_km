@@ -32,6 +32,7 @@ The base Python package uses the standard library. The web console needs no fron
 ```sh
 git clone https://github.com/sdnlink/the_last_km.git
 cd the_last_km
+cargo build -p auto-monitor-cli -p auto-monitor-web
 ./install.sh --start
 ```
 
@@ -93,13 +94,7 @@ Open **Agents** in the web console and click an agent's name to configure its mo
 
 Complete any required CLI login in a terminal under the same user account that runs Auto Monitor. The reviewer must support a read-only or planning mode. See [agent configuration](console/AGENT_SETUP.md) for the available roles and settings.
 
-Console settings are saved in `<data-dir>/agents.json`. To use those settings from the CLI, set the file's absolute path:
-
-```sh
-export AUTO_MONITER_AGENT_SETTINGS=/path/to/console-data/agents.json
-```
-
-When this variable is unset, CLI tasks use the agents' existing local configuration. API keys are configured through the agents or console settings.
+To use an agent profile saved by the native console, select the role in native task JSON and point `--native-data-dir` at the console's data directory. The Python compatibility executor still reads `AUTO_MONITER_AGENT_SETTINGS`.
 
 In the agent configuration dialog, enable the agent and choose its default model. Leave the executable path empty for automatic discovery, or provide an absolute path. Leave an existing saved key empty to retain it; use the clear-key option to remove it. GLM and DeepSeek require their own API-key profiles. Kimi API-key configuration also requires a model ID and the appropriate interface type.
 
@@ -111,10 +106,10 @@ The console launches tasks with these profiles automatically. When running it as
 .venv/bin/python -m auto_monitor run 'Implement and verify the requested behavior' \
   --cwd /absolute/project --provider codex --reviewer codex \
   --check 'python3 -m unittest discover -s tests -q' \
-  --max-runtime 10h --max-agent-calls 1000 --guard
+  --max-runtime 10h --max-agent-calls 1000
 ```
 
-Checks are optional input. Reviewer defines observable acceptance and Worker prepares dependencies and execution evidence. The Python coordinator runs approved targeted commands before review and the full check list on final acceptance and merge candidates. Failed commands block publication. Configured checks require Bubblewrap; environment probes run before role calls, setup failures preserve the candidate without consuming rework, and interrupted checks reuse intact results from the same bound attempt. See [command checks and recovery](docs/protocol-pipeline.md#控制器独立检查).
+Checks are optional input. The Reviewer defines observable acceptance, the Worker prepares dependencies and collects evidence, and the native controller runs approved checks and records exit statuses. By default, a task has a budget of 10 hours and 1,000 role calls. On Linux, the controller uses Bubblewrap for direct role and check processes. See the [pipeline and console migration](docs/multi-platform-migration.md).
 
 See the [console guide](console/README.md), [CLI reference](docs/cli-reference.md), [acceptance and evidence](QUALITY_POLICY.md#验收与证据), and [operations](OPERATIONS.md).
 
@@ -122,4 +117,4 @@ See the [console guide](console/README.md), [CLI reference](docs/cli-reference.m
 
 Resume with the original run directory and `--resume`. Existing candidates, accepted work, original evidence and cumulative budgets are retained. Captured role results are reused before launching another call. Approved commits remain local.
 
-The legacy execution engine and its switches have been removed. Reviewed historical tasks migrate to the protocol pipeline on resume; completed tasks remain readable.
+The Python compatibility path remains available for `--guard`, `--provider command`, existing Python console catalogs and historical evolution `--recover` operations. To migrate a stopped task, pass `--native-task`, `--resume` and the original `--run-dir`. See the [CLI reference](docs/cli-reference.md).

@@ -1,0 +1,169 @@
+{
+  "wait": {
+    "waiting": {
+      "status": "waiting",
+      "resume_phase": "done",
+      "probe": {
+        "kind": "final_evidence_ready"
+      },
+      "expected_calls": 30,
+      "condition": "派单 \"FINAL\" 的交付证据无法核对，保留现场：客观检查原报告缺失或已变化",
+      "attempts": 0,
+      "probes": 0,
+      "last_observation": null,
+      "file": "/tmp/strict-coverage-71-1797772463383106410/data/native-runs/task-1/final-delivery-original-wait.json"
+    },
+    "evidence_still_invalid": {
+      "status": "waiting",
+      "resume_phase": "done",
+      "probe": {
+        "kind": "final_evidence_ready"
+      },
+      "expected_calls": 30,
+      "condition": "派单 \"FINAL\" 的交付证据无法核对，保留现场：客观检查原报告缺失或已变化",
+      "attempts": 0,
+      "probes": 1,
+      "last_observation": {
+        "reason": "派单 \"FINAL\" 的交付证据无法核对，保留现场：客观检查原报告缺失或已变化"
+      },
+      "file": "/tmp/strict-coverage-71-1797772463383106410/data/native-runs/task-1/final-delivery-blocked-observation.json"
+    },
+    "recovered": {
+      "status": "started",
+      "resume_phase": "done",
+      "probe": {
+        "kind": "final_evidence_ready"
+      },
+      "expected_calls": 30,
+      "condition": "派单 \"FINAL\" 的交付证据无法核对，保留现场：客观检查原报告缺失或已变化",
+      "attempts": 1,
+      "probes": 2,
+      "last_observation": {
+        "reason": null
+      },
+      "file": "/tmp/strict-coverage-71-1797772463383106410/data/native-runs/task-1/recovery-wait.json"
+    }
+  },
+  "strict_llvm": "/tmp/am-rustsec-remediation/final-resume-strict.log",
+  "watch": "/tmp/am-rustsec-remediation/final-resume-watch.log",
+  "budget_test": "/tmp/am-rustsec-remediation/final-resume-unit.log",
+  "manifest": "/tmp/strict-coverage-71-1797772463383106410/data/native-runs/task-1/delivery-manifest.json",
+  "source_commit": "453a747f5cef2c682c6e5378a580c0f124f58d38",
+  "coverage": {
+    "covered": 32,
+    "total": 32,
+    "hits": {
+      "agent_workflow.rs": {
+        "629": 17,
+        "636": 17,
+        "637": 13,
+        "638": 4,
+        "1222": 4,
+        "1223": 1,
+        "1224": 1,
+        "1225": 1,
+        "1226": 1,
+        "1228": 3,
+        "1229": 3,
+        "1230": 1,
+        "1231": 1,
+        "1232": 2
+      },
+      "agent_repositories.rs": {
+        "300": 11,
+        "301": 137,
+        "302": 137,
+        "303": 137,
+        "304": 67,
+        "305": 3,
+        "306": 3,
+        "308": 8,
+        "309": 11
+      },
+      "agent_management.rs": {
+        "422": 3
+      },
+      "native_wait.rs": {
+        "153": 47,
+        "154": 25,
+        "155": 22,
+        "171": 47,
+        "183": 25,
+        "452": 4,
+        "453": 4,
+        "608": 4
+      }
+    },
+    "lcov": "/tmp/am-rustsec-remediation/final-resume.lcov"
+  },
+  "regression": {
+    "passed": 185,
+    "failed": 0,
+    "ignored": 4,
+    "log": "/tmp/am-rustsec-remediation/final-resume-regression.log"
+  },
+  "clippy": "/tmp/am-rustsec-remediation/final-resume-clippy.log",
+  "cli": {
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 30,
+    "before": "d7e9f70c619264953c2bf8fbcdf9ff331b6820f0",
+    "after": "140831b9bc0e981007f44f2c28583700ec748e83",
+    "rejected_tree": "9c05f663ec9e3ce24ac48a704ec50f3b314176ab",
+    "accepted_tree": "e832ed33d551d97b8a840a644d5cda6dd0562b3b",
+    "publication_checks": {
+      "build": {
+        "check_id": "build",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000020/attempt-0001/1-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000020/attempt-0001/1-stdout.log"
+      },
+      "lint": {
+        "check_id": "lint",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000020/attempt-0001/5-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000020/attempt-0001/5-stdout.log"
+      },
+      "secret_scan": {
+        "check_id": "scan-secrets",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000020/attempt-0001/6-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000020/attempt-0001/6-stdout.log"
+      },
+      "security_scan": {
+        "check_id": "scan-security",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000020/attempt-0001/7-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000020/attempt-0001/7-stdout.log"
+      },
+      "tests": {
+        "check_id": "test-suite",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000020/attempt-0001/9-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000020/attempt-0001/9-stdout.log"
+      }
+    },
+    "scan_failure": {
+      "artifact_paths": [
+        "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+        "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log"
+      ],
+      "check_id": "scan-secrets",
+      "command": "/bin/bash /tmp/am-project-scan-tools/bin/check-publication-security.sh secret_scan",
+      "coverage_profiles": null,
+      "detail": null,
+      "exit_code": 1,
+      "failure_digest": "c10bbf11f035c75522674ac0e48242c0651ee162820cd3485007cd5625739c39",
+      "interruption": null,
+      "passed": false,
+      "stderr": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log",
+      "stdout": "/tmp/am-rustsec-remediation/cli-final-resume/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+      "stdout_observation": {
+        "bytes": 0,
+        "integer": null,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "watch": "/tmp/am-rustsec-remediation/final-resume-cli-watch.log"
+  }
+}

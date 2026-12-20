@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "TTRACE1",
+    "TTRACE2",
+    "TTRACE3"
+  ],
+  "functions": [
+    {
+      "id": "TTRACE-01",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs",
+      "symbol": "requirement_rows"
+    },
+    {
+      "id": "TTRACE-02",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs",
+      "symbol": "requirement_text"
+    },
+    {
+      "id": "TTRACE-03",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs",
+      "symbol": "persist_requirements"
+    },
+    {
+      "id": "TTRACE-04",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs",
+      "symbol": "numbered_materials"
+    },
+    {
+      "id": "TTRACE-05",
+      "symbol": "task_requirements",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs"
+    },
+    {
+      "id": "TTRACE-06",
+      "symbol": "verify_document",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs"
+    },
+    {
+      "id": "TTRACE-07",
+      "symbol": "task_design",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs"
+    }
+  ]
+}

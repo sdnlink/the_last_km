@@ -1,0 +1,268 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "FLOW1",
+    "FLOW2",
+    "FLOW3",
+    "FLOW4",
+    "FLOW5"
+  ],
+  "content": {
+    "source": "新活动规则读取器与 Python 适配器建立占位。复用其余既有函数的实际源文件和原签名。"
+  },
+  "functions": [
+    {
+      "id": "FLOW-01",
+      "file": "crates/auto-monitor-core/src/workflow_routes.rs",
+      "symbol": "workflow",
+      "signature": "workflow() -> &'static Workflow",
+      "criterion_ids": [
+        "FLOW1"
+      ]
+    },
+    {
+      "id": "FLOW-02",
+      "file": "crates/auto-monitor-core/src/workflow_routes.rs",
+      "symbol": "stage",
+      "signature": "stage(name: &str) -> Option<&'static Stage>",
+      "criterion_ids": [
+        "FLOW1"
+      ]
+    },
+    {
+      "id": "FLOW-03",
+      "file": "crates/auto-monitor-core/src/workflow_routes.rs",
+      "symbol": "allows",
+      "signature": "allows(stage_name: &str, role: &str, action: &str) -> bool",
+      "criterion_ids": [
+        "FLOW1"
+      ]
+    },
+    {
+      "id": "FLOW-04",
+      "file": "crates/auto-monitor-core/src/workflow_routes.rs",
+      "symbol": "transition",
+      "signature": "transition(from: RunPhase, role: &str, action: &str, to: RunPhase) -> Result<RunPhase, String>",
+      "criterion_ids": [
+        "FLOW2"
+      ]
+    },
+    {
+      "id": "FLOW-05",
+      "file": "crates/auto-monitor-core/src/run_checkpoint.rs",
+      "symbol": "workflow_stage",
+      "signature": "workflow_stage(self) -> &'static str",
+      "criterion_ids": [
+        "FLOW1"
+      ]
+    },
+    {
+      "id": "FLOW-06",
+      "file": "crates/auto-monitor-core/src/agent_handoff.rs",
+      "symbol": "identity",
+      "signature": "identity(stage: &str) -> Result<(&'static str, &'static Value), String>",
+      "criterion_ids": [
+        "FLOW1"
+      ]
+    },
+    {
+      "id": "FLOW-07",
+      "file": "crates/auto-monitor-core/src/protocol.rs",
+      "symbol": "allows",
+      "signature": "ProtocolStage::allows(self, action: &str) -> bool",
+      "criterion_ids": [
+        "FLOW1"
+      ]
+    },
+    {
+      "id": "FLOW-08",
+      "file": "crates/auto-monitor-core/src/supervisor.rs",
+      "symbol": "route_coverage",
+      "signature": "现有 route_coverage 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ]
+    },
+    {
+      "id": "FLOW-09",
+      "file": "crates/auto-monitor-core/src/supervisor.rs",
+      "symbol": "route",
+      "signature": "现有 role report route 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ]
+    },
+    {
+      "id": "FLOW-10",
+      "file": "crates/auto-monitor-core/src/recovery.rs",
+      "symbol": "prepare_recovery",
+      "signature": "现有 prepare_recovery 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ]
+    },
+    {
+      "id": "FLOW-11",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "现有 run 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ]
+    },
+    {
+      "id": "FLOW-12",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "finish_verification",
+      "signature": "现有 finish_verification 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ]
+    },
+    {
+      "id": "FLOW-13",
+      "file": "crates/auto-monitor-core/src/agent_plan_approval.rs",
+      "symbol": "approve",
+      "signature": "现有 approve 签名",
+      "criterion_ids": [
+        "FLOW3"
+      ]
+    },
+    {
+      "id": "FLOW-14",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "replan",
+      "signature": "现有 replan 签名",
+      "criterion_ids": [
+        "FLOW3"
+      ]
+    },
+    {
+      "id": "FLOW-15",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "correct",
+      "signature": "现有 correct 签名",
+      "criterion_ids": [
+        "FLOW3"
+      ]
+    },
+    {
+      "id": "FLOW-16",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "resume",
+      "signature": "resume(directory: &Path, state: &WorkflowState, checkpoint: &mut RunCheckpoint, record: &WaitRecord, actor: &str) -> Result<(), String>",
+      "criterion_ids": [
+        "FLOW3"
+      ]
+    },
+    {
+      "id": "FLOW-17",
+      "file": "auto_monitor/workflow_routes.py",
+      "symbol": "rules",
+      "signature": "rules()",
+      "criterion_ids": [
+        "FLOW1"
+      ]
+    },
+    {
+      "id": "FLOW-18",
+      "file": "auto_monitor/workflow_routes.py",
+      "symbol": "stage",
+      "signature": "stage(name)",
+      "criterion_ids": [
+        "FLOW1"
+      ]
+    },
+    {
+      "id": "FLOW-19",
+      "file": "auto_monitor/workflow_routes.py",
+      "symbol": "actions",
+      "signature": "actions(stage_name)",
+      "criterion_ids": [
+        "FLOW1"
+      ]
+    },
+    {
+      "id": "FLOW-20",
+      "file": "auto_monitor/workflow_routes.py",
+      "symbol": "transition",
+      "signature": "transition(current, actor, action, target)",
+      "criterion_ids": [
+        "FLOW2"
+      ]
+    },
+    {
+      "id": "FLOW-21",
+      "file": "auto_monitor/handoff.py",
+      "symbol": "build",
+      "signature": "现有 build 签名",
+      "criterion_ids": [
+        "FLOW1"
+      ]
+    },
+    {
+      "id": "FLOW-22",
+      "file": "auto_monitor/protocol_execution.py",
+      "symbol": "invoke",
+      "signature": "现有 invoke 签名",
+      "criterion_ids": [
+        "FLOW1"
+      ]
+    },
+    {
+      "id": "FLOW-23",
+      "file": "auto_monitor/protocol_pipeline.py",
+      "symbol": "run",
+      "signature": "现有 run 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ]
+    },
+    {
+      "id": "FLOW-24",
+      "file": "auto_monitor/main_merge_flow.py",
+      "symbol": "advance",
+      "signature": "现有 advance 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ]
+    },
+    {
+      "id": "FLOW-25",
+      "file": "auto_monitor/controller_checks.py",
+      "symbol": "advance",
+      "signature": "现有 advance 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ]
+    },
+    {
+      "id": "FLOW-26",
+      "file": "crates/auto-monitor-cli/src/conveyor_commands.rs",
+      "symbol": "run",
+      "signature": "现有 run 签名",
+      "criterion_ids": [
+        "FLOW4"
+      ]
+    },
+    {
+      "id": "FLOW-27",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "status",
+      "signature": "现有 status 签名",
+      "criterion_ids": [
+        "FLOW4"
+      ]
+    },
+    {
+      "id": "FLOW-28",
+      "file": "crates/auto-monitor-core/src/conveyor_journal.rs",
+      "symbol": "read",
+      "signature": "现有 read 签名",
+      "criterion_ids": [
+        "FLOW4"
+      ]
+    }
+  ]
+}

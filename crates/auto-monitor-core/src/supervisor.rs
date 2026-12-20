@@ -1,3 +1,5 @@
+// AM-CONTRACT FLOW-08: 在规划保存前以当前阶段和真实报告核对后继。 验收 FLOW2。
+// AM-CONTRACT FLOW-09: 在报告确认和保存之前核对接收角色和后继。 验收 FLOW2。
 // AM-CONTRACT H4: 输入Review阶段检查点；先校验检查、开发批准、问题及绑定提交，读取当前Reviewer报告并准备合法交接；成功后登记当前派单一次并返回Coverage或原Execute/Done；错误不保存接收；由route_report原子保存；验收HANDOFF1,HANDOFF2
 // AM-CONTRACT ROUTE2: 规划仅预校验执行配置；独立coverage接收完整校验后同次保存，失败不批准配置。验收FIX2
 use std::{
@@ -135,6 +137,7 @@ pub enum PlanningRole<'a> {
 #[derive(Debug, PartialEq)]
 pub enum CoverageRoute {
     Review(ProtocolReport),
+    ContinueReview,
     Replan { requests: Vec<String> },
     Execute { first: RunTask },
     Wait(ProtocolReport),
@@ -239,7 +242,8 @@ pub fn route_coverage(
     let directory = directory.as_ref();
     let mut state = open_current(directory, binding)?;
     let stage = match (role, state.phase) {
-        (PlanningRole::Planner, RunPhase::Plan | RunPhase::PlanAssignments) => ProtocolStage::Plan,
+        (PlanningRole::Planner, RunPhase::Plan) => ProtocolStage::Plan,
+        (PlanningRole::Planner, RunPhase::PlanAssignments) => ProtocolStage::PlanAssignments,
         (PlanningRole::CoverageReviewer { proposal }, RunPhase::Coverage) => {
             if state.receipts.get(PROPOSAL) != Some(proposal) {
                 return Err(RouteError::NoCoverageProposal);
@@ -254,9 +258,19 @@ pub fn route_coverage(
         }
     };
     let report = parse_planning(raw_report, stage, binding)?;
+    let origin = state.phase;
+    let sender = if origin == RunPhase::PlanAssignments { "Worker" } else { "Reviewer" };
+    let action = report.value()["action"].as_str().expect("validated action").to_owned();
     let outcome = match (stage, report.value()["action"].as_str()) {
-        (ProtocolStage::Plan, Some("dispatch")) => {
+        (ProtocolStage::Plan | ProtocolStage::PlanAssignments, Some("dispatch")) => {
             let proposal = prepare_proposal(directory, &state, report, criteria)?;
+            if origin == RunPhase::PlanAssignments {
+                crate::workflow_contract::validate_assignment_dependencies(
+                    &state,
+                    proposal.value()["plan"].as_array().expect("expanded plan"),
+                )
+                .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+            }
             let mut configured = state.clone();
             let commands = crate::workflow_contract::configuration::commands(&configured, proposal.value())
                 .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
@@ -275,6 +289,10 @@ pub fn route_coverage(
                 }
             }
             review_guard::finish_arbitration(&mut state)?;
+            if origin == RunPhase::PlanAssignments {
+                crate::agent_workflow::design_review::prepare(&mut state, proposal.value())
+                    .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+            }
             state
                 .receipts
                 .insert(PROPOSAL.into(), proposal.value().clone());
@@ -288,7 +306,7 @@ pub fn route_coverage(
             };
             CoverageRoute::Review(proposal)
         }
-        (ProtocolStage::Plan, Some("wait")) => {
+        (ProtocolStage::Plan | ProtocolStage::PlanAssignments, Some("wait")) => {
             state.receipts.insert(
                 "/recovery/wait-source".into(),
                 serde_json::json!({"phase":"plan","report":report.value()}),
@@ -297,6 +315,14 @@ pub fn route_coverage(
             CoverageRoute::Wait(report)
         }
         (ProtocolStage::Coverage, Some(action)) => {
+            if crate::agent_workflow::design_review::record(&mut state, report.value())
+                .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?
+            {
+                crate::workflow_routes::transition(origin, sender, action, state.phase)
+                    .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+                save_run(directory, &state).map_err(RouteError::Checkpoint)?;
+                return Ok(CoverageRoute::ContinueReview);
+            }
             let proposal = state
                 .receipts
                 .remove(PROPOSAL)
@@ -306,6 +332,7 @@ pub fn route_coverage(
                 return Err(RouteError::NoCoverageProposal);
             }
             if action == "revise" {
+                crate::agent_workflow::worker_design::reopen(&mut state, report.value());
                 let requests: Vec<String> =
                     serde_json::from_value(report.value()["requests"].clone())
                         .map_err(RouteError::PlanningData)?;
@@ -343,6 +370,11 @@ pub fn route_coverage(
                     .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
                 crate::workflow_contract::freeze(&mut state, proposal.value())
                     .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+                crate::workflow_contract::validate_assignment_dependencies(
+                    &state,
+                    proposal.value()["plan"].as_array().expect("stored plan"),
+                )
+                .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
                 let configuration = if report.value()["execution_configuration"].is_null() {
                     proposal.value()
                 } else { report.value() };
@@ -362,6 +394,10 @@ pub fn route_coverage(
                 state.phase = RunPhase::Execute;
                 state.receipts.remove(FEEDBACK);
                 review_guard::clear_planning_count(&mut state);
+                if state.receipts.contains_key(crate::development_sequence::REQUIRED) {
+                    crate::agent_workflow::plan_freeze::prepare(&mut state, proposal.value(), report.value())
+                        .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+                }
                 CoverageRoute::Execute {
                     first: state
                         .next_pending()
@@ -372,6 +408,8 @@ pub fn route_coverage(
         }
         _ => unreachable!("validated planning action"),
     };
+    crate::workflow_routes::transition(origin, sender, &action, state.phase)
+        .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
     save_run(directory, &state).map_err(RouteError::Checkpoint)?;
     Ok(outcome)
 }
@@ -504,6 +542,10 @@ fn prepare_proposal(
     proposed.extend(retained);
     let ordered = order_plan(&proposed, &accepted.keys().copied().collect());
     value["plan"] = Value::Array(ordered.as_ref().cloned().unwrap_or(proposed));
+    if state.phase == RunPhase::PlanAssignments {
+        crate::agent_workflow::worker_design::assemble(state, &mut value)
+            .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
+    }
     let report = parse_planning(&value.to_string(), ProtocolStage::Plan, &state.binding)?;
     remember_draft(directory, &report).map_err(RouteError::Draft)?;
     ordered.map_err(RouteError::Plan)?;
@@ -822,6 +864,7 @@ fn route(
     revision_only: bool,
 ) -> Result<(ReportRoute, Option<WorkerRevision>), RouteError> {
     let mut state = open_current(directory, binding)?;
+    let origin = state.phase;
     let stage = match (role, state.phase) {
         (ReportRole::Worker, RunPhase::Execute) => ProtocolStage::Execute,
         (ReportRole::Reviewer, RunPhase::Review) => ProtocolStage::Review,
@@ -931,6 +974,12 @@ fn route(
         "wait" => RunPhase::Waiting,
         _ => unreachable!("validated stage action"),
     };
+    let sender = match role {
+        ReportRole::Worker => "Worker",
+        ReportRole::Reviewer => "Reviewer",
+    };
+    crate::workflow_routes::transition(origin, sender, action, state.phase)
+        .map_err(|error| RouteError::Protocol(ProtocolError::InvalidFormat(error)))?;
     save_run(directory, &state).map_err(RouteError::Checkpoint)?;
 
     let report = if state.phase == RunPhase::Review {

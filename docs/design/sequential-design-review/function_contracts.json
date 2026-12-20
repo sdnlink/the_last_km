@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "SREV1",
+    "SREV2"
+  ],
+  "functions": [
+    {
+      "id": "SREV-01",
+      "contract": "只读选择本版本尚未通过的一条 T，全部通过后无待审核条目。"
+    },
+    {
+      "id": "SREV-02",
+      "contract": "仅处理匹配当前待审编号、摘要、规格与角色的逐条结论；失败不修改检查点。"
+    },
+    {
+      "id": "SREV-03",
+      "contract": "只读检查当前提案最近同阶段已提交报告，重启后不重放审核。"
+    },
+    {
+      "id": "SREV-04",
+      "contract": "只读取得角色报告关键字段的稳定摘要，用于同阶段重启消费。"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+// AM-CONTRACT FLOW-13: 当前确认只允许由人操作并匹配保存的审批版本。 验收 FLOW3。
 //! The operator authorizes an exact requirement and assignment revision.
 use super::*;
 use std::collections::BTreeSet;
@@ -22,7 +23,7 @@ fn snapshot(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Value {
         "build_environment_digest":version(&json!(state.config.build_environment)),
         "auto_merge":state.config.auto_merge,"repositories":state.config.repositories,
         "source":state.repository_workspaces.iter().map(|(id,repo)|(id,&repo.source_branch)).collect::<BTreeMap<_,_>>(),
-        "manual_module_acceptance":state.config.manual_module_acceptance
+        "manual_module_acceptance":if state.config.task_type == "code" {&[][..]} else {&state.config.manual_module_acceptance[..]}
     });
     if !state.project_policies.is_empty() {
         value["project_policies"] = json!(state.project_policies);
@@ -49,13 +50,13 @@ fn plan_status(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Value {
         let revision = version(&candidate);
         if previous["revision"].as_str() != Some(&revision) {
             return json!({
-                "status":"plan_pending","revision":revision,
+                "status":if state.config.task_type == "code" {"planning"} else {"plan_pending"},"revision":revision,
                 "change":previous.is_object(),"plan":candidate,"previous":previous.get("plan")
             });
         }
     }
     if let Some(signoff) = checkpoint.receipts.get(SIGNOFF).filter(|row| {
-        row["binding"] == json!(state.binding)
+        state.config.task_type != "code" && row["binding"] == json!(state.binding)
             && row["approved_at"].is_null()
             && checkpoint.phase == RunPhase::Review
             && state.pending.is_some()
@@ -63,7 +64,7 @@ fn plan_status(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Value {
         return json!({"status":"module_pending","signoff":signoff,"revision":signoff["revision"]});
     }
     if previous.is_object() {
-        json!({"status":"approved","revision":previous["revision"],"plan":previous["plan"],"approved_at":previous["approved_at"]})
+        json!({"status":"approved","revision":previous["revision"],"plan":previous["plan"],"approved_at":previous["approved_at"],"source":previous["source"]})
     } else {
         json!({"status":"planning"})
     }
@@ -87,13 +88,30 @@ pub(super) fn pending(state: &WorkflowState, checkpoint: &RunCheckpoint) -> bool
     state.config.managed_plan && status(state, checkpoint, false)["status"] == "plan_pending"
 }
 
+// AM-CONTRACT AUTO-01: 仅在待派发代码阶段保存已审核的方案，重复执行保留原记录。
+pub(super) fn freeze_automatic_plan(state: &WorkflowState, checkpoint: &mut RunCheckpoint) -> bool {
+    if state.config.task_type != "code" || !state.config.managed_plan || checkpoint.phase != RunPhase::Execute {
+        return false;
+    }
+    let plan = snapshot(state, checkpoint);
+    let revision = version(&plan);
+    let previous = approved_plan(checkpoint);
+    if previous["revision"] == revision {
+        return false;
+    }
+    let record = json!({"revision":revision,"plan":plan,"approved_at":now(),"source":"reviewer"});
+    checkpoint.receipts.insert(format!("{APPROVED}/{revision}"), record.clone());
+    checkpoint.receipts.insert(APPROVED.into(), record);
+    true
+}
+
 pub(super) fn approve(
     state: &WorkflowState,
     checkpoint: &mut RunCheckpoint,
     action: &str,
     payload: &Value,
 ) -> Result<Value, String> {
-    if !state.config.managed_plan {
+    if !state.config.managed_plan || state.config.task_type == "code" {
         return Err("当前任务未启用方案确认".into());
     }
     if payload
@@ -111,6 +129,7 @@ pub(super) fn approve(
     if current["status"] != expected || current["revision"] != payload["revision"] {
         return Err("待确认内容已变化，请刷新后核对当前版本".into());
     }
+    crate::workflow_routes::transition(checkpoint.phase, "Human", action, checkpoint.phase)?;
     let revision = current["revision"].as_str().ok_or("缺少确认版本")?;
     let at = now();
     if action == "approve-plan" {
@@ -169,7 +188,7 @@ pub(super) fn requires_signoff(
     report: &Value,
     tree: &str,
 ) -> bool {
-    if !state.config.managed_plan {
+    if !state.config.managed_plan || state.config.task_type == "code" {
         return false;
     }
     let Some(task) = checkpoint.next_pending() else {

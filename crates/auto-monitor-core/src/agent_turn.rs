@@ -346,7 +346,7 @@ pub(super) fn template(
       "wait_condition":"","wait_probe":null,"requests":[],"evidence":[],"blockers":[],"module_ids":[],"retired_task_ids":[],"plan":[],"modules":[],"execution_results":[],"issue_resolutions":[]});
     if stage == RunPhase::Plan && !checkpoint.receipts.contains_key("/input/queue-analysis") {
         template["spec"] = Value::Null;
-        if state.config.development_kind.is_some() {
+        if state.config.task_type == "code" || state.config.development_kind.is_some() {
             template["acceptance_tests"] = json!([]);
         }
         if state.config.development_kind == Some(DevelopmentKind::Bugfix) {
@@ -354,14 +354,27 @@ pub(super) fn template(
         }
     }
     if stage == RunPhase::PlanAssignments {
-        match state.config.development_kind {
-            Some(DevelopmentKind::Bugfix) => {
-                template["diagnosis"] = json!({"location":"","cause":"","test_gap":"","repair":""})
+        if let Some((number, _)) = super::worker_design::next(checkpoint) {
+            template["action"] = json!("submit_detail");
+            let mut detail = json!({"solution":"","verification":""});
+            if super::worker_design::requires_file_scope(checkpoint) {
+                detail["files_touched"] = json!({});
             }
-            Some(DevelopmentKind::Feature | DevelopmentKind::Refactor) => {
-                template["design"] = json!("")
+            template["design_details"] = json!({number:detail});
+        } else {
+            if state.config.task_type == "code" {
+                template["design_details"] = json!({});
             }
-            None => {}
+            match state.config.development_kind {
+                Some(DevelopmentKind::Bugfix) => {
+                    template["diagnosis"] = json!({"location":"","cause":"","test_gap":"","repair":""})
+                }
+                Some(DevelopmentKind::Feature | DevelopmentKind::Refactor) => {
+                    template["design"] = json!("")
+                }
+                None if state.config.task_type == "code" => template["design"] = json!(""),
+                None => {}
+            }
         }
     }
     if stage == RunPhase::Review {
@@ -369,6 +382,19 @@ pub(super) fn template(
     }
     if matches!(stage, RunPhase::Plan | RunPhase::Coverage) {
         template["execution_configuration"] = Value::Null;
+    }
+    if stage == RunPhase::Coverage {
+        if let Some(review) = super::design_review::current(checkpoint) {
+            if let Some((number, row)) = super::design_review::next(review) {
+                template["action"] = json!("accept_detail");
+                template["design_reviews"] = json!({number:{"sha256":row["sha256"],"verdict":"","evidence":""}});
+            } else if let Some(rows) = review["requirements"].as_object() {
+                template["design_reviews"] = json!(rows.iter()
+                    .filter(|(_, row)| row["review"]["verdict"] != "accept")
+                    .map(|(number, row)| (number, json!({"sha256":row["sha256"],"verdict":"","evidence":""})))
+                    .collect::<BTreeMap<_, _>>());
+            }
+        }
     }
     if crate::workflow_contract::enabled(checkpoint) {
         template["spec_version"] = crate::workflow_contract::version(checkpoint).clone();
@@ -452,7 +478,8 @@ pub(super) fn validated_report(
     let report = canonical_report(stage, state, checkpoint, original);
     let expected = template(stage, state, checkpoint);
     let protocol_stage = match stage {
-        RunPhase::Plan | RunPhase::PlanAssignments => crate::protocol::ProtocolStage::Plan,
+        RunPhase::Plan => crate::protocol::ProtocolStage::Plan,
+        RunPhase::PlanAssignments => crate::protocol::ProtocolStage::PlanAssignments,
         RunPhase::Coverage => crate::protocol::ProtocolStage::Coverage,
         RunPhase::Execute => crate::protocol::ProtocolStage::Execute,
         RunPhase::Recover => crate::protocol::ProtocolStage::Recover,
@@ -709,6 +736,29 @@ pub(super) fn invoke(
         "git"
     });
     context["development_sequence"] = crate::development_sequence::context(checkpoint);
+    let design_review = match stage {
+        RunPhase::PlanAssignments => checkpoint.receipts.get(super::design_review::RECEIPT)
+            .filter(|review| review["spec_version"] == *crate::workflow_contract::version(checkpoint)),
+        RunPhase::Coverage => super::design_review::current(checkpoint),
+        _ => None,
+    };
+    if let Some(review) = design_review {
+        context["design_review"] = review.clone();
+    }
+    if stage == RunPhase::PlanAssignments {
+        if let Some(plan) = crate::workflow_contract::planning_spec(checkpoint) {
+            context["worker_details"] = plan["worker_details"].clone();
+        }
+        if let Some((number, requirement)) = super::worker_design::next(checkpoint) {
+            context["worker_design_target"] = json!({"number":number,"requirement":requirement});
+        }
+    }
+    if let Some(design) = super::plan_freeze::task_design(checkpoint) {
+        context["frozen_design"] = design;
+    }
+    if !context["frozen_design"].is_null() || stage == RunPhase::PlanAssignments {
+        context["requirement_documents_root"] = json!(directory);
+    }
     context["acceptance_plan"] = json!(state.config.acceptance_plan);
     context["command_directory"] = json!(command_directory);
     context["development_kind"] = json!(state.config.development_kind);
@@ -792,6 +842,16 @@ pub(super) fn invoke(
             } else {
                 json!({})
             };
+            if stage == RunPhase::Execute {
+                if let Some(decision) = checkpoint.receipts.get("/recovery/referee").filter(|row| {
+                    row["action"] == "retry_worker"
+                        && row["task_id"] == task_id
+                        && row["candidate_id"] == state.binding.candidate_id
+                        && row["input_revision"] == state.binding.input_revision
+                }) {
+                    context["receipts"]["/recovery/referee"] = decision.clone();
+                }
+            }
         }
         if stage == RunPhase::Arbitrate {
             context["candidate_patch"] = checkpoint
@@ -848,7 +908,8 @@ pub(super) fn invoke(
         }
     }
     let handoff_stage = match stage {
-        RunPhase::Plan | RunPhase::PlanAssignments => crate::protocol::ProtocolStage::Plan,
+        RunPhase::Plan => crate::protocol::ProtocolStage::Plan,
+        RunPhase::PlanAssignments => crate::protocol::ProtocolStage::PlanAssignments,
         RunPhase::Coverage => crate::protocol::ProtocolStage::Coverage,
         RunPhase::Execute | RunPhase::MergeExecute => crate::protocol::ProtocolStage::Execute,
         RunPhase::Recover => crate::protocol::ProtocolStage::Recover,
@@ -903,7 +964,7 @@ pub(super) fn invoke(
             RunPhase::PlanAssignments => instruction.push_str("\n按模块连续派单。每个模块最后一项必须是 kind=verification、delivery_scope=module 的只读验收派单。整个方案最后一项必须是独立的 kind=verification、delivery_scope=requirement 派单。保持已确认范围，配置实际检查和依赖。"),
             RunPhase::Execute => instruction.push_str("\n只改派单允许的文件。真实运行检查，逐条记录实现和验证，禁止修改冻结测试或伪造通过。需要澄清时返回 wait，写明具体条件。"),
             RunPhase::Review => instruction.push_str("\n只按冻结验收项和客观检查结果判定。无关的新问题只能记为 minor。阻塞项必须填 file（项目相对路径）和 kind（logic/test/spec/security/perf/style/other），同一问题保持稳定的需求引用、文件和类型。"),
-            RunPhase::Recover | RunPhase::Arbitrate => instruction.push_str("\n裁决须基于任务单、历次尝试和客观检查。修复指令须唯一且可执行。命令失败不可豁免。需要人决定时返回 action=escalate，在 requests 写清待决定事项。改验收标准须生成新版方案供用户确认。"),
+            RunPhase::Recover | RunPhase::Arbitrate => instruction.push_str("\n裁决须基于任务单、历次尝试和客观检查。修复指令须唯一且可执行。命令失败不可豁免。超出原需求授权或因外部信息不足无法判断时返回 action=escalate，在 requests 写明原因。批准的验收变更须由 Reviewer 重新审核。"),
             _ => {}
         }
     }
@@ -917,17 +978,44 @@ pub(super) fn invoke(
             DevelopmentKind::Bugfix => "\nBug 修复：在 bug 中记录现象、期望、复现、环境和证据，缺少信息时用 wait 说明。每个验收项须先以复现断言失败。偶发缺陷可在 red_checks 指定 runs（1–200）及 min_failures（1–runs）。基线只计入符合 failure_marker 的失败，其他错误直接阻止冻结。修复后同一检查必须重复通过全部次数。Worker 拆解时写根因位置、成因、测试缺口及最小修复，Reviewer 评审通过后才能改代码。发现同类问题另列待处理项。",
             DevelopmentKind::Refactor => "\n重构：定义可观察不变量、可度量结构目标和性能约束，用 green_checks 逐条引用在基线上通过的特征化检查。单仓库任务可在 baseline_comparisons 填写 {check_id,rule}，check_id 必须在 green_checks。rule 为 {kind:stdout_equal} 时，检查须向 stdout 输出非空且稳定的行为快照，逐字节对比。rule 为 {kind:metric_improvement,direction:increase 或 decrease,minimum_delta:整数} 时，stdout 只输出一个整数。minimum_delta 以检查输出的单位表示，负值表示允许回退的幅度。Worker 只做可独立验证的小步结构改动，发现缺陷另列待处理项。",
         });
+    }
+    if checkpoint.receipts.contains_key(crate::workflow_contract::REQUIRED) && context.get("input_analysis").is_none() {
         if stage == RunPhase::Plan {
             instruction.push_str("\nReviewer 在 plan 阶段只提交 spec，plan 留空。优先复用已登记检查；若需补充验收断言，在 acceptance_tests 提供脚本，每条含唯一 id（例如 A-1）、source 和与 acceptance_script_shell 相同的 shell。引用 A-1 运行测试，引用 A-1:syntax 执行语法检查。脚本只含所需断言，不下载依赖或运行部署。precheck_ids 只填写基线上应通过的编译或语法检查，red_checks 只填写基线上预期失败的业务断言，两者编号不得重复。新增脚本 A-1 时，precheck_ids 只引用 A-1:syntax；red_checks 使用 check_id=A-1、failure_marker=EXPECTED_BASELINE_FAILURE；check_ids 包含 A-1；脚本须实际输出该失败标记。不能通过清空 precheck_ids 修正冲突。如使用基线文件则在 acceptance_paths 列出。依赖外部信息时返回 wait。");
+            instruction.push_str("\n每条需求 Rn 对应需求编号 T-n。在 spec 的 requirement 写明业务范围，acceptance 写可验证结果。必须等其他需求验收后才能开工时，用 depends_on 列出前置 T 编号，无前置填空数组。前置和后续需求须各自关联独立的 criterion_id。修改输入后保留已有需求编号。");
         }
         if stage == RunPhase::PlanAssignments {
-            instruction.push_str("\n当前是 Worker 的只读拆解阶段。根据 workflow_contract.worker_planning_spec 产出有依赖顺序的 plan，不修改 spec 或源码。");
+            if context["report_template"]["action"] == "submit_detail" {
+                instruction.push_str("\n当前是 Worker 的只读逐条详设。只处理 worker_design_target 的 T，在 design_details 填写该编号的 solution 和 verification，返回 submit_detail，plan 保持为空。尚未开始总体派单。");
+                if context["report_template"]["design_details"].as_object()
+                    .is_some_and(|rows| rows.values().any(|detail| detail["files_touched"].is_object()))
+                {
+                    instruction.push_str("\nfiles_touched 使用仓库编号映射到该 T 允许实施的相对文件清单，例如 {\"main\":[\"src/app.rs\"]}；没有实施改动时填写空对象。汇总派单不得扩大文件范围。");
+                }
+            } else {
+                instruction.push_str("\n当前是 Worker 的只读详设和拆解阶段。根据 workflow_contract.worker_planning_spec 产出有依赖顺序的 plan，逐条说明实现范围、影响文件和验证方式。workflow_contract.worker_planning_binding 提供需求 T 编号及逐条需求页，文档路径相对于 requirement_documents_root。覆盖有依赖的需求时，使用派单 depends_on 等待前置需求对应的全部业务派单，含模块独立验收。准备产物和总体集成验收无法充当独立前置。冻结 spec 与源码保持原样。");
+                if context["worker_details"].is_object() {
+                    instruction.push_str("\n逐条详设已保存在 worker_details。汇总完整派单，保留 design_details 为空，由控制器绑定已保存内容。");
+                } else if context["report_template"]["design_details"].is_object() {
+                    instruction.push_str("\n为本轮 plan 覆盖的每个 T 编号填写 design_details，其中 solution 说明具体接口、步骤和文件边界，verification 写明预期结果及验证方式。重提时沿用未要求修改的详设内容及派单；design_review 提供上次逐条结论。");
+                }
+            }
         }
         if stage == RunPhase::Coverage {
             instruction.push_str(
                 "\n评审 Worker 提交的 plan 和 diagnosis/design。发现问题只退回 Worker 拆解。",
             );
+            if context["report_template"]["action"] == "accept_detail" {
+                instruction.push_str("\n本轮只审查 report_template.design_reviews 中唯一的 T。核对这一条的详情、关联派单、文件边界与可验证结果。通过时返回 accept_detail，verdict 填 accept 并记录具体 evidence。退回时返回 revise，verdict 填 revise，requests 指明该 T 的修正要求。不要填写其他 T 的结论。");
+            } else if context["design_review"]["sequential"] == true {
+                instruction.push_str("\n逐条详设已经记录通过。现在独立核对整体接口、依赖及覆盖，通过时返回 accept 并保持 design_reviews 为空。总体冲突时返回 revise，在 design_reviews 只列受影响的 T、原摘要、revise 和证据，并填写 requests。");
+            } else if context["report_template"]["design_reviews"].is_object() {
+                instruction.push_str("\n逐条核对 design_review.requirements 所列的派单。以 report_template.design_reviews 中的 T 编号和 sha256 为绑定，为每条待审需求填写 verdict（accept 或 revise）和 evidence（指出具体派单、文件、接口或验收缺口）。全部通过后再核对整体接口、依赖和覆盖，然后返回 accept。有冲突时为受影响的 T 编号返回 revise，requests 写修改要求。内容完全相同且已接收的条目可沿用原结论。检查配置需调整时交 Worker 重提对应详设。");
+            }
         }
+    }
+    if context["frozen_design"]["requirement_numbers"].is_array() {
+        instruction.push_str("\n当前派单的 Reviewer 需求编号及已审核详设在 frozen_design 中。记录评审结论时可引用该 T 编号，结构化 ref_requirement 字段仍使用对应的 R 编号。");
     }
     if matches!(stage,RunPhase::Plan|RunPhase::PlanAssignments|RunPhase::Coverage) && context.get("input_analysis").is_none() {
         instruction.push_str("\n阶段检查归属写入派单 integration_check_ids，须为 check_ids 的非空子集并包含 publication_check_ids；最终 requirement 始终执行完整冻结检查。接收后的覆盖审查写 after_accept=coverage。执行配置可在规划提案或 coverage 的 accept 报告填写 execution_configuration={version:1,checks:{业务检查编号:实际命令},coverage_collectors:{覆盖检查编号:{profdata:本机工具绝对路径,cov:本机工具绝对路径,binaries:[执行目录相对二进制路径]}}}。只增补检查，不覆盖冻结脚本或命令；不填写未支持字段，不把未解析参数或尚不存在的工具当批准。Worker 的提案不是批准，控制器在 Reviewer 冻结/coverage 接收时保存配置及工具摘要；未经批准不启动后续实施。工具与设备缺口由后续有授权的 Worker 准备并实测，不要求用户填写协议配置。");
@@ -950,6 +1038,8 @@ pub(super) fn invoke(
         let operator = &context["receipts"][super::report_correction::OPERATOR_REPLAN];
         if stage != RunPhase::Execute && operator["request"].is_string() {
             instruction.push_str("\n按 receipts 中 /recovery/operator-replan 的 request 和原阻塞原因修订规划。遵守当前阶段的报告格式，保留已有独立验收。需求阶段只做只读需求整理；后续派单须说明改动边界、依赖和独立只读验证安排。");
+        } else if stage == RunPhase::Execute && decision["action"] == "retry_worker" && state.report_repairs == 0 {
+            instruction.push_str("\n执行 receipts 中 /recovery/referee 的修复要求，再提交当前派单和真实验证结果。");
         } else if decision["action"] == "replan"
             && decision["input_revision"] == state.binding.input_revision
         {

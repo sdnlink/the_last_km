@@ -1,0 +1,1 @@
+{"version":1,"stage":"design_document","criterion_ids":["DREV1","DREV2"],"functions":[],"content":{"DREV1":"同一 coverage 路由保存逐 T 详设结论；Reviewer 覆盖全部待审编号且都通过时才允许总体冻结。","DREV2":"退回保留每条处理结果，改动的条目重审，原内容不变的条目复用结论。沿用累计预算、Referee 入口和旧方案恢复。"}}

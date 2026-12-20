@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "WD1",
+    "WD2"
+  ],
+  "functions": [
+    {
+      "id": "WD-01",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "next"
+    },
+    {
+      "id": "WD-02",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "store"
+    },
+    {
+      "id": "WD-03",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "assemble"
+    },
+    {
+      "id": "WD-04",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "reopen"
+    },
+    {
+      "id": "WD-05",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "already_routed"
+    },
+    {
+      "id": "WD-06",
+      "symbol": "validate_detail",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs"
+    },
+    {
+      "id": "WD-07",
+      "symbol": "report_digest",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs"
+    },
+    {
+      "id": "WD-08",
+      "symbol": "require_complete",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs"
+    }
+  ]
+}

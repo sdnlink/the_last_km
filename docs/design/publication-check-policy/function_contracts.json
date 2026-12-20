@@ -1,0 +1,1 @@
+{"version":1,"stage":"function_contracts","criterion_ids":["PC1","PC2","PC3"],"functions":[{"id":"PC-01","contract":"枚举完整发布检查配置中的固定类别及检查编号。"},{"id":"PC-02","contract":"对代码正式交付返回当前仓库版本绑定的发布检查；历史与准备阶段无结果。"},{"id":"PC-03","contract":"在现有客观门禁中核对所有发布类别的命令、退出码、结果和原始产物，按类别输出引用。"}]}

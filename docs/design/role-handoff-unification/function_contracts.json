@@ -1,0 +1,380 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "FLOW1",
+    "FLOW2",
+    "FLOW3",
+    "FLOW4",
+    "FLOW5"
+  ],
+  "content": {
+    "source": "沿用框架及伪代码中记录的编号和签名；已核对增加契约注释前后的源文件字节。"
+  },
+  "functions": [
+    {
+      "id": "FLOW-01",
+      "file": "crates/auto-monitor-core/src/workflow_routes.rs",
+      "symbol": "workflow",
+      "signature": "workflow() -> &'static Workflow",
+      "criterion_ids": [
+        "FLOW1"
+      ],
+      "steps": [
+        "初始化时解析活动节；建立跨入口一致的阶段和事件索引。"
+      ],
+      "comment": "读取并缓存唯一活动规则，拒绝非法内置规则。"
+    },
+    {
+      "id": "FLOW-02",
+      "file": "crates/auto-monitor-core/src/workflow_routes.rs",
+      "symbol": "stage",
+      "signature": "stage(name: &str) -> Option<&'static Stage>",
+      "criterion_ids": [
+        "FLOW1"
+      ],
+      "steps": [
+        "按阶段和兼容别名查询；未登记则返回无定义。"
+      ],
+      "comment": "解析活动阶段或已登记的兼容别名。"
+    },
+    {
+      "id": "FLOW-03",
+      "file": "crates/auto-monitor-core/src/workflow_routes.rs",
+      "symbol": "allows",
+      "signature": "allows(stage_name: &str, role: &str, action: &str) -> bool",
+      "criterion_ids": [
+        "FLOW1"
+      ],
+      "steps": [
+        "按当前阶段、动作和发送人查表；作用域以阶段为准。"
+      ],
+      "comment": "核对阶段、授权角色和事件。"
+    },
+    {
+      "id": "FLOW-04",
+      "file": "crates/auto-monitor-core/src/workflow_routes.rs",
+      "symbol": "transition",
+      "signature": "transition(from: RunPhase, role: &str, action: &str, to: RunPhase) -> Result<RunPhase, String>",
+      "criterion_ids": [
+        "FLOW2"
+      ],
+      "steps": [
+        "解析当前和后继阶段，匹配唯一规则；成功返回目标，失败保留状态。"
+      ],
+      "comment": "在持久化前验证该授权事件允许所选后继。"
+    },
+    {
+      "id": "FLOW-05",
+      "file": "crates/auto-monitor-core/src/run_checkpoint.rs",
+      "symbol": "workflow_stage",
+      "signature": "workflow_stage(self) -> &'static str",
+      "criterion_ids": [
+        "FLOW1"
+      ],
+      "steps": [
+        "枚举明确映射阶段字符串；保持历史序列化形式。"
+      ],
+      "comment": "提供稳定的检查点阶段标识，与现有 JSON 一致。"
+    },
+    {
+      "id": "FLOW-06",
+      "file": "crates/auto-monitor-core/src/agent_handoff.rs",
+      "symbol": "identity",
+      "signature": "identity(stage: &str) -> Result<(&'static str, &'static Value), String>",
+      "criterion_ids": [
+        "FLOW1"
+      ],
+      "steps": [
+        "先查阶段责任人，再从展示合同读同阶段的交付说明。"
+      ],
+      "comment": "从活动表取角色，复用已版本化角色说明。"
+    },
+    {
+      "id": "FLOW-07",
+      "file": "crates/auto-monitor-core/src/protocol.rs",
+      "symbol": "allows",
+      "signature": "ProtocolStage::allows(self, action: &str) -> bool",
+      "criterion_ids": [
+        "FLOW1"
+      ],
+      "steps": [
+        "从协议阶段映射到活动表，确认该阶段模型能够返回动作。"
+      ],
+      "comment": "使用活动路由校验旧协议样式动作。"
+    },
+    {
+      "id": "FLOW-08",
+      "file": "crates/auto-monitor-core/src/supervisor.rs",
+      "symbol": "route_coverage",
+      "signature": "现有 route_coverage 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ],
+      "steps": [
+        "保留提案、基线检查和验收逻辑；核对角色、动作和目标。"
+      ],
+      "comment": "在规划保存前以当前阶段和真实报告核对后继。"
+    },
+    {
+      "id": "FLOW-09",
+      "file": "crates/auto-monitor-core/src/supervisor.rs",
+      "symbol": "route",
+      "signature": "现有 role report route 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ],
+      "steps": [
+        "保留绑定、候选和问题检查；按活动规则核对转换后一次保存。"
+      ],
+      "comment": "在报告确认和保存之前核对接收角色和后继。"
+    },
+    {
+      "id": "FLOW-10",
+      "file": "crates/auto-monitor-core/src/recovery.rs",
+      "symbol": "prepare_recovery",
+      "signature": "现有 prepare_recovery 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ],
+      "steps": [
+        "保留既有候选及预算限制；核对裁决动作和拟恢复阶段。"
+      ],
+      "comment": "裁决只对当前绑定和活动后继生效。"
+    },
+    {
+      "id": "FLOW-11",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "现有 run 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ],
+      "steps": [
+        "在工具及角色交接点校验表；成功前保留原证据；按原事务保存。"
+      ],
+      "comment": "在执行并消化 Tool 或角色结果时核对版本、事实和允许后继。"
+    },
+    {
+      "id": "FLOW-12",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "finish_verification",
+      "signature": "现有 finish_verification 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ],
+      "steps": [
+        "记录真实回执；核对当前阶段允许的通过或失败路径。"
+      ],
+      "comment": "根据工具结果与当前源码候选安排后继。"
+    },
+    {
+      "id": "FLOW-13",
+      "file": "crates/auto-monitor-core/src/agent_plan_approval.rs",
+      "symbol": "approve",
+      "signature": "现有 approve 签名",
+      "criterion_ids": [
+        "FLOW3"
+      ],
+      "steps": [
+        "校验活动表与现有 revision 后保存人类确认。"
+      ],
+      "comment": "当前确认只允许由人操作并匹配保存的审批版本。"
+    },
+    {
+      "id": "FLOW-14",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "replan",
+      "signature": "现有 replan 签名",
+      "criterion_ids": [
+        "FLOW3"
+      ],
+      "steps": [
+        "对照表核对人工交接至 Plan，沿用既有审计、预算和保存。"
+      ],
+      "comment": "在当前版本和允许阶段受理人工重规划。"
+    },
+    {
+      "id": "FLOW-15",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "correct",
+      "signature": "现有 correct 签名",
+      "criterion_ids": [
+        "FLOW3"
+      ],
+      "steps": [
+        "核对修正权限、报告版本和角色合同后沿原阶段保存。"
+      ],
+      "comment": "人工格式修正只回原角色与候选。"
+    },
+    {
+      "id": "FLOW-16",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "resume",
+      "signature": "resume(directory: &Path, state: &WorkflowState, checkpoint: &mut RunCheckpoint, record: &WaitRecord, actor: &str) -> Result<(), String>",
+      "criterion_ids": [
+        "FLOW3"
+      ],
+      "steps": [
+        "从已验证回执识别挂起阶段；查表后写现有观察回执。"
+      ],
+      "comment": "人工和 Watchdog 只恢复合法的原阶段。"
+    },
+    {
+      "id": "FLOW-17",
+      "file": "auto_monitor/workflow_routes.py",
+      "symbol": "rules",
+      "signature": "rules()",
+      "criterion_ids": [
+        "FLOW1"
+      ],
+      "steps": [
+        "项目根路径优先，发行安装路径作位置兼容，读取 JSON 形式的 YAML。"
+      ],
+      "comment": "首次读取共享活动路由并缓存，保留缺失或非法配置的错误。"
+    },
+    {
+      "id": "FLOW-18",
+      "file": "auto_monitor/workflow_routes.py",
+      "symbol": "stage",
+      "signature": "stage(name)",
+      "criterion_ids": [
+        "FLOW1"
+      ],
+      "steps": [
+        "经显式兼容映射后查阶段；字段和报告合同依旧按版本处理。"
+      ],
+      "comment": "将旧 Python 阶段映射到活动规则。"
+    },
+    {
+      "id": "FLOW-19",
+      "file": "auto_monitor/workflow_routes.py",
+      "symbol": "actions",
+      "signature": "actions(stage_name)",
+      "criterion_ids": [
+        "FLOW1"
+      ],
+      "steps": [
+        "共享活动动作按兼容支持清单收紧。"
+      ],
+      "comment": "取得当前阶段的兼容角色动作。"
+    },
+    {
+      "id": "FLOW-20",
+      "file": "auto_monitor/workflow_routes.py",
+      "symbol": "transition",
+      "signature": "transition(current, actor, action, target)",
+      "criterion_ids": [
+        "FLOW2"
+      ],
+      "steps": [
+        "查阶段、角色和动作；规范化兼容后继后核对目标；失败不推进。"
+      ],
+      "comment": "按共享规则核对后继。"
+    },
+    {
+      "id": "FLOW-21",
+      "file": "auto_monitor/handoff.py",
+      "symbol": "build",
+      "signature": "现有 build 签名",
+      "criterion_ids": [
+        "FLOW1"
+      ],
+      "steps": [
+        "由活动表取责任人和动作，保留兼容报告结构与绑定。"
+      ],
+      "comment": "提示与实际角色调度读取同一责任人及动作。"
+    },
+    {
+      "id": "FLOW-22",
+      "file": "auto_monitor/protocol_execution.py",
+      "symbol": "invoke",
+      "signature": "现有 invoke 签名",
+      "criterion_ids": [
+        "FLOW1"
+      ],
+      "steps": [
+        "保留捕获结果和预算；只在共享阶段角色存在时选择执行器。"
+      ],
+      "comment": "按照共享的阶段责任人调用兼容执行器。"
+    },
+    {
+      "id": "FLOW-23",
+      "file": "auto_monitor/protocol_pipeline.py",
+      "symbol": "run",
+      "signature": "现有 run 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ],
+      "steps": [
+        "在相应分支核对报告的实际后继；恢复已保存报告和候选。"
+      ],
+      "comment": "主循环按共享规则处理角色报告及人工恢复。"
+    },
+    {
+      "id": "FLOW-24",
+      "file": "auto_monitor/main_merge_flow.py",
+      "symbol": "advance",
+      "signature": "现有 advance 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ],
+      "steps": [
+        "保留合入树和版本；读取有权角色交接，检查后才进入发布。"
+      ],
+      "comment": "合入执行和复审的阶段遵循共享规则。"
+    },
+    {
+      "id": "FLOW-25",
+      "file": "auto_monitor/controller_checks.py",
+      "symbol": "advance",
+      "signature": "现有 advance 签名",
+      "criterion_ids": [
+        "FLOW2"
+      ],
+      "steps": [
+        "绑定保存中的受检命令，核对工具通过、失败和暂挂的规则。"
+      ],
+      "comment": "只按真实检查结果与规则交接。"
+    },
+    {
+      "id": "FLOW-26",
+      "file": "crates/auto-monitor-cli/src/conveyor_commands.rs",
+      "symbol": "run",
+      "signature": "现有 run 签名",
+      "criterion_ids": [
+        "FLOW4"
+      ],
+      "steps": [
+        "关停独立写入子命令，查阅通过历史只读入口。"
+      ],
+      "comment": "仅从已有传送带日志读取历史状态。"
+    },
+    {
+      "id": "FLOW-27",
+      "file": "crates/auto-monitor-core/src/conveyor.rs",
+      "symbol": "status",
+      "signature": "现有 status 签名",
+      "criterion_ids": [
+        "FLOW4"
+      ],
+      "steps": [
+        "使用历史路由还原原状态；历史数据保持原值并标识不可推进。"
+      ],
+      "comment": "重放历史消息并返回快照，不创建活动任务。"
+    },
+    {
+      "id": "FLOW-28",
+      "file": "crates/auto-monitor-core/src/conveyor_journal.rs",
+      "symbol": "read",
+      "signature": "现有 read 签名",
+      "criterion_ids": [
+        "FLOW4"
+      ],
+      "steps": [
+        "存在旧锁时共享读取；没有锁时也不创建文件。"
+      ],
+      "comment": "只读访问孤立历史目录。"
+    }
+  ]
+}

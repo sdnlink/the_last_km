@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "criterion_ids": [
+    "COMPAT1",
+    "COMPAT2",
+    "COMPAT3",
+    "COMPAT4"
+  ],
+  "stage": "pseudocode",
+  "content": {
+    "brief": "以实际 CLI、检查点和业务 Git 回执核对。"
+  },
+  "functions": [
+    {
+      "id": "COMP-01",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "binary",
+      "signature": "binary(name)",
+      "criterion_ids": [
+        "COMPAT1"
+      ],
+      "steps": [
+        "对程序存在及可执行做前置校验；找不到给出明确错误。"
+      ]
+    },
+    {
+      "id": "COMP-02",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "task_command",
+      "signature": "task_command(binding, action, *options, capture=False)",
+      "criterion_ids": [
+        "COMPAT2"
+      ],
+      "steps": [
+        "捕获并解析创建及查询结果；交付命令传回原始退出状态。"
+      ]
+    },
+    {
+      "id": "COMP-03",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "read_binding",
+      "signature": "read_binding(run_dir)",
+      "criterion_ids": [
+        "COMPAT2"
+      ],
+      "steps": [
+        "缺少文件返回空；拒绝损坏、无效路径或未知版本。"
+      ]
+    },
+    {
+      "id": "COMP-04",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "run",
+      "signature": "run(args)",
+      "criterion_ids": [
+        "COMPAT1"
+      ],
+      "steps": [
+        "核对映射或生成稳定请求；委托原生创建，持久化映射，执行或恢复同一任务。"
+      ]
+    },
+    {
+      "id": "COMP-05",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "control",
+      "signature": "control(binding, action)",
+      "criterion_ids": [
+        "COMPAT2"
+      ],
+      "steps": [
+        "根据操作选调用入口；只读命令输出实际原生状态。"
+      ]
+    },
+    {
+      "id": "COMP-06",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "python_legacy_dir",
+      "signature": "python_legacy_dir(run_dir)",
+      "criterion_ids": [
+        "COMPAT3"
+      ],
+      "steps": [
+        "检查状态文件和运行锁；只读获取互斥锁，迁移完成后保留原文件。"
+      ]
+    },
+    {
+      "id": "COMP-07",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "create_task_with_legacy",
+      "signature": "现有签名并附可选兼容创建身份",
+      "criterion_ids": [
+        "COMPAT1"
+      ],
+      "steps": [
+        "持任务列表锁查询既有身份和请求摘要，相同返回原号，变更拒绝，创建后登记身份。"
+      ]
+    },
+    {
+      "id": "COMP-08",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "service_operation",
+      "signature": "现有签名",
+      "criterion_ids": [
+        "COMPAT3"
+      ],
+      "steps": [
+        "解析绑定与任务配置，旧运行用既有快照与继承，普通创建直接共享任务入口。"
+      ]
+    },
+    {
+      "id": "COMP-09",
+      "file": "crates/auto-monitor-cli/src/commands.rs",
+      "symbol": "tasks_command",
+      "signature": "现有签名",
+      "criterion_ids": [
+        "COMPAT1"
+      ],
+      "steps": [
+        "只接受已登记参数，委托 Session 执行并输出 JSON。"
+      ]
+    },
+    {
+      "id": "COMP-10",
+      "file": "auto_monitor/cli.py",
+      "symbol": "main",
+      "signature": "现有签名",
+      "criterion_ids": [
+        "COMPAT2"
+      ],
+      "steps": [
+        "对绑定运行目录委托运行和控制，兼容参数面保留。"
+      ]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+// AM-CONTRACT FLOW-12: 根据工具结果与当前源码候选安排后继。 验收 FLOW2。
 // AM-CONTRACT P5: preparation_round_key按输入、冻结版本、仓库、准备阶段生成计数键，不含候选或产物路径；may_attempt保留原重复失败门；finish_verification另记准备计数且累计rounds和预算不清零。验收REC2
 //! Structured artifacts owned by the deterministic workflow coordinator.
 use crate::run_checkpoint::{RunCheckpoint, RunPhase, RunTask};
@@ -27,6 +28,8 @@ pub(crate) struct Requirement {
     criterion_id: String,
     requirement: String,
     acceptance: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    depends_on: Vec<String>,
     pub(crate) check_ids: Vec<String>,
     #[serde(default)]
     pub(crate) precheck_ids: Vec<String>,
@@ -358,7 +361,7 @@ fn decode<T: DeserializeOwned>(value: &Value, field: &str) -> Result<T, String> 
     serde_json::from_value(value[field].clone()).map_err(|error| format!("{field} 无效：{error}"))
 }
 
-fn is_numbered(id: &str, prefix: &str) -> bool {
+pub(crate) fn is_numbered(id: &str, prefix: &str) -> bool {
     id.strip_prefix(prefix).is_some_and(|suffix| {
         suffix
             .as_bytes()
@@ -458,7 +461,132 @@ pub(crate) fn draft(report: &Value) -> Result<Option<Vec<Requirement>>, String> 
             ));
         }
     }
+    validate_requirement_dependencies(&requirements)?;
     Ok(Some(requirements))
+}
+
+// AM-CONTRACT DEP-01: 从已校验的 Reviewer R 编号派生对应的需求 T 编号；验收 DEP1。
+pub(crate) fn requirement_number(id: &str) -> String {
+    format!("T-{}", id.trim_start_matches('R'))
+}
+
+// AM-CONTRACT DEP-02: 只读校验 Reviewer 需求的依赖图和依赖涉及的验收映射；验收 DEP1。
+fn validate_requirement_dependencies(requirements: &[Requirement]) -> Result<(), String> {
+    let mut rows = Vec::with_capacity(requirements.len());
+    let mut connected = BTreeSet::new();
+    for row in requirements {
+        let number = requirement_number(&row.id);
+        if !row.depends_on.is_empty() {
+            if row.depends_on.iter().collect::<BTreeSet<_>>().len() != row.depends_on.len() {
+                return Err(format!("需求 {number} 的 depends_on 包含重复编号"));
+            }
+            connected.insert(number.clone());
+            connected.extend(row.depends_on.iter().cloned());
+        }
+        rows.push(json!({"id": number, "depends_on": row.depends_on}));
+    }
+    if connected.is_empty() {
+        return Ok(());
+    }
+    for row in requirements {
+        if connected.contains(&requirement_number(&row.id))
+            && requirements.iter().any(|other| {
+                row.id != other.id && row.criterion_id == other.criterion_id
+            })
+        {
+            return Err(format!(
+                "带依赖的需求 {} 须关联独立的 criterion_id，当前与其他需求共用 {}",
+                requirement_number(&row.id), row.criterion_id
+            ));
+        }
+    }
+    crate::planning::order_plan(&rows, &BTreeSet::new())
+        .map_err(|error| format!("Reviewer 需求依赖无效：{error}"))?;
+    Ok(())
+}
+
+// AM-CONTRACT DEP-03: 只读合并已接收与待派合同，检查 Reviewer 要求的业务前置；验收 DEP2。
+pub(crate) fn validate_assignment_dependencies(
+    state: &RunCheckpoint,
+    pending: &[Value],
+) -> Result<(), String> {
+    let Some(spec) = state.receipts.get(SPEC).filter(|_| enabled(state)) else {
+        return Ok(());
+    };
+    let requirements = draft(&json!({"spec": spec["requirements"]}))?
+        .ok_or("缺少已冻结的 Reviewer 需求")?;
+    if requirements.iter().all(|row| row.depends_on.is_empty()) {
+        return Ok(());
+    }
+    let requirements: BTreeMap<_, _> = requirements
+        .iter()
+        .map(|row| (requirement_number(&row.id), row))
+        .collect();
+    let accepted: Vec<_> = state
+        .tasks
+        .iter()
+        .filter(|task| state.accepted.contains(&task.id))
+        .map(|task| json!(task))
+        .collect();
+    let tasks: BTreeMap<_, _> = accepted
+        .iter()
+        .chain(pending)
+        .filter_map(|task| task["id"].as_str().map(|id| (id, task)))
+        .collect();
+    let is_business = |task: &Value| {
+        task["development_stage"].as_str().is_none_or(|stage| {
+            !crate::development_sequence::PREPARATION.contains(&stage)
+        })
+    };
+    let mut predecessors_by_criterion: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for (&id, task) in &tasks {
+        if is_business(task) && task["delivery_scope"] != "requirement" {
+            for criterion in task_ids(task, "criterion_ids") {
+                predecessors_by_criterion.entry(criterion).or_default().push(id);
+            }
+        }
+    }
+    for task in pending.iter().filter(|task| is_business(task)) {
+        let id = task["id"].as_str().ok_or("派单缺少编号")?;
+        let mut preceding = BTreeSet::from([id]);
+        collect_assignment_ancestors(task, &tasks, &mut preceding);
+        preceding.remove(id);
+        for (number, row) in &requirements {
+            if !task_ids(task, "criterion_ids").any(|id| id == row.criterion_id) {
+                continue;
+            }
+            for dependency in &row.depends_on {
+                let criterion = &requirements[dependency].criterion_id;
+                if predecessors_by_criterion
+                    .get(criterion.as_str())
+                    .is_none_or(|ids| !ids.iter().all(|id| preceding.contains(id)))
+                {
+                    return Err(format!(
+                        "派单 {id} 覆盖 {number}，须通过 depends_on 等待前置需求 {dependency} 的业务派单"
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+// AM-CONTRACT DEP-05: 沿已展开派单的前置边收集可达编号，重复边和环只访问一次。
+fn collect_assignment_ancestors<'a>(
+    task: &'a Value,
+    tasks: &BTreeMap<&str, &'a Value>,
+    ancestors: &mut BTreeSet<&'a str>,
+) {
+    for id in task_ids(task, "depends_on") {
+        if let Some(parent) = tasks.get(id).filter(|_| ancestors.insert(id)) {
+            collect_assignment_ancestors(parent, tasks, ancestors);
+        }
+    }
+}
+
+// AM-CONTRACT DEP-04: 只读迭代已解析派单的字符串编号。
+fn task_ids<'a>(task: &'a Value, field: &str) -> impl Iterator<Item = &'a str> {
+    task[field].as_array().into_iter().flatten().filter_map(Value::as_str)
 }
 
 pub(crate) fn has_baseline_checks(proposal: &Value) -> bool {
@@ -1064,6 +1192,13 @@ pub(crate) fn has_blocking_issues(state: &RunCheckpoint) -> Result<bool, String>
 }
 
 pub(crate) fn finish_verification(state: &mut RunCheckpoint, result: Value) -> Result<(), String> {
+    // Rebuilding a damaged publication receipt on the same audited tree is
+    // not a Worker retry. A failed replacement still enters ordinary rework.
+    if crate::agent_workflow::delivery::is_objective_refresh(state, &result) {
+        state.receipts.insert(GATE.into(), result);
+        state.phase = crate::workflow_routes::transition(RunPhase::Verify, "Tool", "pass", RunPhase::Review)?;
+        return Ok(());
+    }
     let key = ledger_key(state)?;
     let mut ledger = ledger(state)?;
     ledger.rounds += 1;
@@ -1150,11 +1285,20 @@ pub(crate) fn finish_verification(state: &mut RunCheckpoint, result: Value) -> R
         state.receipts.remove("/worker/input-tree");
     }
     state.receipts.insert(key, json!(ledger));
-    state.phase = if passed {
+    let target = if passed {
         RunPhase::Review
     } else {
         RunPhase::Execute
     };
+    // Legacy checkpoints already in Review may carry a verification refresh.
+    let origin = if state.phase == RunPhase::Integrate {
+        RunPhase::Integrate
+    } else {
+        RunPhase::Verify
+    };
+    state.phase = crate::workflow_routes::transition(
+        origin, "Tool", if passed { "pass" } else { "reject" }, target,
+    )?;
     Ok(())
 }
 
@@ -1612,12 +1756,17 @@ pub(crate) fn context(state: &RunCheckpoint) -> Result<Value, String> {
         state.phase,
         RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage
     ) {
-        let planning = planning_spec(state).map(|receipt| &receipt["spec"]);
+        let planning = planning_spec(state);
         return Ok(
             json!({"frozen_spec":state.receipts.get(SPEC),"change":state.receipts.get(CHANGE),
             "baseline_check":state.receipts.get(SPEC_CHECK).filter(|row|row["input_revision"]==state.binding.input_revision),
             "prior_draft":state.receipts.get(PROPOSAL).map(|proposal| &proposal["spec"]),
-            "worker_planning_spec":planning,"revalidation":state.receipts.get("/contract/revalidation"),
+            "worker_planning_spec":planning.map(|receipt| &receipt["spec"]),
+            "worker_planning_binding":planning.map(|receipt| json!({
+                "spec_version":receipt["spec_version"],"requirement_numbers":receipt["requirement_numbers"],
+                "documents":receipt["documents"]
+            })),
+            "revalidation":state.receipts.get("/contract/revalidation"),
             "pipeline":pipeline::context(state)?,"verification_requirements":state.next_pending().map(|task|verification_requirements(state,task)).transpose()?}),
         );
     }

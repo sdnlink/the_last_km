@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "SREV1",
+    "SREV2"
+  ],
+  "functions": [
+    {
+      "id": "SREV-01",
+      "file": "crates/auto-monitor-core/src/agent_design_review.rs",
+      "symbol": "next"
+    },
+    {
+      "id": "SREV-02",
+      "file": "crates/auto-monitor-core/src/agent_design_review.rs",
+      "symbol": "record_detail"
+    },
+    {
+      "id": "SREV-03",
+      "file": "crates/auto-monitor-core/src/agent_design_review.rs",
+      "symbol": "already_routed"
+    },
+    {
+      "id": "SREV-04",
+      "file": "crates/auto-monitor-core/src/agent_design_review.rs",
+      "symbol": "report_digest"
+    }
+  ]
+}

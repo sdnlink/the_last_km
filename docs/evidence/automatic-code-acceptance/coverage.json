@@ -1,0 +1,55 @@
+{
+  "execution": "Rust LLVM instrument-coverage, adds/changes compared with HEAD in the named production functions",
+  "files": {
+    "agent_managed_limits.rs": {
+      "hit": 24,
+      "measured": 25,
+      "uncovered": [
+        94
+      ]
+    },
+    "agent_plan_approval.rs": {
+      "hit": 22,
+      "measured": 22,
+      "uncovered": []
+    },
+    "agent_turn.rs": {
+      "hit": 18,
+      "measured": 18,
+      "uncovered": []
+    },
+    "agent_verification.rs": {
+      "hit": 4,
+      "measured": 5,
+      "uncovered": [
+        279
+      ]
+    },
+    "agent_workflow.rs": {
+      "hit": 49,
+      "measured": 67,
+      "uncovered": [
+        1089,
+        1090,
+        1091,
+        1288,
+        1318,
+        1319,
+        1321,
+        1322,
+        1323,
+        1324,
+        1325,
+        1326,
+        1327,
+        1548,
+        1594,
+        1635,
+        1912,
+        1944
+      ]
+    }
+  },
+  "hit": 117,
+  "measured": 137
+}

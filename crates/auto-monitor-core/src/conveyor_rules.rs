@@ -1,7 +1,6 @@
 // AM-CONTRACT STRICT1: owner 与 route 只读加载角色及逐键路由表。
 // AM-CONTRACT STRICT3: schema 与 validate 校验版本化信封和载荷，错误携带字段位置。
-// AM-CONTRACT STRICT2: escalation 从发送方的已保存轮次计算是否生成升级消息，无文件写入。
-use super::{Message, Role, Stage, Status, Verdict};
+use super::{Role, Stage, Verdict};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{collections::HashMap, sync::OnceLock};
@@ -12,17 +11,9 @@ struct Routing {
     routes: Vec<(Stage, Role, Verdict, Stage)>,
 }
 
-#[derive(Deserialize)]
-pub(super) struct Limits {
-    pub stage_rounds: u32,
-    pub task_rounds: u32,
-    pub stalled_blocker_rounds: u32,
-}
-
 static ROUTING: OnceLock<Routing> = OnceLock::new();
 static SCHEMAS: OnceLock<(Value, Value)> = OnceLock::new();
-static LIMITS: OnceLock<Limits> = OnceLock::new();
-const ROUTES: &str = include_str!("../../../pipeline/routing.yaml");
+const ROUTES: &str = include_str!("../../../pipeline/legacy-routing-v1.json");
 
 pub(super) fn owner(stage: Stage) -> Option<Role> {
     ROUTING
@@ -152,33 +143,4 @@ fn validate(value: &Value, rule: &Value, pointer: &str) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-pub(super) fn escalation(state: &Status, report: &Message) -> Option<&'static str> {
-    if report.schema_version.is_none() || report.verdict != Verdict::Reject {
-        return None;
-    }
-    let limits = LIMITS.get_or_init(|| {
-        serde_json::from_str(include_str!("../../../pipeline/config.yaml"))
-            .expect("内置轮次配置无效")
-    });
-    let previous = state.position(&report.task_id)?;
-    let blockers = report.blockers();
-    if previous.total_rejections + 1 >= state.task_rounds.unwrap_or(limits.task_rounds) {
-        return Some("派单总返工次数达到上限");
-    }
-    if previous.rejections.get(&report.stage).copied().unwrap_or(0) + 1
-        >= state.stage_rounds.unwrap_or(limits.stage_rounds)
-    {
-        return Some("阶段返工次数达到上限");
-    }
-    let repeats = previous
-        .blockers
-        .get(&report.stage)
-        .filter(|&&(count, _)| blockers >= count)
-        .map_or(1, |&(_, streak)| streak + 1);
-    if blockers > 0 && repeats >= limits.stalled_blocker_rounds {
-        return Some("连续两轮 BLOCKER 数量未减少");
-    }
-    None
 }

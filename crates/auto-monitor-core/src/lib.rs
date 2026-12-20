@@ -12,6 +12,7 @@ pub mod storage {
 
 pub mod run_checkpoint;
 pub mod conveyor;
+mod workflow_routes;
 
 pub mod protocol;
 

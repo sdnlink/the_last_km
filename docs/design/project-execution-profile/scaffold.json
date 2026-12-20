@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "PE1",
+    "PE2",
+    "PE3"
+  ],
+  "content": "在 project_pipeline 的子模块实现执行配置解析和合并；Session 在创建前调用，initialize 仍验证已组装配置。已有工作区、检查执行和角色循环沿用原入口。",
+  "functions": [
+    {
+      "id": "PE-01",
+      "file": "crates/auto-monitor-core/src/project_pipeline.rs",
+      "symbol": "configure",
+      "signature": "pub(crate) fn configure(config: &mut AgentTask, setup_directory: Option<&Path>) -> Result<BTreeMap<String, Policy>, String>",
+      "criterion_ids": [
+        "PE1",
+        "PE3"
+      ]
+    },
+    {
+      "id": "PE-02",
+      "file": "crates/auto-monitor-core/src/project_pipeline_execution.rs",
+      "symbol": "apply",
+      "signature": "pub(super) fn apply(directory: &Path, config: &mut AgentTask) -> Result<(), String>",
+      "criterion_ids": [
+        "PE1",
+        "PE2",
+        "PE3"
+      ]
+    },
+    {
+      "id": "PE-03",
+      "file": "crates/auto-monitor-core/src/project_pipeline_execution.rs",
+      "symbol": "read",
+      "signature": "fn read(path: &Path) -> Result<BTreeMap<PathBuf, Execution>, String>",
+      "criterion_ids": [
+        "PE2",
+        "PE3"
+      ]
+    },
+    {
+      "id": "PE-04",
+      "file": "crates/auto-monitor-core/src/project_pipeline_execution.rs",
+      "symbol": "merge",
+      "signature": "fn merge<T: PartialEq + Clone>(target: &mut BTreeMap<String, T>, source: &BTreeMap<String, T>) -> Result<(), String>",
+      "criterion_ids": [
+        "PE1",
+        "PE2"
+      ]
+    },
+    {
+      "id": "PE-05",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "create_task_with_legacy",
+      "signature": "fn create_task_with_legacy(&self, mut input: CreateTask, mut legacy: Option<Value>, compatibility: Option<CompatibilityOrigin>) -> Result<Value, String>",
+      "criterion_ids": [
+        "PE1",
+        "PE3"
+      ]
+    },
+    {
+      "id": "PE-06",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "initialize",
+      "signature": "pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(), String>",
+      "criterion_ids": [
+        "PE3"
+      ]
+    },
+    {
+      "id": "PE-07",
+      "file": "crates/auto-monitor-core/src/project_pipeline_execution.rs",
+      "symbol": "read_with",
+      "signature": "fn read_with(path: &Path, open: impl FnOnce(&fs::OpenOptions, &Path) -> std::io::Result<fs::File>) -> Result<BTreeMap<PathBuf, Execution>, String>",
+      "criterion_ids": [
+        "PE2",
+        "PE3"
+      ]
+    }
+  ]
+}

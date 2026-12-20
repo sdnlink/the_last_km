@@ -1,6 +1,7 @@
 //! Durable user inputs have one writer separate from the active role's workflow journal.
 use super::*;
 use std::fs::{File, OpenOptions};
+use std::io::BufReader;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -64,6 +65,39 @@ pub(crate) fn apply_saved_inputs(directory: &Path) -> Result<bool, String> {
     let mut state = read(directory)?;
     apply(directory, &mut state)
 }
+
+// AM-CONTRACT FIO-02: A completed check phase still owns its input until its manifest is saved.
+pub(crate) fn final_delivery_pending(directory: &Path, state: &WorkflowState, checkpoint: &RunCheckpoint) -> Result<bool, String> {
+    if checkpoint.phase != RunPhase::Done {
+        return Ok(false);
+    }
+    let path = directory.join("delivery-manifest.json");
+    match fs::symlink_metadata(&path) {
+        Ok(info) => {
+            if !info.is_file() {
+                return Ok(true);
+            }
+            #[derive(Deserialize)]
+            struct ManifestBinding {
+                binding: RunBinding,
+            }
+            history::safe_path(&path)?;
+            let current = File::open(path).ok()
+                .and_then(|file| serde_json::from_reader::<_, ManifestBinding>(BufReader::new(file)).ok())
+                .is_some_and(|manifest| manifest.binding == state.binding);
+            Ok(!current)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+pub(crate) fn final_delivery_pending_for_run(directory: &Path) -> Result<bool, String> {
+    let state = read(directory)?;
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    final_delivery_pending(directory, &state, &checkpoint)
+}
+
 /// Save input without touching a role's binding, candidate or captured report.
 pub fn submit_input(directory: &Path, action: &str, payload: &Value) -> Result<Value, String> {
     if !["directions", "queue"].contains(&action) {
@@ -190,6 +224,9 @@ pub(super) fn apply(directory: &Path, state: &mut WorkflowState) -> Result<bool,
     let _lock = lock(directory)?;
     let mut inbox = read_inbox(directory)?;
     let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+    if !inbox.messages.is_empty() && final_delivery_pending(directory, state, &checkpoint)? {
+        return Ok(false);
+    }
     if state.pending.is_some() {
         let operator_revision = state.config.managed_plan
             && plan_approval::status(state, &checkpoint, false)["status"] == "module_pending"
@@ -245,4 +282,35 @@ pub(super) fn apply(directory: &Path, state: &mut WorkflowState) -> Result<bool,
         save_json(&directory.join("input-inbox.json"), &inbox).map_err(err)?;
     }
     Ok(changed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agent_workflow::project_pipeline::edge_tests::Project;
+
+    #[test]
+    fn input_handoff_requires_a_regular_manifest_for_the_exact_done_binding() {
+        let project = Project::new();
+        let state = project.state();
+        let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+            "binding":state.binding,"phase":"plan","tasks":[],"accepted":[],
+            "budget":{"authorized":{},"used":{}},"receipts":{}
+        })).unwrap();
+        let path = project.0.join("delivery-manifest.json");
+        assert!(!final_delivery_pending(&project.0, &state, &checkpoint).unwrap());
+        checkpoint.phase = RunPhase::Done;
+        assert!(final_delivery_pending(&project.0, &state, &checkpoint).unwrap());
+        fs::create_dir(&path).unwrap();
+        assert!(final_delivery_pending(&project.0, &state, &checkpoint).unwrap());
+        fs::remove_dir(&path).unwrap();
+        fs::write(&path, "invalid manifest").unwrap();
+        assert!(final_delivery_pending(&project.0, &state, &checkpoint).unwrap());
+        let mut old = state.binding.clone();
+        old.input_revision = "older".into();
+        save_json(&path, &json!({"binding":old})).unwrap();
+        assert!(final_delivery_pending(&project.0, &state, &checkpoint).unwrap());
+        save_json(&path, &json!({"binding":state.binding})).unwrap();
+        assert!(!final_delivery_pending(&project.0, &state, &checkpoint).unwrap());
+    }
 }

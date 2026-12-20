@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "SREV1",
+    "SREV2"
+  ],
+  "functions": [
+    {
+      "id": "SREV-01",
+      "steps": [
+        "读取当前绑定的待审记录",
+        "取首个未通过的 T 编号"
+      ]
+    },
+    {
+      "id": "SREV-02",
+      "steps": [
+        "校验本轮唯一 T 的结论和摘要",
+        "记录通过后沿 coverage 自环",
+        "退回沿原 Referee 与 Worker 路由"
+      ]
+    },
+    {
+      "id": "SREV-03",
+      "steps": [
+        "对照当前待审提案及上个已消费报告摘要",
+        "重启时消费该报告并继续后继"
+      ]
+    },
+    {
+      "id": "SREV-04",
+      "steps": [
+        "序列化逐条结论、角色动作及输入版本，生成稳定摘要"
+      ]
+    }
+  ]
+}

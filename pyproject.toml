@@ -22,10 +22,10 @@ languages = [
 ]
 
 [project.scripts]
-auto-monitor = "auto_monitor.cli:main"
-auto-monitor-console = "console.server:main"
-auto-moniter = "auto_monitor.cli:main"
-auto-moniter-console = "console.server:main"
+auto-monitor = "auto_monitor.cli:entrypoint"
+auto-monitor-console = "auto_monitor.native_entrypoints:console"
+auto-moniter = "auto_monitor.cli:entrypoint"
+auto-moniter-console = "auto_monitor.native_entrypoints:console"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -39,6 +39,7 @@ auto_monitor = ["skills/*/SKILL.md", "engineering_standards.md", "role_handoff.j
 console = ["static/*", "static/pages/*", "static/fragments/*", "debug_preview.mjs"]
 
 [tool.setuptools.data-files]
+"share/auto-moniter" = ["pipeline/routing.yaml"]
 "share/doc/auto-moniter" = ["README.md", "README.zh-CN.md", "OPERATIONS.md", "CHANGELOG.md", "QUALITY_POLICY.md", "WORKFLOW.md"]
 "share/doc/auto-moniter/deploy" = ["deploy/auto-moniter@.service", "deploy/task.example.json"]
 "share/doc/auto-moniter/skills/paseo-watch" = ["auto_monitor/skills/paseo-watch/SKILL.md"]

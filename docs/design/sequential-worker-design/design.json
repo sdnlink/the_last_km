@@ -1,0 +1,1 @@
+{"version":1,"stage":"design_document","criterion_ids":["WD1","WD2"],"functions":[],"content":{"WD1":"Worker 独立详设调用只提交当前 T，全部完成后使用同一条控制路线汇总派单。","WD2":"写入前核对规格、编号和内容；重启复用已写入的报告；Reviewer 退回仅重开标记需求。"}}

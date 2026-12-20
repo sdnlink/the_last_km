@@ -1,0 +1,1 @@
+{"version":1,"stage":"design_document","criterion_ids":["DEP1","DEP2"],"functions":[],"content":{"DEP1":"Reviewer 在 Worker 详设前确定 T 编号与需求依赖。控制器拒绝重复、缺失、循环依赖以及无法区分的相同验收映射，兼容历史无依赖的记录。","DEP2":"详设提交及总体审核通过时均核对依赖关系。准备产物不能替代实际业务前置；返工保留已接收派单与预算。"}}

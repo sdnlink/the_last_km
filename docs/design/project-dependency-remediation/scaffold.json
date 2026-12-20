@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "DEP1",
+    "DEP2"
+  ],
+  "functions": [
+    {
+      "id": "DEP-01",
+      "file": "crates/auto-monitor-core/src/attachments.rs",
+      "symbol": "office_text",
+      "signature": "fn office_text(path: &Path, extension: &str) -> Result<String, String>",
+      "criterion_ids": [
+        "DEP2"
+      ]
+    }
+  ],
+  "content": {
+    "manifest": "crates/auto-monitor-core/Cargo.toml",
+    "lock": "Cargo.lock",
+    "validation": "保留既有 ZIP deflate、SQLite bundled 和 limits 特性，使用 Cargo 更新锁文件。复用已有附件解析入口。"
+  }
+}

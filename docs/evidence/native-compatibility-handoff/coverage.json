@@ -1,0 +1,47 @@
+{
+  "crates/auto-monitor-core/src/console_session.rs": {
+    "measured": 52,
+    "hit": 45,
+    "missing": [
+      783,
+      803,
+      805,
+      811,
+      818,
+      825,
+      830
+    ]
+  },
+  "crates/auto-monitor-cli/src/commands.rs": {
+    "measured": 5,
+    "hit": 5,
+    "missing": []
+  },
+  "auto_monitor/native_handoff.py": {
+    "measured": 106,
+    "hit": 95,
+    "missing": [
+      27,
+      81,
+      85,
+      86,
+      87,
+      89,
+      93,
+      98,
+      100,
+      103,
+      124
+    ]
+  },
+  "auto_monitor/cli.py": {
+    "measured": 18,
+    "hit": 14,
+    "missing": [
+      208,
+      211,
+      217,
+      221
+    ]
+  }
+}

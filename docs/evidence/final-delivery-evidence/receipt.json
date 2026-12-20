@@ -1,0 +1,165 @@
+{
+  "failure": "/tmp/strict-coverage-56-1797771527447310262/data/native-runs/task-1/final-delivery-rejected.txt",
+  "strict_manifest": "/tmp/strict-coverage-56-1797771527447310262/data/native-runs/task-1/delivery-manifest.json",
+  "strict_trace": [
+    {
+      "task": "BUILD-A",
+      "evidence": [
+        {
+          "check_id": "a",
+          "ref_requirement": "R1"
+        }
+      ],
+      "commit": "b4ae349bb8b9a0227a0c96788698fa359b66d8c4",
+      "tree": "41d815d481e7d0bd6e1c3536589b3bccb6f01d4e"
+    },
+    {
+      "task": "BUILD-B",
+      "evidence": [
+        {
+          "check_id": "b",
+          "ref_requirement": "R2"
+        }
+      ],
+      "commit": "96e065b85390d703b3ba195b53af04090972de95",
+      "tree": "31cbec619f2f9bc62bd875f11868f07a1d1be202"
+    },
+    {
+      "task": "FINAL",
+      "evidence": [
+        {
+          "check_id": "b",
+          "ref_requirement": "R2"
+        },
+        {
+          "check_id": "a",
+          "ref_requirement": "R3"
+        }
+      ],
+      "commit": "96e065b85390d703b3ba195b53af04090972de95",
+      "tree": "31cbec619f2f9bc62bd875f11868f07a1d1be202"
+    }
+  ],
+  "strict_log": "/tmp/am-rustsec-remediation/final-evidence-strict-final.log",
+  "cli": {
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 30,
+    "before": "13277c5d7a37ea6af604796615ae8747f64f8e6a",
+    "after": "b770f586d0b9259cc4fd845d66457807b2538119",
+    "rejected_tree": "9c05f663ec9e3ce24ac48a704ec50f3b314176ab",
+    "accepted_tree": "e832ed33d551d97b8a840a644d5cda6dd0562b3b",
+    "publication_checks": {
+      "build": {
+        "check_id": "build",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000020/attempt-0001/1-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000020/attempt-0001/1-stdout.log"
+      },
+      "lint": {
+        "check_id": "lint",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000020/attempt-0001/5-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000020/attempt-0001/5-stdout.log"
+      },
+      "secret_scan": {
+        "check_id": "scan-secrets",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000020/attempt-0001/6-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000020/attempt-0001/6-stdout.log"
+      },
+      "security_scan": {
+        "check_id": "scan-security",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000020/attempt-0001/7-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000020/attempt-0001/7-stdout.log"
+      },
+      "tests": {
+        "check_id": "test-suite",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000020/attempt-0001/9-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000020/attempt-0001/9-stdout.log"
+      }
+    },
+    "scan_failure": {
+      "artifact_paths": [
+        "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+        "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log"
+      ],
+      "check_id": "scan-secrets",
+      "command": "/bin/bash /tmp/am-project-scan-tools/bin/check-publication-security.sh secret_scan",
+      "coverage_profiles": null,
+      "detail": null,
+      "exit_code": 1,
+      "failure_digest": "d197b8416002d27d8f66562c75d9d35ecf7bf2886a263dbe0106dccba46cd5ea",
+      "interruption": null,
+      "passed": false,
+      "stderr": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log",
+      "stdout": "/tmp/am-rustsec-remediation/cli-final-delivery-checks/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+      "stdout_observation": {
+        "bytes": 0,
+        "integer": null,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "watch": "/tmp/am-rustsec-remediation/final-evidence-watch.log",
+  "regression": {
+    "passed": 184,
+    "failed": 0,
+    "ignored": 4,
+    "log": "/tmp/am-rustsec-remediation/final-evidence-regression.log"
+  },
+  "clippy": "/tmp/am-rustsec-remediation/final-evidence-clippy.log",
+  "coverage": {
+    "covered": 36,
+    "total": 36,
+    "hits": {
+      "agent_delivery.rs": {
+        "83": 51,
+        "84": 51,
+        "85": 51,
+        "86": 21,
+        "88": 30,
+        "89": 30,
+        "90": 30,
+        "91": 1,
+        "92": 29,
+        "93": 29,
+        "94": 29,
+        "95": 1,
+        "96": 28,
+        "97": 55,
+        "98": 558,
+        "99": 558,
+        "100": 558,
+        "101": 558,
+        "102": 558,
+        "103": 1,
+        "104": 557,
+        "107": 27,
+        "108": 51,
+        "312": 54,
+        "313": 28,
+        "314": 28,
+        "315": 28,
+        "316": 28,
+        "318": 26,
+        "578": 30,
+        "579": 18
+      },
+      "agent_repositories.rs": {
+        "438": 47,
+        "439": 47,
+        "440": 1,
+        "441": 1,
+        "464": 38
+      }
+    },
+    "lcov": "/tmp/am-rustsec-remediation/final-evidence.lcov"
+  },
+  "original_test_failures": [
+    "/tmp/am-rustsec-remediation/final-evidence-strict-first.log",
+    "/tmp/am-rustsec-remediation/final-evidence-pause-fixture.log"
+  ]
+}

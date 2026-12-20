@@ -27,14 +27,16 @@ PDF 使用 Poppler 的 `pdftotext`；扫描 PDF 还需要 `pdfinfo` 和 `pdftopp
 ## 安装与启动
 
 ```sh
+cargo build -p auto-monitor-cli -p auto-monitor-web
 ./install.sh
 ./start.sh
-./restart.sh --data-dir /absolute/console-data
 .venv/bin/python -m auto_monitor doctor --cwd /absolute/project
 .venv/bin/python -m auto_monitor selftest
 ```
 
 安装会创建或复用 .venv。自检使用真实本地子进程模拟 Worker 和 Reviewer，不调用付费模型；它覆盖规划、实际检查、拒绝、反馈转交及最终接收。CLI 身份认证、模型可用性及隔离挂载仍需在实际部署核对。
+
+`./restart.sh --data-dir /absolute/console-data` 用于已有 Python 控制台。原生 Web 自动接管中断任务的启动及升级见 [原生服务恢复](docs/native-evolution.md#已验收程序的自动重启与源码回退)。
 
 ## 恢复与运行控制
 

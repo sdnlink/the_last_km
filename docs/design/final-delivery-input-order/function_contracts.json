@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "FIO1",
+    "FIO2"
+  ],
+  "content": "延后交付期间保存的追加要求，等旧版本证据和清单完整后再按原入口应用；复用事务、队列和预算。",
+  "functions": [
+    {
+      "id": "FIO-01",
+      "file": "crates/auto-monitor-core/src/agent_inputs.rs",
+      "symbol": "apply",
+      "signature": "pub(super) fn apply(directory: &Path, state: &mut WorkflowState) -> Result<bool, String>",
+      "criterion_ids": [
+        "FIO1",
+        "FIO2"
+      ],
+      "steps": [
+        "终态清单待完成时保留有序输入",
+        "保留原报告、输入编号和累计调用。"
+      ],
+      "comment": "终态清单待完成时保留有序输入"
+    },
+    {
+      "id": "FIO-02",
+      "file": "crates/auto-monitor-core/src/agent_inputs.rs",
+      "symbol": "final_delivery_pending",
+      "signature": "pub(crate) fn final_delivery_pending(directory: &Path, state: &WorkflowState, checkpoint: &RunCheckpoint) -> Result<bool, String>",
+      "criterion_ids": [
+        "FIO1",
+        "FIO2"
+      ],
+      "steps": [
+        "按当前绑定读取原检查点及其清单",
+        "保留原报告、输入编号和累计调用。"
+      ],
+      "comment": "按当前绑定读取原检查点及其清单"
+    },
+    {
+      "id": "FIO-03",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run(directory: &Path, control: &AtomicU8, mut emit: impl FnMut(&str, &[u8])) -> Result<WorkflowOutcome, String>",
+      "criterion_ids": [
+        "FIO1",
+        "FIO2"
+      ],
+      "steps": [
+        "最终清单成功写入后消费输入",
+        "保留原报告、输入编号和累计调用。"
+      ],
+      "comment": "最终清单成功写入后消费输入"
+    },
+    {
+      "id": "FIO-04",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "poll_inputs",
+      "signature": "fn poll_inputs(&self) -> Result<(), String>",
+      "criterion_ids": [
+        "FIO1",
+        "FIO2"
+      ],
+      "steps": [
+        "待交付阶段不提前将任务改为待运行",
+        "保留原报告、输入编号和累计调用。"
+      ],
+      "comment": "待交付阶段不提前将任务改为待运行"
+    },
+    {
+      "id": "FIO-05",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "task_operation",
+      "signature": "pub fn task_operation(&self, task_id: &str, action: &str, payload: Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "FIO1",
+        "FIO2"
+      ],
+      "steps": [
+        "追加要求保存后按原交付状态推进",
+        "保留原报告、输入编号和累计调用。"
+      ],
+      "comment": "追加要求保存后按原交付状态推进"
+    }
+  ]
+}

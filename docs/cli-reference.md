@@ -6,63 +6,41 @@
 
 安装与角色配置见 [README](../README.zh-CN.md)，完整语义见 [流水线](protocol-pipeline.md)。以下参数直接由当前 CLI 生成。
 
-## S1–S6 消息投递
+## 流水线入口与历史日志
 
-原生 `conveyor` 命令提供独立的 S1–S6 消息入口。新版以 `schema_version: 1` 启动。新版日志使用 JSON Lines，阶段、发送方和动作按 `pipeline/routing.yaml` 路由。既有原型的无版本编号日志仍可重放，单次运行只能采用一种消息版本。现有 `tasks`、Web 和桌面任务仍使用原执行入口，各自沿已有检查点恢复。
+使用 `auto-monitor-cli tasks`、Web 或桌面创建和继续原生任务。普通 Python `run` 参数也创建同一原生任务。已有 Python 检查点可读取和显式迁移。[角色和人工交接](role-handoff.md)说明各角色权限及恢复方式。
 
-```sh
-auto-monitor-cli conveyor status --state-dir docs/log
-auto-monitor-cli conveyor submit --state-dir docs/log --as human --file intake.json
-```
-
-第一条消息示例 `intake.json`：
-
-```json
-{
-  "schema_version": 1,
-  "msg_id": "req-001-submission",
-  "task_id": "REQ-001",
-  "stage": "intake",
-  "from": "human",
-  "to": "reviewer",
-  "round": 1,
-  "verdict": "SUBMIT",
-  "issues": [],
-  "payload": { "g1": true, "g2": true },
-  "refs": { "requirement": "docs/raw/REQ-001.md" },
-  "ts": "2026-12-19T09:00:00+08:00"
-}
-```
-
-`REQ-编号` 表示新版的项目级消息。派单使用 `T-1` 起的编号。`status` 返回 `state` 及 `ready`，后者提供当前可投递的任务、阶段、接收角色及 `reply_to`。新版回复把该值放进 `parent_id`。投递查表后一旦进入队列边界或结束，消息的 `to` 填 `null`，再从返回的 `ready` 读取实际接收方。`--as` 表示调用方已核实的发送角色，须与 `from` 一致。`ts` 使用 RFC 3339 时间，`meta.tokens_in` 和 `meta.tokens_out` 记录已知用量，`round` 来自发送方。
-
-| 阶段 | 消息顺序 |
-| --- | --- |
-| S1 | `requirements` → `record_requirements` → 可选 `confirm_requirements` |
-| S2 | `design` → `design_review` → `record_design`，逐 T 推进 |
-| S3 | `design_consistency` → `freeze_design` → 可选 `confirm_design` |
-| S4 | `test_design` → `record_tests` → `coding` → `checks` → `tests` → `code_review` → `commit` |
-| S5 | `regression` |
-| S6 | `acceptance` → `confirm_acceptance` → `done` |
-
-`requirements/PASS` 在 `payload.tasks` 给出完整派单列表，每条含 `id`、`title`、`description`、`acceptance`、`depends_on`、`boundaries`。最后三项为字符串数组，验收和边界应至少各有一条。设计一致性和集成回归的 `REJECT` 在 `payload.affected_tasks` 指定需要返工的 T。最终确认的 `REJECT` 回到需求评审，新的完整派单列表可以显式指定需重做的旧派单，未变且已提交的派单继续保留。需求图变化会波及依赖已变派单的下游。
-
-`REJECT` 和 `NEED_INFO` 同时附 `issues`。`ESCALATE` 投递 Referee，`ESCALATE_HUMAN` 或 `NEED_INFO` 进入 `human_queue`。`RULED` 与 `RULED_BY_HUMAN` 默认回到挂起位置，必要时可指定该阶段合法的返工阶段 `payload.resume_stage`。`confirm_requirements` 和 `confirm_design` 用 `PASS` 确认，`confirm_acceptance` 用 `DONE` 确认。裁决消息中的问题编号保留在状态里，以拦截 Reviewer 对同一已裁决编号再次发出 `REJECT`。
-
-正常投递输出新状态。拒收退出码为 `2` 并把原始 JSON 文本放在 `original` 中。新版有效消息先追加到 `--state-dir/messages.jsonl` 后才返回，重开时重放已完整写入的消息。相同 `msg_id`、同一发送角色和完全相同的原文可安全重试。新版默认第 3 次同阶段返工、第 8 次同 T 返工或连续两轮 BLOCKER 数不减少时交 Referee。在 `intake.payload` 可设置 `stage_rounds` 与 `task_rounds`。日志同一条记录保留原始回复和升级原因。项目目录中的原始需求、详设、测试、Git tag、提交和追溯表仍由外部 Tool 执行。把日志目录仅开放给受信任的调用方。
-
-新版 `checks`、`tests` 和 `regression` 的通过或失败回执由确定性工具生成。
+既有 S1–S6 消息日志可只读查询。
 
 ```sh
-auto-monitor-cli conveyor tool-check --state-dir /path/to/run/log --file approved-checks.json
-auto-monitor-cli conveyor watchdog --state-dir /path/to/run/log --file watchdog-limits.json
+auto-monitor-cli conveyor status --state-dir /path/to/historical/log
 ```
 
-检查配置由受信任的操作方提供，包含 `task_id`、`parent_id`、`workspace`、`timeout_seconds`、`commands`，以及回归失败要交回的 `affected_tasks`。每条命令指定 `id`、绝对 `program` 和结构化 `args`。工具在 Linux/macOS 使用候选只读、断网的执行边界，校验 Git 树和详设文件清单，将命令退出状态及日志写到 `tool-results/`。回归工作区须为干净的 `main`。日志目录须在候选工作区之外。
+结果含 `historical: true`、`read_only: true` 和重放出的原状态。`ready` 仅表示历史上停留的交接位置。原有编号日志和 JSON Lines 继续支持。原 `submit`、`tool-check` 和 `watchdog` 命令已退出活动入口。继续对应需求时，经正常任务入口登记需求、证据和实际候选，历史状态不能用作新任务审批或提交的证明。
 
-`watchdog` 可从独立进程定期调用，按 `max_tokens`、`max_journal_bytes`、`deadline` 中已配置的限制检查。触发时写入 `watchdog/hold.json`，挂起新工具执行并停止正在执行的检查。检查暂停和失败日志后，人工可将暂停文件移至审计路径，并修订相应限制再续跑。Watchdog 不生成阶段结论。
+## 从 Python 入口启动或迁移原生任务
+
+`--native-task` 接收与 `auto-monitor-cli tasks create --file` 相同的 JSON。设置 `--native-data-dir` 时，CLI、Web 和桌面使用该目录查看任务。省略时使用系统原生任务数据目录。需要指定二进制时，可设置 `AUTO_MONITOR_NATIVE_CLI`。
+
+```sh
+auto-monitor run --native-task task.json --native-data-dir /path/to/native --run-dir /path/to/run
+auto-monitor status /path/to/run
+auto-monitor run --resume --run-dir /path/to/run
+```
+
+迁移停止的旧 Python 运行时，在第一次调用同时传入 `--resume --run-dir /path/to/run --native-task task.json`。原生导入保留历史检查点、已有日志、附件、待办、累计用量、已配置检查和正数预算上限。旧工作区须与续接配置对应。历史通过记录由 Reviewer 按当前候选重新核对。映射文件为 `native-task.json`。原生任务已创建但映射写入中断时，使用相同配置重试仍返回同一个任务。
+
+已映射目录可使用 `pause`、`stop`、`continue`、`status` 和 `watch --once`。审批、修正、预算及候选管理走原生任务命令。
+
+`auto-monitor run`、`auto-moniter run` 和 `python -m auto_monitor run` 都将常用任务参数转成原生配置。零值预算使用原生默认值 10 小时、1,000 次角色调用。自定义 `--provider command` 和 `--guard` 继续使用 Python 兼容执行器并打印提示。跨仓任务、检查超时和其他无法等价转换的旧参数会报出具体选项。原生支持的多仓配置使用 JSON，旧跨仓派单协议可用 `--legacy` 沿原记录处理。原生绑定的目录拒绝旧执行器操作。
+
+`auto-monitor-console`、`auto-moniter-console`、`python -m console` 和 `./start.sh` 默认启动原生 Web。设置 `--data-dir` 可选择与原生 CLI 或桌面相同的任务目录。源码安装可先执行 `cargo build -p auto-monitor-cli -p auto-monitor-web`。安装包会从 `PATH` 查找原生程序，也可通过 `AUTO_MONITOR_NATIVE_CLI` 和 `AUTO_MONITOR_NATIVE_WEB` 指定可执行文件。显式选择已有 Python 控制台目录、使用 `--legacy` 或传入旧 `--runs-dir` 时启动兼容控制台。原生控制台可逐项导入旧任务。
+
+原生任务目录只能由一个入口持有写会话。Web 或桌面打开时，可在当前窗口新建任务，也可从 CLI 只读查询或向已登记任务发送暂停、停止和继续。通过 CLI 新建任务前先退出持有写会话的入口。[原生数据目录](multi-platform-migration.md#已接通的命令任务行为)
 
 ## 原生任务的异常仲裁恢复
+
+代码任务由 Reviewer 冻结验收要求、Worker 详设与拆解、Reviewer 审核派单。审核通过后自动派发，全部验收和 Git 交付完成后自动结束。未单独配置 Referee 的新代码任务使用 Reviewer 的执行器开启独立裁决轮次。更换 Reviewer 时，继承模式下的 Referee 同步更换。显式配置的 Referee 保留自己的执行器。代码任务可在 `roles` 中传入 `"referee": null` 切回继承模式。旧任务沿用已保存的角色配置，待确认任务可沿原任务继续，沿用已审核方案、候选和预算。
 
 用 `auto-monitor-cli tasks list --data-dir <数据目录>` 读取原任务的 `workflow.recovery_replan_revision`。将该值和规划修正要求分别写入 JSON 的 `revision`、`request` 字段。执行以下两条命令。
 
@@ -81,6 +59,9 @@ auto-monitor-cli tasks run --data-dir <数据目录> --task <任务编号>
 
 ```text
 usage: auto-monitor run [-h] [-f FILE] [-C CWD] [-p PROVIDER] [--model MODEL]
+                        [--reasoning-effort {,low,medium,high,xhigh}]
+                        [--reviewer-reasoning-effort {,low,medium,high,xhigh}]
+                        [--referee-reasoning-effort {,low,medium,high,xhigh}]
                         [--mode MODE] [--paseo-backend PASEO_BACKEND]
                         [--paseo-mode PASEO_MODE] [--reviewer REVIEWER]
                         [--reviewer-model REVIEWER_MODEL]
@@ -109,8 +90,10 @@ usage: auto-monitor run [-h] [-f FILE] [-C CWD] [-p PROVIDER] [--model MODEL]
                         [--idle-timeout IDLE_TIMEOUT]
                         [--retry-delay RETRY_DELAY] [--accept ACCEPT]
                         [--check CHECK] [--check-timeout CHECK_TIMEOUT]
-                        [--run-dir RUN_DIR] [--keep-rounds KEEP_ROUNDS]
-                        [--modules MODULES] [--workflow {review-first}]
+                        [--run-dir RUN_DIR] [--native-task NATIVE_TASK]
+                        [--native-data-dir NATIVE_DATA_DIR] [--legacy]
+                        [--keep-rounds KEEP_ROUNDS] [--modules MODULES]
+                        [--workflow {review-first}]
                         [--pipeline-mode {protocol}]
                         [--task-type {code,documentation,service,deployment,other}]
                         [--function-dispatch | --no-function-dispatch]
@@ -118,6 +101,7 @@ usage: auto-monitor run [-h] [-f FILE] [-C CWD] [-p PROVIDER] [--model MODEL]
                         [--quality-policy QUALITY_POLICY]
                         [--check-source-alias check:N=NAME]
                         [--max-runtime MAX_RUNTIME]
+                        [--auto-merge-main | --no-auto-merge-main]
                         [--max-agent-calls MAX_AGENT_CALLS]
                         [--max-output-bytes MAX_OUTPUT_BYTES] [--exec EXEC]
                         [--resume-exec RESUME_EXEC]
@@ -139,6 +123,15 @@ options:
                         gemini, copilot, hermes, kimi, codebuddy, glm,
                         deepseek, cursor, paseo, command
   --model MODEL         Worker model id
+  --reasoning-effort {,low,medium,high,xhigh}
+                        Codex reasoning effort; empty uses CLI config, omitted
+                        inherits checkpoint on resume
+  --reviewer-reasoning-effort {,low,medium,high,xhigh}
+                        Codex reasoning effort; empty uses CLI config, omitted
+                        inherits checkpoint on resume
+  --referee-reasoning-effort {,low,medium,high,xhigh}
+                        Codex reasoning effort; empty uses CLI config, omitted
+                        inherits checkpoint on resume
   --mode MODE           Worker mode; translated for the selected provider
                         (e.g. bypass, full-access, plan)
   --paseo-backend PASEO_BACKEND
@@ -174,8 +167,8 @@ options:
   --git-history {auto,required,off}
                         Track audit history; review-first publishes approved
                         code to the business branch (default: auto)
-  --guard               Run a parent guardian that resumes the monitor after
-                        an unexpected exit
+  --guard               Run the Python compatibility guardian after an
+                        unexpected monitor exit
   --guard-restarts GUARD_RESTARTS
                         Maximum automatic monitor restarts, cumulative on
                         resume (default: 3)
@@ -231,6 +224,14 @@ options:
                         Timeout for each acceptance command (default: 10m;
                         inherited on resume)
   --run-dir RUN_DIR     Directory for prompts, logs, and the report
+  --native-task NATIVE_TASK
+                        Create or migrate with a native tasks create JSON
+                        configuration
+  --native-data-dir NATIVE_DATA_DIR
+                        Native task data directory shared with Web, desktop
+                        and CLI
+  --legacy              Use the Python compatibility executor for an
+                        unmigrated run
   --keep-rounds KEEP_ROUNDS
                         Retain artifacts and detailed records for the latest N
                         rounds; 0 retains all (default: 100; inherited on
@@ -259,11 +260,14 @@ options:
                         Set FRONTEND_ROOT to an alias of the current workspace
                         for one fixed check
   --max-runtime MAX_RUNTIME
-                        Total active monitor runtime budget, including resumed
-                        runs; 0 disables
+                        Total runtime budget including resumed runs; native
+                        default 10h, Python compatibility 0 disables
+  --auto-merge-main, --no-auto-merge-main
+                        Verify each accepted commit and merge into the
+                        recorded source branch (main for standalone runs)
   --max-agent-calls MAX_AGENT_CALLS
-                        Total worker/reviewer turns across resumed runs; 0
-                        disables
+                        Total role turns across resumed runs; native default
+                        1000, Python compatibility 0 disables
   --max-output-bytes MAX_OUTPUT_BYTES
                         Combined output limit per subprocess (default: 8 MiB;
                         inherited on resume)
@@ -286,6 +290,8 @@ options:
 
 ## watch
 
+`--console-port` 可读取本机原生 Web 和 Python 兼容控制台的任务列表。指定 `--task-id` 时，原生任务编号形如 `task-1`，旧任务沿用原编号。
+
 ```text
 usage: auto-monitor watch [-h] [--console-port CONSOLE_PORT]
                           [--task-id TASK_ID] [--interval INTERVAL] [--once]
@@ -306,6 +312,8 @@ options:
 
 ## evolve
 
+普通预览使用 `auto-monitor evolve --plan-only`。执行时传入 `--native-task evolution.json`，中断后用原配置和数据目录续接。旧 `--recover` 保留 Python 历史发布恢复。如果仍需运行旧项目的 Python 演进，使用 `--legacy`。原生新任务按 [原生演进](native-evolution.md) 登记。
+
 ```text
 usage: auto-monitor evolve [-h] [-C CWD] [--provider PROVIDER]
                            [--reviewer REVIEWER] [--model MODEL]
@@ -313,8 +321,10 @@ usage: auto-monitor evolve [-h] [-C CWD] [--provider PROVIDER]
                            [--pipeline-mode {protocol}]
                            [--evidence-root EVIDENCE_ROOT] [--cycles CYCLES]
                            [--max-runtime MAX_RUNTIME]
-                           [--max-agent-calls MAX_AGENT_CALLS] [--new-session]
-                           [--plan-only | --recover RECOVER]
+                           [--max-agent-calls MAX_AGENT_CALLS]
+                           [--native-task NATIVE_TASK]
+                           [--native-data-dir NATIVE_DATA_DIR] [--legacy]
+                           [--new-session] [--plan-only | --recover RECOVER]
 
 options:
   -h, --help            show this help message and exit
@@ -332,6 +342,11 @@ options:
                         Shared runtime budget (default 1h)
   --max-agent-calls MAX_AGENT_CALLS
                         Shared model call budget (default 20)
+  --native-task NATIVE_TASK
+                        Native evolution task and verification JSON
+  --native-data-dir NATIVE_DATA_DIR
+                        Native evolution and task data directory
+  --legacy              Use Python evolution for an unmigrated project
   --new-session         Start a separately authorized evolution session after
                         verifying prior history
   --plan-only

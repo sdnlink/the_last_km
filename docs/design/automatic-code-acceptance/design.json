@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": ["AUTO1", "AUTO2", "AUTO3"],
+  "functions": [],
+  "content": {
+    "AUTO1": "通过现有入口启动代码任务，Reviewer 冻结需求，Worker 拆解详设，Reviewer 审查后直接开始派单。同一控制器以实际检查、Reviewer 接收和交付清单完成验收。",
+    "AUTO2": "代码任务已保存的待确认方案或 Reviewer 报告可沿原检查点继续，保留预算、候选、已验收派单和历史人工回执。",
+    "AUTO3": "失败检查禁止提交。实施额度耗尽时先使用已有 Referee 恢复入口，耗尽后保留原因。显式界面设计选择继续属于独立的设计任务。"
+  }
+}

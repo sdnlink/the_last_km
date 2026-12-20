@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "SCOPE1",
+    "SCOPE2"
+  ],
+  "content": "复用逐条详设回执、计划验证和已有候选范围检查。",
+  "functions": [
+    {
+      "id": "DS-01",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "validate_detail",
+      "signature": "pub(super) fn validate_detail(number: &str, detail: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "SCOPE1",
+        "SCOPE2"
+      ]
+    },
+    {
+      "id": "DS-02",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "assemble",
+      "signature": "pub(crate) fn assemble(state: &RunCheckpoint, proposal: &mut Value) -> Result<(), String>",
+      "criterion_ids": [
+        "SCOPE1",
+        "SCOPE2"
+      ]
+    },
+    {
+      "id": "DS-03",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "freeze_draft",
+      "signature": "pub(super) fn freeze_draft(state: &WorkflowState, checkpoint: &mut RunCheckpoint, report: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "SCOPE1",
+        "SCOPE2"
+      ]
+    },
+    {
+      "id": "DS-04",
+      "file": "crates/auto-monitor-core/src/agent_worker_design.rs",
+      "symbol": "validate_dispatch_scope",
+      "signature": "fn validate_dispatch_scope(requirements: &[Value], tasks: &[Value], details: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "SCOPE1",
+        "SCOPE2"
+      ]
+    }
+  ]
+}

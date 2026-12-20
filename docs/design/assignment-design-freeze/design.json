@@ -1,0 +1,8 @@
+{
+  "version":1,"stage":"design_document","criterion_ids":["FREEZE1","FREEZE2","FREEZE3"],"functions":[],
+  "content":{
+    "FREEZE1":"Reviewer 接收派单时保存与需求版本绑定的完善计划、全局审查及每条派单的文档。标记同一派单的稳定 T 编号及原派单编号。",
+    "FREEZE2":"执行 Worker 前先写入私有冻结材料及 Git tag。tag 指向主仓工作副本基线并绑定冻结材料摘要和全仓基线。任务完成清单显示冻结点。",
+    "FREEZE3":"拒绝提案及旧已完结任务不补做冻结。中断后沿同一个冻结标识和基线重放，不覆盖冲突 Git 引用，不重复派发角色。"
+  }
+}

@@ -1,5 +1,5 @@
+// AM-CONTRACT FLOW-27: 重放历史消息并返回快照，不创建活动任务。 验收 FLOW4。
 // AM-CONTRACT CV-1: 打开只读投影，返回当前阶段和所有可投递对象。
-// AM-CONTRACT CV-2: 解析信封，按可信角色追加，再返回新投影。
 // AM-CONTRACT CV-3: 校验信封字段、大小、编号和问题结构，不读取业务产物。
 // AM-CONTRACT CV-4: 按阶段返回接收角色，内部队列和终态无接收者。
 // AM-CONTRACT CV-5: 使用封闭表返回后继阶段或拒绝未定义的动作。
@@ -8,7 +8,7 @@
 // AM-CONTRACT CV-8: 解析已存在的受影响 T 列表，拒绝未知、重复及空列表。
 // AM-CONTRACT CV-9: 核对当前投递和上条消息，查表转移并更新等待、轮次及派单列表。
 // AM-CONTRACT CV-10: 把可重放的项目与派单状态和路由目的地输出为 JSON。
-//! Routing and replay for the S1–S6 message-driven pipeline.
+//! Read-only replay of historical S1–S6 message journals.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
@@ -20,10 +20,6 @@ use std::{
 mod journal;
 #[path = "conveyor_rules.rs"]
 mod rules;
-#[path = "conveyor_tool.rs"]
-mod tool;
-#[path = "conveyor_watchdog.rs"]
-mod watchdog;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -173,17 +169,6 @@ pub struct Status {
 }
 
 impl Status {
-    fn position(&self, id: &str) -> Option<&Position> {
-        if id == self.project_id.as_deref().unwrap_or("T-0") {
-            Some(&self.project)
-        } else {
-            self.tasks
-                .iter()
-                .find(|task| task.assignment.id == id)
-                .map(|task| &task.position)
-        }
-    }
-
     fn count_rejection(&mut self, report: &Message) {
         if report.schema_version.is_none() || report.verdict != Verdict::Reject {
             return;
@@ -231,31 +216,6 @@ struct Delivery<'a> {
 
 pub fn status(directory: &Path) -> Result<Value, String> {
     journal::read(directory).map(|state| snapshot(&state))
-}
-
-pub fn submit(directory: &Path, actor: Role, raw: &str) -> Result<Value, String> {
-    let report = message(raw)?;
-    if report.schema_version.is_some()
-        && actor == Role::Tool
-        && matches!(
-            report.stage,
-            Stage::Checks | Stage::Tests | Stage::Regression
-        )
-        && matches!(report.verdict, Verdict::Pass | Verdict::Reject)
-    {
-        return Err("此阶段的新版检查回执只接受 conveyor tool-check 的实际执行结果".into());
-    }
-    journal::append(directory, actor, raw, &report).map(|state| snapshot(&state))
-}
-
-// AM-CONTRACT STRICT3: 只启动带候选绑定的确定性检查，返回已提交回执的投递投影。
-pub fn tool_check(directory: &Path, input: &Value) -> Result<Value, String> {
-    tool::execute(directory, input)
-}
-
-// AM-CONTRACT STRICT5: 带外运行检查，不改变消息日志或路由结果。
-pub fn watchdog_check(directory: &Path, input: &Value) -> Result<Value, String> {
-    watchdog::inspect(directory, input)
 }
 
 fn message(raw: &str) -> Result<Message, String> {
@@ -644,5 +604,5 @@ fn apply(state: &mut Status, report: &Message, actor: Role) -> Result<(), String
 }
 
 fn snapshot(state: &Status) -> Value {
-    serde_json::json!({"version":1,"state":state,"ready":ready(state)})
+    serde_json::json!({"version":1,"historical":true,"read_only":true,"state":state,"ready":ready(state)})
 }

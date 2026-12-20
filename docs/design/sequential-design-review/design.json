@@ -1,0 +1,1 @@
+{"version":1,"stage":"design_document","criterion_ids":["SREV1","SREV2"],"functions":[],"content":{"SREV1":"逐 T 独立 Reviewer 调用全部通过后，再调用 Reviewer 做总体一致性审核并冻结。逐条调用与总体继续使用唯一 coverage 路由。","SREV2":"逐条结论按提案摘要与编号保存；同阶段重启消费原报告，保留预算和已通过的条目。旧批量待审记录继续读取。"}}

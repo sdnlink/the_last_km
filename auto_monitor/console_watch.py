@@ -6,18 +6,21 @@ from http.client import HTTPConnection, HTTPException
 
 
 MAX_RESPONSE_BYTES = 16 * 1024 * 1024
+NATIVE_TASK_ID = re.compile(r'task-[1-9][0-9]*')
+LEGACY_TASK_ID = re.compile(r'(?:[0-9a-f]{32}|ext-[0-9a-f]{20})')
 
 
 def snapshot(port: int, *, task_id: str | None = None) -> dict:
     if not 1 <= port <= 65535:
         raise ValueError("Console port must be between 1 and 65535")
-    if task_id is not None and not re.fullmatch(r'(?:[0-9a-f]{32}|ext-[0-9a-f]{20})', task_id):
+    legacy_id = task_id is not None and LEGACY_TASK_ID.fullmatch(task_id)
+    if task_id is not None and not (legacy_id or NATIVE_TASK_ID.fullmatch(task_id)):
         raise ValueError("Invalid console task ID")
 
     # Contact the loopback console directly. Never follow redirects or use proxy settings.
     connection = HTTPConnection("127.0.0.1", port, timeout=8)
     try:
-        path = f"/api/tasks/{task_id}/snapshot" if task_id else "/api/tasks"
+        path = f"/api/tasks/{task_id}/snapshot" if legacy_id else "/api/tasks"
         connection.request("GET", path)
         response = connection.getresponse()
         if response.status != 200:
@@ -34,6 +37,14 @@ def snapshot(port: int, *, task_id: str | None = None) -> dict:
     finally:
         connection.close()
 
+    if isinstance(data, list):
+        if any(not isinstance(task, dict) for task in data):
+            raise ValueError("Console returned an invalid task list")
+        if task_id is not None:
+            data = [task for task in data if task.get('id') == task_id]
+            if not data:
+                raise ValueError(f'原生控制台中没有任务 {task_id}')
+        return {'tasks': data}
     if not isinstance(data, dict) or not isinstance(data.get("tasks"), list) or any(
         not isinstance(task, dict) for task in data["tasks"]
     ):

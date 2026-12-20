@@ -36,6 +36,7 @@ Rust 核心、CLI、HTTP 服务和 Tauri 桌面位于 `crates/`，共享前端�
 ```sh
 git clone https://github.com/sdnlink/the_last_km.git
 cd the_last_km
+cargo build -p auto-monitor-cli -p auto-monitor-web
 ./install.sh --start
 ```
 
@@ -61,7 +62,7 @@ auto-monitor selftest
 
 
 
-`auto-monitor evolve --cwd <本系统源码目录> --provider codex --reviewer claude` 会循环改进系统自身代码：隔离工作副本、独立审核、全量回归、自动更新本地分支及控制台启用检查；启用失败时恢复旧版本，保留已有任务和用户改动。默认 3 个周期共享 1 小时、20 次模型调用预算，详见[系统自动进化](docs/self-evolution.md)。
+`auto-monitor evolve --plan-only --cwd <本系统源码目录> --provider codex --reviewer claude` 可预览下一轮原生演进。实际运行使用 `auto-monitor evolve --native-task evolution.json`，在配置中登记角色、累计预算、独立检查及可选的服务启用。详见[原生演进](docs/native-evolution.md)。
 
 目标仓库尚未配置提交作者时，先设置：
 
@@ -101,13 +102,7 @@ Copilot、Hermes、Kimi 和 CodeBuddy 每轮启动新的 CLI 会话，Watcher �
 
 需要 CLI 登录的执行器，应使用运行 Auto Monitor 的同一系统用户在终端完成登录。审查器须支持只读或规划模式。各执行器的角色支持和配置见 [Agent 安装与配置](console/AGENT_SETUP.md)。
 
-控制台配置保存于 `<data-dir>/agents.json`。命令行任务需要复用时，指定其绝对路径：
-
-```sh
-export AUTO_MONITER_AGENT_SETTINGS=/path/to/console-data/agents.json
-```
-
-未设置该变量时，命令行任务沿用 Agent 自身的本机配置。API Key 通过 Agent 或控制台配置填写。
+原生任务和控制台可使用同一数据目录。需要引用控制台保存的 Agent 配置时，通过原生任务 JSON 指定角色，并用 `--native-data-dir` 指向控制台目录。Python 兼容执行器仍识别 `AUTO_MONITER_AGENT_SETTINGS`。
 
 在配置窗口启用 Agent，并填写默认模型。可执行文件路径留空时自动发现，也可填写绝对路径；已有密钥留空保存会保留旧值，通过清除选项删除。GLM、DeepSeek 须分别配置自己的 API Key；Kimi 的 API Key 模式还需填写模型 ID，并选择对应接口类型。
 
@@ -119,10 +114,10 @@ export AUTO_MONITER_AGENT_SETTINGS=/path/to/console-data/agents.json
 .venv/bin/python -m auto_monitor run '实现需求并验证行为' \
   --cwd /absolute/project --provider codex --reviewer codex \
   --check 'python3 -m unittest discover -s tests -q' \
-  --max-runtime 10h --max-agent-calls 1000 --guard
+  --max-runtime 10h --max-agent-calls 1000
 ```
 
-验收命令可省略。Reviewer 定义可验证行为，Worker 准备环境并采集实际结果；Python 传送带在审核前独立执行已批准命令，最终验收及合并候选运行完整检查，失败不能发布。配置命令时需要 Bubblewrap；调用角色前先探测环境，准备故障不消耗业务返工次数，同轮中断恢复复用有效单项回执。详见[控制器独立检查](docs/protocol-pipeline.md#控制器独立检查)。所有角色使用当前结构化协议。
+验收命令可省略。Reviewer 定义可验证行为，Worker 准备环境并采集结果，原生控制器运行已批准的检查并记录退出状态。省略预算时使用 10 小时、1,000 次角色调用。Linux 上的直接角色和检查进程使用 Bubblewrap 隔离。详见[开发流水线与控制台迁移](docs/multi-platform-migration.md)。
 
 Web 创建、日志查看与恢复见 [控制台](console/README.md)。CLI 参数见 [完整参考](docs/cli-reference.md)。检查与证据见 [验收与证据](QUALITY_POLICY.md#验收与证据)。
 
@@ -130,6 +125,6 @@ Web 创建、日志查看与恢复见 [控制台](console/README.md)。CLI 参�
 
 使用原运行目录和 `--resume` 恢复，保留当前候选、已接收成果、原始证据及累计预算。已捕获结果优先接收；Git 提交保留为本地，不自动推送。
 
-旧执行引擎和 legacy 运行开关已移除。有独立 Reviewer 的历史任务恢复时迁到当前协议，已完成任务保持可读。运维、资源与权限边界见 [运维说明](OPERATIONS.md)。
+旧 `--guard`、`--provider command`、已有 Python 控制台目录以及演进的 `--recover` 保留兼容行为。迁移已有运行时使用 `--native-task`、`--resume` 和原 `--run-dir`。已完成任务保持可读。见 [CLI 参数参考](docs/cli-reference.md)。
 
 项目交付支持[严格流水线与发布队列](docs/project-pipeline.md)、[本地部署审批](docs/local-deployment-approval.md)及[历史任务评测](docs/history-evaluation.md)。代码任务自动应用[高质量软件工程 skill](auto_monitor/skills/software-engineering/SKILL.md)。

@@ -51,6 +51,21 @@ fn replacement_and_commit_failure_preserve_snapshots() {
     fs::remove_dir_all(dir).unwrap();
 }
 
+#[test]
+fn interrupted_design_document_write_keeps_the_previous_bytes() {
+    let dir = std::env::temp_dir().join(format!("design-write-safety-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("design.md");
+    let original = "# 原详设\n".as_bytes();
+    instrumented::save_text(&path, original).unwrap();
+    instrumented::FAIL_REPLACE.with(|flag| flag.set(true));
+    assert!(instrumented::save_text(&path, "# 新详设\n".as_bytes()).is_err());
+    instrumented::FAIL_REPLACE.with(|flag| flag.set(false));
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    fs::remove_dir_all(dir).unwrap();
+}
+
 #[cfg(windows)]
 #[test]
 fn windows_reader_sharing_conflicts_retry_only_replacement_and_keep_the_old_snapshot_on_timeout() {

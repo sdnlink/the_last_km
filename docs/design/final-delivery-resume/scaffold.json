@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "FDR1",
+    "FDR2"
+  ],
+  "functions": [
+    {
+      "id": "FDR-01",
+      "file": "crates/auto-monitor-core/src/agent_repositories.rs",
+      "symbol": "verify_final_evidence",
+      "criterion_ids": [
+        "FDR1",
+        "FDR2"
+      ],
+      "signature": "pub(crate) fn verify_final_evidence(state: &WorkflowState) -> Result<(), String>"
+    },
+    {
+      "id": "FDR-02",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "criterion_ids": [
+        "FDR1",
+        "FDR2"
+      ],
+      "signature": "pub fn run(directory: &Path, control: &AtomicU8, mut emit: impl FnMut(&str, &[u8])) -> Result<WorkflowOutcome, String>"
+    },
+    {
+      "id": "FDR-03",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "check",
+      "criterion_ids": [
+        "FDR1",
+        "FDR2"
+      ],
+      "signature": "fn check(directory: &Path, state: &WorkflowState, record: &WaitRecord, config: &str) -> Result<(bool, Value), String>"
+    }
+  ],
+  "content": "复用已存在的 Watchdog 等待路径等待最终交付证据恢复，累计角色预算及原失败理由保留。"
+}

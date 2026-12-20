@@ -1,0 +1,1 @@
+{"version":1,"stage":"function_contracts","criterion_ids":["TRACE1","TRACE2","TRACE3"],"functions":[{"id":"TRACE-01","contract":"只读验证当前冻结引用，历史缺失冻结回执的记录仍可读取。"},{"id":"TRACE-02","contract":"从真实已接收记录生成追溯，按备份的冻结标签关联。"},{"id":"TRACE-03","contract":"晚于 Reviewer 审核、早于新 Git 提交检查证据；原候选与原审核可续接。"}]}

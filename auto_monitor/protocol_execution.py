@@ -1,3 +1,4 @@
+# AM-CONTRACT FLOW-22: 按照共享的阶段责任人调用兼容执行器。 验收 FLOW1。
 """Invoke a role with a protocol envelope and the run's existing budget."""
 from pathlib import Path
 import time
@@ -7,7 +8,7 @@ import tempfile
 from dataclasses import asdict
 
 from auto_monitor import pipeline_protocol
-from auto_monitor.handoff import definitions as handoff_definitions
+from auto_monitor.workflow_routes import stage as workflow_stage
 from auto_monitor.isolation import EvidenceIsolation, ReviewIsolation
 from auto_monitor.live import LiveOutput
 from auto_monitor.providers import PreparedCommand, ProviderError, TurnResult, extract_error, extract_session_id, extract_text
@@ -30,8 +31,9 @@ def invoke(host, stage, prompt, index, *, verification=False):
         host._event('protocol_role_result_reused', stage=stage, round=index)
         return _CompletedTurn(**value)
     merge_stage = stage in ('merge_execute','merge_review')
-    schema_stage = {'merge_execute':'execute','merge_review':'review'}.get(stage,stage)
-    role = handoff_definitions()['stages'][stage]['role'].lower()
+    entry = workflow_stage(stage)
+    schema_stage = entry['report']
+    role = entry['role'].lower()
     provider = host.config.provider if role == 'worker' else host.config.reviewer
     model = (host.config.model if role == 'worker' else
              host.config.referee_model or host._reviewer_model() if role == 'referee' else host._reviewer_model())

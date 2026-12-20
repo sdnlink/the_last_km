@@ -1,0 +1,1 @@
+{"version":1,"stage":"pseudocode","criterion_ids":["TRACE1","TRACE2","TRACE3"],"functions":[{"id":"TRACE-01","steps":["从当前冻结回执查找待交付派单","核对目录摘要、冻结文件、派单合同、派单需求页、详设摘要以及确切 Git 标签对象"]},{"id":"TRACE-02","steps":["从已接收交付及其冻结引用生成版本化追溯行，逐条列出候选、commit、验收标准和实际检查引用"]},{"id":"TRACE-03","steps":["在 Git 写入之前运行冻结核对；失败归入现有保留并复用 Reviewer 报告的延迟路径"]}]}

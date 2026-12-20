@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "DEP1",
+    "DEP2"
+  ],
+  "functions": [
+    {
+      "id": "DEP-01",
+      "file": "crates/auto-monitor-core/src/attachments.rs",
+      "symbol": "office_text",
+      "signature": "fn office_text(path: &Path, extension: &str) -> Result<String, String>",
+      "criterion_ids": [
+        "DEP2"
+      ],
+      "steps": [
+        "读取归档条目与元数据。",
+        "成功时把解码后的文件名交既有 Office 组件筛选逻辑；失败时沿附件读取错误返回。"
+      ]
+    }
+  ],
+  "content": {
+    "steps": [
+      "核对公告列出的最低已修复版本及 Rust 版本要求。",
+      "定向更新现有依赖及其必需传递依赖，保存锁文件差异。",
+      "复用原始公告库扫描。进行原生构建、归档解析与本地 SQLite 相关验证。",
+      "依赖解析或回归失败时保存原因，继续核对该项。"
+    ]
+  }
+}

@@ -1,3 +1,4 @@
+# AM-CONTRACT FLOW-25: 只按真实检查结果与规则交接。 验收 FLOW2。
 """Coordinator-owned command checks; role reports never grant this approval."""
 import json
 import os
@@ -14,6 +15,7 @@ from auto_monitor.providers import PreparedCommand, ProviderError
 from auto_monitor.redaction import redact
 from auto_monitor.storage import write_json
 from auto_monitor.workspace import file_snapshot, snapshot_fingerprint
+from auto_monitor.workflow_routes import transition
 
 
 def commands(host, *, merge=False):
@@ -255,18 +257,18 @@ def advance(host, state, records, *, merge=False):
     checking = 'merge_checking' if merge else 'checking'
     following = state['phase'] if state['phase'] != checking else 'merge_review' if merge else 'review'
     if verified(host, state, merge=merge):
-        state['phase'] = following
+        state['phase'] = transition(checking, 'Tool', 'pass', following)
         return True
     state['phase'] = checking
     _persist(host, state, records)
     if run(host, state, merge=merge):
         state.pop('controller_environment', None)
-        state['phase'] = following
+        state['phase'] = transition(checking, 'Tool', 'pass', following)
         _persist(host, state, records)
         return True
     receipt = state['controller_checks']['merge' if merge else 'implementation']
     if receipt['failure_kind'] in ('environment', 'interrupted'):
-        state.update(phase='wait', resume_phase=checking,
+        state.update(phase=transition(checking, 'Tool', 'blocked', 'wait'), resume_phase=checking,
                      controller_environment=('控制器检查准备未完成，修复环境后使用 --resume 继续当前候选：' + receipt['error']
                                              if receipt['error'] else '控制器检查已中断，恢复后继续尚未通过的检查。'))
         _persist(host, state, records)
@@ -276,7 +278,8 @@ def advance(host, state, records, *, merge=False):
     if merge:
         state['main_merge']['requests'] = requests
         state['main_merge'].pop('reviewer_report', None)
-    state.update(phase='merge_execute' if merge else 'execute', requests=requests)
+    state.update(phase=transition(checking, 'Tool', 'reject', 'merge_execute' if merge else 'execute'),
+                 requests=requests)
     key = candidate_checks.digest([len(host.requirement_cycles), host.function_tasks.current['id']])
     entry = state.setdefault('controller_failures', {}).setdefault(key, {'total': 0})
     signature = candidate_checks.digest([receipt['context']['stage'], receipt['context']['fingerprint'],
@@ -285,9 +288,10 @@ def advance(host, state, records, *, merge=False):
     entry.update(total=entry['total'] + 1, signature=signature)
     if entry['total'] >= 3:
         state['controller_human'] = '同一派单控制器检查累计失败三次，请由人工核对需求、候选及检查日志。'
-        state['phase'] = 'wait'
+        state['phase'] = transition(checking, 'Tool', 'reject', 'wait')
     elif repeated:
-        state.update(phase='recover', failed_stage='merge_execute' if merge else 'execute',
+        state.update(phase=transition(checking, 'Tool', 'reject', 'recover'),
+                     failed_stage='merge_execute' if merge else 'execute',
                      error='同一候选重复未通过控制器检查，须由 Referee 裁决，不能继续自动返工。')
     _persist(host, state, records)
     return False

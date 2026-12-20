@@ -1,0 +1,1 @@
+{"version":1,"stage":"design_document","criterion_ids":["PC1","PC2","PC3"],"functions":[],"content":{"PC1":"项目可登记完整的构建、lint、测试、密钥扫描与安全扫描检查映射，缺项或配置错误在准入时拒绝。","PC2":"代码实现和验证在原 Verify 与 Integrate 阶段执行已冻结命令，每个 Git 交付须有当前候选的完整回执。","PC3":"保留历史无映射策略的语义与阶段准备范围；失败经原返工链处理。"}}

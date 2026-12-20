@@ -1,0 +1,1 @@
+{"version":1,"stage":"function_contracts","criterion_ids":["SEC1","SEC2"],"functions":[{"id":"SEC-01","contract":"只读扫描本次候选的 Git 提交内容，脱敏输出并返回真实扫描状态。"},{"id":"SEC-02","contract":"读取候选 Cargo.lock 与本地 RustSec 公告库，返回实际审计状态；缺少公告库或工具时失败。"}]}

@@ -1,0 +1,96 @@
+{
+  "base_commit": "f8670fb",
+  "artifact": {
+    "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "f80b6e488caa707f3eaa840d366f16d492764d4863ac5fd489f6c501b1ceb82a"
+  },
+  "raw_evidence": [
+    {
+      "path": "/tmp/am-auto-final-rust.log",
+      "sha256": "db996e18a37669d556a4916e68335a677815b99fdfd57c9698a0fca697f40a6a"
+    },
+    {
+      "path": "/tmp/am-code-auto-coverage/clean-test.log",
+      "sha256": "0b2da911a567dd38ed06e318de92f1e98980f9a1743b4a6ec85276969af70fde"
+    },
+    {
+      "path": "/tmp/am-auto-web-final.log",
+      "sha256": "edd019653001d7ed09aea23b1ba42a70864757640c7fbff29225de843a43fe79"
+    },
+    {
+      "path": "/tmp/am-auto-python.log",
+      "sha256": "720b2920982861f7a155f9e9241f3a8b2a361dfee887352fd94b6d58a5525f74"
+    },
+    {
+      "path": "/tmp/am-auto-clippy.log",
+      "sha256": "d96d7825709c877088f62cd78059d73679f40d50cbeaf654d3508bb6a7f264fe"
+    },
+    {
+      "path": "/tmp/am-auto-retry-fixed.log",
+      "sha256": "dd3c10da28b3d4c33e48650eae3f72b76e1dd082dee7b01f77dae4ad83ca704a"
+    },
+    {
+      "path": "/tmp/am-auto-portable-build.log",
+      "sha256": "1e97f26d76c9490387aef530557c8edc824eb2fb4cc7bada92cf10516e7ca7e3"
+    },
+    {
+      "path": "/tmp/am-auto-cli-evidence/receipt.json",
+      "sha256": "060255d0210130a5391b32cf99a58c2db7a1896237814d370adf5b6fb3070ecd"
+    },
+    {
+      "path": "/tmp/am-auto-portable-verify/receipt.json",
+      "sha256": "7b12e642fbad8cdbe5c2c541390f7db85f668500882aacd4a20640d00979d032"
+    },
+    {
+      "path": "/tmp/am-auto-portable-verify/maps.txt",
+      "sha256": "55023ae26dd8fab8129f940f311a92983258eae281a943738c5958d7eeaf69b1"
+    }
+  ],
+  "cli": {
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 19,
+    "stages": [
+      "plan",
+      "plan_assignments",
+      "coverage",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "execute",
+      "review",
+      "rebuttal",
+      "arbitrate",
+      "review",
+      "execute",
+      "review"
+    ],
+    "before": "e8ef1d02effc4215376a762bff985f34c8efb2dc",
+    "after": "0d520c92cfe22340fc328d355ac04551e058c614",
+    "current_manifest": true
+  },
+  "desktop": {
+    "health": {
+      "instance": "8755bf1c6a5289bad07d51f829cdbbdfc4ee18b409c577917c1d6df43f5439e6",
+      "kind": "desktop",
+      "pid": 20,
+      "status": "ready"
+    },
+    "task": "task-1",
+    "status": "Succeeded",
+    "window": "Window 2097155\n  Position: 0,0 (screen: 0)\n  Geometry: 1040x720\n",
+    "libraries": [
+      "/tmp/am-auto-portable-verify/cache/auto-monitor/native/7833a589e1219a3a2b970aea715665c78ee0206c31e502475884e86bbd55e41b/runtime/lib/libgtk-3.so.0.2411.32",
+      "/tmp/am-auto-portable-verify/cache/auto-monitor/native/7833a589e1219a3a2b970aea715665c78ee0206c31e502475884e86bbd55e41b/runtime/lib/libwebkit2gtk-4.1.so.0.17.10",
+      "/tmp/am-auto-portable-verify/cache/auto-monitor/native/7833a589e1219a3a2b970aea715665c78ee0206c31e502475884e86bbd55e41b/runtime/x86_64-conda-linux-gnu/sysroot/lib64/libc.so.6"
+    ],
+    "host_glibc": "glibc 2.28"
+  },
+  "independent_reviewer_approval": false
+}

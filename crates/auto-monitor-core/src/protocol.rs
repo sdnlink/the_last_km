@@ -1,3 +1,4 @@
+// AM-CONTRACT FLOW-07: 使用活动路由校验旧协议样式动作。 验收 FLOW1。
 // AM-CONTRACT H8: 输入JSON、可信角色阶段和绑定；返回已校验报告或ProtocolError；after_accept非null仅允许Review接收且值为continue或coverage，跨角色和非法值拒绝；无状态写入；验收HANDOFF1,HANDOFF3
 use serde_json::{Map, Value};
 use std::fmt;
@@ -84,6 +85,7 @@ const STRING_ARRAY_FIELDS: &[&str] = &[
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ProtocolStage {
     Plan,
+    PlanAssignments,
     Execute,
     Review,
     Coverage,
@@ -94,21 +96,19 @@ pub enum ProtocolStage {
 
 impl ProtocolStage {
     pub(crate) fn allows(self, action: &str) -> bool {
-        match self {
-            Self::Plan => matches!(action, "dispatch" | "wait"),
-            Self::Execute => matches!(action, "submit" | "replan" | "wait" | "request_change"),
-            Self::Review => matches!(
-                action,
-                "accept" | "revise" | "dispatch" | "wait" | "request_change"
-            ),
-            Self::Coverage => matches!(action, "accept" | "revise"),
-            Self::Recover => matches!(
-                action,
-                "retry_worker" | "retry_reviewer" | "replan" | "wait" | "escalate"
-            ),
-            Self::Rebuttal => matches!(action, "respond" | "request_change"),
-            Self::Arbitrate => matches!(action, "rule" | "request_check" | "escalate"),
-        }
+        let name = match self {
+            Self::Plan => "plan",
+            Self::PlanAssignments => "plan_assignments",
+            Self::Execute => "execute",
+            Self::Review => "review",
+            Self::Coverage => "coverage",
+            Self::Recover => "recover",
+            Self::Rebuttal => "rebuttal",
+            Self::Arbitrate => "arbitrate",
+        };
+        crate::workflow_routes::stage(name)
+            .and_then(|stage| stage.role.as_deref())
+            .is_some_and(|role| crate::workflow_routes::allows(name, role, action))
     }
 }
 
@@ -204,6 +204,8 @@ pub fn parse_report(
                 "bug",
                 "diagnosis",
                 "design",
+                "design_details",
+                "design_reviews",
                 "acceptance_tests",
                 "after_accept",
                 "execution_configuration",
@@ -221,7 +223,7 @@ pub fn parse_report(
             || !matches!(value.as_str(),Some("continue"|"coverage")))) {return Err(invalid("after_accept is only valid on Reviewer acceptance"));}
     if object.get("execution_configuration").is_some_and(|value|!value.is_null())
         && !matches!((stage,object.get("action").and_then(Value::as_str)),
-            (ProtocolStage::Plan,Some("dispatch"))|(ProtocolStage::Coverage,Some("accept"))) {
+            (ProtocolStage::Plan | ProtocolStage::PlanAssignments,Some("dispatch"))|(ProtocolStage::Coverage,Some("accept"))) {
         return Err(invalid("execution_configuration is only valid on a planning proposal or coverage acceptance"));
     }
     if object.get("version").and_then(Value::as_i64) != Some(VERSION) {
@@ -308,11 +310,12 @@ fn has_content(value: &Value) -> bool {
 }
 
 fn validate_stage_fields(object: &Map<String, Value>, stage: ProtocolStage, action: &str) -> Result<(), ProtocolError> {
-    let planning = stage == ProtocolStage::Plan || stage == ProtocolStage::Review && action == "dispatch";
+    let plan = matches!(stage, ProtocolStage::Plan | ProtocolStage::PlanAssignments);
+    let planning = (plan || stage == ProtocolStage::Review) && action == "dispatch";
     for (field, allowed) in [
         ("plan", planning), ("modules", planning),
         ("retired_task_ids", planning && action == "dispatch"),
-        ("module_ids", matches!(stage, ProtocolStage::Plan | ProtocolStage::Coverage | ProtocolStage::Review)),
+        ("module_ids", plan && action != "submit_detail" || matches!(stage, ProtocolStage::Coverage | ProtocolStage::Review)),
         ("issue_resolutions", stage == ProtocolStage::Review),
         ("execution_results", matches!(stage, ProtocolStage::Execute | ProtocolStage::Review)),
         ("claims", stage == ProtocolStage::Execute),
@@ -326,10 +329,12 @@ fn validate_stage_fields(object: &Map<String, Value>, stage: ProtocolStage, acti
         ("change_request", matches!(stage, ProtocolStage::Execute | ProtocolStage::Review | ProtocolStage::Rebuttal) && action == "request_change"),
         // An implementation replan may echo its spec; the frozen-contract
         // validator separately rejects any change to that exact snapshot.
-        ("spec", stage == ProtocolStage::Plan || stage == ProtocolStage::Execute && action == "replan"),
-        ("acceptance_tests", stage == ProtocolStage::Plan),
-        ("bug", stage == ProtocolStage::Plan), ("diagnosis", stage == ProtocolStage::Plan),
-        ("design", stage == ProtocolStage::Plan),
+        ("spec", plan && action == "dispatch" || stage == ProtocolStage::Execute && action == "replan"),
+        ("acceptance_tests", plan && action == "dispatch"),
+        ("bug", plan && action == "dispatch"), ("diagnosis", plan && action == "dispatch"),
+        ("design", plan && action == "dispatch"),
+        ("design_details", plan && action == "dispatch" || stage == ProtocolStage::PlanAssignments && action == "submit_detail"),
+        ("design_reviews", stage == ProtocolStage::Coverage),
     ] {
         if !allowed && object.get(field).is_some_and(has_content) {
             return Err(invalid(format!("{field} is not allowed in {stage:?} with action {action}")));

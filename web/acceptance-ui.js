@@ -51,6 +51,7 @@ export function acceptanceEditor(root, discovery) {
     if(kind==="modules"){
       const label=document.createElement("label"),signoff=document.createElement("input");
       signoff.type="checkbox";signoff.dataset.manualSignoff="";label.append(signoff,"验收后由我签收");
+      label.hidden=manageLabel.hidden;
       signoff.addEventListener("change",()=>{if(signoff.checked)manage.checked=true;});
       row.append(label);
     }
@@ -58,14 +59,18 @@ export function acceptanceEditor(root, discovery) {
     row.querySelector("input").focus();
   }
   return {
+    setManualApproval(enabled){
+      manageLabel.hidden=!enabled;
+      for(const signoff of root.querySelectorAll('[data-manual-signoff]'))signoff.closest('label').hidden=!enabled;
+    },
     reset(){manage.checked=false;for(const list of Object.values(lists))list.replaceChildren();updateChecks();},
     input(){
       const value={};
       for(const [kind,list] of Object.entries(lists))value[kind]=[...list.children].map((row)=>Object.fromEntries([...row.querySelectorAll("[data-field]")].map((input)=>{
         const key=input.dataset.field;return [key,["id","title","text"].includes(key)?input.value.trim():["acceptance","files","evidence_paths"].includes(key)?lines(input.value):ids(input.value)];
       })));
-      value.managed_plan=manage.checked;
-      if(manage.checked)value.manual_module_acceptance=[...lists.modules.children]
+      value.managed_plan=!manageLabel.hidden&&manage.checked;
+      if(value.managed_plan)value.manual_module_acceptance=[...lists.modules.children]
         .filter(row=>row.querySelector("[data-manual-signoff]").checked)
         .map(row=>row.querySelector('[data-field="id"]').value.trim());
       return value;
@@ -230,7 +235,7 @@ export function planApproval(taskId,transport,refresh) {
     confirm.textContent=value.change?"确认新版方案并继续":"确认方案并继续";
     if(!plan){body.textContent=value.reason||"正在准备开发方案";return;}
     const version=document.createElement("p"),scope=document.createElement("p"),modules=document.createElement("ol");
-    version.textContent=`${value.status==="plan_pending"?"待确认版本":"已确认版本"} ${value.revision.slice(0,12)}`;
+    version.textContent=`${value.status==="plan_pending"?"待确认版本":value.source==="reviewer"?"审核通过版本":"已确认版本"} ${value.revision.slice(0,12)}`;
     scope.textContent=plan.design_brief?"签收图纸后写回设计目录":plan.auto_merge?"每个派单验收交付后合入 main":"交付至任务分支";
     for(const module of plan.catalog.modules){
       const item=document.createElement("li"),name=document.createElement("strong"),criteria=document.createElement("p");

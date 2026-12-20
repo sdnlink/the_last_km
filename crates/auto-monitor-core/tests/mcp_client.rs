@@ -701,6 +701,22 @@ fn remote_process_limits_are_rejected_before_creation_edits_and_role_calls() {
     session
         .task_operation(id, "roles", json!({"reviewer":local}))
         .unwrap();
+    let reconfigured = agent_workflow::read(&run).unwrap();
+    assert_eq!(
+        reconfigured.config.referee.unwrap().mcp.unwrap().server,
+        "local"
+    );
+    // An explicit override stays independent even if it uses the old Reviewer.
+    session
+        .task_operation(id, "roles", json!({"referee":remote}))
+        .unwrap();
+    assert!(session
+        .task_operation(id, "budget", json!({(field):16}))
+        .unwrap_err()
+        .contains("Referee 使用 HTTP MCP"));
+    session
+        .task_operation(id, "roles", json!({"referee":null}))
+        .unwrap();
     session
         .task_operation(id, "budget", json!({(field):16}))
         .unwrap();

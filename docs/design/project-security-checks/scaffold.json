@@ -1,0 +1,1 @@
+{"version":1,"stage":"scaffold","criterion_ids":["SEC1","SEC2"],"functions":[{"id":"SEC-01","file":"tools/check-publication-security.sh","symbol":"check_secrets"},{"id":"SEC-02","file":"tools/check-publication-security.sh","symbol":"check_rust_dependencies"}]}

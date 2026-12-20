@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "COMPAT1",
+    "COMPAT2",
+    "COMPAT3",
+    "COMPAT4"
+  ],
+  "content": {
+    "title": "Python 兼容入口把角色推进交给原生控制器",
+    "requirements": {
+      "COMPAT1": "通过安装的 Python CLI 接收原生任务配置，并调用原生 CLI 创建和执行。重复调用和丢失本地映射不能重复创建同一任务。任务同时可通过原生 CLI、Web 和桌面入口查看。",
+      "COMPAT2": "兼容运行目录接受原生映射后的 status、watch、pause、stop、continue 和 run --resume；保留原生检查点，重试只调用原生执行器。",
+      "COMPAT3": "旧 Python 任务在停止状态下沿原有导入链保存历史证据、需求队列和预算；原状态保留，续接任务在原生控制器中开始，历史验收独立核对。仍存活的旧执行器和试图覆写配置的操作须明确拒绝。",
+      "COMPAT4": "以真实原生 CLI 回归固定项目、角色、检查点、Git 及失败恢复。先迁移可表达为原生任务配置的运行，保留原 Python CLI 参数及历史接口直到等价行为完成验收。"
+    },
+    "implementation": [
+      "Python 接口新增原生任务配置入口，使用原 --run-dir 保存原生目录及任务编号。续接已绑定目录复用同一运行。",
+      "在原生 Session 的任务记录中保存运行目录标识和请求版本，受同一任务分配锁保护。重复创建返回现有任务，不能换输入继续使用同一标识。",
+      "原 Python 检查点沿 legacy-import/legacy-continue 拷贝输入和证据；若已有低版本角色结论，将其作为原始证据，不冒充原生确认。报告需要对照时按原生规划和验收补证。",
+      "原生可执行文件由已安装路径或明确系统配置定位，发行程序不依赖 Python。多个前端均操作同一原生任务目录。"
+    ],
+    "verification": [
+      "Given 完整原生任务配置 When Python CLI 创建并执行 Then 原生任务出现并以目标工程的真实变更完成",
+      "Given 原生创建成功后 Python 退出且本地映射缺失 When 用相同输入重试 Then 相同任务编号继续且不产生新任务",
+      "Given 停止状态的旧任务及已用预算 When 导入并续接 Then 历史原文件不变、已用预算不清零、原生交付需要真实审批",
+      "Given 原生运行目录已绑定 When 查询和人工继续 Then 控制请求和状态来自同一原生数据目录"
+    ]
+  },
+  "functions": []
+}

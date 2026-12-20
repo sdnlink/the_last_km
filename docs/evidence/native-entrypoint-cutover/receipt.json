@@ -1,0 +1,130 @@
+{
+  "base_commit": "f8670fb",
+  "raw_evidence": {
+    "final-regressions.log": {
+      "path": "/tmp/am-entry-cutover-evidence/final-regressions.log",
+      "sha256": "cadc3359655628dbac08240eb609139a904946900969e1e9a53e726517d2f090"
+    },
+    "source-launch.log": {
+      "path": "/tmp/am-entry-cutover-evidence/source-launch.log",
+      "sha256": "13558b00f07e57dbc63cc5b9c51a1642cf5909de4d5f2763875f1bb76d5f0162"
+    },
+    "installed-verification.log": {
+      "path": "/tmp/am-entry-cutover-evidence/installed-verification.log",
+      "sha256": "34d987da4ff90797c148e06efba0c30ca40b641849067a3d3d7beb54b8a02694"
+    },
+    "evolution-one-cycle.log": {
+      "path": "/tmp/am-entry-cutover-evidence/evolution-one-cycle.log",
+      "sha256": "109b4d2056be08a9555db5d6df9c33dd39e2fc5117d96783f402867839c717ee"
+    },
+    "evolution.log": {
+      "path": "/tmp/am-entry-cutover-evidence/evolution.log",
+      "sha256": "50101652c2a2403c7175d6ec86a9f83aa8d17fc28c4fb889295938325ec563bf"
+    },
+    "wheel-build.log": {
+      "path": "/tmp/am-entry-cutover-evidence/wheel-build.log",
+      "sha256": "3b32a097a9908b383eddfa9105206635e6f80b0606243b530d87203c7f5b36c0"
+    },
+    "adapter-boundaries.log": {
+      "path": "/tmp/am-entry-cutover-evidence/adapter-boundaries.log",
+      "sha256": "53d07709b67aa995413a876ec72e9debc790468128ea98e0f146c99af1c50c3d"
+    },
+    "python-suite.log": {
+      "path": "/tmp/am-entry-cutover-evidence/python-suite.log",
+      "sha256": "3f84fa9b4d71a7f476c3e16e8c76fb2f831870e6a64b3b44b6263c879990f1dc"
+    }
+  },
+  "installed_delivery": {
+    "task": "task-1",
+    "baseline": "8cd17865b5c534a37327d59525b37554135fe424",
+    "delivery": "af5b53c12c4be9f0e1f68e66c3431ab5785d4134",
+    "calls": 6,
+    "roles": [
+      {
+        "stage": "plan",
+        "role": "Reviewer"
+      },
+      {
+        "stage": "coverage",
+        "role": "Reviewer"
+      },
+      {
+        "stage": "execute",
+        "role": "Worker"
+      },
+      {
+        "stage": "review",
+        "role": "Reviewer"
+      },
+      {
+        "stage": "execute",
+        "role": "Worker"
+      },
+      {
+        "stage": "review",
+        "role": "Reviewer"
+      }
+    ],
+    "wheel_sha256": "3a42837cbbb753b3e9edc764063619dbd73b357993234989e9ac47eeb1fdec5a",
+    "cli": [
+      "auto-monitor",
+      "auto-moniter"
+    ],
+    "web": [
+      "auto-monitor-console",
+      "auto-moniter-console"
+    ],
+    "preview": "planned"
+  },
+  "native_evolution_one_cycle": {
+    "passed": true,
+    "platform": "linux",
+    "calls_before": 14,
+    "calls_after": 14,
+    "independent_checks": [
+      {
+        "candidate": false,
+        "cwd": "/tmp/am-entry-cutover-evidence/native-evolution-one-cycle/project/target/auto-monitor-shared/0626f0978fef310e482f7209/checkout",
+        "cache": "/tmp/am-entry-cutover-evidence/native-evolution-one-cycle/project/target/auto-monitor-shared/0626f0978fef310e482f7209/cargo"
+      },
+      {
+        "candidate": true,
+        "cwd": "/tmp/am-entry-cutover-evidence/native-evolution-one-cycle/project/target/auto-monitor-shared/0626f0978fef310e482f7209/checkout",
+        "cache": "/tmp/am-entry-cutover-evidence/native-evolution-one-cycle/project/target/auto-monitor-shared/0626f0978fef310e482f7209/cargo"
+      },
+      {
+        "candidate": true,
+        "cwd": "/tmp/am-entry-cutover-evidence/native-evolution-one-cycle/project/target/auto-monitor-shared/0626f0978fef310e482f7209/checkout",
+        "cache": "/tmp/am-entry-cutover-evidence/native-evolution-one-cycle/project/target/auto-monitor-shared/0626f0978fef310e482f7209/cargo"
+      }
+    ],
+    "source_commit": "8de35f98f2c2eb5d7d99aa593da57ecda829b613",
+    "failure_retained": true,
+    "merged": true,
+    "worktree_removed": true,
+    "fault_selected": true,
+    "historical_evidence_unchanged": true,
+    "selected_issue": {
+      "evidence": [
+        {
+          "path": "/tmp/am-entry-cutover-evidence/native-evolution-one-cycle/history/old-task/state.json",
+          "sha256": "cf166e478a2b9acdb43317950ee81db51a490b8c29d54d17860223fdcef9d010"
+        }
+      ],
+      "id": "f3636aa93c6bfabfa548e3ad40c7a2948cb57db023633df92bd9ae945cac6276",
+      "kind": "Cannot resume checkpoint",
+      "summary": "Cannot resume checkpoint: password=[REDACTED]"
+    }
+  },
+  "design": "/home/skn/code/auto_moniter/docs/design/native-entrypoint-cutover",
+  "independent_reviewer_approval": false,
+  "python_targeted": {
+    "passed": 59,
+    "exit_code": 0
+  },
+  "python_full": {
+    "passed_or_skipped": 1056,
+    "exit_code": 0,
+    "started_before_final_watch_change": true
+  }
+}

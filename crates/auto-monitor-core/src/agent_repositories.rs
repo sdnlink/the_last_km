@@ -296,6 +296,19 @@ pub(super) fn candidate_id(state: &WorkflowState, tree: &str) -> String {
     }
 }
 
+// AM-CONTRACT FDR-01: 只读核对当前输入版本的已接收交付证据。
+pub(crate) fn verify_final_evidence(state: &WorkflowState) -> Result<(), String> {
+    for row in state.deliveries.iter().filter(|row| {
+        row["kind"] == "accepted" && row["input_revision"] == state.binding.input_revision
+    }) {
+        delivery::verify_final_evidence(row).map_err(|error| {
+            format!("派单 {} 的交付证据无法核对，保留现场：{error}", row["task_id"])
+        })?;
+    }
+    Ok(())
+}
+
+// AM-CONTRACT TRACE-02: 由已接收记录生成需求、冻结设计、原始检查与提交的追溯。
 pub(super) fn complete(
     directory: &Path,
     state: &WorkflowState,
@@ -442,7 +455,24 @@ pub(super) fn complete(
         .collect();
     let artifact_archive =
         crate::artifact_archive::preserve(directory, &state.execution_receipts, &workspaces)?;
-    let manifest = json!({"version":1,"binding":state.binding,"completed_at":now(),"accepted":checkpoint.accepted,"repositories":versions,"artifact_archive":artifact_archive,"available":deliveries.iter().all(|row|row["available"]==true),"merged":deliveries.iter().all(|row|row["merged"]==true),"publication":"per_assignment","acceptance":acceptance});
+    let freezes = checkpoint.receipts.iter().filter_map(|(key, value)| {
+        key.strip_prefix(plan_freeze::FROZEN).filter(|suffix| suffix.starts_with('/')).map(|_| value)
+    }).collect::<Vec<_>>();
+    let trace = deliveries.iter().map(|delivery| {
+        let repository = delivery["repository"].as_str().unwrap_or("main");
+        let checks = state.execution_receipts.iter().filter(|receipt| {
+            receipt.repository_id == repository && receipt.source_tree == delivery["tree"].as_str().unwrap_or("")
+                && delivery["checks"].as_array().is_some_and(|checks| checks.contains(&receipt.original))
+        }).map(|receipt| json!({"id":receipt.check_id,"artifacts":receipt.artifacts})).collect::<Vec<_>>();
+        json!({"assignment":delivery["task_id"],"input_revision":delivery["input_revision"],
+            "criteria":delivery["criterion_ids"],"design_freeze":delivery["design_freeze"],
+            "repository":repository,"commit":delivery["commit"],"tree":delivery["tree"],
+            "accepted_at":delivery["accepted_at"],"checks":checks,"controller_check":delivery["controller_check"],
+            "acceptance_evidence":delivery["acceptance_evidence"],
+            "publication_checks":delivery["publication_checks"],
+            "available":delivery["available"]})
+    }).collect::<Vec<_>>();
+    let manifest = json!({"version":1,"binding":state.binding,"completed_at":now(),"accepted":checkpoint.accepted,"repositories":versions,"artifact_archive":artifact_archive,"available":deliveries.iter().all(|row|row["available"]==true),"merged":deliveries.iter().all(|row|row["merged"]==true),"publication":"per_assignment","acceptance":acceptance,"design_freezes":freezes,"traceability":trace});
     let history = directory.join("delivery-manifests");
     fs::create_dir_all(&history).map_err(err)?;
     save_json(

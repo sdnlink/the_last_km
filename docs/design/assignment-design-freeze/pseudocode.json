@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "FREEZE1",
+    "FREEZE2",
+    "FREEZE3"
+  ],
+  "functions": [
+    {
+      "id": "FRZ-01",
+      "steps": [
+        "复制已冻结需求与已接受的任务合同",
+        "重用已出现的派单编号映射，并为新派单继续编号",
+        "同审核通过转移保存待冻结版本"
+      ]
+    },
+    {
+      "id": "FRZ-02",
+      "steps": [
+        "读取或创建绑定版本及全仓基线的事务快照",
+        "按版本同步需求和逐条设计材料",
+        "用 compare-and-swap 创建带摘要的 Git tag",
+        "登记完成冻结再启动 Worker"
+      ]
+    },
+    {
+      "id": "FRZ-03",
+      "steps": [
+        "复用现有临时文件、同步和原子替换逻辑保存 UTF-8 文本"
+      ]
+    },
+    {
+      "id": "FRZ-04",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs",
+      "symbol": "record_input",
+      "criterion_ids": [
+        "FREEZE1"
+      ],
+      "steps": [
+        "进入新需求版本的 Plan 时保存需求原文和附件路径，同版本重复规划沿用首次快照。"
+      ]
+    }
+  ]
+}

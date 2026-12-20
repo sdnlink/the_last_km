@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": ["AUTO1", "AUTO2", "AUTO3"],
+  "functions": [
+    {"id":"AUTO-01","signature":"freeze_automatic_plan(state: &WorkflowState, checkpoint: &mut RunCheckpoint) -> bool","contract":"只登记当前已接收的代码方案，返回是否新增记录。"},
+    {"id":"AUTO-02","signature":"initialize(directory: &Path, id: &str, config: AgentTask) -> Result<(), String>","contract":"新代码任务按结构化需求和独立派单审核初始化。"},
+    {"id":"AUTO-03","symbol":"run","contract":"自动接续已审核代码方案和报告，按原门禁发布，实施额度耗尽时有界进入仲裁。"}
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "DEP1",
+    "DEP2"
+  ],
+  "functions": [
+    {
+      "id": "DEP-01",
+      "file": "crates/auto-monitor-core/src/attachments.rs",
+      "symbol": "office_text",
+      "signature": "fn office_text(path: &Path, extension: &str) -> Result<String, String>",
+      "criterion_ids": [
+        "DEP2"
+      ],
+      "steps": [
+        "读取归档条目与元数据。",
+        "成功时把解码后的文件名交既有 Office 组件筛选逻辑；失败时沿附件读取错误返回。"
+      ],
+      "comment": "读取已支持的 Office 附件正文；ZIP 条目元数据无法读取时返回错误。"
+    }
+  ],
+  "content": {
+    "input": "原始 Cargo.toml、Cargo.lock、版本固定的 RustSec 公告库",
+    "output": "仅向已修复版本推进的 Cargo 清单和锁文件，以及扫描和构建回执",
+    "failure": "依赖解析失败、阻断公告仍存在或原生测试回归均阻止任务验收。"
+  }
+}

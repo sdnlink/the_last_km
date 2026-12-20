@@ -1,0 +1,211 @@
+{
+  "heartbeat": "210bf4db",
+  "unit_of_work": "requirement-number-trace",
+  "passing_core_tests": [
+    134,
+    7,
+    25
+  ],
+  "passing_explicit_llvm13": 2,
+  "cli": {
+    "build_title": "交付 T-1（BUILD）：具体结论",
+    "build_requirements": [
+      "T-1"
+    ],
+    "verification_requirements": [
+      "T-1",
+      "T-2"
+    ],
+    "requirement_pages": {
+      "T-1": {
+        "path": "planning/requirements/bf060e6f182c62b4afeca603df2ce17283fb5a09405cdb57c6c5bbaaeaa262eb/docs/requirements/T-1.md",
+        "sha256": "77f77191ae0a5cc2c8fc591449cd4c621133bd65e01e8f34ef6b5a1533246a66"
+      },
+      "T-2": {
+        "path": "planning/requirements/bf060e6f182c62b4afeca603df2ce17283fb5a09405cdb57c6c5bbaaeaa262eb/docs/requirements/T-2.md",
+        "sha256": "478a48b436f570a0ef0f6fb3e9d231fc990a3260b4a8e2b6adf06af7e8a6c7f8"
+      }
+    },
+    "requirement_numbers": {
+      "R1": "T-1",
+      "R2": "T-2"
+    },
+    "rejected_worker_plan": "report-format: invalid report format: 派单 VERIFY 覆盖 T-2，须通过 depends_on 等待前置需求 T-1 的业务派单",
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 20,
+    "stages": [
+      "plan",
+      "plan_assignments",
+      "plan_assignments",
+      "coverage",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "execute",
+      "review",
+      "rebuttal",
+      "arbitrate",
+      "review",
+      "execute",
+      "review"
+    ],
+    "before": "48230d75d38fe61ad09878c8395e7b70040be5e2",
+    "after": "5f4c61a6bbd923a2c5ba9e1f336a1642bdbfd6cd",
+    "current_manifest": true
+  },
+  "coverage_scope": "LLVM 覆盖本轮修改的需求编号交接、冻结、交付文件及相邻控制分支。回执列出实际测量行区间。",
+  "coverage": {
+    "agent_plan_freeze.rs": {
+      "hit": 165,
+      "measured": 172,
+      "uncovered_lines": [
+        97,
+        146,
+        322,
+        332,
+        341,
+        345,
+        351
+      ],
+      "sampled_ranges": [
+        [
+          50,
+          68
+        ],
+        [
+          71,
+          185
+        ],
+        [
+          318,
+          351
+        ],
+        [
+          365,
+          379
+        ],
+        [
+          444,
+          462
+        ]
+      ]
+    },
+    "agent_turn.rs": {
+      "hit": 17,
+      "measured": 18,
+      "uncovered_lines": [
+        951
+      ],
+      "sampled_ranges": [
+        [
+          713,
+          718
+        ],
+        [
+          944,
+          955
+        ]
+      ]
+    },
+    "agent_workflow.rs": {
+      "hit": 10,
+      "measured": 10,
+      "uncovered_lines": [],
+      "sampled_ranges": [
+        [
+          1113,
+          1125
+        ]
+      ]
+    },
+    "agent_delivery.rs": {
+      "hit": 15,
+      "measured": 15,
+      "uncovered_lines": [],
+      "sampled_ranges": [
+        [
+          194,
+          198
+        ],
+        [
+          336,
+          347
+        ]
+      ]
+    },
+    "workflow_contract.rs": {
+      "hit": 4,
+      "measured": 4,
+      "uncovered_lines": [],
+      "sampled_ranges": [
+        [
+          364,
+          364
+        ],
+        [
+          1758,
+          1761
+        ]
+      ]
+    }
+  },
+  "raw_evidence": [
+    {
+      "path": "/tmp/am-number-trace-initial-failure.log",
+      "sha256": "e72a92a339de21649984d66fed3f9a79eff5a09f3c4b9c3f191eaff572227859"
+    },
+    {
+      "path": "/tmp/am-number-trace-regression.log",
+      "sha256": "b93c640c8bb90fb0a518628ada2ca04049157eebcbf7d7311fa639927e723723"
+    },
+    {
+      "path": "/tmp/am-number-trace-final.log",
+      "sha256": "42d29f7b4bbd90c81ebede65981f31bd6b2604b019caabbde6a559379f6b5049"
+    },
+    {
+      "path": "/tmp/am-number-trace-cli-build.log",
+      "sha256": "f1d0e587f4eaf9c5f6803d3e9210c0e1b536942252f03191c763f7b78b97cc4a"
+    },
+    {
+      "path": "/tmp/am-number-trace-llvm13.log",
+      "sha256": "c2838317c7be7ed43eec57a33dac4928483b5195463be9a02ff0b48c5a421bbf"
+    },
+    {
+      "path": "/tmp/am-number-trace-clippy.log",
+      "sha256": "aa724248953637d79c2bb4c99a825e4adb88f0614713b6150becb22f079bd0ed"
+    },
+    {
+      "path": "/tmp/am-number-trace-coverage/test.log",
+      "sha256": "bf3f3ee5dd438c92a6ca49a8da98434bbe9ad7e4f846ca9051b95dc932d2587c"
+    },
+    {
+      "path": "/tmp/am-number-trace-coverage/requirement-conflict-fixed.log",
+      "sha256": "1371f1a42f643e2135a7ea4149ee66f883db60463d1864176bbfcccf43b48870"
+    },
+    {
+      "path": "/tmp/am-number-trace-coverage/result.lcov",
+      "sha256": "b296e5f7763336e95ac582748aaf38e6b1582cc201cd94aaea5b0a4715b758d0"
+    },
+    {
+      "path": "/tmp/am-number-trace-requirement-conflict-fixed.log",
+      "sha256": "bf8c20235c9d11cd87419333393843c020371ba53ba971cca1be5da428fdd986"
+    },
+    {
+      "path": "/tmp/am-number-trace-pause-trigger-failure.log",
+      "sha256": "12de19229b08df486293ee446b1f45c281c25160fbd216ef27363a8f4a712ac5"
+    },
+    {
+      "path": "/tmp/am-number-trace-cli/receipt.json",
+      "sha256": "d6a498b7198e08de15ce1de91083b5f82b1eba6f1393371c4b804b0a11cc5d0c"
+    }
+  ],
+  "independent_source_review": false,
+  "heartbeat_active": true
+}

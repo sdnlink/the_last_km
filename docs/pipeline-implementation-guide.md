@@ -7,14 +7,28 @@
 | 阶段 | 执行与退出条件 |
 | --- | --- |
 | S0 初始化 | 人提交 `docs/raw/REQ-xxx.md`，登记原文和附件引用。 |
-| S1 需求评审 | Reviewer 逐条拆成 `T-数字`，明确标题、描述、验收标准、`depends_on` 和需求边界。Tool 落盘 `docs/requirements/T-数字.md`。缺信息进入人工队列。可选 G1 确认拆解。 |
+| S1 需求评审 | Reviewer 逐条拆成 `T-数字`，明确标题、描述、验收标准、`depends_on` 和需求边界。Tool 落盘 `docs/requirements/T-数字.md`。可验证的需求自动交详设，缺少必要输入时保留受阻原因。 |
 | S2 详设 | Worker 逐 T 设计，引用对应需求、公共约定和总体架构，列出 `files_touched`。Reviewer 核对是否越界、覆盖验收、遗漏和冲突。通过后 Tool 按 T 追加 `docs/design/design.md`，退回时附问题并记录轮次。 |
-| S3 全局一致性评审 | Reviewer 检查接口、数据结构、命名、模块边界、重复设计和需求覆盖。拒绝时按 T 重开受影响详设，通过时 Tool 冻结详设并记录 Git tag。可选 G2 确认冻结设计。 |
+| S3 全局一致性评审 | Reviewer 检查接口、数据结构、命名、模块边界、重复设计和需求覆盖。拒绝时按 T 重开受影响详设，通过时 Tool 冻结详设、记录 Git tag 并自动进入开发。 |
 | S4 开发 | 依赖完成后逐 T 推进 4.1 Reviewer 独立设计并交付测试，4.2 Worker 编码，4.3 Tool 构建、lint、静态与范围检查，4.4 Tool 执行测试，4.5 Reviewer 审查，4.6 Tool 核对 DoD 后提交 Git。检查、测试或代码评审退回时交当前 T Worker，计入 T 的总轮次。 |
 | S5 集成回归 | 全部 T 完成后，Tool 在主干执行完整构建、全量测试及回归。失败回执包含真实日志和通过追溯矩阵定位的 T 编号，交该 T 的编码阶段。 |
-| S6 最终验收 | Reviewer 对原始需求逐 T 列出验收标准、测试结果和 commit。人确认才结束。有异议按需求变更流程处理。 |
+| S6 最终验收 | Reviewer 对原始需求逐 T 列出验收标准、测试结果和 commit。通过后控制器保存交付清单并结束任务。有异议按需求变更流程处理。 |
 
 Reviewer 负责需求、评审、测试设计和最终验收，测试设计时看不到 Worker 的实现。Worker 负责详设与编码，只修改已经批准的文件。Worker 对测试有异议时填写 `test_objections`，需要新增依赖时发 `NEED_INFO`。Referee 依据原始需求、验收标准、项目宪法和工具证据裁决。裁决不得扩大范围。Tool 报告事实，截断展示时保留日志尾部和完整日志路径。Watchdog 独立运行，只告警与强制挂起。
+
+## 原生任务的冻结记录
+
+Reviewer 在 `spec` 中声明业务范围与验收标准。每条需求的 `Rn` 对应 `T-n`，在发给 Worker 的同版本需求回执中登记。存在前置需求时，Reviewer 在 `depends_on` 写入前置 T 编号。控制器检查编号、循环和验收映射，在接收详设及总体评审批准时再次核对，要求下游派单直接或间接依赖前置需求对应的全部业务派单。准备产物和最终集成验收无法替代独立前置。历史需求未声明前置时沿用原顺序。
+
+第 2 版项目策略要求新冻结的 Worker 详设使用 `files_touched` 按仓库登记实施范围。汇总派单在逐条 Reviewer 审核前校验。实施候选继续按已审派单复核实际改动。已有冻结沿原合同恢复。
+
+控制器在调用 Worker 前把逐条需求写入原生运行目录的 `planning/requirements/<规格版本>/docs/requirements/T-数字.md`，详设回执提供路径和摘要。Reviewer 完成派单覆盖评审后，控制器在 `planning/<审核版本>/` 保存 `freeze.json`、`docs/raw/REQ-1.md`、逐条需求与 `docs/design/design.md`。需求文件和详设章节沿用 Reviewer 的 T 编号。一个派单可以引用多个需求编号，四个开发准备阶段与最终验收复用同一组需求编号。
+
+新代码任务在 `plan_assignments` 中逐 T 调用只读 Worker。每次 `submit_detail` 在 `design_details` 保存该 T 的 `solution` 和 `verification`。逐条提交全部完成后，Worker 汇总完整派单，控制器按验收编号绑定原详设。新方案在 `coverage` 中按 T 分次调用 Reviewer，每次用 `design_reviews` 登记一条详设的摘要、`verdict` 和具体 `evidence`。控制器保存 `accept_detail` 后才交下一条。全部通过后再调用 Reviewer 核对总体接口、依赖和需求覆盖，收到 `accept` 后冻结并派发开发。退回时仅重开被拒的 Worker 详设，保留原报告、预算和其他通过结论。历史待审方案沿原检查点继续。
+
+主仓的 `refs/tags/auto-monitor/design/<摘要>` 指向冻结时的任务分支基线。标签附带 `freeze.json` 摘要，文件另记录所有参与仓库基线。冻结写入完成才继续执行。冻结路径与标签列在最终交付清单的 `design_freezes`，有新提交的派单在 Git 提交说明中带对应 T 编号。
+
+提交前复核冻结合同、派单引用的每条需求、详设文件与 Git 标签。对代码候选同时复核控制器实际检查的原报告、产物摘要、仓库、派单和规格版本。原报告或产物损坏时，保留 Reviewer 原结论并在同一候选重新运行冻结检查。复检通过后沿原结论继续；失败交现有返工流程。冻结文档或标签损坏时恢复原文件后继续。交付清单的 `traceability` 逐项列出需求标准、冻结引用、候选树、实际检查产物摘要和提交号。新冻结的 `design_freeze.requirement_numbers` 列出该派单对应的全部 Reviewer 编号。旧冻结和历史提交继续沿其原编号读取。
 
 ## 协议与路由
 
@@ -27,11 +41,11 @@ Reviewer 负责需求、评审、测试设计和最终验收，测试设计时�
 | `stage` | `from` | `verdict` | 接收方及后继 |
 | --- | --- | --- | --- |
 | S1 | human | `SUBMIT` | Reviewer 评审原始需求 |
-| S1 | reviewer | `PASS` | Tool 持久化需求，完成可选 G1 后进入 S2 |
+| S1 | reviewer | `PASS` | Tool 持久化需求并进入 S2 |
 | S2.design | worker | `SUBMIT` | Reviewer 评审详设 |
 | S2.review | reviewer | `PASS` | Tool 追加详设，准备下一 T |
 | S2.review | reviewer | `REJECT` | Worker 重新详设 |
-| S3 | reviewer | `PASS` | Tool 冻结设计，完成可选 G2 后进入 S4.1 |
+| S3 | reviewer | `PASS` | Tool 冻结设计并进入 S4.1 |
 | S3 | reviewer | `REJECT` | 受影响 T 返回 S2.design |
 | S4.1 | reviewer | `SUBMIT` | Worker 编码 |
 | S4.2 | worker | `SUBMIT` | Tool 检查 |
@@ -43,7 +57,7 @@ Reviewer 负责需求、评审、测试设计和最终验收，测试设计时�
 | S4.6 | tool | `DONE` | 下一 T 的测试设计，队列完成后进入 S5 |
 | S5 | tool | `PASS` | Reviewer 最终验收 |
 | S5 | tool | `REJECT` | 关联 T 返回 S4.2 |
-| S6 | reviewer | `PASS` | 人确认最终验收 |
+| S6 | reviewer | `PASS` | Tool 保存最终验收和交付清单，任务完成 |
 | 任意允许的阶段 | 当前发送方 | `ESCALATE` | Referee 仲裁 |
 | ARBITRATION | referee | `RULED` | 裁决指定的责任角色恢复原阶段 |
 | 任意允许的阶段 | 当前发送方 | `ESCALATE_HUMAN` / `NEED_INFO` | 人工队列 |

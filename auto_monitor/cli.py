@@ -1,3 +1,6 @@
+# AM-CONTRACT ENTRY-07: 明确选择发布入口的原生控制器。 验收 ENTRY1。
+# AM-CONTRACT ENTRY-08: 公开 CLI 默认选择原生任务执行。 验收 ENTRY1。
+# AM-CONTRACT COMP-10: 原生映射后的控制操作沿兼容命令委托。 验收 COMPAT2。
 """Command line for the unattended agent supervisor."""
 
 from __future__ import annotations
@@ -5,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 import time
 import uuid
@@ -22,6 +26,8 @@ from auto_monitor.redaction import safe, redact
 from auto_monitor.retention import run_storage
 from auto_monitor.git_history import GitHistoryError
 from auto_monitor.workspace import LockError
+from auto_monitor import native_handoff
+from auto_monitor.recovery_wait import CONTROLLER_ENV
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -69,7 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--resume", action="store_true", help="Continue an existing --run-dir instead of starting over")
     run.add_argument('--git-history', choices=('auto', 'required', 'off'), default='auto',
                      help='Track audit history; review-first publishes approved code to the business branch (default: auto)')
-    run.add_argument("--guard", action="store_true", help="Run a parent guardian that resumes the monitor after an unexpected exit")
+    run.add_argument("--guard", action="store_true", help="Run the Python compatibility guardian after an unexpected monitor exit")
     run.add_argument("--guard-restarts", type=_nonnegative_int, default=3, help="Maximum automatic monitor restarts, cumulative on resume (default: 3)")
     run.add_argument("--guard-delay", default="5s", help="Initial guardian restart delay; backs off to 60s (default: 5s)")
     run.add_argument("--guard-stop-timeout", default="30s", help="Graceful monitor shutdown deadline, then SIGKILL (default 30s)")
@@ -94,6 +100,9 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--check", action="append", default=[], help="Acceptance command assigned to Worker; repeat for multiple checks")
     run.add_argument("--check-timeout", default=None, help="Timeout for each acceptance command (default: 10m; inherited on resume)")
     run.add_argument("--run-dir", type=Path, help="Directory for prompts, logs, and the report")
+    run.add_argument("--native-task", type=Path, help="Create or migrate with a native tasks create JSON configuration")
+    run.add_argument("--native-data-dir", type=Path, help="Native task data directory shared with Web, desktop and CLI")
+    run.add_argument("--legacy", action="store_true", help="Use the Python compatibility executor for an unmigrated run")
     run.add_argument("--keep-rounds", type=_nonnegative_int, default=None, help="Retain artifacts and detailed records for the latest N rounds; 0 retains all (default: 100; inherited on resume)")
     run.add_argument("--modules", type=Path, help="Optional JSON array of module definitions: id, title, acceptance")
     run.add_argument('--workflow', choices=['review-first'], help='Reviewer plans first and approves local publication')
@@ -108,10 +117,10 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument('--quality-policy', type=Path, help='Immutable JSON requirements, baseline protection and verified-progress policy')
     run.add_argument('--check-source-alias', action='append', metavar='check:N=NAME',
                      help='Set FRONTEND_ROOT to an alias of the current workspace for one fixed check')
-    run.add_argument("--max-runtime", default="0", help="Total active monitor runtime budget, including resumed runs; 0 disables")
+    run.add_argument("--max-runtime", default="0", help="Total runtime budget including resumed runs; native default 10h, Python compatibility 0 disables")
     run.add_argument('--auto-merge-main', action=argparse.BooleanOptionalAction, default=None,
                      help='Verify each accepted commit and merge into the recorded source branch (main for standalone runs)')
-    run.add_argument("--max-agent-calls", type=_nonnegative_int, default=0, help="Total worker/reviewer turns across resumed runs; 0 disables")
+    run.add_argument("--max-agent-calls", type=_nonnegative_int, default=0, help="Total role turns across resumed runs; native default 1000, Python compatibility 0 disables")
     run.add_argument("--max-output-bytes", type=_positive_int, default=None, help="Combined output limit per subprocess (default: 8 MiB; inherited on resume)")
     run.add_argument(
         "--exec",
@@ -175,6 +184,9 @@ def build_parser() -> argparse.ArgumentParser:
     evolve.add_argument('--cycles',type=_positive_int,default=3,help='Maximum evolution cycles sharing the same budget (default 3)')
     evolve.add_argument('--max-runtime',help='Shared runtime budget (default 1h)')
     evolve.add_argument('--max-agent-calls',type=_positive_int,help='Shared model call budget (default 20)')
+    evolve.add_argument('--native-task',type=Path,help='Native evolution task and verification JSON')
+    evolve.add_argument('--native-data-dir',type=Path,help='Native evolution and task data directory')
+    evolve.add_argument('--legacy',action='store_true',help='Use Python evolution for an unmigrated project')
     evolve.add_argument('--new-session',action='store_true',
                         help='Start a separately authorized evolution session after verifying prior history')
     evolution_mode=evolve.add_mutually_exclusive_group()
@@ -184,7 +196,11 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def entrypoint() -> int:
+    return main(native=True)
+
+
+def main(argv: list[str] | None = None, *, native: bool = False) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == 'evolve' and args.new_session:
@@ -198,7 +214,52 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{name}: {'available' if ok else 'missing'}")
         return 0
     try:
+        run_dir = getattr(args, 'run_dir', None)
+        binding = native_handoff.read_binding(run_dir) if run_dir and args.command in {
+            'run', 'pause', 'stop', 'continue', 'watch', 'status',
+        } else None
+        if args.command in ('run', 'evolve') and args.legacy:
+            if binding or args.native_task or args.native_data_dir:
+                raise ValueError('--legacy 仅用于未迁移的 Python 任务，不能与原生绑定或配置一起使用')
+            native = False
+            print('使用兼容的 Python 控制器。', file=sys.stderr)
+        if args.command == 'run' and (native or binding or args.native_task or args.native_data_dir):
+            if not (binding or args.native_task):
+                if not native:
+                    raise ValueError('--native-data-dir requires --native-task')
+                if (args.provider.strip().lower() == 'command' or args.guard
+                        or os.environ.get(CONTROLLER_ENV) == 'console'):
+                    if args.native_data_dir:
+                        raise ValueError('--native-data-dir 只能用于原生控制器')
+                    print('使用兼容的 Python 任务执行器。迁移时请使用 --native-task。', file=sys.stderr)
+                    return _run(args)
+                if args.resume and not args.run_dir:
+                    raise ValueError('--resume requires --run-dir')
+                from auto_monitor.native_entrypoints import run_options
+                requirement = _load_requirement(args)
+                if args.resume and args.run_dir and not requirement:
+                    requirement = _saved_requirement(args.run_dir)
+                return native_handoff.run(args, run_options(args, requirement))
+            defaults = parser.parse_args(['run'])
+            native_options = {'run_dir', 'resume', 'native_task', 'native_data_dir'}
+            overrides = sorted(name.replace('_', '-') for name, value in vars(args).items()
+                               if name not in native_options and value != getattr(defaults, name))
+            if overrides:
+                raise ValueError('原生入口使用任务 JSON 及原生配置，不能混用旧参数：' + '、'.join(overrides))
+            return native_handoff.run(args)
+        if binding:
+            if args.command == 'watch' and (args.console_port is not None or args.task_id is not None):
+                raise ValueError('已绑定的运行目录不能同时查询其他控制台或任务编号')
+            return native_handoff.control(
+                binding, args.command, once=getattr(args, 'once', False),
+                interval=_parse_duration(args.interval) if args.command == 'watch' else None,
+            )
         if args.command=='evolve':
+            if args.native_task or args.native_data_dir or (native and not args.recover):
+                from auto_monitor.native_entrypoints import evolve
+                return evolve(args)
+            if native:
+                print('使用兼容的 Python 演进恢复处理历史发布事务。', file=sys.stderr)
             from auto_monitor.evolution import Evolution
             limit=_parse_duration(args.max_runtime if args.max_runtime is not None else '1h')
             call_limit=args.max_agent_calls if args.max_agent_calls is not None else 20
@@ -532,4 +593,4 @@ def _nonnegative_int(value: str) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(entrypoint())

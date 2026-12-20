@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "PCG1",
+    "PCG2",
+    "PCG3"
+  ],
+  "functions": [
+    {
+      "id": "PCG-01",
+      "file": "crates/auto-monitor-core/src/project_pipeline.rs",
+      "symbol": "groups",
+      "signature": "fn groups(&self) -> impl Iterator<Item = (&str, &[String])> + '_",
+      "criterion_ids": [
+        "PCG1",
+        "PCG2"
+      ],
+      "steps": [
+        "先返回原有检查和路径，再按稳定编号返回附加检查。"
+      ],
+      "comment": "按主检查和附加检查枚举覆盖范围。"
+    },
+    {
+      "id": "PCG-02",
+      "file": "crates/auto-monitor-core/src/project_pipeline.rs",
+      "symbol": "valid",
+      "signature": "fn valid(&self, version: u32) -> bool",
+      "criterion_ids": [
+        "PCG1",
+        "PCG2"
+      ],
+      "steps": [
+        "逐项检查编号、路径、大小。",
+        "拒绝辅助检查与主检查使用同一编号，以及不同组和免测范围重叠。"
+      ],
+      "comment": "核对范围及附加检查版本，拒绝跨组重叠。"
+    },
+    {
+      "id": "PCG-03",
+      "file": "crates/auto-monitor-core/src/project_pipeline.rs",
+      "symbol": "coverage_rules",
+      "signature": "pub(super) fn coverage_rules(state: &WorkflowState) -> Vec<crate::workflow_contract::DiffCoverage>",
+      "criterion_ids": [
+        "PCG2",
+        "PCG3"
+      ],
+      "steps": [
+        "仅为代码任务生成当前仓库的全部冻结规则。",
+        "沿用 100% 门槛。"
+      ],
+      "comment": "为当前代码仓库生成逐检查覆盖规则。"
+    },
+    {
+      "id": "PCG-04",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "run",
+      "signature": "pub(super) fn run(directory: &Path, state: &mut WorkflowState, checkpoint: &mut RunCheckpoint, control: &AtomicU8) -> Result<Option<Value>, String>",
+      "criterion_ids": [
+        "PCG2",
+        "PCG3"
+      ],
+      "steps": [
+        "一次读取全部相关 Git 变动行。",
+        "按各规则选择检查，核对匹配到的文件并保留各自回执。"
+      ],
+      "comment": "在开发候选上选择并核对每个适用的冻结覆盖检查。"
+    },
+    {
+      "id": "PCG-05",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "integration_check",
+      "signature": "pub(super) fn integration_check(directory: &Path, state: &WorkflowState, checkpoint: &RunCheckpoint, staged: &delivery::Integration, control: &AtomicU8) -> Result<Option<Value>, String>",
+      "criterion_ids": [
+        "PCG2",
+        "PCG3"
+      ],
+      "steps": [
+        "读取合入基线及候选，选择全部适用规则。",
+        "实际重跑检查并按同一编号记录覆盖。"
+      ],
+      "comment": "在合入候选重新核对每组适用的覆盖报告。"
+    },
+    {
+      "id": "PCG-06",
+      "file": "crates/auto-monitor-core/src/project_pipeline.rs",
+      "symbol": "sources",
+      "signature": "fn sources(&self) -> impl Iterator<Item = &String> + '_",
+      "criterion_ids": [
+        "PCG2",
+        "PCG3"
+      ],
+      "steps": [
+        "枚举所有覆盖源码路径，供项目范围检查使用。"
+      ],
+      "comment": "枚举所有覆盖源码路径，供项目范围检查使用。"
+    },
+    {
+      "id": "PCG-07",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "applicable_project_coverage",
+      "signature": "fn applicable_project_coverage<'a>(rules: &'a [workflow_contract::DiffCoverage], changed: &diff_coverage::ChangedLines) -> BTreeMap<&'a str, (String, &'a workflow_contract::DiffCoverage)>",
+      "criterion_ids": [
+        "PCG2",
+        "PCG3"
+      ],
+      "steps": [
+        "筛选当前 Git 变更涉及的覆盖检查，维持主组及附加组的回执编号。"
+      ],
+      "comment": "筛选当前 Git 变更涉及的覆盖检查，维持主组及附加组的回执编号。"
+    }
+  ],
+  "content": "每组报告由同一候选的已登记检查采集。保留主组已有回执编号，附加组附上原检查编号区分。原配置和原回执保持可读。"
+}

@@ -1,3 +1,4 @@
+// AM-CONTRACT FLOW-16: 人工和 Watchdog 只恢复合法的原阶段。 验收 FLOW3。
 //! Persisted, read-only readiness observations. Roles still own checks and acceptance.
 use crate::{
     agent_workflow::{self, WorkflowOutcome, WorkflowState},
@@ -37,11 +38,13 @@ pub(crate) enum WaitProbe {
         seconds: u64,
     },
     ConfigurationChanged,
+    ProjectPolicyReady,
     BudgetAvailable,
     StorageAvailable,
     SharedStorageAvailable,
     SourceCheckoutReady { repository: String,
     },
+    FinalEvidenceReady,
     SessionCleanup,
 }
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -148,9 +151,11 @@ fn read(directory: &Path) -> Result<Option<WaitRecord>, String> {
     }
     let record: WaitRecord = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
-    if record.version != 1
-        || !matches!(
-            record.resume_phase,
+    let supported_phase = match record.resume_phase {
+        RunPhase::Done => matches!(record.probe, WaitProbe::FinalEvidenceReady | WaitProbe::ProjectPolicyReady)
+            && !record.role_wait,
+        phase => matches!(
+            phase,
             RunPhase::Plan
                 | RunPhase::SpecCheck
                 | RunPhase::PlanAssignments
@@ -163,8 +168,9 @@ fn read(directory: &Path) -> Result<Option<WaitRecord>, String> {
                 | RunPhase::ArbitrationCheck
                 | RunPhase::Integrate
                 | RunPhase::Recover
-        )
-    {
+        ),
+    };
+    if record.version != 1 || !supported_phase {
         return Err("自动恢复记录的版本或恢复阶段无效".into());
     }
     match record.probe {
@@ -174,8 +180,10 @@ fn read(directory: &Path) -> Result<Option<WaitRecord>, String> {
         WaitProbe::BudgetAvailable
         | WaitProbe::StorageAvailable
         | WaitProbe::SharedStorageAvailable
+        | WaitProbe::ProjectPolicyReady
         | WaitProbe::SessionCleanup
             if !record.role_wait => {}
+        WaitProbe::FinalEvidenceReady if !record.role_wait && record.resume_phase == RunPhase::Done => {}
         _ => {
             WaitProbe::from_report(
                 &serde_json::to_value(&record.probe).map_err(|e| e.to_string())?,
@@ -421,6 +429,10 @@ fn check(
             config != record.config_digest,
             json!({"config_digest":config}),
         )),
+        WaitProbe::ProjectPolicyReady => {
+            let reason = agent_workflow::project_pipeline::verify_current(state).err();
+            Ok((reason.is_none(), json!({"reason":reason})))
+        }
         WaitProbe::RetryAfter { .. }
         | WaitProbe::TransportRetry { .. }
         | WaitProbe::SessionCleanup => Ok((
@@ -442,6 +454,10 @@ fn check(
             Ok((
                 ready,json!({"repository":repository,"branch":repo.source_branch,"reason":reason,"publication_ready":ready}),
             ))
+        }
+        WaitProbe::FinalEvidenceReady => {
+            let reason = agent_workflow::verify_final_evidence(state).err();
+            Ok((reason.is_none(), json!({"reason":reason})))
         }
         WaitProbe::StorageAvailable => {
             let bytes = agent_workflow::directory_bytes(directory)?;
@@ -594,8 +610,10 @@ pub(crate) fn apply(directory: &Path, mut observed: Observation) -> Result<bool,
             }
         }
     }
+    // Finalizing a saved delivery does not reserve another role call.
     if observed.ready
-        && !matches!(observed.record.probe, WaitProbe::SessionCleanup)
+        && !matches!(observed.record.probe, WaitProbe::SessionCleanup | WaitProbe::FinalEvidenceReady)
+        && !(observed.record.probe == WaitProbe::ProjectPolicyReady && checkpoint.phase == RunPhase::Done)
         && state.pending.is_none()
         && state.budget_block_reason().is_some()
     {
@@ -610,7 +628,7 @@ pub(crate) fn apply(directory: &Path, mut observed: Observation) -> Result<bool,
         observed.record.status = Status::Starting;
         observed.record.config_digest = observed.config;
         write(directory, &observed.record)?;
-        resume(directory, &state, &mut checkpoint, &observed.record)?;
+        resume(directory, &state, &mut checkpoint, &observed.record, "Watchdog")?;
     } else {
         write(directory, &observed.record)?;
     }
@@ -621,9 +639,13 @@ fn resume(
     state: &WorkflowState,
     checkpoint: &mut RunCheckpoint,
     record: &WaitRecord,
+    actor: &str,
 ) -> Result<(), String> {
     if checkpoint.phase == RunPhase::Waiting {
-        checkpoint.phase = record.resume_phase;
+        let action = if actor == "Human" { "resume-wait" } else { "ready" };
+        checkpoint.phase = crate::workflow_routes::transition(
+            checkpoint.phase, actor, action, record.resume_phase,
+        )?;
     }
     checkpoint.receipts.insert(OBSERVATION.into(),json!({"binding":state.binding,"probe":record.probe,"observation":record.last_observation,"fingerprint":digest(json!([record.probe,record.last_observation]).to_string().as_bytes()),"acceptance":false}));
     save_run(&state.checkpoint_directory, checkpoint).map_err(|e| e.to_string())
@@ -661,7 +683,7 @@ pub(crate) fn resume_manual(
         json!({"manual":true,"config_digest":config_digest(directory,state)?});
     record.last_error.clear();
     write(directory, &record)?;
-    resume(directory, state, checkpoint, &record)
+    resume(directory, state, checkpoint, &record, "Human")
 }
 pub(crate) fn launch_failed(directory: &Path, error: &str) -> Result<(), String> {
     if let Some(mut record) = read(directory)? {
@@ -730,6 +752,35 @@ mod tests {
         defer_role(&run, &state, &checkpoint).unwrap();
         (Fixture(root), run, state, checkpoint)
     }
+    #[test]
+    fn final_evidence_wait_at_the_call_limit_can_recover_without_a_role_call() {
+        let (_fixture, run, mut state, mut checkpoint) =
+            fixture(json!({"kind":"configuration_changed"}));
+        state.config.max_agent_calls = state.calls;
+        assert!(state.budget_block_reason().is_some());
+        checkpoint.phase = RunPhase::Done;
+        let report = run.join("accepted-report.json");
+        let good = b"approved report";
+        fs::write(&report, b"changed report").unwrap();
+        state.deliveries.push(json!({"kind":"accepted","task_id":"FINAL",
+            "input_revision":state.binding.input_revision,
+            "controller_check":{"report":report,"report_sha256":digest(good),"artifact_hashes":{}}}));
+        save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+        save_json(&run.join("workflow.json"), &state).unwrap();
+        defer(&run, &state, WaitProbe::FinalEvidenceReady, "缺少最终交付证据".into()).unwrap();
+        let first = observe(&run, clock() + 30).unwrap().unwrap();
+        assert!(!apply(&run, first).unwrap());
+        assert_eq!(read(&run).unwrap().unwrap().attempts, 0);
+        fs::write(report, good).unwrap();
+        let next = observe(&run, clock() + 120).unwrap().unwrap();
+        assert!(apply(&run, next).unwrap());
+        let saved = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+        assert_eq!(saved.phase, RunPhase::Done);
+        assert_eq!(saved.budget, checkpoint.budget);
+        assert_eq!(saved.receipts[OBSERVATION]["acceptance"], false);
+        assert_eq!(agent_workflow::read(&run).unwrap().calls, state.calls);
+    }
+
     #[test]
     fn long_retry_delay_and_a_reserved_last_resume_survive_an_incomplete_transition() {
         let (_fixture, run, state, checkpoint) =

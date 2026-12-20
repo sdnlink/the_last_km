@@ -280,6 +280,10 @@ fn role_child() {
         }
     }
     let mut report = context["report_template"].clone();
+    if development_support::worker_detail(&context, &mut report) {
+        fs::write(report_path, report.to_string()).unwrap();
+        return;
+    }
     if context["requirement"].as_str().unwrap().contains("worker-blocked-replan")
         && context["stage"] == "execute" && context["task"]["id"] == "BUILD"
         && context["receipts"]["/recovery/referee"].is_null()
@@ -1089,6 +1093,8 @@ fn role_child() {
     {
         report["after_accept"] = json!("coverage");
     }
+    development_support::design_details(&context, &mut report);
+    development_support::review_design(&mut report);
     fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
     println!(
         "native-role-report-ready:{}:{}",
@@ -1096,6 +1102,10 @@ fn role_child() {
         context["task"]["id"].as_str().unwrap_or("")
     );
 }
+
+#[path = "support/development.rs"]
+#[allow(dead_code)]
+mod development_support;
 
 #[test]
 fn invalid_terminal_handoff_is_rejected_before_final_publication() {

@@ -14,8 +14,10 @@ for(const width of [1900,1200,390])test(`execution canvas, running tasks and uni
  const api=async(route,payload)=>{const response=await fetch(url+route,payload?{method:'POST',headers:{'content-type':'application/json',origin:url},body:JSON.stringify(payload)}:{});if(!response.ok)throw Error(await response.text());return response.json();};
  await api('/api/tasks',{name:'运行中的命令',modules:[{name:'持续输出',program:process.execPath,args:['-e',"console.log('started');setInterval(()=>console.log('tick'),250)"],cwd:project}]});
  const role={program:adapter,provider:'codex',model:'before-model',reasoning_effort:'medium'};await api('/api/tasks',{name:'模型配置任务',agent:{requirement:'检查运行与角色设置',cwd:project,worker:role,reviewer:role,referee:role,max_agent_calls:20,max_runtime_seconds:600}});
- await api('/api/tasks',{name:'未启用裁判的任务',agent:{requirement:'保留可选裁判配置',cwd:project,worker:role,reviewer:role,max_agent_calls:20,max_runtime_seconds:600}});
+ await api('/api/tasks',{name:'未启用裁判的任务',agent:{task_type:'documentation',requirement:'保留可选裁判配置',cwd:project,worker:role,reviewer:role,max_agent_calls:20,max_runtime_seconds:600}});
+ await api('/api/tasks',{name:'继承裁判的代码任务',agent:{task_type:'code',requirement:'验证裁判继承',cwd:project,worker:role,reviewer:role,max_agent_calls:20,max_runtime_seconds:600}});
  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:1000}}),errors=[];page.setDefaultTimeout(12000);page.on('pageerror',e=>errors.push(String(e)));
+ if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});
  await page.goto(url);await page.getByRole('button',{name:'运行中的命令',exact:true}).click();await page.getByRole('button',{name:'运行任务',exact:true}).click();
  const processPanel=page.locator('.execution-process');assert.equal(await processPanel.evaluate(node=>node.open),false);await openExecutionView(page,'执行过程');
  const dashboard=page.getByRole('region',{name:'任务执行看板'});await page.waitForFunction(()=>document.querySelector('.execution-dashboard')?.dataset.active==='true');await page.getByRole('navigation',{name:'正在运行的任务'}).getByRole('button',{name:'查看运行任务：运行中的命令',exact:true}).waitFor();await page.getByRole('list',{name:'任务动态',exact:true}).locator(':scope>li>details>summary').filter({hasText:'started'}).waitFor();
@@ -68,6 +70,24 @@ for(const width of [1900,1200,390])test(`execution canvas, running tasks and uni
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS)await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`settings-${width}.png`)});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await settings.getByRole('button',{name:'关闭设置',exact:true}).click();
  await page.getByRole('button',{name:'未启用裁判的任务',exact:true}).click();await page.getByRole('tab',{name:'任务配置',exact:true}).click();const optional=page.locator('[data-settings-section="roles"]');await openWorkspacePanel(page,optional);await page.waitForFunction(()=>!document.querySelector('[data-settings-section=roles] [name=worker-model]').disabled);assert.equal(await optional.locator('[name="referee-program"]').inputValue(),'');await optional.locator('[name="worker-model"]').fill('optional-task-model');await optional.getByRole('button',{name:'保存角色',exact:true}).click();await optional.getByRole('status').getByText(/角色配置已保存/).waitFor();const optionalSaved=JSON.parse(await readFile(path.join(data,'native-runs/task-3/workflow.json'),'utf8'));assert.equal(optionalSaved.config.referee,null);assert.equal(optionalSaved.config.worker.model,'optional-task-model');
+ await page.getByRole('button',{name:'继承裁判的代码任务',exact:true}).click();
+ await page.getByRole('tab',{name:'任务配置',exact:true}).click();
+ const inherited=page.locator('[data-settings-section="roles"]');
+ await openWorkspacePanel(page,inherited);
+ await page.waitForFunction(()=>!document.querySelector('[data-settings-section=roles] [name=reviewer-model]').disabled);
+ await inherited.locator('[name="reviewer-model"]').fill('updated-reviewer');
+ await inherited.getByRole('button',{name:'保存角色',exact:true}).click();
+ await inherited.getByRole('status').getByText(/角色配置已保存/).waitFor();
+ const inheritedSaved=JSON.parse(await readFile(path.join(data,'native-runs/task-4/workflow.json'),'utf8'));
+ assert.equal(inheritedSaved.referee_inherits_reviewer,true);
+ assert.equal(inheritedSaved.config.referee.model,'updated-reviewer');
+ assert.equal(await inherited.locator('[name="referee-model"]').inputValue(),'updated-reviewer');
+ await inherited.locator('[name="referee-model"]').fill('explicit-referee');
+ await inherited.getByRole('button',{name:'保存角色',exact:true}).click();
+ await page.waitForFunction(()=>!document.querySelector('[data-settings-section=roles] [name=referee-model]').disabled);
+ const explicitSaved=JSON.parse(await readFile(path.join(data,'native-runs/task-4/workflow.json'),'utf8'));
+ assert.equal(explicitSaved.referee_inherits_reviewer,false);
+ assert.equal(explicitSaved.config.referee.model,'explicit-referee');
  await api('/api/tasks/task-3/queue',{text:'后续界面需求'});assert.equal((await api('/api/tasks')).find(row=>row.id==='task-3').status,'Pending');
  if(width>=980){
   const separator=page.getByRole('separator',{name:'调整任务侧栏宽度',exact:true}),aside=page.locator('.workspace>aside'),initial=await aside.boundingBox(),handle=await separator.boundingBox();
@@ -76,4 +96,8 @@ for(const width of [1900,1200,390])test(`execution canvas, running tasks and uni
   const createBefore=await page.locator('#create-task').boundingBox();for(let index=0;index<25;index++)await api('/api/tasks',{name:'滚动任务 '+index,modules:[{name:'Version',program:process.execPath,args:['--version'],cwd:project}]});await page.reload();const list=page.locator('#task-list');await list.getByRole('button',{name:'滚动任务 24',exact:true}).waitFor({state:'attached'});assert.equal(await list.evaluate(node=>node.scrollHeight>node.clientHeight),true);await list.getByRole('button',{name:'滚动任务 24',exact:true}).click();await page.getByRole('region',{name:'滚动任务 24',exact:true}).waitFor();assert.ok(await list.evaluate(node=>node.scrollTop)>0);assert.ok(Math.abs((await page.locator('#create-task').boundingBox()).y-createBefore.y)<2);await list.evaluate(node=>node.scrollTop=0);await list.getByRole('button',{name:'模型配置任务',exact:true}).click();
  }
  assert.deepEqual(errors,[]);
+ if(process.env.AUTO_MONITOR_UI_COVERAGE){
+   await mkdir(process.env.AUTO_MONITOR_UI_COVERAGE,{recursive:true});
+   await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,`roles-${width}.json`),JSON.stringify(await page.coverage.stopJSCoverage()));
+ }
 });

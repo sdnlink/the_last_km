@@ -1,14 +1,14 @@
 # 系统自身代码的自动进化
 
-本页描述 Python 兼容入口。原生 `auto-monitor-cli evolve` 的独立回归、只读计划与尚未等效的行为见 [原生演进说明](native-evolution.md)。
+本页描述历史 Python 演进事务及其恢复。公开 `auto-monitor evolve` 的普通预览和新任务使用 [原生演进](native-evolution.md)。
 
 自进化控制器保留已有独立回归和推广流程。其历史子任务沿原模式恢复；新子任务可用 `evolve --pipeline-mode=protocol` 选择职责分离协议，显式的 Python `RunConfig.pipeline_mode` 也会传入新子任务。省略参数的旧 API 保留兼容语义。协议子任务由 Worker 执行工作、Reviewer 接收，控制器仍须在独立干净副本完成原有推广检查。
 
 
-`auto-monitor evolve` 会修改 auto-monitor 自身源码。它与仅保存经验的 `experience` 不同：由旧版本控制器监督模型生成新版本，并在独立审核、完整回归和启用检查通过后更新本地源分支。
+Python 演进由旧版本控制器监督模型生成新版本，并在独立审核、完整回归和启用检查通过后更新本地源分支。以下调用用于历史 Python 执行及回归。
 
 ```sh
-auto-monitor evolve --cwd /path/to/auto_monitor --provider codex --reviewer claude
+auto-monitor evolve --legacy --cwd /path/to/auto_monitor --provider codex --reviewer claude
 ```
 
 默认最多执行 3 个周期，共享 1 小时和 20 次模型调用预算。周期之间不会重置额度；当前候选失败会留在隔离工作副本中，系统选择其他未处理问题。停止、预算耗尽、原分支有并发修改、基线不可验证或启用失败回退时结束当前循环，保留原因和证据。
@@ -30,7 +30,7 @@ auto-monitor evolve --cwd /path/to/auto_monitor --provider codex --reviewer clau
 只读查看下一改进计划，不调用模型或创建状态目录：
 
 ```sh
-auto-monitor evolve --cwd /path/to/auto_monitor --plan-only
+auto-monitor evolve --legacy --cwd /path/to/auto_monitor --plan-only
 ```
 
 可重复提供 `--evidence-root <运行目录的父目录>`。`--cycles`、`--max-runtime`、`--max-agent-calls` 控制整个循环。演进记录位于私有项目状态目录的 `evolution/<周期>/evolution.json`，每周期保留独立工作副本、监督运行及基线/候选检查日志。

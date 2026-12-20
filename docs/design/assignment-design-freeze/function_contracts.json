@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "FREEZE1",
+    "FREEZE2",
+    "FREEZE3"
+  ],
+  "functions": [
+    {
+      "id": "FRZ-01",
+      "signature": "prepare(checkpoint: &mut RunCheckpoint, proposal: &Value, review: &Value)",
+      "contract": "仅从已审核规范及结构化派单写入冻结请求，保留编号历史。"
+    },
+    {
+      "id": "FRZ-02",
+      "signature": "persist(directory: &Path, state: &WorkflowState, checkpoint: &mut RunCheckpoint) -> Result<bool, String>",
+      "contract": "先恢复材料、再登记 Git tag，返回是否新增冻结回执。Git 标签不写需求内容。"
+    },
+    {
+      "id": "FRZ-03",
+      "signature": "save_text(path: &Path, bytes: &[u8]) -> Result<(), StorageError>",
+      "contract": "以私有文件权限保存，部分失败保留原文件。"
+    },
+    {
+      "id": "FRZ-04",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs",
+      "symbol": "record_input",
+      "criterion_ids": [
+        "FREEZE1"
+      ],
+      "signature": "record_input(state: &WorkflowState, checkpoint: &mut RunCheckpoint)",
+      "contract": "只记录代码任务的 Reviewer 需求阶段输入，同版本保持不变。"
+    }
+  ]
+}

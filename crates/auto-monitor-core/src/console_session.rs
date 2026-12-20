@@ -1,3 +1,5 @@
+// AM-CONTRACT COMP-07: 对同一兼容运行目录在原生任务记录中保存唯一映射。 验收 COMPAT1。
+// AM-CONTRACT COMP-08: 原生兼容入口沿现有导入和任务创建流程受理。 验收 COMPAT3。
 //! Shared native task lifecycle for CLI, HTTP and Tauri. Python is not invoked.
 use std::{
     collections::{BTreeMap, HashSet},
@@ -95,6 +97,14 @@ struct Record {
     archive: Option<archive::ArchiveMetadata>,
     #[serde(default)]
     retention: Option<retention::Policy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    compatibility: Option<CompatibilityOrigin>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct CompatibilityOrigin {
+    key: String,
+    request: String,
 }
 
 struct SessionState {
@@ -222,6 +232,9 @@ impl Session {
                 let inputs = crate::agent_workflow::pending_inputs(&run)?;
                 let rows = inputs.as_array().ok_or("待处理需求记录无效")?;
                 if rows.is_empty() {
+                    return Ok(());
+                }
+                if crate::agent_workflow::final_delivery_pending_for_run(&run)? {
                     return Ok(());
                 }
                 let directions = rows.iter().any(|row| row["action"] == "directions");
@@ -745,6 +758,7 @@ impl Session {
                         legacy: true,
                         archive: None,
                         retention: None,
+                        compatibility: None,
                     };
                     self.persist(&record)?;
                     state.records.push(record);
@@ -760,7 +774,67 @@ impl Session {
                     .agent
                     .as_ref()
                     .ok_or("继续旧任务须配置原生角色与目标工作区")?;
-                self.create_task_with_legacy(input, Some(old))
+                self.create_task_with_legacy(input, Some(old), None)
+            }
+            "compatibility-create" => {
+                let source = Path::new(
+                    payload["run_dir"].as_str().ok_or("缺少兼容运行目录")?,
+                )
+                .canonicalize()
+                .map_err(message)?;
+                if !source.is_dir() {
+                    return Err("兼容运行目录必须存在".into());
+                }
+                let key = crate::execution_evidence::digest(source.to_string_lossy().as_bytes());
+                let request = crate::execution_evidence::digest(
+                    json!([payload["legacy"], payload["input"]]).to_string().as_bytes(),
+                );
+                let mut input: CreateTask =
+                    serde_json::from_value(payload["input"].clone()).map_err(message)?;
+                let agent = input
+                    .agent
+                    .as_mut()
+                    .ok_or("兼容运行需要原生角色任务配置")?;
+                let legacy = if payload["legacy"] == true {
+                    let (id, _) = crate::legacy_import::snapshot(&source, directory)?;
+                    let snapshot = crate::legacy_import::prepare_continuation(directory, &id)?;
+                    let saved = &snapshot["state"];
+                    if let Some(root) = saved["cwd"].as_str() {
+                        if Path::new(root).canonicalize().map_err(message)?
+                            != agent.cwd.canonicalize().map_err(message)?
+                        {
+                            return Err("原生续接工作区与旧任务工作区不同".into());
+                        }
+                    }
+                    let usage = &saved["usage"];
+                    if let Some(limit) = usage["max_agent_calls"].as_u64().filter(|&n| n > 0) {
+                        agent.max_agent_calls = agent.max_agent_calls.min(limit);
+                    }
+                    if let Some(limit) = usage["max_runtime_s"].as_f64().filter(|&n| n > 0.0) {
+                        agent.max_runtime_seconds = agent.max_runtime_seconds.min(limit.ceil() as u64);
+                    }
+                    if let Some(checks) = saved["checks"].as_array() {
+                        for (index, command) in checks.iter().enumerate() {
+                            let id = format!("check:{}", index + 1);
+                            let command = command.as_str().ok_or("旧任务检查命令无效")?;
+                            if agent.checks.get(&id).is_some_and(|current| current != command) {
+                                return Err(format!("原生续接配置与旧任务检查 {id} 冲突"));
+                            }
+                            agent
+                                .checks
+                                .entry(id)
+                                .or_insert_with(|| command.to_owned());
+                        }
+                    }
+                    Some(snapshot)
+                } else if payload["legacy"] == false {
+                    None
+                } else {
+                    return Err("兼容运行须明确是否导入旧检查点".into());
+                };
+                self.create_task_with_legacy(
+                    input, legacy, Some(CompatibilityOrigin { key, request }),
+                )
             }
             "attachments-upload" => crate::attachments::upload(directory, &payload),
             "doctor" => crate::native_doctor::inspect(directory, &payload),
@@ -1289,7 +1363,7 @@ impl Session {
         }
         let result = crate::agent_workflow::manage(&run, action, &payload)?;
         state.records[index].agent = Some(crate::agent_workflow::read(&run)?.config);
-        if action == "directions"
+        if action == "directions" && !crate::agent_workflow::final_delivery_pending_for_run(&run)?
             || (action == "queue" && state.records[index].task.status == RunStatus::Succeeded)
         {
             state.records[index].task.status = RunStatus::Pending;
@@ -1510,6 +1584,7 @@ impl Session {
                 legacy: false,
                 archive: None,
                 retention: None,
+                compatibility: None,
             });
         }
         let mut ids = HashSet::new();
@@ -1662,13 +1737,15 @@ impl Session {
     }
 
     pub fn create_task(&self, input: CreateTask) -> Result<Value, String> {
-        self.create_task_with_legacy(input, None)
+        self.create_task_with_legacy(input, None, None)
     }
 
+    // AM-CONTRACT PE-05: 分配任务编号前读取应用侧的项目执行配置并验证完整请求。
     fn create_task_with_legacy(
         &self,
         mut input: CreateTask,
         mut legacy: Option<Value>,
+        compatibility: Option<CompatibilityOrigin>,
     ) -> Result<Value, String> {
         if let Some(policy) = &input.retention {
             policy.validate()?;
@@ -1712,11 +1789,23 @@ impl Session {
         }
         if let Some(agent) = &mut input.agent {
             crate::agent_workflow::design::configure(agent);
-            crate::agent_workflow::project_pipeline::configure(agent)?;
+            crate::agent_workflow::project_pipeline::configure(agent, self.0.directory.as_deref())?;
             agent.validate()?;
             agent.validate_service_limits(self.0.directory.as_ref().unwrap())?;
         }
         let mut state = self.0.state.lock().unwrap();
+        if let Some((record, origin, saved)) = compatibility.as_ref().and_then(|origin| {
+            state.records.iter().find_map(|record| {
+                record.compatibility.as_ref()
+                    .filter(|saved| saved.key == origin.key)
+                    .map(|saved| (record, origin, saved))
+            })
+        }) {
+            if saved.request == origin.request {
+                return serde_json::to_value(&record.task).map_err(message);
+            }
+            return Err("此兼容运行目录已绑定，请恢复原任务或使用新的运行目录".into());
+        }
         let sequence = self
             .0
             .directory
@@ -1775,6 +1864,7 @@ impl Session {
             legacy: false,
             archive: None,
             retention: input.retention.clone(),
+            compatibility,
         };
         for (i, module) in input.modules.into_iter().enumerate() {
             if module.name.trim().is_empty() {

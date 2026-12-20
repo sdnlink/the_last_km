@@ -1,5 +1,96 @@
 use super::*;
 
+#[test]
+fn coverage_groups_require_distinct_checks_and_disjoint_paths() {
+    let project = Project::new();
+    let file = project.0.join(FILE);
+    let valid = json!({"version":2,"required_checks":["tests"],
+        "publication_checks":{"build":"tests","lint":"tests","tests":"tests",
+            "secret_scan":"tests","security_scan":"tests"},
+        "coverage":{"check_id":"native","source_paths":["crates"],"exempt_paths":["docs"],
+            "additional_checks":{"python":["auto_monitor"],"javascript":["web"]}}});
+    for (field, invalid) in [
+        ("native", json!(["other"])),
+        ("bad id", json!(["other"])),
+        ("javascript", json!(["crates/sub"])),
+        ("javascript", json!(["docs"])),
+        ("javascript", json!([])),
+        ("javascript", json!(["../outside"])),
+    ] {
+        let mut policy = valid.clone();
+        policy["coverage"]["additional_checks"][field] = invalid;
+        save_json(&file, &policy).unwrap();
+        assert!(load(&file).is_err(), "{policy}");
+    }
+    let mut legacy = valid.clone();
+    legacy["version"] = json!(1);
+    save_json(&file, &legacy).unwrap();
+    assert!(load(&file).is_err());
+    save_json(&file, &valid).unwrap();
+    let mut state = project.state();
+    state.config.task_type = "code".into();
+    state.config.development_kind = Some(DevelopmentKind::Feature);
+    state.config.checks.insert("tests".into(), "test".into());
+    state.project_policies = read_policies(&state.config, &state.config.cwd).unwrap();
+    let collector = serde_json::from_value::<crate::coverage_collection::LlvmCollector>(
+        json!({"profdata":"/profdata","cov":"/cov","binaries":["test"]}),
+    ).unwrap();
+    for id in ["native", "javascript"] {
+        state.config.coverage_collectors.insert(id.into(), collector.clone());
+    }
+    assert!(validate(&state.config, &state.project_policies)
+        .unwrap_err()
+        .contains("python"));
+    state.config.coverage_collectors.insert("python".into(), collector);
+    assert!(validate(&state.config, &state.project_policies).is_ok());
+    let rules = coverage_rules(&state);
+    assert_eq!(rules.iter().map(|rule| rule.check_id.as_str()).collect::<Vec<_>>(),
+        ["native", "javascript", "python"]);
+    assert_eq!(rules[2].paths, ["auto_monitor"]);
+    assert!(rules.iter().all(|rule| rule.minimum_percent == 100));
+}
+
+#[test]
+fn publication_policy_requires_complete_declared_commands_and_captured_results() {
+    let project = Project::new();
+    let file = project.0.join(FILE);
+    let mut raw = json!({"version":2,"required_checks":["tests"],
+        "coverage":{"check_id":"cov","source_paths":["src"]},
+        "publication_checks":{"build":"build","lint":"lint","tests":"tests",
+            "secret_scan":"secrets","security_scan":"security"}});
+    let correct = raw.clone();
+    raw["publication_checks"].as_object_mut().unwrap().remove("build");
+    save_json(&file, &raw).unwrap();
+    assert!(load(&file).unwrap_err().contains("build"));
+    raw = correct.clone();
+    raw["publication_checks"]["build"] = json!("bad id");
+    save_json(&file, &raw).unwrap();
+    assert!(load(&file).unwrap_err().contains("检查编号"));
+    save_json(&file, &correct).unwrap();
+    let policy = load(&file).unwrap().unwrap();
+    let mut state = project.state();
+    state.config.task_type = "code".into();
+    state.config.development_kind = Some(DevelopmentKind::Feature);
+    state.config.checks.insert("tests".into(), "run-tests".into());
+    state.project_policies.insert("main".into(), policy);
+    assert!(validate(&state.config, &state.project_policies).unwrap_err().contains("发布检查 build"));
+    let mut incomplete = state.project_policies.clone();
+    incomplete.get_mut("main").unwrap().publication_checks = None;
+    assert!(validate(&state.config, &incomplete).unwrap_err().contains("须配置 publication_checks"));
+    let checks = state.project_policies["main"].publication_checks.as_ref().unwrap();
+    let ids = checks.check_ids();
+    let mut gate = json!({"checks":ids.map(|(_, id)|json!({
+        "check_id":id,"passed":true,"exit_code":0,"command":"run check",
+        "stdout":"stdout.log","stderr":"stderr.log","artifact_paths":["stdout.log","stderr.log"]
+    })),"artifact_hashes":{"stdout.log":"sample","stderr.log":"sample"}});
+    assert_eq!(publication_check_evidence(checks, &gate).unwrap().len(), 5);
+    gate["checks"][3]["passed"] = json!(false);
+    assert!(publication_check_evidence(checks, &gate).unwrap_err().contains("secret_scan"));
+    gate["checks"][3]["passed"] = json!(true);
+    gate["artifact_hashes"].as_object_mut().unwrap().remove("stderr.log");
+    assert!(publication_check_evidence(checks, &gate).unwrap_err().contains("build"));
+}
+
 pub(in crate::agent_workflow) struct Project(pub(in crate::agent_workflow) PathBuf);
 
 impl Project {

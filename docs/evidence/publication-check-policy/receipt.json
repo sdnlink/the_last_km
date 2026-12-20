@@ -1,0 +1,151 @@
+{
+  "heartbeat": "210bf4db",
+  "unit_of_work": "publication-check-policy",
+  "cli": {
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 29,
+    "before": "e8484a2c05d16075b46a6d700386870ef51babfc",
+    "after": "8559aecdd67ca9c9f15de23ec1ad806be66abdb4",
+    "rejected_tree": "19867dab6072aa6efcd64e86a7a6ca29c6e7d0dd",
+    "accepted_tree": "b368e9f7e94fa64d226ff550ad8f4ef5740ed29b",
+    "publication_checks": {
+      "build": {
+        "check_id": "build",
+        "exit_code": 0,
+        "stderr": "/tmp/am-publication-policy-cli-v2/data/native-runs/task-1/verification/000019/attempt-0001/1-stderr.log",
+        "stdout": "/tmp/am-publication-policy-cli-v2/data/native-runs/task-1/verification/000019/attempt-0001/1-stdout.log"
+      },
+      "lint": {
+        "check_id": "lint",
+        "exit_code": 0,
+        "stderr": "/tmp/am-publication-policy-cli-v2/data/native-runs/task-1/verification/000019/attempt-0001/5-stderr.log",
+        "stdout": "/tmp/am-publication-policy-cli-v2/data/native-runs/task-1/verification/000019/attempt-0001/5-stdout.log"
+      },
+      "secret_scan": {
+        "check_id": "scan-secrets",
+        "exit_code": 0,
+        "stderr": "/tmp/am-publication-policy-cli-v2/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log",
+        "stdout": "/tmp/am-publication-policy-cli-v2/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log"
+      },
+      "security_scan": {
+        "check_id": "scan-security",
+        "exit_code": 0,
+        "stderr": "/tmp/am-publication-policy-cli-v2/data/native-runs/task-1/verification/000019/attempt-0001/7-stderr.log",
+        "stdout": "/tmp/am-publication-policy-cli-v2/data/native-runs/task-1/verification/000019/attempt-0001/7-stdout.log"
+      },
+      "tests": {
+        "check_id": "test-suite",
+        "exit_code": 0,
+        "stderr": "/tmp/am-publication-policy-cli-v2/data/native-runs/task-1/verification/000019/attempt-0001/9-stderr.log",
+        "stdout": "/tmp/am-publication-policy-cli-v2/data/native-runs/task-1/verification/000019/attempt-0001/9-stdout.log"
+      }
+    }
+  },
+  "tests": {
+    "am-publication-policy-first-build.log": [],
+    "am-publication-policy-check.log": [],
+    "am-publication-policy-native.log": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 28.51s"
+    ],
+    "am-publication-policy-final.log": [
+      "test result: ok. 138 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.12s",
+      "test result: ok. 35 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 31.51s",
+      "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s",
+      "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+      "test result: ok. 29 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 107.60s"
+    ],
+    "am-publication-policy-llvm13.log": [
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 37.04s"
+    ],
+    "am-publication-policy-clippy.log": [],
+    "am-publication-policy-v2-build.log": [],
+    "am-publication-policy-v2-regression.log": [
+      "test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 130 filtered out; finished in 0.07s"
+    ],
+    "v2.log": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 138 filtered out; finished in 0.03s"
+    ],
+    "v2-strict.log": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 40.34s"
+    ]
+  },
+  "coverage": {
+    "scope": "project_pipeline.rs selected policy admission and evidence logic",
+    "ranges": [
+      [
+        36,
+        41
+      ],
+      [
+        107,
+        117
+      ],
+      [
+        320,
+        331
+      ],
+      [
+        346,
+        375
+      ]
+    ],
+    "hit": 55,
+    "measured": 56,
+    "uncovered": [
+      329
+    ]
+  },
+  "heartbeat_active": true,
+  "independent_source_review": false,
+  "raw_evidence": [
+    {
+      "path": "/tmp/am-publication-policy-first-build.log",
+      "sha256": "1d3106ea4763758255e6d174a0e68bc69dd3ea8e882251a3606d7dede4913d05"
+    },
+    {
+      "path": "/tmp/am-publication-policy-check.log",
+      "sha256": "ea06f3c3befb0e8198420ab8c6dd2db2970ee1ef572008d0b6ad54b23f4f0522"
+    },
+    {
+      "path": "/tmp/am-publication-policy-native.log",
+      "sha256": "243aa9eb9b805a027bdf55af2ac9d71018e5387680ce5c1484ea9b16e8aba96e"
+    },
+    {
+      "path": "/tmp/am-publication-policy-final.log",
+      "sha256": "66a896e91aa3efe24a461579f0cfeebd7c436a02f6d655d12cf77844e8c1a1a6"
+    },
+    {
+      "path": "/tmp/am-publication-policy-llvm13.log",
+      "sha256": "3f6f7200fb2a8fb3c5b2313c2d55699b1b3bc7b9c6b351655aea5de1c621499b"
+    },
+    {
+      "path": "/tmp/am-publication-policy-clippy.log",
+      "sha256": "b8461a57fef48e3f3fb7da42d45403def5d8265f440f6ca8bf3686d162ceca5b"
+    },
+    {
+      "path": "/tmp/am-publication-policy-v2-build.log",
+      "sha256": "54556439591c442f1d3431af3979df21225d33a6829b722c4ff5d83c81b445f2"
+    },
+    {
+      "path": "/tmp/am-publication-policy-v2-regression.log",
+      "sha256": "47ffb4defd2ccafe7bcca159a393e84431fef114c1e51562482b3dc8e1e74f85"
+    },
+    {
+      "path": "/tmp/am-publication-policy-coverage/v2.log",
+      "sha256": "792717594161b1e0bb4691208794ead0fe166ef48ae2daeba8e19c0c25454c4f"
+    },
+    {
+      "path": "/tmp/am-publication-policy-coverage/v2-strict.log",
+      "sha256": "061a41608fc58aa78d077d923e8c84abd32f4ad02b87c1e8aecdcb16b81d38b1"
+    },
+    {
+      "path": "/tmp/am-publication-policy-coverage/result.lcov",
+      "sha256": "1aa64d8f90584ac0efabdbf887ab73d6174a13b7a9e427243cc65dcfc19a1f6e"
+    },
+    {
+      "path": "/tmp/am-publication-policy-cli-v2/receipt.json",
+      "sha256": "f56816c15193aa6499e89dd32b3a13d848099b5b172d5c31411619d4f8817caf"
+    }
+  ]
+}

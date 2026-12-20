@@ -1,0 +1,1 @@
+{"version":1,"stage":"design_document","criterion_ids":["TRACE1","TRACE2","TRACE3"],"functions":[],"content":{"TRACE1":"代码交付前复核冻结文件、派单对应的需求与详设、Git 标签及候选绑定。资料损坏或标签移动时保留审核与候选。","TRACE2":"交付清单由实际审核、检查及 Git 结果生成逐派单追溯记录，旧记录仍可读取。","TRACE3":"修复冻结材料后复用已捕获审核继续，中断或重试不制造重复提交。"}}

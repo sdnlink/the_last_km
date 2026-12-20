@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "ENTRY1",
+    "ENTRY2",
+    "ENTRY3",
+    "ENTRY4"
+  ],
+  "content": "使用实际原生命令、配置、数据存储和历史恢复证据核对。",
+  "functions": [
+    {
+      "id": "ENTRY-01",
+      "file": "auto_monitor/native_entrypoints.py",
+      "symbol": "role",
+      "signature": "role(provider, model, effort='', backend='', *, mode='', reviewer=False)",
+      "criterion_ids": [
+        "ENTRY1"
+      ]
+    },
+    {
+      "id": "ENTRY-02",
+      "file": "auto_monitor/native_entrypoints.py",
+      "symbol": "seconds",
+      "signature": "seconds(value)",
+      "criterion_ids": [
+        "ENTRY1"
+      ]
+    },
+    {
+      "id": "ENTRY-03",
+      "file": "auto_monitor/native_entrypoints.py",
+      "symbol": "run_options",
+      "signature": "run_options(args, requirement)",
+      "criterion_ids": [
+        "ENTRY1"
+      ]
+    },
+    {
+      "id": "ENTRY-04",
+      "file": "auto_monitor/native_entrypoints.py",
+      "symbol": "evolve",
+      "signature": "evolve(args)",
+      "criterion_ids": [
+        "ENTRY3"
+      ]
+    },
+    {
+      "id": "ENTRY-05",
+      "file": "auto_monitor/native_entrypoints.py",
+      "symbol": "console",
+      "signature": "console(argv=None)",
+      "criterion_ids": [
+        "ENTRY2"
+      ]
+    },
+    {
+      "id": "ENTRY-06",
+      "file": "auto_monitor/native_handoff.py",
+      "symbol": "run",
+      "signature": "run(args, document=None)",
+      "criterion_ids": [
+        "ENTRY1"
+      ]
+    },
+    {
+      "id": "ENTRY-07",
+      "file": "auto_monitor/cli.py",
+      "symbol": "main",
+      "signature": "main(argv=None, *, native=False)",
+      "criterion_ids": [
+        "ENTRY1"
+      ]
+    },
+    {
+      "id": "ENTRY-08",
+      "file": "auto_monitor/cli.py",
+      "symbol": "entrypoint",
+      "signature": "entrypoint()",
+      "criterion_ids": [
+        "ENTRY1"
+      ]
+    }
+  ]
+}

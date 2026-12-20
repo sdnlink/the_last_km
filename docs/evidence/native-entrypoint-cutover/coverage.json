@@ -1,0 +1,69 @@
+{
+  "source": "Python 3.12 bytecode line table and sys.settrace line events from final-regressions.log and adapter-boundaries.log",
+  "range": "New adapter and changed executable lines in existing entrypoints. The prior native_handoff implementation is in its own receipt.",
+  "files": {
+    "auto_monitor/native_entrypoints.py": {
+      "hit": 179,
+      "executable": 190,
+      "uncovered_lines": [
+        33,
+        42,
+        76,
+        78,
+        96,
+        98,
+        146,
+        150,
+        155,
+        176,
+        212
+      ]
+    },
+    "auto_monitor/native_handoff.py": {
+      "hit": 33,
+      "executable": 37,
+      "uncovered_lines": [
+        108,
+        113,
+        117,
+        121
+      ]
+    },
+    "auto_monitor/cli.py": {
+      "hit": 49,
+      "executable": 59,
+      "uncovered_lines": [
+        224,
+        225,
+        229,
+        233,
+        237,
+        241,
+        248,
+        252,
+        262,
+        596
+      ]
+    },
+    "auto_monitor/console_watch.py": {
+      "hit": 13,
+      "executable": 13,
+      "uncovered_lines": []
+    },
+    "auto_monitor/__main__.py": {
+      "hit": 2,
+      "executable": 2,
+      "uncovered_lines": []
+    },
+    "console/__main__.py": {
+      "hit": 0,
+      "executable": 2,
+      "uncovered_lines": [
+        1,
+        3
+      ]
+    }
+  },
+  "hit": 276,
+  "executable": 303
+}

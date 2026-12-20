@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "FDE1"
+  ],
+  "content": "最终清单复核报告与日志，同时明示逐条需求检查引用。恢复时复用已有审核和累计预算。",
+  "functions": [
+    {
+      "id": "FDE-01",
+      "file": "crates/auto-monitor-core/src/agent_delivery.rs",
+      "symbol": "publish",
+      "criterion_ids": [
+        "FDE1"
+      ],
+      "signature": "pub(super) fn publish(directory: &Path, state: &mut WorkflowState, report: &Value, automatic_check: Option<&Value>) -> Result<Publication, String>"
+    },
+    {
+      "id": "FDE-02",
+      "file": "crates/auto-monitor-core/src/agent_repositories.rs",
+      "symbol": "complete",
+      "criterion_ids": [
+        "FDE1"
+      ],
+      "signature": "pub(super) fn complete(directory: &Path, state: &WorkflowState, checkpoint: &RunCheckpoint) -> Result<(), String>"
+    },
+    {
+      "id": "FDE-03",
+      "file": "crates/auto-monitor-core/src/agent_delivery.rs",
+      "symbol": "verify_final_evidence",
+      "criterion_ids": [
+        "FDE1"
+      ],
+      "signature": "pub(super) fn verify_final_evidence(delivery: &Value) -> Result<(), String>"
+    }
+  ]
+}

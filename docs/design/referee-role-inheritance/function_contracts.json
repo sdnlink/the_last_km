@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "REF1",
+    "REF2"
+  ],
+  "content": "角色配置与继承关系一并保存。验证拒绝时保持原状态。",
+  "functions": [
+    {
+      "id": "REF-01",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "initialize",
+      "signature": "pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(), String>",
+      "criterion_ids": [
+        "REF1"
+      ],
+      "steps": [
+        "记录代码任务是否缺少独立 Referee。",
+        "继承时用 Reviewer 的执行器并保存来源。"
+      ],
+      "comment": "新任务保存默认 Referee 来源，用于后续角色配置更新。"
+    },
+    {
+      "id": "REF-02",
+      "file": "crates/auto-monitor-core/src/agent_management.rs",
+      "symbol": "manage",
+      "signature": "pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "REF1",
+        "REF2"
+      ],
+      "steps": [
+        "显式 Referee 配置优先；代码任务可用 null 恢复继承。",
+        "验证角色和服务限制成功后一起保存。"
+      ],
+      "comment": "在同一角色更新事务中更新继承并验证全部执行器，出错保留原任务。"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "PCG1",
+    "PCG2",
+    "PCG3"
+  ],
+  "functions": [
+    {
+      "id": "PCG-01",
+      "file": "crates/auto-monitor-core/src/project_pipeline.rs",
+      "symbol": "groups",
+      "signature": "fn groups(&self) -> impl Iterator<Item = (&str, &[String])> + '_",
+      "criterion_ids": [
+        "PCG1",
+        "PCG2"
+      ]
+    },
+    {
+      "id": "PCG-02",
+      "file": "crates/auto-monitor-core/src/project_pipeline.rs",
+      "symbol": "valid",
+      "signature": "fn valid(&self, version: u32) -> bool",
+      "criterion_ids": [
+        "PCG1",
+        "PCG2"
+      ]
+    },
+    {
+      "id": "PCG-03",
+      "file": "crates/auto-monitor-core/src/project_pipeline.rs",
+      "symbol": "coverage_rules",
+      "signature": "pub(super) fn coverage_rules(state: &WorkflowState) -> Vec<crate::workflow_contract::DiffCoverage>",
+      "criterion_ids": [
+        "PCG2",
+        "PCG3"
+      ]
+    },
+    {
+      "id": "PCG-04",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "run",
+      "signature": "pub(super) fn run(directory: &Path, state: &mut WorkflowState, checkpoint: &mut RunCheckpoint, control: &AtomicU8) -> Result<Option<Value>, String>",
+      "criterion_ids": [
+        "PCG2",
+        "PCG3"
+      ]
+    },
+    {
+      "id": "PCG-05",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "integration_check",
+      "signature": "pub(super) fn integration_check(directory: &Path, state: &WorkflowState, checkpoint: &RunCheckpoint, staged: &delivery::Integration, control: &AtomicU8) -> Result<Option<Value>, String>",
+      "criterion_ids": [
+        "PCG2",
+        "PCG3"
+      ]
+    },
+    {
+      "id": "PCG-06",
+      "file": "crates/auto-monitor-core/src/project_pipeline.rs",
+      "symbol": "sources",
+      "signature": "fn sources(&self) -> impl Iterator<Item = &String> + '_",
+      "criterion_ids": [
+        "PCG2",
+        "PCG3"
+      ]
+    },
+    {
+      "id": "PCG-07",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "applicable_project_coverage",
+      "signature": "fn applicable_project_coverage<'a>(rules: &'a [workflow_contract::DiffCoverage], changed: &diff_coverage::ChangedLines) -> BTreeMap<&'a str, (String, &'a workflow_contract::DiffCoverage)>",
+      "criterion_ids": [
+        "PCG2",
+        "PCG3"
+      ]
+    }
+  ],
+  "content": "Coverage 在原字段之外登记附加检查，Policy 统一枚举全部覆盖范围。在候选检查和合入候选检查沿用 diff_coverage 的解析与验收。"
+}

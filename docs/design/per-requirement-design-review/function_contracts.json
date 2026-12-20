@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "DREV1",
+    "DREV2"
+  ],
+  "functions": [
+    {
+      "id": "DREV-01",
+      "contract": "输入单一流程检查点及完整方案，按 T 保存内容摘要和适用派单。保留同一冻结规格及相同详设的已审核结论。"
+    },
+    {
+      "id": "DREV-02",
+      "contract": "输入检查点和 Reviewer 报告，缺项、重复、过期或与总体动作冲突时拒绝。记录逐 T 审核后再交现有路由。"
+    },
+    {
+      "id": "DREV-03",
+      "contract": "只读返回当前规格且提案摘要匹配的审核回执。"
+    }
+  ]
+}

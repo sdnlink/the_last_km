@@ -72,7 +72,7 @@ auto-monitor-cli evolve --data-dir /private/native --file /private/evolution.jso
 
 扫描只看给定目录及一层任务目录，不递归遍历项目。每份文件最多 2 MiB、总读取最多 16 MiB，扫描最多 4096 个目录项和 2 秒，每个目录保留确定顺序的最多 128 项，每个问题最多引用 32 份证据。显式目录先规范化系统父目录别名（如 macOS 临时目录），直接指定的目录链接及采集目录中的证据链接仍拒绝，损坏或过大的文件跳过；达到范围限制返回 `complete: false`，不把不完整扫描当成全量审计。凭据在摘要输出前按现有诊断规则遮蔽，历史文件保持原样。没有选题时仍可按授权做主动审查，不让历史采集失败阻断普通开发流水线。
 
-旧版独立 `--recover` 和 `--new-session` 参数未承诺逐项兼容；当前原生恢复入口仍为原配置续接与任务控制。
+Python 安装脚本可用 `auto-monitor evolve --native-task evolution.json --native-data-dir /private/native` 调用相同控制器。可追加 `--plan-only` 预览。原生恢复沿原配置和任务控制。旧 `--recover` 仍供 Python 历史发布事务使用，原生演进依据原生配置创建新任务。
 
 
 ## 多仓库独立演进

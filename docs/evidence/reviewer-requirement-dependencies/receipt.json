@@ -1,0 +1,157 @@
+{
+  "heartbeat": "210bf4db",
+  "unit_of_work": "reviewer-requirement-dependencies",
+  "unit_tests_passed": 134,
+  "coverage_route_tests_passed": 7,
+  "structured_workflow_tests_passed": 25,
+  "cli": {
+    "requirement_numbers": {
+      "R1": "T-1",
+      "R2": "T-2"
+    },
+    "rejected_worker_plan": "report-format: invalid report format: 派单 VERIFY 覆盖 T-2，须通过 depends_on 等待前置需求 T-1 的业务派单",
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 20,
+    "stages": [
+      "plan",
+      "plan_assignments",
+      "plan_assignments",
+      "coverage",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "execute",
+      "review",
+      "rebuttal",
+      "arbitrate",
+      "review",
+      "execute",
+      "review"
+    ],
+    "before": "ebabd572884a75f41ec2c58a2f63b6c4c033ae68",
+    "after": "6d07fe91aac6911ce819ee291a545215ff8d42ca",
+    "current_manifest": true
+  },
+  "coverage_scope": "LLVM source lines mapped in the new or modified requirement dependency, handoff and approval logic. Prior changes outside these ranges are outside this measurement.",
+  "coverage": {
+    "workflow_contract.rs": {
+      "hit": 110,
+      "measured": 110,
+      "uncovered_lines": [],
+      "sampled_ranges": [
+        [
+          464,
+          465
+        ],
+        [
+          469,
+          590
+        ],
+        [
+          1752,
+          1752
+        ],
+        [
+          1757,
+          1760
+        ]
+      ]
+    },
+    "agent_verification.rs": {
+      "hit": 13,
+      "measured": 13,
+      "uncovered_lines": [],
+      "sampled_ranges": [
+        [
+          281,
+          284
+        ],
+        [
+          295,
+          295
+        ],
+        [
+          297,
+          305
+        ]
+      ]
+    },
+    "supervisor.rs": {
+      "hit": 10,
+      "measured": 10,
+      "uncovered_lines": [],
+      "sampled_ranges": [
+        [
+          265,
+          271
+        ],
+        [
+          358,
+          362
+        ]
+      ]
+    },
+    "agent_turn.rs": {
+      "hit": 2,
+      "measured": 2,
+      "uncovered_lines": [],
+      "sampled_ranges": [
+        [
+          935,
+          935
+        ],
+        [
+          938,
+          938
+        ]
+      ]
+    }
+  },
+  "raw_evidence": [
+    {
+      "path": "/tmp/am-reviewer-dependency-regression.log",
+      "sha256": "b4eb004d13046a874f1058f76fa18dc4ebe5a6d14d7e39cf550906441b53c0cf"
+    },
+    {
+      "path": "/tmp/am-reviewer-dependency-final.log",
+      "sha256": "54ae1ec41375bb8538c792ccb6bb14ee5a7f310532e1d2631620a5f581712340"
+    },
+    {
+      "path": "/tmp/am-reviewer-dependency-llvm13.log",
+      "sha256": "d1ce9e53488dbb3e784c89aa08ebb3b3833d112a49bdcb893d4102ca9995248e"
+    },
+    {
+      "path": "/tmp/am-reviewer-dependency-clippy.log",
+      "sha256": "b24e4bdec08d6ac0e8aa58ae64fe1ff9986368a26482ff0e0b96c74042d22d60"
+    },
+    {
+      "path": "/tmp/am-reviewer-dependency-coverage/current.log",
+      "sha256": "0ba57ae280ca282d562315997d38f755d2b0d04c2c5eb357772ed3d6f4de578a"
+    },
+    {
+      "path": "/tmp/am-reviewer-dependency-coverage/final-test.log",
+      "sha256": "4968c1584fe4179458b9b9e0f9beb42cb1eaf356ca50fada55c4101cd37b5bd2"
+    },
+    {
+      "path": "/tmp/am-reviewer-dependency-coverage/final-approval.log",
+      "sha256": "1f210c10b9032484ca2647562c681a44a87e802084e19848872ddc6c377d51ae"
+    },
+    {
+      "path": "/tmp/am-reviewer-dependency-coverage/current.lcov",
+      "sha256": "2201d8ef23aa601a4349dc6e6a8618b35ce71d4752fa94bf64d8242145e83f93"
+    },
+    {
+      "path": "/tmp/am-reviewer-dependency-cli/receipt.json",
+      "sha256": "483246581fa9332feaed09e0c33da762fd1faac1cb09f3d3e23faf157f29c7f1"
+    }
+  ],
+  "independent_source_review": false,
+  "heartbeat_active": true
+}

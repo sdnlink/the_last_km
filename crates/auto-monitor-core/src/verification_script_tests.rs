@@ -3,6 +3,42 @@ use crate::agent_workflow::project_pipeline::edge_tests::Project;
 use base64::Engine;
 
 #[test]
+fn same_frozen_version_preserves_design_scope_and_prior_worker_detail() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.config.task_type = "code".into();
+    state.config.checks.insert("source".into(), "test -f app.rs".into());
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"plan","tasks":[],"accepted":[],
+        "budget":{"authorized":{"calls":20},"used":{"calls":5}},"receipts":{}
+    })).unwrap();
+    let mut draft = json!({"action":"dispatch","spec":[
+        {"id":"R1","criterion_id":"main:1","requirement":"交付源码",
+         "acceptance":"核对源码","check_ids":["source"]},
+        {"id":"R2","criterion_id":"req:1:1","requirement":"验收源码",
+         "acceptance":"独立核对源码","check_ids":["source"]}
+    ]});
+    freeze_draft(&state, &mut checkpoint, &draft).unwrap();
+    let old_version = workflow_contract::version(&checkpoint).clone();
+    let detail = json!({"solution":"采用现有入口","verification":"核对源码",
+        "files_touched":{"main":["app.rs"]}});
+    checkpoint.receipts.get_mut(workflow_contract::WORK_PLAN).unwrap()["worker_details"]["T-1"] = detail.clone();
+    checkpoint.receipts.get_mut(workflow_contract::WORK_PLAN).unwrap()["require_file_scope"] = json!(true);
+    let budget = checkpoint.budget.clone();
+    freeze_draft(&state, &mut checkpoint, &draft).unwrap();
+    assert_eq!(*workflow_contract::version(&checkpoint), old_version);
+    let plan = workflow_contract::planning_spec(&checkpoint).unwrap();
+    assert_eq!(plan["worker_details"]["T-1"], detail);
+    assert_eq!(plan["require_file_scope"], true);
+    assert_eq!(checkpoint.budget, budget);
+    draft["spec"][0]["requirement"] = json!("交付新版源码");
+    let before = checkpoint.clone();
+    assert!(freeze_draft(&state, &mut checkpoint, &draft)
+        .unwrap_err().contains("须经 Referee 批准"));
+    assert_eq!(checkpoint, before);
+}
+
+#[test]
 #[cfg(unix)]
 fn existing_feature_baseline_is_green_but_new_behavior_and_bugfix_still_require_red() {
     let project = Project::new();
@@ -58,6 +94,32 @@ fn approved_collectors_enable_profiles_even_when_not_in_original_task_configurat
     assert_eq!(result["passed"],true,"{result}");assert!(result["coverage_profiles"].is_null());
     let result=runner.run("legacy","test -n \"$LLVM_PROFILE_FILE\"",1).unwrap().unwrap();
     assert_eq!(result["passed"],true,"{result}");assert!(result["coverage_profiles"].is_string());
+}
+
+#[test]
+#[cfg(unix)]
+fn controller_supplies_the_exact_publication_base_to_isolated_checks() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.config.build_environment.insert(
+        "AUTO_MONITOR_PUBLICATION_BASE".into(),
+        "unused-configured-base".into(),
+    );
+    let root = project.0.join(".git/check-base");
+    fs::create_dir_all(root.join("scratch")).unwrap();
+    let checkpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"verify","tasks":[],"accepted":[],
+        "budget":{"authorized":{},"used":{}},"receipts":{}
+    })).unwrap();
+    let control = AtomicU8::new(0);
+    let head = project.git(&["rev-parse", "HEAD"]);
+    let mut runner = CheckRunner::new(&root, &state, &checkpoint, &control, &project.0, &root, None);
+    runner.candidate_base = Some(head.trim());
+    let result = runner
+        .run("scan-secrets", "test \"$AUTO_MONITOR_PUBLICATION_BASE\" = \"$(git rev-parse HEAD)\"", 1)
+        .unwrap()
+        .unwrap();
+    assert_eq!(result["passed"], true, "{result}");
 }
 
 #[test]

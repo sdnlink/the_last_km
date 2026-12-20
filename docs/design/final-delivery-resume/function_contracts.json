@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "FDR1",
+    "FDR2"
+  ],
+  "functions": [
+    {
+      "id": "FDR-01",
+      "file": "crates/auto-monitor-core/src/agent_repositories.rs",
+      "symbol": "verify_final_evidence",
+      "criterion_ids": [
+        "FDR1",
+        "FDR2"
+      ],
+      "signature": "pub(crate) fn verify_final_evidence(state: &WorkflowState) -> Result<(), String>",
+      "steps": [
+        "核对当前候选和输入版本的接收证据。",
+        "原样保留故障并持续只读探测。",
+        "恢复后沿现有终态完成且复核后才保存清单。"
+      ],
+      "comment": "对当前输入的全部接收记录执行只读证据校验"
+    },
+    {
+      "id": "FDR-02",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "criterion_ids": [
+        "FDR1",
+        "FDR2"
+      ],
+      "signature": "pub fn run(directory: &Path, control: &AtomicU8, mut emit: impl FnMut(&str, &[u8])) -> Result<WorkflowOutcome, String>",
+      "steps": [
+        "核对当前候选和输入版本的接收证据。",
+        "原样保留故障并持续只读探测。",
+        "恢复后沿现有终态完成且复核后才保存清单。"
+      ],
+      "comment": "证据损坏时登记终态等待，证据恢复后沿终态完成"
+    },
+    {
+      "id": "FDR-03",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "check",
+      "criterion_ids": [
+        "FDR1",
+        "FDR2"
+      ],
+      "signature": "fn check(directory: &Path, state: &WorkflowState, record: &WaitRecord, config: &str) -> Result<(bool, Value), String>",
+      "steps": [
+        "核对当前候选和输入版本的接收证据。",
+        "原样保留故障并持续只读探测。",
+        "恢复后沿现有终态完成且复核后才保存清单。"
+      ],
+      "comment": "只读取原始记录判定证据是否恢复，不进行验收或启动角色"
+    }
+  ],
+  "content": "复用已存在的 Watchdog 等待路径等待最终交付证据恢复，累计角色预算及原失败理由保留。"
+}

@@ -1,0 +1,127 @@
+{
+  "heartbeat": "210bf4db",
+  "unit_of_work": "sequential-worker-design",
+  "cli": {
+    "worker_details": [
+      "T-1",
+      "T-2",
+      "T-2"
+    ],
+    "continued_approval": "2a9e94f48213e6f6b22847965396ebad4ac2a06835211608d241338cd8901dfc",
+    "revised_approval": "53aee4fdf98d2a2e3ec1c612c992acf8cd7c30811b173b139137c92d54264350",
+    "proposal_error": "report-format: invalid report format: 当前须单独审核 T-2，全部逐条审核通过后才能总体接收",
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 27,
+    "stages": [
+      "plan",
+      "plan_assignments",
+      "plan_assignments",
+      "plan_assignments",
+      "coverage",
+      "coverage",
+      "coverage",
+      "plan_assignments",
+      "plan_assignments",
+      "coverage",
+      "coverage",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "execute",
+      "review",
+      "rebuttal",
+      "arbitrate",
+      "review",
+      "execute",
+      "review"
+    ],
+    "before": "b0afbd1d52c3515ede59f659f17dc140db06f95f",
+    "after": "ff61109ede1c469a7fa682e8f84ee99fa20f0580",
+    "current_manifest": true
+  },
+  "tests": {
+    "am-worker-design-broad.log": [
+      "test result: ok. 35 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 32.94s",
+      "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+      "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+      "test result: ok. 27 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 115.60s"
+    ],
+    "am-worker-design-final.log": [
+      "test result: ok. 136 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.12s",
+      "test result: ok. 35 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 29.71s",
+      "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s",
+      "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+      "test result: ok. 28 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 95.49s"
+    ],
+    "am-worker-design-build.log": [],
+    "am-worker-design-llvm13.log": [
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 25.89s"
+    ],
+    "am-worker-design-clippy.log": [],
+    "am-worker-design-clippy-retry.log": [],
+    "test.log": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 136 filtered out; finished in 0.00s",
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 20.60s"
+    ],
+    "unit-extra.log": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 136 filtered out; finished in 0.00s"
+    ]
+  },
+  "coverage": {
+    "scope": "agent_worker_design.rs production executable lines only",
+    "hit": 86,
+    "measured": 86,
+    "uncovered": []
+  },
+  "heartbeat_active": true,
+  "independent_source_review": false,
+  "raw_evidence": [
+    {
+      "path": "/tmp/am-worker-design-broad.log",
+      "sha256": "1c4ce561496b84e3e4f324ce3bcc1c3d517176e93eb02c6445891af1cab671aa"
+    },
+    {
+      "path": "/tmp/am-worker-design-final.log",
+      "sha256": "4b42dc560d74392699938f61cbf6944e699c6fdbd6c09c37d9313a527657cdc9"
+    },
+    {
+      "path": "/tmp/am-worker-design-build.log",
+      "sha256": "d0d7d5f081e2015c8a06e93e758838d0be809d4021933dfe64773c9f41504827"
+    },
+    {
+      "path": "/tmp/am-worker-design-llvm13.log",
+      "sha256": "8498754dfbee3ac9bfd6f7b8b31b8b77d02ec5aa05dca98382cf6e6fa8a69df1"
+    },
+    {
+      "path": "/tmp/am-worker-design-clippy.log",
+      "sha256": "11795fdef54775d7eb27b8d6384b3515cde8d012a762e2b5a3129f4739c8f575"
+    },
+    {
+      "path": "/tmp/am-worker-design-clippy-retry.log",
+      "sha256": "9262276e4071602f37fbf5b8c24968338c196c3acfd04c482839436188c9bc86"
+    },
+    {
+      "path": "/tmp/am-worker-design-coverage/test.log",
+      "sha256": "d7bb67790ed2da48d0580b9c31754f2333f95e8dc5b834aaf26e675698586bbe"
+    },
+    {
+      "path": "/tmp/am-worker-design-coverage/unit-extra.log",
+      "sha256": "154cbdafa72133779f3279ab34d033721c1e474ce9f64e6f05aca1e295294cd0"
+    },
+    {
+      "path": "/tmp/am-worker-design-coverage/result.lcov",
+      "sha256": "7c49fce925e8d3e9bb79e80c7dfb79753780692d921573a7110dbfa4a723d26c"
+    },
+    {
+      "path": "/tmp/am-worker-design-cli/receipt.json",
+      "sha256": "6efa5e6ec0fb1fe0dda3792c6fd0ef76d04a49ff941c7c25200e22d18af3a71a"
+    }
+  ]
+}

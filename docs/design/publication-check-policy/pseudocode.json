@@ -1,0 +1,1 @@
+{"version":1,"stage":"pseudocode","criterion_ids":["PC1","PC2","PC3"],"functions":[{"id":"PC-01","steps":["迭代固定类别及登记的检查编号"]},{"id":"PC-02","steps":["按当前仓库和派单阶段选择项目发布检查"]},{"id":"PC-03","steps":["为每一类别要求同候选客观检查，查找真实退出状态和原始产物"]}]}

@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "PPR1",
+    "PPR2"
+  ],
+  "functions": [
+    {
+      "id": "PPR-01",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run(directory: &Path, control: &AtomicU8, mut emit: impl FnMut(&str, &[u8])) -> Result<WorkflowOutcome, String>",
+      "criterion_ids": [
+        "PPR1",
+        "PPR2"
+      ],
+      "steps": [
+        "恢复前核对项目策略并为实际漂移登记等待",
+        "原候选、输入绑定、失败理由与累计预算保留。"
+      ],
+      "comment": "恢复前核对项目策略并为实际漂移登记等待"
+    },
+    {
+      "id": "PPR-02",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "read",
+      "signature": "fn read(directory: &Path) -> Result<Option<WaitRecord>, String>",
+      "criterion_ids": [
+        "PPR1",
+        "PPR2"
+      ],
+      "steps": [
+        "只接受控制器生成的策略等待记录",
+        "原候选、输入绑定、失败理由与累计预算保留。"
+      ],
+      "comment": "只接受控制器生成的策略等待记录"
+    },
+    {
+      "id": "PPR-03",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "check",
+      "signature": "fn check(directory: &Path, state: &WorkflowState, record: &WaitRecord, config: &str) -> Result<(bool, Value), String>",
+      "criterion_ids": [
+        "PPR1",
+        "PPR2"
+      ],
+      "steps": [
+        "只读复核清单中的当前项目策略是否等于冻结策略",
+        "原候选、输入绑定、失败理由与累计预算保留。"
+      ],
+      "comment": "只读复核清单中的当前项目策略是否等于冻结策略"
+    }
+  ],
+  "content": "项目策略漂移期间等待，恢复冻结策略后沿原阶段自动继续；只读探测不发出验收结论。"
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "FIO1",
+    "FIO2"
+  ],
+  "content": "延后交付期间保存的追加要求，等旧版本证据和清单完整后再按原入口应用；复用事务、队列和预算。",
+  "functions": []
+}

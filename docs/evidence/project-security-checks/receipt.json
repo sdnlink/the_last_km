@@ -1,0 +1,127 @@
+{
+  "tools": {
+    "gitleaks": {
+      "version": "8.30.1",
+      "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+    },
+    "cargo-audit": {
+      "version": "0.23.0",
+      "sha256": "4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811"
+    }
+  },
+  "rustsec_database": "c5d0516f42507460e57f18636b3dccc07e4344cb",
+  "standalone": {
+    "root": "/tmp/am-real-scans-zeu_tl5n",
+    "clean": 0,
+    "detected": 1,
+    "removed": 0,
+    "bad_base": 128,
+    "dependency_clean": 0,
+    "dependency_detected": 1,
+    "missing_database": 2,
+    "auto_monitor_cargo_lock": 1,
+    "extra_branch_logs": "/tmp/am-rustsec-branch.gwWRX5LD"
+  },
+  "coverage": {
+    "source": "crates/auto-monitor-core/src/agent_verification.rs",
+    "added_executable_lines_found": [
+      387,
+      696,
+      898,
+      1001,
+      1297,
+      1393,
+      1394
+    ],
+    "covered": 7,
+    "total": 7,
+    "lcov": "/tmp/am-project-scan-tests/verification.lcov",
+    "sources": [
+      "/tmp/am-project-scan-tests/coverage-unit.log",
+      "/tmp/am-project-scan-tests/coverage-structured.log",
+      "/tmp/am-project-scan-tests/coverage-referee.log"
+    ]
+  },
+  "project_audit": {
+    "vulnerabilities": 12,
+    "allowed_warnings": 1,
+    "stdout": "/tmp/am-project-scan-tests/project-audit.stdout",
+    "stderr": "/tmp/am-project-scan-tests/project-audit.stderr"
+  },
+  "original_failures": [
+    "/tmp/am-project-scan-tests/gitleaks-download-final.log",
+    "/tmp/am-project-scan-tests/standalone-original.log",
+    "/tmp/am-project-scan-tests/standalone-locale.log",
+    "/tmp/am-project-scan-tests/cli-first.log"
+  ],
+  "cli": {
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 29,
+    "before": "f9110ca63e8c84361ba34fb63d1148131a476092",
+    "after": "5bff6a48f1454720b75ecefe7944096e53bd9bde",
+    "rejected_tree": "6c929340ea3eaacf183b185376ce2fa5d139d57c",
+    "accepted_tree": "1dd804bf8b639a7b1ed9747182949858e3faa9d4",
+    "publication_checks": {
+      "build": {
+        "check_id": "build",
+        "exit_code": 0,
+        "stderr": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000019/attempt-0001/1-stderr.log",
+        "stdout": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000019/attempt-0001/1-stdout.log"
+      },
+      "lint": {
+        "check_id": "lint",
+        "exit_code": 0,
+        "stderr": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000019/attempt-0001/5-stderr.log",
+        "stdout": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000019/attempt-0001/5-stdout.log"
+      },
+      "secret_scan": {
+        "check_id": "scan-secrets",
+        "exit_code": 0,
+        "stderr": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log",
+        "stdout": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log"
+      },
+      "security_scan": {
+        "check_id": "scan-security",
+        "exit_code": 0,
+        "stderr": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000019/attempt-0001/7-stderr.log",
+        "stdout": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000019/attempt-0001/7-stdout.log"
+      },
+      "tests": {
+        "check_id": "test-suite",
+        "exit_code": 0,
+        "stderr": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000019/attempt-0001/9-stderr.log",
+        "stdout": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000019/attempt-0001/9-stdout.log"
+      }
+    },
+    "scan_failure": {
+      "artifact_paths": [
+        "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000018/attempt-0001/6-stdout.log",
+        "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000018/attempt-0001/6-stderr.log"
+      ],
+      "check_id": "scan-secrets",
+      "command": "/bin/bash /tmp/am-project-scan-tools/bin/check-publication-security.sh secret_scan",
+      "coverage_profiles": null,
+      "detail": null,
+      "exit_code": 1,
+      "failure_digest": "8f6decd300dd153b10ff09f15b3a5dfa15ca8f12b5ef7219e933077ee9a4478b",
+      "interruption": null,
+      "passed": false,
+      "stderr": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000018/attempt-0001/6-stderr.log",
+      "stdout": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/verification/000018/attempt-0001/6-stdout.log",
+      "stdout_observation": {
+        "bytes": 0,
+        "integer": null,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "watch": "/tmp/am-project-scan-tests/native-watch-final.log",
+    "formal_integrations": {
+      "BUILD-A": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/integration/000021/attempt-0001/result.json",
+      "ACCEPT-A": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/integration/000023/attempt-0001/result.json",
+      "BUILD-B": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/integration/000025/attempt-0001/result.json",
+      "ACCEPT-B": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/integration/000027/attempt-0001/result.json",
+      "FINAL": "/tmp/am-real-scan-cli-verified/data/native-runs/task-1/integration/000029/attempt-0001/result.json"
+    }
+  }
+}

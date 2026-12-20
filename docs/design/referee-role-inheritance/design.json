@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "REF1",
+    "REF2"
+  ],
+  "content": "新代码任务中默认 Referee 始终跟随 Reviewer。显式设置、旧状态的角色与累计预算由原有配置和记录保留。",
+  "functions": []
+}

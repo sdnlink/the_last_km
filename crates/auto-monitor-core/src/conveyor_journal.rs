@@ -1,35 +1,22 @@
-// AM-CONTRACT CV-11: 打开并持有目录专用排他锁，读写共用该锁。
+// AM-CONTRACT FLOW-28: 只读访问孤立历史目录。 验收 FLOW4。
 // AM-CONTRACT CV-12: 按连续编号重放完整原始信封并识别重复、日志损坏。
 // AM-CONTRACT CV-13: 锁内读取稳定消息日志，重建状态及队列。
-// AM-CONTRACT CV-14: 锁内核对重试、执行转移、原子保存事件后才返回新状态。
 use super::{Destination, Message, Role, Status, Verdict};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::{
     collections::BTreeMap,
-    fs::{self, File, OpenOptions},
-    io::{BufRead, BufReader, Write},
+    fs::{self, File},
+    io::{BufRead, BufReader, ErrorKind},
     path::Path,
 };
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 struct Entry {
     version: u8,
     actor: Role,
     raw: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     escalation: Option<String>,
-}
-
-fn lock(directory: &Path) -> Result<File, String> {
-    let file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(directory.join(".lock"))
-        .map_err(|error| error.to_string())?;
-    file.lock().map_err(|error| error.to_string())?;
-    Ok(file)
 }
 
 fn replay(directory: &Path) -> Result<(Status, BTreeMap<String, Entry>), String> {
@@ -124,66 +111,13 @@ pub(super) fn read(directory: &Path) -> Result<Status, String> {
     if !directory.try_exists().map_err(|error| error.to_string())? {
         return Ok(Status::default());
     }
-    let _lock = lock(directory)?;
+    let _lock = match File::open(directory.join(".lock")) {
+        Ok(file) => {
+            file.lock_shared().map_err(|error| error.to_string())?;
+            Some(file)
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
+        Err(error) => return Err(error.to_string()),
+    };
     replay(directory).map(|(state, _)| state)
-}
-
-pub(super) fn append(
-    directory: &Path,
-    actor: Role,
-    raw: &str,
-    report: &Message,
-) -> Result<Status, String> {
-    fs::create_dir_all(directory).map_err(|error| error.to_string())?;
-    let _lock = lock(directory)?;
-    let jsonl = directory.join("messages.jsonl");
-    let (state, entries, committed) = if jsonl.try_exists().map_err(|error| error.to_string())? {
-        replay_jsonl(&jsonl)?
-    } else {
-        let (state, entries) = replay(directory)?;
-        (state, entries, 0)
-    };
-    if let Some(saved) = entries.get(&report.msg_id) {
-        return if saved.actor == actor && saved.raw == raw {
-            Ok(state)
-        } else {
-            Err("msg_id 已用于其他发送方或消息内容".into())
-        };
-    }
-    let mut validated = state.clone();
-    super::apply(&mut validated, report, actor)?;
-    let entry = Entry {
-        version: 1,
-        actor,
-        raw: raw.into(),
-        escalation: super::rules::escalation(&state, report).map(str::to_owned),
-    };
-    if entry.escalation.is_some() {
-        validated = state;
-        apply_entry(&mut validated, report, &entry)?;
-    } else {
-        validated.count_rejection(report);
-    }
-    if report.schema_version.is_some() {
-        let mut options = OpenOptions::new();
-        options.write(true).append(true).create(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(jsonl).map_err(|error| error.to_string())?;
-        if file.metadata().map_err(|error| error.to_string())?.len() != committed {
-            file.set_len(committed).map_err(|error| error.to_string())?;
-        }
-        let mut bytes = serde_json::to_vec(&entry).map_err(|error| error.to_string())?;
-        bytes.push(b'\n');
-        file.write_all(&bytes)
-            .and_then(|()| file.sync_all())
-            .map_err(|error| error.to_string())?;
-    } else {
-        let path = directory.join(format!("{:020}.json", validated.messages));
-        crate::storage::save_json(&path, &entry).map_err(|error| error.to_string())?;
-    }
-    Ok(validated)
 }

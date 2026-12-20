@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "TTRACE1",
+    "TTRACE2",
+    "TTRACE3"
+  ],
+  "functions": [
+    {
+      "id": "TTRACE-01",
+      "contract": "输入冻结规格，返回同一规格中已通过语法校验的 T 编号与借用需求行。"
+    },
+    {
+      "id": "TTRACE-02",
+      "contract": "输入编号和规格行，输出稳定的 Markdown 原文。"
+    },
+    {
+      "id": "TTRACE-03",
+      "contract": "输入任务运行目录及状态，先写版本目录中的需求页，再登记回执；内容不一致时报错。"
+    },
+    {
+      "id": "TTRACE-04",
+      "contract": "输入新版冻结结构，按编号写入需求页与摘要，生成可用于交付核对的派单索引和详设。"
+    },
+    {
+      "id": "TTRACE-05",
+      "contract": "由已冻结验收项推导派单关联的全部 T 编号，缺少映射时报错。"
+    },
+    {
+      "id": "TTRACE-06",
+      "contract": "只读核对冻结文档与摘要，读取或校验失败阻止发布。"
+    },
+    {
+      "id": "TTRACE-07",
+      "contract": "从同版本冻结回执只读提供当前派单的编号和详设链接。"
+    }
+  ]
+}

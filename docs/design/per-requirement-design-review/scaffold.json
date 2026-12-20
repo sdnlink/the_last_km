@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "DREV1",
+    "DREV2"
+  ],
+  "functions": [
+    {
+      "id": "DREV-01",
+      "file": "crates/auto-monitor-core/src/agent_design_review.rs",
+      "symbol": "prepare"
+    },
+    {
+      "id": "DREV-02",
+      "file": "crates/auto-monitor-core/src/agent_design_review.rs",
+      "symbol": "record"
+    },
+    {
+      "id": "DREV-03",
+      "file": "crates/auto-monitor-core/src/agent_design_review.rs",
+      "symbol": "current"
+    }
+  ]
+}

@@ -1,9 +1,8 @@
-// AM-CONTRACT CV-15: 解析状态和投递操作，成功返回 JSON，拒收时附原消息。
+// AM-CONTRACT FLOW-26: 仅从已有传送带日志读取历史状态。 验收 FLOW4。
 use auto_monitor_core::conveyor;
-use serde_json::json;
-use std::{ffi::OsString, fs, path::Path};
+use std::{ffi::OsString, path::Path};
 
-const HELP: &str = "auto-monitor-cli conveyor status --state-dir <目录>\nauto-monitor-cli conveyor submit --state-dir <目录> --as <角色> --file <消息.json>\nauto-monitor-cli conveyor <tool-check|watchdog> --state-dir <目录> --file <可信配置.json>";
+const HELP: &str = "auto-monitor-cli conveyor status --state-dir <历史日志目录>";
 
 pub(super) fn run(args: &[OsString]) -> Result<i32, String> {
     match args {
@@ -11,39 +10,8 @@ pub(super) fn run(args: &[OsString]) -> Result<i32, String> {
         [action, option, directory] if action == "status" && option == "--state-dir" => {
             println!("{}", conveyor::status(Path::new(directory))?);
         }
-        [action, option, directory, file_flag, file]
-            if (action == "tool-check" || action == "watchdog")
-                && option == "--state-dir"
-                && file_flag == "--file" =>
-        {
-            let input = serde_json::from_slice(&fs::read(file).map_err(|error| error.to_string())?)
-                .map_err(|error| error.to_string())?;
-            let output = if action == "tool-check" {
-                conveyor::tool_check(Path::new(directory), &input)?
-            } else {
-                conveyor::watchdog_check(Path::new(directory), &input)?
-            };
-            println!("{output}");
-        }
-        [action, option, directory, as_flag, role, file_flag, file]
-            if action == "submit"
-                && option == "--state-dir"
-                && as_flag == "--as"
-                && file_flag == "--file" =>
-        {
-            let actor =
-                serde_json::from_value(json!(role.to_str())).map_err(|error| error.to_string())?;
-            let raw = fs::read_to_string(file).map_err(|error| error.to_string())?;
-            match conveyor::submit(Path::new(directory), actor, &raw) {
-                Ok(result) => println!("{result}"),
-                Err(reason) => {
-                    println!(
-                        "{}",
-                        json!({"accepted":false,"reason":reason,"original":raw})
-                    );
-                    return Ok(2);
-                }
-            }
+        [action, ..] if matches!(action.to_str(), Some("submit" | "tool-check" | "watchdog")) => {
+            return Err("conveyor 历史日志只读；请用 auto-monitor-cli tasks 接续项目任务".into());
         }
         _ => return Err(HELP.into()),
     }

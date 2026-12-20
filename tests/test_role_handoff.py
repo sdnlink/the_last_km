@@ -1,8 +1,9 @@
 import json
 import unittest
-from auto_monitor.handoff import build, definitions
+from auto_monitor.handoff import build
 from auto_monitor import pipeline_protocol
 from auto_monitor.protocol_execution import encode_role_data
+from auto_monitor.workflow_routes import stage as workflow_stage
 
 
 class RoleHandoffTests(unittest.TestCase):
@@ -45,7 +46,7 @@ class RoleHandoffTests(unittest.TestCase):
         self.assertNotIn('/task', build(context, 'execute')['input_refs'])
         with self.assertRaises(KeyError):
             build(context, 'model-selected-role')
-        self.assertEqual(definitions()['stages']['plan_assignments']['role'], 'Worker')
+        self.assertEqual(workflow_stage('plan_assignments')['role'], 'Worker')
 
     def test_merge_handoffs_use_the_same_readonly_candidate_and_wire_schema(self):
         context = self.context()

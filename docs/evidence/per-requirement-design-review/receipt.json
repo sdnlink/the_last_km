@@ -1,0 +1,96 @@
+{
+  "heartbeat": "210bf4db",
+  "unit_of_work": "per-requirement-design-review",
+  "cli": {
+    "continued_approval": "92611a1c0f147e6e1f7e4c79689f0b9107570bda562ad0369663454c70af3ed0",
+    "revised_approval": "6b75638bc9e288541112441569a193fbacedbfae0251566473e5c84fc3ddd7d1",
+    "proposal_error": "report-format: invalid report format: design_reviews 缺少 T-2 的独立结论",
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 22,
+    "stages": [
+      "plan",
+      "plan_assignments",
+      "coverage",
+      "coverage",
+      "plan_assignments",
+      "coverage",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "execute",
+      "review",
+      "rebuttal",
+      "arbitrate",
+      "review",
+      "execute",
+      "review"
+    ],
+    "before": "8be5b04a0a68f0d15a19854fd79d113bb613ab62",
+    "after": "4fccdad1bdb7d07b3134be181a71c73e703ef327",
+    "current_manifest": true
+  },
+  "test_summaries": [
+    "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s",
+    "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+    "test result: ok. 26 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 83.58s",
+    "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 135 filtered out; finished in 0.00s",
+    "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 28 filtered out; finished in 13.94s"
+  ],
+  "legacy_lifecycle_fixture_failures": 8,
+  "coverage": {
+    "scope": "LLVM source lines in production code of agent_design_review.rs only",
+    "hit": 88,
+    "measured": 94,
+    "missed": [
+      23,
+      41,
+      49,
+      61,
+      72,
+      104
+    ]
+  },
+  "raw_evidence": [
+    {
+      "path": "/tmp/am-per-t-design-target.log",
+      "sha256": "f27318a1c56f008df3e9f6b58260c57027a5abfb985126313068f3a2e5c80fc4"
+    },
+    {
+      "path": "/tmp/am-per-t-design-final.log",
+      "sha256": "8846b4c024bc88de78beb6ab3bbd17feb465555d8f90624e40692d94f569eeff"
+    },
+    {
+      "path": "/tmp/am-per-t-design-workflow.log",
+      "sha256": "55630beee75cec760bb8275813e77fd32457aca9f5d70f0fb9678b59ae3fba1a"
+    },
+    {
+      "path": "/tmp/am-per-t-design-build.log",
+      "sha256": "92adcf6e81b0b91a14a7cb8a31678f5e196f8aec0c310223cabc88ad4740210d"
+    },
+    {
+      "path": "/tmp/am-per-t-design-clippy.log",
+      "sha256": "2edfe970a14b6c92371ed63e9307858a26a507c2ea95eb8816839aad856748ee"
+    },
+    {
+      "path": "/tmp/am-per-t-design-coverage/test.log",
+      "sha256": "8d2e40b4a703fc85edc686f95932b1358b7bdd276fdb8d5519e658de3de95cbd"
+    },
+    {
+      "path": "/tmp/am-per-t-design-coverage/result.lcov",
+      "sha256": "67952669c441efc4840728c2512be5a995a9eb8e86747255df892dcf7a9453f5"
+    },
+    {
+      "path": "/tmp/am-per-t-design-cli/receipt.json",
+      "sha256": "276b6e47efcf75268ceab705945e9feccc9ddbc3af56ff2ae4f2fb5675932d8a"
+    }
+  ],
+  "independent_source_review": false,
+  "heartbeat_active": true
+}

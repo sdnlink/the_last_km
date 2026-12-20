@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "DEP1",
+    "DEP2"
+  ],
+  "functions": [
+    {
+      "id": "DEP-01",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "requirement_number"
+    },
+    {
+      "id": "DEP-02",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "validate_requirement_dependencies"
+    },
+    {
+      "id": "DEP-03",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "validate_assignment_dependencies"
+    },
+    {
+      "id": "DEP-04",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "task_ids"
+    },
+    {
+      "id": "DEP-05",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "collect_assignment_ancestors"
+    }
+  ]
+}

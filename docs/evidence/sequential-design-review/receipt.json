@@ -1,0 +1,140 @@
+{
+  "heartbeat": "210bf4db",
+  "unit_of_work": "sequential-design-review",
+  "cli": {
+    "continued_approval": "0d7c8a9f03c0b0ca3ff785e6a63f88c4eee5e41fefebd6259a91ec732b678676",
+    "revised_approval": "e8de5a1d68dffc145c0618eff738802d3cfd29807649c30fa1d8ea926da48138",
+    "proposal_error": "report-format: invalid report format: 当前须单独审核 T-2，全部逐条审核通过后才能总体接收",
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 24,
+    "stages": [
+      "plan",
+      "plan_assignments",
+      "coverage",
+      "coverage",
+      "coverage",
+      "plan_assignments",
+      "coverage",
+      "coverage",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "execute",
+      "review",
+      "rebuttal",
+      "arbitrate",
+      "review",
+      "execute",
+      "review"
+    ],
+    "before": "3df5318c8423ff417939794ed6d2ff34179ba923",
+    "after": "920f233b7bd0adff9a29b9d028e7b643f7961276",
+    "current_manifest": true
+  },
+  "test_results": {
+    "final": [
+      "test result: ok. 135 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.00s",
+      "test result: ok. 35 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 27.02s",
+      "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s",
+      "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+      "test result: FAILED. 8 passed; 18 failed; 3 ignored; 0 measured; 0 filtered out; finished in 63.61s"
+    ],
+    "build-failure": [],
+    "verified": [
+      "test result: ok. 135 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.94s",
+      "test result: ok. 35 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 31.68s",
+      "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s",
+      "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
+      "test result: ok. 27 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 101.38s"
+    ],
+    "build": [],
+    "final-build": [],
+    "resume": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 17.01s"
+    ],
+    "clippy": [],
+    "llvm13": [
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 28 filtered out; finished in 24.69s"
+    ]
+  },
+  "coverage": {
+    "scope": "agent_design_review.rs production lines only",
+    "hit": 117,
+    "measured": 130,
+    "uncovered_lines": [
+      21,
+      46,
+      64,
+      72,
+      84,
+      96,
+      97,
+      99,
+      119,
+      126,
+      133,
+      134,
+      144
+    ]
+  },
+  "previous_development_lifecycle_failures": 8,
+  "independent_source_review": false,
+  "heartbeat_active": true,
+  "raw_evidence": [
+    {
+      "path": "/tmp/am-sequential-design-final.log",
+      "sha256": "cc5cf76754340d0dc45dee0bacae26e5eeb9c79bc3933120e11e3ce10f76fc5c"
+    },
+    {
+      "path": "/tmp/am-sequential-design-build-failure.log",
+      "sha256": "3631f6f45c9c993d16526e36285e2344d1398c0af955c3fe16ea1e756adafdbf"
+    },
+    {
+      "path": "/tmp/am-sequential-design-verified.log",
+      "sha256": "edc568075e2a694237094490dfeeffd2fcd493f44749e5706a8a9bcc22c4c72c"
+    },
+    {
+      "path": "/tmp/am-sequential-design-build.log",
+      "sha256": "ade0139ba9d2db7312166f0e283b15af8accc4ade17d7cb1d4f9ee506c37319b"
+    },
+    {
+      "path": "/tmp/am-sequential-design-final-build.log",
+      "sha256": "7e8397b3c3d5ef73830e57f61ffa6f2cfd565f338d3d371aefe79dbf3b020764"
+    },
+    {
+      "path": "/tmp/am-sequential-design-resume.log",
+      "sha256": "41ba38a2639a85c731c18fd603442cb63cb945b2a685adb480df277c76da07fa"
+    },
+    {
+      "path": "/tmp/am-sequential-design-clippy.log",
+      "sha256": "052ddf8ba794b6c2295bc9cd89879178832972b61cb3dbb2ff15812db51b8c35"
+    },
+    {
+      "path": "/tmp/am-sequential-design-llvm13.log",
+      "sha256": "8effdcef33a8622e177d9ba3ae574d2fb236eb65c0ead39fab7a444395f485a1"
+    },
+    {
+      "path": "/tmp/am-stage-migration-first.log",
+      "sha256": "d1e77ded9d2bec1e4550b0bd7225af0c8e31ba554d1d0e0d9baaf1ff3db2c676"
+    },
+    {
+      "path": "/tmp/am-sequential-design-coverage/final-test.log",
+      "sha256": "e4cb1c1070ad50b2e1ba4d214e09e5beb1dc6ba1b76ca7e0a5e8b61cedf0d890"
+    },
+    {
+      "path": "/tmp/am-sequential-design-coverage/result.lcov",
+      "sha256": "6545d9ca1c408d732b78be294d2f08d680385703b9c8a976c5050f39de033fd7"
+    },
+    {
+      "path": "/tmp/am-sequential-design-cli-final/receipt.json",
+      "sha256": "78596558075149b04095f34f69aedb097a4252f5613e88af4be53620d5e5ec79"
+    }
+  ]
+}

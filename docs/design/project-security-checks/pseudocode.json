@@ -1,0 +1,1 @@
+{"version":1,"stage":"pseudocode","criterion_ids":["SEC1","SEC2"],"functions":[{"id":"SEC-01","steps":["在独立执行目录写入固定规则","在被检 Git 工作树运行 Gitleaks","原样传递扫描状态"]},{"id":"SEC-02","steps":["从项目根目录确定当前候选 Cargo.lock","切换到隔离执行目录、读取外部公告库并审计锁文件"]}]}

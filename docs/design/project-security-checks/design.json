@@ -1,0 +1,1 @@
+{"version":1,"stage":"design_document","criterion_ids":["SEC1","SEC2"],"functions":[],"content":{"SEC1":"以受控 Gitleaks 规则检查本次 Git 候选的新增密钥，检查输出脱敏，候选无法关闭规则。","SEC2":"用 Cargo Audit 和外部公告库检查当前 Cargo.lock，安全检查不读取候选或用户的排除配置。"}}

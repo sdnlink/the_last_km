@@ -1,3 +1,4 @@
+// AM-CONTRACT FLOW-05: 提供稳定的检查点阶段标识，与现有 JSON 一致。 验收 FLOW1。
 //! Durable run state. The coordinator serializes writes for each run directory.
 
 use std::collections::{BTreeMap, HashSet};
@@ -44,6 +45,31 @@ pub enum RunPhase {
     Paused,
     Stopped,
     Done,
+}
+
+impl RunPhase {
+    pub(crate) fn workflow_stage(self) -> &'static str {
+        match self {
+            Self::Plan => "plan",
+            Self::SpecCheck => "spec_check",
+            Self::PlanAssignments => "plan_assignments",
+            Self::Coverage => "coverage",
+            Self::Execute => "execute",
+            Self::Verify => "verify",
+            Self::Review => "review",
+            Self::Rebuttal => "rebuttal",
+            Self::Arbitrate => "arbitrate",
+            Self::ArbitrationCheck => "arbitration_check",
+            Self::Integrate => "integrate",
+            Self::Recover => "recover",
+            Self::MergeExecute => "merge_execute",
+            Self::MergeReview => "merge_review",
+            Self::Waiting => "waiting",
+            Self::Paused => "paused",
+            Self::Stopped => "stopped",
+            Self::Done => "done",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

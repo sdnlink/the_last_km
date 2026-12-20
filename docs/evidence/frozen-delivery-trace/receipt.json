@@ -1,0 +1,53 @@
+{
+  "heartbeat": "210bf4db",
+  "unit_of_work": "frozen-delivery-trace",
+  "structured_regressions": 24,
+  "fault_cases": [
+    "frozen design bytes changed",
+    "Git tag moved"
+  ],
+  "raw_evidence": [
+    {
+      "path": "/tmp/am-frozen-trace-full.log",
+      "sha256": "cb81679365d847d68e4870dfef22b40ffe2addd90afa613ab4e5cab45dddc65f"
+    },
+    {
+      "path": "/tmp/am-frozen-trace-faults.log",
+      "sha256": "6f7f133d14b7c92f25f319eb99f88c8e663a5cdd3c0045d0b01d37e0dd045b2d"
+    },
+    {
+      "path": "/tmp/am-frozen-trace-clippy.log",
+      "sha256": "d4a57b7a7cb2380b2a30350cfef053d9599a18296950fc7601ac4cb784c819d4"
+    },
+    {
+      "path": "/tmp/am-frozen-trace-build.log",
+      "sha256": "ad98d25abcec368b98ccbe8746193825f421e5513118050d48fac88f42db2723"
+    },
+    {
+      "path": "/tmp/am-frozen-trace-cli/check.log",
+      "sha256": "6b2fb89ebcd78e69c22dad8050624fee190c52ba181a73d45868a2787681dd87"
+    },
+    {
+      "path": "/tmp/am-frozen-trace-cli/receipt.json",
+      "sha256": "3a9a520d134b0880959eb71c40286529529ff7df636ffbc52f7a286d417d5c89"
+    },
+    {
+      "path": "/tmp/am-frozen-trace-final-target.log",
+      "sha256": "8f4e433b218f670b62cb6a32be5bcfde91d6d041b1ae57b1813b8100feaf4f02"
+    },
+    {
+      "path": "/tmp/am-frozen-trace-coverage/test.log",
+      "sha256": "c745c8897b86713fff994df6d9f9e587e4d3a51847266e6dc7b7c633d9f85735"
+    },
+    {
+      "path": "/tmp/am-frozen-trace-coverage/summary.json",
+      "sha256": "983490926c7a661e007e09e74005119b1b15d52cf28daa6e44db72b2d2c2ba38"
+    }
+  ],
+  "independent_reviewer_approval": false,
+  "coverage": {
+    "scope": "Instrumented agent_plan_freeze.rs before the final document-digest refactor and regular file guard check. Latest fault regression tests the final version.",
+    "covered": 265,
+    "measured": 284
+  }
+}

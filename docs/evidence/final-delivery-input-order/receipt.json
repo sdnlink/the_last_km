@@ -1,0 +1,150 @@
+{
+  "handoff": {
+    "calls": 30,
+    "current_binding": {
+      "candidate_id": "31cbec619f2f9bc62bd875f11868f07a1d1be202",
+      "input_revision": "ce71e891fb2abd1cb60303a0a48e872b88e973a028b32627fbf95fe6b2f12cd8",
+      "run_id": "task-1"
+    },
+    "manifest": "/tmp/strict-coverage-50-1797773077638038131/data/native-runs/task-1/delivery-manifests/1797773077-task-1.json",
+    "previous_binding": {
+      "candidate_id": "31cbec619f2f9bc62bd875f11868f07a1d1be202",
+      "input_revision": "1797773077-task-1",
+      "run_id": "task-1"
+    },
+    "queued": [
+      {
+        "attachments": [],
+        "created_at": 1797773107,
+        "input_id": 2,
+        "review": null,
+        "text": "另一个后续需求"
+      }
+    ]
+  },
+  "handoff_path": "/tmp/strict-coverage-50-1797773077638038131/data/native-runs/task-1/final-delivery-input-order.json",
+  "submitted": "/tmp/strict-coverage-50-1797773077638038131/data/native-runs/task-1/final-delivery-deferred-input.json",
+  "evidence_wait": "/tmp/strict-coverage-50-1797773077638038131/data/native-runs/task-1/final-delivery-original-wait.json",
+  "failed_observation": "/tmp/strict-coverage-50-1797773077638038131/data/native-runs/task-1/final-delivery-blocked-observation.json",
+  "watch": "/tmp/am-rustsec-remediation/input-order-watch-first.log",
+  "strict_log": "/tmp/am-rustsec-remediation/input-order-strict.log",
+  "first_assertion_failure": "/tmp/am-rustsec-remediation/input-order-first.log",
+  "first_compile_failure": "/tmp/am-rustsec-remediation/input-order-compile-first.log",
+  "coverage": {
+    "covered": 29,
+    "total": 33,
+    "hits": {
+      "agent_workflow.rs": {
+        "1235": 0,
+        "1236": 0,
+        "1237": 1
+      },
+      "agent_inputs.rs": {
+        "70": 13,
+        "71": 13,
+        "72": 1,
+        "73": 12,
+        "74": 12,
+        "75": 12,
+        "76": 5,
+        "77": 5,
+        "78": 1,
+        "79": 4,
+        "84": 4,
+        "85": 4,
+        "86": 4,
+        "87": 4,
+        "88": 4,
+        "90": 7,
+        "91": 0,
+        "93": 13,
+        "95": 3,
+        "96": 3,
+        "97": 3,
+        "98": 3,
+        "99": 3,
+        "227": 137,
+        "228": 3,
+        "229": 134
+      },
+      "console_session.rs": {
+        "237": 2,
+        "238": 2,
+        "239": 0,
+        "1366": 3
+      }
+    }
+  },
+  "regression": {
+    "passed": 185,
+    "failed": 0,
+    "ignored": 5,
+    "log": "/tmp/am-rustsec-remediation/input-order-regression.log"
+  },
+  "clippy": "/tmp/am-rustsec-remediation/input-order-clippy.log",
+  "cli": {
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 30,
+    "before": "17842bc64d8735ccfc8a7772f6f0cf05e01209e4",
+    "after": "1d517172201f73190836ac447b5fda18c4800b84",
+    "rejected_tree": "9c05f663ec9e3ce24ac48a704ec50f3b314176ab",
+    "accepted_tree": "e832ed33d551d97b8a840a644d5cda6dd0562b3b",
+    "publication_checks": {
+      "build": {
+        "check_id": "build",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000020/attempt-0001/1-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000020/attempt-0001/1-stdout.log"
+      },
+      "lint": {
+        "check_id": "lint",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000020/attempt-0001/5-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000020/attempt-0001/5-stdout.log"
+      },
+      "secret_scan": {
+        "check_id": "scan-secrets",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000020/attempt-0001/6-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000020/attempt-0001/6-stdout.log"
+      },
+      "security_scan": {
+        "check_id": "scan-security",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000020/attempt-0001/7-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000020/attempt-0001/7-stdout.log"
+      },
+      "tests": {
+        "check_id": "test-suite",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000020/attempt-0001/9-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000020/attempt-0001/9-stdout.log"
+      }
+    },
+    "scan_failure": {
+      "artifact_paths": [
+        "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+        "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log"
+      ],
+      "check_id": "scan-secrets",
+      "command": "/bin/bash /tmp/am-project-scan-tools/bin/check-publication-security.sh secret_scan",
+      "coverage_profiles": null,
+      "detail": null,
+      "exit_code": 1,
+      "failure_digest": "325acbaef3e17dcd58867371f079f5af0e1694db927e7a998dfdf38bb8195070",
+      "interruption": null,
+      "passed": false,
+      "stderr": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log",
+      "stdout": "/tmp/am-rustsec-remediation/cli-input-order-final/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+      "stdout_observation": {
+        "bytes": 0,
+        "integer": null,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    "watch": "/tmp/am-rustsec-remediation/input-order-cli-watch.log"
+  },
+  "no_followup_test": "/tmp/am-rustsec-remediation/input-order-no-input-coverage.log",
+  "coverage_merge_failed": "当前测试二进制已变更，无法复用旧插桩数据生成同版本 LCOV。保留原回执中的 29/33 实测计数。"
+}

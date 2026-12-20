@@ -16,43 +16,33 @@
   },
   "stages": {
     "plan": {
-      "role": "Reviewer",
       "expected_conclusion": "结构化需求、可观测验收条件和检查引用；没有派单时不等待 Worker 报告。"
     },
     "plan_assignments": {
-      "role": "Worker",
       "expected_conclusion": "只读拆解冻结需求，给出设计或诊断以及有依赖顺序的派单；不修改规格或源码。"
     },
     "coverage": {
-      "role": "Reviewer",
       "expected_conclusion": "逐项核对拆解计划是否覆盖需求、权限和验收；通过或一次给出具体修正项。"
     },
     "execute": {
-      "role": "Worker",
       "expected_conclusion": "沿当前派单实施或只读验证，保存实际命令、退出状态、日志和产物，提交真实结果。"
     },
     "merge_execute": {
-      "role": "Worker",
       "expected_conclusion": "只读核对指定合入候选，执行检查并保存证据；需要修改源码时请求重排实现派单。"
     },
     "review": {
-      "role": "Reviewer",
       "expected_conclusion": "按本派单冻结验收和当前候选证据接收、返工或提出需求变更；明确未闭合问题。"
     },
     "merge_review": {
-      "role": "Reviewer",
       "expected_conclusion": "只读核对合入候选及同版本原始检查，明确能否接收和剩余问题。"
     },
     "rebuttal": {
-      "role": "Worker",
       "expected_conclusion": "只读逐项回应已有问题，接受修复或提供争议证据；修复意图不等于已经实施。"
     },
     "arbitrate": {
-      "role": "Referee",
       "expected_conclusion": "只裁决当前争议或变更，必要时引用冻结检查请求复验；不执行修复或接收业务。"
     },
     "recover": {
-      "role": "Referee",
       "expected_conclusion": "给出责任角色、最小具体操作、须保留的结果和可验证结束条件，选择有限恢复或明确等待。"
     }
   },

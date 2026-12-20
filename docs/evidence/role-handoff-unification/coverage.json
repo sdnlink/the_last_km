@@ -1,0 +1,167 @@
+{
+  "Rust": {
+    "hit": 152,
+    "measured": 167,
+    "files": {
+      "crates/auto-monitor-cli/src/conveyor_commands.rs": {
+        "hit": 2,
+        "measured": 2,
+        "missing": [],
+        "sha256": "be3febeae80c3ec6902266c227f44b4c9ad643b527c22c898ffe4ef3978cbb5e"
+      },
+      "crates/auto-monitor-core/src/agent_handoff.rs": {
+        "hit": 12,
+        "measured": 12,
+        "missing": [],
+        "sha256": "1b485b1478cb01a02d107d102e8d3fc6b59d20ada76d6d223b6baee8fc098118"
+      },
+      "crates/auto-monitor-core/src/agent_plan_approval.rs": {
+        "hit": 1,
+        "measured": 1,
+        "missing": [],
+        "sha256": "580ec82b7de83f7d9ca9a8f5acd01cc3c7877eca17c530cb7d78f572bb90b4f2"
+      },
+      "crates/auto-monitor-core/src/agent_report_correction.rs": {
+        "hit": 3,
+        "measured": 4,
+        "missing": [
+          94
+        ],
+        "sha256": "016df5c3d1a660f5c8d6e852aa182a7b56d85308633a23d193ed9a01d8ae42b9"
+      },
+      "crates/auto-monitor-core/src/agent_workflow.rs": {
+        "hit": 24,
+        "measured": 32,
+        "missing": [
+          1084,
+          1085,
+          1086,
+          1517,
+          1563,
+          1604,
+          1881,
+          1913
+        ],
+        "sha256": "b05b70354a62c2d71ee53bedd75886a12e79209af39f1dbbd6d04b97c1c7e9af"
+      },
+      "crates/auto-monitor-core/src/conveyor.rs": {
+        "hit": 1,
+        "measured": 1,
+        "missing": [],
+        "sha256": "1e988a2a9d6aadd66be26d0839e55ed4a33b1476243fc62c71c6a21563579383"
+      },
+      "crates/auto-monitor-core/src/conveyor_journal.rs": {
+        "hit": 6,
+        "measured": 7,
+        "missing": [
+          120
+        ],
+        "sha256": "a256094a3fa383353956cb2c7d92226731254aa277403a2e1e0dafac9bf6d1b3"
+      },
+      "crates/auto-monitor-core/src/native_wait.rs": {
+        "hit": 6,
+        "measured": 7,
+        "missing": [
+          631
+        ],
+        "sha256": "196a52a2900f32c7cdcdb89ab1b30f6ef2c94651f84734c03f67f95893b1f5bd"
+      },
+      "crates/auto-monitor-core/src/protocol.rs": {
+        "hit": 11,
+        "measured": 11,
+        "missing": [],
+        "sha256": "d12032dc2deca5169306ff8c60fabc3be2a8b278a6d85657313cb3b4dbd6d706"
+      },
+      "crates/auto-monitor-core/src/recovery.rs": {
+        "hit": 2,
+        "measured": 2,
+        "missing": [],
+        "sha256": "05ccfa704d4a51a2e846cd22c93ce690a446c70d6948c36759960652c8c6b68c"
+      },
+      "crates/auto-monitor-core/src/run_checkpoint.rs": {
+        "hit": 18,
+        "measured": 21,
+        "missing": [
+          65,
+          66,
+          69
+        ],
+        "sha256": "9056e4538ef8fd51903119e1496e4a3b1743070e34032800fc3afbc46168f7c8"
+      },
+      "crates/auto-monitor-core/src/supervisor.rs": {
+        "hit": 11,
+        "measured": 11,
+        "missing": [],
+        "sha256": "bd71d7f4ec0eb522ed424f56de8552addbf8d092f219282f2ff8ede811138931"
+      },
+      "crates/auto-monitor-core/src/workflow_contract.rs": {
+        "hit": 6,
+        "measured": 7,
+        "missing": [
+          1167
+        ],
+        "sha256": "3f10f8d1c27a56a62d933ec9eb23be3eeeb1a03f7f69a36b0d2e291a17a0b48d"
+      },
+      "crates/auto-monitor-core/src/workflow_routes.rs": {
+        "hit": 49,
+        "measured": 49,
+        "missing": [],
+        "sha256": "d8b658a85b6bd0e5b0b430489e5bbfce88badaadce85913c4cca5c4ae31019a8"
+      }
+    }
+  },
+  "Python": {
+    "hit": 85,
+    "measured": 88,
+    "files": {
+      "auto_monitor/controller_checks.py": {
+        "hit": 9,
+        "measured": 9,
+        "missing": [],
+        "sha256": "686ee9c3d539f305afe43feac897ddda62fd9e9b3a08b9668a6909c4945ae4da"
+      },
+      "auto_monitor/handoff.py": {
+        "hit": 8,
+        "measured": 8,
+        "missing": [],
+        "sha256": "bbeb5adb58f4fac08028069a1c26aa0ad2c8b0c29cd0d9909ace0cdf9a99bbd8"
+      },
+      "auto_monitor/main_merge_flow.py": {
+        "hit": 9,
+        "measured": 9,
+        "missing": [],
+        "sha256": "897035b4aa76317662adb48579ce86bb483a8378898f18c9b2f1cffcd73755c5"
+      },
+      "auto_monitor/pipeline_protocol.py": {
+        "hit": 2,
+        "measured": 2,
+        "missing": [],
+        "sha256": "ddca7a8c6389c8a5dac5c68fb923c648da78edc7a21061ad9c4b1e0c7b3113c3"
+      },
+      "auto_monitor/protocol_execution.py": {
+        "hit": 4,
+        "measured": 4,
+        "missing": [],
+        "sha256": "e58004e644a9dabb3390dd7a4ed0ec7e3eba3626991be3533ba3187a229c2561"
+      },
+      "auto_monitor/protocol_pipeline.py": {
+        "hit": 28,
+        "measured": 29,
+        "missing": [
+          1035
+        ],
+        "sha256": "8067e7c1fc8bcdfc2e501b92843f82cf65971a9a7207b1c97fa24da62d055688"
+      },
+      "auto_monitor/workflow_routes.py": {
+        "hit": 25,
+        "measured": 27,
+        "missing": [
+          16,
+          19
+        ],
+        "sha256": "aef5be1e001d65dc94e66b7fc4bf29c5a9b72fdf6d7fda71174e2d242b800a07"
+      }
+    }
+  },
+  "scope": "本机相对 HEAD 增改生产代码，Rust 以 LLVM 行映射，Python 以编译行与 trace 命中。排除测试和非执行行。"
+}

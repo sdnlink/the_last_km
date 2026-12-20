@@ -1,0 +1,32 @@
+{
+  "heartbeat": {
+    "id": "210bf4db",
+    "cron": "*/10 * * * *",
+    "timezone": "Asia/Shanghai"
+  },
+  "tested": {
+    "unit": 132,
+    "structured": 23,
+    "targeted_latest": 1,
+    "storage_atomic": 2
+  },
+  "independent_reviewer_approval": false,
+  "logs": [
+    {
+      "path": "/tmp/am-plan-freeze-final.log",
+      "sha256": "ffcde970968b2bd3ac8a6b520a74491cca2ef91cfeea278773bd060103fd1cee"
+    },
+    {
+      "path": "/tmp/am-plan-freeze-coverage/test.log",
+      "sha256": "1dd8b317f3811f9d889e17fc2cdf95b755bf82b4191c0685380bf9a3632a201a"
+    },
+    {
+      "path": "/tmp/am-plan-freeze-coverage/summary.json",
+      "sha256": "a4dd6740c2b3e739694a4a9b8441d399fc55870565fbe40e8aaa3e4dadf0f09b"
+    },
+    {
+      "path": "/tmp/am-plan-freeze-resume-final.log",
+      "sha256": "5c47f22bc8c4cde6fdc29307de5554bb7f877ccc242997fde196fc92b46f2229"
+    }
+  ]
+}

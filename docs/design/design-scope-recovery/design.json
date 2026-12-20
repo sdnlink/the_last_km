@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "DSR1"
+  ],
+  "content": "修正第 2 版计划报告时沿同一派单路径核对版本、逐条详设和文件范围，拒绝时不保存事务。",
+  "functions": []
+}

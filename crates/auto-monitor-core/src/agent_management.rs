@@ -206,8 +206,15 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             if let Some(role) = payload.get("reviewer") {
                 next.reviewer = serde_json::from_value(role.clone()).map_err(err)?;
             }
-            if let Some(role) = payload.get("referee") {
+            // Resolve inherited roles before validation so all role updates commit together.
+            let referee_inherits_reviewer = if let Some(role) = payload.get("referee") {
                 next.referee = serde_json::from_value(role.clone()).map_err(err)?;
+                next.task_type == "code" && next.referee.is_none()
+            } else {
+                state.referee_inherits_reviewer
+            };
+            if referee_inherits_reviewer {
+                next.referee = Some(next.reviewer.clone());
             }
             next.validate()?;
             next.validate_service_limits(
@@ -217,6 +224,7 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
                     .ok_or("任务数据目录无效")?,
             )?;
             state.config = next;
+            state.referee_inherits_reviewer = referee_inherits_reviewer;
         }
         "directions" | "queue" => {
             let mut result = submit_input(directory, action, payload)?;
@@ -411,6 +419,7 @@ pub fn cleanup_completed(directory: &Path) -> Result<Value, String> {
     if checkpoint.phase != RunPhase::Done {
         return Err("任务尚未完成，保留工作副本".into());
     }
+    repositories::verify_final_evidence(&state)?;
     repositories::complete(directory, &state, &checkpoint)?;
     repositories::cleanup(directory, &state)
 }

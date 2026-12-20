@@ -1,3 +1,4 @@
+// AM-CONTRACT COMP-09: 让已安装 Python 调用任务服务的兼容创建协议。 验收 COMPAT1。
 #[path = "native_commands.rs"]
 mod native_commands;
 #[path = "conveyor_commands.rs"]
@@ -197,7 +198,7 @@ fn tasks_command(args: &[OsString]) -> Result<i32, String> {
     }
     let allowed: &[&str] = match action {
         "list" | "archives" => &["--data-dir"],
-        "create" => &["--data-dir", "--file"],
+        "create" | "compatibility-create" => &["--data-dir", "--file"],
         "run" => &["--data-dir", "--task"],
         "logs" => &["--data-dir", "--task", "--module"],
         "pause" | "stop" | "continue" | "detail" | "progress" | "history" | "delivery-manifest"
@@ -229,7 +230,7 @@ fn tasks_command(args: &[OsString]) -> Result<i32, String> {
     };
     // Validate required options before opening or creating storage.
     match action {
-        "create" => {
+        "create" | "compatibility-create" => {
             value("--file")?;
         }
         "run" => {
@@ -335,6 +336,12 @@ fn tasks_command(args: &[OsString]) -> Result<i32, String> {
             )
             .map_err(|error| error.to_string())?;
             session.create_task(input)?
+        }
+        "compatibility-create" => {
+            let input = serde_json::from_reader(
+                std::fs::File::open(options["--file"]).map_err(|error| error.to_string())?,
+            ).map_err(|error| error.to_string())?;
+            session.service_operation(action, input)?
         }
         "run" => {
             let id = value("--task")?;

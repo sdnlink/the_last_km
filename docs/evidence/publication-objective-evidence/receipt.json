@@ -1,0 +1,127 @@
+{
+  "heartbeat": "210bf4db",
+  "unit_of_work": "publication-objective-evidence",
+  "cli": {
+    "replaced_report": "/tmp/am-objective-pub-cli-final/data/native-runs/task-1/verification/000017/attempt-0001/result.json",
+    "validated_report": "/tmp/am-objective-pub-cli-final/data/native-runs/task-1/verification/000021/attempt-0001/result.json",
+    "tree": "aa244f9e99d8ff24a5db3173650b06b86437849b",
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 23,
+    "stages": [
+      "plan",
+      "plan_assignments",
+      "plan_assignments",
+      "plan_assignments",
+      "coverage",
+      "coverage",
+      "coverage",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "review",
+      "execute",
+      "execute",
+      "review",
+      "rebuttal",
+      "arbitrate",
+      "review",
+      "execute",
+      "review"
+    ],
+    "before": "e33ae29d6c687d924cbc2ff721cefd5ceebd3451",
+    "after": "5c8073bd4a18fb495577df38c7c9d3f878560dae",
+    "current_manifest": true
+  },
+  "tests": {
+    "am-objective-pub-original-failure.log": [
+      "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 31 filtered out; finished in 11.68s"
+    ],
+    "am-objective-pub-target.log": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 23.31s"
+    ],
+    "am-objective-pub-final.log": [
+      "test result: ok. 136 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 1.29s",
+      "test result: ok. 35 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 34.15s",
+      "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s",
+      "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
+      "test result: ok. 29 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 101.51s"
+    ],
+    "am-objective-pub-build.log": [],
+    "am-objective-pub-llvm13.log": [
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 28.16s"
+    ],
+    "am-objective-pub-clippy.log": [],
+    "am-objective-pub-initial-clippy.log": [],
+    "test.log": [
+      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 137 filtered out; finished in 0.00s",
+      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 54.23s"
+    ],
+    "unit-extra.log": [
+      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 137 filtered out; finished in 0.02s"
+    ],
+    "console.log": []
+  },
+  "coverage": {
+    "scope": "agent_delivery.rs publication evidence functions, lines 83 through 151",
+    "hit": 59,
+    "measured": 59,
+    "uncovered": []
+  },
+  "heartbeat_active": true,
+  "independent_source_review": false,
+  "raw_evidence": [
+    {
+      "path": "/tmp/am-objective-pub-original-failure.log",
+      "sha256": "03bbac78caa847788aaeb514c5876f96ed9fb32198c46c3243b03f8fe11194aa"
+    },
+    {
+      "path": "/tmp/am-objective-pub-target.log",
+      "sha256": "df51878b28e5bc1eedd1f5138f07e604869f5589f0810ef690eabdcd89229bec"
+    },
+    {
+      "path": "/tmp/am-objective-pub-final.log",
+      "sha256": "58925be86c7beda1c8e6cd080256b8f495527f52dd9b0880049f98d9fd3a480c"
+    },
+    {
+      "path": "/tmp/am-objective-pub-build.log",
+      "sha256": "e0013311ee780b6039da4bc20f547487843dc4caae6ca86269b22249d955c6ee"
+    },
+    {
+      "path": "/tmp/am-objective-pub-llvm13.log",
+      "sha256": "263aa2465bbc7c37af21fb9cdd0b3fcb9f0322e3dbb3e7d3c9b2c72d5445c6c4"
+    },
+    {
+      "path": "/tmp/am-objective-pub-clippy.log",
+      "sha256": "8747558994aecabf013882372c4032c0cacd968e7a1e1b09fd635eb28bcfc263"
+    },
+    {
+      "path": "/tmp/am-objective-pub-initial-clippy.log",
+      "sha256": "520485261f6b7279c99cfe2c3245968373b9fc72436d917f6e9b16dd3debdbce"
+    },
+    {
+      "path": "/tmp/am-objective-pub-coverage/test.log",
+      "sha256": "61b6d2a1657316e7a9dd0420b777daacb2df404ffd1b6652360dfc2162fa9a60"
+    },
+    {
+      "path": "/tmp/am-objective-pub-coverage/unit-extra.log",
+      "sha256": "d662b9b8aa84abaf426ccb957745b3cf547b64d792010b673ba9bb6006f72786"
+    },
+    {
+      "path": "/tmp/am-objective-pub-coverage/result.lcov",
+      "sha256": "0f5f39e04d958af5b5de4c60d495a33102b12a56ad08c88c2bb45e16d8a6f78a"
+    },
+    {
+      "path": "/tmp/am-objective-pub-cli-final/receipt.json",
+      "sha256": "827c5544305661f074dd25d4d50e045b5224720c4d8d0952c99f4c49ee8dccb8"
+    },
+    {
+      "path": "/tmp/am-objective-pub-cli/console.log",
+      "sha256": "fb53354a8c8accb450c6fe4a19446aedf5c8e6f2bef12b30a8970aa1df2fca84"
+    }
+  ]
+}

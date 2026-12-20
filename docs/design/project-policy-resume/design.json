@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "PPR1",
+    "PPR2"
+  ],
+  "functions": [],
+  "content": "项目策略漂移期间等待，恢复冻结策略后沿原阶段自动继续；只读探测不发出验收结论。"
+}

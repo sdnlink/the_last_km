@@ -7,6 +7,60 @@ const SIGNATURE: &str = "deliver()";
 const SKELETON: &str = "deliver() { :; }\n";
 const COMMENT: &str = "无参数；输出约定文本；无外部写入；失败由调用方保留；覆盖当前冻结需求";
 
+/// Supply the coverage role's explicit per-requirement decisions.
+pub fn review_design(report: &mut Value) {
+    let verdict = if report["action"] == "revise" { "revise" } else { "accept" };
+    if let Some(rows) = report["design_reviews"].as_object_mut() {
+        for row in rows.values_mut() {
+            row["verdict"] = json!(verdict);
+            row["evidence"] = json!("逐条核对派单的文件边界、上下游依赖及实测步骤");
+        }
+    }
+}
+
+/// Fill the test Worker's separate design for the criteria in its actual plan.
+pub fn design_details(context: &Value, report: &mut Value) {
+    if report["action"] != "dispatch" || !report["design_details"].is_object()
+        || context["worker_details"].is_object()
+    {
+        return;
+    }
+    let spec = context["workflow_contract"]["worker_planning_spec"].as_array().unwrap();
+    let plan = report["plan"].as_array().unwrap();
+    let mut details = serde_json::Map::new();
+    for row in spec {
+        if plan.iter().any(|task| task["criterion_ids"].as_array().is_some_and(|ids| ids.contains(&row["criterion_id"]))) {
+            let number = format!("T-{}", row["id"].as_str().unwrap().trim_start_matches('R'));
+            details.insert(number, json!({
+                "solution":format!("按审查通过的派单实现 {}", row["requirement"]),
+                "verification":format!("执行冻结断言并核对 {}", row["acceptance"]),
+            }));
+        }
+    }
+    report["design_details"] = Value::Object(details);
+}
+
+/// Fill the isolated test Worker's current detail and leave the dispatch empty.
+pub fn worker_detail(context: &Value, report: &mut Value) -> bool {
+    if report["action"] != "submit_detail" {
+        return false;
+    }
+    let target = &context["worker_design_target"];
+    let number = target["number"].as_str().unwrap();
+    if let Some(detail) = report["design_details"][number].as_object_mut() {
+        if detail.contains_key("files_touched") {
+            detail.insert("files_touched".into(), match target["requirement"]["criterion_id"].as_str() {
+                Some("a:1") => json!({"main":[SOURCE,"a.c","unclassified.c","binary.c"]}),
+                Some("b:1") => json!({"main":[SOURCE,"b.c"]}),
+                _ => json!({}),
+            });
+        }
+    }
+    report["design_details"][number]["solution"] = json!(format!("按审查通过的派单实现 {}", target["requirement"]["requirement"]));
+    report["design_details"][number]["verification"] = json!(format!("执行冻结断言并核对 {}", target["requirement"]["acceptance"]));
+    true
+}
+
 /// Expand only an explicit role plan; accepted preparations remain owned by the controller.
 pub fn plan(context: &Value, report: &mut Value) {
     if !report["plan"].is_array() || report["plan"].as_array().unwrap().is_empty() { return; }

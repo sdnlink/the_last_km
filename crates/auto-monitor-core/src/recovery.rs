@@ -1,3 +1,4 @@
+// AM-CONTRACT FLOW-10: 裁决只对当前绑定和活动后继生效。 验收 FLOW2。
 //! Route a bound Referee decision back to the run coordinator.
 
 use std::collections::HashSet;
@@ -159,7 +160,8 @@ pub(crate) fn prepare_recovery(
             .map_err(|error| invalid_recovery(&error))?;
         state.receipts.remove(WORKER_REPLAN);
     }
-    state.phase = phase;
+    state.phase = crate::workflow_routes::transition(RunPhase::Recover, "Referee", action, phase)
+        .map_err(|error| invalid_recovery(&error))?;
     state
         .receipts
         .insert(REFEREE_DECISION.into(), report.into_value());

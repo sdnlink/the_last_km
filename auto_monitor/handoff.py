@@ -1,3 +1,4 @@
+# AM-CONTRACT FLOW-21: 提示与实际角色调度读取同一责任人及动作。 验收 FLOW1。
 """Controller-owned role identity for the Python compatibility pipeline."""
 from functools import lru_cache
 from importlib.resources import files
@@ -5,6 +6,7 @@ import hashlib
 import json
 
 from auto_monitor import pipeline_protocol
+from auto_monitor.workflow_routes import actions, stage as workflow_stage
 
 
 @lru_cache(maxsize=1)
@@ -15,11 +17,14 @@ def definitions():
 def build(context, stage, *, repair_only=False):
     rules = definitions()
     definition = rules['stages'][stage]
-    schema_stage = {'merge_execute': 'execute', 'merge_review': 'review'}.get(stage, stage)
-    role = definition['role']
+    entry = workflow_stage(stage)
+    schema_stage = entry['report']
+    role = entry['role']
     binding = {key: context[key] for key in ('task_id', 'candidate_id', 'input_revision')}
-    routes = {action: rules['routes'][action] for action in sorted(pipeline_protocol.ACTIONS[schema_stage])}
-    read_only = repair_only or role != 'Worker' or (context.get('task') or {}).get('kind') == 'verification'
+    routes = {action: {**rules['routes'][action], 'next_stages': entry['routes'][role][action]}
+              for action in sorted(actions(stage))}
+    read_only = (repair_only or role != 'Worker' or stage == 'merge_execute'
+                 or (context.get('task') or {}).get('kind') == 'verification')
     identity = [context.get('execution_root'), stage, binding]
     return {
         'version': rules['version'],

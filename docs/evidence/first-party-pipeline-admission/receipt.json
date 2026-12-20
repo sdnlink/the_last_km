@@ -1,0 +1,173 @@
+{
+  "root": "/tmp/am-first-party-preview-0l4w9kmg",
+  "head": "f8670fbc91125f4603ad8472caef608afce90103",
+  "workspace_snapshot": "8497f6d937fd0b549815ac4e8cc65d9bdf7bbfd0",
+  "policy_snapshot": "567359784f3f791ed4db58ddf90c846468d3af69",
+  "admission": {
+    "cli_numbered": {
+      "exit": 2,
+      "error": "仓库 main 缺少策略规定的检查 tests，请在验收设置登记后继续"
+    },
+    "cli_named_without_collector": {
+      "exit": 2,
+      "error": "仓库 main 缺少检查 coverage 的受控覆盖率采集配置"
+    },
+    "cli_named_with_collector": {
+      "exit": 0,
+      "status": "Pending",
+      "calls": 0
+    },
+    "chrome": {
+      "1100": {
+        "status": 400,
+        "check_ids": [
+          "check:1"
+        ],
+        "coverage_collectors_present": false,
+        "error": "仓库 main 缺少策略规定的检查 tests，请在验收设置登记后继续",
+        "task_count": 0
+      },
+      "390": {
+        "status": 400,
+        "check_ids": [
+          "check:1"
+        ],
+        "coverage_collectors_present": false,
+        "error": "仓库 main 缺少策略规定的检查 tests，请在验收设置登记后继续",
+        "task_count": 0
+      }
+    }
+  },
+  "commands": {
+    "build": "cargo build --offline --locked -p auto-monitor-cli -p auto-monitor-web",
+    "lint": "cargo clippy --offline --locked -p auto-monitor-core -p auto-monitor-cli -p auto-monitor-web --all-targets -- -D warnings",
+    "tests": "cargo test --offline --locked -p auto-monitor-core -p auto-monitor-cli --lib --test structured_workflow --test protocol_reports",
+    "scan-secrets": "AUTO_MONITOR_PUBLICATION_BASE=f8670fbc91125f4603ad8472caef608afce90103 /bin/bash /tmp/am-project-scan-tools/bin/check-publication-security.sh secret_scan",
+    "scan-security": "AUTO_MONITOR_RUSTSEC_DB=/tmp/am-project-scan-tools/db-c5d0516 /bin/bash /tmp/am-project-scan-tools/bin/check-publication-security.sh security_scan"
+  },
+  "exit_codes": {
+    "build": 0,
+    "lint": 0,
+    "tests": 0,
+    "scan-secrets": 0,
+    "scan-security": 0
+  },
+  "test_counts": {
+    "rust": {
+      "passed": 187,
+      "failed": 0,
+      "ignored": 5
+    },
+    "python": {
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    "javascript": {
+      "passed": 124,
+      "failed": 0,
+      "skipped": 0
+    }
+  },
+  "versions": {
+    "chrome": "155.0.8059.39",
+    "gitleaks": "8.30.1",
+    "cargo-audit": "0.23.0"
+  },
+  "artifacts": {
+    "build.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/build.log",
+      "sha256": "6bdcfa235c9bbcd6935cdd778ae8c1f24a9b6f91003695d27993d9609318426a"
+    },
+    "lint.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/lint.log",
+      "sha256": "e7a0e788c2f011df0653279f56cd58dcca091a34d28573a86e1b886eaa34b4d9"
+    },
+    "tests.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/tests.log",
+      "sha256": "5f93cd39b721bb85bf48d7a92613b45f2587a97afa42d193e617815b56506ac5"
+    },
+    "scan-secrets.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/scan-secrets.log",
+      "sha256": "27a841447c356c72c0e93775e0361023364452780d87ff51ec57e8744319fec9"
+    },
+    "scan-security.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/scan-security.log",
+      "sha256": "7467226727d4814bc2bdc60b3873aeaebd329231d749c844919529be4952c7e8"
+    },
+    "numbered.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/numbered.log",
+      "sha256": "a20e610f0b42dd2149055c60423a46c71564610ce3a665e6498c6e0986e6076f"
+    },
+    "named-without-collector.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/named-without-collector.log",
+      "sha256": "a967ceb677799de991324ea60ff1a254967a4bf8851107a2ff86651f749364d4"
+    },
+    "named-with-llvm.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/named-with-llvm.log",
+      "sha256": "be99e06517bd211ffb57a404ca8c01d876ebaaac92340e2ef9058eb4353a279b"
+    },
+    "watch.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/watch.log",
+      "sha256": "cfcefdaac875e757cc06721481182e657c871f29735d6724bc8640d4a3948589"
+    },
+    "browser-probe.mjs": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/browser-probe.mjs",
+      "sha256": "19a167947fc5eac8002a3d9307722ee7a75c8a05a99db2ee62058d9dcee8c50c"
+    },
+    "browser-first.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/browser-first.log",
+      "sha256": "a593dd95dcb41d47ed0aa233860fef1f1b5eec4795b4ef2d2e6f958f60207f32"
+    },
+    "browser-mobile-probe.mjs": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/browser-mobile-probe.mjs",
+      "sha256": "3174051b00bc565708b95713efdc4334208994766857a5c31f05715a455e95f3"
+    },
+    "browser-mobile.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/browser-mobile.log",
+      "sha256": "a593dd95dcb41d47ed0aa233860fef1f1b5eec4795b4ef2d2e6f958f60207f32"
+    },
+    "python.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/python.log",
+      "sha256": "f4edaecc083b17db82bf1e5af30124ac19a3a763e7257b63d0545a08fd9b6a2b"
+    },
+    "python-native.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/python-native.log",
+      "sha256": "3878d5274c3a2b8daac2f805b2f8bd7d92bfc169566fcbc8ee6f532f0e36c438"
+    },
+    "python-trace-probe.py": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/python-trace-probe.py",
+      "sha256": "eff5e0840ac8957ea0af19bf2951bc58ae275d6ded20faf3af6db006fa8938d0"
+    },
+    "python-trace.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/python-trace.log",
+      "sha256": "fded695e25c938c682833b73ab2a1cc97d01eaaa48abc7dfa7c1e1cee964a5e7"
+    },
+    "python-trace-actual.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/python-trace-actual.log",
+      "sha256": "91c26793f06fcbb1966eebe3cd5ee210f9d563c163cfd7797dc42ea959311628"
+    },
+    "python-line-hits.json": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/python-line-hits.json",
+      "sha256": "4377ece0dfc13e1f0c37ae28a7e98d28fd160a4d879e0eb48e438d88a3b69973"
+    },
+    "javascript.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/javascript.log",
+      "sha256": "bac64aaa0647010baa65941f20663d271054d7bef04c7725dfccfc14519c49f8"
+    },
+    "javascript-coverage.log": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/javascript-coverage.log",
+      "sha256": "b89ddd9a597d2d6d3925a0dd2b005e31c427f0c8aa2babe1f5c8f0834a8d7b14"
+    },
+    "javascript.lcov": {
+      "path": "/tmp/am-first-party-preview-0l4w9kmg/javascript.lcov",
+      "sha256": "02b3ba7f3bcbc0fa5a8489ff36b38be3f068cc81821363368d94c4f9e9fe8ee8"
+    }
+  },
+  "scope": {
+    "direct_commands": true,
+    "candidate_bound_delivery": false,
+    "project_policy_activated": false,
+    "independent_review": false
+  }
+}

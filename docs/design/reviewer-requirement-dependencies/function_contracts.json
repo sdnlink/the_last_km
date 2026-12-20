@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "DEP1",
+    "DEP2"
+  ],
+  "functions": [
+    {
+      "id": "DEP-01",
+      "contract": "输入经校验的 Reviewer R 编号，返回对应 T 编号，保留旧需求引用。"
+    },
+    {
+      "id": "DEP-02",
+      "contract": "输入已完成字段校验的结构化需求，只读检查验收映射及 T 编号依赖。"
+    },
+    {
+      "id": "DEP-03",
+      "contract": "输入状态及已展开的待派合同，合并已接收合同后只读校验；失败不改变已接收、预算或阶段。"
+    },
+    {
+      "id": "DEP-04",
+      "contract": "从已解析派单的字段只读迭代编号。"
+    },
+    {
+      "id": "DEP-05",
+      "contract": "从起点沿当前派单图累积前置编号，不读取磁盘。"
+    }
+  ]
+}

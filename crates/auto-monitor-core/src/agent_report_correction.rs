@@ -1,7 +1,7 @@
 // AM-CONTRACT FLOW-14: 在当前版本和允许阶段受理人工重规划。 验收 FLOW3。
 // AM-CONTRACT FLOW-15: 人工格式修正只回原角色与候选。 验收 FLOW3。
 // AM-CONTRACT REC1: 仅已停止且绑定当前版本、明确耗尽的spec_check提供恢复；原revision校验后保存一次性重规划授权，旧失败归档且不改passed或预算。 验收：FIX3
-// AM-CONTRACT H10: 输入工作流和只读检查点；返回已有恢复入口revision或None；当前版本的规划停滞可来自managed reason或phase-progress.blocked，仍须awaiting且停止；活动、旧输入、无阻塞或非适用阶段拒绝；不写状态，不改变候选、预算及审计事务；验收RECOVER1
+// AM-CONTRACT H10: 输入工作流和只读检查点，返回既有恢复入口 revision 或 None；保留当前规划及规格恢复规则；已停止 Execute/Arbitrate 仅在完整绑定一致、当前真实派单明确耗尽、升级记录输入/阶段/派单匹配且原因非空时提供重规划；不写状态，不重置次数或预算，沿原审计事务恢复规划。验收 RECOVER2
 // AM-CONTRACT P3: correct在代码拆解报告落盘前校验开发阶段计划；失败不写事务或变更状态，合法修正保留绑定、阶段、失败及预算，不自动重规划或接收。验收REC1
 //! User-requested correction of a captured report, with optimistic binding and an audit record.
 use super::*;
@@ -17,6 +17,17 @@ pub(super) fn spec_fingerprint(proposal: &Value) -> String {
 }
 
 pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Option<String> {
+    let exhausted_assignment = matches!(checkpoint.phase, RunPhase::Execute | RunPhase::Arbitrate)
+        && checkpoint.binding == state.binding
+        && managed_limits::attempt_limit(checkpoint).is_some()
+        && checkpoint.next_pending().is_some_and(|task| {
+            checkpoint.receipts.get("/managed/escalated").is_some_and(|row| {
+                row["input_revision"] == state.binding.input_revision
+                    && row["phase"] == json!(checkpoint.phase)
+                    && row["task_id"] == task.id
+                    && row["reason"].as_str().is_some_and(|reason| !reason.trim().is_empty())
+            })
+        });
     let in_recovery = checkpoint.phase == RunPhase::Recover
         || checkpoint.phase == RunPhase::Waiting
             && checkpoint
@@ -45,7 +56,7 @@ pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint)
                     || state.binding.candidate_id==format!("{}:{tree}",state.active_repository))
         })
         && !checkpoint.receipts.get(SPEC_REPLAN).is_some_and(|receipt|receipt["binding"] == json!(state.binding));
-    ((in_recovery || blocked_plan || development_blocked || blocked_spec) && state.active_since.is_none())
+    ((in_recovery || blocked_plan || development_blocked || blocked_spec || exhausted_assignment) && state.active_since.is_none())
         .then(|| revision(state, checkpoint.phase, &json!({"error":state.last_error,
             "baseline":checkpoint.receipts.get(crate::workflow_contract::SPEC_CHECK),
             "proposal":checkpoint.receipts.get(crate::workflow_contract::PROPOSAL)})))

@@ -55,6 +55,43 @@ fn setup() -> (Fixture, PathBuf, Value) {
 }
 
 #[test]
+fn exhausted_assignment_session_replans_without_renewing_attempts() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["max_agent_calls"] = json!(1);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let mut state = agent_workflow::read(&run).unwrap();
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    checkpoint.phase = RunPhase::Execute;
+    checkpoint.tasks = vec![serde_json::from_value(contract("BUILD", false)).unwrap()];
+    checkpoint.receipts.insert("/contract/required".into(), json!(true));
+    checkpoint.receipts.insert("/managed/task/BUILD".into(), json!({"attempts":4,"rulings":2}));
+    checkpoint.receipts.insert("/managed/escalated".into(), json!({
+        "input_revision":state.binding.input_revision,"phase":"execute",
+        "task_id":"BUILD","reason":"当前派单的实施尝试已达到上限"}));
+    state.last_error = "当前派单的实施尝试已达到上限".into();
+    save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+    let progress = agent_workflow::progress(&run).unwrap();
+    assert!(progress["recovery_replan_revision"].is_string());
+    session.task_operation(id, "replan-recovery", json!({
+        "revision":progress["recovery_replan_revision"],"request":"核对可执行前置条件后重新规划，保留已用次数"})).unwrap();
+    let saved = agent_workflow::read(&run).unwrap();
+    let updated = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
+    assert_eq!(updated.phase, RunPhase::Plan);
+    assert_eq!(saved.calls, state.calls);
+    assert_eq!(saved.binding, state.binding);
+    assert_eq!(updated.budget, checkpoint.budget);
+    assert_eq!(updated.receipts["/managed/task/BUILD"], checkpoint.receipts["/managed/task/BUILD"]);
+    assert!(run.join("report-corrections").is_dir());
+    assert!(!run.join("turns/000002").exists());
+}
+
+#[test]
 fn captured_recovery_decision_is_counted_once_and_wait_does_not_consume_a_ruling() {
     for action in ["retry_worker", "replan", "wait"] {
         let (fixture, _, mut input) = setup();

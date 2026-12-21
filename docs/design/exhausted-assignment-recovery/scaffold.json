@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "RECOVER2"
+  ],
+  "content": "复用现有 replan_revision、replan、commit 与 Human/replan-recovery 路由，仅扩展 replan_revision 的资格判断，其他函数签名及可执行源码保持现状。",
+  "functions": [
+    {
+      "id": "H10",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "replan_revision",
+      "signature": "pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Option<String>",
+      "criterion_ids": [
+        "RECOVER2"
+      ],
+      "steps": [],
+      "comment": ""
+    }
+  ]
+}

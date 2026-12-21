@@ -203,3 +203,9 @@ Reviewer 在 `progress` 中用稳定的 `issue_key` 记录同一问题。`kind` 
 HTTP 与原生 IPC 共用 task-chat 操作。读取传 action=get，返回 revision、messages、busy、reason、report_available。发送传 action=send、revision、id、text。id 为 1–80 位 ASCII 字母数字或连字符，同 id 同文本幂等返回，异文或旧 revision 拒绝。取消传 action=cancel，仅终止当前对话。每条消息包含 id、sequence、text、status、summary、steps、error、logs。
 
 请求和回执落盘于运行目录 monitor-diagnoses/<故障版本>/chat/<消息编号>/，沿既有输入分析账本计入累计预算。分析中任务启动、报告修正、需求修改、检查配置、审批和清理等待完成。重启后未完成分析显示中断，以新消息编号重试，保留候选、原失败和预算。
+
+## 次数耗尽后的规划恢复
+
+受控任务在 execute 或 arbitrate 阶段因当前派单次数耗尽停止时，当前候选和升级记录一致才提供已有的重新规划入口。读取 progress 的 recovery_replan_revision，再向 replan-recovery 提交 revision 和具体 request。活动任务、过期输入、过期阶段、过期派单及没有明确耗尽的记录均不能使用此入口。旧版本恢复路径继续保留。
+
+恢复事务保存原始失败和操作审计，保留候选、已接收成果、attempts、rulings 和累计预算。同一候选重复提交相同请求会被拒绝。Reviewer 继续核对执行条件与剩余计划，原耗尽派单继续受次数限制。恢复入口保存成功后，任务尚需沿现有启动或恢复操作推进。

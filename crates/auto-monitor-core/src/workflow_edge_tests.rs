@@ -2,6 +2,100 @@ use super::*;
 use project_pipeline::edge_tests::Project;
 
 #[test]
+fn exhausted_assignment_replan_requires_current_stopped_escalation() {
+    for phase in [RunPhase::Execute, RunPhase::Arbitrate] {
+        let project = Project::new();
+        let mut state = project.state();
+        let checkpoint: RunCheckpoint = serde_json::from_value(json!({
+            "binding":state.binding,"phase":phase,"tasks":[{"id":"BUILD","depends_on":[]}],"accepted":[],
+            "budget":{"authorized":{},"used":{}},"receipts":{
+                "/contract/required":true,"/managed/task/BUILD":{"attempts":4,"rulings":2},
+                "/managed/escalated":{"input_revision":state.binding.input_revision,"phase":phase,
+                    "task_id":"BUILD","reason":"当前派单次数耗尽"}}
+        })).unwrap();
+        assert!(report_correction::replan_revision(&state, &checkpoint).is_some());
+        state.active_since = Some(1);
+        assert!(report_correction::replan_revision(&state, &checkpoint).is_none());
+        state.active_since = None;
+        for (field, value) in [("input_revision", json!("old")), ("phase", json!("review")),
+            ("task_id", json!("OTHER")), ("reason", json!("")), ("reason", Value::Null)] {
+            let mut invalid = checkpoint.clone();
+            invalid.receipts.get_mut("/managed/escalated").unwrap()[field] = value;
+            assert!(report_correction::replan_revision(&state, &invalid).is_none(), "{field}");
+        }
+        let mut invalid = checkpoint.clone();
+        invalid.binding.candidate_id = "old-candidate".into();
+        assert!(report_correction::replan_revision(&state, &invalid).is_none());
+        invalid = checkpoint.clone();
+        invalid.receipts.remove("/managed/escalated");
+        assert!(report_correction::replan_revision(&state, &invalid).is_none());
+        invalid = checkpoint.clone();
+        invalid.receipts.remove("/contract/required");
+        assert!(report_correction::replan_revision(&state, &invalid).is_none());
+        invalid = checkpoint.clone();
+        invalid.receipts.remove("/managed/task/BUILD");
+        assert!(report_correction::replan_revision(&state, &invalid).is_none());
+        invalid = checkpoint.clone();
+        invalid.tasks.clear();
+        assert!(report_correction::replan_revision(&state, &invalid).is_none());
+        invalid = checkpoint.clone();
+        invalid.phase = RunPhase::Review;
+        assert!(report_correction::replan_revision(&state, &invalid).is_none());
+    }
+}
+
+#[test]
+fn exhausted_assignment_native_replan_preserves_counters_and_audit_after_reopen() {
+    for phase in [RunPhase::Execute, RunPhase::Arbitrate] {
+        let project = Project::new();
+        let mut state = project.state();
+        state.calls = 19;
+        state.elapsed_seconds = 123.0;
+        state.last_error = "当前派单次数耗尽".into();
+        let checkpoint: RunCheckpoint = serde_json::from_value(json!({
+            "binding":state.binding,"phase":phase,
+            "tasks":[{"id":"DONE","depends_on":[]},{"id":"BUILD","depends_on":["DONE"]}],
+            "accepted":["DONE"],"budget":{"authorized":{"calls":1000},"used":{"calls":19}},
+            "receipts":{"/contract/required":true,"DONE":{"summary":"已接收成果"},
+                "/managed/task/BUILD":{"attempts":4,"rulings":2},
+                "/managed/escalated":{"input_revision":state.binding.input_revision,"phase":phase,
+                    "task_id":"BUILD","reason":state.last_error}}
+        })).unwrap();
+        fs::create_dir_all(&state.checkpoint_directory).unwrap();
+        create_run(&state.checkpoint_directory, &checkpoint).unwrap();
+        persist(&project.0, &mut state).unwrap();
+        let initial_progress = progress(&project.0).unwrap();
+        let request = json!({"revision":initial_progress["recovery_replan_revision"],
+            "request":"核对当前派单的执行前置条件，保留计数及已接收成果后重新规划"});
+        assert!(manage(&project.0, "replan-recovery", &json!({"revision":"stale","request":"核对条件"})).is_err());
+        assert_eq!(open_run(&state.checkpoint_directory, &state.binding).unwrap(), checkpoint);
+        let result = manage(&project.0, "replan-recovery", &request).unwrap();
+        assert_eq!(result["phase"], "plan");
+        let after = read(&project.0).unwrap();
+        let mut saved = open_run(&after.checkpoint_directory, &after.binding).unwrap();
+        assert_eq!(after.binding, state.binding);
+        assert_eq!(after.calls, state.calls);
+        assert_eq!(after.elapsed_seconds, state.elapsed_seconds);
+        assert_eq!(saved.budget, checkpoint.budget);
+        assert_eq!(saved.tasks, checkpoint.tasks);
+        assert_eq!(saved.accepted, checkpoint.accepted);
+        assert_eq!(saved.receipts["DONE"], checkpoint.receipts["DONE"]);
+        assert_eq!(saved.receipts["/managed/task/BUILD"], checkpoint.receipts["/managed/task/BUILD"]);
+        assert!(!saved.receipts.contains_key("/managed/escalated"));
+        let audit: Value = serde_json::from_slice(&fs::read(project.0.join(result["audit"].as_str().unwrap())).unwrap()).unwrap();
+        assert_eq!(audit["reason"], state.last_error);
+        assert_eq!(audit["binding"], json!(state.binding));
+        saved.phase = phase;
+        saved.receipts.insert("/managed/escalated".into(), checkpoint.receipts["/managed/escalated"].clone());
+        assert!(managed_limits::attempt_limit(&saved).is_some(), "重规划不续期原派单");
+        save_run(&after.checkpoint_directory, &saved).unwrap();
+        let repeated = json!({"revision":progress(&project.0).unwrap()["recovery_replan_revision"],
+            "request":request["request"]});
+        assert!(manage(&project.0, "replan-recovery", &repeated).unwrap_err().contains("同一候选"));
+    }
+}
+
+#[test]
 fn new_input_on_legacy_code_task_adopts_serial_design_without_resetting_history() {
     for task_type in ["code", "documentation"] {
         let project = Project::new();

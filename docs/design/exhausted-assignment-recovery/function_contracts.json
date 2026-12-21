@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "RECOVER2"
+  ],
+  "content": "复用现有 replan_revision、replan、commit 与 Human/replan-recovery 路由，仅扩展 replan_revision 的资格判断，其他函数签名及可执行源码保持现状。",
+  "functions": [
+    {
+      "id": "H10",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "replan_revision",
+      "signature": "pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Option<String>",
+      "criterion_ids": [
+        "RECOVER2"
+      ],
+      "steps": [
+        "保留现有 Recover、规划阻塞、开发阶段阻塞和 SpecCheck 恢复判定。",
+        "新增 exhausted_assignment 条件，限定 Execute 或 Arbitrate；检查点 binding 必须与当前 state.binding 一致，managed_limits::attempt_limit 必须返回明确耗尽。",
+        "读取 /managed/escalated，要求 input_revision、phase、task_id 分别匹配当前绑定、阶段和 next_pending 的真实任务 ID，且 reason 为非空字符串。没有当前派单则拒绝。",
+        "将 exhausted_assignment 加入现有可恢复条件，继续要求 active_since 为空，并通过原 revision 函数计算乐观并发版本。",
+        "沿原 replan 接口核对版本、拒绝同绑定重复请求、保存审计和候选；计数与累计预算原样保留；原耗尽派单仍受 attempt_limit 拦截。"
+      ],
+      "comment": "输入工作流和只读检查点，返回既有恢复入口 revision 或 None；保留当前规划及规格恢复规则；已停止 Execute/Arbitrate 仅在完整绑定一致、当前真实派单明确耗尽、升级记录输入/阶段/派单匹配且原因非空时提供重规划；不写状态，不重置次数或预算，沿原审计事务恢复规划。验收 RECOVER2"
+    }
+  ]
+}

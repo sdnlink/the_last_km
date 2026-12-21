@@ -1,0 +1,48 @@
+{
+  "criterion_id": "RECOVER2",
+  "status": "verified_source",
+  "preparation_reviews": [
+    "design_document accepted",
+    "scaffold accepted",
+    "pseudocode accepted",
+    "function_contracts accepted"
+  ],
+  "implementation_review": "独立 Reviewer 接收 RECOVER2",
+  "reproduction": {
+    "before": "/tmp/am-exhausted-recovery-before.log",
+    "result": "独立临时任务恢复入口断言失败"
+  },
+  "verification": {
+    "unit_log": "/tmp/am-exhausted-recovery-unit.log",
+    "passed": 174,
+    "ignored": 11,
+    "session_log": "/tmp/am-exhausted-recovery-session.log",
+    "session_passed": 1,
+    "clippy_log": "/tmp/am-exhausted-recovery-clippy.log",
+    "coverage": "/tmp/am-exhausted-recovery-coverage/current.lcov",
+    "changed_lines": "/tmp/am-exhausted-recovery-coverage/changed-lines.json",
+    "production_changed_executable_lines": 12,
+    "production_covered_lines": 12,
+    "coverage_scope": "本次生产修改的 LLVM 行映射，包含闭合分隔行；测试文件不计入该12行范围"
+  },
+  "field_status": {
+    "task": "task-4",
+    "calls": 246,
+    "phase": "execute",
+    "status": "Failed",
+    "candidate": "806504bcbd543124d593537644c46676e5a23378",
+    "error": "当前派单的实施尝试已达到上限",
+    "session_lock": "既有桌面持有",
+    "recovered": false,
+    "note": "正式重规划入口修复不为原耗尽派单续期，现场仍需 Reviewer 核对执行前置条件与合法剩余计划，且未取得同候选 Swift 骨架和 SDK 证据"
+  },
+  "desktop": {
+    "status": "built_and_native_smoke_passed",
+    "log": "/tmp/am-exhausted-recovery-desktop.log",
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "82009478a82485cec8e0afc2b5b8e7bc18520f100f11d98fcb64d1d3004831cd",
+    "native_result": "/tmp/am-exhausted-recovery-native/result.txt",
+    "host_glibc": "2.28",
+    "scope": "隔离原生窗口创建任务、启动并读取成功stdout；恢复行为由原生Session集成测试验证；既有用户窗口未替换"
+  }
+}

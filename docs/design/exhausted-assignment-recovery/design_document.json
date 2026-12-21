@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "RECOVER2"
+  ],
+  "content": "已停止的 Execute 或 Arbitrate 因当前派单实施或裁决耗尽而升级人工处理时，沿现有 replan-recovery 暴露版本化恢复入口。须同时具备 managed 启用、attempt_limit 明确耗尽、当前 input_revision/phase/task_id 的非空升级原因及当前候选绑定；活动状态或旧版本升级记录不提供入口。重用 replan 的 revision 校验、重复请求拒绝和审计提交，保存当前候选、已接收项、原始错误和累计预算，不重置 attempts/rulings，不赋予同一耗尽派单新额度。Reviewer 后续必须核对可执行条件并合法规划，恢复规划入口本身不代表业务任务恢复或 SDK 验收。独立临时任务验证 Execute/Arbitrate、活动、过期输入/阶段/派单、无升级、无耗尽、非受控任务、正式事务保存与重开后的计数保护。只修改已有 replan_revision，不增加 API。",
+  "functions": []
+}

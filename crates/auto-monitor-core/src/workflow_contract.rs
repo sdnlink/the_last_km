@@ -1904,9 +1904,12 @@ pub(crate) fn context(state: &RunCheckpoint) -> Result<Value, String> {
             "disputes":ledger.escalated.iter().map(|id|json!({"issue":ledger.issues.get(id),"worker_response":ledger.responses.get(id)})).collect::<Vec<_>>()
         }));
     }
+    let task = state.next_pending().ok_or("缺少当前派单")?;
+    let verification = verification_requirements(state, task)?;
     Ok(json!({
-        "requirements":requirements_for(state,state.next_pending().ok_or("缺少当前派单")?)?,
-        "verification_requirements":verification_requirements(state,state.next_pending().ok_or("缺少当前派单")?)?,
+        "requirements":requirements_for(state,task)?,
+        "verification_requirements":verification,
+        "pipeline":pipeline::execution_context(state,task,&verification),
         "issues":ledger.issues,
         "rulings":ledger.rulings,
         "revalidation":state.receipts.get("/contract/revalidation"),

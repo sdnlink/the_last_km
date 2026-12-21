@@ -94,3 +94,23 @@ pub(crate) fn context(state: &RunCheckpoint) -> Result<Value,String> {
         "after_accept":task.and_then(|task|task.contract.get("after_accept")),"followup":state.receipts.get(FOLLOWUP),
         "approved_configuration":state.receipts.get(CONFIGURATION)}))
 }
+
+/// Project the approved command and collector definitions onto the current assignment.
+pub(crate) fn execution_context(state: &RunCheckpoint, task: &RunTask, requirements: &[Requirement]) -> Value {
+    let mut ids = declared(task, "check_ids");
+    ids.extend(declared(task, "publication_check_ids"));
+    for requirement in requirements {
+        ids.extend(requirement.check_ids.iter().cloned());
+        ids.extend(requirement.precheck_ids.iter().cloned());
+    }
+
+    let configuration = state.receipts.get(CONFIGURATION).cloned().map(|mut approval| {
+        for path in ["/checks", "/coverage_collectors", "/configuration/checks", "/configuration/coverage_collectors"] {
+            if let Some(entries) = approval.pointer_mut(path).and_then(Value::as_object_mut) {
+                entries.retain(|id, _| ids.contains(id));
+            }
+        }
+        approval
+    });
+    json!({"current_task":task.id,"approved_configuration":configuration})
+}

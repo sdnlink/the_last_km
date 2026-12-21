@@ -861,6 +861,17 @@ pub(super) fn invoke(
         context["publication_evidence"] = gate.clone();
     }
     if stage == RunPhase::Recover {
+        if let Some(task) = checkpoint.next_pending().filter(|_| crate::workflow_contract::enabled(checkpoint)) {
+            let checks = crate::workflow_contract::verification_requirements(checkpoint, task)?;
+            context["workflow_contract"]["pipeline"] =
+                crate::workflow_contract::pipeline::execution_context(checkpoint, task, &checks);
+        }
+        if super::managed_limits::limit_ruling_pending(checkpoint) {
+            context["implementation_attempt_limit"] = json!({
+                "used":super::managed_limits::attempt_count(checkpoint),
+                "final_attempt_allowed_by_ruling":true
+            });
+        }
         if let Some(trace) = super::phase_progress::arbitration_trace(checkpoint) {
             context["phase_loop"] = trace.clone();
         }
@@ -1145,6 +1156,9 @@ pub(super) fn invoke(
     }
     if context["detail_arbitration"].is_object() {
         instruction.push_str("\n只裁决 detail_arbitration.task_id 的逐条详设争议。依据冻结需求和原退回记录，返回 replan 并在 requests 写出该条可执行的修订和验证要求。确需外部条件时返回 wait。已审核通过的其他详设继续有效。");
+    }
+    if context["implementation_attempt_limit"]["final_attempt_allowed_by_ruling"] == true {
+        instruction.push_str("\n控制器已请求本派单的限次裁决。若有可执行的修复且前提已满足，返回 action=retry_worker，并在 requests 给出唯一具体指令，控制器可按现有规则准许最后一次实施。检查原始定义见 workflow_contract.pipeline.approved_configuration。保留已用次数，不要求用户提高限额。有确切外部阻塞时返回 wait 和可核对的条件。你只裁决，不运行检查。");
     }
     if context.get("phase_loop").is_some() {
         instruction.push_str("\nphase_loop 是近期未取得独立验收的阶段记录。结合当前候选和原始回执，返回 replan，指出须改变的派单、操作和验证方法。缺少无法替代的外部条件时返回 wait，说明责任方及恢复条件。禁止重试原动作、实施或运行检查。");

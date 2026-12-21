@@ -6,6 +6,8 @@ retry_reviewer 需要同一派单和轮次的 Worker 报告；没有当前派单
 
 Watcher 只校验格式与版本并转交结论。同一恢复上下文受有限重试及累计预算约束，历史报告不会授予新权限，也不会将未执行的检查写成通过。完整字段见 [协议](protocol-pipeline.md)。
 
+原生任务的 Referee 可在 `workflow_contract.pipeline.approved_configuration` 读取当前派单引用的已批准原始检查。若控制器请求限次裁决，`implementation_attempt_limit` 给出已用次数及是否可通过裁决准许最后一次实施。Referee 核对前提后用 `retry_worker` 和具体指令交回 Worker，或用 `wait` 保存明确的外部等待条件。恢复已保存的等待时继续同一裁决，累计次数和原始报告保留。
+
 ## Reviewer 接收后缺少发布证据
 
 原生流水线会保存 Reviewer 的接收报告以及 `/publication/check-gate` 门禁记录。原始日志、配置要求的证据文件或候选树绑定缺失时，Worker 获得一次只读补证机会，在原候选上重跑检查并把回执写入本轮执行目录。补证提交会沿原流程复验。证据仍不满足发布条件时，由 Referee 提出新的取证方案或等待条件。未配置 Referee 时，用户可在原任务补充具体取证要求，或配置 Referee 后恢复。

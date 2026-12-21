@@ -268,8 +268,15 @@ fn role_artifact() {
                 report.as_object_mut().unwrap().remove("spec");
                 if model == "design-followup" {
                     report["design"] = json!("总体接口、数据流及分阶段检查矩阵。".repeat(300));
+                    report["plan"][0]["check_ids"] = json!(["acceptance", "discovered"]);
                 } else if !typed {
                     report["design"] = json!("生成 app.txt，保留其他对外接口");
+                    if model == "attempt-limit" {
+                        report["plan"][0]["check_ids"] = json!(["acceptance", "discovered"]);
+                        report["execution_configuration"] = json!({"version":1,"checks":{
+                            "discovered":"test -f delivery.sh", "unrelated":"true"
+                        }});
+                    }
                 } else {
                     report["diagnosis"] = json!({"location":"app.txt","cause":"交付文件尚缺失","test_gap":"无既有测试覆盖","repair":"写入符合期望的交付内容"});
                 }
@@ -299,7 +306,9 @@ fn role_artifact() {
             {
                 assert_eq!(context["proposal"]["design"].as_str().unwrap().len(), 15_300);
                 assert_eq!(context["proposal"]["plan"][0]["id"], "BUILD");
-                report["execution_configuration"] = json!({"version":1,"checks":{"discovered":"test -f delivery.sh"}});
+                report["execution_configuration"] = json!({"version":1,"checks":{
+                    "discovered":"test -f delivery.sh", "unrelated":"true"
+                }});
             }
             if typed && context["pending_worker_detail"].is_null() {
                 assert_eq!(context["proposal"]["diagnosis"]["location"], "app.txt");
@@ -335,6 +344,19 @@ fn role_artifact() {
                 return;
             }
             if report["task_id"] == "BUILD" {
+                if model == "design-followup" {
+                    let configuration = &workflow["pipeline"]["approved_configuration"];
+                    assert_eq!(workflow["pipeline"]["current_task"], "BUILD");
+                    assert_eq!(configuration["spec_version"], report["spec_version"]);
+                    assert_eq!(configuration["binding"]["input_revision"], report["input_revision"]);
+                    assert_eq!(configuration["configuration"]["version"], 1);
+                    assert_eq!(configuration["configuration"]["checks"], json!({"discovered":"test -f delivery.sh"}));
+                    assert_eq!(configuration["checks"]["discovered"], "test -f delivery.sh");
+                    assert!(configuration["checks"].get("unrelated").is_none());
+                    let command = configuration["checks"]["discovered"].as_str().unwrap();
+                    assert!(std::process::Command::new("sh").args(["-c", command])
+                        .current_dir(workspace).status().unwrap().success());
+                }
                 if workflow["verification"]["arbitration_checks"][0]["passed"] == false
                     || model == "explicit-closure" && workflow["issues"]["I-1"]["status"] == "fix_planned"
                 {
@@ -614,9 +636,23 @@ fn role_artifact() {
         }
         "recover" if model == "attempt-limit" => {
             assert_eq!(context["agent"]["role"], "Referee");
+            assert_eq!(context["read_only"], true);
             assert_eq!(fs::read_to_string(workspace.join("app.txt")).unwrap(), "third failed candidate\n");
-            report["action"] = json!("retry_worker");
-            report["requests"] = json!(["修复 app.txt 的内容为 delivered，并重新运行冻结验收"]);
+            let receipt = &context["receipts"]["/recovery/observation"];
+            if receipt["observation"]["manual"] == true {
+                assert_eq!(context["implementation_attempt_limit"], json!({
+                    "used":3,"final_attempt_allowed_by_ruling":true
+                }));
+                let configuration = &workflow["pipeline"]["approved_configuration"];
+                assert_eq!(workflow["pipeline"]["current_task"], "BUILD");
+                assert_eq!(configuration["checks"]["discovered"], "test -f delivery.sh");
+                assert!(configuration["checks"].get("unrelated").is_none());
+                report["action"] = json!("retry_worker");
+                report["requests"] = json!(["修复 app.txt 的内容为 delivered，并重新运行冻结验收"]);
+            } else {
+                report["action"] = json!("wait");
+                report["wait_condition"] = json!("等待恢复操作员继续本次裁决");
+            }
         }
         "recover" if model == "design-detail-arbitration" => {
             assert_eq!(context["detail_arbitration"]["stage"], "design_detail");
@@ -1783,6 +1819,17 @@ esac
             assert_eq!(receipt["passed"], true);
         }
     }
+    if model == "attempt-limit" {
+        let saved = agent_workflow::read(&run).unwrap();
+        let checkpoint = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
+        assert_eq!(checkpoint.phase, RunPhase::Waiting);
+        assert_eq!(checkpoint.receipts["/managed/task/BUILD"]["attempts"], 3);
+        let report_path = run.join(format!("turns/{:06}/report.json", saved.calls));
+        let original_report = fs::read(&report_path).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&original_report).unwrap()["action"], "wait");
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        assert_eq!(fs::read(report_path).unwrap(), original_report);
+    }
     let status = &session.list_tasks()[0];
     if model == "coverage-forged" {
         assert_ne!(status["status"], "Succeeded");
@@ -1876,6 +1923,11 @@ esac
         check["artifacts"].as_object().is_some_and(|artifacts| !artifacts.is_empty())
     }));
     assert_eq!(delivered["controller_check"]["tree"], delivered["tree"]);
+    if model == "design-followup" {
+        assert!(delivered["controller_check"]["checks"].as_array().unwrap().iter().any(|check| {
+            check["id"] == "discovered" && check["exit_code"] == 0 && check["passed"] == true
+        }));
+    }
     if tamper_objective {
         let original:Value = serde_json::from_slice(&fs::read(run.join("original-objective-gate.json")).unwrap()).unwrap();
         let renewed = &delivered["controller_check"];

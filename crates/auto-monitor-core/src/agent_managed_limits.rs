@@ -116,6 +116,13 @@ pub(super) fn final_attempt_available(checkpoint: &RunCheckpoint) -> bool {
     })
 }
 
+pub(super) fn limit_ruling_pending(checkpoint: &RunCheckpoint) -> bool {
+    !ruled(checkpoint) && checkpoint.receipts.get(&key(checkpoint)).is_some_and(|row| {
+        row["limit_ruling"] == true && row["final_attempt"] != true
+            && row["limit_attempts"].as_u64() == Some(attempt_count(checkpoint))
+    })
+}
+
 pub(crate) fn record_ruling(checkpoint: &mut RunCheckpoint, replan: bool) -> Result<(), String> {
     if enabled(checkpoint) {
         if ruled(checkpoint) {

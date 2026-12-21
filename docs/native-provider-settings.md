@@ -141,7 +141,7 @@ Codex 配置为 API Key 且保存了自定义服务地址时，模型目录改�
 
 两种方式都通过本机 CLI 执行，路径始终可见。切换方式保留已输入模型、地址和已存密钥，不自动删除或改写配置；保存后才生效。本次仅调整界面组织与状态说明，后台认证字段仍使用 `auth_mode=existing/api_key`，旧设置保持兼容。非 Codex 执行器继续展示原配置能力。
 
-接入方式的历史验证包括 [Chrome](evidence/codex-connection-modes/browser.log)、[Linux WebView](evidence/codex-connection-modes/native.json)及[源码与制品回执](evidence/codex-connection-modes/receipt.json)。历史截图可查看 [本机 CLI 模式](evidence/codex-connection-modes/local-cli-390.png)和[API 接口模式](evidence/codex-connection-modes/api-390.png)。完整交付记录可通过 `git show 196f80d:docs/codex-connection-modes.md` 查阅。
+接入方式的历史验证包括 [Chrome](evidence/codex-connection-modes/browser.log)、[Linux WebView](evidence/codex-connection-modes/native.json)及[源码与制品回执](evidence/codex-connection-modes/receipt.json)。本机 CLI 和 API 接口模式的截图路径与归档版本见[历史验收材料](evidence/README.md)。完整交付记录可通过 `git show 196f80d:docs/codex-connection-modes.md` 查阅。
 
 ### 角色模型与推理强度
 

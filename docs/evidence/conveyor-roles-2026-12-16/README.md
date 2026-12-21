@@ -1,5 +1,7 @@
 # 第三轮角色约束与受阻恢复验证
 
+> 历史命令涉及的 `measure-python.py`、`measure-rust.py` 已归档。执行前按[历史验收材料](../README.md)中的版本和原路径取回脚本。
+
 本轮以第二轮结束后的工作区为基线，保留已有未提交修改。Rust 改动涉及 `protocol.rs`、`recovery.rs`、`supervisor.rs`、`agent_workflow.rs`、`agent_turn.rs`；Python 改动涉及 `protocol_pipeline.py`、`processes.py`，共享 `role_handoff.json` 同步说明路由。只运行受控测试角色和临时项目，没有调用真实模型、发布应用或恢复用户运行中的任务。
 
 | 检查 | 结果 | 原始记录 |

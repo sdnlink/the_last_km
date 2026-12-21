@@ -16,9 +16,9 @@
 
 ## 固定程序和独立采集
 
-本次最终检查使用独立目录 `/tmp/am-resume-coverage/fixed/profiles`，不合并此前不同测试程序的 profile。运行前后生产源码与测试程序摘要一致：`sources_unchanged=True`、`binaries_unchanged=True`。候选由 Git HEAD、[源码差异](evidence/project-pipeline-coverage-2026-12-14/source.patch)及 [receipt.json](evidence/project-pipeline-coverage-2026-12-14/receipt.json) 中的源码摘要共同确定，没有声称已生成新的 Git 提交。
+本次最终检查使用独立目录 `/tmp/am-resume-coverage/fixed/profiles`，不合并此前不同测试程序的 profile。运行前后生产源码与测试程序摘要一致：`sources_unchanged=True`、`binaries_unchanged=True`。候选由当时的 Git HEAD、归档的 `source.patch` 和 [receipt.json](evidence/project-pipeline-coverage-2026-12-14/receipt.json) 中的源码摘要共同确定。
 
-构建入口：`RUSTFLAGS='-C instrument-coverage' cargo test --offline -p auto-monitor-core --lib --test agent_workflow --test structured_workflow --test design_pipeline --test plan_coverage --test referee_routing --test retry_budget --test native_supervision --no-run --target-dir target/project-pipeline-coverage --message-format=json`；CLI 使用同目标目录的 `cargo test --offline -p auto-monitor-cli --test native_tasks --no-run`。准确程序、实际参数、退出码与时长见 [manifest.json](evidence/project-pipeline-coverage-2026-12-14/manifest.json)。运行器和采集过程分别保存在 [run-checks.py](evidence/project-pipeline-coverage-2026-12-14/run-checks.py) 与 [measure-coverage.py](evidence/project-pipeline-coverage-2026-12-14/measure-coverage.py)，其中绝对路径对应本次现场。
+构建入口为 `RUSTFLAGS='-C instrument-coverage' cargo test --offline -p auto-monitor-core --lib --test agent_workflow --test structured_workflow --test design_pipeline --test plan_coverage --test referee_routing --test retry_budget --test native_supervision --no-run --target-dir target/project-pipeline-coverage --message-format=json`。CLI 使用同一目标目录执行 `cargo test --offline -p auto-monitor-cli --test native_tasks --no-run`。准确程序、实际参数、退出码与时长见 [manifest.json](evidence/project-pipeline-coverage-2026-12-14/manifest.json)。原运行器 `run-checks.py`、采集器 `measure-coverage.py` 和源码补丁可按[历史验收材料](evidence/README.md)从 Git 读取。
 
 以下按实际运行分组，子进程入口及显式忽略项保留原记录；不将重叠检查相加宣称唯一用例数。
 

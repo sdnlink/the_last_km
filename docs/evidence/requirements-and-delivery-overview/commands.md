@@ -1,5 +1,7 @@
 # 执行命令与范围
 
+> 历史命令涉及的 `measure-js.mjs` 已归档。执行前按[历史验收材料](../README.md)中的版本和原路径取回脚本。
+
 ## 后端和增改行
 
 - `python3 tools/cargo.py test --offline -p auto-monitor-core --test agent_workflow business_`：4 通过，覆盖交付状态、只读结果、产物去重/成功状态/工作副本边界，以及原 Git 结论与审计事务。

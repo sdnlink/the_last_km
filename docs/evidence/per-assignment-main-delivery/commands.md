@@ -1,5 +1,7 @@
 # 实际检查入口
 
+> 历史命令涉及的 `measure-rust.py` 已归档。执行前按[历史验收材料](../README.md)中的版本和原路径取回脚本。
+
 - 常规核心回归：`python3 tools/cargo.py test --offline -p auto-monitor-core --test agent_workflow`。该轮运行中同路径测试文件被后续重建，失败日志保留在 superseded-test-program.log。
 - 固定测试路径：`cp target/debug/deps/agent_workflow-49355b33134a610c target/recovery-tests/agent-workflow`，随后执行 `target/recovery-tests/agent-workflow --test-threads=8`，避免构建期间替换角色子进程的执行文件。最终整轮结果见 workflow-final.log。
 - 分叉、占用与用户修改恢复：`python3 tools/cargo.py test --offline -p auto-monitor-core --test agent_workflow main_publication`。

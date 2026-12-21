@@ -1,5 +1,7 @@
 # 严格流水线修复与清理回执
 
+> 历史命令涉及的 `measure-frontend.mjs`、`measure-python.py`、`measure-rust.py`、`run-native.py` 已归档。执行前按[历史验收材料](../README.md)中的版本和原路径取回脚本。
+
 基线 `4f04b70`。本轮验收只看程序能否强制执行已批准的阶段、版本、仓库和接收逻辑，以及合法任务和恢复能否完成。四项原始问题和清理实现均经过独立 Reviewer 源码审核；最终源码摘要见 `candidate-files.json`，原始失败与最终通过日志保留。
 
 ## 修复结果

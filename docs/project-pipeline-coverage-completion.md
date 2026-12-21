@@ -26,9 +26,9 @@ I/O 注入入口保持私有，正常运行沿用原来的 File::open、OpenOpti
 
 ## 固定候选与原始回执
 
-源码仍为 `6fc6007` 加当前未提交差异。[source.patch](evidence/project-pipeline-coverage-completion-2026-12-14/source.patch)、[receipt.json](evidence/project-pipeline-coverage-completion-2026-12-14/receipt.json) 的生产源码摘要及 [manifest.json](evidence/project-pipeline-coverage-completion-2026-12-14/manifest.json) 的候选、程序摘要共同绑定本次结果。测试运行前后 `sources_unchanged=true`、`binaries_unchanged=true`。没有把当前改动写成已经提交或发布的版本。
+验收当时的源码为 `6fc6007` 加 `source.patch` 中的差异。补丁已归档，候选的源码与程序摘要保留在 [receipt.json](evidence/project-pipeline-coverage-completion-2026-12-14/receipt.json) 和 [manifest.json](evidence/project-pipeline-coverage-completion-2026-12-14/manifest.json)。测试运行前后 `sources_unchanged=true`、`binaries_unchanged=true`。
 
-原始日志和实际命令保存在 [证据目录](evidence/project-pipeline-coverage-completion-2026-12-14)。运行器 [run-checks.py](evidence/project-pipeline-coverage-completion-2026-12-14/run-checks.py) 固定程序再执行，采集器 [measure-coverage.py](evidence/project-pipeline-coverage-completion-2026-12-14/measure-coverage.py) 比较同一基线的实际增改行；脚本绝对路径对应此次本机现场。构建参数为 `RUSTFLAGS='-C instrument-coverage'`、Cargo offline、`target/project-pipeline-coverage`，完整构建输出见 [build.log](evidence/project-pipeline-coverage-completion-2026-12-14/build.log)。
+原始日志和实际命令见[证据目录](evidence/project-pipeline-coverage-completion-2026-12-14)。原运行器 `run-checks.py` 固定程序再执行，采集器 `measure-coverage.py` 比较同一基线的实际增改行。查阅补丁和脚本时，按[历史验收材料](evidence/README.md)中的路径及版本从 Git 读取。构建参数为 `RUSTFLAGS='-C instrument-coverage'`、Cargo offline、`target/project-pipeline-coverage`，完整构建输出见 [build.log](evidence/project-pipeline-coverage-completion-2026-12-14/build.log)。
 
 | 原始日志 | 实际结果 | 退出码 |
 | --- | --- | --- |
@@ -37,10 +37,10 @@ I/O 注入入口保持私有，正常运行沿用原来的 File::open、OpenOpti
 | [structured.log](evidence/project-pipeline-coverage-completion-2026-12-14/structured.log) | 19 通过，0 失败，3 忽略，0 过滤 | 0 |
 | [native_llvm_profiles_produce_candidate_bound_incremental_coverage.log](evidence/project-pipeline-coverage-completion-2026-12-14/native_llvm_profiles_produce_candidate_bound_incremental_coverage.log) | 1 通过，0 失败，0 忽略，21 过滤 | 0 |
 | [project_policy_measures_changed_code_without_a_reviewer_coverage_rule.log](evidence/project-pipeline-coverage-completion-2026-12-14/project_policy_measures_changed_code_without_a_reviewer_coverage_rule.log) | 1 通过，0 失败，0 忽略，21 过滤 | 0 |
-| [plan_coverage.log](evidence/project-pipeline-coverage-completion-2026-12-14/plan_coverage.log) | 5 通过，0 失败，0 忽略，0 过滤 | 0 |
+| [plan_coverage.log](evidence/project-pipeline-coverage-2026-12-14/plan_coverage.log) | 5 通过，0 失败，0 忽略，0 过滤 | 0 |
 | [referee_routing.log](evidence/project-pipeline-coverage-completion-2026-12-14/referee_routing.log) | 8 通过，0 失败，0 忽略，0 过滤 | 0 |
-| [retry_budget.log](evidence/project-pipeline-coverage-completion-2026-12-14/retry_budget.log) | 4 通过，0 失败，1 忽略，0 过滤 | 0 |
-| [native_supervision.log](evidence/project-pipeline-coverage-completion-2026-12-14/native_supervision.log) | 3 通过，0 失败，0 忽略，0 过滤 | 0 |
+| [retry_budget.log](evidence/project-pipeline-coverage-2026-12-14/retry_budget.log) | 4 通过，0 失败，1 忽略，0 过滤 | 0 |
+| [native_supervision.log](evidence/project-pipeline-coverage-2026-12-14/native_supervision.log) | 3 通过，0 失败，0 忽略，0 过滤 | 0 |
 | [native_tasks.log](evidence/project-pipeline-coverage-completion-2026-12-14/native_tasks.log) | 10 通过，0 失败，0 忽略，0 过滤 | 0 |
 | [workflow.log](evidence/project-pipeline-coverage-completion-2026-12-14/workflow.log) | 134 通过，0 失败，5 忽略，1 过滤 | 0 |
 

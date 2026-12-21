@@ -1,5 +1,7 @@
 # 第五轮：合并验证的受阻、等待和格式停止
 
+> 历史命令涉及的 `measure-python.py` 和 `final/measure-python.py` 已归档。执行前按[历史验收材料](../README.md)中的版本和原路径取回脚本。
+
 本轮基于 `84fb83e`，仅修改 Python `main_merge_flow.py`、`protocol_pipeline.py` 和对应回归、说明。预存 Rust 修改继续保留。测试使用受控角色子进程、临时 Git 仓库及本地 worktree，没有调用真实模型、恢复用户已停止任务、更新远程分支或发布应用。
 
 冻结验收范围：

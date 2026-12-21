@@ -1,5 +1,7 @@
 # 执行入口与测量范围
 
+> 历史命令涉及的 `measure-js.mjs`、`native-check.sh` 已归档。执行前按[历史验收材料](../README.md)中的版本和原路径取回脚本。
+
 - `python3 tools/cargo.py build --offline -p auto-monitor-web`。
 - `AUTO_MONITOR_UI_SCREENSHOTS=/tmp/decision-entry-ui node --test --test-concurrency=1 web/tests/wait-recovery.spec.mjs web/tests/plan-approval-state.spec.mjs web/tests/live-inputs.spec.mjs web/tests/input-review.spec.mjs`：14 通过。
 - 将决定等待说明替换为长 D01–D12 与环境条件后，`AUTO_MONITOR_UI_SCREENSHOTS=/tmp/decision-entry-ui node --test --test-concurrency=1 --test-name-pattern=decision web/tests/wait-recovery.spec.mjs`：2 通过。

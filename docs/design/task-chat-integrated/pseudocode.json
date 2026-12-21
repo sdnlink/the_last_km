@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "CHAT_INLINE1",
+    "CHAT_INLINE2",
+    "CHAT_INLINE3"
+  ],
+  "content": "仅改web/supervision-ui.js的既有布局和对话组件，签名和app.js接线复用；web/style.css统一单列响应式；既有原生接口与服务端不变。构建沿tools/build-desktop-portable.sh，浏览器沿web/tests/task-management.spec.mjs和wait-recovery.spec.mjs。已核对两函数真实存在，框架阶段引用既有函数。",
+  "functions": [
+    {
+      "id": "CHAT_INLINE_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHAT_INLINE1",
+        "CHAT_INLINE3"
+      ],
+      "steps": [
+        "工作内容、恢复区及原需求输入保留在同一全宽工作区，AI组件作为其下方同列区域；删除分隔条与窄屏切换。",
+        "打开/关闭只切换AI区域可见性、trigger展开状态和既有轮询生命周期，保留DOM草稿；打开聚焦AI输入，关闭回到入口。",
+        "setVisible绑定页面可见与打开状态，showEditor展开恢复区但不隐藏内容或关闭AI。"
+      ]
+    },
+    {
+      "id": "CHAT_INLINE_UI",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHAT_INLINE2",
+        "CHAT_INLINE3"
+      ],
+      "steps": [
+        "头部保留关闭按钮，独立details记录区含summary、会话管理、压缩状态和既有消息log；输入、上下文、错误与发送状态留在记录区外。",
+        "summary用原生details键盘语义独立展开折叠，打开恢复记录滚动位置，关闭保存位置；折叠时轮询仅在AI分析中保持，关闭整个AI停止。",
+        "发送合法问题时自动展开记录，既有发送、重试、取消及管理回包处理保持；历史get不强制展开，刷新和会话选择保留各自草稿及历史。"
+      ]
+    }
+  ]
+}

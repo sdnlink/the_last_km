@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CHAT_INLINE1",
+    "CHAT_INLINE2",
+    "CHAT_INLINE3"
+  ],
+  "content": "仅改web/supervision-ui.js的既有布局和对话组件，签名和app.js接线复用；web/style.css统一单列响应式；既有原生接口与服务端不变。构建沿tools/build-desktop-portable.sh，浏览器沿web/tests/task-management.spec.mjs和wait-recovery.spec.mjs。已核对两函数真实存在，框架阶段引用既有函数。",
+  "functions": [
+    {
+      "id": "CHAT_INLINE_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHAT_INLINE1",
+        "CHAT_INLINE3"
+      ]
+    },
+    {
+      "id": "CHAT_INLINE_UI",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHAT_INLINE2",
+        "CHAT_INLINE3"
+      ]
+    }
+  ]
+}

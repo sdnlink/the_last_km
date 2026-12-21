@@ -1,5 +1,6 @@
 // AM-CONTRACT CHAT_UI: CHAT_SESSION1 CHAT_SESSION2 CHAT_SESSION3 增加会话选择框、新建、删除与清理按钮和压缩状态；读取时携session，发送包含session；会话切换保存各自输入和scroll，解析回包只更新对应会话，隐藏停止轮询。；新建生成UUID、确认后删除/清理，错误保留旧选择与草稿；刷新保留所选，无效选择提示重选。已失败问题提供重试，把原文放回输入并使用新消息ID；旧故障read_only禁止发送。 仅操作所属任务，错误保留原数据，既有版本和累计预算校验继续适用。
-// AM-CONTRACT CHAT_WORKSPACE: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 将工作区主体及原需求输入移动到左列，右列放AI面板，中间分隔条支持指针和方向/Home/End键；比例约65/35，夹在合理范围。；提供页内窄屏任务内容/AI对话切换；桌面收起右栏后左侧填满。打开时刷新并聚焦，关闭保留草稿且停止轮询。；首次失败自动展开，轮询不覆盖用户收起状态，切换任务调用可见性方法恢复轮询。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
+// AM-CONTRACT CHAT_INLINE_LAYOUT: 工作内容、恢复区及原需求输入保留在同一全宽工作区，AI组件作为其下方同列区域；删除分隔条与窄屏切换。 打开/关闭只切换AI区域可见性、trigger展开状态和既有轮询生命周期，保留DOM草稿；打开聚焦AI输入，关闭回到入口。 setVisible绑定页面可见与打开状态，showEditor展开恢复区但不隐藏内容或关闭AI。 输入为所属任务已有DOM和接口，输出为原位组件；错误沿既有alert保留，发送权限、版本和预算校验沿现有逻辑。
+// AM-CONTRACT CHAT_INLINE_UI: 头部保留关闭按钮，独立details记录区含summary、会话管理、压缩状态和既有消息log；输入、上下文、错误与发送状态留在记录区外。 summary用原生details键盘语义独立展开折叠，打开恢复记录滚动位置，关闭保存位置；折叠时轮询仅在AI分析中保持，关闭整个AI停止。 发送合法问题时自动展开记录，既有发送、重试、取消及管理回包处理保持；历史get不强制展开，刷新和会话选择保留各自草稿及历史。 输入为所属任务已有DOM和接口，输出为原位组件；错误沿既有alert保留，发送权限、版本和预算校验沿现有逻辑。
 // One scoped schedule form, executed by the native application.
 function fields(form,disabled=false){
   let zone="UTC";try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone||zone;}catch{}
@@ -200,42 +201,18 @@ export function taskChatWorkspace(page, chat, trigger) {
   editor.setAttribute('aria-label', '任务修正');
   work.append(editor);
   for (const node of page.querySelectorAll(':scope > .workspace-content, :scope > .workspace-composer')) work.append(node);
-  const separator = document.createElement('div');
-  separator.className = 'task-chat-divider'; separator.tabIndex = 0;
-  separator.setAttribute('role', 'separator'); separator.setAttribute('aria-label', '调整 AI 对话宽度');
-  separator.setAttribute('aria-orientation', 'vertical');
-  separator.setAttribute('aria-valuemin', '25'); separator.setAttribute('aria-valuemax', '55');
-  const tabs = document.createElement('div'); tabs.className = 'task-chat-mobile-tabs';
-  const content = document.createElement('button'), conversation = document.createElement('button');
-  content.type = conversation.type = 'button'; content.textContent = '任务内容'; conversation.textContent = 'AI 对话';
-  tabs.append(content, conversation);
-  layout.append(work, separator, chat); page.append(tabs, layout); page.classList.add('has-task-chat');
-  let opened = false, active = false, width = 35;
-  const resize = value => {
-    width = Math.max(25, Math.min(55, value));
-    layout.style.setProperty('--chat-width', width + '%'); separator.setAttribute('aria-valuenow', String(Math.round(width)));
-  };
+  layout.append(work, chat); page.append(layout); page.classList.add('has-task-chat');
+  let opened = false, active = false;
   const select = value => {
     opened = value; layout.dataset.chatOpen = String(value);
-    content.setAttribute('aria-pressed', String(!value)); conversation.setAttribute('aria-pressed', String(value));
     trigger.setAttribute('aria-expanded', String(value)); chat.setVisible(active && opened);
   };
   chat.openChat = () => { select(true); if (active) chat.querySelector('textarea').focus(); };
   chat.closeChat = () => { select(false); trigger.focus(); };
-  content.addEventListener('click', () => select(false)); conversation.addEventListener('click', () => chat.openChat());
-  separator.addEventListener('keydown', event => {
-    const values = {ArrowLeft: width + 2, ArrowRight: width - 2, Home: 25, End: 55};
-    if (event.key in values) { event.preventDefault(); resize(values[event.key]); }
-  });
-  separator.addEventListener('pointerdown', event => { separator.setPointerCapture(event.pointerId); });
-  separator.addEventListener('pointermove', event => {
-    if (!separator.hasPointerCapture(event.pointerId)) return;
-    const rect = layout.getBoundingClientRect(); resize((rect.right - event.clientX) / rect.width * 100);
-  });
   layout.setVisible = value => { active = value; chat.setVisible(active && opened); };
   layout.editor = editor;
-  layout.showEditor = () => { if (matchMedia('(max-width:760px)').matches) select(false); };
-  resize(width); select(false);
+  layout.showEditor = () => { editor.scrollIntoView({block:'nearest'}); };
+  select(false);
   return layout;
 }
 
@@ -243,12 +220,18 @@ export function taskChatDialog(task, transport, correct, replan) {
   const dialog = document.createElement('aside');
   dialog.className = 'task-chat-panel';
   dialog.setAttribute('aria-label', '任务 AI 对话');
-  dialog.innerHTML = '<header><h2>AI 对话</h2><button type="button" data-close>收起对话</button></header><div class=chat-sessions><label>会话<select aria-label=会话></select></label><button type=button data-new>新建会话</button><button type=button data-delete>删除会话</button><button type=button data-clear>清理历史</button></div><p data-compression role=status></p><p data-context></p><p data-reason></p><div data-messages role="log" aria-label="对话记录"></div><p data-status role="status"></p><p data-error role="alert" hidden></p><div class="form-actions"><button type="button" data-correct>修正角色报告</button><button type="button" data-replan>重新规划任务</button><button type="button" data-refresh>刷新对话</button><button type="button" data-cancel hidden>取消分析</button></div><form><label>询问 AI<textarea name="question" rows="3" required placeholder="描述卡点，或追问具体修正方法"></textarea></label><button type="submit">发送</button></form>';
+  dialog.innerHTML = '<header><h2>AI 对话</h2><button type="button" data-close>收起对话</button></header><details class="chat-history"><summary>对话记录</summary><div class=chat-sessions><label>会话<select aria-label=会话></select></label><button type=button data-new>新建会话</button><button type=button data-delete>删除会话</button><button type=button data-clear>清理历史</button></div><p data-compression role=status></p><div data-messages role="log" aria-label="对话记录"></div></details><p data-context></p><p data-reason></p><p data-status role="status"></p><p data-error role="alert" hidden></p><div class="form-actions"><button type="button" data-correct>修正角色报告</button><button type="button" data-replan>重新规划任务</button><button type="button" data-refresh>刷新对话</button><button type="button" data-cancel hidden>取消分析</button></div><form><label>询问 AI<textarea name="question" rows="3" required placeholder="描述卡点，或追问具体修正方法"></textarea></label><button type="submit">发送</button></form>';
   const get = selector => dialog.querySelector(selector);
   const form = get('form'), input = get('textarea'), error = get('[data-error]');
   let current = task, revision = '', busy = false, pending = null, timer = null, loading = false;
   let visible = false, transcriptKey = '', stateKey = '', failureKey = '', scrollPosition = 0, session = '', readOnly = false, currentRevision = '';
   const drafts = new Map();
+  const history = get('.chat-history');
+  history.addEventListener('toggle', () => {
+    const transcript = get('[data-messages]');
+    if (history.open) transcript.scrollTop = scrollPosition;
+    else scrollPosition = transcript.scrollTop;
+  });
   const operation = payload => transport.taskOperation(task.id, 'task-chat', {session, ...payload});
   const available = () => !readOnly && current.kind === 'agent' && ['Failed','Interrupted','Paused','Stopped'].includes(current.status);
   function controls() {
@@ -317,6 +300,7 @@ export function taskChatDialog(task, transport, correct, replan) {
     if (loading || busy || !available()) return;
     const text = input.value;
     if (!text.trim()) return;
+    history.open = true;
     if (!pending || pending.text !== text || pending.revision !== revision) pending = {action:'send', id:crypto.randomUUID(), revision, session, text};
     loading = true; controls(); error.hidden = true;
     try { render(await operation(pending)); if (input.value === text) input.value = ''; pending = null; }

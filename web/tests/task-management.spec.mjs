@@ -42,7 +42,6 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  await preference.waitFor();assert.equal(await preference.isChecked(),false);
  if(width===1100)await preference.check();
  await page.getByRole('button',{name:'运行任务',exact:true}).click();const taskFile=path.join(state,'native-tasks/task-2.json'),run=path.join(state,'native-runs/task-2'),workflow=path.join(run,'workflow.json');await wait(taskFile,r=>r.task.status==='Failed');const before=JSON.parse(await readFile(workflow,'utf8'));assert.equal(before.calls,6);assert.equal(before.deliveries.filter(r=>r.kind==='candidate').length,1);
- if(width===390){await page.getByRole('complementary',{name:'任务 AI 对话',exact:true}).waitFor();await page.getByRole('button',{name:'任务内容',exact:true}).click();}
  await monitor.getByRole('heading',{name:'当前异常',exact:true}).waitFor();
  if(width===390)await monitor.getByRole('button',{name:'生成 AI 建议',exact:true}).click();
  try {await monitor.getByText('报告版本与当前模板不符',{exact:true}).waitFor({timeout:25000});}
@@ -65,13 +64,14 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  await page.getByRole('button',{name:'概览',exact:true}).click();
  await page.locator('.task-button[data-task-id="task-2"]').click();
  assert.equal(await draftBox.inputValue(),'保留菜单切换草稿');
- if(width>760){
-  const divider=page.getByRole('separator',{name:'调整 AI 对话宽度'});
-  await divider.focus();await divider.press('End');assert.equal(await divider.getAttribute('aria-valuenow'),'55');
-  await divider.press('ArrowRight');await divider.press('ArrowLeft');await divider.press('Home');assert.equal(await divider.getAttribute('aria-valuenow'),'25');
-  const bounds=await divider.boundingBox();await page.mouse.move(bounds.x+bounds.width/2,bounds.y+30);await page.mouse.down();await page.mouse.move(bounds.x-40,bounds.y+30);await page.mouse.up();
-  assert.ok(Number(await divider.getAttribute('aria-valuenow'))>25);
- }
+ const work=page.locator('.task-work-area');
+ const workBounds=await work.boundingBox(),chatBounds=await chat.boundingBox();
+ assert.ok(workBounds.height>=120);assert.ok(Math.abs(workBounds.width-chatBounds.width)<2);assert.ok(chatBounds.y>=workBounds.y+workBounds.height-2);
+ assert.equal(await page.getByRole('separator',{name:'调整 AI 对话宽度'}).count(),0);
+ const records=chat.locator('.chat-history');
+ assert.equal(await records.getAttribute('open'),null);
+ await records.locator('summary').click();assert.equal(await records.evaluate(n=>n.open),true);
+ await records.locator('summary').click();assert.equal(await records.evaluate(n=>n.open),false);
  await chat.getByRole('button',{name:'收起对话',exact:true}).click();
  await page.waitForTimeout(1200);assert.equal(await chat.isVisible(),false);
  await page.locator('.task-toolbar').getByRole('button',{name:'AI 对话',exact:true}).click();
@@ -105,12 +105,23 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  await chat.getByText('可继续提问',{exact:true}).waitFor();
  conversation=await api('/api/tasks/task-2/task-chat',{}).then(r=>r.json());
  assert.equal(conversation.messages.length,3);assert.equal(conversation.messages[2].status,'failed');
+ const transcript=chat.locator('[data-messages]');
+ await transcript.evaluate(n=>{n.scrollTop=20;});
+ const readingPosition=await transcript.evaluate(n=>n.scrollTop);
+ assert.ok(readingPosition>0);
+ await records.locator('summary').click();
+ await chat.getByText('可继续提问',{exact:true}).waitFor();
+ await records.locator('summary').click();
+ await page.waitForTimeout(50);
+ assert.equal(await transcript.evaluate(n=>n.scrollTop),readingPosition);
+
  await chat.getByRole('button',{name:'收起对话',exact:true}).click();
  if(process.env.AUTO_MONITOR_UI_COVERAGE)await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,'chat-before-reload-'+width+'.json'),JSON.stringify(await page.coverage.stopJSCoverage()));
  await page.reload();
  if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});
  await page.locator('.task-button').filter({hasText:'修正候选报告'}).click();
  await page.locator('.task-toolbar').getByRole('button',{name:'AI 对话',exact:true}).click();
+ await chat.locator('.chat-history > summary').click();
  await chat.getByText('对话回复 追问验证方式',{exact:true}).waitFor();
  assert.ok(await chat.evaluate(node=>node.getBoundingClientRect().right<=innerWidth));
  await chat.getByRole('button',{name:'修正角色报告',exact:true}).click();

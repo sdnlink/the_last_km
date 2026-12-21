@@ -1,0 +1,59 @@
+{
+  "stage": "verification",
+  "date": "2026-12-22",
+  "baseline": "48ef788",
+  "source_sha256": {
+    "web/supervision-ui.js": "9bfb4902b33e46b59776093269ca94d183552eed0731721971237f4babbb28c0",
+    "web/style.css": "9b59166191d4fe63e68cfbea4acefee791ff150a938275407d7fca5e1ed01110",
+    "web/tests/task-management.spec.mjs": "c5fa359cb0929b759e3ecc2d79aa6614fe8fb7d9f8a52bea12b5b2127800ae97"
+  },
+  "results": {
+    "CHAT_INLINE1": "1100px、390px工作区与AI输入同宽且上下排列，工作区至少120px可见；分隔条移除，输入可收起恢复草稿",
+    "CHAT_INLINE2": "记录默认折叠、独立展开折叠、发送后自动展开；真实消息scrollTop=20后折叠重开保持位置",
+    "CHAT_INLINE3": "既有发送失败重试、取消、会话新建切换删除清理、内联报告修正及原生交付回归通过；重规划独立1通过"
+  },
+  "receipts": [
+    {
+      "path": "/tmp/chat-integrated-ui-3.log",
+      "sha256": "235ac9f3ba63e3bc6e654baf82b182b29b67a582617ab61bcdc004f06a86c7d0"
+    },
+    {
+      "path": "/tmp/chat-integrated-replan.log",
+      "sha256": "8da584ac73b4078a048b8c034e7f9802befc54093339ff0b65e89b8499bd8f34"
+    },
+    {
+      "path": "/tmp/chat-integrated-web-build.log",
+      "sha256": "27d475f96501ca40838487760616acd7119afaa71de53c49138dbd5d73fab53c"
+    },
+    {
+      "path": "/tmp/chat-integrated-desktop-build.log",
+      "sha256": "58e5bc7f045a2195e5c9fa9fbd082e8e3c82eb523b725bf0b5965854abadc90d"
+    },
+    {
+      "path": "/tmp/chat-integrated-native/result.txt",
+      "sha256": "374efa15a8bcc182985222470aff5a48861b9626fabca75a59f2a6144a10f637"
+    },
+    {
+      "path": "/tmp/chat-integrated-native/binary.sha256",
+      "sha256": "16f95f9fd8cbdaccb57c5e5d2432909e88a968851f3872e0635590064677e2e9"
+    },
+    {
+      "path": "/tmp/chat-integrated-native/entry-symbols.txt",
+      "sha256": "83ec054d99cd9811e3653e38b3db671c4f79e025edee164195f5e20a8c8e6c46"
+    }
+  ],
+  "coverage": {
+    "instrument": "Chrome V8，合并源文本完全一致采样，git diff相对48ef788识别的非注释/非仅闭合符号生产改动行",
+    "web/supervision-ui.js": "11/11，100%改动行；不表示分支覆盖率",
+    "raw": "/tmp/chat-integrated-coverage"
+  },
+  "remaining": [
+    "本次未调用真实外部AI服务，受控角色进程验证交互；用户现有窗口未替换"
+  ],
+  "artifact": {
+    "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "22776887c8f00bc0bdfe183015ccee2d149afccac4bda555551f832680bca0d1",
+    "native_result": "window=4194307\nstate=/tmp/chat-integrated-native/tasks-OsxCHn\ncreate_task=passed\nstart_task=passed\nstdout=passed\n"
+  },
+  "review": "设计、骨架、伪代码、函数契约、实现及浏览器行为已由chat_review独立接收；最终制品证据待复核。"
+}

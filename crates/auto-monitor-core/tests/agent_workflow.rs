@@ -432,6 +432,10 @@ fn role_child() {
         }
     }
     if context["stage"] == "review" && context["task"]["id"] == "BUILD" {
+        if requirement.contains("policy-provider-quota") && context["agent"]["model"] != "repaired" {
+            println!("{}", json!({"type":"turn.failed","error":{"message":"unexpected status 403 Forbidden: daily usage limit exceeded"}}));
+            std::process::exit(1);
+        }
         if requirement.contains("policy-auth-failure") {
             eprintln!("Error: authentication failed HTTP 401");
             std::process::exit(1);
@@ -446,6 +450,19 @@ fn role_child() {
             }
             std::process::exit(1);
         }
+    }
+    if context["input_analysis"]["diagnosis"].is_object() {
+        assert_eq!(context["read_only"], true);
+        let conversation = &context["input_analysis"]["diagnosis"]["conversation"];
+        let question = conversation["question"].as_str().unwrap_or("");
+        if question == "slow-analysis" {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+        }
+        report["action"] = json!("dispatch");
+        report["summary"] = json!(format!("建议 {question}"));
+        report["requests"] = json!(["核对当前报告字段并验证"]);
+        fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
+        return;
     }
     if context.get("input_analysis").is_some() {
         assert_eq!(context["read_only"], true);
@@ -5852,6 +5869,34 @@ fn authentication_failures_are_not_automatically_retried_as_transient_network_er
     .unwrap();
     assert_eq!(wait["probe"]["kind"], "configuration_changed");
 }
+
+#[test]
+fn provider_quota_waits_in_review_and_resumes_without_business_arbitration() {
+    let (fixture, project, mut input) = setup();
+    input["agent"]["requirement"] = json!("policy-provider-quota");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let before = agent_workflow::read(&run).unwrap();
+    let wait: Value = serde_json::from_slice(&fs::read(run.join("recovery-wait.json")).unwrap()).unwrap();
+    assert_eq!(before.calls, 4);
+    assert_eq!(wait["resume_phase"], "review");
+    assert_eq!(wait["probe"]["kind"], "configuration_changed");
+    assert!(before.last_error.contains("额度"), "{}", before.last_error);
+    let mut reviewer = serde_json::to_value(&before.config.reviewer).unwrap();
+    reviewer["model"] = json!("repaired");
+    session.task_operation(id, "roles", json!({"reviewer":reviewer})).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(session.tasks()[0].status, auto_monitor_core::RunStatus::Succeeded);
+    assert_eq!(after.calls, 7);
+    assert_eq!(before.binding.input_revision, after.binding.input_revision);
+    assert_eq!(after.deliveries.iter().filter(|row| row["kind"] == "candidate" && row["task_id"] == "BUILD").count(), 1);
+    assert_eq!(fs::read_to_string(project.join("app.txt")).unwrap(), "delivered");
+}
 #[test]
 fn invalid_execution_settings_do_not_create_worktrees_or_change_saved_configuration() {
     let (fixture, project, input) = setup();
@@ -8326,4 +8371,91 @@ fn business_delivery_exposes_results_and_deduplicates_only_successful_workspace_
     fs::write(run.join("workflow.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
     let result = session.task_operation(id, "business-progress", json!({})).unwrap();
     assert_eq!(result["assignments"][0]["files"], json!(["app.txt"]));
+}
+
+#[test]
+fn task_chat_reuses_native_analysis_and_recovers_saved_conversation() {
+    let (fixture, _project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    assert!(session.task_operation(id, "task-chat", json!({})).is_err());
+    session.control_task(id, "stop").unwrap();
+    let run = data.join("native-runs").join(id);
+    let mut workflow: Value = serde_json::from_slice(&fs::read(run.join("workflow.json")).unwrap()).unwrap();
+    workflow["last_error"] = json!("HTTP 401 Authorization: Bearer sk-secret-example-token");
+    let checkpoint_path = workflow["checkpoint_directory"].as_str().unwrap();
+    let checkpoint_path = PathBuf::from(checkpoint_path);
+    let binding = serde_json::from_value(workflow["binding"].clone()).unwrap();
+    let mut checkpoint = open_run(&checkpoint_path, &binding).unwrap();
+    checkpoint.phase = RunPhase::Plan;
+    save_run(&checkpoint_path, &checkpoint).unwrap();
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&workflow).unwrap()).unwrap();
+    let get = || session.task_operation(id, "task-chat", json!({})).unwrap();
+    let initial = get();
+    assert!(session.task_operation(id, "task-chat", json!({"action":"send","revision":"stale","id":"stale","text":"hi"})).unwrap_err().contains("版本"));
+    assert!(!initial["reason"].as_str().unwrap().contains("sk-secret-example-token"));
+    let revision = initial["revision"].clone();
+    let send = |key: &str, text: &str| session.task_operation(id, "task-chat",
+        json!({"action":"send","revision":revision,"id":key,"text":text}));
+    assert!(session.task_operation(id, "task-chat", json!({"action":"invalid"})).is_err());
+    assert!(session.task_operation(id, "task-chat", json!({"action":"cancel"})).is_err());
+    assert!(send("first", "slow-analysis").unwrap()["busy"].as_bool().unwrap());
+    assert!(send("first", "slow-analysis").is_ok());
+    assert!(send("first", "conflict").is_err());
+    assert!(send("other", "another").is_err());
+    assert!(session.task_operation(id, "monitor-diagnosis", json!({"action":"analyze"})).is_ok());
+    assert!(session.start_task(id, |_| {}).is_err());
+    for action in ["retry-report", "roles", "budget", "replan-recovery", "delete", "directions", "review-input", "checks", "queue-remove", "queue-move", "approve-plan", "approve-module", "resume-wait"] {
+        let error = session.task_operation(id, action, json!({"checks":{"existing":"true"},"index":0,"from":0,"to":0})).unwrap_err();
+        assert!(error.contains("分析"), "{action}: {error}");
+    }
+    assert!(session.task_operation(id, "cancel-input-review", json!({})).is_err());
+    session.task_operation(id, "task-chat", json!({"action":"cancel"})).unwrap();
+    let wait = || {
+        for _ in 0..200 {
+            let value = get();
+            if value["busy"] == false { return value; }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        panic!("对话超时");
+    };
+    assert_eq!(wait()["messages"][0]["status"], "failed");
+    send("second", "详细步骤").unwrap();
+    assert_eq!(wait()["messages"][1]["status"], "ready");
+    let run = data.join("native-runs").join(id);
+    let chat = run.join("monitor-diagnoses").join(revision.as_str().unwrap()).join("chat");
+    // Simulate a process exit after request publication but before status publication.
+    let saved = chat.join("interrupted"); fs::create_dir_all(&saved).unwrap();
+    fs::write(saved.join("request.json"), serde_json::to_vec(&json!({"id":"interrupted","sequence":3,"text":"保留原请求"})).unwrap()).unwrap();
+    let value = get();
+    assert_eq!(value["messages"][2]["status"], "failed");
+    fs::write(saved.join("status.json"), r#"{"status":"analyzing"}"#).unwrap();
+    assert_eq!(get()["messages"][2]["status"], "failed");
+    send("after-restart", "继续追问").unwrap();
+    assert_eq!(wait()["messages"][3]["status"], "ready");
+    let stale: Value = serde_json::from_slice(&fs::read(saved.join("status.json")).unwrap()).unwrap();
+    assert_eq!(stale["status"], "failed");
+    let workflow = agent_workflow::read(&run).unwrap();
+    assert_eq!(workflow.calls, 0);
+    let ledger: Value = serde_json::from_slice(&fs::read(run.join("input-review-ledger.json")).unwrap()).unwrap();
+    assert!(ledger["calls"].as_u64().unwrap() >= 1);
+    drop(session);
+    let restored = Session::open(&data, &[], vec![]).unwrap();
+    let history = restored.task_operation(id, "task-chat", json!({})).unwrap();
+    assert_eq!(history["messages"].as_array().unwrap().len(), 4);
+    assert_eq!(history["messages"][1]["summary"], "建议 详细步骤");
+    restored.shutdown().unwrap();
+    assert!(restored.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"closed","text":"hi"})).unwrap_err().contains("退出"));
+    drop(restored);
+    let record_path = data.join("native-tasks").join(format!("{id}.json"));
+    let mut record: Value = serde_json::from_slice(&fs::read(&record_path).unwrap()).unwrap();
+    record["task"]["status"] = json!("Failed");
+    fs::write(&record_path, serde_json::to_vec(&record).unwrap()).unwrap();
+    let failed = Session::open(&data, &[], vec![]).unwrap();
+    assert_eq!(failed.task_operation(id, "monitor-diagnosis", json!({})).unwrap()["status"], "idle");
+    failed.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"failed-task","text":"slow-analysis"})).unwrap();
+    assert!(failed.task_operation(id, "monitor-diagnosis", json!({"action":"analyze"})).unwrap_err().contains("分析"));
+    failed.shutdown().unwrap();
 }

@@ -2,6 +2,12 @@
 
 ## 原生阶段配置与恢复
 
+模型执行器在错误事件中返回 `daily usage limit exceeded`、`insufficient_quota`、`exceeded your current quota` 或 `credit balance is too low` 且执行失败时，原生执行回执记录 `configuration_error=provider_quota`。候选未被只读角色修改且执行未被人工中断时，任务保留原阶段，等待执行配置变化或显式恢复。服务额度恢复或更新已授权的模型配置后，继续同一候选的原角色。原始失败日志和累计调用用量继续保留，服务额度故障不触发业务裁决。角色正常消息中引用这些错误文字不触发该规则。
+
+2026-12-21 独立临时项目回归先复现额度故障累计触发 18 次调用，修复后第 4 次审核调用等待，更新模型配置后第 7 次调用完成，实施交付仅一次。4 项执行策略单元测试、网络恢复和鉴权失败回归及 Core 全测试目标 Clippy 通过。LLVM 实测本次增改生产代码映射的 13 条可执行行全部命中，原始日志及范围记录在 `/tmp/am-provider-quota-coverage.bMR3Vk/`。
+
+同日重新运行上述 7 项检查及 Clippy 通过，`tools/build-desktop-portable.sh` 成功生成新版原生单文件程序。SHA-256 为 `c58cd6085ef34d145a9a52c60e40145c27f5cebcb60b34351afba9f325e25e50`，入口最高要求 glibc 2.28。`tools/verify-desktop-native.sh` 使用该单文件在独立任务目录打开真实窗口，创建任务、执行命令和保存 stdout 均通过，任务状态为 `Succeeded`，执行一次。构建日志在 `/tmp/am-quota-desktop-build.log`，窗口与持久化证据在 `/tmp/am-quota-native-window/`。原有桌面会话切换新版及已进入裁决上限的历史任务恢复仍待验证。
+
 Rust 派单可声明 `integration_check_ids`（`check_ids` 的非空子集，包含发布检查）和 `after_accept: "coverage"`。模块准备只运行适用门；已接收派单保留当时登记的检查归属，最终 `requirement` 交付仍执行完整冻结验收，不能用选择器省略未来业务义务。接收与发布成功后，控制器同次保存 accepted、剩余计划提案和 coverage 路由；配置调整或 Referee 报告本身不等于接收。
 
 规划的 `dispatch` 可提出执行配置，独立 coverage 的 `accept` 可批准提案配置或提供修订配置：
@@ -188,3 +194,12 @@ Reviewer 在 `progress` 中用稳定的 `issue_key` 记录同一问题。`kind` 
 这条交接不需要额外的执行配置审批。角色上下文的 `workflow_contract.pipeline.supported_after_accept` 给出支持值，`/planning/after-accept` 保存已发生交接的绑定与原 Reviewer 报告；该回执在接收前为空属于正常状态。
 
 同一输入版本重新拆解剩余派单时，先核对原冻结规格和验收脚本；版本一致后直接续接 `plan_assignments`，不要求已完成的候选再次触发初始红灯。首次开发、输入变化或冻结规格变化仍执行原基线流程，历史检查结果保留。
+
+
+## 任务 AI 对话
+
+原生开发任务暂停、停止、失败或运行中断后，在工具栏点击「AI 对话」。输入问题后使用当前 Reviewer 配置，结合故障、候选、报告及对话历史给出结论和修正步骤。支持连续追问、取消分析和刷新恢复。回复中的操作按钮打开现有报告修正与重规划表单。
+
+HTTP 与原生 IPC 共用 task-chat 操作。读取传 action=get，返回 revision、messages、busy、reason、report_available。发送传 action=send、revision、id、text。id 为 1–80 位 ASCII 字母数字或连字符，同 id 同文本幂等返回，异文或旧 revision 拒绝。取消传 action=cancel，仅终止当前对话。每条消息包含 id、sequence、text、status、summary、steps、error、logs。
+
+请求和回执落盘于运行目录 monitor-diagnoses/<故障版本>/chat/<消息编号>/，沿既有输入分析账本计入累计预算。分析中任务启动、报告修正、需求修改、检查配置、审批和清理等待完成。重启后未完成分析显示中断，以新消息编号重试，保留候选、原失败和预算。

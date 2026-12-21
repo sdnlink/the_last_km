@@ -1887,6 +1887,7 @@ pub fn run(
                     if let Some(detail) = execution.as_ref().and_then(|value| match value["configuration_error"].as_str() {
                         Some("codex_readonly_startup") => Some("Codex 本地状态目录只读，初始化失败。"),
                         Some("codex_state_directory") => Some("Codex 本地状态目录配置无效。"),
+                        Some("provider_quota") => Some("模型服务额度不足。请等待服务额度恢复或更新已授权的模型配置，再沿当前阶段继续。"),
                         _ => None,
                     }) {
                         state.last_error = format!("{detail}{error}。修复执行器配置后可沿当前阶段继续。");

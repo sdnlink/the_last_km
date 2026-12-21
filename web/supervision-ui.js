@@ -1,3 +1,4 @@
+// AM-CONTRACT CHAT_UI: CHAT1 CHAT2 CHAT3 CHAT4 任务故障多轮对话弹窗；保存失败保留输入和幂等id，关闭停止轮询；回复纯文本展示并连接原修正表单。
 // One scoped schedule form, executed by the native application.
 function fields(form,disabled=false){
   let zone="UTC";try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone||zone;}catch{}
@@ -186,4 +187,88 @@ export function recoveryFollowupPanel(task, transport, refreshTasks) {
   };
   panel.update(task);
   return panel;
+}
+
+export function taskChatDialog(task, transport, correct, replan) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'task-chat-dialog';
+  dialog.setAttribute('aria-label', '任务 AI 对话');
+  dialog.innerHTML = '<header><h2>任务 AI 对话</h2><button type="button" data-close>关闭</button></header><p data-reason></p><div data-messages role="log" aria-label="对话记录"></div><p data-status role="status"></p><p data-error role="alert" hidden></p><div class="form-actions"><button type="button" data-correct>修正角色报告</button><button type="button" data-replan>重新规划任务</button><button type="button" data-refresh>刷新对话</button><button type="button" data-cancel hidden>取消分析</button></div><form><label>询问 AI<textarea name="question" rows="3" required placeholder="描述卡点，或追问具体修正方法"></textarea></label><button type="submit">发送</button></form>';
+  const get = selector => dialog.querySelector(selector);
+  const form = get('form'), input = get('textarea'), error = get('[data-error]');
+  let current = task, revision = '', busy = false, pending = null, timer = null, loading = false;
+  const operation = payload => transport.taskOperation(task.id, 'task-chat', payload);
+  const available = () => current.kind === 'agent' && ['Failed','Interrupted','Paused','Stopped'].includes(current.status);
+  function controls() {
+    form.querySelector('button').disabled = loading || busy || !revision || !available();
+    get('[data-cancel]').hidden = !busy;
+    get('[data-correct]').disabled = busy || !available();
+    get('[data-replan]').disabled = busy || !current.workflow?.recovery_replan_revision;
+  }
+  function showError(reason) {
+    error.textContent = reason.message || String(reason);
+    error.hidden = false;
+  }
+  function render(value) {
+    revision = value.revision;
+    busy = value.busy;
+    get('[data-reason]').textContent = value.reason || '';
+    get('[data-correct]').hidden = !value.report_available;
+    get('[data-status]').textContent = busy ? 'AI 正在分析' : '可继续提问';
+    const transcript = get('[data-messages]');
+    transcript.replaceChildren();
+    for (const row of value.messages || []) {
+      const message = document.createElement('article');
+      message.dataset.messageId = row.id;
+      const question = document.createElement('p');
+      question.className = 'chat-question'; question.textContent = row.text;
+      const answer = document.createElement('p');
+      answer.textContent = row.summary || (row.status === 'analyzing' ? '等待 AI 回复' : row.error || '分析未完成');
+      const steps = document.createElement('ol');
+      for (const text of row.steps || []) {
+        const item = document.createElement('li'); item.textContent = text; steps.append(item);
+      }
+      message.append(question, answer, steps); transcript.append(message);
+    }
+    controls();
+  }
+  async function refresh() {
+    clearTimeout(timer);
+    if (!dialog.open || !dialog.isConnected || loading) return;
+    loading = true; controls();
+    try { render(await operation({action:'get'})); error.hidden = true; }
+    catch (reason) { showError(reason); }
+    finally {
+      loading = false; controls();
+      if (dialog.open && busy) timer = setTimeout(refresh, 1000);
+    }
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (loading || busy || !available()) return;
+    const text = input.value;
+    if (!text.trim()) return;
+    if (!pending || pending.text !== text || pending.revision !== revision) {
+      pending = {action:'send', id:crypto.randomUUID(), revision, text};
+    }
+    loading = true; controls(); error.hidden = true;
+    try {
+      render(await operation(pending));
+      if (input.value === text) input.value = '';
+      pending = null;
+    } catch (reason) { showError(reason); }
+    finally { loading = false; controls(); if (dialog.open && busy) timer = setTimeout(refresh, 1000); }
+  });
+  get('[data-close]').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => clearTimeout(timer));
+  get('[data-refresh]').addEventListener('click', () => void refresh());
+  get('[data-cancel]').addEventListener('click', async () => {
+    try { await operation({action:'cancel'}); void refresh(); }
+    catch (reason) { showError(reason); }
+  });
+  get('[data-correct]').addEventListener('click', () => { dialog.close(); correct(); });
+  get('[data-replan]').addEventListener('click', () => { dialog.close(); replan(); });
+  dialog.openChat = () => { dialog.showModal(); input.focus(); void refresh(); };
+  dialog.update = value => { current = value; controls(); };
+  return dialog;
 }

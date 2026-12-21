@@ -27,7 +27,7 @@ for(const width of [1100,390])test(`archive, restore logs and correct a captured
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`deleted-${width}.png`)});}
  const adapter=path.join(root,'role.cjs');await writeFile(adapter,`#!${process.execPath}
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),args=process.argv.slice(2),text=fs.readFileSync(0,'utf8');const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length).split(String.fromCharCode(10))[0]);let result=context.report_template;
-if(context.input_analysis?.diagnosis){const d=context.input_analysis.diagnosis;assert.equal(context.read_only,true);assert.equal(d.report_draft.report.version,0);result.action='dispatch';result.summary='报告版本与当前模板不符';result.requests=['核对本轮模板，将报告 version 从 0 改为 1','保留 input_revision，再保存并续审'];result.evidence=['当前报告与模板'];fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
+if(context.input_analysis?.diagnosis){const d=context.input_analysis.diagnosis;assert.equal(context.read_only,true);assert.equal(d.report_draft.report.version,0);result.action='dispatch';if(d.conversation){assert.equal(d.conversation.question.includes('追问')?d.conversation.messages.length>=1:true,true);if(d.conversation.question.includes('慢速'))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);}result.summary=d.conversation?'对话回复 '+d.conversation.question:'报告版本与当前模板不符';result.requests=['核对本轮模板，将报告 version 从 0 改为 1','保留 input_revision，再保存并续审'];result.evidence=['当前报告与模板'];fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
 if(context.repair_only){result=context.invalid_report;result.version=0;fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
 const contract=(id,verify)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'交付并核对实际内容',inputs:'原始需求',outputs:'app.txt',boundaries:['仅 app.txt'],verification:['Given 需求 | When 读取 | Then 内容为 delivered'],depends_on:verify?['BUILD']:[],delivery_scope:verify?'requirement':'function',criterion_ids:verify?['main:1','req:1:1']:['main:1'],check_ids:['check:1'],test_files:[],edit_files:verify?[]:['app.txt'],dispatch_requirements:verify?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verify?{kind:'verification',publication_source_task:null}:{})});
 if(context.stage==='plan')result.plan=[contract('BUILD',false),contract('VERIFY',true)];if(context.stage==='coverage')result.action='accept';
@@ -53,7 +53,49 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  const diagnosis=await api('/api/tasks/task-2/monitor-diagnosis',{}).then(r=>r.json());assert.equal(diagnosis.status,'ready');assert.equal(diagnosis.call,before.calls);
  const repeated=await api('/api/tasks/task-2/monitor-diagnosis',{action:'analyze'}).then(r=>r.json());assert.equal(repeated.id,diagnosis.id);
  const extra=JSON.parse(await readFile(path.join(run,'input-review-ledger.json'),'utf8'));assert.equal(extra.calls,1);
+ await page.getByRole('button',{name:'AI 对话',exact:true}).click();
+ const chat=page.getByRole('dialog',{name:'任务 AI 对话',exact:true});
+ await chat.getByRole('textbox',{name:'询问 AI'}).fill('如何修正报告？');
+ await page.route('**/api/tasks/task-2/task-chat',async route=>{
+  if(route.request().postDataJSON().action==='send'){await route.fulfill({status:409,body:'临时发送失败，请重试'});await page.unroute('**/api/tasks/task-2/task-chat');}
+  else await route.continue();
+ });
+ await chat.getByRole('button',{name:'发送',exact:true}).click();
+ await chat.getByRole('alert').getByText('临时发送失败，请重试',{exact:true}).waitFor();
+ assert.equal(await chat.getByRole('textbox',{name:'询问 AI'}).inputValue(),'如何修正报告？');
+ await chat.getByRole('button',{name:'发送',exact:true}).click();
+ await chat.getByText('对话回复 如何修正报告？',{exact:true}).waitFor();
+ let conversation=await api('/api/tasks/task-2/task-chat',{}).then(r=>r.json());
+ assert.equal(conversation.messages.length,1);assert.equal(conversation.messages[0].status,'ready');
+ const first=conversation.messages[0],request={action:'send',revision:conversation.revision,id:first.id,text:first.text};
+ assert.equal((await api('/api/tasks/task-2/task-chat',request)).status,200);
+ assert.equal((await api('/api/tasks/task-2/task-chat',{...request,text:'异文'})).status,409);
+ assert.equal((await api('/api/tasks/task-2/task-chat',{...request,id:'new',revision:'obsolete'})).status,409);
+ await chat.getByRole('textbox',{name:'询问 AI'}).fill('追问验证方式');
+ await chat.getByRole('button',{name:'发送',exact:true}).click();
+ await chat.getByText('对话回复 追问验证方式',{exact:true}).waitFor();
+ await chat.getByRole('textbox',{name:'询问 AI'}).fill('慢速取消');
+ await chat.getByRole('button',{name:'发送',exact:true}).click();
+ await chat.getByText('AI 正在分析',{exact:true}).waitFor();
+ assert.equal((await api('/api/tasks/task-2/start',{})).status,409);
+ assert.equal((await api('/api/tasks/task-2/replan-recovery',{revision:'old',request:'不要启动'})).status,409);
+ assert.equal((await api('/api/tasks/task-2/monitor-diagnosis',{action:'analyze'})).status,200);
+ await chat.getByRole('button',{name:'取消分析',exact:true}).click();
+ await chat.getByText('可继续提问',{exact:true}).waitFor();
+ conversation=await api('/api/tasks/task-2/task-chat',{}).then(r=>r.json());
+ assert.equal(conversation.messages.length,3);assert.equal(conversation.messages[2].status,'failed');
+ await chat.getByRole('button',{name:'关闭',exact:true}).click();
+ if(process.env.AUTO_MONITOR_UI_COVERAGE)await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,'chat-before-reload-'+width+'.json'),JSON.stringify(await page.coverage.stopJSCoverage()));
+ await page.reload();
+ if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});
+ await page.locator('.task-button').filter({hasText:'修正候选报告'}).click();
+ await page.getByRole('button',{name:'AI 对话',exact:true}).click();
+ await chat.getByText('对话回复 追问验证方式',{exact:true}).waitFor();
+ assert.ok(await chat.evaluate(node=>node.getBoundingClientRect().right<=innerWidth));
+ await chat.getByRole('button',{name:'修正角色报告',exact:true}).click();
+ await page.getByRole('dialog',{name:'修正角色报告',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();
  assert.deepEqual(JSON.parse(await readFile(workflow,'utf8')),before);
+ await openTaskSetting(page,'监控与恢复');
  await monitor.getByText('查看依据与原始日志',{exact:true}).click();
  await monitor.getByText('当前报告与模板',{exact:true}).waitFor();
  await monitor.getByRole('button',{name:'打开报告修正',exact:true}).click();

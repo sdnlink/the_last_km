@@ -1,3 +1,6 @@
+// AM-CONTRACT CHAT_SESSION: CHAT1 CHAT2 CHAT3 CHAT4 原生静止任务的get/send/cancel接口；复用分析互斥及累计预算，使用专属chat控制键取消；重启残留展示中断，原错误保留。
+// AM-CONTRACT CHAT_ROUTING: CHAT1 CHAT2 CHAT3 CHAT4 分派任务对话并保护并发修改；分析中拒绝变更报告、需求、配置及清理，读取接口继续可用。
+// AM-CONTRACT CHAT_LAUNCH: CHAT1 CHAT2 CHAT3 CHAT4 启动任务前在状态锁内检查分析占用，拒绝与对话并行执行，保留检查点和预算。
 // AM-CONTRACT COMP-07: 对同一兼容运行目录在原生任务记录中保存唯一映射。 验收 COMPAT1。
 // AM-CONTRACT COMP-08: 原生兼容入口沿现有导入和任务创建流程受理。 验收 COMPAT3。
 //! Shared native task lifecycle for CLI, HTTP and Tauri. Python is not invoked.
@@ -158,6 +161,71 @@ impl Drop for ControlListener {
 }
 
 impl Session {
+    fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String> {
+        let action = payload["action"].as_str().unwrap_or("get");
+        if !matches!(action, "get" | "send" | "cancel") {
+            return Err("不支持此对话操作".into());
+        }
+        let directory = self.0.directory.as_ref().ok_or("对话需要持久化数据目录")?;
+        let state = self.0.state.lock().unwrap();
+        let record = state.records.iter().find(|record| record.task.id == task_id).ok_or("任务不存在")?;
+        if record.legacy || record.agent.is_none() || state.running.contains_key(task_id)
+            || !matches!(record.task.status, RunStatus::Failed | RunStatus::Interrupted | RunStatus::Paused | RunStatus::Stopped)
+        {
+            return Err("请先暂停或停止原生开发任务，再打开 AI 对话。".into());
+        }
+        let run = directory.join("native-runs").join(task_id);
+        let fallback = format!("任务状态 {:?}", record.task.status);
+        let failure = crate::agent_workflow::monitor_diagnosis::Failure::read_mode(&run, &fallback, true)?
+            .ok_or("当前工作流仍在执行，请稍后打开对话")?;
+        let chat_key = format!("chat:{task_id}");
+        let mut active = self.0.input_reviews.lock().unwrap();
+        let mut view = failure.chat_history()?;
+        let chat_busy = active.contains_key(&chat_key);
+        if action == "send" && view["revision"] != payload["revision"] {
+            return Err("任务故障版本已变化，请刷新对话后重新发送。".into());
+        }
+        if let Some(messages) = view["messages"].as_array_mut() {
+            for row in messages {
+                if row["status"] == "analyzing" && !chat_busy {
+                    row["status"] = json!("failed");
+                    row["error"] = json!("对话分析已中断，原始记录已保留，请重新发送。");
+                }
+            }
+        }
+        view["busy"] = json!(chat_busy);
+        if action == "get" {
+            return Ok(view);
+        }
+        if action == "cancel" {
+            let control = active.get(&chat_key).ok_or("当前没有正在进行的任务对话")?;
+            control.store(2, Ordering::Release);
+            return Ok(json!({"cancel_requested":true}));
+        }
+        if self.is_shutting_down() {
+            return Err("程序正在退出，对话尚未发送".into());
+        }
+        // An exact replay is valid even while its original call is still running.
+        let repeated = view["messages"].as_array().is_some_and(|rows|
+            rows.iter().any(|row| row["id"] == payload["id"]));
+        if !repeated && (active.contains_key(task_id) || chat_busy) {
+            return Err("当前任务已有 AI 分析，请等待结束后再发送。".into());
+        }
+        let Some(message) = failure.chat_prepare(payload)? else {
+            return Ok(view);
+        };
+        let control = Arc::new(AtomicU8::new(0));
+        active.insert(chat_key.clone(), control.clone());
+        let session = self.clone();
+        thread::spawn(move || {
+            message.execute(&run, &control);
+            session.0.input_reviews.lock().unwrap().remove(&chat_key);
+        });
+        let mut view = failure.chat_history()?;
+        view["busy"] = json!(true);
+        Ok(view)
+    }
+
     // AM-CONTRACT MON3: Only a persisted failed AI task can start an advice call.
     fn monitor_diagnosis(&self, task_id: &str, action: &str) -> Result<Value, String> {
         let directory = self.0.directory.as_ref().ok_or("诊断需要持久化数据目录")?;
@@ -188,7 +256,7 @@ impl Session {
         if action == "get" || value["status"] == "ready" || action == "auto" && value["status"] != "idle" {
             return Ok(value);
         }
-        if active.contains_key(task_id) {
+        if active.contains_key(task_id) || active.contains_key(&format!("chat:{task_id}")) {
             return if value["status"] == "analyzing" { Ok(value) } else { Err("当前任务已有 Reviewer 分析，请稍后再试".into()) };
         }
         if self.is_shutting_down() {
@@ -985,6 +1053,9 @@ impl Session {
         payload: Value,
     ) -> Result<Value, String> {
         validate_id(task_id)?;
+        if action == "task-chat" {
+            return self.task_chat(task_id, &payload);
+        }
         if action == "monitor-diagnosis" {
             return self.monitor_diagnosis(task_id, payload["action"].as_str().unwrap_or("get"));
         }
@@ -1007,6 +1078,9 @@ impl Session {
             let directory = self.0.directory.as_ref().ok_or("需求分析需要持久化目录")?;
             let run = directory.join("native-runs").join(&record.task.id);
             let mut active = self.0.input_reviews.lock().unwrap();
+            if active.contains_key(&format!("chat:{task_id}")) {
+                return Err("任务对话正在分析，请等待结束后再提交需求".into());
+            }
             if let Some(saved) = crate::agent_workflow::input_review::queued(&run, &payload)? {
                 return Ok(saved);
             }
@@ -1102,11 +1176,27 @@ impl Session {
             "roles",
             "budget",
             "replan-recovery",
+            "retry-report",
+            "execution-settings",
+            "directions",
+            "queue",
+            "retention-apply",
+            "checks",
+            "queue-remove",
+            "queue-move",
+            "approve-plan",
+            "approve-module",
+            "resume-wait",
+            "cache-cleanup",
+            "audit-history",
         ]
         .contains(&action)
-            && self.0.input_reviews.lock().unwrap().contains_key(task_id)
+            && {
+                let active = self.0.input_reviews.lock().unwrap();
+                active.contains_key(task_id) || active.contains_key(&format!("chat:{task_id}"))
+            }
         {
-            return Err("Reviewer 正在分析新增需求，请等待分析结束后再修改或清理任务".into());
+            return Err("AI 正在分析此任务，请等待分析结束后再修改或清理任务".into());
         }
         if action == "retention-settings" {
             return retention::task_settings(self, &mut state.records[index], &payload);
@@ -2096,6 +2186,12 @@ impl Session {
             return Err("程序正在退出，已保留检查点".into());
         }
         let mut state = self.0.state.lock().unwrap();
+        {
+            let active = self.0.input_reviews.lock().unwrap();
+            if active.contains_key(task_id) || active.contains_key(&format!("chat:{task_id}")) {
+                return Err("AI 正在分析此任务，请等待分析结束后再运行任务".into());
+            }
+        }
         let record = state
             .records
             .iter()

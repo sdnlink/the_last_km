@@ -1,3 +1,5 @@
+// AM-CONTRACT CHAT_ADD_VIEW: CHAT1 CHAT2 CHAT3 CHAT4 原任务工具栏挂接AI对话弹窗，复用报告修正和重新规划入口，保留其他菜单行为。
+// AM-CONTRACT CHAT_UPDATE_VIEW: CHAT1 CHAT2 CHAT3 CHAT4 随任务状态更新AI对话入口及窗口可用性，活动任务禁止发送，保留未提交草稿。
 // AM-CONTRACT CONTEXT1: 右键菜单复用受控任务操作和目录入口，异步响应隔离；方案入口打开真实子页，不改变审批或删除权限。验收UI4
 // AM-CONTRACT MENU1: closeTaskMenu、syncTaskMenu和showTaskDirectories管理菜单打开轮次、当前权限和焦点；updateTask在后台任务同样同步菜单；轮询不重建菜单，关闭后的目录结果不得覆盖新菜单。验收MENU1、MENU2、MENU3
 // AM-CONTRACT WEB-CLEAN1: showTaskDirectories 沿任务控件的插入顺序登记按钮，保留各按钮的实际状态和操作。
@@ -8,7 +10,7 @@ import {retentionCreation,retentionPanel} from "./retention-ui.js";
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
 import { createTransport, createRefreshQueue, createTaskPoller } from "./transport.js";
 import { initializeLayout, initializeTheme } from "./layout.js";
-import {taskMonitorPanel,supervisionCreation,recoveryFollowupPanel} from "./supervision-ui.js";
+import {taskMonitorPanel,supervisionCreation,recoveryFollowupPanel,taskChatDialog} from "./supervision-ui.js";
 import { initializeOverview, legacyPanel } from "./overview-ui.js";
 import { moduleHistory } from "./log-ui.js";
 import {taskManagement,initializeArchives} from "./task-management-ui.js";
@@ -358,7 +360,13 @@ function addTask(task, transport) {
   actions.prepend(confirmation);
   const replan = recoveryReplanButton(task.id);
   actions.prepend(replan);
-  views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, followup, management, workspace, dashboard, task, confirmation, replan });
+  const chat = taskChatDialog(task, transport, () => management.openCorrection(), () => replan.click());
+  const chatButton = document.createElement('button');
+  chatButton.type = 'button'; chatButton.textContent = 'AI 对话';
+  chatButton.hidden = task.kind !== 'agent' || !['Failed','Interrupted','Paused','Stopped'].includes(task.status);
+  chatButton.addEventListener('click', () => chat.openChat());
+  actions.prepend(chatButton); page.append(chat);
+  views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, followup, management, workspace, dashboard, task, confirmation, replan, chat, chatButton });
 
   const button = document.createElement("button");
   button.type = "button";
@@ -468,6 +476,8 @@ function updateTask(task) {
   const view = views.get(task.id);
   if (!view) return;
   view.task = task;
+  view.chat.update(task);
+  view.chatButton.hidden = task.kind !== 'agent' || !['Failed','Interrupted','Paused','Stopped'].includes(task.status);
   view.supervision.update(task);
   view.management?.update(task,taskDirectoryDialog.dataset.taskId===task.id&&taskDirectoryDialog.matches(':popover-open'));
   const active = ["Running", "Pausing", "Stopping"].includes(task.status);

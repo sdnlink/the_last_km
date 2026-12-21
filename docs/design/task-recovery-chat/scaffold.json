@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CHAT1",
+    "CHAT2",
+    "CHAT3",
+    "CHAT4"
+  ],
+  "content": "复用 Failure::read/start/execute、input_review::execute_diagnosis、Session input_reviews、原重规划和报告修正，扩展上下文及任务启动互斥。Rust cargo检查，前端沿supervision-ui.js现有资源。现有函数引用不改变行为，新增骨架如下。",
+  "functions": [
+    {
+      "id": "CHAT_READ",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::read_mode",
+      "signature": "pub(crate) fn read_mode(run: &Path, fallback: &str, chat: bool) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "CHAT1",
+        "CHAT2",
+        "CHAT3",
+        "CHAT4"
+      ]
+    },
+    {
+      "id": "CHAT_HISTORY",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::chat_history",
+      "signature": "pub(crate) fn chat_history(&self) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHAT1",
+        "CHAT2",
+        "CHAT3",
+        "CHAT4"
+      ]
+    },
+    {
+      "id": "CHAT_PREPARE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::chat_prepare",
+      "signature": "pub(crate) fn chat_prepare(&self, payload: &Value) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "CHAT1",
+        "CHAT2",
+        "CHAT3",
+        "CHAT4"
+      ]
+    },
+    {
+      "id": "CHAT_SESSION",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "Session::task_chat",
+      "signature": "fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHAT1",
+        "CHAT2",
+        "CHAT3",
+        "CHAT4"
+      ]
+    },
+    {
+      "id": "CHAT_UI",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHAT1",
+        "CHAT2",
+        "CHAT3",
+        "CHAT4"
+      ]
+    },
+    {
+      "id": "CHAT_READ_LEGACY",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::read",
+      "signature": "pub(crate) fn read(run: &Path, fallback: &str) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "CHAT1",
+        "CHAT2",
+        "CHAT3",
+        "CHAT4"
+      ]
+    },
+    {
+      "id": "CHAT_ROUTING",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "Session::task_operation",
+      "signature": "pub fn task_operation(&self, task_id: &str, action: &str, payload: Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHAT1",
+        "CHAT2",
+        "CHAT3",
+        "CHAT4"
+      ]
+    },
+    {
+      "id": "CHAT_LAUNCH",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "Session::launch",
+      "signature": "fn launch(&self, task_id: &str, module_id: Option<&str>, emit: impl FnMut(ModuleUpdate) + Send + 'static, preserve_control: bool) -> Result<thread::JoinHandle<()>, String>",
+      "criterion_ids": [
+        "CHAT1",
+        "CHAT2",
+        "CHAT3",
+        "CHAT4"
+      ]
+    },
+    {
+      "id": "CHAT_PROMPT",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "pub(super) fn invoke(directory: &Path, state: &mut WorkflowState, checkpoint: &RunCheckpoint, control: &AtomicU8, emit: &mut impl FnMut(&str, &[u8])) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHAT1",
+        "CHAT2",
+        "CHAT3",
+        "CHAT4"
+      ]
+    },
+    {
+      "id": "CHAT_ADD_VIEW",
+      "file": "web/app.js",
+      "symbol": "addTask",
+      "signature": "function addTask(task, transport)",
+      "criterion_ids": [
+        "CHAT1",
+        "CHAT2",
+        "CHAT3",
+        "CHAT4"
+      ]
+    },
+    {
+      "id": "CHAT_UPDATE_VIEW",
+      "file": "web/app.js",
+      "symbol": "updateTask",
+      "signature": "function updateTask(task)",
+      "criterion_ids": [
+        "CHAT1",
+        "CHAT2",
+        "CHAT3",
+        "CHAT4"
+      ]
+    }
+  ]
+}

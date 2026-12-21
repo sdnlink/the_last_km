@@ -29,6 +29,7 @@ pub(super) struct RetryWatch {
     since: Option<Instant>,
     transient: bool,
     authentication: bool,
+    pub(super) provider_quota: bool,
     pub(super) codex_readonly_startup: bool,
 }
 impl RetryWatch {
@@ -63,6 +64,17 @@ impl RetryWatch {
             .iter()
             .any(|prefix| lower.starts_with(prefix));
         let error_line = error || announced || lower.starts_with("error:");
+        // AM-CONTRACT PQ-01: 服务端额度错误由环境恢复处理，保留原阶段与业务预算。
+        if error_line
+            && ["daily usage limit exceeded", "insufficient_quota", "exceeded your current quota", "credit balance is too low"]
+                .iter()
+                .any(|text| lower.contains(text))
+        {
+            self.provider_quota = true;
+            self.transient = false;
+            self.since = None;
+            return;
+        }
         if error_line
             && [
                 "unauthorized",
@@ -129,13 +141,32 @@ impl RetryWatch {
                 .is_some_and(|started| started.elapsed() >= Duration::from_secs(seconds))
     }
     pub fn retryable(&self) -> bool {
-        !self.authentication && self.transient
+        !self.authentication && !self.provider_quota && self.transient
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn quota_errors_require_error_events_and_do_not_retry_as_network_failures() {
+        for message in [
+            "unexpected status 403 Forbidden: daily usage limit exceeded",
+            "insufficient_quota",
+            "You exceeded your current quota",
+            "Your credit balance is too low",
+        ] {
+            let mut watch = RetryWatch::default();
+            watch.feed(true, json!({"type":"item.completed","item":{"type":"agent_message","text":message}}).to_string().as_bytes());
+            watch.feed(true, b"\n");
+            assert!(!watch.provider_quota);
+            watch.feed(true, json!({"type":"turn.failed","error":{"message":message}}).to_string().as_bytes());
+            watch.finish();
+            assert!(watch.provider_quota);
+            watch.feed(false, b"Reconnecting: upstream 503\n");
+            assert!(!watch.retryable());
+        }
+    }
     #[test]
     fn chunked_errors_stderr_and_start_events_do_not_hide_retry_exhaustion() {
         let mut watch = RetryWatch::default();

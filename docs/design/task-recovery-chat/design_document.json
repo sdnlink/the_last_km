@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "CHAT1",
+    "CHAT2",
+    "CHAT3",
+    "CHAT4"
+  ],
+  "content": "任务内增加AI故障对话。CHAT1 失败、中断、暂停、停止任务支持连续追问。CHAT2 复用只读Reviewer诊断、脱敏和累计预算，消息按故障版本与唯一消息id落盘，刷新恢复。CHAT3 版本校验、重试幂等、单分析者、恢复互斥，服务重启后明确标记中断。CHAT4 回复包括具体修正步骤，衔接原报告修正及重规划入口，保留候选及历史。真实浏览器宽窄屏验证多轮和刷新，受控Reviewer真实子进程验证失败恢复。旧单次诊断保持，外部消息作为数据处理。 接口 task-chat 的 action=get|send|cancel。get 返回 revision、messages、busy，每条含 id、text、status、summary、steps、error。send 必填 revision、id、text，id为1至80位ASCII字母数字连字符，同id同文重放，同id异文拒绝，过期revision拒绝。故障绑定输入版本、候选、阶段、调用数及原错误；暂停停止无错误时以持久化状态作为原因。每次发送读取当前故障，旧记录按原故障目录保留，当前故障历史刷新可读。对话复用input_reviews互斥，任务启动、修改报告、角色配置、重规划、删除清理均等待对话结束，取消仅终止当前分析。重启时磁盘analyzing且无活动控制句柄的消息展示failed，原始请求和日志保留，以新消息ID显式重试。上下文含当前故障和已完成历史消息，作为数据交Reviewer。对话按钮打开原报告修正，另一个按钮触发现有重新规划按钮，用户在原表单填写及提交，由原校验入口受理。",
+  "functions": []
+}

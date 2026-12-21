@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "SHARED_INPUT1",
+    "SHARED_INPUT2",
+    "SHARED_INPUT3"
+  ],
+  "content": "复用agentPanel原需求表单与taskChatDialog原AI表单；taskChatWorkspace将两表单移动到共享输入容器，提供用途选择。agentPanel补充入口发送focus事件由共享容器处理；AI表单查询精确化。CSS保证仅当前用途输入可见；浏览器沿既有任务与需求附件验收。既有函数均真实存在，未改可执行代码。 额外核对workspaceTabs现有交付页收起输入逻辑，合并后须只控制当前用途并由共享容器接管显隐，防止菜单切换重新显示隐藏需求表单。",
+  "functions": [
+    {
+      "id": "SHARED_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "SHARED_INPUT1",
+        "SHARED_INPUT2",
+        "SHARED_INPUT3"
+      ],
+      "steps": [
+        "工作区只移入内容，原需求composer作为共享输入容器移入chat；新用途select放共享header，AI form作为兄弟表单放入容器。",
+        "切用途仅隐藏原表单、不销毁；需求草稿附件和AI会话草稿独立保留；打开AI切用途并聚焦，关闭AI切回需求，记录区域隐藏。",
+        "共享容器setInputMode接管当前表单显隐；导航调用syncInput保留用途，显式展开收起控制当前用途；需求focus自定义事件切需求并聚焦。"
+      ],
+      "comment": "工作区只移入内容，原需求composer作为共享输入容器移入chat；新用途select放共享header，AI form作为兄弟表单放入容器。 切用途仅隐藏原表单、不销毁；需求草稿附件和AI会话草稿独立保留；打开AI切用途并聚焦，关闭AI切回需求，记录区域隐藏。 共享容器setInputMode接管当前表单显隐；导航调用syncInput保留用途，显式展开收起控制当前用途；需求focus自定义事件切需求并聚焦。 输入为所属任务现有DOM，输出为单一可见输入；用途切换不提交或清理，错误保留原表单与草稿。"
+    },
+    {
+      "id": "SHARED_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "SHARED_INPUT1",
+        "SHARED_INPUT3"
+      ],
+      "steps": [
+        "AI表单查找改为明确data-chat-form，避免共享需求form先出现导致误绑定；controls与发送逻辑仅作用AI表单。",
+        "保留所有会话逻辑及记录区域，AI重试点击前切询问用途并聚焦，折叠记录不影响需求表单。"
+      ],
+      "comment": "AI表单查找改为明确data-chat-form，避免共享需求form先出现导致误绑定；controls与发送逻辑仅作用AI表单。 保留所有会话逻辑及记录区域，AI重试点击前切询问用途并聚焦，折叠记录不影响需求表单。 输入为所属任务现有DOM，输出为单一可见输入；用途切换不提交或清理，错误保留原表单与草稿。"
+    },
+    {
+      "id": "SHARED_REQUIREMENT",
+      "file": "web/agent-ui.js",
+      "symbol": "agentPanel",
+      "signature": "export function agentPanel(task, transport, refresh, report)",
+      "criterion_ids": [
+        "SHARED_INPUT2",
+        "SHARED_INPUT3"
+      ],
+      "steps": [
+        "需求页补充按钮及待补充操作先向composer派发focus-requirement事件，再聚焦原textarea；共享布局监听切用途，原布局无监听仍正常。"
+      ],
+      "comment": "需求页补充按钮及待补充操作先向composer派发focus-requirement事件，再聚焦原textarea；共享布局监听切用途，原布局无监听仍正常。 输入为所属任务现有DOM，输出为单一可见输入；用途切换不提交或清理，错误保留原表单与草稿。"
+    },
+    {
+      "id": "SHARED_NAV",
+      "file": "web/workspace-ui.js",
+      "symbol": "workspaceTabs",
+      "signature": "export function workspaceTabs(page,task)",
+      "criterion_ids": [
+        "SHARED_INPUT1",
+        "SHARED_INPUT2"
+      ],
+      "steps": [
+        "菜单choose时合并composer调用syncInput决定当前用途显隐，未合并沿原逻辑；交付收起切换沿原按钮但显式聚焦当前可见textarea，禁止把隐藏需求重新显示。"
+      ],
+      "comment": "菜单choose时合并composer调用syncInput决定当前用途显隐，未合并沿原逻辑；交付收起切换沿原按钮但显式聚焦当前可见textarea，禁止把隐藏需求重新显示。 输入为所属任务现有DOM，输出为单一可见输入；用途切换不提交或清理，错误保留原表单与草稿。"
+    }
+  ]
+}

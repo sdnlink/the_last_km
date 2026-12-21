@@ -1,5 +1,6 @@
 // AM-CONTRACT NAV1: 将资源配额原面板移入运行与资源，将缓存清理原表单移入日志保留与清理；移除重复菜单并迁移旧本地导航值。 验收：UI3
 // AM-CONTRACT MENU2: workspaceTabs保留任务管理对话框在任务页，设置导航不再列出任务管理；右键入口仍能打开报告修正。验收NAV1
+// AM-CONTRACT SHARED_NAV: 菜单choose时合并composer调用syncInput决定当前用途显隐，未合并沿原逻辑；交付收起切换沿原按钮但显式聚焦当前可见textarea，禁止把隐藏需求重新显示。 输入为所属任务现有DOM，输出为单一可见输入；用途切换不提交或清理，错误保留原表单与草稿。
 import {followLatest} from './log-ui.js';
 // Reuse the existing panels and listeners; navigation only changes their placement.
 let sequence=0;
@@ -25,7 +26,7 @@ export function workspaceTabs(page,task){
    const input=composer.querySelector('form'),draft=input.elements.namedItem('text').value.trim()||composer.querySelector('.composer-attachments')?.childElementCount;
    const compact=['delivery','assignments'].includes(name);
    const expanded=!compact||composer.dataset.deliveryExpanded==='true'||(composer.dataset.deliveryExpanded!=='false'&&Boolean(draft));
-   input.hidden=!expanded;composerToggle.hidden=!compact;composerToggle.textContent=expanded?'收起输入':'展开输入';composerToggle.setAttribute('aria-expanded',String(expanded));
+   if(composer.syncInput)composer.syncInput(expanded);else input.hidden=!expanded;composerToggle.hidden=!compact;composerToggle.textContent=expanded?'收起输入':'展开输入';composerToggle.setAttribute('aria-expanded',String(expanded));
   }
   page.dataset.workspaceView=name;page.querySelector('.execution-dashboard')?.refreshLogViews?.();if(name==='settings')settingsView?.restore();if(name==='requirements')void panes.get(name).querySelector('.requirement-overview')?.load();
   try{localStorage.setItem(`auto-monitor.workspace.${task.id}`,name);}catch{}
@@ -87,7 +88,7 @@ export function workspaceTabs(page,task){
  page.append(body);if(composer){
   page.classList.add('has-composer');page.append(composer);
   composerToggle=document.createElement('button');composerToggle.type='button';composerToggle.hidden=true;
-  composerToggle.addEventListener('click',()=>{composer.dataset.deliveryExpanded=String(composerToggle.getAttribute('aria-expanded')!=='true');choose(page.dataset.workspaceView);if(composerToggle.getAttribute('aria-expanded')==='true')composer.querySelector('textarea').focus();});
+  composerToggle.addEventListener('click',()=>{composer.dataset.deliveryExpanded=String(composerToggle.getAttribute('aria-expanded')!=='true');choose(page.dataset.workspaceView);if(composerToggle.getAttribute('aria-expanded')==='true')composer.querySelector('form:not([hidden]) textarea').focus();});
   composer.querySelector(':scope>header').append(composerToggle);
  }let initial='activity';try{initial=localStorage.getItem(`auto-monitor.workspace.${task.id}`)||initial;}catch{}choose(initial);
  return {choose,refresh(){dashboard?.refreshLogViews?.();assignments?.setActive(page.dataset.workspaceView==='assignments');},dispose(){assignments?.setActive(false);dashboard?.disposeLogViews?.();},openSettings(panel){choose('settings');settingsView.select(panel);}};

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "SHARED_INPUT1",
+    "SHARED_INPUT2",
+    "SHARED_INPUT3"
+  ],
+  "content": "复用agentPanel原需求表单与taskChatDialog原AI表单；taskChatWorkspace将两表单移动到共享输入容器，提供用途选择。agentPanel补充入口发送focus事件由共享容器处理；AI表单查询精确化。CSS保证仅当前用途输入可见；浏览器沿既有任务与需求附件验收。既有函数均真实存在，未改可执行代码。 额外核对workspaceTabs现有交付页收起输入逻辑，合并后须只控制当前用途并由共享容器接管显隐，防止菜单切换重新显示隐藏需求表单。",
+  "functions": [
+    {
+      "id": "SHARED_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "SHARED_INPUT1",
+        "SHARED_INPUT2",
+        "SHARED_INPUT3"
+      ]
+    },
+    {
+      "id": "SHARED_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "SHARED_INPUT1",
+        "SHARED_INPUT3"
+      ]
+    },
+    {
+      "id": "SHARED_REQUIREMENT",
+      "file": "web/agent-ui.js",
+      "symbol": "agentPanel",
+      "signature": "export function agentPanel(task, transport, refresh, report)",
+      "criterion_ids": [
+        "SHARED_INPUT2",
+        "SHARED_INPUT3"
+      ]
+    },
+    {
+      "id": "SHARED_NAV",
+      "file": "web/workspace-ui.js",
+      "symbol": "workspaceTabs",
+      "signature": "export function workspaceTabs(page,task)",
+      "criterion_ids": [
+        "SHARED_INPUT1",
+        "SHARED_INPUT2"
+      ]
+    }
+  ]
+}

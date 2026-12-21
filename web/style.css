@@ -918,7 +918,7 @@ main {padding:22px 24px 28px;}
 /* Task content and AI input share one full-width workspace. */
 .task-page.has-task-chat { max-width:none; height:100%; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
 .task-chat-workspace { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; }
-.task-work-area { flex:1 1 0; min-width:0; min-height:120px; display:flex; flex-direction:column; overflow:auto; }
+.task-work-area { flex:1 1 0; min-width:0; min-height:64px; display:flex; flex-direction:column; overflow:auto; }
 .task-work-area > .workspace-content { flex:1; min-height:0; overflow:auto; }
 .task-work-area > .workspace-composer { flex-shrink:0; }
 .task-chat-panel { min-width:0; min-height:0; flex:0 1 auto; max-height:60%; display:flex; flex-direction:column; border-top:1px solid var(--line); padding:12px 0 0; background:var(--surface); overflow:auto; }
@@ -949,3 +949,12 @@ dialog.inline-recovery[open] { position:static; display:block; width:100%; max-w
 .workspace[data-layout-mode] aside.task-chat-panel { display:flex; flex-direction:column; gap:0; padding:12px 0 0; max-height:60%; border:0; border-top:1px solid var(--line); background:var(--surface); }
 .workspace[data-layout-mode] .task-chat-workspace[data-chat-open="false"] > aside.task-chat-panel { display:none; }
 @media (max-width:760px) { .task-recovery-editor { max-height:none; } }
+
+/* One task input surface switches purpose without discarding drafts. */
+.task-chat-panel .shared-task-input { flex:0 1 auto; min-height:0; margin:8px 0 0; max-height:34dvh; overflow:auto; }
+.shared-task-input > header label { display:flex; align-items:center; gap:8px; font-size:12px; }
+.task-chat-panel form[hidden] { display:none; }
+.task-chat-panel:has(.shared-task-input) { max-height:65%; }
+.task-chat-workspace[data-chat-open="false"] > .task-chat-panel,
+.workspace[data-layout-mode] .task-chat-workspace[data-chat-open="false"] > aside.task-chat-panel { display:flex; }
+.task-chat-workspace[data-chat-open="false"] .task-chat-panel > :not(.shared-task-input) { display:none; }

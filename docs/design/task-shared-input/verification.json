@@ -1,0 +1,74 @@
+{
+  "stage": "verification",
+  "date": "2026-12-22",
+  "baseline": "41e58a4",
+  "source_sha256": {
+    "web/supervision-ui.js": "a12e3c07157060273fd362137c0ac1a98a5f6594b050c40eca0639d3088b98b9",
+    "web/agent-ui.js": "ea5485737043b18cfa73884808e4a0ccbdfa64cc972ddb34d3933b903e0f8106",
+    "web/workspace-ui.js": "38211cbf6cf4fc0c279bdb6df0cb80210ef9314a25e2ccce683ce33bff64d669",
+    "web/style.css": "5a3ccc9edcf04216bfdd162b92431eba3ef14662fc4cd47a78d8d1c5de581103",
+    "web/tests/task-management.spec.mjs": "2a1b50738234e8292fe6124db88e6aebe88762cf41ecb75592ea02455f16df7c",
+    "web/tests/input-review.spec.mjs": "67a0788d36879e9ff746c9aec170cdbe78be1701a259aa6a9a71b8077a8b0404"
+  },
+  "results": {
+    "SHARED_INPUT1": "桌面和窄屏单一可见输入，用途直接从需求切AI可加载并发送，关闭AI回到需求；输入和工作内容高度不重叠",
+    "SHARED_INPUT2": "双向切换保留各自草稿及需求附件，需求页补充入口切回需求并聚焦，菜单保持用途；实际Reviewer需求分析、粘贴/附件、队列错误恢复和600px短窗口通过",
+    "SHARED_INPUT3": "AI故障版本/幂等/错误重试、取消、会话管理、内联报告修正及重规划回归通过"
+  },
+  "coverage": {
+    "instrument": "Chrome V8，与当前源文本完全一致的采样合并；git diff基线中非注释、非仅闭合符号的仪器可执行改动行",
+    "web/agent-ui.js": "2/2",
+    "web/supervision-ui.js": "27/27",
+    "web/workspace-ui.js": "2/2",
+    "scope": "31/31生产改动行，100%；不表示分支覆盖率",
+    "raw": "/tmp/chat-shared-coverage"
+  },
+  "receipts": [
+    {
+      "path": "/tmp/chat-shared-ui-4.log",
+      "sha256": "e5b43d0b967809ef8560210a3efd5fbe14e8f52dee4c70a9cc067534b2955301"
+    },
+    {
+      "path": "/tmp/chat-shared-intake-3.log",
+      "sha256": "260dda38df3cd9291afe68ea66acf1e713e950b322dd605f999de7f570b17dc6"
+    },
+    {
+      "path": "/tmp/chat-shared-replan.log",
+      "sha256": "b798af99b0e6a6f36e6e5f6ebbc3075f472c5f2df0642c4f10599b94fc842250"
+    },
+    {
+      "path": "/tmp/chat-shared-web-build-3.log",
+      "sha256": "c610629628cee3ac1c8416b55814179a871801eedc8d2bee8d5257f51a3f940e"
+    },
+    {
+      "path": "/tmp/chat-shared-desktop-build.log",
+      "sha256": "f2aff8f2ae339431f8cde3442486fa686310872fe8c990f5e2d243c370a9f4b0"
+    },
+    {
+      "path": "/tmp/chat-shared-native/result.txt",
+      "sha256": "8ace0ffaa0b5fb4c567de4b0022cfbab6cb6bdc4180715994714cdc0a64883ab"
+    },
+    {
+      "path": "/tmp/chat-shared-native/binary.sha256",
+      "sha256": "c426f266fdf0619c229c987f4eb34f2990880325c57531c920a5dcbacebf4cef"
+    },
+    {
+      "path": "/tmp/chat-shared-native/entry-symbols.txt",
+      "sha256": "83ec054d99cd9811e3653e38b3db671c4f79e025edee164195f5e20a8c8e6c46"
+    }
+  ],
+  "failures_retained": [
+    "/tmp/chat-shared-ui-1.log 测试附件选择器误匹配隐藏创建表单，限定当前任务后通过",
+    "/tmp/chat-shared-intake.log",
+    "/tmp/chat-shared-intake-2.log 窄屏短窗口高度溢出，已修复并重新实际分析验收通过"
+  ],
+  "remaining": [
+    "真实外部AI服务本次未调用，角色交互使用受控子进程；既有用户窗口未替换"
+  ],
+  "artifact": {
+    "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "a251179f17057e2bc00d5b480eb41c260d55184e78a7a9ff652f047424ac4da0",
+    "native_result": "window=4194307\nstate=/tmp/chat-shared-native/tasks-deBt0K\ncreate_task=passed\nstart_task=passed\nstdout=passed\n"
+  },
+  "review": "chat_review独立接受设计、四函数框架、伪代码、函数契约、实现行为；最终制品验证待复核。"
+}

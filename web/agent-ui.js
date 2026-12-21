@@ -1,5 +1,6 @@
 // AM-CONTRACT FORM1: 加载需求详情时更新冻结视图；角色切换按钮选择应用接口或CLI，保留手输模型并按连接目录验证，保存和重载不丢选择。 验收：UI1、UI2
 // AM-CONTRACT RUI-01: 需求总览复用现有面板及编辑器，详情和刷新保留清晰的导航与焦点。
+// AM-CONTRACT SHARED_REQUIREMENT: 需求页补充按钮及待补充操作先向composer派发focus-requirement事件，再聚焦原textarea；共享布局监听切用途，原布局无监听仍正常。 输入为所属任务现有DOM，输出为单一可见输入；用途切换不提交或清理，错误保留原表单与草稿。
 import {installRoleDiscovery} from "./role-discovery.js";
 // Shared task inputs and operations for HTTP and Tauri.
 import {historyPanel, ordinaryProjectHistory, assignmentRecords} from "./history-ui.js";
@@ -670,9 +671,9 @@ export function agentPanel(task, transport, refresh, report) {
   const waitingDecision=document.createElement('section'),waitingTitle=document.createElement('h2'),waitingReason=document.createElement('p'),editDecision=document.createElement('button');
   waitingDecision.className='waiting-decision';waitingDecision.setAttribute('aria-label','待补充事项');waitingDecision.tabIndex=-1;waitingDecision.hidden=true;
   waitingTitle.textContent='待补充事项';waitingReason.dataset.userContent='';editDecision.type='button';editDecision.textContent='填写决定与环境';
-  editDecision.addEventListener('click',()=>{composer.elements.namedItem('text').focus();});
+  editDecision.addEventListener('click',()=>{composerPanel.dispatchEvent(new Event('focus-requirement'));composer.elements.namedItem('text').focus();});
   waitingDecision.append(waitingTitle,waitingReason,editDecision);requirements.insertBefore(waitingDecision,requirementLayout);
-  editRequirement.addEventListener('click',()=>composer.elements.namedItem('text').focus());
+  editRequirement.addEventListener('click',()=>{composerPanel.dispatchEvent(new Event('focus-requirement'));composer.elements.namedItem('text').focus();});
   const executionForm=operation("保存执行参数",executionFields,"execution-settings",()=>executionInput(executionForm));configureExecutionFields(executionForm);executionForm.addEventListener('input',()=>executionForm.dataset.dirty='true');
   const budgetForm=operation("更新运行上限", [["calls", "累计模型调用上限", "number", "1000"], ["minutes", "累计运行时间上限（分钟）", "number", "600"], ["storage", "项目存储上限（MB）", "number", "20480"], ["tokens","累计 Token 上限（0 为不限）","number","0"], ["cost","累计费用上限（美元，0 为不限）","number","0"],...resourceFields], "budget", (data) => ({ max_agent_calls: Number(data.get("calls")), max_runtime_seconds: Number(data.get("minutes")) * 60, max_storage_mb:Number(data.get("storage")),max_tokens:Number(data.get("tokens")),max_cost_usd:Number(data.get("cost")),...Object.fromEntries(resourceFields.map(([key])=>[key,Number(data.get(key))])) }));
   configureResourceFields(budgetForm);

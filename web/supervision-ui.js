@@ -1,4 +1,5 @@
-// AM-CONTRACT CHAT_UI: CHAT1 CHAT2 CHAT3 CHAT4 任务故障多轮对话弹窗；保存失败保留输入和幂等id，关闭停止轮询；回复纯文本展示并连接原修正表单。
+// AM-CONTRACT CHAT_UI: CHAT_SESSION1 CHAT_SESSION2 CHAT_SESSION3 增加会话选择框、新建、删除与清理按钮和压缩状态；读取时携session，发送包含session；会话切换保存各自输入和scroll，解析回包只更新对应会话，隐藏停止轮询。；新建生成UUID、确认后删除/清理，错误保留旧选择与草稿；刷新保留所选，无效选择提示重选。已失败问题提供重试，把原文放回输入并使用新消息ID；旧故障read_only禁止发送。 仅操作所属任务，错误保留原数据，既有版本和累计预算校验继续适用。
+// AM-CONTRACT CHAT_WORKSPACE: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 将工作区主体及原需求输入移动到左列，右列放AI面板，中间分隔条支持指针和方向/Home/End键；比例约65/35，夹在合理范围。；提供页内窄屏任务内容/AI对话切换；桌面收起右栏后左侧填满。打开时刷新并聚焦，关闭保留草稿且停止轮询。；首次失败自动展开，轮询不覆盖用户收起状态，切换任务调用可见性方法恢复轮询。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
 // One scoped schedule form, executed by the native application.
 function fields(form,disabled=false){
   let zone="UTC";try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone||zone;}catch{}
@@ -189,86 +190,184 @@ export function recoveryFollowupPanel(task, transport, refreshTasks) {
   return panel;
 }
 
+export function taskChatWorkspace(page, chat, trigger) {
+  const layout = document.createElement('div');
+  layout.className = 'task-chat-workspace';
+  const work = document.createElement('div');
+  work.className = 'task-work-area';
+  const editor = document.createElement('section');
+  editor.className = 'task-recovery-editor'; editor.hidden = true;
+  editor.setAttribute('aria-label', '任务修正');
+  work.append(editor);
+  for (const node of page.querySelectorAll(':scope > .workspace-content, :scope > .workspace-composer')) work.append(node);
+  const separator = document.createElement('div');
+  separator.className = 'task-chat-divider'; separator.tabIndex = 0;
+  separator.setAttribute('role', 'separator'); separator.setAttribute('aria-label', '调整 AI 对话宽度');
+  separator.setAttribute('aria-orientation', 'vertical');
+  separator.setAttribute('aria-valuemin', '25'); separator.setAttribute('aria-valuemax', '55');
+  const tabs = document.createElement('div'); tabs.className = 'task-chat-mobile-tabs';
+  const content = document.createElement('button'), conversation = document.createElement('button');
+  content.type = conversation.type = 'button'; content.textContent = '任务内容'; conversation.textContent = 'AI 对话';
+  tabs.append(content, conversation);
+  layout.append(work, separator, chat); page.append(tabs, layout); page.classList.add('has-task-chat');
+  let opened = false, active = false, width = 35;
+  const resize = value => {
+    width = Math.max(25, Math.min(55, value));
+    layout.style.setProperty('--chat-width', width + '%'); separator.setAttribute('aria-valuenow', String(Math.round(width)));
+  };
+  const select = value => {
+    opened = value; layout.dataset.chatOpen = String(value);
+    content.setAttribute('aria-pressed', String(!value)); conversation.setAttribute('aria-pressed', String(value));
+    trigger.setAttribute('aria-expanded', String(value)); chat.setVisible(active && opened);
+  };
+  chat.openChat = () => { select(true); if (active) chat.querySelector('textarea').focus(); };
+  chat.closeChat = () => { select(false); trigger.focus(); };
+  content.addEventListener('click', () => select(false)); conversation.addEventListener('click', () => chat.openChat());
+  separator.addEventListener('keydown', event => {
+    const values = {ArrowLeft: width + 2, ArrowRight: width - 2, Home: 25, End: 55};
+    if (event.key in values) { event.preventDefault(); resize(values[event.key]); }
+  });
+  separator.addEventListener('pointerdown', event => { separator.setPointerCapture(event.pointerId); });
+  separator.addEventListener('pointermove', event => {
+    if (!separator.hasPointerCapture(event.pointerId)) return;
+    const rect = layout.getBoundingClientRect(); resize((rect.right - event.clientX) / rect.width * 100);
+  });
+  layout.setVisible = value => { active = value; chat.setVisible(active && opened); };
+  layout.editor = editor;
+  layout.showEditor = () => { if (matchMedia('(max-width:760px)').matches) select(false); };
+  resize(width); select(false);
+  return layout;
+}
+
 export function taskChatDialog(task, transport, correct, replan) {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'task-chat-dialog';
+  const dialog = document.createElement('aside');
+  dialog.className = 'task-chat-panel';
   dialog.setAttribute('aria-label', '任务 AI 对话');
-  dialog.innerHTML = '<header><h2>任务 AI 对话</h2><button type="button" data-close>关闭</button></header><p data-reason></p><div data-messages role="log" aria-label="对话记录"></div><p data-status role="status"></p><p data-error role="alert" hidden></p><div class="form-actions"><button type="button" data-correct>修正角色报告</button><button type="button" data-replan>重新规划任务</button><button type="button" data-refresh>刷新对话</button><button type="button" data-cancel hidden>取消分析</button></div><form><label>询问 AI<textarea name="question" rows="3" required placeholder="描述卡点，或追问具体修正方法"></textarea></label><button type="submit">发送</button></form>';
+  dialog.innerHTML = '<header><h2>AI 对话</h2><button type="button" data-close>收起对话</button></header><div class=chat-sessions><label>会话<select aria-label=会话></select></label><button type=button data-new>新建会话</button><button type=button data-delete>删除会话</button><button type=button data-clear>清理历史</button></div><p data-compression role=status></p><p data-context></p><p data-reason></p><div data-messages role="log" aria-label="对话记录"></div><p data-status role="status"></p><p data-error role="alert" hidden></p><div class="form-actions"><button type="button" data-correct>修正角色报告</button><button type="button" data-replan>重新规划任务</button><button type="button" data-refresh>刷新对话</button><button type="button" data-cancel hidden>取消分析</button></div><form><label>询问 AI<textarea name="question" rows="3" required placeholder="描述卡点，或追问具体修正方法"></textarea></label><button type="submit">发送</button></form>';
   const get = selector => dialog.querySelector(selector);
   const form = get('form'), input = get('textarea'), error = get('[data-error]');
   let current = task, revision = '', busy = false, pending = null, timer = null, loading = false;
-  const operation = payload => transport.taskOperation(task.id, 'task-chat', payload);
-  const available = () => current.kind === 'agent' && ['Failed','Interrupted','Paused','Stopped'].includes(current.status);
+  let visible = false, transcriptKey = '', stateKey = '', failureKey = '', scrollPosition = 0, session = '', readOnly = false, currentRevision = '';
+  const drafts = new Map();
+  const operation = payload => transport.taskOperation(task.id, 'task-chat', {session, ...payload});
+  const available = () => !readOnly && current.kind === 'agent' && ['Failed','Interrupted','Paused','Stopped'].includes(current.status);
   function controls() {
     form.querySelector('button').disabled = loading || busy || !revision || !available();
     get('[data-cancel]').hidden = !busy;
     get('[data-correct]').disabled = busy || !available();
+    for (const name of ['new','delete','clear']) get('[data-'+name+']').disabled = busy || loading || !['Failed','Interrupted','Paused','Stopped'].includes(current.status);
+    get('select').disabled = loading || busy;
     get('[data-replan]').disabled = busy || !current.workflow?.recovery_replan_revision;
   }
-  function showError(reason) {
-    error.textContent = reason.message || String(reason);
-    error.hidden = false;
-  }
+  function showError(reason) { error.textContent = reason.message || String(reason); error.hidden = false; }
   function render(value) {
-    revision = value.revision;
-    busy = value.busy;
+    revision = value.revision; currentRevision = value.current_revision || revision; busy = value.busy; readOnly = value.read_only === true;
+    const selected = value.session || '';
+    if (selected !== session) {
+      drafts.set(session, {text:input.value,scroll:get('[data-messages]').scrollTop});
+      const draft = drafts.get(selected); input.value = draft?.text || ''; scrollPosition = draft?.scroll || 0;
+    }
+    session = selected;
+    const select = get('select'); select.replaceChildren();
+    for (const row of value.sessions || []) {
+      const option = document.createElement('option'); option.value = row.id;
+      option.textContent = row.title + (row.created_at ? ' · ' + new Date(row.created_at*1000).toLocaleString() : '') + ' · ' + row.id.slice(-8);
+      select.append(option);
+    }
+    if (!select.querySelector('option[value="'+CSS.escape(session)+'"]')) { const option = document.createElement('option'); option.value = session; option.textContent = '当前会话'; select.append(option); }
+    select.value = session;
+    get('[data-compression]').textContent = value.compression?.summary ? '上下文已自动压缩，原始消息保留' : '';
     get('[data-reason]').textContent = value.reason || '';
     get('[data-correct]').hidden = !value.report_available;
-    get('[data-status]').textContent = busy ? 'AI 正在分析' : '可继续提问';
-    const transcript = get('[data-messages]');
-    transcript.replaceChildren();
-    for (const row of value.messages || []) {
-      const message = document.createElement('article');
-      message.dataset.messageId = row.id;
-      const question = document.createElement('p');
-      question.className = 'chat-question'; question.textContent = row.text;
-      const answer = document.createElement('p');
-      answer.textContent = row.summary || (row.status === 'analyzing' ? '等待 AI 回复' : row.error || '分析未完成');
-      const steps = document.createElement('ol');
-      for (const text of row.steps || []) {
-        const item = document.createElement('li'); item.textContent = text; steps.append(item);
+    get('[data-status]').textContent = busy ? 'AI 正在分析' : available() ? '可继续提问' : '运行期间可查看历史，暂停后可提问';
+    const transcript = get('[data-messages]'), key = JSON.stringify(value.messages || []);
+    if (key !== transcriptKey) {
+      transcriptKey = key;
+      const position = transcript.scrollTop, follow = transcript.scrollHeight - transcript.clientHeight - position < 40;
+      transcript.replaceChildren();
+      for (const row of value.messages || []) {
+        const message = document.createElement('article'); message.dataset.messageId = row.id;
+        const question = document.createElement('p'); question.className = 'chat-question'; question.textContent = row.text;
+        const answer = document.createElement('p'); answer.textContent = row.summary || (row.status === 'analyzing' ? '等待 AI 回复' : row.error || '分析未完成');
+        const steps = document.createElement('ol');
+        for (const text of row.steps || []) { const item = document.createElement('li'); item.textContent = text; steps.append(item); }
+        message.append(question, answer, steps);
+        if (row.status === 'failed') {
+          const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = '重试此问题';
+          retry.disabled = !available(); retry.addEventListener('click', () => { input.value = row.text; pending = null; input.focus(); }); message.append(retry);
+        }
+        transcript.append(message);
       }
-      message.append(question, answer, steps); transcript.append(message);
+      transcript.scrollTop = follow ? transcript.scrollHeight : position;
+      if (scrollPosition) transcript.scrollTop = scrollPosition;
     }
     controls();
   }
   async function refresh() {
     clearTimeout(timer);
-    if (!dialog.open || !dialog.isConnected || loading) return;
+    if (!visible || !dialog.isConnected || loading) return;
     loading = true; controls();
-    try { render(await operation({action:'get'})); error.hidden = true; }
+    const requestedState = stateKey, requestedSession = session;
+    try { const value = await operation({action:'get'}); if (requestedState === stateKey && requestedSession === session) { render(value); error.hidden = true; } }
     catch (reason) { showError(reason); }
-    finally {
-      loading = false; controls();
-      if (dialog.open && busy) timer = setTimeout(refresh, 1000);
-    }
+    finally { loading = false; controls(); if (visible && (busy || requestedState !== stateKey)) timer = setTimeout(refresh, 1000); }
   }
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (loading || busy || !available()) return;
     const text = input.value;
     if (!text.trim()) return;
-    if (!pending || pending.text !== text || pending.revision !== revision) {
-      pending = {action:'send', id:crypto.randomUUID(), revision, text};
-    }
+    if (!pending || pending.text !== text || pending.revision !== revision) pending = {action:'send', id:crypto.randomUUID(), revision, session, text};
     loading = true; controls(); error.hidden = true;
-    try {
-      render(await operation(pending));
-      if (input.value === text) input.value = '';
-      pending = null;
-    } catch (reason) { showError(reason); }
-    finally { loading = false; controls(); if (dialog.open && busy) timer = setTimeout(refresh, 1000); }
+    try { render(await operation(pending)); if (input.value === text) input.value = ''; pending = null; }
+    catch (reason) { showError(reason); }
+    finally { loading = false; controls(); if (visible && busy) timer = setTimeout(refresh, 1000); }
   });
-  get('[data-close]').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => clearTimeout(timer));
+  get('select').addEventListener('change', () => {
+    drafts.set(session, {text:input.value,scroll:get('[data-messages]').scrollTop});
+    session = get('select').value; pending = null; transcriptKey = '';
+    const draft = drafts.get(session); input.value = draft?.text || ''; scrollPosition = draft?.scroll || 0;
+    void refresh();
+  });
+  async function manage(action) {
+    if (loading || busy) return;
+    if (action !== 'create' && !confirm(action === 'clear' ? '清理此任务的全部历史会话？' : '删除当前会话？')) return;
+    loading = true; controls();
+    try {
+      const value = await operation({action, revision:currentRevision, id:crypto.randomUUID()});
+      if (action === 'create') drafts.set(session, {text:input.value,scroll:get('[data-messages]').scrollTop});
+      else if (action === 'clear') drafts.clear();
+      else drafts.delete(session);
+      if (action !== 'create') input.value = ''; pending = null; transcriptKey = ''; render(value);
+    } catch (reason) { showError(reason); }
+    finally { loading = false; controls(); }
+  }
+  get('[data-new]').addEventListener('click', () => void manage('create'));
+  get('[data-delete]').addEventListener('click', () => void manage('delete'));
+  get('[data-clear]').addEventListener('click', () => void manage('clear'));
+  get('[data-close]').addEventListener('click', () => dialog.closeChat());
   get('[data-refresh]').addEventListener('click', () => void refresh());
   get('[data-cancel]').addEventListener('click', async () => {
-    try { await operation({action:'cancel'}); void refresh(); }
-    catch (reason) { showError(reason); }
+    try { await operation({action:'cancel'}); void refresh(); } catch (reason) { showError(reason); }
   });
-  get('[data-correct]').addEventListener('click', () => { dialog.close(); correct(); });
-  get('[data-replan]').addEventListener('click', () => { dialog.close(); replan(); });
-  dialog.openChat = () => { dialog.showModal(); input.focus(); void refresh(); };
-  dialog.update = value => { current = value; controls(); };
+  get('[data-correct]').addEventListener('click', correct);
+  get('[data-replan]').addEventListener('click', replan);
+  dialog.setVisible = value => {
+    const transcript = get('[data-messages]');
+    if (visible) scrollPosition = transcript.scrollTop;
+    visible = value; clearTimeout(timer);
+    if (value) { requestAnimationFrame(() => { transcript.scrollTop = scrollPosition; }); void refresh(); }
+  };
+  dialog.update = value => {
+    current = value; controls();
+    get('[data-context]').textContent = [value.name, value.workflow?.assignment?.id || value.workflow?.design_requirement].filter(Boolean).join(' · ');
+    const next = JSON.stringify([value.status, value.workflow?.calls, value.workflow?.error]);
+    if (next === stateKey) return;
+    stateKey = next;
+    const fault = ['Failed','Interrupted'].includes(value.status) ? JSON.stringify([value.status, value.workflow?.error]) : '';
+    if (fault && fault !== failureKey) dialog.openChat();
+    failureKey = fault;
+    if (visible) void refresh();
+  };
   return dialog;
 }

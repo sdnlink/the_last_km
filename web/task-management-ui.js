@@ -1,4 +1,4 @@
-// AM-CONTRACT MENU3: taskManagement返回报告修正对话框并保留受控操作处理器，隐藏重复归档删除入口；操作失败向原页面提示，报告修正仍核对当前版本及权限。验收NAV1
+// AM-CONTRACT MENU3: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 openCorrection(host) 可将原管理dialog以 open 属性内嵌放到左侧恢复区，关闭改为移除open并隐藏；其他入口先移回原page再showModal。；保留原报告revision和编辑DOM；菜单/任务切换保留草稿，旧revision保存仍由服务端拒绝，用户主动读取才替换输入。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
 // AM-CONTRACT RUI-03: 归档或删除成功后将已完成的操作交回工作区，失败保留当前页面。
 const states={Pending:'待运行',Running:'运行中',Pausing:'暂停中',Paused:'已暂停',Stopping:'停止中',Stopped:'已停止',Interrupted:'运行中断',Succeeded:'已完成',Failed:'失败'};
 const stamp=(seconds)=>{const time=document.createElement('time');if(seconds){const date=new Date(seconds*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);}else time.textContent='时间未记录';return time;};
@@ -63,7 +63,16 @@ export function taskManagement(task,transport,refresh,removed,report){
    finally{busy=false;controls();}
   }
   load.addEventListener('click',()=>void read());details.addEventListener('toggle',()=>{if(details.open&&revision===null&&!busy)void read();});
-  panel.openCorrection=()=>{if(!panel.open)panel.showModal();details.open=true;if(revision===null&&!busy)void read();};
+  let home=null,inlineHost=null;
+  panel.addEventListener('close',()=>{if(inlineHost&&!panel.open)inlineHost.hidden=true;});
+  panel.openCorrection=host=>{
+   home ||= panel.parentElement;
+   if(panel.open)panel.close();
+   inlineHost=host||null;
+   if(host){host.replaceChildren(panel);host.hidden=false;panel.classList.add('inline-recovery');panel.setAttribute('open','');}
+   else{home.append(panel);panel.classList.remove('inline-recovery');panel.showModal();}
+   details.open=true;if(revision===null&&!busy)void read();
+  };
   form.addEventListener('submit',event=>{event.preventDefault();void submit(false);});resume.addEventListener('click',()=>void submit(true));updateReport=controls;controls();
  }
  panel.update=(next,force=false)=>{const running=['Running','Pausing','Stopping'].includes(next.status);if(active===running||!panel.isConnected&&!force)return;active=running;buttons.forEach(b=>b.disabled=active||removing);updateReport();};panel.update(task);return panel;

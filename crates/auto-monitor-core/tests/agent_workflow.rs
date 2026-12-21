@@ -492,11 +492,14 @@ fn role_child() {
         assert_eq!(context["read_only"], true);
         let conversation = &context["input_analysis"]["diagnosis"]["conversation"];
         let question = conversation["question"].as_str().unwrap_or("");
-        if question == "slow-analysis" {
+        if question == "slow-analysis" || question.starts_with("请压缩") && question.contains("slow-compact") {
             std::thread::sleep(std::time::Duration::from_millis(1500));
         }
+        if question.starts_with("请压缩") && question.contains("fail-compact") || question.starts_with("本轮问题：fail-answer") {
+            std::process::exit(9);
+        }
         report["action"] = json!("dispatch");
-        report["summary"] = json!(format!("建议 {question}"));
+        report["summary"] = json!(if question.starts_with("请压缩") { "保留已确认结论和后续验证".into() } else { format!("建议 {question}") });
         report["requests"] = json!(["核对当前报告字段并验证"]);
         fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
         return;
@@ -8412,12 +8415,13 @@ fn business_delivery_exposes_results_and_deduplicates_only_successful_workspace_
 
 #[test]
 fn task_chat_reuses_native_analysis_and_recovers_saved_conversation() {
-    let (fixture, _project, input) = setup();
+    let (fixture, _project, mut input) = setup();
+    input["agent"]["max_agent_calls"] = json!(200);
     let data = fixture.0.join("data");
     let session = Session::open(&data, &[], vec![]).unwrap();
     let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
     let id = task["id"].as_str().unwrap();
-    assert!(session.task_operation(id, "task-chat", json!({})).is_err());
+    assert_eq!(session.task_operation(id, "task-chat", json!({})).unwrap()["read_only"], true);
     session.control_task(id, "stop").unwrap();
     let run = data.join("native-runs").join(id);
     let mut workflow: Value = serde_json::from_slice(&fs::read(run.join("workflow.json")).unwrap()).unwrap();
@@ -8461,6 +8465,70 @@ fn task_chat_reuses_native_analysis_and_recovers_saved_conversation() {
     assert_eq!(wait()["messages"][0]["status"], "failed");
     send("second", "详细步骤").unwrap();
     assert_eq!(wait()["messages"][1]["status"], "ready");
+    let create = session.task_operation(id, "task-chat", json!({"action":"create","revision":revision,"id":"session-one"})).unwrap();
+    let selected = create["session"].clone();
+    assert_eq!(create["messages"], json!([]));
+    assert_eq!(session.task_operation(id, "task-chat", json!({"action":"create","revision":revision,"id":"session-one"})).unwrap()["session"], selected);
+    assert!(session.task_operation(id, "task-chat", json!({"action":"create","revision":"obsolete","id":"bad"})).is_err());
+    assert!(session.task_operation(id, "task-chat", json!({"session":"../bad"})).is_err());
+    let history = || session.task_operation(id, "task-chat", json!({"session":selected})).unwrap();
+    for number in 0..21 {
+        session.task_operation(id, "task-chat", json!({"action":"send","session":selected,"revision":revision,"id":format!("message-{number}"),"text":format!("问题{number}")})).unwrap();
+        for _ in 0..400 {
+            if history()["busy"] == false { break; }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert_eq!(history()["messages"][number]["status"], "ready");
+    }
+    let compacted = history();
+    assert_eq!(compacted["messages"].as_array().unwrap().len(), 21);
+    assert_eq!(compacted["compression"]["through_sequence"], 16);
+    let session_root = run.join("monitor-diagnoses").join(revision.as_str().unwrap()).join("chat-sessions/session-one");
+    let request: Value = serde_json::from_slice(&fs::read(session_root.join("chat/message-20/request.json")).unwrap()).unwrap();
+    assert_eq!(request["diagnosis"]["conversation"]["messages"].as_array().unwrap().len(), 4);
+    assert!(request["diagnosis"]["conversation"]["compression"]["summary"].is_string());
+    let restored_messages = session.task_operation(id, "task-chat", json!({"session":selected})).unwrap();
+    assert_eq!(restored_messages["compression"], compacted["compression"]);
+    for (case, question) in [("fail-compact", "normal"), ("good", "fail-answer"), ("slow-compact", "normal"), ("slow-compact-io", "normal")] {
+        let name = format!("case-{case}");
+        let created = session.task_operation(id, "task-chat", json!({"action":"create","id":name,"revision":revision})).unwrap();
+        let selected = created["session"].clone();
+        let directory = run.join("monitor-diagnoses").join(revision.as_str().unwrap()).join("chat-sessions").join(name);
+        for n in 1..=12 {
+            let path = directory.join("chat").join(format!("seed-{n}")); fs::create_dir_all(&path).unwrap();
+            fs::write(path.join("request.json"), serde_json::to_vec(&json!({"id":format!("seed-{n}"),"sequence":n,"text":case})).unwrap()).unwrap();
+            fs::write(path.join("status.json"), r#"{"status":"ready","summary":"事实","requirements":["验证"]}"#).unwrap();
+        }
+        session.task_operation(id, "task-chat", json!({"action":"send","id":"question","session":selected,"revision":revision,"text":question})).unwrap();
+        if case.starts_with("slow-compact") {
+            for _ in 0..200 { if directory.join("chat/question/compact/request.json").exists() { break; } std::thread::sleep(std::time::Duration::from_millis(10)); }
+            if case == "slow-compact" { session.task_operation(id, "task-chat", json!({"action":"cancel"})).unwrap(); }
+            else {
+                fs::create_dir(directory.join("compression.json")).unwrap();
+                for _ in 0..400 { if get()["busy"] == false { break; } std::thread::sleep(std::time::Duration::from_millis(25)); }
+                fs::remove_dir(directory.join("compression.json")).unwrap();
+            }
+        }
+        let mut result = Value::Null;
+        for _ in 0..400 {
+            result = session.task_operation(id, "task-chat", json!({"session":selected})).unwrap();
+            if result["busy"] == false { break; }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert_eq!(result["messages"][12]["status"], "failed");
+        assert_eq!(directory.join("compression.json").exists(), case == "good");
+        let calls: Value = serde_json::from_slice(&fs::read(run.join("input-review-ledger.json")).unwrap()).unwrap();
+        if case == "good" {
+            session.task_operation(id, "task-chat", json!({"action":"send","id":"retry","session":selected,"revision":revision,"text":"正常重试"})).unwrap();
+            for _ in 0..400 { if session.task_operation(id,"task-chat",json!({"session":selected})).unwrap()["busy"] == false { break; } std::thread::sleep(std::time::Duration::from_millis(25)); }
+            let after: Value = serde_json::from_slice(&fs::read(run.join("input-review-ledger.json")).unwrap()).unwrap();
+            assert_eq!(after["calls"].as_u64().unwrap(), calls["calls"].as_u64().unwrap()+1);
+        }
+        session.task_operation(id,"task-chat",json!({"action":"delete","session":selected,"revision":revision})).unwrap();
+    }
+    session.task_operation(id, "task-chat", json!({"action":"delete","session":selected,"revision":revision})).unwrap();
+    assert!(!session_root.exists());
+    assert_eq!(get()["messages"].as_array().unwrap().len(), 2);
     let run = data.join("native-runs").join(id);
     let chat = run.join("monitor-diagnoses").join(revision.as_str().unwrap()).join("chat");
     // Simulate a process exit after request publication but before status publication.

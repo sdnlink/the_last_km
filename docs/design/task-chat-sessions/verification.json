@@ -1,0 +1,95 @@
+{
+  "date": "2026-12-22",
+  "baseline": "53540d0",
+  "stage": "verification",
+  "requirements": {
+    "main_screen": "任务工作区与AI对话同屏，窄屏原位切换，内联修正与重新规划",
+    "sessions": "新建、历史选择、独立草稿与滚动位置、删除所选和清理本任务全部历史",
+    "compression": "12条完成消息或24000字符触发，保留最近4条；摘要持久化，原始历史保留，复用既有Reviewer与累计预算"
+  },
+  "source_sha256": {
+    "crates/auto-monitor-core/src/console_session.rs": "5a5adc183e83d342c3b2c12a9e2053a2cb7c9ba2b0b6fec90e42126365dfe25a",
+    "crates/auto-monitor-core/src/monitor_diagnosis.rs": "1652e0fdf6d41fa21690ab6cbdbd3cb6ccc4c84b0bece79f5901345e2df9844d",
+    "crates/auto-monitor-core/tests/agent_workflow.rs": "ddf0af752e075d35fb51abfa8f7cee58448015f88fda73b9df329507c54a1d0f",
+    "web/app.js": "c5b20a0d71098bc98631b19ee5c79ca578d627d9ea70478e5c57c3b89791d5d3",
+    "web/style.css": "84ca84de890fa5cedc9b40c57b669f5be7f1f6b62fb66a0ae0fa16f66a6cec3f",
+    "web/supervision-ui.js": "d52d70eefff8deb12476f46fdd48302440dbcda822afac63a8c1cc9d8cdc52a3",
+    "web/task-management-ui.js": "1490ee7a6166262a429004048fd375976854c924a570e3254cd6c46baf0d5837",
+    "web/tests/task-management.spec.mjs": "c1dfabe9d160faef15e9e458477b83ff29998577f7ecfd22fdd4de88575689e3",
+    "web/tests/wait-recovery.spec.mjs": "cc62f54932624de6d143eed8f29783778e15afc8b61f4137bb6e8a35bd1628cf"
+  },
+  "receipts": [
+    {
+      "path": "/tmp/chat-sessions-all-unit.log",
+      "sha256": "cac4e3bbd9b79ff09bed8d1d655d91e530628630628f7538cae5017407fad277",
+      "result": "核心单元176通过，11忽略"
+    },
+    {
+      "path": "/tmp/chat-sessions-coverage/integration-3.log",
+      "sha256": "f0aa12874d26921092fba0e7706cb01804d66450a430a637b2bc59e4063dd1e0",
+      "result": "原生会话集成1通过，覆盖21轮、两次压缩、失败取消重试、旧会话与清理隔离"
+    },
+    {
+      "path": "/tmp/chat-layout-ui-9.log",
+      "sha256": "d211721e9993c2259b27787cd15b71b456aec5a442ca0b52070c234cc903eb08",
+      "result": "1100px和390px真实浏览器2通过"
+    },
+    {
+      "path": "/tmp/chat-layout-replan-2.log",
+      "sha256": "7d65be59a0887c74914487160f2d8a19c2f448750211ee8e8bafdd84eeb51b09",
+      "result": "内联重新规划和原入口1通过"
+    },
+    {
+      "path": "/tmp/chat-sessions-clippy.log",
+      "sha256": "28b2c4463c212f96dd33c0f7faa84c493321262b32c694f278a343267d943df8",
+      "result": "Clippy -D warnings通过"
+    },
+    {
+      "path": "/tmp/chat-sessions-desktop-final.log",
+      "sha256": "3f7bbcb1dfa853ded02fbd41ce20329b5411ed2b88efea268b49f82de1289fac",
+      "result": "最终原生构建通过"
+    },
+    {
+      "path": "/tmp/chat-sessions-native-release/result.txt",
+      "sha256": "f056a6760ef089130b40f80a0377c0fafd2ec99ee4ac7b1a7c8eaf0baa61cf1a",
+      "result": "最终e501制品在隔离原生窗口创建、启动任务及stdout通过，入口glibc符号核对"
+    },
+    {
+      "path": "/tmp/chat-sessions-native-release/entry-symbols.txt",
+      "sha256": "83ec054d99cd9811e3653e38b3db671c4f79e025edee164195f5e20a8c8e6c46",
+      "result": "最终e501制品在隔离原生窗口创建、启动任务及stdout通过，入口glibc符号核对"
+    },
+    {
+      "path": "/tmp/chat-sessions-native-release/binary.sha256",
+      "sha256": "3749d598f12a3f022776a82088d252a85c06254a552099628e5cca1e370c6d72",
+      "result": "最终e501制品在隔离原生窗口创建、启动任务及stdout通过，入口glibc符号核对"
+    }
+  ],
+  "coverage": {
+    "scope": "相对基线新增和修改且被仪器识别的生产可执行行，排除测试、空白、注释和仅闭合符号的行；不代表分支覆盖率",
+    "rust": {
+      "monitor_diagnosis.rs": "133/133",
+      "console_session.rs": "32/32",
+      "instrument": "LLVM source coverage",
+      "raw": "/tmp/chat-sessions-coverage/current.lcov"
+    },
+    "javascript": {
+      "app.js": "22/22",
+      "supervision-ui.js": "131/131",
+      "task-management-ui.js": "9/9",
+      "instrument": "Chrome V8，对源文本完全一致的采样合并",
+      "raw": "/tmp/chat-layout-ui-coverage"
+    }
+  },
+  "limits": [
+    "真实外部AI服务调用未执行，模型交互由受控角色进程验证",
+    "现有用户桌面窗口尚未替换，最终可执行程序使用隔离原生数据目录验收"
+  ],
+  "review": "独立审查接受设计、骨架、伪代码、函数契约、实现和verification。发现打包期间首次验证绑定旧637eb制品，保留原记录并对已发布e501制品重新验证成功。",
+  "artifact": {
+    "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "e501fb3b9808f9d8e9939228eaff1a6e80f046d3a02bdc2c4466ab85c30f3d13",
+    "native_result": "window=4194307\nstate=/tmp/chat-sessions-native-release/tasks-Q6Dbha\ncreate_task=passed\nstart_task=passed\nstdout=passed\n",
+    "host_glibc": "glibc 2.28\n"
+  }
+}

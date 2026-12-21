@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "CHAT_SESSION1",
+    "CHAT_SESSION2",
+    "CHAT_SESSION3"
+  ],
+  "content": "在已接收的主屏布局上补充会话管理。每个任务列出各故障下持久化会话，包含旧版未分组对话；新会话创建在当前故障下，各会话原始消息独立保存，选择旧故障只读，发送仍绑定当前故障。新建/删除/清理要求任务静止且无分析占用，历史清理明确确认并仅清理当前任务选中范围，保留工作流、预算及角色日志。前端保存每会话草稿和阅读位置，显式选择会话，刷新默认当前或最近历史。自动压缩达到12条已完成消息或24000字符时，将旧消息交给既有Reviewer只读调用生成持久化摘要并保留最近4条上下文，原始消息保留在原会话，可回看。压缩与普通回答分别计入原累计预算，失败显示错误并保留原消息供重试，取消沿现有控制键；摘要带被压缩消息的内容摘要绑定，后续按摘要加新消息组装，避免反复压缩同一批。读取、压缩、删除均限定持久化会话标识，目录名称校验避免越界。原生HTTP入口和真实浏览器覆盖旧数据、隔离、多轮、压缩、重启、清理、取消及错误保留。 接口为 task-chat：get {session?} 返回 revision、session、sessions[{id,title,revision,created_at}]、messages、compression、read_only、busy；create {id,revision} 返回新会话视图；delete {session,revision} 删除所选；clear {revision} 清除本任务全部会话；send 追加 session，旧调用无session时选择当前故障默认会话；cancel沿原接口。历史会话标识为故障revision/legacy，新会话标识为故障revision/调用者UUID；各段仅字母数字连字符，路径由服务端拼接。get选择旧故障只读，send只允许当前故障，故障revision已变化时create/delete/clear/send拒绝并保留UI输入。删除所选后返回当前故障最新会话，没有会话时空历史，可新建；清理返回空历史。压缩在本轮问题持久化后、回答前串行执行，使用本轮消息下compact子目录保存独立Reviewer请求与回执，计原预算。压缩失败或取消则本轮消息标记失败且原问题保留为可重试；重试使用新消息ID、排除失败消息，已完成压缩按绑定内容摘要复用，避免重复压缩。摘要存为会话compression.json，包含through_sequence、source_digest、summary、steps，原子发布前重新核对已完成源消息和旧摘要；新摘要输入为旧摘要加上次through_sequence之后的旧消息。仅成功回执且绑定一致才启用摘要，重启按持久化摘要继续。压缩失败的send被前端保留原问题，可点击重试并生成新消息ID；发送重放原ID仍保持既有幂等。",
+  "functions": []
+}

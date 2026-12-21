@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CHAT_LAYOUT1",
+    "CHAT_LAYOUT2",
+    "CHAT_LAYOUT3"
+  ],
+  "content": "复用现有管理表单与原生接口，新建只读历史读取和页面布局装配函数，其余引用现有函数，骨架仅声明接口。",
+  "functions": [
+    {
+      "id": "CHAT_PAST",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::latest_chat_history",
+      "signature": "pub(crate) fn latest_chat_history(run: &Path) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHAT_LAYOUT1",
+        "CHAT_LAYOUT2",
+        "CHAT_LAYOUT3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_SESSION",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "Session::task_chat",
+      "signature": "fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHAT_LAYOUT1",
+        "CHAT_LAYOUT2",
+        "CHAT_LAYOUT3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_UI",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHAT_LAYOUT1",
+        "CHAT_LAYOUT2",
+        "CHAT_LAYOUT3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_WORKSPACE",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHAT_LAYOUT1",
+        "CHAT_LAYOUT2",
+        "CHAT_LAYOUT3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_ADD_VIEW",
+      "file": "web/app.js",
+      "symbol": "addTask",
+      "signature": "function addTask(task, transport)",
+      "criterion_ids": [
+        "CHAT_LAYOUT1",
+        "CHAT_LAYOUT2",
+        "CHAT_LAYOUT3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_UPDATE_VIEW",
+      "file": "web/app.js",
+      "symbol": "updateTask",
+      "signature": "function updateTask(task)",
+      "criterion_ids": [
+        "CHAT_LAYOUT1",
+        "CHAT_LAYOUT2",
+        "CHAT_LAYOUT3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_PAGE",
+      "file": "web/app.js",
+      "symbol": "showPage",
+      "signature": "function showPage(page, toolbar)",
+      "criterion_ids": [
+        "CHAT_LAYOUT1",
+        "CHAT_LAYOUT2",
+        "CHAT_LAYOUT3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_REPLAN",
+      "file": "web/app.js",
+      "symbol": "recoveryReplanButton",
+      "signature": "function recoveryReplanButton(taskId)",
+      "criterion_ids": [
+        "CHAT_LAYOUT1",
+        "CHAT_LAYOUT2",
+        "CHAT_LAYOUT3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "MENU3",
+      "file": "web/task-management-ui.js",
+      "symbol": "taskManagement",
+      "signature": "export function taskManagement(task,transport,refresh,removed,report)",
+      "criterion_ids": [
+        "CHAT_LAYOUT1",
+        "CHAT_LAYOUT2",
+        "CHAT_LAYOUT3"
+      ],
+      "steps": [],
+      "comment": ""
+    }
+  ]
+}

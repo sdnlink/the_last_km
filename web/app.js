@@ -1,5 +1,7 @@
-// AM-CONTRACT CHAT_ADD_VIEW: CHAT1 CHAT2 CHAT3 CHAT4 原任务工具栏挂接AI对话弹窗，复用报告修正和重新规划入口，保留其他菜单行为。
-// AM-CONTRACT CHAT_UPDATE_VIEW: CHAT1 CHAT2 CHAT3 CHAT4 随任务状态更新AI对话入口及窗口可用性，活动任务禁止发送，保留未提交草稿。
+// AM-CONTRACT CHAT_REPLAN: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 恢复按钮提供 openEditor(host) 方法，复用原表单创建与提交逻辑；内嵌时 host 挂载 form 并用隐藏代替销毁保留草稿，成功仍沿原恢复事务。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
+// AM-CONTRACT CHAT_PAGE: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 离开当前页面时通知聊天停止可见轮询；进入新页恢复所属对话可见状态。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
+// AM-CONTRACT CHAT_UPDATE_VIEW: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 更新状态并保持所有原生agent的对话入口可见，状态变化处理交给对话组件。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
+// AM-CONTRACT CHAT_ADD_VIEW: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 创建聊天和布局，回调将报告修正及重规划嵌入左侧；所有原任务操作继续复用。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
 // AM-CONTRACT CONTEXT1: 右键菜单复用受控任务操作和目录入口，异步响应隔离；方案入口打开真实子页，不改变审批或删除权限。验收UI4
 // AM-CONTRACT MENU1: closeTaskMenu、syncTaskMenu和showTaskDirectories管理菜单打开轮次、当前权限和焦点；updateTask在后台任务同样同步菜单；轮询不重建菜单，关闭后的目录结果不得覆盖新菜单。验收MENU1、MENU2、MENU3
 // AM-CONTRACT WEB-CLEAN1: showTaskDirectories 沿任务控件的插入顺序登记按钮，保留各按钮的实际状态和操作。
@@ -10,7 +12,7 @@ import {retentionCreation,retentionPanel} from "./retention-ui.js";
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
 import { createTransport, createRefreshQueue, createTaskPoller } from "./transport.js";
 import { initializeLayout, initializeTheme } from "./layout.js";
-import {taskMonitorPanel,supervisionCreation,recoveryFollowupPanel,taskChatDialog} from "./supervision-ui.js";
+import {taskMonitorPanel,supervisionCreation,recoveryFollowupPanel,taskChatDialog,taskChatWorkspace} from "./supervision-ui.js";
 import { initializeOverview, legacyPanel } from "./overview-ui.js";
 import { moduleHistory } from "./log-ui.js";
 import {taskManagement,initializeArchives} from "./task-management-ui.js";
@@ -52,10 +54,16 @@ const foreground = () => !document.hidden && (!transport?.nativeWindow || docume
 const visible = (view) => foreground() && view.page.isConnected && detail.contains(view.page);
 
 function showPage(page, toolbar) {
+  for (const view of views.values()) view.chatLayout?.setVisible(false);
   if (toolbar) toolbarSlot.replaceChildren(toolbar);
   else toolbarSlot.replaceChildren();
   detail.replaceChildren(page);
+  for (const view of views.values()) if (view.page === page) view.chatLayout?.setVisible(true);
 }
+
+document.addEventListener('visibilitychange', () => {
+  for (const view of views.values()) view.chatLayout?.setVisible(!document.hidden && detail.contains(view.page));
+});
 
 function setStatus(node, state, detail = "") {
   const label = state === "Succeeded" && node.dataset.kind === "agent" ? "审查已接收" : statuses[state] ?? state;
@@ -176,7 +184,9 @@ function recoveryReplanButton(taskId) {
   button.type = "button";
   button.textContent = "重新规划并继续";
   button.hidden = true;
-  button.addEventListener("click", () => {
+  let editor = null;
+  button.openEditor = host => {
+    if (host && editor) { host.replaceChildren(editor); host.hidden = false; editor.setAttribute('open', ''); editor.querySelector('textarea').focus(); return; }
     const revision = views.get(taskId)?.task.workflow?.recovery_replan_revision;
     if (!revision) return;
     const dialog = document.createElement("dialog");
@@ -203,7 +213,7 @@ function recoveryReplanButton(taskId) {
     actions.append(cancel, submit);
     form.append(label, error, actions);
     dialog.append(form);
-    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    dialog.addEventListener("close", () => { if (host) host.hidden = true; else dialog.remove(); });
     form.addEventListener("submit", async event => {
       event.preventDefault();
       if (!request.value.trim()) {
@@ -222,13 +232,15 @@ function recoveryReplanButton(taskId) {
         return;
       }
       dialog.close();
+      editor = null;
       try { await transport.taskAction(taskId, "resume"); }
       catch (reason) { report("规划修正已保存。启动任务失败：" + reason.message); }
       await refreshTasks().catch(report);
     });
-    document.body.append(dialog);
-    dialog.showModal();
-  });
+    if (host) { editor = dialog; host.replaceChildren(dialog); host.hidden = false; dialog.classList.add('inline-recovery'); dialog.setAttribute('open', ''); request.focus(); }
+    else { document.body.append(dialog); dialog.showModal(); }
+  };
+  button.addEventListener("click", () => button.openEditor());
   return button;
 }
 
@@ -360,13 +372,15 @@ function addTask(task, transport) {
   actions.prepend(confirmation);
   const replan = recoveryReplanButton(task.id);
   actions.prepend(replan);
-  const chat = taskChatDialog(task, transport, () => management.openCorrection(), () => replan.click());
+  const chat = taskChatDialog(task, transport, () => { management.openCorrection(chatLayout.editor); chatLayout.showEditor(); }, () => { replan.openEditor(chatLayout.editor); chatLayout.showEditor(); });
   const chatButton = document.createElement('button');
   chatButton.type = 'button'; chatButton.textContent = 'AI 对话';
-  chatButton.hidden = task.kind !== 'agent' || !['Failed','Interrupted','Paused','Stopped'].includes(task.status);
+  chatButton.hidden = task.kind !== 'agent';
   chatButton.addEventListener('click', () => chat.openChat());
-  actions.prepend(chatButton); page.append(chat);
-  views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, followup, management, workspace, dashboard, task, confirmation, replan, chat, chatButton });
+  actions.prepend(chatButton);
+  const chatLayout = task.kind === 'agent' ? taskChatWorkspace(page, chat, chatButton) : null;
+  toolbar.addEventListener('click', event => { if (event.target.closest('[role=tab], .workspace-nav button')) chatLayout?.showEditor(); });
+  views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, followup, management, workspace, dashboard, task, confirmation, replan, chat, chatButton, chatLayout });
 
   const button = document.createElement("button");
   button.type = "button";
@@ -476,8 +490,8 @@ function updateTask(task) {
   const view = views.get(task.id);
   if (!view) return;
   view.task = task;
-  view.chat.update(task);
-  view.chatButton.hidden = task.kind !== 'agent' || !['Failed','Interrupted','Paused','Stopped'].includes(task.status);
+  if (view.chatLayout) view.chat.update(task);
+  view.chatButton.hidden = task.kind !== 'agent';
   view.supervision.update(task);
   view.management?.update(task,taskDirectoryDialog.dataset.taskId===task.id&&taskDirectoryDialog.matches(':popover-open'));
   const active = ["Running", "Pausing", "Stopping"].includes(task.status);
@@ -535,7 +549,7 @@ const refreshTasks = createRefreshQueue(async () => {
     const view = views.get(taskId);
     removedCurrent ||= detail.contains(view.page);
     if (taskDirectoryDialog.dataset.taskId === taskId) closeTaskMenu();
-    view.workspace.dispose();
+    view.chatLayout?.setVisible(false);view.workspace.dispose();
     for (const browser of view.page.querySelectorAll('.browser-panel')) browser.dispose?.();
     views.delete(taskId);
     button.remove();

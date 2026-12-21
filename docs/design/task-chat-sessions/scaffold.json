@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CHAT_SESSION1",
+    "CHAT_SESSION2",
+    "CHAT_SESSION3"
+  ],
+  "content": "以既有故障与对话存储为基础增加会话目录和上下文摘要，复用原分析调用和预算。",
+  "functions": [
+    {
+      "id": "CHAT_CATALOG",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::chat_catalog",
+      "signature": "pub(crate) fn chat_catalog(run: &Path) -> Result<Vec<Value>, String>",
+      "criterion_ids": [
+        "CHAT_SESSION1",
+        "CHAT_SESSION2",
+        "CHAT_SESSION3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_SELECT",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::chat_session",
+      "signature": "pub(crate) fn chat_session(&self, session: &str) -> Result<Self, String>",
+      "criterion_ids": [
+        "CHAT_SESSION1",
+        "CHAT_SESSION2",
+        "CHAT_SESSION3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_MANAGE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::manage_chat",
+      "signature": "pub(crate) fn manage_chat(&self, run: &Path, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHAT_SESSION1",
+        "CHAT_SESSION2",
+        "CHAT_SESSION3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_COMPACT",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::compact_chat",
+      "signature": "fn compact_chat(&self, run: &Path, control: &AtomicU8) -> Result<(), String>",
+      "criterion_ids": [
+        "CHAT_SESSION1",
+        "CHAT_SESSION2",
+        "CHAT_SESSION3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_HISTORY",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::chat_history",
+      "signature": "pub(crate) fn chat_history(&self) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHAT_SESSION1",
+        "CHAT_SESSION2",
+        "CHAT_SESSION3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_PREPARE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::chat_prepare",
+      "signature": "pub(crate) fn chat_prepare(&self, payload: &Value) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "CHAT_SESSION1",
+        "CHAT_SESSION2",
+        "CHAT_SESSION3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_EXECUTE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::execute",
+      "signature": "pub(crate) fn execute(self, run: &Path, control: &AtomicU8)",
+      "criterion_ids": [
+        "CHAT_SESSION1",
+        "CHAT_SESSION2",
+        "CHAT_SESSION3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_SESSION",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "Session::task_chat",
+      "signature": "fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHAT_SESSION1",
+        "CHAT_SESSION2",
+        "CHAT_SESSION3"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_UI",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHAT_SESSION1",
+        "CHAT_SESSION2",
+        "CHAT_SESSION3"
+      ],
+      "steps": [],
+      "comment": ""
+    }
+  ]
+}

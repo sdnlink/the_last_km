@@ -31,7 +31,7 @@ pub(crate) fn continuation(state: &mut RunCheckpoint, report: &Value) -> Result<
     let task_id = state.next_pending().ok_or("接收交接缺少当前派单")?.id.clone();
     let remaining: Vec<_> = state.tasks.iter()
         .filter(|task| task.id != task_id && !state.accepted.contains(&task.id)).collect();
-    let proposal = json!({
+    let mut proposal = json!({
         "version":1,"action":"dispatch","summary":report["summary"].as_str().unwrap_or("当前交付已接收，审核剩余计划"),
         "task_id":"","candidate_id":"","input_revision":state.binding.input_revision,
         "wait_condition":"","requests":[],"evidence":report["evidence"].as_array().cloned().unwrap_or_default(),"blockers":[],
@@ -40,10 +40,19 @@ pub(crate) fn continuation(state: &mut RunCheckpoint, report: &Value) -> Result<
         "spec":state.receipts.get(SPEC).map(|spec| &spec["requirements"]),
         "acceptance_tests":state.receipts.get(TESTS).cloned().unwrap_or_else(|| json!([]))
     });
+    if crate::agent_workflow::worker_design::required(state) {
+        let receipt = state.receipts.get(crate::agent_workflow::design_review::RECEIPT)
+            .filter(|receipt| receipt["spec_version"] == *version(state))
+            .ok_or("接收交接缺少当前规格的详设审核记录")?;
+        proposal["design"] = receipt["design"].clone();
+        proposal["diagnosis"] = receipt["diagnosis"].clone();
+        crate::agent_workflow::design_review::prepare(state, &proposal)?;
+    }
+    let proposal_sha = crate::execution_evidence::digest(proposal.to_string().as_bytes());
     state.receipts.insert(PROPOSAL.into(), proposal);
     state.receipts.insert(FOLLOWUP.into(), json!({
         "binding":state.binding,"task_id":task_id,"spec_version":version(state),
-        "after_accept":"coverage","review":report
+        "after_accept":"coverage","review":report,"proposal":proposal_sha
     }));
     Ok(Some(RunPhase::Coverage))
 }

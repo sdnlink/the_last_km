@@ -5,20 +5,45 @@ use crate::workflow_contract::{self, WORK_PLAN};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(super) const REQUIRED: &str = "/planning/per-item-design-version";
+
+pub(crate) fn required(state: &RunCheckpoint) -> bool {
+    state.receipts.get(REQUIRED).and_then(Value::as_u64) == Some(1)
+}
+
+pub(super) fn pending(state: &RunCheckpoint) -> Option<&Value> {
+    let plan = workflow_contract::planning_spec(state)?;
+    plan.get("pending_detail").filter(|detail| {
+        detail.is_object() && plan["spec_version"] == *workflow_contract::version(state)
+    })
+}
+
 // AM-CONTRACT WD-01: 获取本规格尚未提交详设的第一条 T，并提供其冻结需求。
 pub(super) fn next(state: &RunCheckpoint) -> Option<(String, &Value)> {
     let plan = workflow_contract::planning_spec(state)?;
     let details = plan["worker_details"].as_object()?;
+    let serial = required(state);
+    if serial && pending(state).is_some() {
+        return None;
+    }
     plan["spec"].as_array()?.iter().filter_map(|row| {
         let number = workflow_contract::requirement_number(row["id"].as_str()?);
-        (!details.contains_key(&number)).then_some((number, row))
+        let ready = if serial {
+            plan["approved_details"][&number].is_null()
+                && row["depends_on"].as_array().into_iter().flatten().all(|dependency| {
+                    dependency.as_str().is_some_and(|id| !plan["approved_details"][id].is_null())
+                })
+        } else {
+            !details.contains_key(&number)
+        };
+        ready.then_some((number, row))
     }).min_by(|(left, _), (right, _)| left.len().cmp(&right.len()).then_with(|| left.cmp(right)))
 }
 
 // AM-CONTRACT WD-06: 逐条与总体审核使用同一详设字段约束。
 pub(super) fn validate_detail(number: &str, detail: &Value) -> Result<(), String> {
     if detail.as_object().is_none_or(|fields| fields.keys().any(|key| {
-        !matches!(key.as_str(), "solution" | "verification" | "files_touched")
+        !matches!(key.as_str(), "input" | "expected_output" | "solution" | "verification" | "conclusion" | "files_touched")
     }))
         || ["solution", "verification"].iter().any(|field| {
             detail[*field].as_str().is_none_or(|text| text.trim().is_empty() || text.len() > 8000)
@@ -46,7 +71,7 @@ pub(super) fn requires_file_scope(state: &RunCheckpoint) -> bool {
 
 // AM-CONTRACT WD-02: 校验当前 Worker 报告仅含本条详设，写检查点及原始报告记录。
 pub(super) fn store(state: &mut RunCheckpoint, report: &Value) -> Result<(), String> {
-    let (number, _) = next(state).ok_or("当前没有待提交的 Worker 详设")?;
+    let (number, requirement) = next(state).ok_or("当前没有待提交的 Worker 详设")?;
     if report["spec_version"] != *workflow_contract::version(state) {
         return Err("逐条详设须原样返回当前 spec_version".into());
     }
@@ -56,6 +81,17 @@ pub(super) fn store(state: &mut RunCheckpoint, report: &Value) -> Result<(), Str
     }
     let detail = &details[&number];
     validate_detail(&number, detail)?;
+    let pending = if required(state) {
+        for field in ["input", "expected_output", "conclusion"] {
+            if detail[field].as_str().is_none_or(|text| text.trim().is_empty() || text.len() > 8000) {
+                return Err(format!("{number} 详设须填写 {field}"));
+            }
+        }
+        Some(json!({"number":number,"requirement":requirement,"detail":detail,
+            "sha256":detail_digest(&report["spec_version"], requirement, detail)}))
+    } else {
+        None
+    };
     if requires_file_scope(state) && detail.get("files_touched").is_none() {
         return Err(format!("{number} 详设须登记 files_touched"));
     }
@@ -63,8 +99,54 @@ pub(super) fn store(state: &mut RunCheckpoint, report: &Value) -> Result<(), Str
     let plan = state.receipts.get_mut(WORK_PLAN).expect("current worker plan");
     plan["worker_details"][&number] = detail.clone();
     plan["last_worker_detail_report"] = json!(raw);
+    if let Some(pending) = pending {
+        plan["pending_detail"] = pending;
+    }
     state.receipts.insert(format!("/planning/worker-design/{raw}"), json!({"requirement":number,"report":report}));
     Ok(())
+}
+
+pub(super) fn detail_digest(version: &Value, requirement: &Value, detail: &Value) -> String {
+    digest(json!([version, requirement, detail]).to_string().as_bytes())
+}
+
+// AM-CONTRACT DET-REVIEW: 核对当前条目的原摘要、角色结论和版本，保留原始回执。
+pub(super) fn review(state: &mut RunCheckpoint, report: &Value) -> Result<(String, bool), String> {
+    let pending = pending(state).ok_or("缺少待审核详设")?;
+    let number = pending["number"].as_str().ok_or("待审详设缺少编号")?.to_owned();
+    let accepted = report["action"] == "accept_detail";
+    let decision = &report["design_reviews"][&number];
+    let requirement = &pending["requirement"];
+    if report["spec_version"] != *workflow_contract::version(state)
+        || !matches!(report["action"].as_str(), Some("accept_detail" | "revise"))
+        || report["design_reviews"].as_object().is_none_or(|rows| rows.len() != 1)
+        || !report["execution_configuration"].is_null()
+        || decision.as_object().is_none_or(|fields| fields.len() != 3)
+        || decision["sha256"] != pending["sha256"]
+        || pending["sha256"] != detail_digest(&report["spec_version"], requirement, &pending["detail"])
+        || decision["verdict"] != if accepted { "accept" } else { "revise" }
+        || decision["evidence"].as_str().is_none_or(|text| text.trim().is_empty() || text.len() > 8000)
+        || !accepted && !report["requests"].as_array().into_iter().flatten()
+            .any(|request| request.as_str().is_some_and(|text| !text.trim().is_empty()))
+    {
+        return Err(format!("当前须单独审核 {number}，返回当前 spec_version、原样 sha256、对应 verdict 和具体 evidence；退回须填写 requests"));
+    }
+    let row = json!({"spec_version":report["spec_version"],"submission":pending,"report":report});
+    let history = digest(row.to_string().as_bytes());
+    let plan = state.receipts.get_mut(WORK_PLAN).expect("current worker plan");
+    plan.as_object_mut().expect("worker plan object").remove("pending_detail");
+    if accepted {
+        plan["approved_details"][&number] = decision.clone();
+        if state.receipts.get("/planning/feedback").is_some_and(|feedback| {
+            feedback["design_reviews"][&number]["verdict"] == "revise"
+        }) {
+            state.receipts.remove("/planning/feedback");
+        }
+    } else {
+        plan["worker_details"].as_object_mut().expect("worker details object").remove(&number);
+    }
+    state.receipts.insert(format!("/planning/worker-design-review/{history}"), row);
+    Ok((number, accepted))
 }
 
 // AM-CONTRACT WD-07: 使用不受规划信封规范化影响的字段标识同一份逐条报告。
@@ -81,6 +163,15 @@ pub(super) fn already_routed(state: &RunCheckpoint, report: &Value) -> bool {
 
 // AM-CONTRACT WD-08: 汇总时须先完成全部当前需求，再交现有方案验证。
 pub(super) fn require_complete(state: &RunCheckpoint) -> Result<(), String> {
+    if required(state) {
+        let plan = workflow_contract::planning_spec(state).ok_or("缺少当前规格的逐条详设队列")?;
+        let rows = plan["spec"].as_array().ok_or("缺少冻结的 Reviewer 需求")?;
+        if pending(state).is_some() || rows.iter().any(|row| {
+            row["id"].as_str().is_none_or(|id| plan["approved_details"][workflow_contract::requirement_number(id)].is_null())
+        }) {
+            return Err("全部逐条详设经 Reviewer 接收后才可汇总派单".into());
+        }
+    }
     if let Some((number, _)) = next(state) {
         return Err(format!("Worker 仍需单独提交 {number} 的详设，全部完成后才可汇总派单"));
     }
@@ -90,23 +181,51 @@ pub(super) fn require_complete(state: &RunCheckpoint) -> Result<(), String> {
 // AM-CONTRACT WD-03: 汇总派单必须使用同版本原详设，并由现有派单验收继续处理。
 pub(crate) fn assemble(state: &RunCheckpoint, proposal: &mut Value) -> Result<(), String> {
     let Some(plan) = workflow_contract::planning_spec(state) else {
-        return Ok(());
-    };
-    let Some(details) = plan["worker_details"].as_object() else {
-        return Ok(());
+        return if required(state) { require_complete(state) } else { Ok(()) };
     };
     require_complete(state)?;
+    let Some(details) = plan["worker_details"].as_object() else {
+        return if required(state) { Err("缺少当前规格的 Worker 详设".into()) } else { Ok(()) };
+    };
     if proposal["spec_version"] != *workflow_contract::version(state) {
         return Err("汇总派单须原样返回当前 spec_version".into());
     }
     let reviewed = plan["spec"].as_array().ok_or("缺少冻结的 Reviewer 需求")?;
-    let tasks = proposal["plan"].as_array().ok_or("缺少完整汇总派单")?;
+    let tasks = proposal["plan"].as_array_mut().ok_or("缺少完整汇总派单")?;
+    if required(state) {
+        for task in tasks.iter_mut().filter(|task| task["development_stage"] == "implementation") {
+            if task.get("requirement_number").is_some_and(|number| !number.is_string()) {
+                return Err(format!("实施派单 {} 的 requirement_number 须为 T 编号字符串", task["id"]));
+            }
+            let mut matches = reviewed.iter().filter_map(|row| {
+                let number = workflow_contract::requirement_number(row["id"].as_str()?);
+                covers(task, row, &number).then_some(number)
+            });
+            let Some(number) = matches.next().filter(|_| matches.next().is_none()) else {
+                return Err(format!("实施派单 {} 须用 requirement_number 绑定一条已审核且与 criterion_ids 匹配的需求", task["id"]));
+            };
+            task["requirement_number"] = json!(number);
+        }
+        for row in reviewed {
+            let number = workflow_contract::requirement_number(row["id"].as_str().ok_or("冻结需求缺少编号")?);
+            let has_implementation = tasks.iter().any(|task| task["development_stage"] == "implementation" && task["requirement_number"] == number)
+                || state.tasks.iter().any(|task| state.accepted.contains(&task.id)
+                    && task.contract.get("requirement_number").and_then(Value::as_str) == Some(number.as_str()));
+            let is_prerequisite = reviewed.iter().any(|later| later["depends_on"].as_array()
+                .is_some_and(|parents| parents.iter().any(|parent| parent == &number)));
+            let has_verification = tasks.iter().any(|task| {
+                task["development_stage"] == "verification" && covers(task, row, &number)
+                    && (!is_prerequisite || task["delivery_scope"] != "requirement")
+            });
+            if !(has_implementation || has_verification) {
+                return Err(format!("已审核的 {number} 缺少开发或只读验收派单"));
+            }
+        }
+    }
     let mut selected = BTreeMap::new();
     for row in reviewed {
-        if tasks.iter().any(|task| task["criterion_ids"].as_array()
-            .is_some_and(|ids| ids.contains(&row["criterion_id"])))
-        {
-            let number = workflow_contract::requirement_number(row["id"].as_str().ok_or("冻结需求缺少编号")?);
+        let number = workflow_contract::requirement_number(row["id"].as_str().ok_or("冻结需求缺少编号")?);
+        if tasks.iter().any(|task| covers(task, row, &number)) {
             let detail = details.get(&number).ok_or_else(|| format!("缺少 {number} 的已保存详设"))?;
             selected.insert(number, detail);
         }
@@ -123,17 +242,21 @@ pub(crate) fn assemble(state: &RunCheckpoint, proposal: &mut Value) -> Result<()
     Ok(())
 }
 
+pub(crate) fn covers(task: &Value, row: &Value, number: &str) -> bool {
+    task["requirement_number"].as_str().is_none_or(|target| target == number)
+        && task["criterion_ids"].as_array().is_some_and(|ids| ids.contains(&row["criterion_id"]))
+}
+
 // AM-CONTRACT DS-04: 将实施派单的可写路径限制在其关联 T 的清单内。
 fn validate_dispatch_scope(requirements: &[Value], tasks: &[Value], details: &Value) -> Result<(), String> {
     for task in tasks.iter().filter(|task| task["development_stage"] == "implementation") {
         let repository = task["repository"].as_str().unwrap_or("main");
         let mut allowed = BTreeSet::new();
         let mut numbers = Vec::new();
-        for requirement in requirements.iter().filter(|requirement| {
-            task["criterion_ids"].as_array().is_some_and(|ids| ids.contains(&requirement["criterion_id"]))
-        }) {
+        for requirement in requirements {
             let id = requirement["id"].as_str().ok_or("冻结需求缺少编号")?;
             let number = workflow_contract::requirement_number(id);
+            if !covers(task, requirement, &number) { continue; }
             let scope = details[&number]["files_touched"].as_object()
                 .ok_or_else(|| format!("{number} 缺少已保存的 files_touched"))?;
             allowed.extend(scope.get(repository).and_then(Value::as_array)
@@ -158,13 +281,12 @@ fn validate_dispatch_scope(requirements: &[Value], tasks: &[Value], details: &Va
 
 // AM-CONTRACT WD-04: 依据 Reviewer 退回记录重开指定条目，保留原报告及其他详设。
 pub(crate) fn reopen(state: &mut RunCheckpoint, report: &Value) {
-    if let Some(details) = state.receipts.get_mut(WORK_PLAN)
-        .and_then(|plan| plan["worker_details"].as_object_mut())
-    {
+    if let Some(plan) = state.receipts.get_mut(WORK_PLAN) {
         for (number, _) in report["design_reviews"].as_object().into_iter().flatten()
             .filter(|(_, row)| row["verdict"] == "revise")
         {
-            details.remove(number);
+            if let Some(details) = plan["worker_details"].as_object_mut() { details.remove(number); }
+            if let Some(approved) = plan["approved_details"].as_object_mut() { approved.remove(number); }
         }
     }
 }
@@ -173,6 +295,55 @@ pub(crate) fn reopen(state: &mut RunCheckpoint, report: &Value) {
 mod tests {
     use super::*;
     use crate::run_checkpoint::{RunBinding, RunBudget, RunPhase};
+
+    #[test]
+    fn dependent_detail_waits_for_approval_and_invalid_messages_leave_no_receipt() {
+        let mut state: RunCheckpoint = serde_json::from_value(json!({
+            "binding":{"run_id":"detail","input_revision":"input","candidate_id":"candidate"},
+            "phase":"plan_assignments","tasks":[],"accepted":[],"budget":{"authorized":{},"used":{}},
+            "receipts":{
+                (REQUIRED):1,"/contract/spec":{"input_revision":"input","version":"v1"},
+                (WORK_PLAN):{"input_revision":"input","spec_version":"v1","worker_details":{},"approved_details":{},
+                    "spec":[{"id":"R1","criterion_id":"main:1","depends_on":["T-2"]},{"id":"R2","criterion_id":"main:1"}]}
+            }
+        })).unwrap();
+        assert_eq!(next(&state).unwrap().0, "T-2");
+        let mut report = json!({"input_revision":"input","spec_version":"v1","action":"submit_detail",
+            "design_details":{"T-2":{"solution":"读取","verification":"核对结果"}}});
+        for (field, value) in [("input","原始记录"),("expected_output","正确文本"),("conclusion","方案可用")] {
+            assert!(store(&mut state, &report).unwrap_err().contains(field));
+            report["design_details"]["T-2"][field] = json!(value);
+        }
+        store(&mut state, &report).unwrap();
+        assert!(next(&state).is_none());
+        assert!(require_complete(&state).is_err());
+        let mut decision = json!({"action":"accept_detail","spec_version":"v1",
+            "design_reviews":{"T-2":{"sha256":"stale","verdict":"accept","evidence":"检查实际设计"}}});
+        let before = state.clone();
+        assert!(review(&mut state, &decision).is_err());
+        assert_eq!(state, before);
+        decision["design_reviews"]["T-2"]["sha256"] = pending(&state).unwrap()["sha256"].clone();
+        assert_eq!(review(&mut state, &decision).unwrap(), ("T-2".into(), true));
+        assert_eq!(next(&state).unwrap().0, "T-1");
+        assert_eq!(state.budget, before.budget);
+        report["design_details"] = json!({"T-1":report["design_details"]["T-2"]});
+        store(&mut state, &report).unwrap();
+        decision["design_reviews"] = json!({"T-1":{"sha256":pending(&state).unwrap()["sha256"],
+            "verdict":"accept","evidence":"读取前置设计并核对输入输出"}});
+        assert_eq!(review(&mut state, &decision).unwrap(), ("T-1".into(), true));
+        let mut proposal = json!({"spec_version":"v1","plan":[
+            {"id":"BUILD","development_stage":"implementation","criterion_ids":["main:1"]},
+            {"id":"VERIFY","development_stage":"verification","delivery_scope":"requirement","criterion_ids":["main:1"]}
+        ]});
+        assert!(assemble(&state, &mut proposal).unwrap_err().contains("requirement_number"));
+        proposal["plan"][0]["requirement_number"] = json!({"id":"T-2"});
+        assert!(assemble(&state, &mut proposal).unwrap_err().contains("编号字符串"));
+        proposal["plan"][0]["requirement_number"] = json!("T-1");
+        assert!(assemble(&state, &mut proposal).unwrap_err().contains("T-2 缺少开发或只读验收派单"));
+        proposal["plan"][0]["requirement_number"] = json!("T-2");
+        assemble(&state, &mut proposal).unwrap();
+        assert_eq!(proposal["design_details"].as_object().unwrap().len(), 2);
+    }
 
     #[test]
     fn dispatch_is_limited_to_files_declared_for_its_requirements_and_repository() {

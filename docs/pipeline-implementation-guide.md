@@ -18,13 +18,17 @@ Reviewer 负责需求、评审、测试设计和最终验收，测试设计时�
 
 ## 原生任务的冻结记录
 
-Reviewer 在 `spec` 中声明业务范围与验收标准。每条需求的 `Rn` 对应 `T-n`，在发给 Worker 的同版本需求回执中登记。存在前置需求时，Reviewer 在 `depends_on` 写入前置 T 编号。控制器检查编号、循环和验收映射，在接收详设及总体评审批准时再次核对，要求下游派单直接或间接依赖前置需求对应的全部业务派单。准备产物和最终集成验收无法替代独立前置。历史需求未声明前置时沿用原顺序。
+Reviewer 在 `spec` 中声明整批业务范围、逐条验收和依赖。每条需求的 `Rn` 对应 `T-n`。存在前置需求时，Reviewer 在 `depends_on` 写入前置 T 编号。新任务同时返回 `shared_interfaces`，每项含唯一 `id`、接口约定 `contract` 和至少两个相关的 `requirements`（T 编号），没有共享接口时填空数组。接口约定随规格一起冻结。控制器核对编号和循环，并要求下游派单直接或间接等待前置需求的全部业务派单。
 
-第 2 版项目策略要求新冻结的 Worker 详设使用 `files_touched` 按仓库登记实施范围。汇总派单在逐条 Reviewer 审核前校验。实施候选继续按已审派单复核实际改动。已有冻结沿原合同恢复。
+第 2 版项目策略要求新冻结的 Worker 详设使用 `files_touched` 按仓库登记实施范围。控制器在逐条送审前校验清单，并在总体送审前核对实施派单的路径范围。实施候选继续按已审派单复核实际改动。已有冻结沿原合同恢复。
 
-控制器在调用 Worker 前把逐条需求写入原生运行目录的 `planning/requirements/<规格版本>/docs/requirements/T-数字.md`，详设回执提供路径和摘要。Reviewer 完成派单覆盖评审后，控制器在 `planning/<审核版本>/` 保存 `freeze.json`、`docs/raw/REQ-1.md`、逐条需求与 `docs/design/design.md`。需求文件和详设章节沿用 Reviewer 的 T 编号。一个派单可以引用多个需求编号，四个开发准备阶段与最终验收复用同一组需求编号。
+控制器在调用 Worker 前把逐条需求写入原生运行目录的 `planning/requirements/<规格版本>/docs/requirements/T-数字.md`，详设回执提供路径和摘要。Reviewer 完成总审后，控制器在 `planning/<审核版本>/` 保存 `freeze.json`、`docs/raw/REQ-1.md`、逐条需求与 `docs/design/design.md`。需求文件和详设章节沿用 Reviewer 的 T 编号，准备和验证派单保留全部关联编号。
 
-新代码任务在 `plan_assignments` 中逐 T 调用只读 Worker。每次 `submit_detail` 在 `design_details` 保存该 T 的 `solution` 和 `verification`。逐条提交全部完成后，Worker 汇总完整派单，控制器按验收编号绑定原详设。新方案在 `coverage` 中按 T 分次调用 Reviewer，每次用 `design_reviews` 登记一条详设的摘要、`verdict` 和具体 `evidence`。控制器保存 `accept_detail` 后才交下一条。全部通过后再调用 Reviewer 核对总体接口、依赖和需求覆盖，收到 `accept` 后冻结并派发开发。退回时仅重开被拒的 Worker 详设，保留原报告、预算和其他通过结论。历史待审方案沿原检查点继续。
+新代码任务每次在 `plan_assignments` 交一个前置已通过的 T 给只读 Worker。`submit_detail` 须返回 `input`、`expected_output`、`solution`、`verification` 和 `conclusion`。控制器校验格式与版本后立即交 Reviewer 在 `coverage` 审核该条。Reviewer 返回该条原摘要、`verdict` 和证据。`accept_detail` 入已审核队列，`revise` 只退回指定条目，保留原始证据和累计预算。全部通过后汇总派单，Reviewer 总审通过才冻结开发。实施派单用 `requirement_number` 绑定一个 T，并保留其对应验收编号。准备和只读验证派单可覆盖多条。既有任务沿原检查点的协议继续。
+
+新功能和重构的汇总报告在 `design` 说明模块、接口、数据流与兼容性，最多 32,768 个 UTF-8 字节。逐条实现和验证细节填写在对应的详设与派单字段。报告提交与修正使用相同的长度校验。
+
+逐条详设的退回次数按 T 编号保存。达到裁决条件时，Referee 收到该条的原始退回记录和冻结规格，其他条目的已通过回执继续有效。准备派单以 `after_accept=coverage` 交接时，Reviewer 沿用原总体设计和逐条回执，可以依据已接收的环境发现登记后续检查。
 
 主仓的 `refs/tags/auto-monitor/design/<摘要>` 指向冻结时的任务分支基线。标签附带 `freeze.json` 摘要，文件另记录所有参与仓库基线。冻结写入完成才继续执行。冻结路径与标签列在最终交付清单的 `design_freezes`，有新提交的派单在 Git 提交说明中带对应 T 编号。
 

@@ -55,6 +55,14 @@
       "receiver": "Watcher",
       "condition": "捕获实际候选及原始结果，执行客观门后转 Reviewer；失败结果保留原文。"
     },
+    "submit_detail": {
+      "receiver": "Watcher",
+      "condition": "保存本条详设及版本，格式通过后交 Reviewer 独立审核。"
+    },
+    "accept_detail": {
+      "receiver": "Watcher",
+      "condition": "按当前条目和摘要登记详设接收，推进下一个前置已经审核通过的条目。"
+    },
     "accept": {
       "receiver": "Watcher",
       "condition": "核对版本、客观门和确认条件，保存接收结论；存在待办时推进下一派单。"

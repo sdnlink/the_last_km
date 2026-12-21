@@ -8,6 +8,14 @@ use super::*;
 pub(super) const OPERATOR_REPLAN: &str = "/recovery/operator-replan";
 pub(super) const SPEC_REPLAN: &str = "/recovery/spec-replan";
 
+pub(super) fn spec_fingerprint(proposal: &Value) -> String {
+    let mut fields = vec![&proposal["spec"], &proposal["acceptance_tests"], &proposal["execution_configuration"]];
+    if let Some(interfaces) = proposal.get("shared_interfaces") {
+        fields.push(interfaces);
+    }
+    crate::execution_evidence::digest(json!(fields).to_string().as_bytes())
+}
+
 pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint) -> Option<String> {
     let in_recovery = checkpoint.phase == RunPhase::Recover
         || checkpoint.phase == RunPhase::Waiting
@@ -77,9 +85,7 @@ pub(super) fn replan(
         let proposal = &checkpoint.receipts[crate::workflow_contract::PROPOSAL];
         checkpoint.receipts.insert(SPEC_REPLAN.into(), json!({
             "binding":state.binding,"revision":revision,
-            "original_proposal_digest":crate::execution_evidence::digest(json!([
-                proposal["spec"],proposal["acceptance_tests"],proposal["execution_configuration"]
-            ]).to_string().as_bytes()),
+            "original_proposal_digest":spec_fingerprint(proposal),
             "original_baseline":checkpoint.receipts.get(crate::workflow_contract::SPEC_CHECK)
         }));
     }
@@ -200,8 +206,15 @@ pub(super) fn correct(
         super::worker_design::store(&mut checkpoint.clone(), &canonical)
             .map_err(|error| format!("修正报告未通过逐条详设校验：{error}"))?;
     }
+    if phase == RunPhase::Coverage && super::worker_design::pending(&checkpoint).is_some() {
+        super::worker_design::review(&mut checkpoint.clone(), &canonical)
+            .map_err(|error| format!("修正报告未通过逐条详设审核校验：{error}"))?;
+    }
     if state.config.task_type == "code" && phase == RunPhase::PlanAssignments && canonical["action"] == "dispatch" {
         // Validate the same frozen details used during routing before saving the audit.
+        if state.config.development_kind != Some(DevelopmentKind::Bugfix) {
+            validate_plan_design(&canonical).map_err(|error| format!("修正报告未通过总体设计校验：{error}"))?;
+        }
         repositories::validate_plan(state, &canonical)?;
         super::worker_design::assemble(&checkpoint, &mut canonical.clone())
             .map_err(|error| format!("修正报告未通过冻结详设校验：{error}"))?;
@@ -213,11 +226,18 @@ pub(super) fn correct(
         let accepted: BTreeMap<_, Vec<_>> = checkpoint.tasks.iter().filter(|task|checkpoint.accepted.contains(&task.id))
             .map(|task|(task.id.as_str(),task.contract.get("criterion_ids").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect())).collect();
         let requirements = acceptance::requirement_criteria(&catalog);
-        crate::planning::validate_plan(&parsed, &crate::planning::PlanContext {
+        let owners: BTreeMap<_, Vec<_>> = checkpoint.tasks.iter()
+            .filter(|task| !canonical["retired_task_ids"].as_array().is_some_and(|ids| ids.iter().any(|id| id == &task.id)))
+            .map(|task| (task.id.as_str(), task.contract.get("test_files").and_then(Value::as_array)
+                .into_iter().flatten().filter_map(Value::as_str).collect())).collect();
+        let repositories = checkpoint.tasks.iter().map(|task| (task.id.as_str(),
+            task.contract.get("repository").and_then(Value::as_str).unwrap_or("main"))).collect();
+        crate::planning::validate_plan_with_repository_test_ownership(&parsed, &crate::planning::PlanContext {
             accepted: &accepted.iter().map(|(&id,values)|(id,values.as_slice())).collect(),
             modules: &modules.iter().map(|(&id,values)|(id,values.as_slice())).collect(),
             requirement_criteria: &requirements.iter().map(String::as_str).collect::<Vec<_>>(), expected_first: None,
-        }).map_err(|error| format!("修正报告未通过派单校验：{error}"))?;
+        }, &owners.iter().map(|(&id, files)| (id, files.as_slice())).collect(), &repositories)
+            .map_err(|error| format!("修正报告未通过派单校验：{error}"))?;
     }
     let at = now();
     let audit = json!({"at":at,"operator":"user","binding":state.binding,"call":state.calls,"stage":phase,"revision":current,"original":original,"replacement":report,

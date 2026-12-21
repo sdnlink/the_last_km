@@ -2,6 +2,37 @@ use super::*;
 use crate::run_checkpoint::{RunBinding, RunBudget};
 
 #[test]
+fn shared_interfaces_are_bound_to_the_frozen_spec() {
+    let mut state = checkpoint();
+    let mut report = json!({"spec":state.receipts[SPEC]["requirements"], "shared_interfaces":[]});
+    let rows = draft(&report).unwrap().unwrap();
+    assert!(shared_interfaces(&report, &rows).unwrap().is_empty());
+    let numbers: Vec<_> = rows.iter().map(|row| requirement_number(&row.id)).collect();
+    report["shared_interfaces"] = json!([{"id":"input","contract":"返回当前任务的结构化输入","requirements":numbers}]);
+    let valid = shared_interfaces(&report, &rows).unwrap();
+    let original = state.clone();
+    assert!(freeze_requirements_with_interfaces(&mut state, rows.clone(), vec![], valid.clone()).is_err());
+    assert_eq!(state, original);
+    state.binding.input_revision = "new-input".into();
+    freeze_requirements_with_interfaces(&mut state, rows.clone(), vec![], valid).unwrap();
+    assert_eq!(state.receipts[SPEC]["shared_interfaces"], report["shared_interfaces"]);
+    state.receipts.insert(CHANGE.into(), json!({
+        "request":{"ref_requirements":["R1"],"change":"澄清首条结果","reason":"核对输入"},
+        "ruling":{"approved":true,"reason":"批准首条范围"}
+    }));
+    let mut changed_rows = rows.clone();
+    changed_rows[0].requirement = "返回经过澄清的输入".into();
+    report["shared_interfaces"][0]["contract"] = json!("更新两条需求共同依赖的返回结构");
+    let changed_interfaces = shared_interfaces(&report, &changed_rows).unwrap();
+    let before = state.clone();
+    assert!(freeze_requirements_with_interfaces(&mut state, changed_rows, vec![], changed_interfaces)
+        .unwrap_err().contains("未获变更批准"));
+    assert_eq!(state, before);
+    report["shared_interfaces"][0]["requirements"][0] = json!("T-999");
+    assert!(shared_interfaces(&report, &rows).is_err());
+}
+
+#[test]
 fn reviewer_dependencies_require_distinct_existing_acyclic_requirements() {
     let original = json!({"spec":[
         {"id":"R1","criterion_id":"main:1","requirement":"原始数据","acceptance":"数据可读","check_ids":[]},
@@ -19,7 +50,7 @@ fn reviewer_dependencies_require_distinct_existing_acyclic_requirements() {
     assert!(draft(&report).err().unwrap().contains("重复编号"));
     report["spec"][0]["depends_on"] = json!([]);
     report["spec"][0]["criterion_id"] = json!("main:2");
-    assert!(draft(&report).err().unwrap().contains("独立的 criterion_id"));
+    assert!(draft(&report).unwrap().is_some());
 }
 
 #[test]

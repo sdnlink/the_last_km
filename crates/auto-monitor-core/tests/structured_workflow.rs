@@ -68,7 +68,7 @@ fn role_artifact() {
         }
         if context["agent"]["model"] == "design-review-revise" && !context["feedback"].is_null() {
             assert_eq!(context["worker_design_target"]["number"], "T-2");
-            assert_eq!(context["design_review"]["requirements"]["T-2"]["review"]["verdict"], "revise");
+            assert_eq!(context["feedback"]["design_reviews"]["T-2"]["verdict"], "revise");
             report["design_details"]["T-2"]["verification"] = json!("使用 BUILD 已通过的 app.txt 作为最终检查输入");
         }
         fs::write(output, report.to_string()).unwrap();
@@ -82,6 +82,11 @@ fn role_artifact() {
                 .iter()
                 .map(|row| json!({"ref_requirement":row["id"],"check_id":"syntax"}))
                 .collect::<Vec<_>>());
+        }
+        if context["agent"]["model"] == "design-followup" && stage == "review"
+            && context["task"]["development_stage"] == "function_contracts"
+        {
+            report["after_accept"] = json!("coverage");
         }
         fs::write(output, report.to_string()).unwrap();
         return;
@@ -178,6 +183,7 @@ fn role_artifact() {
                 report["plan"] = json!([]);
                 if model == "requirement-dependency" {
                     report["spec"][1]["depends_on"] = json!(["T-1"]);
+                    report["shared_interfaces"] = json!([{"id":"delivery","contract":"读取 app.txt，内容必须等于 delivered；缺文件时验收失败","requirements":["T-1","T-2"]}]);
                 }
                 if generated {
                     report["acceptance_tests"] = json!([{"id":"A-1","source":"test -f app.txt && test \"$(cat app.txt)\" = delivered || { echo EXPECTED_BASELINE_FAILURE; exit 7; }"}]);
@@ -260,7 +266,9 @@ fn role_artifact() {
                 assert_eq!(workflow["baseline_check"]["passed"], true);
                 assert_eq!(workflow["frozen_spec"]["version"], report["spec_version"]);
                 report.as_object_mut().unwrap().remove("spec");
-                if !typed {
+                if model == "design-followup" {
+                    report["design"] = json!("总体接口、数据流及分阶段检查矩阵。".repeat(300));
+                } else if !typed {
                     report["design"] = json!("生成 app.txt，保留其他对外接口");
                 } else {
                     report["diagnosis"] = json!({"location":"app.txt","cause":"交付文件尚缺失","test_gap":"无既有测试覆盖","repair":"写入符合期望的交付内容"});
@@ -270,6 +278,7 @@ fn role_artifact() {
                     assert_eq!(planning["requirement_numbers"], json!({"R1":"T-1","R2":"T-2"}));
                     assert_eq!(planning["spec_version"], report["spec_version"]);
                     assert_eq!(workflow["worker_planning_spec"][1]["depends_on"], json!(["T-1"]));
+                    assert_eq!(workflow["frozen_spec"]["shared_interfaces"][0]["id"], "delivery");
                     if context["repair_only"] == true {
                         assert!(context["report_error"].as_str().unwrap().contains("前置需求 T-1"));
                     } else {
@@ -279,7 +288,20 @@ fn role_artifact() {
             }
         }
         "coverage" => {
-            if typed {
+            if model == "design-detail-arbitration" && context["pending_worker_detail"]["number"] == "T-2"
+                && context["receipts"]["/recovery/referee"].is_null()
+            {
+                report["action"] = json!("revise");
+                report["requests"] = json!(["补充 T-2 的最终验证输入"]);
+            }
+            if model == "design-followup" && report["action"] == "accept"
+                && context["accepted"].as_array().unwrap().len() == 4
+            {
+                assert_eq!(context["proposal"]["design"].as_str().unwrap().len(), 15_300);
+                assert_eq!(context["proposal"]["plan"][0]["id"], "BUILD");
+                report["execution_configuration"] = json!({"version":1,"checks":{"discovered":"test -f delivery.sh"}});
+            }
+            if typed && context["pending_worker_detail"].is_null() {
                 assert_eq!(context["proposal"]["diagnosis"]["location"], "app.txt");
             }
             assert_eq!(workflow["baseline_check"]["passed"], true);
@@ -596,6 +618,13 @@ fn role_artifact() {
             report["action"] = json!("retry_worker");
             report["requests"] = json!(["修复 app.txt 的内容为 delivered，并重新运行冻结验收"]);
         }
+        "recover" if model == "design-detail-arbitration" => {
+            assert_eq!(context["detail_arbitration"]["stage"], "design_detail");
+            assert_eq!(context["detail_arbitration"]["task_id"], "T-2");
+            assert_eq!(context["detail_arbitration"]["count"]["total"], 3);
+            report["action"] = json!("replan");
+            report["requests"] = json!(["只给 T-2 补充 app.txt 生命周期和最终只读核验"]);
+        }
         _ => panic!("unexpected stage {stage}: {context}"),
     }
     if ["plan","plan_assignments"].contains(&stage) { development::plan(&context, &mut report); }
@@ -613,7 +642,6 @@ fn role_artifact() {
             report["design_reviews"]["T-2"]["evidence"] = json!("VERIFY 未说明最终验证输入");
         } else if !context["feedback"].is_null() {
             assert!(report["design_reviews"].get("T-1").is_none());
-            assert_eq!(context["design_review"]["requirements"]["T-1"]["review"]["verdict"], "accept");
         }
     }
     if stage=="execute" && report["task_id"]=="BUILD" { development::implement(workspace,"app.txt"); }
@@ -1557,7 +1585,7 @@ esac
                 if integration && text.contains("合入候选全量回归通过")
                     || requirements_resume && text.contains("需求基线检查通过")
                     || design_review_resume && text.lines().filter_map(|line|serde_json::from_str::<Value>(line).ok())
-                        .any(|event|event["phase"]=="coverage" && event["action"]=="accept_detail" && event["call"]==5)
+                        .any(|event|event["phase"]=="coverage" && event["action"]=="accept_detail" && event["call"]==3)
                     || worker_design_resume && text.lines().filter_map(|line|serde_json::from_str::<Value>(line).ok())
                         .any(|event|event["phase"]=="plan_assignments" && event["action"]=="submit_detail" && event["call"]==3)
                     || freeze_resume && text.lines().filter_map(|line|serde_json::from_str::<Value>(line).ok())
@@ -1616,30 +1644,29 @@ esac
         let details = &checkpoint.receipts["/contract/work-plan"]["worker_details"];
         assert!(details["T-1"].is_object());
         assert!(details["T-2"].is_null());
-        assert!(!checkpoint.receipts.contains_key("/planning/design-review"));
+        assert_eq!(checkpoint.phase, RunPhase::Coverage);
         saved.pending = Some(serde_json::from_slice(&fs::read(run.join("turns/000003/report.json")).unwrap()).unwrap());
         saved.pending_phase = Some(RunPhase::PlanAssignments);
         fs::write(run.join("workflow.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
         session.start_task(id, |_| {}).unwrap().join().unwrap();
         let context: Value = serde_json::from_slice(&fs::read(run.join("turns/000004/context.json")).unwrap()).unwrap();
-        assert_eq!(context["worker_design_target"]["number"], "T-2");
+        assert_eq!(context["pending_worker_detail"]["number"], "T-1");
         assert_eq!(context["repair_only"], false);
     }
     if design_review_resume {
         assert_eq!(session.list_tasks()[0]["status"], "Paused");
         let mut saved = agent_workflow::read(&run).unwrap();
-        assert_eq!(saved.calls, 5);
+        assert_eq!(saved.calls, 3);
         let checkpoint = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
-        assert_eq!(checkpoint.receipts["/planning/design-review"]["requirements"]["T-1"]["review"]["verdict"], "accept");
-        assert!(checkpoint.receipts["/planning/design-review"]["requirements"]["T-2"]["review"].is_null());
+        assert_eq!(checkpoint.receipts["/contract/work-plan"]["approved_details"]["T-1"]["verdict"], "accept");
+        assert!(checkpoint.receipts["/contract/work-plan"]["approved_details"]["T-2"].is_null());
         assert!(!checkpoint.receipts.contains_key("/planning/design-freeze"));
-        saved.pending = Some(serde_json::from_slice(&fs::read(run.join("turns/000005/report.json")).unwrap()).unwrap());
+        saved.pending = Some(serde_json::from_slice(&fs::read(run.join("turns/000003/report.json")).unwrap()).unwrap());
         saved.pending_phase = Some(RunPhase::Coverage);
         fs::write(run.join("workflow.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
         session.start_task(id, |_| {}).unwrap().join().unwrap();
-        let context: Value = serde_json::from_slice(&fs::read(run.join("turns/000006/context.json")).unwrap()).unwrap();
-        assert!(context["report_template"]["design_reviews"].get("T-1").is_none());
-        assert!(context["report_template"]["design_reviews"].get("T-2").is_some());
+        let context: Value = serde_json::from_slice(&fs::read(run.join("turns/000004/context.json")).unwrap()).unwrap();
+        assert_eq!(context["worker_design_target"]["number"], "T-2");
     }
     if requirements_resume {
         assert_eq!(session.list_tasks()[0]["status"], "Paused");
@@ -2091,24 +2118,30 @@ esac
     if model == "precheck-collision" {
         expected.extend(["plan", "plan"]);
     }
+    if model == "design-detail-arbitration" {
+        expected.extend(["coverage", "coverage", "coverage", "coverage", "recover", "plan", "coverage"]);
+    } else if model == "design-review-revise" {
+        expected.extend(["coverage", "coverage", "coverage", "coverage"]);
+    } else {
+        expected.extend(["coverage", "coverage"]);
+    }
     expected.push("plan_assignments");
     if model == "requirement-dependency" {
         expected.push("plan_assignments");
     }
-    if model == "design-review-revise" {
-        expected.extend(["coverage", "coverage", "coverage", "plan_assignments", "coverage"]);
-    } else {
-        expected.extend(["coverage", "coverage"]);
+    expected.push("coverage");
+    if model == "design-followup" {
+        expected.push("coverage");
     }
-    expected.extend(["coverage", "execute"]);
+    expected.push("execute");
     if model == "change-approved" {
         expected.extend([
             "arbitrate",
             "plan",
             "plan",
+            "coverage",
+            "coverage",
             "plan_assignments",
-            "coverage",
-            "coverage",
             "coverage",
             "execute",
         ]);
@@ -2167,6 +2200,11 @@ fn runs_baseline_checks_and_only_reviews_verified_candidates_then_routes_dispute
 }
 
 #[test]
+fn accepts_long_design_and_resumes_coverage_after_preparation() {
+    run_workflow(None, false, "design-followup");
+}
+
+#[test]
 fn reviewer_requirement_dependency_blocks_incomplete_worker_plan_until_repaired() {
     run_workflow(None, false, "requirement-dependency");
 }
@@ -2174,6 +2212,11 @@ fn reviewer_requirement_dependency_blocks_incomplete_worker_plan_until_repaired(
 #[test]
 fn per_requirement_design_review_blocks_partial_acceptance_and_retains_unchanged_approval() {
     run_workflow(None, false, "design-review-revise");
+}
+
+#[test]
+fn repeated_detail_rejection_arbitrates_only_that_requirement() {
+    run_workflow(None, false, "design-detail-arbitration");
 }
 
 #[test]

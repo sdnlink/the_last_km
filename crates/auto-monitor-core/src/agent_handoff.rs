@@ -35,21 +35,34 @@ pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, S
         return Err("该角色或交接阶段必须保持只读权限".into());
     }
     let template = &context["report_template"];
+    let reviewing_detail = !context["pending_worker_detail"].is_null();
+    let writing_detail = template["action"] == "submit_detail";
     let stage_rules = crate::workflow_routes::stage(stage).ok_or("交接阶段没有对应规则")?;
     let actions: Vec<_> = definitions["routes"]
         .as_object()
         .expect("内置交接必须定义动作")
         .iter()
         .filter(|(action, _)| protocol.allows(action) && crate::workflow_routes::allows(stage, role, action))
+        .filter(|(action, _)| {
+            (!reviewing_detail || matches!(action.as_str(), "accept_detail" | "revise"))
+                && (!writing_detail || matches!(action.as_str(), "submit_detail" | "wait"))
+        })
         .map(|(action, description)| {
             let mut route = description.clone();
-            route["next_stages"] = json!(stage_rules.routes[role][action]);
+            route["next_stages"] = if reviewing_detail && action == "accept_detail" {
+                json!(["plan_assignments"])
+            } else {
+                json!(stage_rules.routes[role][action])
+            };
             (action.clone(), route)
         })
         .collect();
     let routes: serde_json::Map<_, _> = actions.into_iter().collect();
     let refs: Vec<_> = [
         "task",
+        "worker_design_target",
+        "pending_worker_detail",
+        "approved_worker_details",
         "input_analysis",
         "workflow_contract",
         "receipts",
@@ -75,7 +88,10 @@ pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, S
         "recipient":{"role":role,"definition":definitions["roles"][role]["definition"],"boundary":definitions["roles"][role]["boundary"]},
         "stage":stage,"read_only":context["read_only"],"repair_only":repair,
         "binding":{"task_id":template["task_id"],"candidate_id":template["candidate_id"],"input_revision":template["input_revision"],"spec_version":template["spec_version"]},
-        "expected_conclusion":if repair {json!("只修正 invalid_report 中 report_error 指定的格式问题，保持原角色、需求、派单、候选和真实证据，不重新实施或取证。")} else if !context["input_analysis"].is_null() {definitions["activities"]["input_analysis"]["expected_conclusion"].clone()} else {definition["expected_conclusion"].clone()},
+        "expected_conclusion":if repair {json!("只修正 invalid_report 中 report_error 指定的格式问题，保持原角色、需求、派单、候选和真实证据，不重新实施或取证。")}
+            else if reviewing_detail {json!("核对当前条目的版本和内容，给出接收或具体返工要求。")}
+            else if writing_detail {json!("只读交付当前条目的结构化详设。")}
+            else if !context["input_analysis"].is_null() {definitions["activities"]["input_analysis"]["expected_conclusion"].clone()} else {definition["expected_conclusion"].clone()},
         "input_refs":refs,
         "return_contract":{"template_ref":"/report_template","allowed_actions":routes.keys().collect::<Vec<_>>(),"routes":routes},
         "invariants":definitions["invariants"]
@@ -130,6 +146,16 @@ mod tests {
             repair["read_only"] = json!(false);
             assert!(build(&repair, protocol).is_err());
         }
+    }
+
+    #[test]
+    fn pending_detail_handoff_only_allows_reviewing_the_submitted_item() {
+        let context = json!({"stage":"coverage","read_only":true,
+            "pending_worker_detail":{"number":"T-1"},"report_template":{"action":"accept_detail"}});
+        let handoff = build(&context, ProtocolStage::Coverage).unwrap();
+        assert_eq!(handoff["return_contract"]["allowed_actions"], json!(["accept_detail","revise"]));
+        assert_eq!(handoff["return_contract"]["routes"]["accept_detail"]["next_stages"], json!(["plan_assignments"]));
+        assert_eq!(handoff["input_refs"], json!(["/pending_worker_detail"]));
     }
 
     #[test]

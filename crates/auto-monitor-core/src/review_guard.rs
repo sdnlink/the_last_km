@@ -16,6 +16,7 @@ const IDENTICAL_LIMIT: usize = 3;
 pub enum RejectionStage {
     Plan,
     Coverage,
+    DesignDetail,
     Review,
     MergeReview,
 }
@@ -58,6 +59,7 @@ impl RejectionStage {
     fn count_key(self, task_id: &str) -> String {
         match self {
             Self::Plan | Self::Coverage => "/review-guard/planning".into(),
+            Self::DesignDetail => format!("/review-guard/design-detail/{task_id}"),
             Self::Review => format!("/review-guard/review/{task_id}"),
             Self::MergeReview => format!("/review-guard/merge-review/{task_id}"),
         }

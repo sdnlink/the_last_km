@@ -110,6 +110,14 @@ fn parse_value(value: Value) -> ProtocolReport {
 }
 
 #[test]
+fn preparation_cannot_claim_a_single_implementation_requirement() {
+    let mut value = report(&["tests/c.rs"]).value().clone();
+    value["plan"][0]["requirement_number"] = json!("T-1");
+    let parsed = parse_value(value);
+    assert!(validate(&parsed).unwrap_err().to_string().contains("requirement_number"));
+}
+
+#[test]
 fn identical_relative_test_names_in_distinct_repositories_do_not_share_ownership() {
     let mut value = report(&["tests/b.rs"]).value().clone();
     value["plan"][1]["repository"] = json!("api");

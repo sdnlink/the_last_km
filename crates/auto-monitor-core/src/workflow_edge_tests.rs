@@ -30,6 +30,7 @@ fn planning_report_correction_validates_stages_before_writing_and_preserves_orig
     crate::run_checkpoint::create_run(&state.checkpoint_directory, &checkpoint).unwrap();
     let mut report = turn::template(RunPhase::PlanAssignments, &state, &checkpoint);
     report["action"] = json!("dispatch");report["summary"] = json!("仅修正报告字段，不改变流转依据");report["plan"] = json!(plan);
+    report["design"] = json!("模块、数据流及验证方式。".repeat(600));
     let valid = report.clone();
     report["plan"][0]["delivery_scope"] = json!("module");
     state.invalid_report = Some(report.clone());
@@ -42,6 +43,15 @@ fn planning_report_correction_validates_stages_before_writing_and_preserves_orig
     assert_eq!(open_run(&state.checkpoint_directory, &state.binding).unwrap(), checkpoint);
     assert!(!project.0.join("report-update.json").exists());
     assert!(!project.0.join("report-corrections").exists());
+    for (design, expected) in [(json!("  "), "须填写 design"),
+                                (json!("测".repeat(PLAN_DESIGN_MAX_BYTES / 3 + 1)), "超过 32768 字节")] {
+        let mut invalid = valid.clone();
+        invalid["design"] = design;
+        let error = report_correction::correct(&project.0, &mut state, &json!({"revision":draft["revision"],"report":invalid})).unwrap_err();
+        assert!(error.contains(expected), "{error}");
+        assert_eq!(serde_json::to_value(&state).unwrap(), before);
+        assert!(!project.0.join("report-corrections").exists());
+    }
     let mut invalid_assertion = valid.clone();
     invalid_assertion["plan"][0]["verification"] = json!(["Given 设计JSON | When 读取 | Then结构正确"]);
     let error = report_correction::correct(&project.0, &mut state, &json!({"revision":draft["revision"],"report":invalid_assertion})).unwrap_err();
@@ -62,10 +72,56 @@ fn planning_report_correction_validates_stages_before_writing_and_preserves_orig
     assert_eq!(state.pending, Some(valid.clone()));
     assert_eq!(state.pending_phase, Some(RunPhase::PlanAssignments));
     assert_eq!(state.invalid_report, None);
+    state.config.development_kind = Some(DevelopmentKind::Bugfix);
+    let draft = report_correction::draft(&project.0, &state).unwrap();
+    let mut bugfix = valid.clone();
+    bugfix.as_object_mut().unwrap().remove("design");
+    bugfix["diagnosis"] = json!({"location":"app.rs","cause":"缺少分支","test_gap":"缺少断言","repair":"添加分支"});
+    report_correction::correct(&project.0, &mut state, &json!({"revision":draft["revision"],"report":bugfix})).unwrap();
     state.config.task_type = "documentation".into();
     let draft = report_correction::draft(&project.0, &state).unwrap();
     report_correction::correct(&project.0, &mut state, &json!({"revision":draft["revision"],"report":valid})).unwrap();
     assert_eq!(open_run(&state.checkpoint_directory, &state.binding).unwrap(), saved);
+}
+
+#[test]
+fn detail_corrections_bind_the_current_submission_and_reviewer_digest() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.config.task_type = "code".into();
+    let requirement = json!({"id":"R1","criterion_id":"main:1"});
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"plan_assignments","tasks":[],"accepted":[],
+        "budget":{"authorized":{"calls":1000},"used":{"calls":12}},"receipts":{
+            (worker_design::REQUIRED):1,
+            "/contract/spec":{"input_revision":state.binding.input_revision,"version":"v1"},
+            (crate::workflow_contract::WORK_PLAN):{"input_revision":state.binding.input_revision,"spec_version":"v1",
+                "spec":[requirement],"worker_details":{},"approved_details":{}}
+        }
+    })).unwrap();
+    fs::create_dir_all(&state.checkpoint_directory).unwrap();
+    create_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    let mut submission = turn::template(RunPhase::PlanAssignments, &state, &checkpoint);
+    submission["design_details"]["T-1"] = json!({"input":"原始需求","expected_output":"正确文本",
+        "solution":"写入文本","verification":"逐字核对","conclusion":"等待审核"});
+    worker_design::store(&mut checkpoint, &submission).unwrap();
+    checkpoint.phase = RunPhase::Coverage;
+    save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    let mut review = turn::template(RunPhase::Coverage, &state, &checkpoint);
+    review["design_reviews"]["T-1"]["verdict"] = json!("accept");
+    review["design_reviews"]["T-1"]["evidence"] = json!("已核对预期输出和验证步骤");
+    let valid_review = review.clone();
+    review["design_reviews"]["T-1"]["sha256"] = json!("obsolete");
+    state.last_error = "原报告摘要已失效".into();
+    state.invalid_report = Some(review.clone());
+    let draft = report_correction::draft(&project.0, &state).unwrap();
+    let payload = |report| json!({"revision":draft["revision"],"report":report});
+    assert!(report_correction::correct(&project.0, &mut state, &payload(review))
+        .unwrap_err().contains("原样 sha256"));
+    assert_eq!(open_run(&state.checkpoint_directory, &state.binding).unwrap(), checkpoint);
+    assert!(report_correction::correct(&project.0, &mut state, &payload(valid_review.clone())).is_ok());
+    assert_eq!(state.pending, Some(valid_review));
+    assert_eq!(open_run(&state.checkpoint_directory, &state.binding).unwrap(), checkpoint);
 }
 
 #[test]
@@ -204,6 +260,36 @@ fn same_frozen_plan_continues_to_assignments_without_repeating_initial_red_check
     assert_eq!(saved.budget, original_budget);
     assert_eq!(after.calls, 1, "消费捕获报告不新增模型调用");
     assert!(!directory.join("spec-check").exists(), "不对已实现候选重跑初始红灯");
+
+    let mut legacy = saved;
+    legacy.receipts.remove(worker_design::REQUIRED);
+    let mut state = after;
+    let mut detail = turn::template(RunPhase::PlanAssignments, &state, &legacy);
+    detail["design_details"]["T-1"] = json!({"solution":"保留已完成文档","verification":"重读文档"});
+    state.pending = Some(detail.clone());
+    state.pending_phase = Some(RunPhase::PlanAssignments);
+    save_run(&state.checkpoint_directory, &legacy).unwrap();
+    persist(&directory, &mut state).unwrap();
+    run(&directory, &AtomicU8::new(0), |_, _| {}).unwrap();
+    let state = read(&directory).unwrap();
+    let updated = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(updated.phase, RunPhase::PlanAssignments, "{}", state.last_error);
+    let plan = crate::workflow_contract::planning_spec(&updated).unwrap();
+    assert_eq!(plan["worker_details"]["T-1"], detail["design_details"]["T-1"]);
+    assert!(plan["pending_detail"].is_null());
+    assert_eq!(updated.budget, original_budget);
+}
+
+#[test]
+fn shared_interfaces_participate_in_the_baseline_recovery_fingerprint() {
+    let baseline = json!({"spec":[],"acceptance_tests":[],"execution_configuration":null,"shared_interfaces":[]});
+    let mut updated = baseline.clone();
+    updated["shared_interfaces"] = json!([{"id":"delivery","contract":"读取交付文件","requirements":["T-1","T-2"]}]);
+    assert_ne!(report_correction::spec_fingerprint(&updated), report_correction::spec_fingerprint(&baseline));
+    updated["summary"] = json!("只改摘要");
+    let with_summary = report_correction::spec_fingerprint(&updated);
+    updated.as_object_mut().unwrap().remove("summary");
+    assert_eq!(report_correction::spec_fingerprint(&updated), with_summary);
 }
 
 #[test]

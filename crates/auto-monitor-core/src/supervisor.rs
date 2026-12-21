@@ -388,7 +388,9 @@ pub fn route_coverage(
                 {
                     gate["repairing"] = Value::Bool(false);
                 }
-                state.receipts.remove(crate::workflow_contract::WORK_PLAN);
+                if !crate::agent_workflow::worker_design::required(&state) {
+                    state.receipts.remove(crate::workflow_contract::WORK_PLAN);
+                }
                 crate::agent_workflow::phase_progress::accept_replan(&mut state);
                 crate::agent_workflow::managed_limits::accept_replan(&mut state);
                 state.phase = RunPhase::Execute;

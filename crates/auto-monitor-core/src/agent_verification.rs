@@ -51,6 +51,9 @@ pub(super) fn validate_draft(
             && report["action"] == "dispatch"
         {
             workflow_contract::validate_new_coverage_rules(checkpoint, &spec)?;
+            if super::worker_design::required(checkpoint) {
+                workflow_contract::shared_interfaces(report, &spec)?;
+            }
         }
         if !state.project_policies.is_empty() && spec.iter().any(|row| row.check_ids.is_empty()) {
             return Err("严格流水线要求每条验收项至少关联一个客观检查".into());
@@ -294,12 +297,18 @@ pub(super) fn freeze_draft(
         .iter()
         .map(|row| (row.id.clone(), workflow_contract::requirement_number(&row.id)))
         .collect();
-    workflow_contract::freeze_requirements(checkpoint, requirements, tests)?;
+    if super::worker_design::required(checkpoint) {
+        let interfaces = workflow_contract::shared_interfaces(report, &requirements)?;
+        workflow_contract::freeze_requirements_with_interfaces(checkpoint, requirements, tests, interfaces)?;
+    } else {
+        workflow_contract::freeze_requirements(checkpoint, requirements, tests)?;
+    }
     freeze_collectors(state, checkpoint)?;
     let version = workflow_contract::version(checkpoint).clone();
     let prior_plan = workflow_contract::planning_spec(checkpoint)
         .filter(|plan| plan["spec_version"] == version);
     let prior_details = prior_plan.map(|plan| plan["worker_details"].clone());
+    let prior_approved = prior_plan.map(|plan| plan["approved_details"].clone());
     let require_file_scope = prior_plan.map_or_else(
         || state.config.task_type == "code" &&
             state.project_policies.values().any(project_pipeline::Policy::requires_design_file_scope),
@@ -326,8 +335,12 @@ pub(super) fn freeze_draft(
         }),
     );
     if state.config.task_type == "code" {
-        checkpoint.receipts.get_mut(workflow_contract::WORK_PLAN).expect("saved worker plan")["worker_details"] =
-            prior_details.filter(Value::is_object).unwrap_or_else(|| json!({}));
+        let serial = super::worker_design::required(checkpoint);
+        let plan = checkpoint.receipts.get_mut(workflow_contract::WORK_PLAN).expect("saved worker plan");
+        plan["worker_details"] = prior_details.filter(Value::is_object).unwrap_or_else(|| json!({}));
+        if serial {
+            plan["approved_details"] = prior_approved.filter(Value::is_object).unwrap_or_else(|| json!({}));
+        }
     }
     checkpoint
         .receipts

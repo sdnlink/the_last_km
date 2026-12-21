@@ -106,6 +106,14 @@ pub(super) fn arbitration_trace(checkpoint: &RunCheckpoint) -> Option<&Value> {
         .filter(|trace| trace.is_array())
 }
 
+// AM-CONTRACT DET-PROGRESS: A newly accepted detail advances planning without clearing any rejection or budget record.
+pub(super) fn accept_detail(checkpoint: &mut RunCheckpoint) {
+    if let Some(progress) = checkpoint.receipts.get_mut(RECEIPT) {
+        progress["entries"] = json!([]);
+        progress["trace"] = json!([]);
+    }
+}
+
 pub(crate) fn begin_replan(checkpoint: &mut RunCheckpoint) {
     if arbitration_trace(checkpoint).is_some() {
         let progress = checkpoint.receipts.get_mut(RECEIPT).unwrap();

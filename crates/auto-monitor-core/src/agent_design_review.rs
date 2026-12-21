@@ -40,15 +40,15 @@ pub(super) fn already_routed(state: &RunCheckpoint, report: &Value) -> bool {
 
 // AM-CONTRACT DREV-01: 为同一规格的每条 T 关联具体详设，复用内容完全相同的接收结论。
 pub(crate) fn prepare(state: &mut RunCheckpoint, proposal: &Value) -> Result<(), String> {
-    if !state.receipts.contains_key(crate::development_sequence::REQUIRED)
-        || workflow_contract::planning_spec(state).is_none()
-    {
+    let Some(planning) = workflow_contract::planning_spec(state) else { return Ok(()); };
+    if !state.receipts.contains_key(crate::development_sequence::REQUIRED) {
         return Ok(());
     }
     let spec = workflow_contract::context_for_approval(state);
     let requirements = spec["spec"]["requirements"].as_array().ok_or("缺少冻结的 Reviewer 需求")?;
     let plan = proposal["plan"].as_array().ok_or("缺少待审核详设")?;
-    let details = proposal["design_details"].as_object()
+    let serial = super::worker_design::required(state);
+    let details = (if serial { &planning["worker_details"] } else { &proposal["design_details"] }).as_object()
         .ok_or("Worker 须在 design_details 逐条提供 T 编号及详设")?;
     let version = workflow_contract::version(state);
     let prior = state.receipts.get(RECEIPT).filter(|prior| prior["spec_version"] == *version);
@@ -58,9 +58,9 @@ pub(crate) fn prepare(state: &mut RunCheckpoint, proposal: &Value) -> Result<(),
             requirement["id"].as_str().ok_or("冻结需求缺少编号")?,
         );
         let tasks: Vec<_> = plan.iter().filter(|task| {
-            task["criterion_ids"].as_array().is_some_and(|ids| ids.contains(&requirement["criterion_id"]))
+            super::worker_design::covers(task, requirement, &number)
         }).collect();
-        if tasks.is_empty() {
+        if tasks.is_empty() && !serial {
             continue;
         }
         let detail = details.get(&number).ok_or_else(|| format!("design_details 缺少 {number}"))?;
@@ -68,18 +68,28 @@ pub(crate) fn prepare(state: &mut RunCheckpoint, proposal: &Value) -> Result<(),
         let material = json!([version, requirement, proposal["design"], proposal["diagnosis"],
             proposal["execution_configuration"], detail, tasks]);
         let sha = digest(material.to_string().as_bytes());
-        let review = prior.map(|old| &old["requirements"][&number]).filter(|row| {
-            row["sha256"] == sha && row["review"]["verdict"] == "accept"
-        }).map(|row| &row["review"]);
+        let review = if serial {
+            let submitted_requirement = planning["spec"].as_array().into_iter().flatten()
+                .find(|row| row["id"] == requirement["id"]).ok_or("逐条详设缺少原始规格")?;
+            let detail_sha = super::worker_design::detail_digest(version, submitted_requirement, detail);
+            Some(planning["approved_details"].get(&number).filter(|decision| {
+                decision["verdict"] == "accept" && decision["sha256"] == detail_sha
+            })
+                .ok_or_else(|| format!("{number} 尚未通过逐条详设审核"))?)
+        } else {
+            prior.map(|old| &old["requirements"][&number]).filter(|row| {
+                row["sha256"] == sha && row["review"]["verdict"] == "accept"
+            }).map(|row| &row["review"])
+        };
         rows.insert(number, json!({"sha256":sha,"requirement":requirement["id"],"detail":detail,"assignments":tasks.iter()
             .map(|task| &task["id"]).collect::<Vec<_>>(),"review":review}));
     }
-    if details.len() != rows.len() {
+    if details.keys().any(|number| !rows.contains_key(number)) {
         return Err("design_details 含有本轮方案之外的 T 编号".into());
     }
     state.receipts.insert(RECEIPT.into(), json!({
         "spec_version":version,"proposal":digest(proposal.to_string().as_bytes()),"requirements":rows,
-        "sequential":true
+        "sequential":true,"design":proposal["design"],"diagnosis":proposal["diagnosis"]
     }));
     Ok(())
 }
@@ -96,7 +106,9 @@ pub(crate) fn record(state: &mut RunCheckpoint, report: &Value) -> Result<bool, 
     if report["spec_version"] != current["spec_version"] {
         return Err("逐条详设评审须原样返回当前 spec_version".into());
     }
-    if !report["execution_configuration"].is_null()
+    let continuation = state.receipts.get(crate::workflow_contract::pipeline::FOLLOWUP)
+        .is_some_and(|receipt| receipt["proposal"] == current["proposal"]);
+    if !continuation && !report["execution_configuration"].is_null()
         && report["execution_configuration"] != state.receipts[workflow_contract::PROPOSAL]["execution_configuration"]
     {
         return Err("当前 Reviewer 结论绑定 Worker 提交的检查配置；请退回修改后再逐条评审".into());
@@ -163,6 +175,53 @@ mod tests {
     use crate::run_checkpoint::{RunBinding, RunBudget, RunPhase};
 
     #[test]
+    fn post_accept_coverage_carries_forward_design_and_accepts_discovered_checks() {
+        use crate::workflow_contract::{pipeline, PROPOSAL, WORK_PLAN};
+        let mut state: RunCheckpoint = serde_json::from_value(json!({
+            "binding":{"run_id":"design","input_revision":"input","candidate_id":"candidate"},
+            "phase":"review","accepted":[],"tasks":[
+                {"id":"PREP","depends_on":[],"criterion_ids":["main:1"]},
+                {"id":"BUILD","depends_on":["PREP"],"criterion_ids":["main:1"],"requirement_number":"T-1"}
+            ],"budget":{"authorized":{},"used":{"calls":9}},"receipts":{}
+        })).unwrap();
+        let spec = json!({"spec":[{"id":"R1","criterion_id":"main:1","requirement":"交付文本",
+            "acceptance":"核对实际文本","check_ids":[]}]});
+        workflow_contract::freeze_requirements(&mut state, workflow_contract::draft(&spec).unwrap().unwrap(), vec![]).unwrap();
+        let requirement = &spec["spec"][0];
+        let version = workflow_contract::version(&state).clone();
+        let detail = json!({"input":"原始文本","expected_output":"交付文件","solution":"写入文本",
+            "verification":"读取对比","conclusion":"准备完成后核对命令"});
+        let sha = super::super::worker_design::detail_digest(&version, requirement, &detail);
+        state.receipts.insert(crate::development_sequence::REQUIRED.into(), json!(true));
+        state.receipts.insert(super::super::worker_design::REQUIRED.into(), json!(1));
+        state.receipts.insert(WORK_PLAN.into(), json!({"input_revision":"input","spec_version":version,
+            "spec":spec["spec"],"worker_details":{"T-1":detail},"approved_details":{}}));
+
+        let proposal = json!({"plan":state.tasks,"design":"全局接口、数据流和检查矩阵"});
+        let before = state.clone();
+        let report = json!({"action":"accept","after_accept":"coverage"});
+        assert!(pipeline::continuation(&mut state, &report).unwrap_err().contains("缺少当前规格"));
+        assert!(prepare(&mut state, &proposal).unwrap_err().contains("T-1 尚未通过"));
+        assert_eq!(state, before);
+        state.receipts.get_mut(WORK_PLAN).unwrap()["approved_details"]["T-1"] =
+            json!({"sha256":sha,"verdict":"accept","evidence":"逐条核对文件边界"});
+        prepare(&mut state, &proposal).unwrap();
+        assert_eq!(pipeline::continuation(&mut state, &report).unwrap(), Some(RunPhase::Coverage));
+        assert_eq!(state.receipts[PROPOSAL]["plan"], json!([state.tasks[1]]));
+        assert_eq!(state.receipts[PROPOSAL]["design"], proposal["design"]);
+        assert!(next(current(&state).unwrap()).is_none());
+        assert_eq!(state.budget, before.budget);
+        let reviewer = json!({"action":"accept","spec_version":version,"design_reviews":{},
+            "execution_configuration":{"version":1,"checks":{"check":"test -f app.txt"}}});
+        assert!(!record(&mut state, &reviewer).unwrap());
+        assert_eq!(current(&state).unwrap()["requirements"]["T-1"]["review"]["sha256"], sha);
+        let changed = json!({"plan":state.tasks,"design":"重新提交的全局方案"});
+        prepare(&mut state, &changed).unwrap();
+        state.receipts.insert(PROPOSAL.into(), changed);
+        assert!(record(&mut state, &reviewer).unwrap_err().contains("检查配置"));
+    }
+
+    #[test]
     fn stale_or_incomplete_design_decisions_leave_checkpoint_intact() {
         let mut state = RunCheckpoint {
             binding: RunBinding {
@@ -183,7 +242,7 @@ mod tests {
         assert!(prepare(&mut state, &proposal).unwrap_err().contains("逐条"));
         proposal["design_details"] = json!({"T-1":{"solution":"写入文本","verification":"读取对比"}});
         prepare(&mut state, &proposal).unwrap();
-        state.receipts.insert(workflow_contract::PROPOSAL.into(), proposal);
+        state.receipts.insert(workflow_contract::PROPOSAL.into(), proposal.clone());
         let version = workflow_contract::version(&state).clone();
         let hash = state.receipts[RECEIPT]["requirements"]["T-1"]["sha256"].clone();
         let mut report = json!({"action":"accept_detail","spec_version":"invalid","design_reviews":{}});
@@ -210,5 +269,10 @@ mod tests {
         assert!(record(&mut state, &report).unwrap_err().contains("须为空"));
         assert!(!record(&mut state, &json!({"action":"accept","design_reviews":{},"spec_version":version})).unwrap());
         assert_eq!(state.receipts[RECEIPT]["requirements"]["T-1"]["review"]["verdict"], "accept");
+        prepare(&mut state, &proposal).unwrap();
+        assert_eq!(state.receipts[RECEIPT]["requirements"]["T-1"]["review"]["verdict"], "accept");
+        proposal["design_details"]["T-1"]["verification"] = json!("核对新的验证步骤");
+        prepare(&mut state, &proposal).unwrap();
+        assert!(state.receipts[RECEIPT]["requirements"]["T-1"]["review"].is_null());
     }
 }

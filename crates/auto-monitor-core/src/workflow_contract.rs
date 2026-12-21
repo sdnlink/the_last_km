@@ -190,6 +190,35 @@ struct FrozenSpec {
     requirements: Vec<Requirement>,
     #[serde(default)]
     acceptance_tests: Vec<AcceptanceTest>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    shared_interfaces: Vec<SharedInterface>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SharedInterface {
+    id: String,
+    contract: String,
+    requirements: Vec<String>,
+}
+
+// AM-CONTRACT DET-INTERFACE: Validate the complete shared-interface list and its references to current T numbers.
+pub(crate) fn shared_interfaces(report: &Value, requirements: &[Requirement]) -> Result<Vec<SharedInterface>, String> {
+    let interfaces: Vec<SharedInterface> = serde_json::from_value(report["shared_interfaces"].clone())
+        .map_err(|_| "shared_interfaces 须为数组，每项填写 id、contract 和 requirements，无共享接口时填 []")?;
+    let numbers: BTreeSet<_> = requirements.iter().map(|row| requirement_number(&row.id)).collect();
+    let mut ids = BTreeSet::new();
+    if interfaces.len() > 200 || interfaces.iter().any(|interface| {
+        interface.id.is_empty() || interface.id.len() > 64
+            || !interface.id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+            || !ids.insert(&interface.id) || !meaningful(&interface.contract)
+            || interface.requirements.len() < 2
+            || interface.requirements.iter().collect::<BTreeSet<_>>().len() != interface.requirements.len()
+            || !interface.requirements.iter().all(|id| numbers.contains(id))
+    }) {
+        return Err("共享接口须使用唯一编号、非空契约和至少两个不同的当前 T 编号".into());
+    }
+    Ok(interfaces)
 }
 
 #[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
@@ -495,18 +524,6 @@ fn validate_requirement_dependencies(requirements: &[Requirement]) -> Result<(),
     if connected.is_empty() {
         return Ok(());
     }
-    for row in requirements {
-        if connected.contains(&requirement_number(&row.id))
-            && requirements.iter().any(|other| {
-                row.id != other.id && row.criterion_id == other.criterion_id
-            })
-        {
-            return Err(format!(
-                "带依赖的需求 {} 须关联独立的 criterion_id，当前与其他需求共用 {}",
-                requirement_number(&row.id), row.criterion_id
-            ));
-        }
-    }
     crate::planning::order_plan(&rows, &BTreeSet::new())
         .map_err(|error| format!("Reviewer 需求依赖无效：{error}"))?;
     Ok(())
@@ -545,11 +562,17 @@ pub(crate) fn validate_assignment_dependencies(
             !crate::development_sequence::PREPARATION.contains(&stage)
         })
     };
-    let mut predecessors_by_criterion: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    let covers = |task: &Value, number: &str, row: &Requirement| {
+        task["requirement_number"].as_str().is_none_or(|target| target == number)
+            && task_ids(task, "criterion_ids").any(|criterion| criterion == row.criterion_id)
+    };
+    let mut predecessors: BTreeMap<_, Vec<_>> = BTreeMap::new();
     for (&id, task) in &tasks {
         if is_business(task) && task["delivery_scope"] != "requirement" {
-            for criterion in task_ids(task, "criterion_ids") {
-                predecessors_by_criterion.entry(criterion).or_default().push(id);
+            for (number, row) in &requirements {
+                if covers(task, number, row) {
+                    predecessors.entry(number).or_default().push(id);
+                }
             }
         }
     }
@@ -559,13 +582,12 @@ pub(crate) fn validate_assignment_dependencies(
         collect_assignment_ancestors(task, &tasks, &mut preceding);
         preceding.remove(id);
         for (number, row) in &requirements {
-            if !task_ids(task, "criterion_ids").any(|id| id == row.criterion_id) {
+            if !covers(task, number, row) {
                 continue;
             }
             for dependency in &row.depends_on {
-                let criterion = &requirements[dependency].criterion_id;
-                if predecessors_by_criterion
-                    .get(criterion.as_str())
+                if predecessors
+                    .get(dependency)
                     .is_none_or(|ids| !ids.iter().all(|id| preceding.contains(id)))
                 {
                     return Err(format!(
@@ -665,6 +687,18 @@ pub(crate) fn freeze_requirements(
     requirements: Vec<Requirement>,
     tests: Vec<AcceptanceTest>,
 ) -> Result<(), String> {
+    let interfaces = state.receipts.get(SPEC).and_then(|spec| spec.get("shared_interfaces"))
+        .map(|value| serde_json::from_value(value.clone()).map_err(|error| error.to_string()))
+        .transpose()?.unwrap_or_default();
+    freeze_requirements_with_interfaces(state, requirements, tests, interfaces)
+}
+
+pub(crate) fn freeze_requirements_with_interfaces(
+    state: &mut RunCheckpoint,
+    requirements: Vec<Requirement>,
+    tests: Vec<AcceptanceTest>,
+    shared_interfaces: Vec<SharedInterface>,
+) -> Result<(), String> {
     let previous = state.receipts.get(SPEC);
     let revised_input =
         previous.is_some_and(|old| old["input_revision"] != state.binding.input_revision);
@@ -673,11 +707,29 @@ pub(crate) fn freeze_requirements(
             .receipts
             .get(CHANGE)
             .is_some_and(|change| change["ruling"]["approved"] == true);
-    let affected = if approved_change {
+    let mut affected = if approved_change {
         changed_requirements(state, &requirements, &tests)?
     } else {
         revised_requirements(state, &requirements, &tests)?
     };
+    let previous_interfaces: Vec<SharedInterface> = previous.and_then(|spec| spec.get("shared_interfaces"))
+        .map(|value| serde_json::from_value(value.clone()).map_err(|error| error.to_string()))
+        .transpose()?.unwrap_or_default();
+    if previous.is_some() && previous_interfaces != shared_interfaces {
+        let changed: BTreeSet<_> = previous_interfaces.iter().chain(&shared_interfaces)
+            .filter(|interface| previous_interfaces.iter().find(|old| old.id == interface.id)
+                != shared_interfaces.iter().find(|new| new.id == interface.id))
+            .flat_map(|interface| interface.requirements.iter().map(|id| id.replacen("T-", "R", 1)))
+            .collect();
+        if let Some(affected) = &mut affected {
+            if approved_change && !changed.is_subset(affected) {
+                return Err("共享接口更改涉及未获变更批准的需求".into());
+            }
+            affected.extend(changed);
+        } else {
+            return Err("已冻结的共享接口须经过需求变更流程后更新".into());
+        }
+    }
     if enabled(state)
         && !approved_change
         && previous.is_some_and(|spec| {
@@ -692,16 +744,17 @@ pub(crate) fn freeze_requirements(
     {
         return Err("冻结需求的修改须经 Referee 批准".into());
     }
-    let version = crate::execution_evidence::digest(
-        json!([state.binding.input_revision, requirements, tests])
-            .to_string()
-            .as_bytes(),
-    );
+    let mut binding = json!([state.binding.input_revision, requirements, tests]);
+    if !shared_interfaces.is_empty() {
+        binding.as_array_mut().expect("spec binding array").push(json!(shared_interfaces));
+    }
+    let version = crate::execution_evidence::digest(binding.to_string().as_bytes());
     let spec = FrozenSpec {
         version,
         input_revision: state.binding.input_revision.clone(),
         requirements,
         acceptance_tests: tests,
+        shared_interfaces,
     };
     if let Some(affected) = affected {
         migrate_changed_spec(state, &spec, &affected)?;
@@ -999,9 +1052,11 @@ pub(crate) fn requirements_for(
     task: &RunTask,
 ) -> Result<Vec<Requirement>, String> {
     let scope: BTreeSet<_> = criteria(task).collect();
+    let number = task.contract.get("requirement_number").and_then(Value::as_str);
     Ok(frozen_requirements(state)?
         .into_iter()
-        .filter(|row| scope.contains(row.criterion_id.as_str()))
+        .filter(|row| scope.contains(row.criterion_id.as_str())
+            && number.is_none_or(|number| requirement_number(&row.id) == number))
         .collect())
 }
 

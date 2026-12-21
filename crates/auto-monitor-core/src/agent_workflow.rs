@@ -28,6 +28,16 @@ use std::{
 const REPEATED_RECOVERY: &str =
     "同一候选与证据已尝试相同恢复路径。请提出不同的具体重规划要求，或说明可核对的等待条件";
 pub(crate) const PUBLICATION_CHECK_GATE: &str = "/publication/check-gate";
+const PLAN_DESIGN_MAX_BYTES: usize = 32 * 1024;
+
+fn validate_plan_design(report: &Value) -> Result<(), String> {
+    let design = report["design"].as_str().filter(|design| !design.trim().is_empty())
+        .ok_or("新功能或重构的拆解须填写 design，说明模块、接口、数据流和兼容性")?;
+    if design.len() > PLAN_DESIGN_MAX_BYTES {
+        return Err(format!("design 为 {} 个 UTF-8 字节，超过 {PLAN_DESIGN_MAX_BYTES} 字节。请精简总体说明，并在对应逐条详设和派单中保留验证细节", design.len()));
+    }
+    Ok(())
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -932,6 +942,7 @@ pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(
     let mut checkpoint = checkpoint;
     if config.task_type == "code" {
         checkpoint.receipts.insert(crate::development_sequence::REQUIRED.into(), json!(true));
+        checkpoint.receipts.insert(worker_design::REQUIRED.into(), json!(1));
         checkpoint.receipts.insert(crate::development_sequence::ROOT.into(), json!(workspace));
     }
     if config.managed_plan {
@@ -1542,9 +1553,7 @@ pub fn run(
             let recovery = checkpoint.receipts.get(report_correction::SPEC_REPLAN)
                 .filter(|receipt| receipt["binding"] == json!(state.binding));
             if let (Some(recovery), Some(proposal)) = (recovery, checkpoint.receipts.get(crate::workflow_contract::PROPOSAL)) {
-                let fingerprint = crate::execution_evidence::digest(json!([
-                    proposal["spec"],proposal["acceptance_tests"],proposal["execution_configuration"]
-                ]).to_string().as_bytes());
+                let fingerprint = report_correction::spec_fingerprint(proposal);
                 if recovery["original_proposal_digest"] != fingerprint
                     && checkpoint.receipts.get(crate::workflow_contract::SPEC_CHECK)
                         .is_none_or(|previous| previous["recovery_revision"] != recovery["revision"]) {
@@ -2018,10 +2027,43 @@ pub fn run(
                 return Ok(());
             }
             if checkpoint.phase == RunPhase::PlanAssignments && report["action"] == "submit_detail" {
-                worker_design::store(&mut checkpoint, &report)
+                let mut updated = checkpoint.clone();
+                worker_design::store(&mut updated, &report)
                     .map_err(|error| format!("report-format: {error}"))?;
-                crate::workflow_routes::transition(checkpoint.phase, "Worker", "submit_detail", checkpoint.phase)?;
-                save_run(&journal, &checkpoint).map_err(err)?;
+                let target = if worker_design::required(&checkpoint) {
+                    RunPhase::Coverage
+                } else {
+                    checkpoint.phase
+                };
+                updated.phase = crate::workflow_routes::transition(checkpoint.phase, "Worker", "submit_detail", target)?;
+                save_run(&journal, &updated).map_err(err)?;
+                return Ok(());
+            }
+            if checkpoint.phase == RunPhase::Coverage && worker_design::pending(&checkpoint).is_some() {
+                let mut updated = checkpoint.clone();
+                let (number, accepted) = worker_design::review(&mut updated, &report)
+                    .map_err(|error| format!("report-format: {error}"))?;
+                let target = if accepted {
+                    phase_progress::accept_detail(&mut updated);
+                    RunPhase::PlanAssignments
+                } else {
+                    updated.receipts.insert("/planning/feedback".into(), report.clone());
+                    let rejection = crate::review_guard::Rejection {
+                        stage: crate::review_guard::RejectionStage::DesignDetail,
+                        candidate_id: state.binding.candidate_id.clone(),
+                        summary: report["summary"].as_str().unwrap_or_default().into(),
+                        requests: serde_json::from_value(report["requests"].clone()).map_err(err)?,
+                    };
+                    if crate::review_guard::record_rejection(&mut updated, &number, rejection)
+                        .map_err(turn::routing_error)?.is_some()
+                    {
+                        RunPhase::Recover
+                    } else {
+                        RunPhase::PlanAssignments
+                    }
+                };
+                updated.phase = crate::workflow_routes::transition(checkpoint.phase, "Reviewer", report["action"].as_str().unwrap_or_default(), target)?;
+                save_run(&journal, &updated).map_err(err)?;
                 return Ok(());
             }
             if checkpoint.phase == RunPhase::PlanAssignments && report["action"] == "dispatch" {
@@ -2043,15 +2085,8 @@ pub fn run(
                 {
                     return Err("report-format: Bug 修复拆解须填写 diagnosis.location、cause、test_gap 和 repair".into());
                 }
-                if state.config.task_type == "code" && state.config.development_kind != Some(DevelopmentKind::Bugfix)
-                    && report["design"]
-                    .as_str()
-                    .is_none_or(|text| text.trim().is_empty() || text.len() > 8000)
-                {
-                    return Err(
-                        "report-format: 新功能拆解须填写 design，说明模块、接口、数据流和兼容性"
-                            .into(),
-                    );
+                if state.config.task_type == "code" && state.config.development_kind != Some(DevelopmentKind::Bugfix) {
+                    validate_plan_design(&report).map_err(|error| format!("report-format: {error}"))?;
                 }
                 report["spec"] = frozen["spec"].clone();
             }
@@ -2421,7 +2456,7 @@ pub fn run(
                             .failed_stage
                             .unwrap_or_else(|| match arbitration.map(|a| a.stage) {
                                 Some(crate::review_guard::RejectionStage::Plan) => RunPhase::Plan,
-                                Some(crate::review_guard::RejectionStage::Coverage) => {
+                                Some(crate::review_guard::RejectionStage::Coverage | crate::review_guard::RejectionStage::DesignDetail) => {
                                     RunPhase::Coverage
                                 }
                                 _ => RunPhase::Review,

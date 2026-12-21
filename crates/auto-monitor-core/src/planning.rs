@@ -41,6 +41,7 @@ const OPTIONAL_FIELDS: &[&str] = &[
     "publication_source_task",
     "development_stage",
     "development_artifact",
+    "requirement_number",
 ];
 
 /// Criteria are explicit IDs from the accepted task ledger and requirement catalog.
@@ -466,7 +467,7 @@ fn check_test_ownership(
     let mut test_owners = BTreeMap::new();
     for (&owner, &paths) in accepted_test_files {
         for &path in paths {
-            let repository = owner_repositories
+        let repository = owner_repositories
                 .and_then(|repos| repos.get(owner))
                 .copied()
                 .unwrap_or("main");
@@ -482,7 +483,7 @@ fn check_test_ownership(
                 issues.push(task.issue(
                     "test_files",
                     format!(
-                        "{path:?} already belongs to {owner}. Reference its regression check or choose a distinct path for a new test."
+                        "{path:?} already belongs to {owner}. Reference its regression check in check_ids or choose a distinct path for a new test. Use edit_files only for authorized additions to an existing test; preserve its assertions."
                     ),
                 ));
             }
@@ -642,6 +643,13 @@ impl<'a> Assignment<'a> {
         }
 
         let read_only = value["kind"] == "verification";
+        if let Some(number) = task.get("requirement_number") {
+            if value["development_stage"] != "implementation"
+                || !number.as_str().is_some_and(|id| crate::workflow_contract::is_numbered(id, "T-"))
+            {
+                return Err(issue("requirement_number", "expected a single implementation requirement ID (T-number)"));
+            }
+        }
         if task.get("development_stage").is_some_and(|value|!value.is_null()) || task.get("development_artifact").is_some_and(|value|!value.is_null()) {
             crate::development_sequence::fields(value).map_err(|error| issue("development_stage", &error))?;
         }

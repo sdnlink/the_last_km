@@ -349,6 +349,10 @@ pub(super) fn template(
         if state.config.task_type == "code" || state.config.development_kind.is_some() {
             template["acceptance_tests"] = json!([]);
         }
+        if super::worker_design::required(checkpoint) {
+            template["shared_interfaces"] = crate::workflow_contract::context_for_approval(checkpoint)["spec"]["shared_interfaces"]
+                .as_array().cloned().map(Value::Array).unwrap_or_else(|| json!([]));
+        }
         if state.config.development_kind == Some(DevelopmentKind::Bugfix) {
             template["bug"] = json!({"observed":"","expected":"","reproduction":"","environment":"","evidence":""});
         }
@@ -357,6 +361,11 @@ pub(super) fn template(
         if let Some((number, _)) = super::worker_design::next(checkpoint) {
             template["action"] = json!("submit_detail");
             let mut detail = json!({"solution":"","verification":""});
+            if super::worker_design::required(checkpoint) {
+                detail["input"] = json!("");
+                detail["expected_output"] = json!("");
+                detail["conclusion"] = json!("");
+            }
             if super::worker_design::requires_file_scope(checkpoint) {
                 detail["files_touched"] = json!({});
             }
@@ -384,7 +393,11 @@ pub(super) fn template(
         template["execution_configuration"] = Value::Null;
     }
     if stage == RunPhase::Coverage {
-        if let Some(review) = super::design_review::current(checkpoint) {
+        if let Some(detail) = super::worker_design::pending(checkpoint) {
+            let number = detail["number"].as_str().expect("pending design number");
+            template["action"] = json!("accept_detail");
+            template["design_reviews"] = json!({number:{"sha256":detail["sha256"],"verdict":"","evidence":""}});
+        } else if let Some(review) = super::design_review::current(checkpoint) {
             if let Some((number, row)) = super::design_review::next(review) {
                 template["action"] = json!("accept_detail");
                 template["design_reviews"] = json!({number:{"sha256":row["sha256"],"verdict":"","evidence":""}});
@@ -548,7 +561,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     };
     let assembling_code_plan = context["stage"] == "plan_assignments"
         && context["task_type"] == "code" && context["report_template"]["action"] == "dispatch";
-    let coverage_review = context["stage"] == "coverage";
+    let coverage_review = context["stage"] == "coverage" && context["pending_worker_detail"].is_null();
     let preparation_scope = if assembling_code_plan {
         "每个仓库的四个准备派单均使用该仓库本轮计划全部验收编号的并集，四份准备产物也使用同一组 criterion_ids。实施与模块验收只声明各自交付的编号。若前置需求与后续需求有依赖关系，在独立业务派单之间安排依赖，最终只读验收仍覆盖整项。\n\n"
     } else {
@@ -808,6 +821,9 @@ pub(super) fn invoke(
     if stage == RunPhase::PlanAssignments {
         if let Some(plan) = crate::workflow_contract::planning_spec(checkpoint) {
             context["worker_details"] = plan["worker_details"].clone();
+            if super::worker_design::required(checkpoint) {
+                context["approved_worker_details"] = plan["approved_details"].clone();
+            }
         }
         if let Some((number, requirement)) = super::worker_design::next(checkpoint) {
             context["worker_design_target"] = json!({"number":number,"requirement":requirement});
@@ -815,6 +831,12 @@ pub(super) fn invoke(
     }
     if let Some(design) = super::plan_freeze::task_design(checkpoint) {
         context["frozen_design"] = design;
+    }
+    if stage == RunPhase::Coverage {
+        if let Some(detail) = super::worker_design::pending(checkpoint) {
+            context["pending_worker_detail"] = detail.clone();
+            context["proposal"] = Value::Null;
+        }
     }
     if !context["frozen_design"].is_null() || stage == RunPhase::PlanAssignments {
         context["requirement_documents_root"] = json!(directory);
@@ -833,6 +855,11 @@ pub(super) fn invoke(
     if stage == RunPhase::Recover {
         if let Some(trace) = super::phase_progress::arbitration_trace(checkpoint) {
             context["phase_loop"] = trace.clone();
+        }
+        if let Some(arbitration) = crate::review_guard::pending_arbitration(checkpoint).map_err(err)?
+            .filter(|arbitration| arbitration.stage == crate::review_guard::RejectionStage::DesignDetail)
+        {
+            context["detail_arbitration"] = json!(arbitration);
         }
     }
     if cfg!(target_os = "linux") && state.config.worker.provider == "codex" {
@@ -1042,11 +1069,19 @@ pub(super) fn invoke(
     if checkpoint.receipts.contains_key(crate::workflow_contract::REQUIRED) && context.get("input_analysis").is_none() {
         if stage == RunPhase::Plan {
             instruction.push_str("\nReviewer 在 plan 阶段只提交 spec，plan 留空。优先复用已登记检查；若需补充验收断言，在 acceptance_tests 提供脚本，每条含唯一 id（例如 A-1）、source 和与 acceptance_script_shell 相同的 shell。引用 A-1 运行测试，引用 A-1:syntax 执行语法检查。脚本只含所需断言，不下载依赖或运行部署。precheck_ids 只填写基线上应通过的编译或语法检查，red_checks 只填写基线上预期失败的业务断言，两者编号不得重复。新增脚本 A-1 时，precheck_ids 只引用 A-1:syntax；red_checks 使用 check_id=A-1、failure_marker=EXPECTED_BASELINE_FAILURE；check_ids 包含 A-1；脚本须实际输出该失败标记。不能通过清空 precheck_ids 修正冲突。如使用基线文件则在 acceptance_paths 列出。依赖外部信息时返回 wait。");
-            instruction.push_str("\n每条需求 Rn 对应需求编号 T-n。在 spec 的 requirement 写明业务范围，acceptance 写可验证结果。必须等其他需求验收后才能开工时，用 depends_on 列出前置 T 编号，无前置填空数组。前置和后续需求须各自关联独立的 criterion_id。修改输入后保留已有需求编号。");
+            instruction.push_str("\n每条需求 Rn 对应需求编号 T-n。在 spec 的 requirement 写明业务范围，acceptance 写可验证结果。必须等待其他需求时，用 depends_on 列出前置 T 编号，无前置填空数组。修改输入后保留已有需求编号。");
+            if super::worker_design::required(checkpoint) {
+                instruction.push_str("\n拆解完整批需求，criterion_id 使用已登记编号。shared_interfaces 写跨条目的共享接口，每项含 id、contract（输入、输出、失败行为和兼容约定）和 requirements（至少两个使用该接口的 T 编号）。没有共享接口时显式返回 []。未改变范围的重规划保留原共享接口合同。");
+            } else {
+                instruction.push_str("\n历史流程的前置和后续需求须分别关联独立的 criterion_id。");
+            }
         }
         if stage == RunPhase::PlanAssignments {
             if context["report_template"]["action"] == "submit_detail" {
                 instruction.push_str("\n当前是 Worker 的只读逐条详设。只处理 worker_design_target 的 T，在 design_details 填写该编号的 solution 和 verification，返回 submit_detail，plan 保持为空。尚未开始总体派单。");
+                if super::worker_design::required(checkpoint) {
+                    instruction.push_str("\n还须填写 input（本条需求、前置和共享接口）、expected_output（可观察结果）、conclusion（本次详设结论与剩余限制）。前置已通过的详设在 worker_details 中。提交后由 Reviewer 审核这一条。");
+                }
                 if context["report_template"]["design_details"].as_object()
                     .is_some_and(|rows| rows.values().any(|detail| detail["files_touched"].is_object()))
                 {
@@ -1057,21 +1092,34 @@ pub(super) fn invoke(
                 instruction.push_str("\n若项目使用第 2 版策略，准备阶段 JSON 须保存到对应 project_pipeline.<仓库>.coverage.exempt_paths 声明的范围内，并避开 protected_paths 和冻结测试。\n");
                 if context["worker_details"].is_object() {
                     instruction.push_str("\n逐条详设已保存在 worker_details。汇总完整派单，保留 design_details 为空，由控制器绑定已保存内容。");
+                    if super::worker_design::required(checkpoint) {
+                        instruction.push_str("\n每张 implementation 派单用 requirement_number 指明唯一已审核的 T（例如 T-2），并保留其对应 criterion_id。准备和验证派单可覆盖多个 T。保持需求依赖。完成后交 Reviewer 总审。");
+                    }
                 } else if context["report_template"]["design_details"].is_object() {
                     instruction.push_str("\n为本轮 plan 覆盖的每个 T 编号填写 design_details，其中 solution 说明具体接口、步骤和文件边界，verification 写明预期结果及验证方式。重提时沿用未要求修改的详设内容及派单；design_review 提供上次逐条结论。");
+                }
+                instruction.push_str("\n每个测试文件只在一个派单的 test_files 中声明归属。后续回归复用 check_ids；仅在批准追加本阶段断言时，在 edit_files 显式授权同一路径并保留原断言。冻结测试不得修改。");
+                if context["report_template"]["design"].is_string() {
+                    instruction.push_str(&format!("\ndesign 说明总体模块、接口、数据流和兼容性，最多 {PLAN_DESIGN_MAX_BYTES} 个 UTF-8 字节。将逐条实现、验证方式与预期结果放入对应详设和派单字段。"));
                 }
             }
         }
         if stage == RunPhase::Coverage {
-            instruction.push_str(
-                "\n评审 Worker 提交的 plan 和 diagnosis/design。发现问题只退回 Worker 拆解。",
-            );
-            if context["report_template"]["action"] == "accept_detail" {
+            if context["pending_worker_detail"].is_object() {
+                instruction.push_str("\n本轮只审 pending_worker_detail 的一个 T。核对输入需求、预期输出、实现方案、验证方式、共享接口和当前结论。通过提交 accept_detail；退回提交 revise，并在 requests 指明本条需要修改的内容。design_reviews 只含当前 T 的原摘要、对应结论和具体证据。本轮不审核开发派单。");
+            } else if context["report_template"]["action"] == "accept_detail" {
                 instruction.push_str("\n本轮只审查 report_template.design_reviews 中唯一的 T。核对这一条的详情、关联派单、文件边界与可验证结果。通过时返回 accept_detail，verdict 填 accept 并记录具体 evidence。退回时返回 revise，verdict 填 revise，requests 指明该 T 的修正要求。不要填写其他 T 的结论。");
             } else if context["design_review"]["sequential"] == true {
                 instruction.push_str("\n逐条详设已经记录通过。现在独立核对整体接口、依赖及覆盖，通过时返回 accept 并保持 design_reviews 为空。总体冲突时返回 revise，在 design_reviews 只列受影响的 T、原摘要、revise 和证据，并填写 requests。");
+                if checkpoint.receipts.get(crate::workflow_contract::pipeline::FOLLOWUP)
+                    .is_some_and(|receipt| receipt["proposal"] == context["design_review"]["proposal"])
+                {
+                    instruction.push_str("\n当前是已接收准备派单后的总审。根据实际接收的发现回执，可以在 execution_configuration 登记后续客观检查。已冻结检查和验收标准保持有效。");
+                }
             } else if context["report_template"]["design_reviews"].is_object() {
                 instruction.push_str("\n逐条核对 design_review.requirements 所列的派单。以 report_template.design_reviews 中的 T 编号和 sha256 为绑定，为每条待审需求填写 verdict（accept 或 revise）和 evidence（指出具体派单、文件、接口或验收缺口）。全部通过后再核对整体接口、依赖和覆盖，然后返回 accept。有冲突时为受影响的 T 编号返回 revise，requests 写修改要求。内容完全相同且已接收的条目可沿用原结论。检查配置需调整时交 Worker 重提对应详设。");
+            } else {
+                instruction.push_str("\n评审 Worker 提交的 plan 和 diagnosis/design。发现问题只退回 Worker 拆解。");
             }
         }
     }
@@ -1086,6 +1134,9 @@ pub(super) fn invoke(
     }
     if context.get("input_analysis").is_some() {
         instruction.push_str("\n本轮是底部输入框的独立需求分析，只读分析，不派单、不实施、不运行测试。使用 input_analysis.original_text、附件、当前完整需求和队列，整理新增需求的目标、边界、验收要点及与已有工作的关系。不得丢弃或擅自扩大原始要求。返回 report_template 结构：action=dispatch，summary 用自然中文概述分析结论，requests 为非空的可执行需求字符串数组；plan、modules 留空。本轮输出将作为一个完整条目加入需求队列，正式执行前才拆分具体派单。不得将本轮当作当前候选的验收，也不得要求用户填写协议。若确需澄清，action=wait，并在 summary 和 wait_condition 说明具体缺失条件。");
+    }
+    if context["detail_arbitration"].is_object() {
+        instruction.push_str("\n只裁决 detail_arbitration.task_id 的逐条详设争议。依据冻结需求和原退回记录，返回 replan 并在 requests 写出该条可执行的修订和验证要求。确需外部条件时返回 wait。已审核通过的其他详设继续有效。");
     }
     if context.get("phase_loop").is_some() {
         instruction.push_str("\nphase_loop 是近期未取得独立验收的阶段记录。结合当前候选和原始回执，返回 replan，指出须改变的派单、操作和验证方法。缺少无法替代的外部条件时返回 wait，说明责任方及恢复条件。禁止重试原动作、实施或运行检查。");

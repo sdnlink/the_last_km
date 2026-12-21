@@ -53,7 +53,7 @@ pub(crate) fn prepare(
         .filter(|task| !checkpoint.accepted.contains(&task.id))
         .map(|task| json!({"contract":task}))
         .collect::<Vec<_>>();
-    let snapshot = json!({
+    let mut snapshot = json!({
         "binding":checkpoint.binding,
         "numbered_requirements":true,
         "input":checkpoint.receipts.get(INPUT),
@@ -65,6 +65,9 @@ pub(crate) fn prepare(
             receipt["proposal"] == digest(proposal.to_string().as_bytes())),
         "assignments":assignments
     });
+    if super::worker_design::required(checkpoint) {
+        snapshot["per_item_design_version"] = json!(1);
+    }
     checkpoint.receipts.insert(PENDING.into(), snapshot);
     Ok(())
 }
@@ -141,7 +144,8 @@ fn task_requirements<'a>(
 ) -> Result<Vec<&'a str>, String> {
     let criteria = task["criterion_ids"].as_array().ok_or("冻结派单缺少验收编号")?;
     let numbers: Vec<_> = rows.iter()
-        .filter(|(_, row)| criteria.contains(&row["criterion_id"]))
+        .filter(|(number, row)| criteria.contains(&row["criterion_id"])
+            && task["requirement_number"].as_str().is_none_or(|target| target == *number))
         .map(|(number, _)| number.as_str())
         .collect();
     if numbers.is_empty() {
@@ -178,9 +182,16 @@ fn numbered_materials(
     for (number, row) in &requirements {
         let contents = requirement_text(number, row)?;
         write_once(&root.join(format!("docs/requirements/{number}.md")), contents.as_bytes())?;
+        let section = if freeze.plan["per_item_design_version"] == 1 {
+            let review = &freeze.plan["design_review"]["requirements"][number];
+            json!({"detail":review["detail"],"review":review["review"],
+                "assignments":sections[number.as_str()]})
+        } else {
+            json!(sections[number.as_str()])
+        };
         design.push_str(&format!(
             "\n## {number} 详设\n\n````json\n{}\n````\n",
-            serde_json::to_string_pretty(&sections[number.as_str()]).map_err(err)?
+            serde_json::to_string_pretty(&section).map_err(err)?
         ));
     }
     Ok(assignments)
@@ -476,4 +487,29 @@ pub(super) fn persist(
         .receipts
         .insert(format!("{FROZEN}/{id}"), receipt);
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_numbered_freeze_keeps_its_original_design_section() {
+        let project = super::super::project_pipeline::edge_tests::Project::new();
+        let root = project.0.join("legacy-freeze");
+        fs::create_dir_all(root.join("docs/requirements")).unwrap();
+        let task = json!({"id":"build","criterion_ids":["main:1"]});
+        let freeze = Freeze {
+            version: 1,
+            plan: json!({"numbered_requirements":true,
+                "spec":{"requirements":[{"id":"R1","criterion_id":"main:1"}]},
+                "assignments":[{"contract":task}]}),
+            baselines: BTreeMap::new(),
+        };
+        let mut design = String::new();
+        let assignments = numbered_materials(&root, &freeze, &mut design).unwrap();
+        assert_eq!(assignments["build"]["requirement_numbers"], json!(["T-1"]));
+        assert_eq!(design, format!("\n## T-1 详设\n\n````json\n{}\n````\n",
+            serde_json::to_string_pretty(&json!([task])).unwrap()));
+    }
 }

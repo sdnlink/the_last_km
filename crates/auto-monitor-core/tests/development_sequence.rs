@@ -450,6 +450,10 @@ fn stage_role_child() {
         }
         "plan_assignments" => {
             let mut plan = if model == "multiple-repositories" { repository_stages() } else { stages() };
+            for task in plan.iter_mut().filter(|task| task["development_stage"] == "implementation") {
+                task["requirement_number"] = json!("T-1");
+                task["criterion_ids"] = json!(["main:1"]);
+            }
             if frozen {
                 for row in plan.iter_mut().skip(4) {
                     row["check_ids"] = json!(["syntax", "business"]);
@@ -713,7 +717,7 @@ fn lifecycle(frozen: bool, mode: &str) {
             &state.binding,
         )
         .unwrap();
-        assert_eq!(state.calls, 6);
+        assert_eq!(state.calls, 8);
         assert!(checkpoint.accepted.is_empty());
         assert!(!project.join("app.rs").exists());
         assert!(state.last_error.contains("development_stage"));
@@ -754,9 +758,9 @@ fn lifecycle(frozen: bool, mode: &str) {
     assert_eq!(
         state.calls,
         if mode == "legacy" {
-            24
+            22
         } else if mode == "coverage-revise-once" {
-            23
+            21
         } else if mode == "review-preflight" || mode == "invalid-artifact-first" {
             20
         } else {
@@ -1061,7 +1065,7 @@ fn two_repositories_resume_after_preparation_and_deliver_with_the_real_stage_gat
     let task=session.create_task(serde_json::from_value(input).unwrap()).unwrap();let id=task["id"].as_str().unwrap();
     session.start_task(id, |_|{}).unwrap().join().unwrap();
     let run=fixture.0.join("data/native-runs").join(id);let paused=agent_workflow::read(&run).unwrap();
-    assert_eq!(paused.calls,10);assert!(!main.join("app.rs").exists());assert!(!api.join("app.rs").exists());
+    assert_eq!(paused.calls,10,"{}",paused.last_error);assert!(!main.join("app.rs").exists());assert!(!api.join("app.rs").exists());
     session.task_operation(id,"budget",json!({"max_agent_calls":50})).unwrap();
     session.start_task(id, |_|{}).unwrap().join().unwrap();
     let saved=agent_workflow::read(&run).unwrap();

@@ -191,6 +191,7 @@ pub fn parse_report(
             ![
                 "wait_probe",
                 "spec",
+                "shared_interfaces",
                 "spec_version",
                 "claims",
                 "issues",
@@ -330,6 +331,7 @@ fn validate_stage_fields(object: &Map<String, Value>, stage: ProtocolStage, acti
         // An implementation replan may echo its spec; the frozen-contract
         // validator separately rejects any change to that exact snapshot.
         ("spec", plan && action == "dispatch" || stage == ProtocolStage::Execute && action == "replan"),
+        ("shared_interfaces", stage == ProtocolStage::Plan && action == "dispatch"),
         ("acceptance_tests", plan && action == "dispatch"),
         ("bug", plan && action == "dispatch"), ("diagnosis", plan && action == "dispatch"),
         ("design", plan && action == "dispatch"),

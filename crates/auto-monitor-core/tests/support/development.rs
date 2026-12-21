@@ -58,6 +58,11 @@ pub fn worker_detail(context: &Value, report: &mut Value) -> bool {
     }
     report["design_details"][number]["solution"] = json!(format!("按审查通过的派单实现 {}", target["requirement"]["requirement"]));
     report["design_details"][number]["verification"] = json!(format!("执行冻结断言并核对 {}", target["requirement"]["acceptance"]));
+    if report["design_details"][number].get("input").is_some() {
+        report["design_details"][number]["input"] = target["requirement"]["requirement"].clone();
+        report["design_details"][number]["expected_output"] = target["requirement"]["acceptance"].clone();
+        report["design_details"][number]["conclusion"] = json!("设计完整，待 Reviewer 核对");
+    }
     true
 }
 

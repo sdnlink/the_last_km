@@ -1031,6 +1031,8 @@ mod execution_policy;
 pub(crate) mod history;
 #[path = "input_review.rs"]
 pub(crate) mod input_review;
+#[path = "monitor_diagnosis.rs"]
+pub(crate) mod monitor_diagnosis;
 #[path = "agent_managed_limits.rs"]
 pub(crate) mod managed_limits;
 #[path = "agent_phase_progress.rs"]

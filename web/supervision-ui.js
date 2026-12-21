@@ -5,10 +5,10 @@ function fields(form,disabled=false){
     const label=document.createElement("label"),input=document.createElement("input");label.textContent=title;input.name=name;input.value=value;input.defaultValue=value;input.required=true;input.maxLength=max;input.disabled=disabled;label.append(input);form.append(label);
   }
 }
-export function supervisionPanel(transport,taskId=null){
+export function supervisionPanel(transport,taskId=null,changed=()=>{}){
   const panel=document.createElement("details"),summary=document.createElement("summary"),form=document.createElement("form"),status=document.createElement("p"),error=document.createElement("p"),next=document.createElement("time"),last=document.createElement("p"),actions=document.createElement("div");
   panel.className="supervision-panel";panel.dataset.supervisionScope=taskId||"global";
-  summary.textContent=taskId?"任务巡检":"全局巡检";status.setAttribute("role","status");status.textContent="尚未读取日程";
+  summary.textContent=taskId?"定时巡检":"全局巡检";status.setAttribute("role","status");status.textContent="尚未读取日程";
   error.setAttribute("role","alert");error.hidden=true;next.hidden=true;last.hidden=true;actions.className="form-actions";
   fields(form);const save=document.createElement("button"),toggle=document.createElement("button"),refresh=document.createElement("button");save.type="submit";toggle.type=refresh.type="button";save.textContent="保存日程";refresh.textContent="刷新日程";toggle.hidden=true;
   const note=document.createElement("p");note.textContent="程序运行期间自动巡检；关闭后停止执行。";actions.append(save,toggle,refresh);form.append(actions);panel.append(summary,status,next,last,note,form,error);
@@ -19,12 +19,13 @@ export function supervisionPanel(transport,taskId=null){
     if(busy)return;busy=true;error.hidden=true;form.setAttribute("aria-busy","true");for(const control of form.querySelectorAll("input,button"))control.disabled=true;
     try{
       current=await operation(payload);loaded=true;status.textContent=labels[current.status]||current.status;
+      changed(current);
       for(const key of ["cron","timezone"])if(current[key])form.elements.namedItem(key).value=current[key];
       toggle.hidden=!["active","paused"].includes(current.status);toggle.textContent=current.status==="paused"?"恢复巡检":"暂停巡检";
       const date=current.next_run_at?new Date(current.next_run_at):null;next.hidden=!date||Number.isNaN(date.valueOf());
       if(!next.hidden){next.dateTime=date.toISOString();next.textContent=`下次巡检 ${date.toLocaleString(document.documentElement.lang,{timeZone:current.timezone})}`;next.title=current.timezone;}
       const report=current.last_report;last.hidden=!report?.inspected_at;
-      if(!last.hidden){const tasks=report.tasks||[];const attention=report.attention||[];const changes=report.changes||[];last.textContent=`上次巡检 ${new Date(report.inspected_at).toLocaleString()} · ${tasks.length} 项任务 · ${changes.length} 项有变化${attention.length?` · ${attention.length} 项需关注：${attention.map(row=>`${row.name||row.id}（${row.reason||row.status}）`).join("；")}`:""}`;}
+      if(!last.hidden){const tasks=report.tasks||[];const attention=report.attention||[];const changes=report.changes||[];last.textContent=`上次巡检 ${new Date(report.inspected_at).toLocaleString(document.documentElement.lang,{timeZone:current.timezone})} · ${tasks.length} 项任务 · ${changes.length} 项有变化${attention.length?` · ${attention.length} 项需关注：${attention.map(row=>`${row.name||row.id}（${row.reason||row.status}）`).join("；")}`:""}`;}
       if(current.id&&current.status!=="unavailable")creationError="";
       if(current.error||creationError){error.textContent=creationError||current.error;error.hidden=false;}
     }catch(reason){error.textContent=reason.message||String(reason);error.hidden=false;status.textContent="日程操作未完成，请刷新核对";}
@@ -34,6 +35,73 @@ export function supervisionPanel(transport,taskId=null){
   toggle.addEventListener("click",()=>{if(current)void update({action:current.status==="paused"?"resume":"pause"});});
   refresh.addEventListener("click",()=>void update());panel.addEventListener("toggle",()=>{if(panel.open&&!loaded)void update();});
   panel.showCreationFailure=(message)=>{creationError=message;panel.open=true;error.textContent=message;error.hidden=false;};
+  return panel;
+}
+
+// Live task state comes from the shared event-driven task refresh.
+export function taskMonitorPanel(task,transport,followup){
+  const panel=document.createElement('details');
+  panel.className='task-monitor';panel.dataset.settingsSection='monitor';
+  panel.innerHTML='<summary>监控与恢复</summary><p data-live role="status"></p><div data-diagnosis hidden><label class="monitor-switch"><input type="checkbox" disabled> 任务失败时自动生成 AI 建议</label><p data-setting-error role="alert" hidden></p><section data-failure hidden><h3>当前异常</h3><p data-reason></p><div class="form-actions"><button type="button" data-analyze>生成 AI 建议</button><button type="button" data-correct hidden>打开报告修正</button></div><p data-analysis-status role="status"></p><p data-summary></p><ol data-steps></ol><details data-evidence hidden><summary>查看依据与原始日志</summary><ul></ul></details><p data-diagnosis-error role="alert" hidden></p></section></div>';
+  const live=panel.querySelector('[data-live]'),diagnosis=panel.querySelector('[data-diagnosis]'),failure=panel.querySelector('[data-failure]');
+  const toggle=diagnosis.querySelector('input'),analyze=panel.querySelector('[data-analyze]'),correct=panel.querySelector('[data-correct]');
+  const reason=panel.querySelector('[data-reason]'),status=panel.querySelector('[data-analysis-status]'),summary=panel.querySelector('[data-summary]');
+  const steps=panel.querySelector('[data-steps]'),error=panel.querySelector('[data-diagnosis-error]');
+  const evidence=panel.querySelector('[data-evidence]'),sources=evidence.querySelector('ul'),settingError=panel.querySelector('[data-setting-error]');
+  for(const node of [reason,summary,steps,error,sources,settingError])node.dataset.userContent='';
+  const agent=task.kind==='agent';diagnosis.hidden=!agent;
+  const schedule=supervisionPanel(transport,task.id,value=>{if(!saving){toggle.checked=value.auto_diagnosis===true;toggle.disabled=false;}});
+  panel.append(schedule);if(followup)panel.append(followup);
+  let current=task,configLoaded=false,saving=false,loading=false,lastRead=0;
+  let failureKey='',viewKey='',analyzing=false;
+  const names={Pending:'待运行',Running:'运行中',Pausing:'暂停中',Paused:'已暂停',Stopping:'停止中',Stopped:'已停止',Interrupted:'运行中断',Succeeded:'已完成',Failed:'失败'};
+  const items=values=>values.map(text=>{const item=document.createElement('li');item.textContent=text;return item;});
+  function render(result){
+    const key=JSON.stringify(result);if(viewKey===key)return;viewKey=key;
+    analyzing=result.status==='analyzing';
+    analyze.disabled=analyzing||result.status==='unavailable'||result.status==='ready';
+    analyze.textContent=result.status==='failed'?'重新生成 AI 建议':'生成 AI 建议';
+    correct.hidden=result.report_available!==true;
+    status.textContent=analyzing?'Reviewer 正在诊断':result.status==='ready'?'AI 修正建议':'';
+    summary.textContent=result.summary||'';
+    steps.replaceChildren(...items(result.steps||[]));
+    const refs=[...(result.evidence||[]),result.logs].filter(Boolean);
+    evidence.hidden=!refs.length;sources.replaceChildren(...items(refs));
+    error.hidden=!result.error;error.textContent=result.error||'';
+  }
+  async function read(action='get'){
+    if(loading||!failureKey)return;
+    const key=failureKey;loading=true;lastRead=Date.now();
+    try{const result=await transport.taskOperation(task.id,'monitor-diagnosis',{action});if(key===failureKey)render(result);}
+    catch(problem){if(key===failureKey)render({status:'failed',error:problem.message||String(problem)});}
+    finally{loading=false;}
+  }
+  async function preference(payload){
+    saving=true;toggle.disabled=true;settingError.hidden=true;
+    try{const result=await transport.taskOperation(task.id,'supervision',payload);toggle.checked=result.auto_diagnosis===true;configLoaded=true;}
+    catch(problem){if(payload.action==='diagnosis')toggle.checked=!payload.enabled;settingError.textContent=problem.message||String(problem);settingError.hidden=false;}
+    finally{saving=false;toggle.disabled=!configLoaded;void read();}
+  }
+  toggle.addEventListener('change',()=>void preference({action:'diagnosis',enabled:toggle.checked}));
+  analyze.addEventListener('click',()=>void read('analyze'));
+  correct.addEventListener('click',()=>panel.dispatchEvent(new Event('open-report-correction')));
+  panel.addEventListener('toggle',()=>{if(panel.open){if(agent&&!configLoaded&&!saving)void preference({});void read();}});
+  panel.update=updated=>{
+    current=updated;followup?.update(current);
+    const stage=current.workflow?.design_requirement||current.workflow?.assignment?.id||current.workflow?.phase;
+    const label=[names[current.status]||current.status,stage].filter(Boolean).join(' · ');
+    if(live.textContent!==label)live.textContent=label;
+    const failed=current.status==='Failed';failure.hidden=!failed;
+    const original=current.workflow?.error||current.workflow_error||current.modules?.find(module=>module.status==='Failed')?.detail||'';
+    if(reason.textContent!==original)reason.textContent=original;
+    if(!agent){analyze.hidden=true;return;}
+    const key=failed?JSON.stringify([current.workflow?.calls,stage,original]):'';
+    if(key!==failureKey){failureKey=key;lastRead=0;render({status:'unavailable'});}
+    if(panel.open&&!panel.hidden&&key&&Date.now()-lastRead>=2000)void read();
+  };
+  panel.showCreationFailure=message=>schedule.showCreationFailure(message);
+  panel.isAnalyzing=()=>panel.open&&!panel.hidden&&analyzing;
+  panel.update(task);
   return panel;
 }
 export function supervisionCreation(form){
@@ -46,8 +114,7 @@ export function supervisionCreation(form){
 export function recoveryFollowupPanel(task, transport, refreshTasks) {
   const panel = document.createElement("details");
   panel.className = "supervision-panel recovery-followup";
-  panel.dataset.settingsSection = "recovery-followup";
-  panel.innerHTML = `<summary>持续跟踪与恢复</summary>
+  panel.innerHTML = `<summary>本地配置自动恢复</summary>
     <p>等待目标配置时，从主项目根目录的已提交模板生成文件。目标须被 Git 忽略。</p>
     <form>
       <label>模板文件<input name="template" placeholder="runner.example.json" required maxlength="128"></label>
@@ -66,7 +133,7 @@ export function recoveryFollowupPanel(task, transport, refreshTasks) {
   let busy = false;
 
   function render() {
-    status.textContent = current?.enabled ? "自动修复已启用" : "自动修复已关闭";
+    status.textContent = current?.enabled ? "本地配置自动恢复已启用" : "本地配置自动恢复已关闭";
     disable.hidden = !current?.enabled;
     if (!dirty) {
       form.elements.namedItem("template").value = current?.rule?.template || "";

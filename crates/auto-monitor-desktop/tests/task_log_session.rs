@@ -115,7 +115,7 @@ fn registered_modules_stream_both_tasks_before_release() {
         assert!(!dirs[i].join("release").exists());
         assert!(!dirs[i].join("finished").exists());
         match update.event {
-            ModuleEvent::Started => (),
+            ModuleEvent::Started | ModuleEvent::TaskStateChanged => (),
             ModuleEvent::Output {
                 stream: "stdout",
                 bytes,

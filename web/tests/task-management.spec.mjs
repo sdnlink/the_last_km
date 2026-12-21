@@ -8,6 +8,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {spawn,execFileSync} from 'node:child_process';import {createInterface} from 'node:readline';
 import {mkdtemp,mkdir,writeFile,readFile,rm,chmod,readdir} from 'node:fs/promises';import {tmpdir} from 'node:os';import path from 'node:path';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+import {openTaskSetting} from './form-options.mjs';
 async function wait(file,predicate){let value;const until=Date.now()+20000;while(Date.now()<until){try{value=JSON.parse(await readFile(file,'utf8'));if(predicate(value))return value;}catch(e){if(e.code!=='ENOENT')throw e;}await new Promise(r=>setTimeout(r,50));}throw new Error(JSON.stringify(value));}
 for(const width of [1100,390])test(`archive, restore logs and correct a captured report at ${width}px`,{timeout:120000},async(t)=>{
  const root=await mkdtemp(path.join(tmpdir(),'native-management-')),project=path.join(root,'project'),state=path.join(root,'state');await mkdir(project);const git=(...args)=>execFileSync('git',['-C',project,...args],{encoding:'utf8'});git('init','-b','main');git('config','user.name','任务管理验收');git('config','user.email','test@localhost');await writeFile(path.join(project,'README.md'),'initial');git('add','.');git('commit','-m','初始化任务管理验收项目');
@@ -26,6 +27,7 @@ for(const width of [1100,390])test(`archive, restore logs and correct a captured
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`deleted-${width}.png`)});}
  const adapter=path.join(root,'role.cjs');await writeFile(adapter,`#!${process.execPath}
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),args=process.argv.slice(2),text=fs.readFileSync(0,'utf8');const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length).split(String.fromCharCode(10))[0]);let result=context.report_template;
+if(context.input_analysis?.diagnosis){const d=context.input_analysis.diagnosis;assert.equal(context.read_only,true);assert.equal(d.report_draft.report.version,0);result.action='dispatch';result.summary='报告版本与当前模板不符';result.requests=['核对本轮模板，将报告 version 从 0 改为 1','保留 input_revision，再保存并续审'];result.evidence=['当前报告与模板'];fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
 if(context.repair_only){result=context.invalid_report;result.version=0;fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
 const contract=(id,verify)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'交付并核对实际内容',inputs:'原始需求',outputs:'app.txt',boundaries:['仅 app.txt'],verification:['Given 需求 | When 读取 | Then 内容为 delivered'],depends_on:verify?['BUILD']:[],delivery_scope:verify?'requirement':'function',criterion_ids:verify?['main:1','req:1:1']:['main:1'],check_ids:['check:1'],test_files:[],edit_files:verify?[]:['app.txt'],dispatch_requirements:verify?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verify?{kind:'verification',publication_source_task:null}:{})});
 if(context.stage==='plan')result.plan=[contract('BUILD',false),contract('VERIFY',true)];if(context.stage==='coverage')result.action='accept';
@@ -33,7 +35,31 @@ if(context.stage==='execute'){if(context.task.id==='BUILD')fs.writeFileSync(path
 if(context.stage==='review'){assert.equal(fs.readFileSync(path.join(context.workspace,'app.txt'),'utf8'),'delivered');result.evidence=context.receipts[context.task.id].evidence;if(context.task.id==='BUILD')result.version=0;}
 fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
 `);await chmod(adapter,0o755);
- const role={program:adapter,provider:'codex'};response=await api('/api/tasks',{name:'修正候选报告',agent:{task_type:'documentation',cwd:project,requirement:'交付 app.txt 并保留原始报告',worker:role,reviewer:role,auto_merge:true,checks:{'check:1':'Node content assertion'}}});assert.equal(response.status,201,await response.text());if(process.env.AUTO_MONITOR_UI_COVERAGE){await mkdir(process.env.AUTO_MONITOR_UI_COVERAGE,{recursive:true});await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,`management-before-reload-${width}-${Date.now()}.json`),JSON.stringify(await page.coverage.stopJSCoverage()));}await page.reload();if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});await page.locator('.task-button').filter({hasText:'修正候选报告'}).click();await page.getByRole('button',{name:'运行任务',exact:true}).click();const taskFile=path.join(state,'native-tasks/task-2.json'),run=path.join(state,'native-runs/task-2'),workflow=path.join(run,'workflow.json');await wait(taskFile,r=>r.task.status==='Failed');const before=JSON.parse(await readFile(workflow,'utf8'));assert.equal(before.calls,6);assert.equal(before.deliveries.filter(r=>r.kind==='candidate').length,1);
+ const role={program:adapter,provider:'codex'};response=await api('/api/tasks',{name:'修正候选报告',agent:{task_type:'documentation',cwd:project,requirement:'交付 app.txt 并保留原始报告',worker:role,reviewer:role,auto_merge:true,checks:{'check:1':'Node content assertion'}}});assert.equal(response.status,201,await response.text());if(process.env.AUTO_MONITOR_UI_COVERAGE){await mkdir(process.env.AUTO_MONITOR_UI_COVERAGE,{recursive:true});await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,`management-before-reload-${width}-${Date.now()}.json`),JSON.stringify(await page.coverage.stopJSCoverage()));}await page.reload();if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});await page.locator('.task-button').filter({hasText:'修正候选报告'}).click();
+ await openTaskSetting(page,'监控与恢复');
+ const monitor=page.getByRole('region',{name:'监控与恢复',exact:true});
+ const preference=monitor.getByRole('checkbox',{name:'任务失败时自动生成 AI 建议',exact:true});
+ await preference.waitFor();assert.equal(await preference.isChecked(),false);
+ if(width===1100)await preference.check();
+ await page.getByRole('button',{name:'运行任务',exact:true}).click();const taskFile=path.join(state,'native-tasks/task-2.json'),run=path.join(state,'native-runs/task-2'),workflow=path.join(run,'workflow.json');await wait(taskFile,r=>r.task.status==='Failed');const before=JSON.parse(await readFile(workflow,'utf8'));assert.equal(before.calls,6);assert.equal(before.deliveries.filter(r=>r.kind==='candidate').length,1);
+ await monitor.getByRole('heading',{name:'当前异常',exact:true}).waitFor();
+ if(width===390)await monitor.getByRole('button',{name:'生成 AI 建议',exact:true}).click();
+ try {await monitor.getByText('报告版本与当前模板不符',{exact:true}).waitFor({timeout:25000});}
+ catch(error){
+  const diagnostic=await api('/api/tasks/task-2/monitor-diagnosis',{}).then(response=>response.text());
+  throw new Error(diagnostic,{cause:error});
+ }
+ await monitor.getByText('核对本轮模板，将报告 version 从 0 改为 1',{exact:true}).waitFor();
+ const diagnosis=await api('/api/tasks/task-2/monitor-diagnosis',{}).then(r=>r.json());assert.equal(diagnosis.status,'ready');assert.equal(diagnosis.call,before.calls);
+ const repeated=await api('/api/tasks/task-2/monitor-diagnosis',{action:'analyze'}).then(r=>r.json());assert.equal(repeated.id,diagnosis.id);
+ const extra=JSON.parse(await readFile(path.join(run,'input-review-ledger.json'),'utf8'));assert.equal(extra.calls,1);
+ assert.deepEqual(JSON.parse(await readFile(workflow,'utf8')),before);
+ await monitor.getByText('查看依据与原始日志',{exact:true}).click();
+ await monitor.getByText('当前报告与模板',{exact:true}).waitFor();
+ await monitor.getByRole('button',{name:'打开报告修正',exact:true}).click();
+ const correction=page.getByRole('dialog',{name:'修正角色报告',exact:true});
+ await correction.getByRole('button',{name:'关闭',exact:true}).click();
+ await page.getByRole('tab',{name:'执行',exact:true}).click();
  await page.locator('#task-search').fill('task-2');await page.getByRole('combobox',{name:'筛选任务状态'}).selectOption('attention');await page.locator('.task-button[data-task-id="task-2"]:visible').waitFor();
  await page.locator('#task-search').fill('不存在');await page.getByRole('status').getByText('没有匹配的任务',{exact:true}).waitFor();await page.locator('#task-search').clear();await page.getByRole('combobox',{name:'筛选任务状态'}).selectOption('');
  await page.getByRole('button',{name:'查看错误与修正',exact:true}).click();const input=page.getByLabel('修正后的角色报告（JSON）',{exact:true});await page.waitForFunction(()=>!document.querySelector('.task-management textarea')?.disabled);const original=JSON.parse(await input.inputValue());assert.equal(original.version,0);const draft=await api('/api/tasks/task-2/report-draft',{}).then(r=>r.json());const guide=page.locator('.correction-guide');await guide.getByRole('heading',{name:'错误与修正指导'}).waitFor();await guide.getByText('查看本轮 JSON 模板',{exact:true}).click();assert.equal(await guide.locator('details').first().locator('pre').isVisible(),true);assert.equal(draft.template.version,1);assert.equal(draft.template.input_revision,original.input_revision);await guide.getByText('查看原始报告',{exact:true}).click();assert.equal(JSON.parse(await guide.locator('details').last().locator('pre').textContent()).version,0);

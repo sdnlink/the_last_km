@@ -34,7 +34,9 @@ export async function openWorkspacePanel(page,panel){
  const names={activity:'执行',assignments:'派单',browser:'浏览器',delivery:'交付',statistics:'统计',requirements:'需求',settings:'任务配置'};
  if(await panel.evaluate(node=>node.tagName==='DIALOG')){if(await panel.evaluate(node=>node.open))return;if(name)await page.getByRole('tab',{name:names[name],exact:true}).click();await page.getByRole('button',{name:'预览设置',exact:true}).click();return;}
  if(name==='settings'){
-  await openTaskSetting(page,await panel.locator(':scope > summary').textContent());
+  const nested=await panel.evaluate(node=>Boolean(node.parentElement.closest('.task-monitor')));
+  await openTaskSetting(page,nested?'监控与恢复':await panel.locator(':scope > summary').textContent());
+  if(nested&&!(await panel.evaluate(node=>node.open)))await panel.locator(':scope > summary').click();
   return;
  }
  if(name==='activity'&&await panel.locator('xpath=ancestor::details[contains(@class,"execution-raw")]').count()){

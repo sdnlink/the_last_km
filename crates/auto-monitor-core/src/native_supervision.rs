@@ -53,6 +53,8 @@ struct Store {
 #[derive(Default, Serialize, Deserialize)]
 struct Entry {
     #[serde(default)]
+    auto_diagnosis: bool,
+    #[serde(default)]
     preferences: Preferences,
     #[serde(default)]
     last_view: Value,
@@ -199,7 +201,10 @@ fn view(entry: &Entry, id: &str) -> Value {
         "cron":entry.preferences.cron,"timezone":entry.preferences.timezone,"provider":entry.preferences.provider,
         "next_run_at":if active { &entry.last_view["next_run_at"] } else { &Value::Null },
         "last_run_at":entry.last_view["last_run_at"],"last_report":entry.last_report,
-        "error":if entry.last_error.is_empty() { None } else { Some(entry.last_error.as_str()) },"read_only_intent":true})
+        "error":if entry.last_error.is_empty() { None } else { Some(entry.last_error.as_str()) },"read_only_intent":true,"auto_diagnosis":entry.auto_diagnosis})
+}
+pub(crate) fn diagnosis_enabled(directory: &Path, task: &str) -> Result<bool, String> {
+    Ok(load(directory)?.scopes.get(task).is_some_and(|entry| entry.auto_diagnosis))
 }
 /// Configure the built-in schedule. Reading and updating require no Paseo executable.
 pub fn operate(directory: &Path, task: Option<&str>, payload: &Value) -> Result<Value, String> {
@@ -207,9 +212,17 @@ pub fn operate(directory: &Path, task: Option<&str>, payload: &Value) -> Result<
         return Err("任务编号无效".into());
     }
     let action = payload["action"].as_str().unwrap_or("get");
-    if !["get", "save", "pause", "resume"].contains(&action) {
+    if !["get", "save", "pause", "resume", "diagnosis"].contains(&action) {
         return Err("不支持此巡检日程操作".into());
     }
+    let auto_diagnosis = if action == "diagnosis" {
+        if task.is_none() {
+            return Err("自动诊断须按任务启用".into());
+        }
+        Some(payload["enabled"].as_bool().ok_or("自动诊断设置须为布尔值")?)
+    } else {
+        None
+    };
     let requested = if action == "save" {
         let mut preferences:Preferences = serde_json::from_value(json!({"cron":payload["cron"],"timezone":payload["timezone"],"provider":payload.get("provider").unwrap_or(&json!("native"))})).map_err(|_|"巡检日程配置无效")?;
         preferences.validate()?;
@@ -226,6 +239,9 @@ pub fn operate(directory: &Path, task: Option<&str>, payload: &Value) -> Result<
         let mut store = load(directory)?;
         let scope = task.unwrap_or("global");
         let entry = store.scopes.entry(scope.into()).or_default();
+        if let Some(enabled) = auto_diagnosis {
+            entry.auto_diagnosis = enabled;
+        }
         if let Some(preferences) = requested {
             entry.preferences = preferences;
         }

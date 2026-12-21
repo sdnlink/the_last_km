@@ -70,6 +70,7 @@ pub struct ModuleUpdate {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ModuleEvent {
     Started,
+    TaskStateChanged,
     Output {
         stream: &'static str,
         bytes: Vec<u8>,
@@ -157,6 +158,56 @@ impl Drop for ControlListener {
 }
 
 impl Session {
+    // AM-CONTRACT MON3: Only a persisted failed AI task can start an advice call.
+    fn monitor_diagnosis(&self, task_id: &str, action: &str) -> Result<Value, String> {
+        let directory = self.0.directory.as_ref().ok_or("诊断需要持久化数据目录")?;
+        if !matches!(action, "get" | "analyze" | "auto") {
+            return Err("不支持此诊断操作".into());
+        }
+        if action == "auto" && !crate::native_supervision::diagnosis_enabled(directory, task_id)? {
+            return Ok(json!({"status":"unavailable"}));
+        }
+        let state = self.0.state.lock().unwrap();
+        let record = state.records.iter().find(|record| record.task.id == task_id).ok_or("任务不存在")?;
+        if record.legacy || record.agent.is_none() || record.task.status != RunStatus::Failed
+            || state.running.contains_key(task_id)
+        {
+            return Ok(json!({"status":"unavailable"}));
+        }
+        let run = directory.join("native-runs").join(task_id);
+        let fallback = record.details.values().next().map(String::as_str).unwrap_or("");
+        let Some(failure) = crate::agent_workflow::monitor_diagnosis::Failure::read(&run, fallback)? else {
+            return Ok(json!({"status":"unavailable"}));
+        };
+        let mut active = self.0.input_reviews.lock().unwrap();
+        let mut value = failure.view()?;
+        if value["status"] == "analyzing" && !active.contains_key(task_id) {
+            value["status"] = json!("failed");
+            value["error"] = json!("诊断已中断，原始错误已保留，可手动重试。");
+        }
+        if action == "get" || value["status"] == "ready" || action == "auto" && value["status"] != "idle" {
+            return Ok(value);
+        }
+        if active.contains_key(task_id) {
+            return if value["status"] == "analyzing" { Ok(value) } else { Err("当前任务已有 Reviewer 分析，请稍后再试".into()) };
+        }
+        if self.is_shutting_down() {
+            return Err("程序正在退出，诊断尚未启动".into());
+        }
+        let control = Arc::new(AtomicU8::new(0));
+        failure.start()?;
+        value["status"] = json!("analyzing");
+        value["error"] = Value::Null;
+        active.insert(task_id.into(), control.clone());
+        let session = self.clone();
+        let task_id = task_id.to_owned();
+        thread::spawn(move || {
+            failure.execute(&run, &control);
+            session.0.input_reviews.lock().unwrap().remove(&task_id);
+        });
+        Ok(value)
+    }
+
     pub fn control_listener(
         &self,
         emit: impl FnMut(ModuleUpdate) + Clone + Send + 'static,
@@ -165,6 +216,17 @@ impl Session {
         let stopping = stop.clone();
         let session = self.clone();
         let thread = thread::spawn(move || {
+            let failed_tasks = {
+                let state = session.0.state.lock().unwrap();
+                state.records.iter()
+                    .filter(|record| record.agent.is_some() && record.task.status == RunStatus::Failed)
+                    .map(|record| record.task.id.clone()).collect::<Vec<_>>()
+            };
+            for task_id in failed_tasks {
+                if let Err(error) = session.monitor_diagnosis(&task_id, "auto") {
+                    eprintln!("任务 {task_id} 未启动失败诊断：{error}");
+                }
+            }
             let mut previous_error = String::new();
             let mut recovery_cursor = 0;
             let mut retention_at = std::time::Instant::now() - std::time::Duration::from_secs(60);
@@ -923,6 +985,9 @@ impl Session {
         payload: Value,
     ) -> Result<Value, String> {
         validate_id(task_id)?;
+        if action == "monitor-diagnosis" {
+            return self.monitor_diagnosis(task_id, payload["action"].as_str().unwrap_or("get"));
+        }
         if action == "cancel-input-review" {
             let reviews = self.0.input_reviews.lock().unwrap();
             let control = reviews.get(task_id).ok_or("当前没有正在分析的需求")?;
@@ -975,7 +1040,11 @@ impl Session {
                 .as_object_mut()
                 .ok_or("巡检操作须为对象")?
                 .insert("task_id".into(), json!(task_id));
-            return self.service_operation("supervision", payload);
+            let value = self.service_operation("supervision", payload.clone())?;
+            if payload["action"] == "diagnosis" && payload["enabled"] == true {
+                let _ = self.monitor_diagnosis(task_id, "auto");
+            }
+            return Ok(value);
         }
         let mut state = self.0.state.lock().unwrap();
         let index = state
@@ -2205,7 +2274,10 @@ impl Session {
             } else {
                 record.task.status = RunStatus::Pending;
             }
-            if let Err(error) = session.persist(record) {
+            let agent = record.agent.is_some();
+            let failed = agent && record.task.status == RunStatus::Failed && signal == 0;
+            let persisted = session.persist(record);
+            if let Err(error) = &persisted {
                 eprintln!("任务 {} 状态保存失败：{error}", worker_id);
             }
             state.running.remove(&worker_id);
@@ -2217,6 +2289,14 @@ impl Session {
             drop(state);
             for event in failures {
                 emit(event);
+            }
+            if agent {
+                emit(ModuleUpdate { task_id: worker_id.clone(), module_id: String::new(), event: ModuleEvent::TaskStateChanged });
+            }
+            if failed && persisted.is_ok() {
+                if let Err(error) = session.monitor_diagnosis(&worker_id, "auto") {
+                    eprintln!("任务 {} 未启动失败诊断：{error}", worker_id);
+                }
             }
             break;
         });

@@ -395,7 +395,7 @@ main {padding:22px 24px 28px;}
   margin-bottom:var(--settings-gap);
 }
 .task-settings-header h2 {font-size:19px;font-weight:650;letter-spacing:-.015em;}
-.task-settings-content>details>form {
+.task-settings-content>details>form,.task-monitor>details>form {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));
   gap:var(--settings-gap);
@@ -406,7 +406,7 @@ main {padding:22px 24px 28px;}
   background:var(--surface);
 }
 .task-settings-content>details>form+form {margin-top:12px;}
-.task-settings-content>details>form>:is(h3,button,p,div) {grid-column:1/-1;}
+:is(.task-settings-content>details,.task-monitor>details)>form>:is(h3,button,p,div) {grid-column:1/-1;}
 .task-settings-content h3 {font-size:14px;font-weight:650;}
 .task-settings-content>details>form>button {justify-self:end;}
 .task-settings-content>details>form>label:has(textarea) {grid-column:1/-1;}
@@ -485,6 +485,13 @@ main {padding:22px 24px 28px;}
 .task-settings-content .supervision-panel>:is(p,time) {margin:0 0 12px;}
 .task-settings-content .supervision-panel>[role="alert"] {margin:12px 0 0;}
 .task-settings-content .supervision-panel .form-actions {flex-wrap:wrap;padding-bottom:0;}
+.task-monitor>details {margin:12px 0;}
+.task-monitor .monitor-switch {display:flex;align-items:center;gap:8px;margin:12px 0;}
+.task-monitor [data-failure] {margin:12px 0;padding:var(--settings-padding);border:1px solid var(--line);border-radius:10px;background:var(--surface-2);overflow-wrap:anywhere;}
+.task-monitor [data-failure] h3 {margin:0 0 8px;font-size:14px;}
+.task-monitor [data-failure] :is([data-reason],[data-summary],li) {white-space:pre-wrap;}
+.task-monitor [data-failure] ol:empty {display:none;}
+.task-monitor [data-failure] .form-actions {flex-wrap:wrap;justify-content:flex-start;}
 .task-settings-content .retention-panel>form>label {grid-column:1/-1;}
 .task-settings-content .retention-panel label:has(input[type="checkbox"]) {display:flex;align-items:center;}
 .task-settings-content .retention-policy-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:var(--settings-gap);}

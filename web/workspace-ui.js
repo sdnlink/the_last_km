@@ -140,6 +140,7 @@ function taskSettings(root,task,id,trigger,header){
   if(selected)return;
   let saved='';try{saved=localStorage.getItem(`auto-monitor.settings.${task.id}`)||'';}catch{}
   if(saved==='资源配额'||saved==='资源与配额')saved='runtime';
+  if(['任务巡检','recovery-followup','持续跟踪与恢复'].includes(saved))saved='monitor';
   select(panels.find(panel=>options.get(panel).dataset.category===saved)||panels[0]);
  }};
 }

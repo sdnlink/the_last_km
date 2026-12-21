@@ -203,7 +203,7 @@ fn save_status(
     error: &str,
     report: Option<&Value>,
 ) -> Result<(), String> {
-    save_json(&folder.join("status.json"),&json!({"id":request["id"],"original_text":request["text"],"created_at":request["created_at"],"updated_at":now(),"status":state,"error":error,"summary":report.and_then(|r|r["summary"].as_str()),"requirements":report.and_then(|r|r["requests"].as_array()).map(|rows|rows.iter().filter(|row|row.is_string()).collect::<Vec<_>>())})).map_err(err)
+    save_json(&folder.join("status.json"),&json!({"id":request["id"],"original_text":request["text"],"created_at":request["created_at"],"updated_at":now(),"status":state,"error":error,"summary":report.and_then(|r|r["summary"].as_str()),"requirements":report.and_then(|r|r["requests"].as_array()).map(|rows|rows.iter().filter(|row|row.is_string()).collect::<Vec<_>>()),"evidence":report.and_then(|r|r["evidence"].as_array())})).map_err(err)
 }
 pub(crate) fn mark_analyzing(run: &Path, id: &str) -> Result<(), String> {
     let folder = root(run, id);
@@ -259,6 +259,7 @@ impl Outcome {
     pub(crate) fn publish(self) -> Result<(), String> {
         let (status, error) = match self.error.as_deref() {
             Some(error) => ("failed", error),
+            None if self.request.get("diagnosis").is_some() => ("ready", ""),
             None => ("queued", ""),
         };
         save_status(
@@ -274,12 +275,21 @@ impl Outcome {
 /// The caller holds request.lock and owns cancellation for this analysis only.
 pub(crate) fn execute(run: &Path, id: &str, control: &AtomicU8) -> Result<Outcome, String> {
     let folder = root(run, id);
+    execute_request(run, folder, control)
+}
+
+pub(crate) fn execute_diagnosis(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Outcome, String> {
+    execute_request(run, folder, control)
+}
+
+fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Outcome, String> {
     let request: Value =
         serde_json::from_slice(&fs::read(folder.join("request.json")).map_err(err)?)
             .map_err(err)?;
+    let diagnosis = request.get("diagnosis");
     let mut saved_report = None;
     let result = (|| {
-        if folder.join("accepted-report.json").exists() {
+        if diagnosis.is_none() && folder.join("accepted-report.json").exists() {
             let report: Value = serde_json::from_slice(
                 &fs::read(folder.join("accepted-report.json")).map_err(err)?,
             )
@@ -326,7 +336,12 @@ pub(crate) fn execute(run: &Path, id: &str, control: &AtomicU8) -> Result<Outcom
         let execution = folder.join(format!("attempt-{attempt}"));
         fs::create_dir_all(&execution).map_err(err)?;
         let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
-        let analysis = json!({"original_text":request["text"],"current_requirements":state.config.requirement,"queued_requirements":state.requirement_queue,"accepted_deliveries":state.deliveries,"settings_path":run.parent().and_then(Path::parent).ok_or("任务设置目录无效")?.join("agent-settings.json")});
+        let settings_path = run.parent().and_then(Path::parent).ok_or("任务设置目录无效")?.join("agent-settings.json");
+        let analysis = if let Some(failure) = diagnosis {
+            json!({"diagnosis":failure,"settings_path":settings_path})
+        } else {
+            json!({"original_text":request["text"],"current_requirements":state.config.requirement,"queued_requirements":state.requirement_queue,"accepted_deliveries":state.deliveries,"settings_path":settings_path})
+        };
         checkpoint.phase = RunPhase::Plan;
         checkpoint
             .receipts
@@ -359,6 +374,11 @@ pub(crate) fn execute(run: &Path, id: &str, control: &AtomicU8) -> Result<Outcom
         state.paseo_programs.clear();
         state.report_repairs = 0;
         state.merge_verification = None;
+        if diagnosis.is_some() {
+            state.invalid_report = None;
+            state.last_error.clear();
+            checkpoint.receipts.retain(|key, _| key == "/input/queue-analysis");
+        }
         let started = Instant::now();
         let response = invoke(&execution, &mut state, &checkpoint, control, &mut |_, _| {});
         let seconds = started.elapsed().as_secs_f64();
@@ -400,7 +420,7 @@ pub(crate) fn execute(run: &Path, id: &str, control: &AtomicU8) -> Result<Outcom
         )
         .map_err(err)?;
         if control.load(Ordering::Acquire) != 0 {
-            return Err("需求分析已取消，原文已保留".into());
+            return Err(if diagnosis.is_some() { "诊断已取消，原始记录已保留" } else { "需求分析已取消，原文已保留" }.into());
         }
         // Validate before caching: a malformed report must be re-analysed, not replayed.
         if report["action"] != "dispatch" || report["requests"].as_array().is_none_or(Vec::is_empty)
@@ -410,6 +430,14 @@ pub(crate) fn execute(run: &Path, id: &str, control: &AtomicU8) -> Result<Outcom
                 .filter(|s| !s.is_empty())
                 .unwrap_or("Reviewer 尚未形成可执行需求，请查看分析结论")
                 .into());
+        }
+        if diagnosis.is_some() {
+            if report["requests"].as_array().is_none_or(|rows| rows.is_empty() || rows.iter().any(|row| row.as_str().is_none_or(|text| text.trim().is_empty())))
+                || [&report["plan"], &report["modules"]].iter().any(|value| value.as_array().is_some_and(|rows| !rows.is_empty()))
+            {
+                return Err("Reviewer 未返回有效的只读诊断和修正步骤".into());
+            }
+            return save_json(&folder.join("accepted-report.json"), &report).map_err(err);
         }
         save_json(&folder.join("accepted-report.json"), &report).map_err(err)?;
         enqueue(run, &folder, &request, &report)

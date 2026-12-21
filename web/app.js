@@ -8,7 +8,7 @@ import {retentionCreation,retentionPanel} from "./retention-ui.js";
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
 import { createTransport, createRefreshQueue, createTaskPoller } from "./transport.js";
 import { initializeLayout, initializeTheme } from "./layout.js";
-import {supervisionPanel,supervisionCreation,recoveryFollowupPanel} from "./supervision-ui.js";
+import {taskMonitorPanel,supervisionCreation,recoveryFollowupPanel} from "./supervision-ui.js";
 import { initializeOverview, legacyPanel } from "./overview-ui.js";
 import { moduleHistory } from "./log-ui.js";
 import {taskManagement,initializeArchives} from "./task-management-ui.js";
@@ -237,6 +237,7 @@ function logStreams(panel) {
 }
 
 function applyUpdate(update) {
+  if (update.kind === 'task_state_changed') { taskPoller?.request(); return; }
   const taskView = views.get(update.task_id);
   const view = taskView?.modules.get(update.module_id);
   if (!view) return;
@@ -303,9 +304,8 @@ function addTask(task, transport) {
   const agent = task.kind === "agent" ? agentPanel(task, transport, refreshTasks, report) : null;
   if (agent) {page.dataset.agentTaskId=task.id;agent.removeAttribute("data-agent-task-id");page.append(agent);}
   if (task.kind === "legacy") page.append(legacyPanel(task,transport,report));
-  const supervision=supervisionPanel(transport,task.id),retention=retentionPanel(transport,task.id);page.append(supervision,retention);
   const followup = agent && !task.workflow?.directory_project ? recoveryFollowupPanel(task, transport, refreshTasks) : null;
-  if (followup) page.append(followup);
+  const supervision=taskMonitorPanel(task,transport,followup),retention=retentionPanel(transport,task.id);page.append(supervision,retention);
   const modules = new Map();
   for (const module of task.modules) {
     const panel = template.content.firstElementChild.cloneNode(true);
@@ -341,6 +341,7 @@ function addTask(task, transport) {
     await refreshTasks().catch(report);
   }, report);
   page.append(management);
+  supervision.addEventListener('open-report-correction',()=>management.openCorrection());
   if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
   const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));page.append(dashboard.statistics);
   dashboard.panel.addEventListener('open-report-correction',()=>management.openCorrection());
@@ -467,6 +468,7 @@ function updateTask(task) {
   const view = views.get(task.id);
   if (!view) return;
   view.task = task;
+  view.supervision.update(task);
   view.management?.update(task,taskDirectoryDialog.dataset.taskId===task.id&&taskDirectoryDialog.matches(':popover-open'));
   const active = ["Running", "Pausing", "Stopping"].includes(task.status);
   const autoWaiting=automaticRecoveryPending(task),runnable=task.modules.some(module=>module.runnable),approval=task.workflow?.plan_approval?.status,needsApproval=["plan_pending","module_pending"].includes(approval);
@@ -494,7 +496,7 @@ function updateTask(task) {
     if (activeStates.has(task.status)) { view.agent?.tick(task); view.dashboard.tick(task); }
     return;
   }
-  view.agent?.update(task);view.dashboard?.update(task);view.followup?.update(task);
+  view.agent?.update(task);view.dashboard?.update(task);
   view.confirmation.hidden=active||!needsApproval;
   view.replan.hidden=active||!task.workflow?.recovery_replan_revision;
   view.confirmation.textContent=approval==="module_pending"?"查看待签收模块":"查看待确认方案";
@@ -656,7 +658,7 @@ async function initialize() {
     }
   });
   taskPoller = createTaskPoller({ refresh: refreshTasks, onError: report, focus: transport.nativeWindow ? window : null, delay: () =>
-    [...views.values()].some(({task}) => activeStates.has(task.status) || automaticRecoveryPending(task) || task.workflow?.input_reviews?.some(row => row.status === 'analyzing')) ? 2000 : 10000 });
+    [...views.values()].some(({task,supervision}) => activeStates.has(task.status) || automaticRecoveryPending(task) || supervision.isAnalyzing() || task.workflow?.input_reviews?.some(row => row.status === 'analyzing')) ? 2000 : 10000 });
   taskPoller.schedule();
   window.addEventListener("pagehide", () => taskPoller.stop(), { once: true });
   if(transport.desktopReady){

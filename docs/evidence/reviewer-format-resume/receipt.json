@@ -1,0 +1,81 @@
+{
+  "task": "task-1",
+  "local_evidence_root": "/tmp/am-first-party-unified-20261221/live-model",
+  "entrypoint": "auto-monitor-cli tasks retry-report, tasks run",
+  "cli_sha256": "7a9314ae79c09d8acc72d3fc92c7819f63415202f7683eb0bc924f47dc154055",
+  "original_calls": 3,
+  "original_tokens": 114501,
+  "binding": {
+    "candidate_id": "153f02439e257584ba71831219575197a89cb59a",
+    "input_revision": "1797792362-task-1",
+    "run_id": "task-1"
+  },
+  "observed_budget_used": {
+    "calls": 10,
+    "cost_usd": 0.0,
+    "seconds": 528.31666906,
+    "tokens": 350643,
+    "unknown_cost_turns": 10,
+    "unknown_token_turns": 1
+  },
+  "format_operator_repair": true,
+  "check_results": {
+    "A-1": 1,
+    "A-1:syntax": 0,
+    "syntax": 0
+  },
+  "artifacts": {
+    "state-dir-watch-final.json": "9016c653862eb47df49e9c02ab823ea3ce3e0f715a8fe2a599f1dcecadba0318",
+    "reviewer-format-build.log": "c542ee3d3050c269dc2bfee9d768b11a36af5988397fb02154564cc483567e4d",
+    "reviewer-format-correction-result.json": "4aa9b8bc24d89e2c61256fd65c6c34bb014753746836e7a2c9246804d9e68ed8",
+    "state-dir-data/native-runs/task-1/report-corrections/3-a4ac811680075ba7de6841d391ef04002e199b677480af16cfeea60a769a0a4c.json": "e62d96de7c9d70eca07e46981ef0dfc3c4d9fad37a51d835eade1389641bdfbb",
+    "state-dir-data/native-runs/task-1/spec-check/000004/attempt-0001/result.json": "0d1d5ff6660a226ce178895ced8a9a2786b5b8deb0536d2658fd520f8166f0b4",
+    "reviewer-criteria-units.log": "33a04737f11cebb585d7cd8c8f147298aaea122770360e5e6d290f3ccfdb7505",
+    "state-dir-data/native-runs/task-1/turns/000001/report.json": "c06787e0e694ced35e8ed00acfdbe26aa9e469b4eccc80e1e8f990a82f319cfe",
+    "state-dir-data/native-runs/task-1/turns/000002/report.json": "04a3f75216290de2825d408d853dda3eedd99b9c7319772dcbdb6607d36d152e",
+    "state-dir-data/native-runs/task-1/turns/000003/report.json": "87a7768930f9b54ab70ee859e2daf99bf6aae00053a027abbbc358938231c8e6",
+    "state-dir-data/native-runs/task-1/turns/000004/report.json": "0ef0c4dd2dd7224d72fcebc2293ff8224b8dc5550525012b943684f12545ab79",
+    "state-dir-data/native-runs/task-1/turns/000005/report.json": "064d86c27324d9573d690cd3361aafacfbdbd9670835178da4ed08079f62944c",
+    "state-dir-data/native-runs/task-1/turns/000006/report.json": "39a7be7b293fefa4b204fb86fab9104e8907b692a5daa422b7474b19f5c67d84",
+    "state-dir-data/native-runs/task-1/planning/requirements/8d0f6b475cda4803f30e7c17021ed9a9fc3f17f205c59d3cfab1935b53d81c2c/docs/requirements/T-1.md": "f2313c0e40a7cce6e10cb2de5cf432b122983025d9092f3326790bb83f880162",
+    "state-dir-data/native-runs/task-1/planning/requirements/8d0f6b475cda4803f30e7c17021ed9a9fc3f17f205c59d3cfab1935b53d81c2c/docs/requirements/T-2.md": "c57fa30b1b34b9d090bb4ed659c39fc0c94e2967bf0f87f2d15d30352eeee5a2",
+    "reviewer-criteria-instrumented/unit/tests.log": "7ecbe6b3ca7d1941c791b89ff1727cda31cfd4f2249b9bf0a73ab589419dbafa",
+    "reviewer-criteria-instrumented/codex/tests.log": "eb1a3cd2b415883234ba7751845f8f0c7e070fbce30c378dfb069c8cdbf8f989",
+    "reviewer-criteria-instrumented/candidate.lcov": "affdbe5d17cb3105d7cfc7d3fc9a9ec8787f43ff9be9e98b7f8c625bc811a9b8",
+    "reviewer-criteria-instrumented/diff-lines.json": "a2caadbd7c12db7446d2675f31ff51deacb8c3ef5d560ada623e4b5f89387c71",
+    "state-dir-data/native-runs/task-1/turns/000007/execution.json": "a6533bd4cd5f82ca8b421e3346e727ed32c8012ddad12a408fa7393d5472a909",
+    "state-dir-data/native-runs/task-1/turns/000008/report.json": "da977da0ce41267f706b9ced2fcfc6962eea89e0a1102b17cd63fe1480b61f02",
+    "state-dir-data/native-runs/task-1/turns/000009/report.json": "06a443e91d2c9cf0593479e6ef99bc3dc9f938351dabde4b6c25a678a50cd28d",
+    "state-dir-data/native-runs/task-1/turns/000010/report.json": "f18a3e3954126c4f4d2b76f45e9f8f22ce41a03c17e3c29a1a4e83e0fa7fd91b",
+    "state-dir-data/native-runs/task-1/turns/000010/execution.json": "8627113a8cf8af2d48d8dc853274634266f528fdc69a05e42fcb2fba33d9d0d3"
+  },
+  "pipeline_acceptance_complete": false,
+  "incremental_coverage": {
+    "baseline": "a19461867800229690a71b5a82d669095497f7f5",
+    "candidate": "1631120c08a911d2dd01638d2b387fe0c5550a52",
+    "tree": "07716f7b4679993aa4234f462a6191c3d35d107b",
+    "changed_production_lines": 115,
+    "covered_production_lines": 104,
+    "scope": [
+      "agent_execution_policy.rs",
+      "agent_turn.rs",
+      "agent_verification.rs",
+      "agent_workflow.rs",
+      "native_isolation.rs",
+      "workflow_contract.rs"
+    ]
+  },
+  "live_referee_recovery": {
+    "failed_call": 7,
+    "failed_stage": "plan_assignments",
+    "interruption": "no output",
+    "referee_call": 8,
+    "action": "replan",
+    "resumed_phase": "plan"
+  },
+  "live_status": {
+    "phase": "plan_assignments",
+    "started_calls": 11,
+    "last_error": "report-format: invalid report format: 派单 T-1 覆盖 T-2，须通过 depends_on 等待前置需求 T-1 的业务派单"
+  }
+}

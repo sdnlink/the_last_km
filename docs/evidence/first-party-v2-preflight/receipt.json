@@ -1,0 +1,122 @@
+{
+  "admission": {
+    "source_head": "0883cd03958af91530bc2701835161dd1cc03a20",
+    "snapshot": "9ee733fc8950d860c5368f07c96bd4647ef70270",
+    "policy_commit": "76eafae9ea8aca42370f1f936b4f7b2266fe9661",
+    "task": {
+      "id": "task-1",
+      "modules": [
+        {
+          "id": "agent",
+          "name": "需求开发与独立验收",
+          "status": "Pending"
+        }
+      ],
+      "name": "Auto Monitor 项目策略准备度核对",
+      "status": "Pending"
+    },
+    "coverage_ids": [
+      "browser-lines",
+      "node-lines",
+      "python-lines",
+      "rust-lines"
+    ],
+    "role_calls": 0
+  },
+  "temp_coverage": {
+    "agent_verification.rs": {
+      "1424": 2,
+      "1425": 2,
+      "1426": 6,
+      "1427": 6,
+      "1428": 6
+    },
+    "native_isolation.rs": {
+      "328": 12
+    }
+  },
+  "root_policy_active": false,
+  "actual_model_review": false,
+  "artifacts": {
+    "admission.json": {
+      "path": "/tmp/am-self-readiness-20261221/admission.json",
+      "sha256": "a638f25b567fb312c5f6849e8e4c9617f0f3dda28f7378be2d7587334cc6e5fe"
+    },
+    "admission.log": {
+      "path": "/tmp/am-self-readiness-20261221/admission.log",
+      "sha256": "09b694df573364650e980963fdb47501405c632ea78d6bbba7c092019062f2d0"
+    },
+    "watch.log": {
+      "path": "/tmp/am-self-readiness-20261221/watch.log",
+      "sha256": "ca7401b1bf7afbc83c4cd312fd6bc5e96b8cc542ab80136d785cd4f4ffabcbe7"
+    },
+    "setup.py": {
+      "path": "/tmp/am-self-readiness-20261221/setup.py",
+      "sha256": "0b56cdaa609553980d6751f0d6115550df909e695e1e8dfae8f8d4c204d0b593"
+    },
+    "cargo-readonly.log": {
+      "path": "/tmp/am-self-readiness-20261221/cargo-readonly.log",
+      "sha256": "3141198a19da3bd5ea5f098acfe35619175c0a98e6cd1f4442ba4402a6bdc18e"
+    },
+    "cargo-local-registry.log": {
+      "path": "/tmp/am-self-readiness-20261221/cargo-local-registry.log",
+      "sha256": "e5fd70573092946b76c9a96fe7b991d134f9203de02660d16b7b83a5356ad6d8"
+    },
+    "native-cargo-first.log": {
+      "path": "/tmp/am-self-readiness-20261221/native-cargo-first.log",
+      "sha256": "5b1de420f11972f5171697efa81d9d1252d3fc72ad94f701fd710ae6c829d441"
+    },
+    "native-cargo-v2.log": {
+      "path": "/tmp/am-self-readiness-20261221/native-cargo-v2.log",
+      "sha256": "9031f02dda59b7632591063abde6c71989b83d70869e9192309ffef4ec684e8f"
+    },
+    "native-cargo-stderr-v2.log": {
+      "path": "/tmp/am-self-readiness-20261221/native-cargo-stderr-v2.log",
+      "sha256": "92d70a7a35c99d9712447e9540f25053daeb9b5b8bb730dba22f3c81a820bdc5"
+    },
+    "temp-instrumented.log": {
+      "path": "/tmp/am-self-readiness-20261221/temp-instrumented.log",
+      "sha256": "c60792312df1e6f3be6fb42e25fda4983d22079a739292c5c0b83a08b2a9f1f7"
+    },
+    "temp.lcov": {
+      "path": "/tmp/am-self-readiness-20261221/temp.lcov",
+      "sha256": "15c9d362681e0fa30042b531c2df43bc3107341fca74e2433bf3b9f10cf08abf"
+    },
+    "temp-coverage.json": {
+      "path": "/tmp/am-self-readiness-20261221/temp-coverage.json",
+      "sha256": "b3a5d298280048f88841e7c856546821b2491a67121cdccf222cb082ed46b7d3"
+    },
+    "clippy.log": {
+      "path": "/tmp/am-self-readiness-20261221/clippy.log",
+      "sha256": "7914228c21dc6fe21d0799c64fc13abdf0c0e2f8993e9d1a5a491caf8362a0f5"
+    },
+    "build.log": {
+      "path": "/tmp/am-self-readiness-20261221/build.log",
+      "sha256": "8519247345b3fea1fb4a6de7b4fa1179b1d6e8f11716c0f37d1b7266a9a39b6e"
+    },
+    "regression.log": {
+      "path": "/tmp/am-self-readiness-20261221/regression.log",
+      "sha256": "4e3891668d4944dd282e59b57aad0482b0cf7b087dcdf9f8fd5d92d9f06d3551"
+    },
+    "rust-lines.sh": {
+      "path": "/tmp/am-self-readiness-20261221/rust-lines.sh",
+      "sha256": "e8500c5ae483bc088dbafa071082ee3578e2de10d2868bc0f91565894de58a76"
+    },
+    "rust-lines.log": {
+      "path": "/tmp/am-self-readiness-20261221/rust-lines.log",
+      "sha256": "28ca8e10a37a78976c0a927814aae45f14e68067f46f5dd6797b4623eaa40170"
+    },
+    "current-rust.lcov": {
+      "path": "/tmp/am-self-readiness-20261221/current-rust.lcov",
+      "sha256": "8d11a819a4611a06dbc3ca6d1642273d7bf81c58df0c765d7bfc2ad7121bfbba"
+    },
+    "current-rustsec.log": {
+      "path": "/tmp/am-self-readiness-20261221/current-rustsec.log",
+      "sha256": "eb44445c91458ee1ac6e930393562f008979b9af3582cc8965da2914ea5cb819"
+    },
+    "current-secrets.log": {
+      "path": "/tmp/am-self-readiness-20261221/current-secrets.log",
+      "sha256": "f7ebc526a2bc457717e5b8b67aa7fc1089dbcc267d453adbbdb00f0d2fd78d67"
+    }
+  }
+}

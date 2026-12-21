@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "PEC1"
+  ],
+  "content": "采集器保存 POSIX Python 进程在 execv 替换前的覆盖分片，沿用 Windows 与未启用子进程采集的配置。",
+  "functions": [
+    {
+      "id": "PEC-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "collect_python_coverage",
+      "signature": "fn collect_python_coverage(&mut self, collector: &crate::coverage_collection::FrozenCollector, python: &crate::coverage_collection::PythonCollector) -> Result<Value, String>",
+      "criterion_ids": [
+        "PEC1"
+      ],
+      "steps": [
+        "在 POSIX 的子进程采集配置启用 Coverage.py 的 execv 补丁。",
+        "用原生控制台兼容入口验证进程映像替换前的源码命中。"
+      ],
+      "comment": "采集器保存 POSIX Python 进程在 execv 替换前的覆盖分片，沿用 Windows 与未启用子进程采集的配置。"
+    }
+  ]
+}

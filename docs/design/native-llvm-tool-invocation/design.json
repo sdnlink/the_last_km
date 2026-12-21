@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "LTI1",
+    "LTI2"
+  ],
+  "content": "控制器在隔离内直接调用已冻结的 LLVM 工具，保留工具路径、分离每个参数和执行日志；工具失败时记录原始诊断路径并阻断覆盖门禁。",
+  "functions": []
+}

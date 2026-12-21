@@ -1465,6 +1465,17 @@ prompt=sys.stdin.read()
 context=json.loads(prompt.split('本轮输入：',1)[1].splitlines()[0])
 root=pathlib.Path(context['execution_root'])
 args=sys.argv[1:]
+if os.environ.get('AUTO_MONITOR_TEST_CODEX_STATE'):
+    state=pathlib.Path(os.environ['CODEX_HOME'])
+    (state/'startup-marker').write_text('ready')
+    assert not (state/'auth.json').exists()
+    assert not (state.parent/'peer.txt').is_symlink()
+    try:
+        (state.parent/'peer.txt').write_text('forbidden')
+    except OSError:
+        pass
+    else:
+        raise AssertionError('peer of Codex state directory is writable')
 if {cli_mode}:
     assert os.environ.get('OPENAI_API_KEY')!='synthetic-task-codex-key'
     assert os.environ.get('OPENAI_BASE_URL')!='https://task-gateway.example/v1'
@@ -2976,6 +2987,107 @@ fn invalid_or_absent_reports_exhaust_two_repairs_and_wait_for_human_without_arbi
         assert_eq!(open_run(&resumed.checkpoint_directory, &resumed.binding).unwrap().phase, RunPhase::Waiting);
     }
 }
+#[test]
+fn configured_codex_state_directory_is_writable_in_native_role() {
+    let (fixture, _, _) = setup();
+    let home = fixture.0.join("codex-state");
+    fs::create_dir(&home).unwrap();
+    let peer = fixture.0.join("peer.txt");
+    fs::write(&peer, "original").unwrap();
+    let result = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "codex_verification_starts_in_the_execution_directory_with_readonly_source"])
+        .env("CODEX_HOME", &home)
+        .env("AUTO_MONITOR_TEST_CODEX_STATE", "1")
+        .output().unwrap();
+    assert!(result.status.success(), "{}\n{}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));
+    assert_eq!(fs::read_to_string(home.join("startup-marker")).unwrap(), "ready");
+    assert_eq!(fs::read_to_string(peer).unwrap(), "original");
+}
+
+#[test]
+fn configured_codex_state_directory_cannot_overlap_candidate_or_task_data() {
+    if std::env::var_os("AUTO_MONITOR_TEST_CODEX_OVERLAP").is_none() {
+        let result = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "configured_codex_state_directory_cannot_overlap_candidate_or_task_data"])
+            .env("AUTO_MONITOR_TEST_CODEX_OVERLAP", "1")
+            .output().unwrap();
+        assert!(result.status.success(), "{}\n{}", String::from_utf8_lossy(&result.stdout), String::from_utf8_lossy(&result.stderr));
+        return;
+    }
+    let (fixture, project, mut input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    input["agent"]["reviewer"] = json!({"provider":"codex","program":"/usr/bin/false"});
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    let run = data.join("native-runs").join(id);
+    let original = agent_workflow::read(&run).unwrap();
+    let alias = fixture.0.join("state-alias");
+    std::os::unix::fs::symlink(&data, &alias).unwrap();
+    let public_state = fixture.0.join("public-state");
+    fs::create_dir(&public_state).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&public_state, fs::Permissions::from_mode(0o777)).unwrap();
+    let overlaps = "须独立于项目源码";
+    let invalid = [
+        (project.as_path(), overlaps),
+        (original.workspace.as_path(), overlaps),
+        (alias.as_path(), overlaps),
+        (fixture.0.as_path(), overlaps),
+        (Path::new("relative-state"), "须为已存在的绝对目录"),
+        (public_state.as_path(), "禁止其他用户写入"),
+    ];
+    for (index, (home, detail)) in invalid.into_iter().enumerate() {
+        // This test owns its process. The previous role thread is joined before changing the environment.
+        unsafe { std::env::set_var("CODEX_HOME", home); }
+        let outcome = agent_workflow::run(&run, &std::sync::atomic::AtomicU8::new(0), |_, _| {}).unwrap();
+        assert!(matches!(outcome, agent_workflow::WorkflowOutcome::Waiting(ref reason) if reason.contains(detail)));
+        let state = agent_workflow::read(&run).unwrap();
+        assert_eq!(state.binding, original.binding);
+        assert_eq!(state.calls, index as u64 + 1);
+        assert_eq!(open_run(&state.checkpoint_directory, &state.binding).unwrap().phase, RunPhase::Plan);
+        assert!(!run.join(format!("turns/{:06}/stdout.log", state.calls)).exists());
+    }
+}
+
+#[test]
+fn codex_readonly_startup_failure_waits_in_the_original_stage() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (fixture, project, mut input) = setup();
+    let wrapper = fixture.0.join("codex-startup");
+    fs::write(&wrapper, "#!/bin/sh\nprintf '%s\\n' 'Error: failed to initialize in-process app-server client: Read-only file system (os error 30)' >&2\nexit 1\n").unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    input["agent"]["reviewer"] = json!({"provider":"codex","program":wrapper});
+    input["agent"]["max_agent_calls"] = json!(2);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    let original = git(&project, &["rev-parse", "HEAD"]);
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+
+    let run = data.join("native-runs").join(id);
+    let state = agent_workflow::read(&run).unwrap();
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(checkpoint.phase, RunPhase::Plan);
+    assert_eq!(state.calls, 1);
+    assert_eq!(checkpoint.budget.used["calls"], 1);
+    assert_eq!(state.failed_stage, None);
+    assert_eq!(git(&project, &["rev-parse", "HEAD"]), original);
+    let first = run.join("turns/000001");
+    assert!(fs::read_to_string(first.join("stderr.log")).unwrap().contains("Read-only file system"));
+    let execution: Value = serde_json::from_slice(&fs::read(first.join("execution.json")).unwrap()).unwrap();
+    assert_eq!(execution["configuration_error"], "codex_readonly_startup");
+    assert_eq!(execution["filesystem"]["source_read_only"], true);
+    assert_eq!(execution["filesystem"]["candidate_unchanged"], true);
+    let status = agent_workflow::progress(&run).unwrap();
+    assert_eq!(status["recovery_wait"]["status"], "waiting");
+    assert_eq!(status["recovery_wait"]["probe"]["kind"], "configuration_changed");
+    assert_eq!(status["recovery_wait"]["resume_phase"], "plan");
+    assert_eq!(status["recovery_wait"]["expected_calls"], 1);
+}
+
 #[test]
 fn native_session_runs_real_roles_publishes_and_reopens_without_python() {
     let (fixture, project, input) = setup();

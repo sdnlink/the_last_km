@@ -1,0 +1,35 @@
+{
+  "source_snapshot": "a19461867800229690a71b5a82d669095497f7f5",
+  "cli_version": "codex-cli 0.179.0",
+  "task_id": "task-1",
+  "local_evidence_root": "/tmp/am-first-party-unified-20261221/live-model",
+  "phase_called": "plan",
+  "role": "Reviewer",
+  "startup_exit_code": 1,
+  "calls_used": 1,
+  "unknown_token_turns": 1,
+  "reviewer_report_accepted": false,
+  "candidate_unchanged": true,
+  "old_recovery_phase": "recover",
+  "logs": {
+    "data/native-runs/task-1/turns/000001/stderr.log": "8e3330eeb312ddb37b9da73c3ece4a8aa7e2ade4b7bb255573aa487bc89f0f58",
+    "watch-first.json": "0dbb3b70609eaa4988cc3e7e6183891cfa968148178fe482f66c7393a18731c5",
+    "startup-probe/home-ro.stderr": "36f3a0b6cd91e56a00a0fbf75d0fe6abd9c8b8e37b1da49a42cc9571e1572680",
+    "startup-probe/home-rw.stderr": "c19e3316e3db1820f8a65ffa4364e0a675ef556fcff4f30167f92cbe91aaaacb",
+    "startup-route-red.log": "cd42cc50452689289f4403526412fe3e4592b839b68c0da1d0566647dc95065f",
+    "startup-route-reproduced.log": "409edd16268dca678fc908ab6f210548114fe5e0382e9c09cda6174fb5c96e32",
+    "startup-route-green.log": "dd60e628900800d9cf64d6c74332b83fcabc9a25149b984d18b1e5f74ad0810b",
+    "startup-route-green-fixed.log": "2c1fef352c5c549317217eb6b2ae1a1431432f279382c9b36d35effc2cbb8815"
+  },
+  "remaining": [
+    "Codex 实际部署环境的可写本地状态和登录",
+    "真实角色闭环",
+    "本轮新增生产可执行行覆盖"
+  ],
+  "pipeline_acceptance_complete": false,
+  "tests": {
+    "passed": 2,
+    "failed": 0,
+    "filtered_out": 152
+  }
+}

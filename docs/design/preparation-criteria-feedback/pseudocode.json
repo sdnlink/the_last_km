@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "PCF1"
+  ],
+  "content": "区分准备派单、业务实施与最终验收的编号范围，按现有约束生成可执行的修正意见。",
+  "functions": [
+    {
+      "id": "PCF-01",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "prompt",
+      "signature": "fn prompt(context: &Value, report: &Path) -> String",
+      "criterion_ids": [
+        "PCF1"
+      ],
+      "steps": [
+        "Worker 汇总派单时说明准备阶段使用当前仓库完整验收编号，业务实施只引用负责交付的编号。"
+      ]
+    },
+    {
+      "id": "PCF-02",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "validate_repository_plan",
+      "signature": "fn validate_repository_plan(state: &RunCheckpoint, tasks: &[Value], repository: &str) -> Result<(), String>",
+      "criterion_ids": [
+        "PCF1"
+      ],
+      "steps": [
+        "沿实际派单阶段列出不完整的验收编号集合，维持原先阻断条件。"
+      ]
+    }
+  ]
+}

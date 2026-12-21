@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CSR1"
+  ],
+  "content": "Codex 启动本地状态失败时沿原阶段等待配置修复，并保持源树只读、累计预算和原始失败记录。其他模型或业务失败沿原规则处理。",
+  "functions": [
+    {
+      "id": "CSR-01",
+      "file": "crates/auto-monitor-core/src/agent_execution_policy.rs",
+      "symbol": "RetryWatch::line",
+      "signature": "fn line(&mut self, stdout: bool, line: &str)",
+      "criterion_ids": [
+        "CSR1"
+      ]
+    },
+    {
+      "id": "CSR-02",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "pub(super) fn invoke(directory: &Path, state: &mut WorkflowState, checkpoint: &RunCheckpoint, control: &AtomicU8, emit: &mut impl FnMut(&str, &[u8])) -> Result<Value, String>",
+      "criterion_ids": [
+        "CSR1"
+      ]
+    },
+    {
+      "id": "CSR-03",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run(directory: &Path, control: &AtomicU8, emit: impl FnMut(&str, &[u8])) -> Result<WorkflowOutcome, String>",
+      "criterion_ids": [
+        "CSR1"
+      ]
+    }
+  ]
+}

@@ -1,3 +1,5 @@
+// AM-CONTRACT MP-01: 最终清单按 Git 祖先关系更新当前验收版本的准备交付状态，保留原阶段回执。
+// AM-CONTRACT SPS-01: 严格项目在审核前校验准备产物路径与冻结策略一致。
 //! Repository selection is mechanical; Reviewer defines the assignment and dependencies.
 use super::*;
 
@@ -219,6 +221,26 @@ pub(super) fn validate_plan(state: &WorkflowState, report: &Value) -> Result<(),
             .transpose()?
             .unwrap_or("main");
         state.repository(name)?;
+        if let Some(policy) = state.project_policies.get(name).filter(|policy| {
+            state.config.task_type == "code"
+                && policy.requires_design_file_scope()
+                && task["development_stage"].as_str().is_some_and(|stage| {
+                    crate::development_sequence::PREPARATION.contains(&stage)
+                })
+        }) {
+            let artifact = task["development_artifact"].as_str().unwrap_or_default();
+            let mut protected = std::iter::once(project_pipeline::FILE)
+                .chain(policy.protected_paths.iter().map(String::as_str))
+                .chain(state.config.coverage_collectors.values()
+                    .flat_map(crate::coverage_collection::Collector::test_files).map(String::as_str));
+            let exempt = policy.coverage.as_ref().is_some_and(|coverage| {
+                coverage.exempt_paths.iter().any(|path| project_pipeline::includes(artifact, path))
+            });
+            if !exempt || protected.any(|path| project_pipeline::includes(artifact, path)) {
+                let id = task["id"].as_str().unwrap_or("未知派单");
+                return Err(format!("准备派单 {id} 的产物 {name}/{artifact} 须位于项目覆盖率豁免范围，且不得修改保护路径或冻结测试"));
+            }
+        }
     }
     Ok(())
 }
@@ -346,6 +368,10 @@ pub(super) fn complete(
         return Err("模块或逐条需求缺少已接收的有效交付证据，保留现场等待复核".into());
     }
     let mut versions = Vec::new();
+    let mut deliveries: Vec<_> = state.deliveries.iter()
+        .filter(|row| row["kind"] == "accepted")
+        .cloned()
+        .collect();
     let prior_artifacts = crate::artifact_archive::read(directory)?;
     let repos = if state.repository_workspaces.is_empty() {
         BTreeMap::from([("main".into(), state.repository("main")?)])
@@ -354,12 +380,8 @@ pub(super) fn complete(
     };
     for (name, repo) in repos {
         let commit = git(&repo.source_root, &["rev-parse", &repo.task_branch])?;
-        let accepted: Vec<_> = state
-            .deliveries
-            .iter()
-            .filter(|row| {
-                row["kind"] == "accepted" && row["repository"].as_str().unwrap_or("main") == name
-            })
+        let mut accepted: Vec<_> = deliveries.iter_mut()
+            .filter(|row| row["repository"].as_str().unwrap_or("main") == name)
             .collect();
         if let Some(latest) = accepted.last().filter(|row| row["available"] == true) {
             for result in latest["checks"]
@@ -440,13 +462,25 @@ pub(super) fn complete(
                 "仓库 {name} 的工作副本在审查后发生变化，保留现场等待复核"
             ));
         }
+        for row in &mut accepted {
+            let preparation_commit = row["commit"].as_str().filter(|_| {
+                state.config.task_type == "code"
+                    && state.directory_project.is_none()
+                    && row["input_revision"] == state.binding.input_revision
+                    && row["development_stage"].as_str().is_some_and(|stage| {
+                        crate::development_sequence::PREPARATION.contains(&stage)
+                    })
+            });
+            if preparation_commit.is_some_and(|commit| {
+                git(&repo.source_root, &["merge-base", commit, &source_head])
+                    .is_ok_and(|base| base == commit)
+            }) {
+                row["available"] = json!(true);
+                row["merged"] = json!(true);
+            }
+        }
         versions.push(json!({"repository":name,"source_root":repo.source_root,"source_branch":repo.source_branch,"source_head":source_head,"present_in_source":present_in_source,"task_branch":repo.task_branch,"commit":commit,"tree":tree,"deliveries":accepted}));
     }
-    let deliveries: Vec<_> = state
-        .deliveries
-        .iter()
-        .filter(|row| row["kind"] == "accepted")
-        .collect();
     let workspaces: Vec<_> = state
         .repository_workspaces
         .values()

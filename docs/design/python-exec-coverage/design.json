@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "PEC1"
+  ],
+  "content": "采集器保存 POSIX Python 进程在 execv 替换前的覆盖分片，沿用 Windows 与未启用子进程采集的配置。",
+  "functions": []
+}

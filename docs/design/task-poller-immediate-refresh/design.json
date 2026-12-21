@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "PIR1"
+  ],
+  "content": "保留运行中的刷新收到的立即请求，先完成当前请求，再按实际状态调度。后台挂起和停止仍清理定时器。",
+  "functions": []
+}

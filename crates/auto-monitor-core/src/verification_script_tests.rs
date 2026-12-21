@@ -18,6 +18,12 @@ fn same_frozen_version_preserves_design_scope_and_prior_worker_detail() {
         {"id":"R2","criterion_id":"req:1:1","requirement":"验收源码",
          "acceptance":"独立核对源码","check_ids":["source"]}
     ]});
+    let mut incomplete = draft.clone();
+    incomplete["spec"][0]["criterion_id"] = json!("extra:1");
+    let before = checkpoint.clone();
+    let reason = freeze_draft(&state, &mut checkpoint, &incomplete).unwrap_err();
+    assert!(reason.contains("缺少编号：[main:1]") && reason.contains("未登记编号：[extra:1]"), "{reason}");
+    assert_eq!(checkpoint, before);
     freeze_draft(&state, &mut checkpoint, &draft).unwrap();
     let old_version = workflow_contract::version(&checkpoint).clone();
     let detail = json!({"solution":"采用现有入口","verification":"核对源码",
@@ -81,8 +87,8 @@ fn existing_feature_baseline_is_green_but_new_behavior_and_bugfix_still_require_
 fn approved_collectors_enable_profiles_even_when_not_in_original_task_configuration() {
     let project=Project::new();let mut state=project.state();
     state.config.build_environment.insert("LLVM_PROFILE_FILE".into(),String::new());
-    state.config.coverage_collectors.insert("legacy".into(),crate::coverage_collection::LlvmCollector{
-        profdata:std::env::current_exe().unwrap(),cov:std::env::current_exe().unwrap(),binaries:vec!["test-binary".into()]});
+    state.config.coverage_collectors.insert("legacy".into(),crate::coverage_collection::Collector::Llvm(crate::coverage_collection::LlvmCollector{
+        profdata:std::env::current_exe().unwrap(),cov:std::env::current_exe().unwrap(),binaries:vec!["test-binary".into()]}));
     let root=project.0.join(".git/check");fs::create_dir_all(root.join("scratch")).unwrap();
     let checkpoint:RunCheckpoint=serde_json::from_value(json!({"binding":state.binding,"phase":"verify","tasks":[],"accepted":[],
         "budget":{"authorized":{},"used":{}},"receipts":{"/contract/coverage-collectors":{"coverage":{}}}})).unwrap();
@@ -90,10 +96,211 @@ fn approved_collectors_enable_profiles_even_when_not_in_original_task_configurat
     let mut runner=CheckRunner::new(&root,&state,&checkpoint,&control,&project.0,&root,None);
     let result=runner.run("coverage","test -n \"$LLVM_PROFILE_FILE\"",1).unwrap().unwrap();
     assert_eq!(result["passed"],true,"{result}");assert!(result["coverage_profiles"].is_string());
-    let result=runner.run("ordinary","test -z \"${LLVM_PROFILE_FILE:-}\"",1).unwrap().unwrap();
+    let result=runner.run("ordinary","test \"$LLVM_PROFILE_FILE\" = \"$TMPDIR/%p-%m.profraw\"",1).unwrap().unwrap();
     assert_eq!(result["passed"],true,"{result}");assert!(result["coverage_profiles"].is_null());
     let result=runner.run("legacy","test -n \"$LLVM_PROFILE_FILE\"",1).unwrap().unwrap();
     assert_eq!(result["passed"],true,"{result}");assert!(result["coverage_profiles"].is_string());
+}
+
+#[test]
+#[cfg(unix)]
+#[ignore = "requires Node's native LCOV reporter and the host isolation runtime"]
+fn node_coverage_runs_the_frozen_tests_and_keeps_candidate_evidence() {
+    let node = PathBuf::from(std::env::var_os("AUTO_MONITOR_TEST_NODE").expect("set Node path"));
+    let project = Project::new();
+    let source = project.0.join("app.cjs");
+    let test = project.0.join("case with spaces.test.cjs");
+    fs::write(&source, "module.exports = (value) => {\n  return value + 1;\n};\n").unwrap();
+    fs::write(&test, "const assert = require('node:assert/strict');\nconst test = require('node:test');\nconst add = require('./app.cjs');\ntest('real coverage', () => assert.equal(add(1), 2));\n").unwrap();
+    project.git(&["add", "."]);
+    project.git(&["commit", "-m", "冻结 Node 测试与候选基线"]);
+    let mut state = project.state();
+    let collector = crate::coverage_collection::Collector::Node(crate::coverage_collection::NodeCollector {
+        node,
+        test_files: vec!["case with spaces.test.cjs".into()],
+    });
+    state.config.coverage_collectors.insert("node-lines".into(), collector.clone());
+    let check_area = Project::new();
+    let root = check_area.0.join("check");
+    fs::create_dir_all(root.join("scratch")).unwrap();
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding, "phase":"verify", "tasks":[], "accepted":[],
+        "budget":{"authorized":{},"used":{}}, "receipts":{}
+    })).unwrap();
+    freeze_collectors(&state, &mut checkpoint).unwrap();
+    assert!(protected_paths(&state, &checkpoint).unwrap().contains(&"case with spaces.test.cjs".into()));
+    let control = AtomicU8::new(0);
+    let mut runner = CheckRunner::new(&root, &state, &checkpoint, &control, &project.0, &root, None);
+    let changed = BTreeMap::from([("app.cjs".into(), vec![std::ops::Range { start: 2, end: 3 }])]);
+    let rule = workflow_contract::DiffCoverage {
+        check_id:"node-lines".into(), paths:vec!["app.cjs".into()], minimum_percent:100
+    };
+    let mut result = runner.run("node-lines", "test -f app.cjs", 1).unwrap().unwrap();
+    attach_coverage(&checkpoint, &mut runner, "node-lines", &mut result);
+    assert_eq!(result["coverage_provenance"]["kind"], "coordinator_node", "{result}");
+    let lines = diff_coverage::read_report(&result, &project.0, &changed, 1024 * 1024);
+    let evidence = diff_coverage::evaluate("node", &rule, &changed, &lines, &result["coverage_provenance"]["report"]);
+    assert_eq!(evidence["passed"], true, "{evidence}");
+    assert_eq!(evidence["covered_lines"], 1);
+
+    fs::write(&test, "const test=require('node:test');test('failure',()=>{throw Error('observed assertion failure')});\n").unwrap();
+    let mut result = runner.run("node-lines", "test -f app.cjs", 1).unwrap().unwrap();
+    attach_coverage(&checkpoint, &mut runner, "node-lines", &mut result);
+    assert!(result["coverage_error"].as_str().unwrap().contains("node-coverage-export 失败"));
+    assert_eq!(result["coverage_provenance"]["collector_checks"][0]["exit_code"], 1);
+    let stderr = result["coverage_provenance"]["collector_checks"][0]["stderr"].as_str().unwrap();
+    assert!(fs::read_to_string(stderr).unwrap().contains("observed assertion failure"));
+    assert!(result["artifact_paths"].as_array().unwrap().len() >= 4);
+    assert!(diff_coverage::read_report(&result, &project.0, &changed, 1024 * 1024).is_err());
+    let baseline = project.git(&["rev-parse", "HEAD"]);
+    project.git(&["add", "."]);
+    project.git(&["commit", "-m", "修改冻结测试以核对范围检查"]);
+    let changed_test = project.git(&["rev-parse", "HEAD"]);
+    let scope = project_pipeline::candidate_scope(&state, baseline.trim(), changed_test.trim()).unwrap().unwrap();
+    assert_eq!(scope["passed"], false);
+    assert_eq!(scope["paths"], json!(["case with spaces.test.cjs"]));
+}
+
+#[cfg(unix)]
+fn python_coverage_fixture(subprocess: bool) {
+    let python = PathBuf::from(std::env::var_os("AUTO_MONITOR_TEST_PYTHON").expect("set Python path"));
+    let wheel = PathBuf::from(std::env::var_os("AUTO_MONITOR_TEST_COVERAGE_WHEEL").expect("set wheel path"));
+    let project = Project::new();
+    fs::write(project.0.join("app.py"), "def answer():\n    return 42\n").unwrap();
+    let test = project.0.join("validate.py");
+    let direct = "import unittest\nfrom pathlib import Path\nimport app\nclass Test(unittest.TestCase):\n    def test_answer(self):\n        self.assertEqual(app.answer(), 42)\n        with self.assertRaises(OSError):\n            Path('out-from-test').touch()\n";
+    let child = "import subprocess, sys, unittest\nclass Test(unittest.TestCase):\n    def test_child(self):\n        command = 'from app import answer; print(answer())'\n        actual = subprocess.check_output([sys.executable, '-B', '-c', command], text=True)\n        self.assertEqual(int(actual), 42)\n";
+    fs::write(&test, if subprocess { child } else { direct }).unwrap();
+    fs::write(project.0.join(".coveragerc"), "[run]\nomit = app.py\n").unwrap();
+    project.git(&["add", "."]);
+    project.git(&["commit", "-m", "固定 Python 测试数据"]);
+    let mut state = project.state();
+    let collector = crate::coverage_collection::Collector::Python(crate::coverage_collection::PythonCollector {
+        python, coverage_wheel: wheel, test_files: vec!["validate.py".into()], subprocess,
+    });
+    state.config.coverage_collectors.insert("python-lines".into(), collector);
+    let check_area = Project::new();
+    let root = check_area.0.join("check");
+    fs::create_dir_all(root.join("scratch")).unwrap();
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding, "phase":"verify", "tasks":[], "accepted":[],
+        "budget":{"authorized":{},"used":{}}, "receipts":{}
+    })).unwrap();
+    freeze_collectors(&state, &mut checkpoint).unwrap();
+    assert!(protected_paths(&state, &checkpoint).unwrap().contains(&"validate.py".into()));
+    let control = AtomicU8::new(0);
+    let mut runner = CheckRunner::new(&root, &state, &checkpoint, &control, &project.0, &root, None);
+    let changed = BTreeMap::from([("app.py".into(), vec![std::ops::Range { start: 2, end: 3 }])]);
+    let rule = workflow_contract::DiffCoverage {
+        check_id:"python-lines".into(), paths:vec!["app.py".into()], minimum_percent:100
+    };
+    let mut result = runner.run("python-lines", "test -f app.py", 1).unwrap().unwrap();
+    attach_coverage(&checkpoint, &mut runner, "python-lines", &mut result);
+    let provenance = &result["coverage_provenance"];
+    assert_eq!(provenance["kind"], "coordinator_python", "{result}");
+    assert_eq!(provenance["tools"].as_object().unwrap().len(), 2);
+    assert_eq!(
+        provenance["collector_checks"].as_array().unwrap().len(), 2,
+        "{provenance}; {}",
+        fs::read_to_string(provenance["collector_checks"][0]["stderr"].as_str().unwrap()).unwrap()
+    );
+    let lines = diff_coverage::read_report(&result, &project.0, &changed, 1024 * 1024);
+    let evidence = diff_coverage::evaluate("python", &rule, &changed, &lines, &provenance["report"]);
+    assert_eq!(evidence["passed"], true, "{evidence}");
+    assert_eq!(evidence["covered_lines"], 1);
+    let profiles = provenance["profiles"].as_object().unwrap();
+    assert_eq!(profiles.len(), if subprocess { 2 } else { 1 });
+    for (path, digest) in profiles {
+        assert_eq!(crate::execution_evidence::file_hash(Path::new(path)).unwrap(), *digest);
+        assert!(result["artifact_paths"].as_array().unwrap().contains(&json!(path)));
+    }
+    assert!(!project.0.join("out-from-test").exists());
+    let original = fs::read_to_string(&test).unwrap();
+    fs::write(&test, original.replace("42)", "43)")).unwrap();
+    let mut result = runner.run("python-lines", "test -f app.py", 1).unwrap().unwrap();
+    attach_coverage(&checkpoint, &mut runner, "python-lines", &mut result);
+    let failures = result["coverage_provenance"]["collector_checks"].as_array().unwrap();
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0]["exit_code"], 1);
+    assert!(fs::read_to_string(failures[0]["stderr"].as_str().unwrap()).unwrap().contains("42 != 43"));
+    assert!(diff_coverage::read_report(&result, &project.0, &changed, 1024 * 1024).is_err());
+    for code in [
+        "import unittest\nimport app\n",
+        "import unittest\nimport app\nclass Case(unittest.TestCase):\n    @unittest.skip('disabled')\n    def test_case(self): self.assertEqual(app.answer(), 42)\n",
+        "import unittest\nimport app\nclass Case(unittest.TestCase):\n    @unittest.expectedFailure\n    def test_case(self): self.assertEqual(app.answer(), 43)\n",
+    ] {
+        fs::write(&test, code).unwrap();
+        let mut result = runner.run("python-lines", "test -f app.py", 1).unwrap().unwrap();
+        attach_coverage(&checkpoint, &mut runner, "python-lines", &mut result);
+        let checks = result["coverage_provenance"]["collector_checks"].as_array().unwrap();
+        assert_eq!(checks.len(), 1);
+        assert_eq!(checks[0]["exit_code"], 1);
+        let error = fs::read_to_string(checks[0]["stderr"].as_str().unwrap()).unwrap();
+        assert!(error.contains("requires at least one passing test"), "{error}");
+        assert!(diff_coverage::read_report(&result, &project.0, &changed, 1024 * 1024).is_err());
+    }
+}
+
+#[test]
+#[cfg(unix)]
+#[ignore = "requires a managed Python interpreter, Coverage.py wheel and the host isolation runtime"]
+fn python_coverage_reports_candidate_hits_and_preserves_test_failures() {
+    python_coverage_fixture(false);
+}
+
+#[test]
+#[cfg(unix)]
+#[ignore = "requires a managed Python interpreter, Coverage.py wheel and the host isolation runtime"]
+fn python_coverage_includes_real_child_processes() {
+    python_coverage_fixture(true);
+}
+
+#[test]
+#[cfg(unix)]
+#[ignore = "requires a managed browser, Node, Playwright driver and the host isolation runtime"]
+fn browser_coverage_uses_candidate_bytes_and_real_browser_interaction() {
+    let path = |key| PathBuf::from(std::env::var_os(key).expect(key));
+    let project = Project::new();
+    let source = project.0.join("app.js");
+    fs::write(&source, "document.querySelector('button').onclick = () => {\n  document.querySelector('output').textContent = '结果😀';\n};\n").unwrap();
+    fs::write(
+        project.0.join("browser.test.mjs"),
+        include_str!("../tests/fixtures/browser-coverage/probe.mjs"),
+    ).unwrap();
+    project.git(&["add", "."]);
+    project.git(&["commit", "-m", "固定浏览器测试候选"]);
+    let mut state = project.state();
+    let collector = crate::coverage_collection::Collector::Browser(crate::coverage_collection::BrowserCollector {
+        node: path("AUTO_MONITOR_TEST_NODE"), browser: path("AUTO_MONITOR_TEST_BROWSER"),
+        driver: Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/browser-coverage/driver.mjs"),
+        test_files: vec!["browser.test.mjs".into()],
+    });
+    state.config.coverage_collectors.insert("browser-lines".into(), collector);
+    let check_area = Project::new();
+    let root = check_area.0.join("check");
+    fs::create_dir_all(root.join("scratch")).unwrap();
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"verify","tasks":[],"accepted":[],
+        "budget":{"authorized":{},"used":{}},"receipts":{}
+    })).unwrap();
+    freeze_collectors(&state, &mut checkpoint).unwrap();
+    let control = AtomicU8::new(0);
+    let mut runner = CheckRunner::new(&root, &state, &checkpoint, &control, &project.0, &root, None);
+    let mut check = runner.run("browser-lines", "test -f app.js", 1).unwrap().unwrap();
+    attach_coverage(&checkpoint, &mut runner, "browser-lines", &mut check);
+    let provenance = &check["coverage_provenance"];
+    let diagnostic = provenance["collector_checks"][0]["stderr"].as_str()
+        .and_then(|path| fs::read_to_string(path).ok()).unwrap_or_default();
+    assert_eq!(provenance["kind"], "coordinator_browser", "{check}; {diagnostic}");
+    assert!(provenance["error"].is_null(), "{check}; {diagnostic}");
+    assert_eq!(provenance["tools"].as_object().unwrap().len(), 3);
+    let changed = BTreeMap::from([("app.js".into(), vec![std::ops::Range { start: 2, end: 3 }])]);
+    let hits = diff_coverage::read_report(&check, &project.0, &changed, 1024 * 1024).unwrap();
+    assert!(hits["app.js"][&2]);
+    let raw = provenance["collector_checks"][0]["stdout"].as_str().unwrap();
+    fs::write(&source, "document.title = 'different';\n").unwrap();
+    assert!(browser_coverage::convert(&fs::read_to_string(raw).unwrap(), &project.0)
+        .unwrap_err().contains("源码与候选不同"));
 }
 
 #[test]
@@ -151,6 +358,72 @@ fn integration_refuses_a_missing_source_ref_before_running_checks_or_saving_a_pa
     let attempts = fs::read_dir(directory.join("integration/000000")).unwrap();
     for attempt in attempts {
         assert!(!attempt.unwrap().path().join("result.json").exists());
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn integration_requires_frozen_requirement_coverage_on_the_merged_tree() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.project_policies.clear();
+    state.config.task_type = "code".into();
+    state.config.checks.insert("coverage".into(), "test -f app.cjs".into());
+    let source = project.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    fs::write(project.0.join("app.cjs"), "console.log(1);\n").unwrap();
+    project.git(&["add", "."]);
+    project.git(&["commit", "-m", "准备需复验覆盖的合入候选"]);
+    let commit = project.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    let tree = project.git(&["rev-parse", "HEAD^{tree}"]).trim().to_owned();
+    let directory = project.0.join(".git/run");
+    fs::create_dir(&directory).unwrap();
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding, "phase":"review", "tasks":[{"id":"BUILD","depends_on":[],
+            "delivery_scope":"function","criterion_ids":["main:1"],"integration_check_ids":[]}],
+        "accepted":[], "budget":{"authorized":{"calls":10},"used":{"calls":0}}, "receipts":{}
+    })).unwrap();
+    let requirements = workflow_contract::draft(&json!({"spec":[{
+        "id":"R1","criterion_id":"main:1","requirement":"写入运行源码",
+        "acceptance":"覆盖已执行的改动","check_ids":["coverage"],
+        "diff_coverage":{"check_id":"coverage","paths":["app.cjs"],"minimum_percent":100}
+    }]})).unwrap().unwrap();
+    workflow_contract::freeze_requirements(&mut checkpoint, requirements, vec![]).unwrap();
+    let version = workflow_contract::version(&checkpoint).clone();
+    checkpoint.receipts.insert(workflow_contract::GATE.into(), json!({
+        "passed":true,"task_id":"BUILD","binding":state.binding,
+        "spec_version":version,"tree":tree,"repository":"main"
+    }));
+    let staged: delivery::Integration = serde_json::from_value(json!({
+        "binding":state.binding,"repository":"main","task_id":"BUILD","spec_version":version,
+        "source":source,"commit":commit,"tree":tree,"review":{},"result":null
+    })).unwrap();
+    let result = integration_check(&directory, &state, &checkpoint, &staged, &AtomicU8::new(0)).unwrap().unwrap();
+    assert_eq!(result["passed"], false, "{result}");
+    let checks = result["checks"].as_array().unwrap();
+    assert!(checks.iter().any(|row| row["check_id"] == "coverage" && row["exit_code"] == 0));
+    assert!(checks.iter().any(|row| row["check_id"] == "diff-coverage:R1"
+        && row["passed"] == false && row["detail"].as_str().unwrap().contains("缺少受控覆盖率")));
+
+    state.config.managed_plan = true;
+    let managed = integration_check(&directory, &state, &checkpoint, &staged, &AtomicU8::new(0)).unwrap().unwrap();
+    assert_eq!(managed["passed"], false, "{managed}");
+    let checks = managed["checks"].as_array().unwrap();
+    assert!(checks.iter().any(|row| row["check_id"] == "coverage" && row["exit_code"] == 0), "{managed}");
+    assert!(checks.iter().any(|row| row["check_id"] == "diff-coverage:R1" && row["passed"] == false));
+
+    state.config.checks.clear();
+    assert_eq!(integration_check(&directory, &state, &checkpoint, &staged, &AtomicU8::new(0)).unwrap_err(),
+        "合入缺少冻结的需求覆盖检查 coverage");
+
+    state.config.checks.insert("coverage".into(), "test -f app.cjs".into());
+    state.project_policies.insert("main".into(), serde_json::from_value(json!({
+        "version":1,"coverage":{"check_id":"coverage","source_paths":["app.cjs"]}
+    })).unwrap());
+    let shared = integration_check(&directory, &state, &checkpoint, &staged, &AtomicU8::new(0)).unwrap().unwrap();
+    let checks = shared["checks"].as_array().unwrap();
+    assert_eq!(checks.iter().filter(|row| row["check_id"] == "coverage").count(), 1, "{shared}");
+    for id in ["diff-coverage:R1", "diff-coverage:project-policy"] {
+        assert!(checks.iter().any(|row| row["check_id"] == id && row["passed"] == false), "{shared}");
     }
 }
 
@@ -280,4 +553,290 @@ fn preparation_milestone_skips_future_app_gates_but_final_delivery_runs_them() {
     let uncovered = run(&directory, &mut state, &mut checkpoint, &AtomicU8::new(0)).unwrap().unwrap();
     assert_eq!(uncovered["passed"],false);
     assert!(uncovered["checks"].as_array().unwrap().iter().any(|row| row["check_id"] == "coverage" && row["coverage_error"].as_str().is_some_and(|error|error.contains("缺少受控覆盖率"))));
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn native_checks_use_per_invocation_temp_and_preserve_toolchain_inputs() {
+    let project = Project::new();
+    let tools = Project::new();
+    fs::write(tools.0.join("available"), "tool cache input").unwrap();
+    let mut state = project.state();
+    state.config.build_environment.insert("CARGO_HOME".into(), tools.0.to_string_lossy().into_owned());
+    state.config.build_environment.insert("RUSTUP_HOME".into(), tools.0.to_string_lossy().into_owned());
+    let runs = Project::new();
+    let root = runs.0.join("check");
+    fs::create_dir_all(root.join("scratch")).unwrap();
+    let checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"verify","tasks":[],"accepted":[],
+        "budget":{"authorized":{},"used":{}},"receipts":{}
+    })).unwrap();
+    let control = AtomicU8::new(0);
+    let mut runner = CheckRunner::new(&root, &state, &checkpoint, &control, &project.0, &root, None);
+    let command = r#"test "$TMPDIR" = "$TEMP" && test "$TMP" = "$TMPDIR" &&
+        test "$LLVM_PROFILE_FILE" = "$TMPDIR/%p-%m.profraw" &&
+        test -f "$CARGO_HOME/available" && test -f "$RUSTUP_HOME/available" &&
+        ! (printf 'must fail' > "$CARGO_HOME/forbidden") &&
+        test ! -e "$TMPDIR/value" && printf 'result' > "$TMPDIR/value" &&
+        printf '%s\n' "$TMPDIR""#;
+    let result = runner.run("temp-and-tools", command, 2).unwrap().unwrap();
+    assert_eq!(result["passed"], true, "{result}");
+    for (index, check) in result["runs"].as_array().unwrap().iter().enumerate() {
+        let temporary = root.join("scratch").join(format!("tmp-{index}"));
+        let stdout = fs::read_to_string(check["stdout"].as_str().unwrap()).unwrap();
+        assert_eq!(stdout.trim(), temporary.to_str().unwrap());
+        assert_eq!(fs::read_to_string(temporary.join("value")).unwrap(), "result");
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+#[ignore = "requires a Git candidate and locally prepared offline Cargo dependencies"]
+fn native_check_runner_builds_the_readonly_project_candidate() {
+    let path = |name| PathBuf::from(std::env::var_os(name).expect(name)).canonicalize().unwrap();
+    let candidate = path("AUTO_MONITOR_TEST_RUST_CANDIDATE");
+    let cache = path("AUTO_MONITOR_TEST_RUST_CACHE");
+    let test_area = Project::new();
+    let mut state = test_area.state();
+    state.config.build_environment.insert(
+        "CARGO_HOME".into(), path("AUTO_MONITOR_TEST_CARGO_HOME").to_string_lossy().into_owned()
+    );
+    let root = test_area.0.join("check");
+    fs::create_dir_all(root.join("scratch")).unwrap();
+    let checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"verify","tasks":[],"accepted":[],
+        "budget":{"authorized":{},"used":{}},"receipts":{}
+    })).unwrap();
+    let control = AtomicU8::new(0);
+    let mut runner = CheckRunner::new(&root, &state, &checkpoint, &control, &candidate, &root, Some(&cache));
+    let cargo = path("AUTO_MONITOR_TEST_CARGO");
+    let arguments = ["check", "--offline", "--locked", "-p", "auto-monitor-core"].map(std::ffi::OsString::from);
+    let result = runner.run_collector("check-readonly-rust", &cargo, &arguments).unwrap();
+    let stderr = fs::read_to_string(result["stderr"].as_str().unwrap()).unwrap();
+    if let Some(path) = std::env::var_os("AUTO_MONITOR_TEST_RUST_RESULT") {
+        fs::write(path, &stderr).unwrap();
+    }
+    assert_eq!(result["passed"], true, "{result}; {stderr}");
+    assert!(stderr.contains("Finished"), "{stderr}");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+#[ignore = "requires the first-party Git snapshot, offline Cargo dependencies, and Chrome"]
+fn first_party_browser_coverage_verifies_candidate_application() {
+    let path = |name| PathBuf::from(std::env::var_os(name).expect(name)).canonicalize().unwrap();
+    let candidate = path("AUTO_MONITOR_TEST_BROWSER_CANDIDATE");
+    let cache = path("AUTO_MONITOR_TEST_BROWSER_CACHE");
+    let test_area = Project::new();
+    let mut state = test_area.state();
+    state.config.build_environment.insert(
+        "CARGO_HOME".into(), path("AUTO_MONITOR_TEST_CARGO_HOME").to_string_lossy().into_owned()
+    );
+    let driver = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/collect-browser-coverage.mjs");
+    state.config.coverage_collectors.insert("browser-lines".into(),
+        crate::coverage_collection::Collector::Browser(crate::coverage_collection::BrowserCollector {
+            node:path("AUTO_MONITOR_TEST_NODE"), browser:path("AUTO_MONITOR_TEST_BROWSER"), driver,
+            test_files:vec!["web/tests/task-menu-refresh.spec.mjs".into(),
+                            "web/tests/execution-workspace.spec.mjs".into()],
+        }));
+    let root = path("AUTO_MONITOR_TEST_BROWSER_EVIDENCE").join("check");
+    fs::create_dir_all(root.join("scratch")).unwrap();
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"verify","tasks":[],"accepted":[],
+        "budget":{"authorized":{},"used":{}},"receipts":{}
+    })).unwrap();
+    freeze_collectors(&state, &mut checkpoint).unwrap();
+    let control = AtomicU8::new(0);
+    let mut runner = CheckRunner::new(&root, &state, &checkpoint, &control, &candidate, &root, Some(&cache));
+    let build = "cargo build --offline --locked -p auto-monitor-web";
+    let mut check = runner.run("browser-lines", build, 1).unwrap().unwrap();
+    attach_coverage(&checkpoint, &mut runner, "browser-lines", &mut check);
+    save_json(&root.join("receipt.json"), &check).unwrap();
+    assert_eq!(check["passed"], true, "{check}");
+    let provenance = &check["coverage_provenance"];
+    assert_eq!(provenance["kind"], "coordinator_browser", "{check}");
+    assert!(provenance["error"].is_null(), "{check}");
+    let report = fs::read_to_string(provenance["report"].as_str().unwrap()).unwrap();
+    assert!(report.contains("SF:web/agent-ui.js"));
+    assert!(report.contains("SF:web/acceptance-ui.js"));
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+#[ignore = "requires the first-party Git snapshot, offline Cargo dependencies, and Rust LLVM tools"]
+fn first_party_rust_coverage_uses_candidate_test_binaries() {
+    let path = |name| PathBuf::from(std::env::var_os(name).expect(name)).canonicalize().unwrap();
+    let candidate = path("AUTO_MONITOR_TEST_RUST_CANDIDATE");
+    let cache = path("AUTO_MONITOR_TEST_RUST_CACHE");
+    let test_area = Project::new();
+    let mut state = test_area.state();
+    state.config.build_environment.insert(
+        "CARGO_HOME".into(), path("AUTO_MONITOR_TEST_CARGO_HOME").to_string_lossy().into_owned()
+    );
+    let command = path("AUTO_MONITOR_TEST_RUST_DRIVER");
+    let command = shlex::try_quote(command.to_str().unwrap()).unwrap();
+    let id = "rust-lines";
+    state.config.coverage_collectors.insert(id.into(),
+        crate::coverage_collection::Collector::Llvm(crate::coverage_collection::LlvmCollector {
+            profdata: path("AUTO_MONITOR_TEST_RUST_PROFDATA"),
+            cov: path("AUTO_MONITOR_TEST_RUST_COV"),
+            binaries: [
+                "coverage-core", "coverage-protocol_reports", "coverage-cli-main", "coverage-web-main",
+                "coverage-conveyor", "coverage-native_tasks", "coverage-run_command",
+                "coverage-module_stream_http", "coverage-task_list_http",
+            ].map(str::to_owned).to_vec(),
+        }));
+    let root = path("AUTO_MONITOR_TEST_RUST_EVIDENCE").join("check");
+    fs::create_dir_all(root.join("scratch")).unwrap();
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"verify","tasks":[],"accepted":[],
+        "budget":{"authorized":{},"used":{}},"receipts":{}
+    })).unwrap();
+    freeze_collectors(&state, &mut checkpoint).unwrap();
+    let control = AtomicU8::new(0);
+    let mut runner = CheckRunner::new(&root, &state, &checkpoint, &control, &candidate, &root, Some(&cache));
+    let mut check = runner.run(id, &command, 1).unwrap().unwrap();
+    attach_coverage(&checkpoint, &mut runner, id, &mut check);
+    save_json(&root.join("receipt.json"), &check).unwrap();
+    assert_eq!(check["passed"], true, "{check}");
+    let provenance = &check["coverage_provenance"];
+    assert_eq!(provenance["kind"], "coordinator_llvm", "{check}");
+    assert!(provenance["error"].is_null(), "{check}");
+    let report = fs::read_to_string(provenance["report"].as_str().unwrap()).unwrap();
+    assert!(report.contains("crates/auto-monitor-core/src/project_pipeline.rs"));
+    for source in ["crates/auto-monitor-cli/src/main.rs", "crates/auto-monitor-web/src/main.rs"] {
+        let covered = report.split("end_of_record").any(|record| {
+            record.lines().any(|line| line.starts_with("SF:") && line.ends_with(source))
+                && record.lines().any(|line| {
+                    line.strip_prefix("DA:").and_then(|pair| pair.split_once(','))
+                        .is_some_and(|(_, count)| count.parse::<u64>().is_ok_and(|count| count > 0))
+                })
+        });
+        assert!(covered, "候选实际执行未覆盖 {source}");
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+#[ignore = "requires the first-party Git snapshot, candidate Cargo binaries, and Coverage.py"]
+fn first_party_python_coverage_checks_candidate_native_entrypoints() {
+    let path = |name| PathBuf::from(std::env::var_os(name).expect(name)).canonicalize().unwrap();
+    let candidate = path("AUTO_MONITOR_TEST_PYTHON_CANDIDATE");
+    let cache = path("AUTO_MONITOR_TEST_PYTHON_CACHE");
+    let test_area = Project::new();
+    let mut state = test_area.state();
+    let id = "python-lines";
+    let python = path("AUTO_MONITOR_TEST_PYTHON");
+    state.config.coverage_collectors.insert(id.into(),
+        crate::coverage_collection::Collector::Python(crate::coverage_collection::PythonCollector {
+            python: python.clone(), coverage_wheel: path("AUTO_MONITOR_TEST_COVERAGE_WHEEL"),
+            test_files: ["tests/test_native_entrypoints.py", "tests/test_native_handoff.py"]
+                .map(str::to_owned).to_vec(),
+            subprocess: true,
+        }));
+    let command = format!("{} -B -m unittest -v tests.test_native_entrypoints tests.test_native_handoff",
+        shlex::try_quote(python.to_str().unwrap()).unwrap());
+    let root = path("AUTO_MONITOR_TEST_PYTHON_EVIDENCE").join("check");
+    fs::create_dir_all(root.join("scratch")).unwrap();
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"verify","tasks":[],"accepted":[],
+        "budget":{"authorized":{},"used":{}}, "receipts":{}
+    })).unwrap();
+    freeze_collectors(&state, &mut checkpoint).unwrap();
+    let control = AtomicU8::new(0);
+    let mut runner = CheckRunner::new(&root, &state, &checkpoint, &control, &candidate, &root, Some(&cache));
+    let mut check = runner.run(id, &command, 1).unwrap().unwrap();
+    attach_coverage(&checkpoint, &mut runner, id, &mut check);
+    save_json(&root.join("receipt.json"), &check).unwrap();
+    assert_eq!(check["passed"], true, "{check}");
+    let provenance = &check["coverage_provenance"];
+    assert_eq!(provenance["kind"], "coordinator_python", "{check}");
+    assert!(provenance["error"].is_null(), "{check}");
+    let collection = &provenance["collector_checks"][0];
+    let log = fs::read_to_string(collection["stderr"].as_str().unwrap()).unwrap();
+    assert!(log.contains("Ran 6 tests") && !log.contains("skipped"), "{log}");
+    assert!(provenance["profiles"].as_object().unwrap().len() > 1);
+    let report = fs::read_to_string(provenance["report"].as_str().unwrap()).unwrap();
+    assert!(report.contains("SF:auto_monitor/native_handoff.py"));
+    assert!(report.contains("SF:console/__main__.py"));
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+#[ignore = "requires the first-party task created through the native CLI and all registered tools"]
+fn first_party_registered_checks_use_one_candidate() {
+    let path = |name| PathBuf::from(std::env::var_os(name).expect(name)).canonicalize().unwrap();
+    let directory = path("AUTO_MONITOR_TEST_REGISTERED_TASK");
+    let cache = path("AUTO_MONITOR_TEST_REGISTERED_CACHE");
+    let root = path("AUTO_MONITOR_TEST_REGISTERED_EVIDENCE").join("check");
+    fs::create_dir_all(root.join("scratch")).unwrap();
+    let state = read(&directory).unwrap();
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(state.calls, 0);
+    assert!(state.config.managed_plan);
+    assert_eq!(state.config.coverage_collectors.len(), 4);
+    freeze_collectors(&state, &mut checkpoint).unwrap();
+    let candidate = state.source_root();
+    let tree = git(candidate, &["rev-parse", "HEAD^{tree}"]).unwrap();
+    let control = AtomicU8::new(0);
+    let mut runner = CheckRunner::new(&root, &state, &checkpoint, &control, candidate, &root, Some(&cache));
+    let base = std::env::var("AUTO_MONITOR_TEST_REGISTERED_BASE").unwrap();
+    runner.candidate_base = Some(&base);
+    let selected = std::env::var("AUTO_MONITOR_TEST_REGISTERED_CHECKS").unwrap_or_default();
+    let mut results = Vec::new();
+    for id in ["native-build", "native-lint", "project-tests", "scan-secrets", "scan-deps",
+        "rust-lines", "python-lines", "node-lines", "browser-lines"] {
+        if !selected.is_empty() && !selected.split(',').any(|name| name == id) {
+            continue;
+        }
+        let mut result = runner.run(id, &state.config.checks[id], 1).unwrap().unwrap();
+        if state.config.coverage_collectors.contains_key(id) {
+            attach_coverage(&checkpoint, &mut runner, id, &mut result);
+        }
+        results.push(result);
+        save_json(&root.join("receipt.json"), &json!({"tree":tree, "checks":results})).unwrap();
+    }
+    assert!(!results.is_empty());
+    assert_eq!(git(candidate, &["status", "--porcelain"]).unwrap(), "");
+    for result in results {
+        assert_eq!(result["passed"], true, "{result}");
+        assert!(result["coverage_error"].is_null(), "{result}");
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+#[ignore = "requires the same candidate's completed registered-check receipts"]
+fn first_party_registered_coverage_reports_remaining_changed_lines() {
+    let path = |name| PathBuf::from(std::env::var_os(name).expect(name)).canonicalize().unwrap();
+    let state = read(&path("AUTO_MONITOR_TEST_REGISTERED_TASK")).unwrap();
+    let directory = path("AUTO_MONITOR_TEST_REGISTERED_EVIDENCE").join("check");
+    let raw: Value = serde_json::from_slice(&fs::read(directory.join("receipt.json")).unwrap()).unwrap();
+    let candidate = state.source_root();
+    let base = std::env::var("AUTO_MONITOR_TEST_REGISTERED_BASE").unwrap();
+    let tree = git(candidate, &["rev-parse", "HEAD^{tree}"]).unwrap();
+    assert_eq!(raw["tree"], tree);
+    let rules = project_pipeline::coverage_rules(&state);
+    let paths = rules.iter().flat_map(|rule| rule.paths.iter().cloned()).collect::<Vec<_>>();
+    let changed = diff_coverage::changed_lines(candidate, &base, &tree, &[], &paths).unwrap();
+    let mut checks = raw["checks"].as_array().unwrap().clone();
+    if let Some(other) = std::env::var_os("AUTO_MONITOR_TEST_REGISTERED_ADDITIONAL_EVIDENCE") {
+        let other: Value = serde_json::from_slice(&fs::read(other).unwrap()).unwrap();
+        assert_eq!(other["tree"], tree);
+        for check in other["checks"].as_array().unwrap() {
+            checks.retain(|previous| previous["check_id"] != check["check_id"]);
+            checks.push(check.clone());
+        }
+    }
+    let mut results = Vec::new();
+    for (id, (name, rule)) in applicable_project_coverage(&rules, &changed) {
+        let check = checks.iter().find(|result| result["check_id"] == id).unwrap();
+        let report = diff_coverage::read_report(check, candidate, &changed, state.config.max_output_bytes);
+        let result = diff_coverage::evaluate(&name, rule, &changed, &report, &check["coverage_provenance"]["report"]);
+        results.push(result);
+    }
+    save_json(&directory.join("incremental-coverage.json"),
+        &json!({"base":base, "tree":tree, "checks":results})).unwrap();
+    assert!(!results.is_empty());
+    assert!(results.iter().all(|result| result["minimum_percent"] == 100));
 }

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "PCF1"
+  ],
+  "content": "区分准备派单、业务实施与最终验收的编号范围，按现有约束生成可执行的修正意见。",
+  "functions": []
+}

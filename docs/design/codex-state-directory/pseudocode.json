@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "CSD1"
+  ],
+  "content": "Codex 角色沿用宿主显式配置的状态目录和登录。赋予状态目录必要写入权限，保留源码、任务日志和 Git 隔离。模型调用与预算按正常角色路径处理。",
+  "functions": [
+    {
+      "id": "CSD-01",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "codex_state_directory",
+      "signature": "fn codex_state_directory(directory: &Path, state: &WorkflowState) -> Result<Option<PathBuf>, String>",
+      "criterion_ids": [
+        "CSD1"
+      ],
+      "steps": [
+        "读取宿主显式登记的绝对状态目录。解析后拒绝与任务记录、工作树、源仓及其父目录重叠。未配置沿默认目录。"
+      ]
+    },
+    {
+      "id": "CSD-02",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "pub(super) fn invoke(directory: &Path, state: &mut WorkflowState, checkpoint: &RunCheckpoint, control: &AtomicU8, emit: &mut impl FnMut(&str, &[u8])) -> Result<Value, String>",
+      "criterion_ids": [
+        "CSD1"
+      ],
+      "steps": [
+        "仅为 Codex 角色计算并传递登记路径。无效目录沿配置等待保留当前阶段。"
+      ]
+    },
+    {
+      "id": "CSD-03",
+      "file": "crates/auto-monitor-core/src/native_isolation.rs",
+      "symbol": "isolate",
+      "signature": "fn isolate(request: &mut ExecutionRequest, execution_root: &Path, cache: Option<&Path>, read_only: bool, protected_paths: &[String], offline: bool, writable_design: Option<&Path>, codex_home: Option<&Path>) -> Result<IsolationGuard, String>",
+      "criterion_ids": [
+        "CSD1"
+      ],
+      "steps": [
+        "显式目录替代默认 Codex 状态目录。源目录、Git 引用和保护文件继续按原规则隔离。"
+      ]
+    }
+  ]
+}

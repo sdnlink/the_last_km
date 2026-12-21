@@ -1,0 +1,505 @@
+{
+  "cli_delivery": {
+    "groups": {
+      "BUILD-A": {
+        "verification": {
+          "tree": "55b11e333a307dc22675cd772dfa772d85002b07",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "55b11e333a307dc22675cd772dfa772d85002b07",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/integration/000022/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      },
+      "BUILD-B": {
+        "verification": {
+          "tree": "bf6acad02b2e52c0aed6d3d498a59a85fd5368d3",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000025/attempt-0001/3-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "bf6acad02b2e52c0aed6d3d498a59a85fd5368d3",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/integration/000026/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      }
+    },
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 30,
+    "before": "7791e7dc2f25793c896d3673476fc970aacd7a21",
+    "after": "1494597e2b93257e332de6b412e94b23b3b10b4d",
+    "rejected_tree": "c5af0b30656d79cb79f68fead907762b21e95351",
+    "accepted_tree": "55b11e333a307dc22675cd772dfa772d85002b07",
+    "publication_checks": {
+      "build": {
+        "check_id": "build",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/1-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/1-stdout.log"
+      },
+      "lint": {
+        "check_id": "lint",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/5-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/5-stdout.log"
+      },
+      "secret_scan": {
+        "check_id": "scan-secrets",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/6-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/6-stdout.log"
+      },
+      "security_scan": {
+        "check_id": "scan-security",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/7-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/7-stdout.log"
+      },
+      "tests": {
+        "check_id": "test-suite",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/9-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/9-stdout.log"
+      }
+    },
+    "scan_failure": {
+      "artifact_paths": [
+        "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+        "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log"
+      ],
+      "check_id": "scan-secrets",
+      "command": "/bin/bash /tmp/am-project-scan-tools/bin/check-publication-security.sh secret_scan",
+      "coverage_profiles": null,
+      "detail": null,
+      "exit_code": 1,
+      "failure_digest": "d5b54fd362c78c84097ce12de9fffb7ba2ba640453d10bd76b8fcec6033701da",
+      "interruption": null,
+      "passed": false,
+      "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log",
+      "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+      "stdout_observation": {
+        "bytes": 0,
+        "integer": null,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "node_version": "22.13.0",
+  "first_party_policy_active": false,
+  "independent_model_review": false,
+  "artifacts": {
+    "node-coverage-cli.log": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-cli.log",
+      "sha256": "8063ffc683be5c936a0c286574998203c78096ca6a8d80225ac7d903e2f7c02c"
+    },
+    "node-coverage-watch.log": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-watch.log",
+      "sha256": "030ef9e974740bd86ff4da9b84b4d15d3468223e4a26fc128758609cbeac19ef"
+    },
+    "node-coverage-clippy.log": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-clippy.log",
+      "sha256": "d4be0b66b1f69045b3f36d6588f196bb3ba0c4d1caf3078e7875791602580e96"
+    },
+    "node-coverage-regression.log": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-regression.log",
+      "sha256": "62aa40c8c01538e90dc5693791f06a39fb633cdcdf5a0e1de28e7d19a981e449"
+    },
+    "node-coverage-final-build.log": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-final-build.log",
+      "sha256": "c28886034231599d0386748e30f717c7ba56f13e276b383db8c569cceec3b614"
+    },
+    "node-coverage-final-native-test.log": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-final-native-test.log",
+      "sha256": "a34bdfc44daf59e8eb13ee6afe6427eebdb90a833fd13fb2dc4800de33bb3910"
+    },
+    "cli-node-coverage-20261220.py": {
+      "path": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220.py",
+      "sha256": "e17aa39774cfe4319b6a3445d27ba2ad907a2a62d02f90a51016a1e6a937a89f"
+    },
+    "node-coverage-role-wrapper": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-role-wrapper",
+      "sha256": "eed5b41bb121f478b33d764f32b38d9ff644d2b99414c637ffad1fa76894701f"
+    },
+    "delivery-manifest.json": {
+      "path": "/tmp/am-rustsec-remediation/cli-node-coverage-20261220/data/native-runs/task-1/delivery-manifest.json",
+      "sha256": "a90c07f4c2b45dce25868f9233d30ed81682a31814df38d2a9ee159cb06e051a"
+    },
+    "node-coverage-final-instrumented.log": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-final-instrumented.log",
+      "sha256": "53382c190958099bd9c520cfe18ce78b471ca3a88ac5ecb3a36a2c882e60be64"
+    },
+    "node-coverage-final-coverage.json": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-final-coverage.json",
+      "sha256": "a44d49fb28df0238384fa5e661b1ce89774ca6efda25b43cc2052e7a8e5c4f32"
+    },
+    "node-coverage-final.lcov": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-final.lcov",
+      "sha256": "9ce2ef8f1365e6d5580f68836587cf46ce520aa67b10d4b0ae351982c9ba73d6"
+    },
+    "final-node-coverage-final-watch.log": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-final-watch.log",
+      "sha256": "c1e6a8425f35545c37a714910678353eca80a4e63af2d3c3cbe059aefa1a5c54"
+    },
+    "final-node-coverage-final-cli.log": {
+      "path": "/tmp/am-rustsec-remediation/node-coverage-final-cli.log",
+      "sha256": "2502801aa0a5155da8c4e9f214db22e9c109e8e73e650884f6420d8671172391"
+    },
+    "final-delivery-manifest.json": {
+      "path": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/delivery-manifest.json",
+      "sha256": "072f792bd6eca06fc9b0d441806e8d34f4e4231b4be9a6b66b881617ab2cc7b5"
+    }
+  },
+  "rust_diff_coverage": {
+    "covered": 111,
+    "total": 127,
+    "uncovered": {
+      "coverage_collection.rs": [
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        65,
+        70,
+        86
+      ],
+      "agent_verification.rs": [
+        1576,
+        1633,
+        1652,
+        1665,
+        1713,
+        1718
+      ],
+      "diff_coverage.rs": [],
+      "project_pipeline.rs": [
+        478
+      ]
+    },
+    "lines": {
+      "coverage_collection.rs": {
+        "40": 1,
+        "41": 1,
+        "42": 0,
+        "43": 0,
+        "44": 0,
+        "45": 0,
+        "46": 0,
+        "47": 0,
+        "48": 1,
+        "49": 1,
+        "50": 1,
+        "51": 1,
+        "52": 1,
+        "53": 1,
+        "55": 1,
+        "56": 1,
+        "57": 1,
+        "58": 1,
+        "59": 1,
+        "60": 1,
+        "65": 0,
+        "68": 1,
+        "70": 0,
+        "85": 4,
+        "86": 0,
+        "87": 4,
+        "89": 4,
+        "90": 4,
+        "91": 4,
+        "92": 4,
+        "93": 4,
+        "95": 4
+      },
+      "agent_verification.rs": {
+        "221": 1,
+        "222": 1,
+        "223": 1,
+        "224": 1,
+        "520": 2,
+        "521": 1,
+        "522": 1,
+        "1345": 2,
+        "1384": 4,
+        "1385": 4,
+        "1386": 4,
+        "1387": 4,
+        "1388": 4,
+        "1389": 4,
+        "1463": 4,
+        "1464": 4,
+        "1465": 2,
+        "1468": 4,
+        "1469": 4,
+        "1484": 4,
+        "1485": 4,
+        "1486": 4,
+        "1488": 4,
+        "1489": 4,
+        "1490": 4,
+        "1491": 4,
+        "1492": 4,
+        "1493": 4,
+        "1494": 4,
+        "1495": 4,
+        "1496": 2,
+        "1498": 2,
+        "1502": 4,
+        "1575": 2,
+        "1576": 0,
+        "1577": 2,
+        "1578": 2,
+        "1633": 0,
+        "1652": 0,
+        "1665": 0,
+        "1695": 2,
+        "1696": 2,
+        "1697": 2,
+        "1698": 2,
+        "1699": 2,
+        "1700": 2,
+        "1701": 2,
+        "1702": 2,
+        "1703": 2,
+        "1704": 2,
+        "1705": 2,
+        "1706": 2,
+        "1707": 2,
+        "1708": 2,
+        "1710": 2,
+        "1711": 2,
+        "1712": 2,
+        "1713": 0,
+        "1714": 2,
+        "1715": 2,
+        "1717": 2,
+        "1718": 0,
+        "1719": 2,
+        "1720": 2,
+        "1721": 2,
+        "1722": 2,
+        "1723": 2,
+        "1724": 2,
+        "1725": 2,
+        "1726": 2,
+        "1727": 2,
+        "1729": 2,
+        "1730": 1,
+        "1731": 1,
+        "1732": 1,
+        "1733": 1,
+        "1734": 1,
+        "1735": 1,
+        "1736": 1,
+        "1737": 2
+      },
+      "diff_coverage.rs": {
+        "123": 2,
+        "129": 2,
+        "130": 1,
+        "131": 1
+      },
+      "project_pipeline.rs": {
+        "472": 1,
+        "473": 1,
+        "474": 1,
+        "475": 1,
+        "476": 1,
+        "477": 1,
+        "478": 0,
+        "479": 1,
+        "480": 1,
+        "481": 1,
+        "486": 1
+      }
+    }
+  },
+  "final_cli_delivery": {
+    "groups": {
+      "BUILD-A": {
+        "verification": {
+          "tree": "55b11e333a307dc22675cd772dfa772d85002b07",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "55b11e333a307dc22675cd772dfa772d85002b07",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/integration/000022/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      },
+      "BUILD-B": {
+        "verification": {
+          "tree": "bf6acad02b2e52c0aed6d3d498a59a85fd5368d3",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000025/attempt-0001/3-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "bf6acad02b2e52c0aed6d3d498a59a85fd5368d3",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/integration/000026/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      }
+    },
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 30,
+    "before": "8afba0933ef289a7757486ed1549e3c638f29194",
+    "after": "ee88910796dbe97dd7a7d5013a49f01cf7d602a7",
+    "rejected_tree": "c5af0b30656d79cb79f68fead907762b21e95351",
+    "accepted_tree": "55b11e333a307dc22675cd772dfa772d85002b07",
+    "publication_checks": {
+      "build": {
+        "check_id": "build",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/1-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/1-stdout.log"
+      },
+      "lint": {
+        "check_id": "lint",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/5-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/5-stdout.log"
+      },
+      "secret_scan": {
+        "check_id": "scan-secrets",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/6-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/6-stdout.log"
+      },
+      "security_scan": {
+        "check_id": "scan-security",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/7-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/7-stdout.log"
+      },
+      "tests": {
+        "check_id": "test-suite",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/9-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/9-stdout.log"
+      }
+    },
+    "scan_failure": {
+      "artifact_paths": [
+        "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+        "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log"
+      ],
+      "check_id": "scan-secrets",
+      "command": "/bin/bash /tmp/am-project-scan-tools/bin/check-publication-security.sh secret_scan",
+      "coverage_profiles": null,
+      "detail": null,
+      "exit_code": 1,
+      "failure_digest": "cab65bc6caf4a7d7450d865120a09c663683fe8d141d5649b3c910232270befa",
+      "interruption": null,
+      "passed": false,
+      "stderr": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log",
+      "stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-final-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+      "stdout_observation": {
+        "bytes": 0,
+        "integer": null,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  }
+}

@@ -606,6 +606,7 @@ fn repository(task: &Value) -> &str {
     task["repository"].as_str().unwrap_or("main")
 }
 
+// AM-CONTRACT PCF-02: 准备派单缺少编号时给出派单和本仓库预期范围。
 fn validate_repository_plan(state: &RunCheckpoint, tasks: &[Value], repository: &str) -> Result<(), String> {
     let completed: Vec<_> = current(state).into_iter().filter(|row| self::repository(row) == repository).collect();
     require(
@@ -641,10 +642,13 @@ fn validate_repository_plan(state: &RunCheckpoint, tasks: &[Value], repository: 
     for task in tasks {
         let stage = fields(task)?;
         if cursor < PREPARATION.len() {
-            require(
-                strings(&task["criterion_ids"]) == criteria,
-                "每个准备阶段须覆盖本轮全部编号需求",
-            )?;
+            let declared = strings(&task["criterion_ids"]);
+            if declared != criteria {
+                let expected = criteria.iter().copied().collect::<Vec<_>>().join("、");
+                let actual = declared.iter().copied().collect::<Vec<_>>().join("、");
+                let id = task["id"].as_str().unwrap_or(stage);
+                require(false, &format!("准备派单 {id} 的 criterion_ids 应为 [{expected}]，实际为 [{actual}]"))?;
+            }
             require(
                 stage == PREPARATION[cursor],
                 &format!("必须先安排 {}，不能进入 {stage}", PREPARATION[cursor]),

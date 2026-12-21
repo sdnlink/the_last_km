@@ -202,6 +202,7 @@ pub(super) fn correct(
     }
     if state.config.task_type == "code" && phase == RunPhase::PlanAssignments && canonical["action"] == "dispatch" {
         // Validate the same frozen details used during routing before saving the audit.
+        repositories::validate_plan(state, &canonical)?;
         super::worker_design::assemble(&checkpoint, &mut canonical.clone())
             .map_err(|error| format!("修正报告未通过冻结详设校验：{error}"))?;
         crate::development_sequence::validate_plan(&checkpoint, canonical["plan"].as_array().map(Vec::as_slice).unwrap_or(&[]))

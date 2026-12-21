@@ -162,10 +162,10 @@ fn missing_reordered_unbound_and_incomplete_plans_are_rejected() {
             }
             _ => plan[0]["criterion_ids"] = json!(["main:1"]),
         }
-        assert!(
-            sequence::validate_plan(&state, &plan).is_err(),
-            "case {case}"
-        );
+        let error = sequence::validate_plan(&state, &plan).expect_err(&format!("case {case}"));
+        if case == 7 {
+            assert!(error.contains("准备派单 STEP0 的 criterion_ids 应为 [main:1、req:1:1]，实际为 [main:1]"), "{error}");
+        }
     }
 }
 #[test]

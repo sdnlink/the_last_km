@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "PYC1",
+    "PYC2",
+    "PYC3"
+  ],
+  "content": "读取冻结工具，确认候选的受保护测试文件，生成控制器配置，写候选检查目录。运行真实测试后再输出 LCOV，最后检查工具与回执摘要。",
+  "functions": [
+    {
+      "id": "PYC-01",
+      "file": "crates/auto-monitor-core/src/coverage_collection.rs",
+      "symbol": "Collector::freeze",
+      "signature": "pub(crate) fn freeze(&self) -> Result<FrozenCollector, String>",
+      "criterion_ids": [
+        "PYC1",
+        "PYC2",
+        "PYC3"
+      ],
+      "steps": [
+        "固定 Python 解释器及覆盖工具归档摘要，校验测试相对路径，兼容现存采集格式。"
+      ]
+    },
+    {
+      "id": "PYC-02",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::collect_python_coverage",
+      "signature": "fn collect_python_coverage(&mut self, collector: &FrozenCollector, python: &PythonCollector) -> Result<Value, String>",
+      "criterion_ids": [
+        "PYC1",
+        "PYC2",
+        "PYC3"
+      ],
+      "steps": [
+        "在当前隔离候选依次运行 unittest 与 LCOV 导出，保留退出状态和原始日志。"
+      ]
+    },
+    {
+      "id": "PYC-03",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::candidate_tests",
+      "signature": "fn candidate_tests(&self, files: &[String]) -> Result<Vec<PathBuf>, String>",
+      "criterion_ids": [
+        "PYC1",
+        "PYC2",
+        "PYC3"
+      ],
+      "steps": [
+        "检查登记测试文件确实是候选内的普通文件，拒绝符号链接。"
+      ]
+    },
+    {
+      "id": "PYC-04",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::run_collector",
+      "signature": "fn run_collector(&mut self, name: &str, program: &Path, args: &[std::ffi::OsString]) -> Result<Value, String>",
+      "criterion_ids": [
+        "PYC1",
+        "PYC2",
+        "PYC3"
+      ],
+      "steps": [
+        "沿既有检查执行器和任务预算运行固定程序及参数。"
+      ]
+    },
+    {
+      "id": "PYC-05",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "coverage_receipt",
+      "signature": "fn coverage_receipt(collector: &FrozenCollector, kind: &str, checks: Vec<Value>) -> Result<Value, String>",
+      "criterion_ids": [
+        "PYC1",
+        "PYC2",
+        "PYC3"
+      ],
+      "steps": [
+        "保留采集诊断，仅工具未变且测量成功时为 LCOV 计算摘要并接受。"
+      ]
+    }
+  ]
+}

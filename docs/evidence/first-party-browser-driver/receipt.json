@@ -1,0 +1,41 @@
+{
+  "schedule_run": "508bcab8-e450-46e4-a5af-082e1d88a41a",
+  "candidate": {
+    "path": "/tmp/am-self-readiness-20261221/project",
+    "commit": "76eafae9ea8aca42370f1f936b4f7b2266fe9661",
+    "worktree_clean_after_check": true,
+    "build": "cargo build --offline --locked -p auto-monitor-web",
+    "build_log": "/tmp/am-first-party-driver-20261221/candidate-build.log",
+    "binary_sha256": "fa4a2221c35d6611a7193a3ca8331d753ce3fb657cc6ca13aa3ac6ab4df09b3e"
+  },
+  "verification": {
+    "driver_sha256": "cffb1fe98f7515e2cca6c6cd06247de691c9edcee9a08756c88306a11ed14824",
+    "native_check": "/tmp/am-first-party-driver-20261221/candidate-native-short-temp/check/receipt.json",
+    "native_integration_log": "/tmp/am-first-party-driver-20261221/candidate-native-short-temp.log",
+    "browser_test_log": "/tmp/am-first-party-driver-20261221/candidate-native-short-temp/check/1-stderr.log",
+    "browser_test_log_sha256": "97bca3095d0d15fa87d5b9d888d3e31a00a3d9d216c8b2a197a1517c21b17619",
+    "browser_tests_passed": 7,
+    "scripts_sampled": 23,
+    "lcov_sha256": "4fef2e12f028c983bdec0e5c5ddf262f46b8c44f9f9af653c70b5668ea9e92fc",
+    "core_regression_log": "/tmp/am-first-party-driver-20261221/core-regression.log",
+    "core_tests_passed": 152,
+    "core_tests_ignored": 7,
+    "front_end_diff": {
+      "range": "f8670fb..0883cd0",
+      "web/agent-ui.js": {"hit": 26, "changed": 27, "uncovered": [292]},
+      "web/acceptance-ui.js": {"hit": 0, "changed": 8, "uncovered": [54, 62, 63, 64, 65, 72, 73, 238]}
+    }
+  },
+  "original_failures": [
+    {
+      "cause": "390px HTTP task menu test timed out waiting for a response",
+      "log": "/tmp/am-first-party-driver-20261221/direct.log",
+      "sha256": "6939f190ac64d08b6138f2e60333cc3b77acf911bf3568178d5545b9c624403f"
+    },
+    {
+      "cause": "Chrome process singleton socket path too long",
+      "log": "/tmp/am-first-party-driver-20261221/candidate-native/check/1-stderr.log",
+      "sha256": "a7b8fe2ed26ee8322ec2cba64a063366b89157358ce6367ba4b525fd4fbac12c"
+    }
+  ]
+}

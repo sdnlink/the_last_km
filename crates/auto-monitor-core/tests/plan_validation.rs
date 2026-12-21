@@ -118,6 +118,27 @@ fn rejects(tasks: Value, expected: &[(&str, Option<&str>, &str)]) {
 }
 
 #[test]
+fn prerequisite_implementation_can_leave_module_criteria_to_dependent_verification() {
+    let mut plan = valid_tasks();
+    plan[0]["development_stage"] = json!("implementation");
+    plan[0]["development_artifact"] = json!("");
+    plan[0]["delivery_scope"] = json!("function");
+    plan[0]["criterion_ids"] = json!(["req:1:1"]);
+    let mut module = plan[1].clone();
+    module["id"] = json!("MODULE");
+    module["module_id"] = json!("core");
+    module["delivery_scope"] = json!("module");
+    module["criterion_ids"] = json!(["core:1", "core:2"]);
+    plan[1]["depends_on"] = json!(["BUILD", "MODULE"]);
+    plan.as_array_mut().unwrap().insert(1, module);
+
+    let parsed = report(plan.clone());
+    with_context(None, |context| validate_plan(&parsed, context)).unwrap();
+    plan[1]["depends_on"] = json!(["BASE"]);
+    rejects(plan, &[("plan[0].criterion_ids", Some("BUILD"), "must reference its own module criteria for \"core\"")]);
+}
+
+#[test]
 fn accepts_and_preserves_complete_ordered_contracts_and_accepted_coverage() {
     let tasks = valid_tasks();
     let parsed = report(tasks.clone());

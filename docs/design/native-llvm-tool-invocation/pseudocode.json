@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "LTI1",
+    "LTI2"
+  ],
+  "content": "控制器在隔离内直接调用已冻结的 LLVM 工具，保留工具路径、分离每个参数和执行日志；工具失败时记录原始诊断路径并阻断覆盖门禁。",
+  "functions": [
+    {
+      "id": "LTI-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "collect_coverage",
+      "signature": "fn collect_coverage(&mut self, collector: &crate::coverage_collection::FrozenCollector, check: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "LTI1",
+        "LTI2"
+      ],
+      "steps": [
+        "分别传入参数，调用 run_collector 合并插桩。导出 LCOV 时省略函数数据，保留行数据。",
+        "命令失败时返回对应原始日志路径，通过时沿现有规则校对摘要。"
+      ]
+    }
+  ]
+}

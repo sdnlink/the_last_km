@@ -1,0 +1,32 @@
+{
+  "live_task": "task-1",
+  "local_evidence_root": "/tmp/am-first-party-unified-20261221/live-model",
+  "phase": "plan",
+  "status": "Failed",
+  "used": {
+    "calls": 3,
+    "cost_usd": 0.0,
+    "seconds": 103.651398829,
+    "tokens": 114501,
+    "unknown_cost_turns": 3,
+    "unknown_token_turns": 0
+  },
+  "reports_accepted": 0,
+  "tests": {
+    "passed": 4,
+    "failed": 0
+  },
+  "logs": {
+    "dedicated-ro.stderr": "0ac3609ccac1f47ccb3ed4109126c927b4b47fc72b11eca236a22292ab060d7a",
+    "dedicated-rw.stdout": "aabc2bc140fcf484b10cf049dca9df4d81d433572dcbba91d1e3aeb928b7b232",
+    "dedicated-online.stdout": "eb877f06a97b819ab8bc2e504d1d53ba270c430fd34f95ccdb22932fd607bf6d",
+    "state-dir-red.log": "6769ffd80fd37a5b733220ce5b9fcc35226a927effe60de8dc802076147bc363",
+    "state-dir-final-tests.log": "aa04200b82415453c3927d1bda649dc50f10ead1ef16ea45ed51dd0afa7ba051",
+    "state-dir-watch-final.json": "9016c653862eb47df49e9c02ab823ea3ce3e0f715a8fe2a599f1dcecadba0318",
+    "state-dir-data/native-runs/task-1/turns/000001/report.json": "c06787e0e694ced35e8ed00acfdbe26aa9e469b4eccc80e1e8f990a82f319cfe",
+    "state-dir-data/native-runs/task-1/turns/000002/report.json": "04a3f75216290de2825d408d853dda3eedd99b9c7319772dcbdb6607d36d152e",
+    "state-dir-data/native-runs/task-1/turns/000003/report.json": "87a7768930f9b54ab70ee859e2daf99bf6aae00053a027abbbc358938231c8e6",
+    "reviewer-spec-units.log": "70fdb00609333f0b5afea9204cde528fdac97b68b6d8dc8e9ba0324aed8f91bc"
+  },
+  "pipeline_acceptance_complete": false
+}

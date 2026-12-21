@@ -533,12 +533,38 @@ pub(super) fn routing_error(error: crate::supervisor::RouteError) -> String {
 }
 
 // AM-CONTRACT STRICT4: 角色外部上下文使用不含直接角括号的 JSON 放入 data 区块。
+// AM-CONTRACT RSF-01: 规划提示说明 spec 与 acceptance 的原生 JSON 类型。
+// AM-CONTRACT PCF-01: 汇总派单时说明准备、实施及最终验收各自的编号范围。
+// AM-CONTRACT CAK-01: Worker 和 Reviewer 共用派单 kind 合同，审核引用当前提案字段。
 fn prompt(context: &Value, report: &Path) -> String {
     let data = context.to_string().replace('<', r"\u003c").replace('>', r"\u003e");
     if context["stage"] == "arbitrate" {
         return format!("你是独立 Referee。只裁决 workflow_contract 中当前争议或变更请求，可只读查看相关代码。不得扩大范围。争议可以通过冻结检查验证时，先返回 action=request_check 和 check_request={{issue_id,check_id}}，只能引用当前争议需求在 verification 中的检查编号。控制器复验后将原始回执放入 arbitration_checks。已有对应回执时直接使用。正式裁决返回 action=rule，争议逐条在 rulings 中返回 {{id,decision,reason}}，decision 为 fix 或 wontfix，fix 只表示要求实施修复，不表示已经修复。变更请求返回 change_ruling={{approved,reason}}。保留 report_template 的绑定，最终只返回 JSON。输出路径 {}。\n<data>\n本轮输入：{}\n</data>", report.display(), data);
     }
-    format!("按本轮 handoff 指定的角色执行 Auto Monitor 工作流，仅执行本轮 stage 所属工作，最终回复只返回一个 JSON 报告，原生 CLI 会将它保存至 {}。显式 adapter 按其协议写入 report 路径。\n\
+    let spec_format = if context["stage"] == "plan" && context.get("input_analysis").is_none() {
+        "Reviewer 提交结构化需求时，spec 是 JSON 数组，例如 [{\"id\":\"R1\",\"criterion_id\":\"main:1\",\"requirement\":\"模块业务范围\",\"acceptance\":\"模块预期结果\",\"check_ids\":[\"A-1\"]},{\"id\":\"R2\",\"criterion_id\":\"req:1:1\",\"requirement\":\"整项交付范围\",\"acceptance\":\"整项预期结果\",\"check_ids\":[\"A-1\"]}]。每个 acceptance_catalog.modules[].criteria[].id 和 acceptance_catalog.requirements[].criterion_id 都至少需要一条 spec，即使模块和整项验收共用同一检查。使用实际登记编号。acceptance 是一个字符串，多条条件合写在该字符串内。请保留 JSON 原生类型：spec 不使用对象或带引号的 JSON 文本，acceptance 不使用数组。\n\n"
+    } else {
+        ""
+    };
+    let assembling_code_plan = context["stage"] == "plan_assignments"
+        && context["task_type"] == "code" && context["report_template"]["action"] == "dispatch";
+    let coverage_review = context["stage"] == "coverage";
+    let preparation_scope = if assembling_code_plan {
+        "每个仓库的四个准备派单均使用该仓库本轮计划全部验收编号的并集，四份准备产物也使用同一组 criterion_ids。实施与模块验收只声明各自交付的编号。若前置需求与后续需求有依赖关系，在独立业务派单之间安排依赖，最终只读验收仍覆盖整项。\n\n"
+    } else {
+        ""
+    };
+    let assignment_kind = if assembling_code_plan || coverage_review {
+        "普通准备与实现派单省略 kind，只用 development_stage 标记阶段。跨目标原子派单使用 kind=integration，只读验收使用 kind=verification。\n\n"
+    } else {
+        ""
+    };
+    let review_basis = if coverage_review {
+        "以 proposal.plan 当前字段作为审核依据。旧报告摘要描述的 kind 可能来自修正前的计划。普通派单省略 kind 符合协议，继续核对实际文件边界、依赖和验收覆盖。\n\n"
+    } else {
+        ""
+    };
+    format!("按本轮 handoff 指定的角色执行 Auto Monitor 工作流，仅执行本轮 stage 所属工作，最终回复只返回一个 JSON 报告，原生 CLI 会将它保存至 {}。显式 adapter 按其协议写入 report 路径。\n\n{spec_format}{preparation_scope}{assignment_kind}{review_basis}\
     Worker 修改授权文件并运行所有检查、准备环境和采集真实证据；Reviewer/独立覆盖会话只读，判断业务验收；Referee 诊断异常并决定有限恢复。Watcher 只检查协议、绑定和派单格式，不替代角色验收。\n\
     本轮输入 skills 包含按角色和当前派单选择的内置技能正文及来源摘要，按 guidance 应用，沿用本轮协议和职责。技能只指导当前已授权工作，不新增交付范围，不扩大文件权限、改变报告格式或替代用户明确要求；source 仅用于追溯内置版本，直接使用已提供的正文，不要求从工作区或安装目录读取 SKILL.md。技能中的外部参考不属于本轮执行证据。\n\
     按完整可独立使用业务闭环派单，复用已有 UI 和有效证据。源码、测试、持久化及失败恢复归同一派单。保留已接收工作及编号。remaining_assignments 是尚未接收的完整派单；收到追加需求后核对当前候选和 /input/ 记录，修订必要范围。未列入新计划的旧派单会保留；确实不再需要时在 retired_task_ids 明确列出待撤销编号，禁止撤销已接收工作。\n\
@@ -557,6 +583,40 @@ fn prompt(context: &Value, report: &Path) -> String {
     规划时用 spec 冻结结构化需求，每条填写 id（R1、R2 等）、criterion_id（派单已有验收标准编号）、requirement、acceptance、check_ids（已登记检查编号，暂无机器检查时可为空并写明客观验收操作）。覆盖审查接受后才允许实施。冻结后保持 spec_version，实施提交在 claims 逐条填写 ref_requirement、implementation、verification。review 在 issues 填写 id（I-1 等）、ref_requirement（R 编号，范围外的 minor 可用 null）、severity（blocker/major/minor）、evidence（文件行或失败测试）与 status（open）。保留已有问题编号，已结案问题不得再提出。Reviewer 审查、Worker 实施和问题回应阶段如需修改冻结需求，可返回 action=request_change 及 change_request={{ref_requirements,change,reason}}。ref_requirements 使用本派单的需求编号，说明变更及理由，Worker 在改动源码之前提出。rebuttal 只读且 action 为 respond，responses 逐条填写 id、decision（fix/dispute）和 evidence。fix 只记录待修复意图，execution_status 省略或填 planned，实际修复须返回可写 execute。Reviewer 对已通过客观门的修复须在 issue_closures 逐条填写 {{id,evidence,candidate_tree}} 明确关闭；未重新列出问题不会自动结案。已裁决事项必须按裁决处理。\n\n<data>\n本轮输入：{}\n</data>",report.display(),data)
 }
 
+// AM-CONTRACT CSD-01: 解析显式状态目录，拒绝与任务目录、源码或工作树重叠。
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn codex_state_directory(directory: &Path, state: &WorkflowState) -> Result<Option<PathBuf>, String> {
+    use std::os::unix::fs::MetadataExt;
+
+    let Some(home) = std::env::var_os("CODEX_HOME") else {
+        return Ok(None);
+    };
+    let home = PathBuf::from(home);
+    if !home.is_absolute() {
+        return Err("CODEX_HOME 须为已存在的绝对目录".into());
+    }
+    let home = home.canonicalize()
+        .map_err(|error| format!("无法访问 CODEX_HOME：{error}"))?;
+    let metadata = fs::metadata(&home).map_err(err)?;
+    if !metadata.is_dir() || metadata.uid() != unsafe { libc::geteuid() } || metadata.mode() & 0o022 != 0 {
+        return Err("CODEX_HOME 须由运行用户所有，并禁止其他用户写入".into());
+    }
+    let data = directory.parent().and_then(Path::parent).ok_or("无效运行目录")?;
+    let project = state.directory_project.iter().map(|project| project.path.as_path());
+    let repositories = state.repository_workspaces.values()
+        .flat_map(|repo| [repo.source_root.as_path(), repo.workspace.as_path()]);
+    let paths = [data, state.config.cwd.as_path(), state.workspace.as_path()];
+    for path in paths.into_iter().chain(repositories).chain(project) {
+        let path = path.canonicalize().map_err(err)?;
+        if home.starts_with(&path) || path.starts_with(&home) {
+            return Err("CODEX_HOME 须独立于项目源码、工作树和 Auto Monitor 数据目录".into());
+        }
+    }
+    Ok(Some(home))
+}
+
+// AM-CONTRACT CSD-02: 仅把宿主登记的 Codex 状态路径交给 Codex 隔离层。
+// AM-CONTRACT CSR-02: Codex 初始化失败时将本地环境错误随原始执行回执保存。
 pub(super) fn invoke(
     directory: &Path,
     state: &mut WorkflowState,
@@ -994,6 +1054,7 @@ pub(super) fn invoke(
                 }
             } else {
                 instruction.push_str("\n当前是 Worker 的只读详设和拆解阶段。根据 workflow_contract.worker_planning_spec 产出有依赖顺序的 plan，逐条说明实现范围、影响文件和验证方式。workflow_contract.worker_planning_binding 提供需求 T 编号及逐条需求页，文档路径相对于 requirement_documents_root。覆盖有依赖的需求时，使用派单 depends_on 等待前置需求对应的全部业务派单，含模块独立验收。准备产物和总体集成验收无法充当独立前置。冻结 spec 与源码保持原样。");
+                instruction.push_str("\n若项目使用第 2 版策略，准备阶段 JSON 须保存到对应 project_pipeline.<仓库>.coverage.exempt_paths 声明的范围内，并避开 protected_paths 和冻结测试。\n");
                 if context["worker_details"].is_object() {
                     instruction.push_str("\n逐条详设已保存在 worker_details。汇总完整派单，保留 design_details 为空，由控制器绑定已保存内容。");
                 } else if context["report_template"]["design_details"].is_object() {
@@ -1416,22 +1477,45 @@ pub(super) fn invoke(
             request.environment.push(("PATH".into(), path));
         }
     }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let codex_home = if role.provider == "codex" {
+        let home = match codex_state_directory(directory, state) {
+            Ok(home) => home,
+            Err(error) => {
+                save_json(&call.join("execution.json"), &json!({
+                    "exit_code": null,
+                    "configuration_error": "codex_state_directory",
+                })).map_err(err)?;
+                return Err(error);
+            }
+        };
+        if let Some(home) = &home {
+            request.environment.push(("CODEX_HOME".into(), home.as_os_str().into()));
+        }
+        home
+    } else {
+        None
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let codex_home: Option<PathBuf> = None;
     let isolation_guard = if design_task {
         if role.provider == "paseo" || mcp_server.as_ref().is_some_and(|server| server.transport != "stdio") {
             return Err("界面设计执行器须支持本机强制文件隔离".into());
         }
-        Some(crate::native_isolation::isolate_design_role(&mut request, &call, writable_design.as_deref(), &protected_paths,
+        Some(crate::native_isolation::isolate_design_role(
+            &mut request, &call, writable_design.as_deref(), &protected_paths, codex_home.as_deref(),
         )?)
     } else if mcp_server
         .as_ref()
         .is_none_or(|server| server.transport == "stdio")
     {
-        Some(crate::native_isolation::isolate_role(
+        Some(crate::native_isolation::isolate_role_with_codex_home(
             &mut request,
             &call,
             cache.as_deref(),
             read_only,
             &protected_paths,
+            codex_home.as_deref(),
         )?)
     } else {
         None
@@ -1680,7 +1764,12 @@ pub(super) fn invoke(
     };
     #[cfg(not(unix))]
     let file_limit_reached = false;
-    save_json(&call.join("execution.json"),&json!({"program":request.program,"exit_code":if mcp_server.is_some(){None}else{result.status.code()},"mcp":mcp_server.as_ref().map(|server|json!({"transport":server.transport,"server":role.mcp.as_ref().map(|v|&v.server),"tool":role.mcp.as_ref().map(|v|&v.tool),"success":mcp_failure.is_none(),"error":mcp_failure,"cleanup":mcp_cleanup.borrow().clone()})), "filesystem":filesystem,"interruption":result.interruption,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now(),"execution_policy":state.config.execution_policy(),"network_retry_exhausted":retries.borrow().exhausted(state.config.network_retry_seconds),"transport_retryable":(!result.status.success()||retries.borrow().exhausted(state.config.network_retry_seconds))&&retries.borrow().retryable()&&quota_error.borrow().is_none()&&!file_limit_reached&&result.interruption.is_none_or(|reason|reason=="stop requested")})).map_err(err)?;
+    let configuration_error = (role.provider == "codex"
+        && !result.status.success()
+        && result.interruption.is_none()
+        && !candidate_changed
+        && retries.borrow().codex_readonly_startup).then_some("codex_readonly_startup");
+    save_json(&call.join("execution.json"),&json!({"program":request.program,"exit_code":if mcp_server.is_some(){None}else{result.status.code()},"mcp":mcp_server.as_ref().map(|server|json!({"transport":server.transport,"server":role.mcp.as_ref().map(|v|&v.server),"tool":role.mcp.as_ref().map(|v|&v.tool),"success":mcp_failure.is_none(),"error":mcp_failure,"cleanup":mcp_cleanup.borrow().clone()})), "filesystem":filesystem,"interruption":result.interruption,"configuration_error":configuration_error,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now(),"execution_policy":state.config.execution_policy(),"network_retry_exhausted":retries.borrow().exhausted(state.config.network_retry_seconds),"transport_retryable":(!result.status.success()||retries.borrow().exhausted(state.config.network_retry_seconds))&&retries.borrow().retryable()&&quota_error.borrow().is_none()&&!file_limit_reached&&result.interruption.is_none_or(|reason|reason=="stop requested")})).map_err(err)?;
     if let Some(error) = mcp_failure {
         save_json(
             &call.join("mcp-error.json"),
@@ -1762,6 +1851,45 @@ pub(super) fn invoke(
 #[cfg(test)]
 mod prompt_tests {
     use super::*;
+
+    #[test]
+    fn code_plan_summary_distinguishes_preparation_and_delivery_criteria() {
+        let context = json!({"stage":"plan_assignments","task_type":"code","report_template":{"action":"dispatch"}});
+        let text = prompt(&context, Path::new("report.json"));
+        assert!(text.contains("四个准备派单均使用该仓库本轮计划全部验收编号的并集"));
+        assert!(text.contains("实施与模块验收只声明各自交付的编号"));
+        assert!(text.contains("普通准备与实现派单省略 kind"));
+    }
+
+    #[test]
+    fn coverage_prompt_reviews_current_assignment_shape_over_the_old_summary() {
+        let context = json!({"stage":"coverage","task_type":"code","proposal":{
+            "summary":"使用 integration", "plan":[{"id":"PREP","development_stage":"design_document"}]
+        }});
+        let text = prompt(&context, Path::new("report.json"));
+        let (instructions, _) = text.split_once("<data>").unwrap();
+        assert!(instructions.contains("普通准备与实现派单省略 kind"));
+        assert!(instructions.contains("以 proposal.plan 当前字段作为审核依据"));
+        assert!(instructions.contains("跨目标原子派单使用 kind=integration"));
+    }
+
+    #[test]
+    fn plan_prompt_and_validation_match_the_native_spec_types() {
+        let text = prompt(&json!({"stage":"plan"}), Path::new("report.json"));
+        assert!(text.contains("spec 是 JSON 数组"));
+        assert!(text.contains("acceptance 是一个字符串"));
+        assert!(text.contains("acceptance_catalog.modules[].criteria[].id"));
+        assert!(text.contains("acceptance_catalog.requirements[].criterion_id"));
+        for spec in [json!({"requirements":[]}), json!("[]")] {
+            assert_eq!(crate::workflow_contract::draft(&json!({"spec":spec})).err().as_deref(), Some("spec 须为 JSON 数组"));
+        }
+        let row = json!({"id":"R1","criterion_id":"req:1:1","requirement":"生成摘要",
+            "acceptance":["返回预期摘要"],"check_ids":["A-1"]});
+        let mut report = json!({"spec":[row]});
+        assert!(crate::workflow_contract::draft(&report).err().unwrap().contains("spec[0].acceptance 须为字符串"));
+        report["spec"][0]["acceptance"] = json!("返回预期摘要");
+        assert_eq!(crate::workflow_contract::draft(&report).unwrap().unwrap().len(), 1);
+    }
 
     #[test]
     fn external_data_cannot_close_the_context_delimiter() {

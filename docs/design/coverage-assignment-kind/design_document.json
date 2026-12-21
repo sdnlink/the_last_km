@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "CAK1"
+  ],
+  "content": "派单汇总和 Reviewer 总体覆盖审核共用 kind 说明，候选计划字段为审核事实来源。普通单目标派单缺省 kind，integration 和 verification 保留各自合同。",
+  "functions": []
+}

@@ -1,6 +1,37 @@
 use super::*;
 
 #[test]
+fn strict_preparation_uses_unprotected_project_coverage_exempt_paths() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.config.task_type = "code".into();
+    let policy = state.project_policies.get_mut("main").unwrap();
+    policy.version = 2;
+    policy.protected_paths.push("docs/protected".into());
+    state.config.coverage_collectors.insert("node".into(),
+        serde_json::from_value(json!({"node":"/node","test_files":["docs/frozen.json"]})).unwrap());
+    for (path, accepted) in [
+        ("docs/design.json", true),
+        ("planning/design.json", false),
+        ("src/design.json", false),
+        ("docs/protected/design.json", false),
+        ("docs/frozen.json", false),
+    ] {
+        let plan = json!({"plan":[{"id":"PREP","development_stage":"design_document",
+            "development_artifact":path} ]});
+        let result = repositories::validate_plan(&state, &plan);
+        assert_eq!(result.is_ok(), accepted, "{path}: {result:?}");
+        if let Err(error) = result {
+            assert!(error.contains("PREP") && error.contains(path), "{error}");
+        }
+    }
+    state.project_policies.get_mut("main").unwrap().version = 1;
+    assert!(repositories::validate_plan(&state, &json!({"plan":[{
+        "id":"PREP", "development_stage":"design_document", "development_artifact":"planning/design.json"
+    }]})).is_ok());
+}
+
+#[test]
 fn coverage_groups_require_distinct_checks_and_disjoint_paths() {
     let project = Project::new();
     let file = project.0.join(FILE);
@@ -32,7 +63,7 @@ fn coverage_groups_require_distinct_checks_and_disjoint_paths() {
     state.config.development_kind = Some(DevelopmentKind::Feature);
     state.config.checks.insert("tests".into(), "test".into());
     state.project_policies = read_policies(&state.config, &state.config.cwd).unwrap();
-    let collector = serde_json::from_value::<crate::coverage_collection::LlvmCollector>(
+    let collector = serde_json::from_value::<crate::coverage_collection::Collector>(
         json!({"profdata":"/profdata","cov":"/cov","binaries":["test"]}),
     ).unwrap();
     for id in ["native", "javascript"] {

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "PYSC1",
+    "PYSC2"
+  ],
+  "content": "允许受管 Python 采集在一次候选检查中记录继承受控启动环境的 Python 子进程。按已冻结配置启用。报告绑定本次执行的原始分片。",
+  "functions": []
+}

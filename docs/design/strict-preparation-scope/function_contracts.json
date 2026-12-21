@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "SPS1",
+    "SPS2"
+  ],
+  "content": "SPS1：在受管 v2 项目派单审核之前拒绝保护范围内或覆盖豁免范围外的准备产物，并返回派单编号和路径。权限和冻结策略沿用现有规则。SPS2：Node 测试把取证目录移到 Git 元数据之外，Chrome 测试使用短临时目录，保留当前源码和冻结测试只读检查。",
+  "functions": [
+    {
+      "id": "SPS-01",
+      "file": "crates/auto-monitor-core/src/agent_repositories.rs",
+      "symbol": "validate_plan",
+      "signature": "pub(super) fn validate_plan(state: &WorkflowState, report: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "SPS1"
+      ],
+      "steps": [
+        "按派单选择仓库并读取冻结项目策略。",
+        "检查 v2 代码准备产物属于豁免路径，且不覆盖受保护路径或冻结测试。",
+        "在进入 Reviewer 派单审查前返回具体路径错误。"
+      ],
+      "comment": "严格项目在审核前校验准备产物路径与冻结策略一致。"
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+{
+  "task": "task-1",
+  "local_evidence_root": "/tmp/am-first-party-unified-20261221/live-model",
+  "binding": {
+    "run_id": "task-1",
+    "candidate_id": "d97d8e9e01ce695b34861e67edef2dc0eb0b4f3c",
+    "input_revision": "1797792362-task-1"
+  },
+  "accepted_preparation": {
+    "task": "T-1-design",
+    "worker_call": 27,
+    "reviewer_call": 28,
+    "stage": "design_document",
+    "artifact": "planning/development/T-1-design.json",
+    "commit": "681172ce264c520588fe0df9dab230a811f62dc0",
+    "tree": "d97d8e9e01ce695b34861e67edef2dc0eb0b4f3c",
+    "merged": false,
+    "controller_checks": {
+      "git-diff-check": 0,
+      "syntax": 0
+    }
+  },
+  "coverage_review_call": 29,
+  "successor_worker_call": 30,
+  "actual_budget_used": {
+    "calls": 37,
+    "cost_usd": 0.0,
+    "seconds": 2158.5810454779994,
+    "tokens": 2495918,
+    "unknown_cost_turns": 37,
+    "unknown_token_turns": 3
+  },
+  "artifacts": {
+    "preparation-progress-watch.json": "9bd83b41ee01db9062cf5968b1ec52827903c6d63f70685313bf786bbcd118ff",
+    "state-dir-data/native-runs/task-1/verification/000027/attempt-0001/result.json": "5bf5107a7765af76ea8b84cd205aae7b26ba740452ea9fd7a5c85960a4efdeff",
+    "state-dir-data/native-runs/task-1/verification/000027/attempt-0001/candidate.patch": "255331db70bb100c5e72eb9c7e86aa8e0156eee6dcfbc2b7a2b7237922b6a6cc",
+    "state-dir-data/native-runs/task-1/turns/000027/report.json": "f77f47ed7e62347d4ebc7ec6679178441532c866b2c38897538f1b981ebbb6fd",
+    "state-dir-data/native-runs/task-1/turns/000028/report.json": "9e4b8c589e1605d8b8d46f5b3cc1427c30acce6edf6764d5835d7fcb53c2e572",
+    "state-dir-data/native-runs/task-1/turns/000029/report.json": "99603d77c941f87c755f7263c603562ee355ca444d554f9792573412d12de505",
+    "state-dir-data/native-runs/task-1/turns/000030/context.json": "0ca757e359fb9f5468a694b0baae27630283567630c36fe4444562845e398001",
+    "state-dir-data/native-runs/task-1/verification/000030/attempt-0001/result.json": "d732989fa891662aca732f48f770025f77714fca183560a2781d10e7b6a355c7",
+    "state-dir-data/native-runs/task-1/turns/000030/report.json": "b15f24ce9d7a26bbfb42ed703979632fa0faba0e612baaed01ef863912f6f1ec",
+    "state-dir-data/native-runs/task-1/turns/000031/report.json": "13572b2ee5649cfabc2da53a0fe93035af878799754910192adcfb437a174155",
+    "state-dir-data/native-runs/task-1/turns/000032/report.json": "58dd43ae4ba931eaa3b699edb432aa961f3b97b36238f56fdf32e5b5cb038037",
+    "state-dir-data/native-runs/task-1/turns/000033/context.json": "f0e688b33f480deb8d4243a02330e87832d0d90aad5c86d1ee44298ab4988b14",
+    "state-dir-data/native-runs/task-1/verification/000033/attempt-0001/result.json": "cf8ebe6df8efebc872cd284f4583afc9928af4825de7743537f6a5be19b892f3",
+    "state-dir-data/native-runs/task-1/turns/000033/report.json": "302bdcb3bbfbec6a1295cfab393564d638ba048db9d35e1821f42ee757f9c837",
+    "state-dir-data/native-runs/task-1/turns/000034/report.json": "7f0cbefc4b764a2b2a832cf51e61c2397836d4ea552040c85002cc8e84581a4d",
+    "state-dir-data/native-runs/task-1/turns/000035/context.json": "959e73775282de9143cb890f91fb6924f4505723ad686553cc77db7d6b85e2f4",
+    "state-dir-data/native-runs/task-1/verification/000036/attempt-0001/result.json": "6c8b65eb4f0751b553f74bff0f28aa7af94aaedd59c3c20d7ed5df772b267aa2",
+    "preparation-contract-watch.json": "d51f85bbcf38fdd06a2e9eb9f9cd120d74f791f77e5ed31e9dc1e0f17b139408",
+    "preparation-contract-budget-result.json": "372b8dc078216fed80e04b0bba2bbd8fa5b12060b2e1e9e8a66442a73680b6ab",
+    "state-dir-data/native-runs/task-1/turns/000036/report.json": "0f0ede86cc5b2d3f8347c9692020e2755c48b8dbfecadb948299517f98575c46",
+    "coverage-review-contract/structured-profiles/tests.jsonl": "d10879e35cd88d30ef4681c65482cb29c1fadce6bc3e7f9e622f489d49eaa458",
+    "coverage-review-contract/native-llvm-structured/tests.log": "37e9f5bf9802d5cde40f90819d101f743bc508d92aed30884c0f0af8a85b5771",
+    "state-dir-data/native-runs/task-1/turns/000037/report.json": "75c3abc365d96d2083ad4b4876794bfa3417e88abab924c929df22483c8c12df"
+  },
+  "pipeline_acceptance_complete": false,
+  "accepted_scaffold": {
+    "worker_call": 30,
+    "reviewer_call": 31,
+    "commit": "4a0cbf4f0298c96c79c9a72f9ff3a079d0458522",
+    "tree": "da0b7fb00388c64e467d99a6ee6340c5f384d462",
+    "merged": false,
+    "stage": "scaffold",
+    "controller_checks": {
+      "git-diff-check": 0,
+      "syntax": 0
+    }
+  },
+  "accepted_pseudocode": {
+    "worker_call": 33,
+    "reviewer_call": 34,
+    "commit": "2f386d623dd2c42178868eac0c360486cf07ef79",
+    "tree": "68a20ee9ff3a476fe4fe3523ddb14634f417eb04",
+    "merged": false,
+    "stage": "pseudocode",
+    "controller_checks": {
+      "git-diff-check": 0,
+      "syntax": 0
+    }
+  },
+  "contract_candidate": {
+    "worker_call": 36,
+    "tree": "dd1d12c38287829f0f0af6a98d2ed0497974bfc4",
+    "controller_checks": {
+      "git-diff-check": 0,
+      "syntax": 0
+    },
+    "phase_before_resume": "review",
+    "used_at_budget_stop": {
+      "calls": 36,
+      "cost_usd": 0.0,
+      "seconds": 2088.3995272169996,
+      "tokens": 2307719,
+      "unknown_cost_turns": 36,
+      "unknown_token_turns": 3
+    },
+    "resumed_max_calls": 48,
+    "resumed_max_seconds": 3000
+  },
+  "structured_workflow_tests": {
+    "passed": 30,
+    "ignored": 4,
+    "failed": 0,
+    "native_llvm_explicit_passed": 1
+  },
+  "accepted_contracts": {
+    "commit": "74f08c3523115cb5ac4e407ae314a5a699517273",
+    "tree": "dd1d12c38287829f0f0af6a98d2ed0497974bfc4",
+    "merged": false,
+    "reviewer_call": 37
+  },
+  "latest_phase": "coverage"
+}

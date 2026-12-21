@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "IFC1"
+  ],
+  "content": "合入候选保持需求冻结的差异覆盖合同，按合入基线的实际改动复验。项目和需求引用同一个采集器时共用采样。",
+  "functions": [
+    {
+      "id": "IFC-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "integration_check",
+      "signature": "fn integration_check(directory: &Path, state: &WorkflowState, checkpoint: &RunCheckpoint, staged: &delivery::Integration, control: &AtomicU8) -> Result<Option<Value>, String>",
+      "criterion_ids": [
+        "IFC1"
+      ],
+      "steps": [
+        "从当前派单冻结需求提取覆盖规则，核对合入基线和候选差异。",
+        "对覆盖范围有改动的检查恢复冻结命令。每个采集器执行一次，分别核对当前需求和项目的阈值。",
+        "保留原始检查、采集结果和未达覆盖阈值的回执。"
+      ],
+      "comment": "合入候选保持需求冻结的差异覆盖合同，按合入基线的实际改动复验。项目和需求引用同一个采集器时共用采样。"
+    }
+  ]
+}

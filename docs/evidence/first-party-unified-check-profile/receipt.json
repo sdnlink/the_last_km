@@ -1,0 +1,49 @@
+{
+  "schedule_run": "a288e07f-77c6-46f8-bd96-dec904c29e8a",
+  "base": "/tmp/am-first-party-unified-20261221",
+  "commit": "da5bc2a5305b5f31ffc5cc4b2f39c92ffd24f779",
+  "tree": "687597c5a77413d48ae2aed3d2a35bdb58675751",
+  "task_state": {
+    "tasks": ["task-1", "task-2"],
+    "status": "Pending",
+    "calls_per_task": 0,
+    "watch": "watch-corrected.json",
+    "watch_sha256": "bb92f4460a70a6169f9636ee1aa3b3ce08ab6a3460c52edcfeaede334cc42de5"
+  },
+  "passed_checks": {
+    "native-build": "execution/check/0-stderr.log",
+    "native-lint": "execution/check/1-stderr.log",
+    "project-tests": "execution-corrected/check/0-stdout.log",
+    "scan-secrets": "execution-scan/check/receipt.json",
+    "scan-deps": "execution/check/4-stdout.log"
+  },
+  "coverage": {
+    "diagnostic": "execution/check/incremental-coverage.json",
+    "diagnostic_sha256": "eaccc2771e989fd5c511f2f1a10bc3440f792cc0e9272fbb04ed910985005123",
+    "scope_base": "f8670fb",
+    "rust_lcov_sha256": "6e2bfb9035acec77edde0017ca8e495e6a8867527bc45972e59612d95bbf964d",
+    "python_lcov_sha256": "7074b68cc7e39f6fd5df58b5ea9ac0a6131142242fa95f3d3c3047dc57aa0675",
+    "node_lcov_sha256": "c78acbac16af8da5214c941ebdf457cf9b0a1afc52919458477b92d97c4dafbe",
+    "browser_lcov_sha256": "4fef2e12f028c983bdec0e5c5ddf262f46b8c44f9f9af653c70b5668ea9e92fc",
+    "browser_recheck_receipt_sha256": "7b46b27ca4b1066469a5b66a01b0ed2cf82ea2a5bf62998b7c8e14a45d821cb6",
+    "browser_tests_passed": 7,
+    "diagnostic_after_browser": "execution/check/incremental-coverage-after-browser.json",
+    "diagnostic_after_browser_sha256": "d97a32da25e201b5cfd1509718e5a909017565cf569be472153c4e1ec1330f8e",
+    "browser_diff": {"hit": 26, "changed": 35},
+    "rust_unreported_files": 12,
+    "python_unreported_files": 4
+  },
+  "original_attempt": {
+    "profile_sha256": "7bf9b3a92d29fce79ab8986fc927b9a4bf8eaba001da128352836386fb0b5299",
+    "receipt_sha256": "9bd49dc6bdb6f09b95749653cb6b2e40e95a1d5b3b51db8598964ddadf68db45",
+    "outer_log_sha256": "2dd2f8e2550440422bfe05831ca0964d5d30a8a688dd5fc10b38ee82e0f7b2f9",
+    "preserved_profiles": "original-default-profiles"
+  },
+  "expanded_python_regression": {
+    "ordinary_tests_passed": 149,
+    "log": "python-expanded-private.log",
+    "sha256": "f4fd21b740c4490835bfb558c9e7d644b91ac8da51b7ef0fd9ee86d4f14b0ead",
+    "initial_readonly_lease_failure": "python-expanded-check.log",
+    "initial_log_sha256": "21d0fb35b74065bf14ce2b887928b42d85bb6e0ca7bd8d373f5bde9c8976f06b"
+  }
+}

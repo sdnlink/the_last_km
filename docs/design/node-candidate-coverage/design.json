@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "NCC1",
+    "NCC2",
+    "NCC3"
+  ],
+  "content": "NCC1 严格项目可登记 Node 可执行文件及测试文件，保留 LLVM 旧序列化合同。NCC2 控制器以明确参数运行内置测试 reporter，将 stdout 与候选及工具摘要一起存入既有回执。NCC3 Node 测试失败、报告缺失、行未命中或工具版本变化阻断发布。 LCOV 和测试诊断分别保存在 stdout 和 stderr，拒绝修改冻结测试文件。",
+  "functions": []
+}

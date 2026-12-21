@@ -1,0 +1,694 @@
+{
+  "cli_delivery": {
+    "groups": {
+      "BUILD-A": {
+        "verification": {
+          "tree": "bc75242515e3dc58e3e1679ef2a9fbb3819586eb",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "bc75242515e3dc58e3e1679ef2a9fbb3819586eb",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/integration/000022/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      },
+      "BUILD-B": {
+        "verification": {
+          "tree": "e0f853d60219ea2ea86a493f0e6d4fb4fac4690c",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000025/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "e0f853d60219ea2ea86a493f0e6d4fb4fac4690c",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/integration/000026/attempt-0001/5-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      }
+    },
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 30,
+    "before": "f8aceeb140eef5512f53d376e2ec80f545187731",
+    "after": "3b0fe12fb0ad5ee2622c1ea69b4ab41002e063f9",
+    "rejected_tree": "1a031a5cc06776f5a4aabbb689fc15a88a0de746",
+    "accepted_tree": "bc75242515e3dc58e3e1679ef2a9fbb3819586eb",
+    "publication_checks": {
+      "build": {
+        "check_id": "build",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/1-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/1-stdout.log"
+      },
+      "lint": {
+        "check_id": "lint",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/5-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/5-stdout.log"
+      },
+      "secret_scan": {
+        "check_id": "scan-secrets",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/6-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/6-stdout.log"
+      },
+      "security_scan": {
+        "check_id": "scan-security",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/7-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/7-stdout.log"
+      },
+      "tests": {
+        "check_id": "test-suite",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/9-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000020/attempt-0001/9-stdout.log"
+      }
+    },
+    "scan_failure": {
+      "artifact_paths": [
+        "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+        "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log"
+      ],
+      "check_id": "scan-secrets",
+      "command": "/bin/bash /tmp/am-project-scan-tools/bin/check-publication-security.sh secret_scan",
+      "coverage_profiles": null,
+      "detail": null,
+      "exit_code": 1,
+      "failure_digest": "865e132162b1dd34f3352b996f5176187ef46773d19914b98f3f678801b06e22",
+      "interruption": null,
+      "passed": false,
+      "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log",
+      "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+      "stdout_observation": {
+        "bytes": 0,
+        "integer": null,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "tools": {
+    "python": "3.12.4",
+    "coverage": "7.13.5"
+  },
+  "rust_diff_coverage": {
+    "covered": 186,
+    "total": 205,
+    "uncovered": {
+      "coverage_collection.rs": [
+        49,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        88,
+        93,
+        109
+      ],
+      "agent_verification.rs": [
+        1587,
+        1647,
+        1666,
+        1679,
+        1774,
+        1788
+      ],
+      "diff_coverage.rs": [],
+      "project_pipeline.rs": [],
+      "native_isolation.rs": [],
+      "execution_configuration.rs": [
+        28,
+        29,
+        30
+      ]
+    },
+    "lines": {
+      "coverage_collection.rs": {
+        "47": 3,
+        "48": 3,
+        "49": 0,
+        "50": 2,
+        "51": 1,
+        "53": 3,
+        "57": 2,
+        "58": 2,
+        "59": 0,
+        "60": 0,
+        "61": 0,
+        "62": 0,
+        "63": 0,
+        "64": 0,
+        "65": 1,
+        "66": 1,
+        "67": 1,
+        "68": 1,
+        "69": 1,
+        "70": 1,
+        "71": 1,
+        "72": 1,
+        "73": 1,
+        "74": 1,
+        "75": 1,
+        "76": 1,
+        "78": 2,
+        "79": 2,
+        "80": 2,
+        "81": 2,
+        "82": 2,
+        "83": 2,
+        "88": 0,
+        "91": 3,
+        "93": 0,
+        "108": 8,
+        "109": 0,
+        "110": 4,
+        "111": 4,
+        "113": 8,
+        "114": 12,
+        "115": 12,
+        "116": 12,
+        "117": 12,
+        "119": 12
+      },
+      "agent_verification.rs": {
+        "221": 2,
+        "222": 2,
+        "517": 4,
+        "518": 2,
+        "519": 2,
+        "1342": 4,
+        "1381": 9,
+        "1382": 9,
+        "1383": 9,
+        "1384": 9,
+        "1385": 9,
+        "1386": 9,
+        "1440": 9,
+        "1441": 9,
+        "1442": 9,
+        "1443": 5,
+        "1445": 4,
+        "1446": 4,
+        "1447": 4,
+        "1448": 4,
+        "1469": 9,
+        "1470": 8,
+        "1471": 5,
+        "1474": 9,
+        "1475": 9,
+        "1487": 9,
+        "1491": 9,
+        "1492": 9,
+        "1493": 9,
+        "1494": 9,
+        "1495": 9,
+        "1497": 9,
+        "1499": 9,
+        "1500": 9,
+        "1501": 9,
+        "1502": 9,
+        "1503": 9,
+        "1504": 9,
+        "1505": 9,
+        "1506": 9,
+        "1507": 5,
+        "1509": 4,
+        "1513": 9,
+        "1586": 4,
+        "1587": 0,
+        "1588": 2,
+        "1589": 2,
+        "1591": 2,
+        "1592": 2,
+        "1647": 0,
+        "1666": 0,
+        "1679": 0,
+        "1709": 2,
+        "1710": 2,
+        "1711": 2,
+        "1712": 2,
+        "1713": 2,
+        "1714": 2,
+        "1715": 2,
+        "1716": 2,
+        "1717": 2,
+        "1718": 2,
+        "1719": 2,
+        "1720": 2,
+        "1721": 2,
+        "1723": 2,
+        "1724": 2,
+        "1725": 2,
+        "1726": 2,
+        "1729": 2,
+        "1730": 2,
+        "1731": 2,
+        "1732": 2,
+        "1733": 2,
+        "1734": 2,
+        "1735": 2,
+        "1736": 2,
+        "1737": 2,
+        "1738": 2,
+        "1739": 2,
+        "1742": 3,
+        "1743": 3,
+        "1744": 3,
+        "1745": 3,
+        "1746": 3,
+        "1747": 3,
+        "1748": 3,
+        "1749": 3,
+        "1751": 3,
+        "1752": 2,
+        "1753": 2,
+        "1754": 2,
+        "1755": 2,
+        "1756": 2,
+        "1758": 2,
+        "1759": 2,
+        "1760": 2,
+        "1761": 1,
+        "1762": 1,
+        "1763": 1,
+        "1764": 1,
+        "1765": 2,
+        "1766": 2,
+        "1769": 4,
+        "1770": 4,
+        "1771": 4,
+        "1772": 4,
+        "1773": 4,
+        "1774": 0,
+        "1775": 4,
+        "1776": 4,
+        "1777": 4,
+        "1778": 4,
+        "1781": 5,
+        "1782": 5,
+        "1783": 5,
+        "1784": 5,
+        "1785": 5,
+        "1786": 5,
+        "1787": 5,
+        "1788": 0,
+        "1789": 5,
+        "1790": 5,
+        "1791": 5,
+        "1792": 5,
+        "1793": 5,
+        "1794": 5,
+        "1798": 4,
+        "1799": 4,
+        "1800": 4,
+        "1801": 4,
+        "1802": 4,
+        "1803": 4,
+        "1804": 4,
+        "1805": 5,
+        "1806": 2,
+        "1807": 2,
+        "1808": 2,
+        "1809": 2,
+        "1810": 2,
+        "1811": 2,
+        "1812": 2,
+        "1814": 4,
+        "1815": 4
+      },
+      "diff_coverage.rs": {
+        "123": 4,
+        "129": 4,
+        "130": 2,
+        "131": 2
+      },
+      "project_pipeline.rs": {
+        "472": 1,
+        "473": 1,
+        "474": 1,
+        "475": 1,
+        "476": 1,
+        "477": 1,
+        "482": 1
+      },
+      "native_isolation.rs": {
+        "83": 9,
+        "90": 9
+      },
+      "execution_configuration.rs": {
+        "28": 0,
+        "29": 0,
+        "30": 0
+      }
+    }
+  },
+  "first_party_policy_active": false,
+  "independent_model_review": false,
+  "artifacts": {
+    "python-coverage-native-test.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-native-test.log",
+      "sha256": "60726f7a6c8fcefff7f512b7b0b53ac4f871dc5fcfe23921d22e8d5cd14c4cb5"
+    },
+    "python-coverage-native-diagnostic.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-native-diagnostic.log",
+      "sha256": "8d5c4832a9d08c23d3b89047e9170dd5e0ffc66a7518296da12a0e54fc9e7c58"
+    },
+    "python-coverage-native-final.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-native-final.log",
+      "sha256": "142f6159b369a263f7010ad030739180f052392bc6042da8302ebdac9c4dbc65"
+    },
+    "python-coverage-final-clippy.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-final-clippy.log",
+      "sha256": "b62bff9cb16cb6ff6738c09c4f241ce33cc079fd242000547f39366ddb1c8fa2"
+    },
+    "python-coverage-clippy.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-clippy.log",
+      "sha256": "d5b2721c1c5335e3385325d01853b11d83f5047240c625aa890ba469b61f6c36"
+    },
+    "python-coverage-build.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-build.log",
+      "sha256": "a04be811470bd1d31f81efa8ec0caf41e0e8666d46c292c3da8d6127fd49790f"
+    },
+    "python-coverage-cli.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-cli.log",
+      "sha256": "e029c98c1c6c5fa8c419ad5b39bcaab4066218facee55fca7d26c70a8421e11b"
+    },
+    "python-coverage-watch.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-watch.log",
+      "sha256": "52b91bf8b494db4f442d8bc1f2ce2a0084a5660bbfb695c7b217c92cb03c9272"
+    },
+    "python-coverage-instrumented.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-instrumented.log",
+      "sha256": "68ff08ea840143f0c34daf29b116785b5755301713e41553598e16806cac6dc1"
+    },
+    "python-coverage-final.lcov": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-final.lcov",
+      "sha256": "46d3462b9d81ed7ab5225a85e206225b4600979ae02400c4d86ed8df32ede790"
+    },
+    "python-coverage-final-coverage.json": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-final-coverage.json",
+      "sha256": "a6dd6bd7566c7156310551fe262fc0ee486a8e7ea0a5aa67ee6ec3b93bce0e9e"
+    },
+    "cli-python-coverage-20261220.py": {
+      "path": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220.py",
+      "sha256": "b60d5b125fa5c3a0a7d77fddb7034c6b5ab791af57592e06dccb4f9034b3b562"
+    },
+    "delivery-manifest.json": {
+      "path": "/tmp/am-rustsec-remediation/cli-python-coverage-20261220/data/native-runs/task-1/delivery-manifest.json",
+      "sha256": "200be42774be9b4b532a29cda263736995253af9110d848c7cde9766e62aedf9"
+    },
+    "download.log": {
+      "path": "/tmp/am-python-coverage-tools/download.log",
+      "sha256": "be38e4d0914eba4018d1c825b3e9d0d0488ee6ccbb180cfb4a653ad404e50f0e"
+    },
+    "final-python-coverage-final-build.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-final-build.log",
+      "sha256": "40bee163fda9abad5b5b7468505619aec43eb37e22954bd51fc03e564a08789f"
+    },
+    "final-python-coverage-final-watch.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-final-watch.log",
+      "sha256": "2b6927fbf7f2823f151f6b1bc00d7f7a28dd2182c77cb8b76f5f7852c0b5c4cd"
+    },
+    "final-python-coverage-final-cli.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-final-cli.log",
+      "sha256": "399c6aa636f0cc6f22219e6079ecac592d8bfbd0373f1f15ed38038175dc960a"
+    },
+    "final-python-coverage-regression.log": {
+      "path": "/tmp/am-rustsec-remediation/python-coverage-regression.log",
+      "sha256": "51ba6c95bdb64b01095d48bff1650f9e08e6f1347e8c394b4b803b77d3c0a3df"
+    },
+    "final-delivery-manifest.json": {
+      "path": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/delivery-manifest.json",
+      "sha256": "79b378200a35c6492fb0f3dcb8504ce0a9031d8aba0da2ef24fc270cadbaa63e"
+    },
+    "python-change-node-cli.log": {
+      "path": "/tmp/am-rustsec-remediation/python-change-node-cli.log",
+      "sha256": "74cdf9a9a1236a73794540508161c747a41b55d34b19e5d2e4bb89a0bda515ba"
+    }
+  },
+  "final_cli_delivery": {
+    "groups": {
+      "BUILD-A": {
+        "verification": {
+          "tree": "bc75242515e3dc58e3e1679ef2a9fbb3819586eb",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "bc75242515e3dc58e3e1679ef2a9fbb3819586eb",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/integration/000022/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      },
+      "BUILD-B": {
+        "verification": {
+          "tree": "e0f853d60219ea2ea86a493f0e6d4fb4fac4690c",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000025/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "e0f853d60219ea2ea86a493f0e6d4fb4fac4690c",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/integration/000026/attempt-0001/5-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      }
+    },
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 30,
+    "before": "d7d9d22b94fc163008c87a3854d5b1bab5cf025f",
+    "after": "ebc2dc3005e6ceb059574c1ca94579e5aad48852",
+    "rejected_tree": "1a031a5cc06776f5a4aabbb689fc15a88a0de746",
+    "accepted_tree": "bc75242515e3dc58e3e1679ef2a9fbb3819586eb",
+    "publication_checks": {
+      "build": {
+        "check_id": "build",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/1-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/1-stdout.log"
+      },
+      "lint": {
+        "check_id": "lint",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/5-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/5-stdout.log"
+      },
+      "secret_scan": {
+        "check_id": "scan-secrets",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/6-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/6-stdout.log"
+      },
+      "security_scan": {
+        "check_id": "scan-security",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/7-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/7-stdout.log"
+      },
+      "tests": {
+        "check_id": "test-suite",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/9-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000020/attempt-0001/9-stdout.log"
+      }
+    },
+    "scan_failure": {
+      "artifact_paths": [
+        "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+        "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log"
+      ],
+      "check_id": "scan-secrets",
+      "command": "/bin/bash /tmp/am-project-scan-tools/bin/check-publication-security.sh secret_scan",
+      "coverage_profiles": null,
+      "detail": null,
+      "exit_code": 1,
+      "failure_digest": "f9aff7600f08cb68e97256064d23bcd25aad19d9592432695a7b4bbdb810f397",
+      "interruption": null,
+      "passed": false,
+      "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log",
+      "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-final-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+      "stdout_observation": {
+        "bytes": 0,
+        "integer": null,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "node_readonly_delivery": {
+    "status": "Succeeded",
+    "calls": 30,
+    "commit": "60ef70db7918a7f1f25f79bc4d5fdc01c34268d6",
+    "coverage": {
+      "BUILD-A": {
+        "verification": {
+          "tree": "55b11e333a307dc22675cd772dfa772d85002b07",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-readonly-20261220/data/native-runs/task-1/verification/000020/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "55b11e333a307dc22675cd772dfa772d85002b07",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-readonly-20261220/data/native-runs/task-1/integration/000022/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      },
+      "BUILD-B": {
+        "verification": {
+          "tree": "bf6acad02b2e52c0aed6d3d498a59a85fd5368d3",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-readonly-20261220/data/native-runs/task-1/verification/000025/attempt-0001/3-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "bf6acad02b2e52c0aed6d3d498a59a85fd5368d3",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-node-coverage-readonly-20261220/data/native-runs/task-1/integration/000026/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      }
+    }
+  }
+}

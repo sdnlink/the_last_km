@@ -309,6 +309,7 @@ pub fn validate_plan_with_repository_test_ownership<'a>(
     )
 }
 
+// AM-CONTRACT IMC-01: 具备同模块后续只读验收的实现派单可专注前置需求编号。
 fn validate_plan_inner<'a>(
     report: &'a ProtocolReport,
     context: &PlanContext<'_>,
@@ -413,13 +414,23 @@ fn validate_plan_inner<'a>(
                 issues.push(task.issue("module_id", format!("unknown module {:?}", task.module)))
             }
             Some(own) if !task.criteria.iter().any(|id| own.contains(id)) => {
-                issues.push(task.issue(
-                    "criterion_ids",
-                    format!(
-                        "must reference its own module criteria for {:?}",
-                        task.module
-                    ),
-                ))
+                let implementation = &tasks[task.index];
+                let covered_by_module_verification = implementation["development_stage"] == "implementation"
+                    && task.scope == "function"
+                    && task.criteria.iter().all(|id| context.requirement_criteria.contains(id))
+                    && contracts[task.index + 1..].iter().any(|later| {
+                        let contract = &tasks[later.index];
+                        later.module == task.module && later.repository == task.repository
+                            && later.scope == "module" && contract["kind"] == "verification"
+                            && later.dependencies.contains(&task.id)
+                            && own.iter().all(|id| later.criteria.contains(id))
+                    });
+                if !covered_by_module_verification {
+                    issues.push(task.issue(
+                        "criterion_ids",
+                        format!("must reference its own module criteria for {:?}", task.module),
+                    ));
+                }
             }
             _ => {}
         }

@@ -11,8 +11,9 @@ import unittest
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / 'target/debug/auto-monitor-cli'
-WEB = ROOT / 'target/debug/auto-monitor-web'
+TARGET = Path(os.environ.get('CARGO_TARGET_DIR', ROOT / 'target'))
+CLI = Path(os.environ.get('AUTO_MONITOR_NATIVE_CLI', TARGET / 'debug/auto-monitor-cli')).resolve()
+WEB = Path(os.environ.get('AUTO_MONITOR_NATIVE_WEB', TARGET / 'debug/auto-monitor-web')).resolve()
 
 
 @unittest.skipUnless(sys.platform == 'linux' and CLI.is_file() and WEB.is_file(),

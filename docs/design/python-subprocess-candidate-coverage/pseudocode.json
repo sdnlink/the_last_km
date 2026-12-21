@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "PYSC1",
+    "PYSC2"
+  ],
+  "content": "建立本轮只读启动模块，传入固定工具与配置，只归并通过文件边界检查的本轮覆盖分片。校验原始分片的摘要后保存。",
+  "functions": [
+    {
+      "id": "PYSC-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::collect_python_coverage",
+      "signature": "fn collect_python_coverage(&mut self, collector: &FrozenCollector, python: &PythonCollector) -> Result<Value, String>",
+      "criterion_ids": [
+        "PYSC1",
+        "PYSC2"
+      ],
+      "steps": [
+        "父进程和继承启动环境的子进程保存本次分片。",
+        "只使用当前执行目录内的普通分片；原始分片进入交付回执。"
+      ]
+    },
+    {
+      "id": "PYSC-02",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "coverage_artifact_hash",
+      "signature": "fn coverage_artifact_hash(scratch: &Path, path: &Path) -> Result<String, String>",
+      "criterion_ids": [
+        "PYSC1",
+        "PYSC2"
+      ],
+      "steps": [
+        "从临时目录逐级拒绝符号链接。",
+        "核对大小、普通文件类型及 Unix 硬链接计数，再计算摘要。"
+      ]
+    }
+  ]
+}

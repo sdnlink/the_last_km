@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "PYC1",
+    "PYC2",
+    "PYC3"
+  ],
+  "content": "扩展既有采集器配置及统一检查运行器。在 Node 与 Python 之间复用测试路径解析、受控运行和回执，不另建工作流。",
+  "functions": [
+    {
+      "id": "PYC-01",
+      "file": "crates/auto-monitor-core/src/coverage_collection.rs",
+      "symbol": "Collector::freeze",
+      "signature": "pub(crate) fn freeze(&self) -> Result<FrozenCollector, String>",
+      "criterion_ids": [
+        "PYC1",
+        "PYC2",
+        "PYC3"
+      ]
+    },
+    {
+      "id": "PYC-02",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::collect_python_coverage",
+      "signature": "fn collect_python_coverage(&mut self, collector: &FrozenCollector, python: &PythonCollector) -> Result<Value, String>",
+      "criterion_ids": [
+        "PYC1",
+        "PYC2",
+        "PYC3"
+      ]
+    },
+    {
+      "id": "PYC-03",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::candidate_tests",
+      "signature": "fn candidate_tests(&self, files: &[String]) -> Result<Vec<PathBuf>, String>",
+      "criterion_ids": [
+        "PYC1",
+        "PYC2",
+        "PYC3"
+      ]
+    },
+    {
+      "id": "PYC-04",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::run_collector",
+      "signature": "fn run_collector(&mut self, name: &str, program: &Path, args: &[std::ffi::OsString]) -> Result<Value, String>",
+      "criterion_ids": [
+        "PYC1",
+        "PYC2",
+        "PYC3"
+      ]
+    },
+    {
+      "id": "PYC-05",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "coverage_receipt",
+      "signature": "fn coverage_receipt(collector: &FrozenCollector, kind: &str, checks: Vec<Value>) -> Result<Value, String>",
+      "criterion_ids": [
+        "PYC1",
+        "PYC2",
+        "PYC3"
+      ]
+    }
+  ]
+}

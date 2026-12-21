@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "MP1",
+    "MP2"
+  ],
+  "content": "MP1：已接收且最终进入目标分支的四个准备提交，在最终交付清单中标记可用、已合入。MP2：未进入目标分支和历史输入版本按原回执展示，完成过程保留阶段原始回执、检查证据及累计用量。",
+  "functions": [
+    {
+      "id": "MP-01",
+      "file": "crates/auto-monitor-core/src/agent_repositories.rs",
+      "symbol": "complete",
+      "signature": "pub(super) fn complete(directory: &Path, state: &WorkflowState, checkpoint: &RunCheckpoint) -> Result<(), String>",
+      "criterion_ids": [
+        "MP1",
+        "MP2"
+      ],
+      "steps": [
+        "按仓库读取已接受回执、任务分支和目标分支，完成现有版本及证据校验。",
+        "对当前输入版本的准备回执，使用 Git 祖先关系核实提交是否已经随实施进入目标分支。存在时在最终清单副本中更新可用、合入两项状态。",
+        "让仓库交付列表、逐派单追溯与汇总使用同一组清单回执。保存输入版本清单，保留阶段原始记录和既有判定。"
+      ],
+      "comment": "最终清单按 Git 祖先关系更新当前验收版本的准备交付状态，保留原阶段回执。"
+    }
+  ]
+}

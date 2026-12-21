@@ -1,0 +1,68 @@
+{
+  "task": "task-1",
+  "local_evidence_root": "/tmp/am-first-party-unified-20261221/live-model",
+  "binding": {
+    "run_id": "task-1",
+    "candidate_id": "153f02439e257584ba71831219575197a89cb59a",
+    "input_revision": "1797792362-task-1"
+  },
+  "initial_budget_used": {
+    "calls": 12,
+    "cost_usd": 0.0,
+    "seconds": 648.675161459,
+    "tokens": 375282,
+    "unknown_cost_turns": 12,
+    "unknown_token_turns": 2
+  },
+  "current_budget_used": {
+    "calls": 16,
+    "cost_usd": 0.0,
+    "seconds": 1021.0685037900001,
+    "tokens": 511352,
+    "unknown_cost_turns": 16,
+    "unknown_token_turns": 2
+  },
+  "execution_settings": {
+    "turn_timeout_seconds": 360,
+    "idle_timeout_seconds": 240
+  },
+  "previous_snapshot_coverage": {
+    "candidate": "1631120c08a911d2dd01638d2b387fe0c5550a52",
+    "hit": 114,
+    "executable": 115
+  },
+  "artifacts": {
+    "next-watch.json": "10ece1b5b8dc6f9ed7e848da601ca14a81f1b3f281151703f2124dc0f3232ab4",
+    "longer-execution-settings-result.json": "311512dc98ec3f67ba7ee42ccc8c2ccaa56b94153c3045aae2acd77a9876e862",
+    "dependency-replan-result.json": "fabf69612d7b07aecadb135d0af574ebc98c8c0e5fc2b9d9f1b82b8517809540",
+    "preparation-criteria-tests.log": "e33e2b39ab385290944be7a1cf60b8ba52a75cf5cf392e230a666139cb1f7fea",
+    "extra-coverage/design_pipeline-logs/tests.log": "625ee90713ca54ce9e438bd27ba710e67d6ccee8a6e1c2f5472ecdea95c81e8a",
+    "extra-coverage/native_isolation-logs/tests.log": "4adb03750738ec06af34f45d04a02e2e6041d254d3e477d69f7300e000420649",
+    "extra-coverage/with-invalid-config-lines.json": "cb5f39c2a3b5398827eedf455708ffd28911721d839fced2078242306ff3fec1",
+    "codex-invalid-coverage/tests.log": "7678ad2256e9879e2bddb3d882fdfe87e8b5e10526444b6913e719cabc184da4",
+    "codex-invalid-coverage/candidate.lcov": "e26479925c5ad05cb47e6e4bab4f7964670ad1e42ace55a9b1c5f63c765b495e",
+    "state-dir-data/native-runs/task-1/report-corrections/12-2b24884fb374145ef79da24f0d09c39fcde1e0d583ef614bf74c0f383defd499-replan.json": "ed757ed6bac72c4fbcecd0ece58a33a4b0ffff96064fe5710977cbff8db155d0",
+    "state-dir-data/native-runs/task-1/turns/000007/execution.json": "a6533bd4cd5f82ca8b421e3346e727ed32c8012ddad12a408fa7393d5472a909",
+    "state-dir-data/native-runs/task-1/turns/000011/execution.json": "c070e7a1f7103321a7c71dd508385ccf9d82a2138247fca5b84737da1fa61d31",
+    "state-dir-data/native-runs/task-1/turns/000012/report.json": "57ad99de5f6ae3d5879ef4f835f9fb95dd680e8ea8e3a57605f404d2fe57dfc1",
+    "state-dir-data/native-runs/task-1/turns/000013/report.json": "1eca89698369b3adf24acd6f1aa86f8d2462a672f39836ef2abaef7047b142a3",
+    "state-dir-data/native-runs/task-1/turns/000014/report.json": "3df9597ff3135ded16108ab76bb2fb41eb0351334cb3871cb1049fdbdf40bf02",
+    "state-dir-data/native-runs/task-1/turns/000015/report.json": "547a93ffee11c263576f3f5b643084cbad69afa6ff4b29112bd7e2e1c1ab5268",
+    "state-dir-data/native-runs/task-1/turns/000016/report.json": "db2a035851f2e2c91aa7f1a3fd5a127fd3615018a8cc9c772cd9603e97c71116",
+    "preparation-kind-prompt.log": "bea7ea8f74cf3dc95893014372dcdcce861e088587c31940e6f722248224645f",
+    "preparation-kind-correction.stderr": "0d16843227628e3d17ee29d18a9dfcb4170bc304d5813849cc4b3c57e38183da",
+    "implementation-module-coverage-tests.log": "bfb96da1da601154fe00854662eb96d817d467bc253569089b3fcf9a979b105e",
+    "implementation-module-coverage-tests-fixed.log": "ad1d56be34f20a8fde8b8654a5afd6cebb5fc3bfe0ead1619a201d871aeacd7f",
+    "implementation-module-correction-result.json": "da2ddb9eb178c611e95185415e81c3297388fb04502dd00b7db45386a46d9028",
+    "state-dir-data/native-runs/task-1/report-corrections/16-c2729abc830941c04253ccb9d6a1b3d5c9310fb6c922121d280c46853b0d2f9a.json": "fd2e4e1174d780fd0f9ae5a152f0d996f6369ec11145a7aa085ba79047d94390",
+    "state-dir-data/native-runs/task-1/turns/000017/context.json": "ee0853a2b5cbeff7b4b32e38a75166e6847d8c7dde211bb16a7b238756ce87a0"
+  },
+  "pipeline_acceptance_complete": false,
+  "plan_validation_tests": {
+    "passed": 17,
+    "failed": 0
+  },
+  "observed_live_phase": "coverage",
+  "started_calls": 17,
+  "format_operator_repair": true
+}

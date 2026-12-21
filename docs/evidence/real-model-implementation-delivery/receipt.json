@@ -1,0 +1,246 @@
+{
+  "task": "task-1",
+  "local_evidence_root": "/tmp/am-first-party-unified-20261221/live-model",
+  "worker_call": 39,
+  "tree": "6bd7fbd33313b48237dc668b93739fd3a57c4b02",
+  "input_revision": "1797792362-task-1",
+  "controller_checks": {
+    "git-diff-check": 0,
+    "A-1": 0,
+    "syntax": 0
+  },
+  "source_sha256": "9d451b1b96e46e99725d0dd12e305455d0f70ba0320819a2fdf9a5f5a01c7fa6",
+  "independent_v8_minimum_hits": {
+    "3": 3,
+    "4": 1,
+    "5": 3
+  },
+  "coverage_origin": "Worker V8 raw data, independently recomputed outside the role",
+  "controller_independently_ran_frozen_acceptance": true,
+  "budget_used": {
+    "calls": 46,
+    "cost_usd": 0.0,
+    "seconds": 2837.533229885999,
+    "tokens": 4207462,
+    "unknown_cost_turns": 46,
+    "unknown_token_turns": 3
+  },
+  "artifacts": {
+    "state-dir-data/native-runs/task-1/verification/000039/attempt-0001/result.json": "d73c661e4941ef25102405a20a8dfb09e1f9cdb63795695929bf6ac3342e57b2",
+    "state-dir-data/native-runs/task-1/verification/000039/attempt-0001/candidate.patch": "20ef97ec81fb639f3ac387b216b6977428d82bee3ea86663ad5d073f08a3c720",
+    "implementation-progress-watch.json": "92c788ca22d6c409bae59fd0b6274adacf57d40b7d34e721daf8b32db5e101e3",
+    "state-dir-data/native-runs/task-1/turns/000039/report.json": "a36afb26f7b9b9279f2e39beaa9a6c170d6c4dd088c9b25db576fa42d669aa35",
+    "state-dir-data/native-runs/task-1/turns/000039/checks.json": "e4ba8d8e2a4e638742d0154fc1acb16428916742b7c41fdab05e2274ee3d1825",
+    "state-dir-data/native-runs/task-1/turns/000039/A-1.sh": "1902f903f97f59826ba8ab888df35a62575461da1d6d23891f42b9cf4e4897a2",
+    "state-dir-data/native-runs/task-1/turns/000039/A-1-stdout.log": "c3e82abac035eaa57cfaeef7addba582209c607d960f12de420683693a66f256",
+    "state-dir-data/native-runs/task-1/turns/000039/coverage-report.json": "93731376a7ee4f4c4e21ddf93ffff236221ffaed1f0ce44b25b25f2613508e59",
+    "state-dir-data/native-runs/task-1/turns/000039/v8/coverage-13-1797796225217-0.json": "f964a3c65f3af6760207246c79b2a599946175dedd7ac5fcf0de3ede1c8cb473",
+    "state-dir-data/native-runs/task-1/turns/000040/report.json": "3af3cb87d146811070407846bce4c9a78daffdc2e0ebc9f1135af433b2b92be2",
+    "state-dir-data/native-runs/task-1/turns/000041/report.json": "b2adae04efd68b4306fdc8882944835b243207bbcc6152397aa59775df07ece5",
+    "state-dir-data/native-runs/task-1/integration/000040/attempt-0001/result.json": "91703360be1eaf77fd2575930283d9e13aef197e1642aecc17ee6bd9d5fda53d",
+    "state-dir-data/native-runs/task-1/verification/000042/attempt-0001/result.json": "01f69e30b25adceddb189417a6064466a91afe3736ef079a8b87accd0805eab8",
+    "state-dir-data/native-runs/task-1/turns/000042/report.json": "74292e7e52cbd97fd06c27468dad1846d38b98f0f47e92edf56634135e5acd43",
+    "state-dir-data/native-runs/task-1/turns/000043/report.json": "a19b1ba5bf24a44f524d62658eceef1808ce891203ed3027f99e1a73b636f2fe",
+    "state-dir-data/native-runs/task-1/turns/000044/report.json": "9db99de18be08c5ba7b7be8ded904cc5d7e31cd4e107b4396f4c598dc427f375",
+    "state-dir-data/native-runs/task-1/integration/000043/attempt-0001/result.json": "fca3467ce1d9a1833977a51905370851f0753a58b48333942a6df809b3dafee9",
+    "state-dir-data/native-runs/task-1/verification/000045/attempt-0001/result.json": "f58b4095115f173ae2825be8a11b99bad6b061f04511bccd917c61a900df3fbe",
+    "state-dir-data/native-runs/task-1/turns/000045/report.json": "c02e6bd3c920f64350c22c14399a7a6b1457eda2e4d4d9e408073975495168e3",
+    "implementation-progress-module-watch.json": "ebeb076a172904ded977be8fa13e6a14c4e45032f9ec0f4ba24fe647bbcc4c04",
+    "implementation-progress-completion-confirmed.json": "09d27afda1e01d2613453ae8dfdd65f29a67b56163a6e648a3849ca50f3654b6",
+    "state-dir-data/native-runs/task-1/turns/000046/report.json": "f6d5380fd7580f17ffd4bd51120f067b32ec1bc78d36684f0d260cc6e3900dbc",
+    "state-dir-data/native-runs/task-1/integration/000046/attempt-0001/result.json": "764a3d8c7418a39c18e58df2b05da38a0773768d4802e94e7f829eb5095840c9",
+    "delivery-manifest-reconcile/real-model-original-manifest.json": "07b3636410315fb0d8af83e62cc5c7ce48cfe901758f719bcff3e6adc9bfe973"
+  },
+  "pipeline_acceptance_complete": false,
+  "independent_review": {
+    "call": 40,
+    "action": "accept",
+    "candidate_id": "dd1d12c38287829f0f0af6a98d2ed0497974bfc4",
+    "after_accept": "coverage"
+  },
+  "remaining_plan_review": {
+    "call": 41,
+    "action": "accept"
+  },
+  "git_delivery": {
+    "commit": "f04d47fcd596da5a7f72bfde7dbb6d7e7a6f5bb3",
+    "parent": "74f08c3523115cb5ac4e407ae314a5a699517273",
+    "tree": "6bd7fbd33313b48237dc668b93739fd3a57c4b02",
+    "changed_paths": [
+      "pipeline-summary.cjs"
+    ],
+    "branch": "main",
+    "audit_ref": "refs/auto-monitor-audit/ede98a437159e20aa1da",
+    "audit_record": {
+      "id": "43f7b20da24e789eb455cfcfa4602ab05626fa2e1dde57306765b798ce842e61",
+      "commit": "13bd4e3c2154b5d2af381d8e4ba358eb6ab8b600",
+      "sha256": "4e906e69738485331507fc1aa36ab2a5b05851ee68d1e7f8fa955a4f607743c9"
+    }
+  },
+  "controller_main_regression": {
+    "task_id": "T-1",
+    "tree": "6bd7fbd33313b48237dc668b93739fd3a57c4b02",
+    "checks": {
+      "A-1": 0,
+      "A-1:syntax": 0,
+      "syntax": 0
+    }
+  },
+  "controller_module_checks": {
+    "task_id": "T-2",
+    "tree": "6bd7fbd33313b48237dc668b93739fd3a57c4b02",
+    "checks": {
+      "git-diff-check": 0,
+      "A-1": 0,
+      "syntax": 0
+    }
+  },
+  "independent_module_review": {
+    "call": 43,
+    "action": "accept",
+    "task_id": "T-2",
+    "candidate_id": "6bd7fbd33313b48237dc668b93739fd3a57c4b02"
+  },
+  "final_assignment_plan_review": {
+    "call": 44,
+    "action": "accept",
+    "task_id": "",
+    "candidate_id": ""
+  },
+  "controller_module_main_regression": {
+    "task_id": "T-2",
+    "tree": "6bd7fbd33313b48237dc668b93739fd3a57c4b02",
+    "checks": {
+      "A-1": 0,
+      "A-1:syntax": 0,
+      "syntax": 0
+    }
+  },
+  "controller_final_assignment_checks": {
+    "task_id": "T-3",
+    "tree": "6bd7fbd33313b48237dc668b93739fd3a57c4b02",
+    "checks": {
+      "git-diff-check": 0,
+      "A-1": 0,
+      "A-1:syntax": 0,
+      "syntax": 0
+    }
+  },
+  "temporary_task_acceptance_complete": true,
+  "independent_final_review": {
+    "call": 46,
+    "action": "accept",
+    "candidate_id": "6bd7fbd33313b48237dc668b93739fd3a57c4b02"
+  },
+  "final_main_regression": {
+    "commit": "f04d47fcd596da5a7f72bfde7dbb6d7e7a6f5bb3",
+    "tree": "6bd7fbd33313b48237dc668b93739fd3a57c4b02",
+    "checks": {
+      "A-1": 0,
+      "A-1:syntax": 0,
+      "syntax": 0
+    }
+  },
+  "final_status": {
+    "status": "Succeeded",
+    "phase": "done",
+    "accepted": [
+      "T-1-design",
+      "T-1-scaffold",
+      "T-1-pseudocode",
+      "T-1-contracts",
+      "T-1",
+      "T-2",
+      "T-3"
+    ],
+    "traceability_entries": 7,
+    "plan_approval_source": "reviewer",
+    "manual_delivery_approvals": 0
+  },
+  "manifest_discrepancy": {
+    "available": false,
+    "merged": false,
+    "preparation_assignments_marked_unavailable_but_reachable_from_main": [
+      "T-1-design",
+      "T-1-scaffold",
+      "T-1-pseudocode",
+      "T-1-contracts"
+    ]
+  },
+  "manifest_fix": {
+    "fixture": "/tmp/structured-workflow-72-1797797387209392610",
+    "roles": "structured workflow test actors",
+    "historical_real_model_receipt_preserved": true,
+    "source_sha256": "c74f8999a8309ca0efebd309384b2db2ef434480e9af5cda594a70d90b94b57c",
+    "structured_workflow": {
+      "passed": 30,
+      "failed": 0,
+      "ignored": 4
+    },
+    "incremental_coverage": {
+      "source": "crates/auto-monitor-core/src/agent_repositories.rs",
+      "executable_changed_line_hits": {
+        "350": 2,
+        "351": 26,
+        "352": 2,
+        "353": 2,
+        "362": 2,
+        "363": 12,
+        "444": 12,
+        "445": 12,
+        "446": 12,
+        "447": 12,
+        "448": 12,
+        "449": 12,
+        "450": 12,
+        "451": 12,
+        "452": 12,
+        "453": 12,
+        "454": 8,
+        "455": 8,
+        "456": 8,
+        "457": 8,
+        "458": 8,
+        "459": 8
+      },
+      "covered": 22,
+      "total": 22
+    },
+    "native_cli_manifest": {
+      "available": true,
+      "merged": true,
+      "traceability_entries": 6
+    },
+    "artifacts": {
+      "delivery-manifest-reconcile/initial-regression.log": "5121f93a6d6d173985fb9ed2446323cd0828979263ba60177143205a107c66ca",
+      "delivery-manifest-reconcile/behavior-before-fix.log": "4721890782555c22db96490245188cc44f61f25e734ee78cb237a998f5141b46",
+      "delivery-manifest-reconcile/structured-after-fix.log": "9ec4a44d98735bfeca730d02fea89598342e7e66188f5ed7fb2ff3b4fe7a4fdd",
+      "delivery-manifest-reconcile/instrumented.log": "41ddb4ff07aa5081fb953c9abf1a3285f2be67d0b098ec44ddf71ac814314a77",
+      "delivery-manifest-reconcile/profile-merge.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "delivery-manifest-reconcile/profile-export.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "delivery-manifest-reconcile/manifest.lcov": "2e256bc0c80ef066db5eba45ad3c2a0fa060f660eb2adc0fed6ca331683e40dd",
+      "delivery-manifest-reconcile/changed-lines.json": "9a5b62861b12039e3aa9feb2701e8991ff85a7eb036a056d7c7279106f3ab204",
+      "delivery-manifest-reconcile/native-cli-build.log": "21cdd4365e190f892e07d372d0dabcf6652e5b410d9e3d40d558db9b7e3a9a42",
+      "delivery-manifest-reconcile/fixed-watch.json": "97b5019870092988c92e369c1ca024c92f7c6470f8626ae0ded5a58352ba2864",
+      "delivery-manifest-reconcile/fixed-cli-manifest.json": "695b93ff265125e2e889a3f7bb5a5e20fbb9d6de523401cade0f55723a05cec8",
+      "delivery-manifest-reconcile/clippy.log": "565d3787799187cbed507a106549c039d3b25683a3fd9ce020ead3a5dc22b5f0",
+      "delivery-manifest-reconcile/llvm13-structured-after-fix.log": "3a46d0e4f89dd8956229b2975bdeff39b0cdf7e4895756edff74df0244a66e63",
+      "delivery-manifest-reconcile/real-model-reconcile-result.json": "f75fa1cd6631a61b5bedc056450b827dff9e37d7412d3102104ea512aa894024",
+      "delivery-manifest-reconcile/real-model-reconcile.stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "delivery-manifest-reconcile/real-model-fixed-cli-manifest.json": "0fc5d9e1fd5e0a62abcc498a1c63e394d6088692cad8afd10bf87e0003ff2dfa",
+      "delivery-manifest-reconcile/real-model-fixed-watch.json": "09d27afda1e01d2613453ae8dfdd65f29a67b56163a6e648a3849ca50f3654b6"
+    },
+    "llvm13_structured_workflow": {
+      "passed": 3,
+      "failed": 0
+    },
+    "clippy": "passed",
+    "real_model_manifest_reconciled": {
+      "available": true,
+      "merged": true,
+      "traceability_entries": 7,
+      "additional_role_calls": 0,
+      "commit": "f04d47fcd596da5a7f72bfde7dbb6d7e7a6f5bb3"
+    }
+  }
+}

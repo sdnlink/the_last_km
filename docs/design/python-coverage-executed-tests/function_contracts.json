@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "PYT1",
+    "PYT2"
+  ],
+  "functions": [
+    {
+      "id": "PYT-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::collect_python_coverage",
+      "signature": "fn collect_python_coverage(&mut self, collector: &FrozenCollector, python: &PythonCollector) -> Result<Value, String>",
+      "criterion_ids": [
+        "PYT1",
+        "PYT2"
+      ],
+      "steps": [
+        "调用实际 unittest，依据测试结果核对至少一个实际通过。",
+        "没有提供通过证据时返回失败并保留诊断。"
+      ],
+      "comment": "只从至少一个实际通过的 Python 测试导出候选覆盖。"
+    }
+  ],
+  "content": "Python 采集依靠 unittest 结构化结果决定是否继续导出，测试诊断沿原日志保存。"
+}

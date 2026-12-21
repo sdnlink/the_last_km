@@ -64,6 +64,17 @@ pub fn isolate_role(
     read_only: bool,
     protected_paths: &[String],
 ) -> Result<IsolationGuard, String> {
+    isolate_role_with_codex_home(request, execution_root, cache, read_only, protected_paths, None)
+}
+
+pub(crate) fn isolate_role_with_codex_home(
+    request: &mut ExecutionRequest,
+    execution_root: &Path,
+    cache: Option<&Path>,
+    read_only: bool,
+    protected_paths: &[String],
+    codex_home: Option<&Path>,
+) -> Result<IsolationGuard, String> {
     isolate(
         request,
         execution_root,
@@ -72,6 +83,7 @@ pub fn isolate_role(
         protected_paths,
         false,
         None,
+        codex_home,
     )
 }
 
@@ -80,13 +92,14 @@ pub(crate) fn isolate_check(
     execution_root: &Path,
     cache: Option<&Path>,
     protected_paths: &[String],
+    read_only_source: bool,
 ) -> Result<IsolationGuard, String> {
     // Receipts and frozen scripts belong to the coordinator. Only scratch is
     // writable by a check; mounting the receipt directory writable lets a
     // candidate redirect the parent's later log writes with a symlink.
     let scratch = execution_root.join("scratch");
     std::fs::create_dir_all(&scratch).map_err(|error| error.to_string())?;
-    isolate(request, &scratch, cache, false, protected_paths, true, None)
+    isolate(request, &scratch, cache, read_only_source, protected_paths, true, None, None)
 }
 
 pub(crate) fn isolate_design_role(
@@ -94,13 +107,16 @@ pub(crate) fn isolate_design_role(
     execution_root: &Path,
     writable_design: Option<&Path>,
     protected_paths: &[String],
+    codex_home: Option<&Path>,
 ) -> Result<IsolationGuard, String> {
     if !cfg!(any(target_os = "linux", target_os = "macos")) {
         return Err("界面设计需要能够限制源码写入范围的角色隔离".into());
     }
-    isolate(request, execution_root, None, true, protected_paths, false, writable_design)
+    isolate(request, execution_root, None, true, protected_paths, false, writable_design, codex_home)
 }
 
+// AM-CONTRACT CSD-03: 显式 Codex 状态目录替代默认目录，保留既有源码和 Git 隔离。
+#[allow(clippy::too_many_arguments)]
 fn isolate(
     request: &mut ExecutionRequest,
     execution_root: &Path,
@@ -109,9 +125,10 @@ fn isolate(
     protected_paths: &[String],
     offline: bool,
     writable_design: Option<&Path>,
+    codex_home: Option<&Path>,
 ) -> Result<IsolationGuard, String> {
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    let _ = (offline, writable_design);
+    let _ = (offline, writable_design, codex_home);
     #[cfg(windows)]
     {
         let _ = (execution_root, cache);
@@ -130,12 +147,16 @@ fn isolate(
             roots.insert(canonical(design)?);
         }
         if let Some(home) = std::env::home_dir() {
-            for name in [".codex", ".claude"].into_iter().filter(|_| !offline) {
+            for name in [".codex", ".claude"].into_iter()
+                .filter(|name| !offline && (*name != ".codex" || codex_home.is_none())) {
                 let path = home.join(name);
                 if path.is_dir() {
                     roots.insert(canonical(&path)?);
                 }
             }
+        }
+        if let Some(home) = codex_home {
+            roots.insert(canonical(home)?);
         }
         let mut protected = protected_roots(&request.cwd, protected_paths)?;
         if offline {
@@ -323,7 +344,8 @@ fn temporary_read_roots(
     // Keep host display sockets usable for browser checks without granting
     // writes to unrelated host temporary files.
     preserve(Path::new("/tmp/.X11-unix"));
-    for key in ["XAUTHORITY", "TMPDIR", "TEMP", "TMP"] {
+    // AM-CONTRACT NCT-02: 在 Linux 私有 /tmp 中保留已登记的工具链目录。
+    for key in ["XAUTHORITY", "TMPDIR", "TEMP", "TMP", "CARGO_HOME", "RUSTUP_HOME"] {
         if let Some(value) = environment(key) {
             preserve(Path::new(&value));
         }

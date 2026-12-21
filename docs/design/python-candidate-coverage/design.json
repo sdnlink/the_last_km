@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "PYC1",
+    "PYC2",
+    "PYC3"
+  ],
+  "content": "PYC1 为 Python unittest 登记受管解释器、Coverage.py 纯 Python wheel 和测试文件。PYC2 在同一只读候选运行工具，拒绝来自工作树的 Coverage.py 配置并保护测试文件。PYC3 缺测量、测试失败或工具变更均阻断，沿用现有行覆盖门和交付回执。",
+  "functions": []
+}

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "PYSC1",
+    "PYSC2"
+  ],
+  "content": "在现有 collect_python_coverage 中按配置启用 Coverage.py 官方启动钩子、分片读取和合并。",
+  "functions": [
+    {
+      "id": "PYSC-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::collect_python_coverage",
+      "signature": "fn collect_python_coverage(&mut self, collector: &FrozenCollector, python: &PythonCollector) -> Result<Value, String>",
+      "criterion_ids": [
+        "PYSC1",
+        "PYSC2"
+      ]
+    },
+    {
+      "id": "PYSC-02",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "coverage_artifact_hash",
+      "signature": "fn coverage_artifact_hash(scratch: &Path, path: &Path) -> Result<String, String>",
+      "criterion_ids": [
+        "PYSC1",
+        "PYSC2"
+      ]
+    }
+  ]
+}

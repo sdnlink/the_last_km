@@ -1,0 +1,199 @@
+{
+  "schedule_run": "4227297b-77eb-476b-b7e7-5124a14b7666",
+  "root": "/tmp/am-strict-real-poller-20261221",
+  "task": "task-1",
+  "baseline_commit": "29fd3d4374d13311077e6c02f8b4bf72cc478a92",
+  "baseline_tree": "4a1de62b882a55c625a2878099780e4b65f5c8af",
+  "policy_version": 2,
+  "configured_role_calls": 48,
+  "configured_seconds": 3600,
+  "initial_calls": 0,
+  "frozen_baseline_checks": {
+    "A-1": {
+      "passed": false,
+      "exit_code": 1
+    },
+    "A-1:syntax": {
+      "passed": true,
+      "exit_code": 0
+    }
+  },
+  "artifacts": {
+    "data/native-runs/task-1/spec-check/000001/attempt-0001/result.json": "c1b0870f40e1608334234ab5a3c814a3a2bae752bb3612f5f201b79c6abd1514",
+    "data/native-runs/task-1/spec-check/000001/attempt-0001/1-stdout.log": "e26fcfcb9e95f05740e737289815f383a6b6fd2e9245077977d88697ea93bf55",
+    "data/native-runs/task-1/spec-check/000001/attempt-0001/1-stderr.log": "da11b467d87ea4cac188807e38bc2567f9c288289f1396d69bd328fbf6e6aa14",
+    "data/native-runs/task-1/spec-check/000001/attempt-0001/A-1.sh": "95b6e480b7bef31b8d3e0708840186184145a3d95e1599d2c41a36faf154a4c1",
+    "project/.auto-monitor-pipeline.json": "c64da87e332283dbcad2df5073bd2ef623561b31988651940ccd1b6a5949ed52",
+    "data/project-pipeline-execution.json": "8e45820ee2a21d66b87e45a6892834ed8bf94d6c1381362dd6655837de8936a4",
+    "task.json": "03fd086b73a4387e04d709cac2e1626921bde061b7fc3f3ba37f0c8595171b8d",
+    "initial-watch.json": "941dc25630cd8a99bc3d618f9d41d5121117bfc2243926d9adddb1361710ee09",
+    "manual-baseline.log": "46ae5a2c603f8eebbcb0982f0619140e91e18ee607a84047523510e2c14f9381",
+    "data/native-runs/task-1/turns/000001/report.json": "ffbcb1cb3bf1f5c313589e866c14220cba5a36dd6736e7695c253fbed856a443",
+    "data/native-runs/task-1/turns/000002/report.json": "17704271f09084377413e3a8f90f2c54cd935d1bbf41186eafe1cda4a27806ab",
+    "data/native-runs/task-1/turns/000003/report.json": "3a9fef8824aa391c8a589a240680bb7f236d8d99ea771a6cc79251d3c440cb05",
+    "data/native-runs/task-1/planning/f4ffcb24e348e6121a5bfdd5d4ba27e3c0fd1953269ec764105c8aae20b829f2/freeze.json": "e0fdb6a4c8a9c18406066b3be5779a6d24ab8f8efc064fa59b5851c765effe54",
+    "diagnostics/node-1-stderr.log": "490d315a55014ccdc704db7d2661ca6db955ac03e08920af7356732021cd94c1",
+    "rust-current-tools.log": "eac3330ea6ac4582b30c3b4ea333a82abc7b61ab9af68152797de000713ad631",
+    "python-compat-subprocess.log": "b58f2460e02bba4c48a74464d2591e8426693e25139400cc03678578c23edec6",
+    "compat-real-current.lcov": "bdc5553127a72b3726f47653c55d6cb2b0daebad6e47207b9b4ed8d61f36d6cc",
+    "python-current-coverage.log": "7a6ab71cc835d3b4d45646f3689ef5cb39e3b44256ca666d8e8c8746876cb855",
+    "existing-coverage-inventory.json": "28793fefaa6a4078ac089e27d400e1933515354222fd3d92d6b95fb7e0799996",
+    "data/native-runs/task-1/verification/000008/attempt-0001/result.json": "2e1f74841dc4bcac2a63671570b1608d18d361d3463f195cc1b5df55326d04eb",
+    "data/native-runs/task-1/turns/000004/report.json": "fd8f4e31616575b0f5838760de1a34c6400c29fcd2d7e2a1a413237832faf139",
+    "data/native-runs/task-1/turns/000005/report.json": "749a7d849a8a9a920fd25009d5aa0ff2f30096d008556e9501ee430ae661292a",
+    "data/native-runs/task-1/turns/000006/report.json": "21564c3401ce3014908fa43ecbbfa32696e49d45b31d01a492c09d06778a85ad",
+    "data/native-runs/task-1/turns/000007/report.json": "4b0adecebfb1ef7210271109f86cd73c1c7ae51f2ecd686b543c8c76099aebf5",
+    "data/native-runs/task-1/turns/000008/report.json": "841c9b980d7ca70b18dcc9ed4cdb3cde545f7ec66d0fb0af16e4e1a5fc328e1d",
+    "data/native-runs/task-1/turns/000009/report.json": "adc74a703cf27702bf5502719eccdbb99e641ab592a42de4d54fb7c407308714",
+    "data/native-runs/task-1/turns/000010/report.json": "eff45f140d735c93b0c7d6f94cf8434a0587c2d9498aa5c1af2ba9765930ab9b",
+    "watch-progress-04.json": "c9600c7ae2a9e84e0c85a886ad18b7df76278176ca795f65cd4cbfe44de1158e",
+    "scope-changed-line-hits.json": "425768af3519ce8950551d2d6b4f9f49db31e7bbe006d00e332464d614af8833",
+    "scope-current.lcov": "3805c96235f16bbd60e6967e862f9f6616af13410f742431febd24516cef3f5b",
+    "scope-coverage-export.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "scope-coverage-merge.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "scope-build.log": "47fbbcc1511384a6ff7c44205127fe8f67b2e878edab10a01774b2f1d1b5bb0d",
+    "scope-build-retry.log": "bbbf4500c14b3e51d0ad891274b0e35ca0000367811e018202530ca4d695d913",
+    "scope-final-build.log": "1e766db965d93099ce211adcff4bf3f0cecdc6fb1ac0c94e5446bdfc05f8a4eb",
+    "scope-final-core.log": "152a210f155524d9c7d7f69b68f5dc8ac39004b62427010138aa620cff09a129",
+    "scope-final-strict.log": "a3cc4573980f87f8914488e2fc745455bad63e6fd942eab7c23e17d493ccf9a5",
+    "scope-clippy.log": "19c39216f6cb0506ff72723d3e5c9747f3b64f87ca5c1eb824cf09abd402b036",
+    "scope-cli-build.log": "7f992014d009f1b91dd7621e8b6b373eada636363bd234e3a9ab856665a8fe3d",
+    "scope-path-regression.log": "65630f18b4658707320ad1de83d04536c70d9831d7a9650931970f727f36ec19",
+    "collector-regressions-after-fix.log": "4b3f4da3a3b5a723340aa267a99ef0333997a57c8975fa3d593fe59fe217433f",
+    "python-compat-combine.log": "a17e7180773094b435ec1e17e0574e8377031e5e1734c08a558db2ff68e6bd38",
+    "node-coverage-diagnosis.log": "c14506c586c1e317ca581de93da76c1eb8e931eb53b61a32835f11619a083d6a",
+    "watch-progress-05.json": "3c5a596cf9568dfb2c331994b1fadb67c0c97e83f0686d23cf800df524e80648",
+    "python-expanded-current.lcov": "77c31e736f453f3c2883d27d57ec146579386cb57b519a37e7cfe36279647d14",
+    "python-current-export.log": "a58bf7780d8f50fadbf38d77308f4ad2d1f6a88ffd836c6de417e3b99c285977",
+    "candidate-current.lcov": "158ba53568a4b55059d80128ce6c5aca63b19f48c1eb505a1920ebd3ba5f5f3c",
+    "candidate-coverage-merge.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "candidate-coverage-export.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "data/native-runs/task-1/turns/000011/report.json": "cd3c0723019632ddf2a3af27379ab5d01154a4931758fa9ebd47a59d07b633d2",
+    "data/native-runs/task-1/turns/000012/report.json": "601f0f4380d3a2e8a2d9deee131a48bee4390e13d8e1ec1a832f3254c9435cb6",
+    "data/native-runs/task-1/turns/000013/report.json": "0bac79b69f162536756ee95c958b90fbcae4b9a778b2cc90d974593ed77e9180",
+    "data/native-runs/task-1/turns/000014/report.json": "d3ca1b60785ade39110f770c0f9d4e79dfa23cdf70151a7da88d2a8279d6cee5",
+    "data/native-runs/task-1/turns/000015/report.json": "b6100302f0741b31ca3702ccceb323dd6cff68f8a0dbabbe2605bd7bbe25788c",
+    "data/native-runs/task-1/turns/000016/report.json": "ecb07a794db087cd1b48a3e8f3dba0a8d1f4a994e97caa0547c27420ef6f2033",
+    "data/native-runs/task-1/turns/000017/report.json": "2db4e4e98ea6ae616f3e25feb4c50c9e85f783d45d4fa58917ce0b93a6b4aa70",
+    "data/native-runs/task-1/turns/000018/report.json": "00dcd658c7003ad72eb35d2edcbeb16b987e2cbc0e5258a4c144e0b24fcc160c"
+  },
+  "worker_details": [
+    {
+      "call": 2,
+      "requirement": "T-1",
+      "files_touched": {
+        "main": [
+          "web/transport.js"
+        ]
+      }
+    },
+    {
+      "call": 3,
+      "requirement": "T-2",
+      "files_touched": {}
+    }
+  ],
+  "independent_reviewer_planning_call": 1,
+  "cumulative_before_assignment_summary": {
+    "calls": 2,
+    "cost_usd": 0.0,
+    "seconds": 67.118976847,
+    "tokens": 92217,
+    "unknown_cost_turns": 1,
+    "unknown_token_turns": 0
+  },
+  "freeze_tag": "refs/tags/auto-monitor/design/e0fdb6a4c8a9c18406066b3be5779a6d24ab8f8efc064fa59b5851c765effe54",
+  "freeze_sha256": "e0fdb6a4c8a9c18406066b3be5779a6d24ab8f8efc064fa59b5851c765effe54",
+  "preparation_failure": {
+    "call": 8,
+    "task": "T-1-design",
+    "check_id": "project-pipeline:scope",
+    "path": "planning/task-poller/design_document.json"
+  },
+  "real_recovery_referee": {
+    "call": 10,
+    "action": "replan",
+    "trigger": "Worker requested recovery after objective preparation scope rejection"
+  },
+  "last_observed": {
+    "status": "Running",
+    "phase": "coverage",
+    "usage": {
+      "calls": 19,
+      "cost_usd": 0.0,
+      "seconds": 1190.2923730940004,
+      "tokens": 1919541,
+      "unknown_cost_turns": 18,
+      "unknown_token_turns": 0
+    },
+    "active_call": 19
+  },
+  "scope_fix": {
+    "coverage": {
+      "agent_repositories.rs": {
+        "224": 42,
+        "225": 24,
+        "226": 24,
+        "227": 23,
+        "228": 23,
+        "229": 23,
+        "230": 24,
+        "231": 13,
+        "232": 13,
+        "233": 13,
+        "234": 13,
+        "235": 13,
+        "236": 13,
+        "237": 13,
+        "238": 13,
+        "239": 27,
+        "240": 4,
+        "241": 4,
+        "242": 9,
+        "243": 29
+      },
+      "agent_turn.rs": {
+        "1057": 2
+      },
+      "agent_report_correction.rs": {
+        "205": 3
+      }
+    },
+    "coverage_total": 22,
+    "core_passed": 157,
+    "core_ignored": 11,
+    "environment_collector_tests_passed": 4,
+    "strict_structured_tests_passed": 1,
+    "clippy": "passed",
+    "python_compatibility_real_subprocess_tests_passed": 12,
+    "python_extended_tests_passed": 149,
+    "sources": {
+      "crates/auto-monitor-core/src/agent_repositories.rs": "cc591b8bc80c77ecc4be0373b3be6c25569f1b4d8707dc5c323d6a97aef4b4f0",
+      "crates/auto-monitor-core/src/agent_report_correction.rs": "d9086ef23c3c56a5c45ffbbddc5df71956720a3b7fb23f07888fd918e41c565b",
+      "crates/auto-monitor-core/src/agent_turn.rs": "674e912b8978d148bea0d4580fa67baad4526974c11667850ca9cc993cdb50a3",
+      "crates/auto-monitor-core/src/verification_script_tests.rs": "38d21897b37516cc524a2d694c20232a416c8dd3f5fd24deca306533e60cdb35",
+      "crates/auto-monitor-core/tests/fixtures/browser-coverage/driver.mjs": "97dccff02869115d9d69c770033c714d1e9ea2946681b84c09abaa00ef150e78"
+    }
+  },
+  "current_diff_coverage_observation": {
+    "base": "f8670fb",
+    "method": "file bytes match available per-suite current or retained LCOV; production Rust excludes *_tests.rs",
+    "groups": {
+      "Rust": {
+        "covered": 2560,
+        "measured": 2995,
+        "files_without_matching_reports": []
+      },
+      "Python": {
+        "covered": 330,
+        "measured": 420,
+        "files_without_matching_reports": []
+      },
+      "Web": {
+        "covered": 32,
+        "measured": 41,
+        "files_without_matching_reports": []
+      }
+    }
+  }
+}

@@ -109,6 +109,7 @@ fn within(file: &str, path: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
+// AM-CONTRACT NCC-05: 读取控制器采集的报告，核对来源和原文件摘要。
 pub(super) fn read_report(
     output: &Value,
     checkout: &Path,
@@ -119,11 +120,14 @@ pub(super) fn read_report(
         return Err("覆盖率检查命令失败或输出超限".into());
     }
     let provenance = &output["coverage_provenance"];
-    if provenance["kind"] != "coordinator_llvm" {
+    if !matches!(provenance["kind"].as_str(), Some("coordinator_llvm" | "coordinator_node" | "coordinator_python" | "coordinator_browser")) {
         return Err(output["coverage_error"]
             .as_str()
             .unwrap_or("缺少受控采集来源，不能信任 stdout 自报覆盖率")
             .into());
+    }
+    if let Some(reason) = provenance["error"].as_str() {
+        return Err(reason.into());
     }
     let path = provenance["report"]
         .as_str()

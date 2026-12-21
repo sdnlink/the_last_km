@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "BCV1",
+    "BCV2"
+  ],
+  "content": "控制器在当前隔离候选调用受管的 Node、浏览器和驱动。只有与候选一致的源码和有效的实际 V8 区间可形成行报告，沿用此前候选与合入绑定。",
+  "functions": [
+    {
+      "id": "BCV-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "collect_browser_coverage",
+      "signature": "fn collect_browser_coverage(&mut self, collector: &FrozenCollector, browser: &BrowserCollector) -> Result<Value, String>",
+      "criterion_ids": [
+        "BCV1",
+        "BCV2"
+      ],
+      "steps": [
+        "受控 Node 执行冻结的浏览器驱动，保留运行结果。"
+      ]
+    },
+    {
+      "id": "BCV-02",
+      "file": "crates/auto-monitor-core/src/browser_coverage.rs",
+      "symbol": "convert",
+      "signature": "pub(super) fn convert(raw: &str, checkout: &Path) -> Result<String, String>",
+      "criterion_ids": [
+        "BCV1",
+        "BCV2"
+      ],
+      "steps": [
+        "核对源码及 UTF-16 行区间，生成仓库相对路径 LCOV。"
+      ]
+    }
+  ]
+}

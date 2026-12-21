@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "PYSC1",
+    "PYSC2"
+  ],
+  "content": "测试成功才核对覆盖数据。仍保留父进程采集的既有模式。子进程需使用支持 site 且继承受控环境的 Python。",
+  "functions": [
+    {
+      "id": "PYSC-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::collect_python_coverage",
+      "signature": "fn collect_python_coverage(&mut self, collector: &FrozenCollector, python: &PythonCollector) -> Result<Value, String>",
+      "criterion_ids": [
+        "PYSC1",
+        "PYSC2"
+      ],
+      "steps": [
+        "父进程和继承启动环境的子进程保存本次分片。",
+        "只使用当前执行目录内的普通分片；原始分片进入交付回执。"
+      ],
+      "comment": "按受管配置记录子进程数据，保留并核对各原始分片。"
+    },
+    {
+      "id": "PYSC-02",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "coverage_artifact_hash",
+      "signature": "fn coverage_artifact_hash(scratch: &Path, path: &Path) -> Result<String, String>",
+      "criterion_ids": [
+        "PYSC1",
+        "PYSC2"
+      ],
+      "steps": [
+        "从临时目录逐级拒绝符号链接。",
+        "核对大小、普通文件类型及 Unix 硬链接计数，再计算摘要。"
+      ],
+      "comment": "只接受执行目录内有限大小的非链接普通产物。"
+    }
+  ]
+}

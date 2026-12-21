@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "RSF1"
+  ],
+  "content": "修正真实 Reviewer 需求拆解的协议指引。保留原 JSON 契约、有限修正次数和累计预算。 Reviewer 规划明确列出模块与整项两类验收编号，覆盖错误报告缺失和未知编号。",
+  "functions": []
+}

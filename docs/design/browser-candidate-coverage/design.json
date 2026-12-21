@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "BCV1",
+    "BCV2"
+  ],
+  "content": "控制器在当前隔离候选调用受管的 Node、浏览器和驱动。只有与候选一致的源码和有效的实际 V8 区间可形成行报告，沿用此前候选与合入绑定。",
+  "functions": []
+}

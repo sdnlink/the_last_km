@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "IFC1"
+  ],
+  "content": "合入候选保持需求冻结的差异覆盖合同，按合入基线的实际改动复验。项目和需求引用同一个采集器时共用采样。",
+  "functions": [
+    {
+      "id": "IFC-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "integration_check",
+      "signature": "fn integration_check(directory: &Path, state: &WorkflowState, checkpoint: &RunCheckpoint, staged: &delivery::Integration, control: &AtomicU8) -> Result<Option<Value>, String>",
+      "criterion_ids": [
+        "IFC1"
+      ]
+    }
+  ]
+}

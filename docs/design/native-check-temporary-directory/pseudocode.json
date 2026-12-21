@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "NCT1",
+    "NCT2"
+  ],
+  "functions": [
+    {
+      "id": "NCT-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::execute",
+      "signature": "fn execute(&self, id: &str, command: &str, direct: Option<(&Path, &[std::ffi::OsString])>) -> Result<Value, String>",
+      "criterion_ids": [
+        "NCT1",
+        "NCT2"
+      ],
+      "steps": [
+        "为每次检查创建独立临时目录，并传给工具及子进程。"
+      ]
+    },
+    {
+      "id": "NCT-02",
+      "file": "crates/auto-monitor-core/src/native_isolation.rs",
+      "symbol": "temporary_read_roots",
+      "signature": "fn temporary_read_roots(request: &ExecutionRequest, writable: &BTreeSet<PathBuf>, protected: &BTreeSet<PathBuf>) -> Result<BTreeSet<PathBuf>, String>",
+      "criterion_ids": [
+        "NCT1",
+        "NCT2"
+      ],
+      "steps": [
+        "将 Linux /tmp 下已登记的 Cargo/Rustup 工具目录保留为只读输入。"
+      ]
+    }
+  ],
+  "content": "原生客观检查使用本轮 scratch 里的独立临时目录。恢复和重复运行继续使用已有预算及回执。Linux 收集只读工具目录，项目资源和候选写权限沿既有边界。"
+}

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "CSD1"
+  ],
+  "content": "Codex 角色沿用宿主显式配置的状态目录和登录。赋予状态目录必要写入权限，保留源码、任务日志和 Git 隔离。模型调用与预算按正常角色路径处理。",
+  "functions": []
+}

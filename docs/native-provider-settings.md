@@ -92,6 +92,7 @@ Codex 模型候选会合并当前 CLI 的 `app-server` → `model/list` 结果�
 设置 → 执行器与模型 → `codex` 提供「刷新授权状态」「登录 Codex」「退出 Codex 登录」和「测试连接（可能产生费用）」。先保存接口、模型和认证方式；未保存的草稿不参与这些操作。同一个执行器版本变化时，旧窗口请求会拒绝，重新读取后再操作。
 
 - 「使用已有登录」通过 `codex login --device-auth` 发起设备码登录。窗口只展示官方设备授权地址和验证码，按提示在浏览器完成授权；CLI 或账户不支持设备授权时会失败，可改用外部 `codex login` 后刷新状态。退出通过 `codex logout` 清除同一系统用户和 `CODEX_HOME` 下 CLI 共享的登录，不删除 Auto Monitor 保存的 API Key。
+- 在 Linux 和 macOS 上从指定环境启动 Auto Monitor 时，原生 Codex 角色沿用显式 `CODEX_HOME`。路径须是已存在的绝对目录，由当前运行用户所有，且独立于项目源码、工作树及 Auto Monitor 数据目录。角色可在该目录保存 Codex 状态，项目写入权限仍由当前角色和派单决定。
 - 「API Key」保存后，在子进程环境传递 `OPENAI_API_KEY`。任务、模型目录和连接测试共用调用参数：`model_provider="auto_monitor"`，定义 `env_key="OPENAI_API_KEY"`、`requires_openai_auth=false` 和 `wire_api="responses"`。服务地址留空使用 `https://api.openai.com/v1`，第三方网关须支持 Responses 协议。密钥不出现在命令参数中，已有 ChatGPT 登录不参与此 provider 的鉴权。
 - 「刷新授权状态」仅运行 `codex login status`，显示 CLI 凭据是否得到确认和本应用 API Key 是否保存，不返回账户详情或密钥片段。已保存、已有凭据、模型调用成功是不同状态。「检测版本」仍只验证 CLI 可运行。
 - 「测试连接」显式执行一次最小模型请求，可能产生费用。使用已保存的接口/凭据/模型；模型留空使用 Codex 内置默认值。测试使用 `exec --ephemeral --ignore-user-config`、只读沙箱、禁止审批及关闭 shell/web 搜索的参数，在独立诊断目录运行，忽略本机用户配置中的 MCP、插件和其他覆盖项。它验证桌面保存配置，不验证未填写在桌面中的自定义 provider 或任务角色的模型覆盖；沿用外部自定义 provider 时应在实际任务中另行验收。旧 CLI 不支持这些参数时会失败，不降低隔离或静默重试。仅退出码成功且出现模型回复与 `turn.completed` 才报告连接成功；仅返回模型目录不算成功。

@@ -23,15 +23,19 @@ export function createRefreshQueue(refresh) {
 
 // Completion events and user actions refresh immediately. Polling is only a
 // fallback for progress and missed events, and never runs behind a hidden window.
+// AM-CONTRACT PIR-01: 普通轮询不得推迟已排队的立即刷新。
 export function createTaskPoller({ refresh, delay, onError, visibility = document, focus = null }) {
-  let timer = null, stopped = false;
-  const clear = () => { clearTimeout(timer); timer = null; };
+  let timer = null, immediatePending = false, stopped = false;
+  const clear = () => { clearTimeout(timer); timer = null; immediatePending = false; };
   const paused = () => visibility.hidden || (focus && !visibility.hasFocus());
   const schedule = (milliseconds = delay()) => {
+    if (milliseconds > 0 && immediatePending && !paused()) return;
     clear();
     if (stopped || paused()) return;
+    immediatePending = milliseconds === 0;
     timer = setTimeout(async () => {
       timer = null;
+      immediatePending = false;
       try { await refresh(); } catch (error) { onError(error); }
       finally { schedule(); }
     }, milliseconds);

@@ -1,0 +1,25 @@
+{
+  "schedule_run": "a99795cd-4176-4cc5-b1af-b40449a8588a",
+  "candidate": "e3167566506214f487db44105c6638003ff37e3f",
+  "tree": "a592d6d959a6c2428993f78671f33940000e90da",
+  "run": "/tmp/am-first-party-poller-20261221",
+  "build_sha256": "ce2f0a1aa7594c86b98239f4df226ad98df636441234d72d72a9e22bf3d94638",
+  "browser_log_sha256": "83b3c461bec52548ce8cb09ae645c18af7379de1cced81e9678c49c59d19eb80",
+  "browser_tests_passed": 9,
+  "browser_diff_lines_sha256": "3fd93f680ae825e50b17325615588308cd503866418667691f8c04987d5e16df",
+  "node_tests_passed": 4,
+  "node_log_sha256": "ee308154cad7df83ad98b64f21779ac2a9c2a4d69478e02f8146d2fe295ba9c1",
+  "node_lcov_sha256": "83da2b8106bdc1f4fbde21f3a6e6142432022812ca4936efc929bbd4ab424f98",
+  "changed_executable_lines": [28, 29, 32, 35, 38],
+  "native_controller_browser": {
+    "tests_passed": 7,
+    "receipt": "control-run/check/receipt.json",
+    "receipt_sha256": "f3dc0c1a79d570abcfddbffa306debe1636a19701aeb48c6a6cfacadcba34538",
+    "lcov_sha256": "ff1118df85fb2e46d96c50c120b42c1fd742631e846082bd6656cbf91d6f0500"
+  },
+  "original_regression": {
+    "path": "/tmp/am-first-party-unified-20261221/poller-regression-red.log",
+    "sha256": "4995711a892e28eebf910c8c929e0d490107b871af2eddeb8b4bd47fe8f55390"
+  },
+  "original_browser_timeout": "/tmp/am-first-party-unified-20261221/execution/check/10-stderr.log"
+}

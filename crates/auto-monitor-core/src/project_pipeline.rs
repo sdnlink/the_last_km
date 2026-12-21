@@ -469,10 +469,17 @@ fn candidate_scope_with(
             "--",
         ],
     )?;
+    let coverage_tests: Vec<_> = state
+        .config
+        .coverage_collectors
+        .values()
+        .flat_map(crate::coverage_collection::Collector::test_files)
+        .collect();
     let mut invalid: Vec<_> = names
         .split_terminator('\0')
         .filter(|path| {
             if includes(path, FILE)
+                || coverage_tests.iter().any(|test| includes(path, test))
                 || policy
                     .protected_paths
                     .iter()

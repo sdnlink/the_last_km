@@ -1,0 +1,120 @@
+{
+  "task": "task-1",
+  "local_evidence_root": "/tmp/am-first-party-unified-20261221/live-model",
+  "binding": {
+    "run_id": "task-1",
+    "candidate_id": "153f02439e257584ba71831219575197a89cb59a",
+    "input_revision": "1797792362-task-1"
+  },
+  "candidate_snapshot": "d46c3de76ac6827003d81d8603ca7495008425ef",
+  "candidate_tree": "dce0cc704c3adcdcb3508cdad95d9b749abc0b3d",
+  "before_recovery_usage": {
+    "calls": 21,
+    "cost_usd": 0.0,
+    "seconds": 1200.058751693,
+    "tokens": 647461,
+    "unknown_cost_turns": 21,
+    "unknown_token_turns": 3
+  },
+  "after_recovery_budget": {
+    "authorized": {
+      "calls": 36,
+      "cost_usd": 0.0,
+      "file_size_mb": 0,
+      "max_agent_state_mb": 0,
+      "max_history_mb": 0,
+      "max_shared_cache_mb": 0,
+      "memory_mb": 0,
+      "seconds": 2400,
+      "tokens": 0
+    },
+    "used": {
+      "calls": 26,
+      "cost_usd": 0.0,
+      "seconds": 1485.237092819,
+      "tokens": 1016564,
+      "unknown_cost_turns": 26,
+      "unknown_token_turns": 3
+    }
+  },
+  "confirmed_stages": [
+    "Reviewer 逐条审核 T-1",
+    "Reviewer 逐条审核 T-2"
+  ],
+  "prior_overall_review": "revise",
+  "artifacts": {
+    "current-watch.json": "97e6608bc972a056373f632a615c8139976e87244ccd7d6f4c0f8d4e0e379fc0",
+    "coverage-review-contract/native-build.log": "6ac74a09cd4a2e6944a9b48caf733d9f807df28109e237a947cccebe36cc1a07",
+    "coverage-test-budget-result.json": "7c4accdff8f6f1810defa09fa2119a78523afa191049da79bb3a7f8286f194fc",
+    "coverage-review-recovery-result.json": "754859499c7cfc124bc43f75282d8b6b037b34992ad55733e6b4cc8d74f56cb7",
+    "state-dir-data/native-runs/task-1/report-corrections/21-7db1b0c0562ffbf9213376faec35768aba4af5f67439ff82cea31197a17708ef-replan.json": "f0574a7de3ee71934cdb2e73c44696821d9d7a6d7a7fbd47910f4c4ac649b676",
+    "state-dir-data/native-runs/task-1/turns/000017/report.json": "c61697d54153b0629abf465e0884517f6f0f330edc9d3b8500e309c321c1d788",
+    "state-dir-data/native-runs/task-1/turns/000018/report.json": "e6c3c4f9115f79d2e3606dbeecbae9c5434e5707b017da172e073695e37ecd5a",
+    "state-dir-data/native-runs/task-1/turns/000019/report.json": "021c46405170d612fd141363bac14676e42cd44895fa907f6d0653e72f239146",
+    "state-dir-data/native-runs/task-1/turns/000019/context.json": "7afff78647816822369d00f858359eb93161cca7f9e3d38dafc8ae82e73d527d",
+    "state-dir-data/native-runs/task-1/turns/000021/execution.json": "b6ff5244267c3bdd475240f9282d1f395b4cda36e3c8522aa0ef650550bc3bd1",
+    "state-dir-data/native-runs/task-1/turns/000022/report.json": "c857a9390319d4a8768345d24e4a63a9eedf1082c1b8b94a86e08b7f1a97ba3a",
+    "coverage-review-contract/candidate.lcov": "a7aee3a763ec3cf4e359fccccf665011776ddc5c62e935c76429bd2526bacd08",
+    "coverage-review-contract/diff-lines.json": "6c07cdde59349400bbffac220c04d81750754d6bfd0e7aa69d72c8b80ac59a8f",
+    "coverage-review-contract/instrument-build.log": "2ced2ce863f870f5e03441381e63609931a63a50e1f91889e8353bf5aa631d2b",
+    "coverage-review-contract/auto_monitor_core-profiles/tests.log": "bf0702ab7df7d2b83ea3bd487835c476d67dfb4b79e5082710e54f3d185e78b1",
+    "coverage-review-contract/plan_validation-profiles/tests.log": "da39cb4a1415e1eac3af38d5bc1855edebc9458ddaedf0695c02256b27772a41",
+    "coverage-review-contract/development_sequence-profiles/tests.log": "c1358f91d7b03ae0ff0f5861d807a01dbcd49c4c22ccbbf63005272d8f219640",
+    "state-dir-data/native-runs/task-1/turns/000023/report.json": "fbe67e7b4e2aff3409b04e9c277d29abdd74f8e7ff93708b4ac5b2b6461d24ae",
+    "state-dir-data/native-runs/task-1/turns/000024/report.json": "c295417ced3de32012c121067376fd584df5e1cc81b879efad3ece15e5a0f30f",
+    "state-dir-data/native-runs/task-1/turns/000025/report.json": "8bc402510938cb9413cff3650e7a615b5d46aff169f97c236351cf381a2d7217",
+    "state-dir-data/native-runs/task-1/turns/000026/context.json": "f266d5fa0130f0de74178ea5186b253df89a073999ea1d4cec95ac43117a749a",
+    "state-dir-data/native-runs/task-1/turns/000026/report.json": "cd88e600e0ccd2ead80ed357ae98131962115d9976b434b98699e58360b6eb0f",
+    "state-dir-data/native-runs/task-1/turns/000027/context.json": "7480d02c5c187618986b444eeef1b24de48eb88b8c02830d107a43664f27ae5b",
+    "state-dir-data/native-runs/task-1/planning/a6070ce498854d31bbd7796881dda56bd01d8f6a024fef03861db198218e89f3/freeze.json": "c70c9b15af60ea108203f20ee39e788a69d17f07543629e989f5182dc51ae972"
+  },
+  "pipeline_acceptance_complete": false,
+  "incremental_coverage": {
+    "baseline": "1631120c08a911d2dd01638d2b387fe0c5550a52",
+    "observed_files": {
+      "crates/auto-monitor-core/src/agent_turn.rs": {
+        "covered": 29,
+        "executable": 29,
+        "uncovered": []
+      },
+      "crates/auto-monitor-core/src/development_sequence.rs": {
+        "covered": 7,
+        "executable": 7,
+        "uncovered": []
+      },
+      "crates/auto-monitor-core/src/planning.rs": {
+        "covered": 17,
+        "executable": 17,
+        "uncovered": []
+      }
+    },
+    "covered": 53,
+    "executable": 53
+  },
+  "tests": {
+    "passed": 208,
+    "ignored": 12,
+    "failed": 0
+  },
+  "latest_observed_phase": "execute",
+  "corrected_proposal_detail_reviews": {
+    "T-1": {
+      "sha256": "c95d4ca75ecce380ed20883f543c766f0f537c2d29a2c7cf25d894c9f1ffbc5d",
+      "verdict": "accept"
+    },
+    "T-2": {
+      "sha256": "1f8ceddcce79ebeae088b30cbe31c66e52b86f5fdeb9a2638efbd8cded521a55",
+      "verdict": "accept"
+    }
+  },
+  "overall_review_and_freeze": {
+    "reviewer_call": 26,
+    "verdict": "accept",
+    "tag": "auto-monitor/design/c70c9b15af60ea108203f20ee39e788a69d17f07543629e989f5182dc51ae972",
+    "git_baseline": "153f02439e257584ba71831219575197a89cb59a",
+    "freeze_sha256": "c70c9b15af60ea108203f20ee39e788a69d17f07543629e989f5182dc51ae972",
+    "worker_call": 27,
+    "first_assignment": "T-1-design",
+    "first_development_stage": "design_document"
+  }
+}

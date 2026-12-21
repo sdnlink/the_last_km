@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "NCC1",
+    "NCC2",
+    "NCC3"
+  ],
+  "content": "预检候选命令状态，复核固定工具，运行该类型采集器，固定报告摘要，执行差异覆盖规则。主检查输出仍作为原始日志。",
+  "functions": [
+    {
+      "id": "NCC-01",
+      "file": "crates/auto-monitor-core/src/coverage_collection.rs",
+      "symbol": "Collector::freeze",
+      "signature": "pub(crate) fn freeze(&self) -> Result<FrozenCollector, String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ],
+      "steps": [
+        "读取机器登记的固定 LLVM 或 Node 配置并绑定本机工具摘要。"
+      ]
+    },
+    {
+      "id": "NCC-02",
+      "file": "crates/auto-monitor-core/src/coverage_collection.rs",
+      "symbol": "FrozenCollector::verify",
+      "signature": "pub(crate) fn verify(&self) -> Result<(), String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ],
+      "steps": [
+        "核对覆盖率工具仍是冻结版本，LLVM 保留原回执格式。"
+      ]
+    },
+    {
+      "id": "NCC-03",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::collect_coverage",
+      "signature": "fn collect_coverage(&mut self, collector: &crate::coverage_collection::FrozenCollector, check: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ],
+      "steps": [
+        "命令通过后按冻结类型采集，在同一只读候选运行 Node 内置测试和 LCOV reporter。"
+      ]
+    },
+    {
+      "id": "NCC-04",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::execute",
+      "signature": "fn execute(&self, id: &str, command: &str, direct: Option<(&Path, &[std::ffi::OsString])>) -> Result<Value, String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ],
+      "steps": [
+        "允许受管采集器使用明确的程序和参数执行，共用时限、隔离、诊断和日志保存。"
+      ]
+    },
+    {
+      "id": "NCC-05",
+      "file": "crates/auto-monitor-core/src/diff_coverage.rs",
+      "symbol": "read_report",
+      "signature": "pub(super) fn read_report(output: &Value, checkout: &Path, changed: &ChangedLines, max_bytes: usize) -> Result<LineHits, String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ],
+      "steps": [
+        "加载由控制器采集并核对文件摘要的 LCOV，拒绝其他来源。"
+      ]
+    },
+    {
+      "id": "NCC-06",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::collect_node_coverage",
+      "signature": "fn collect_node_coverage(&mut self, collector: &crate::coverage_collection::FrozenCollector, node: &crate::coverage_collection::NodeCollector) -> Result<Value, String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ],
+      "steps": [
+        "核对测试文件在当前工作树且未通过符号链接跳转。",
+        "用已登记的 Node 和固定参数保存行报告与测试诊断。",
+        "再次检查工具摘要后保留报告和失败回执。"
+      ]
+    }
+  ]
+}

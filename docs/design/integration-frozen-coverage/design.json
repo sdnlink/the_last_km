@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "IFC1"
+  ],
+  "content": "合入候选保持需求冻结的差异覆盖合同，按合入基线的实际改动复验。项目和需求引用同一个采集器时共用采样。",
+  "functions": []
+}

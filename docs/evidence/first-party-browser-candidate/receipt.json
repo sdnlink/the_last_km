@@ -1,0 +1,1252 @@
+{
+  "head": "0883cd0",
+  "browser": "155.0.8059.39",
+  "browser_tests_passed": 13,
+  "browser_lines": {
+    "baseline": "f8670fb",
+    "candidate": "0883cd0",
+    "files": {
+      "web/acceptance-ui.js": {
+        "sha256": "7aab47712b26834300f8d6124d3d1814202a09a3dcee8c46601108015bb0d490",
+        "lines": {
+          "54": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "approval-coverage-1100.json",
+              "approval-coverage-390.json"
+            ]
+          },
+          "62": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "approval-coverage-1100.json",
+              "approval-coverage-390.json",
+              "managed-1100.json",
+              "managed-390.json"
+            ]
+          },
+          "63": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "approval-coverage-1100.json",
+              "approval-coverage-390.json",
+              "managed-1100.json",
+              "managed-390.json"
+            ]
+          },
+          "64": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "approval-coverage-1100.json",
+              "approval-coverage-390.json",
+              "managed-1100.json",
+              "managed-390.json"
+            ]
+          },
+          "72": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "approval-coverage-1100.json",
+              "approval-coverage-390.json",
+              "managed-1100.json",
+              "managed-390.json"
+            ]
+          },
+          "73": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "approval-coverage-1100.json",
+              "approval-coverage-390.json",
+              "managed-1100.json",
+              "managed-390.json"
+            ]
+          },
+          "238": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "approval-coverage-1100.json",
+              "approval-coverage-390.json"
+            ]
+          }
+        },
+        "samples": [
+          "approval-coverage-1100.json",
+          "approval-coverage-390.json",
+          "managed-1100.json",
+          "managed-390.json",
+          "menu-1100-false.json",
+          "menu-1100-true.json",
+          "menu-390-false.json",
+          "menu-390-true.json",
+          "requirements-resources-coverage-1100.json",
+          "requirements-resources-coverage-390.json",
+          "roles-1200.json",
+          "roles-1900.json",
+          "roles-390.json"
+        ],
+        "observed": 7,
+        "measured": 7
+      },
+      "web/agent-ui.js": {
+        "sha256": "a7f5c0708b2fd9dfab8474ad619761af4dfdd69c537ee40d86cb35b8f59346fe",
+        "lines": {
+          "292": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "managed-1100.json",
+              "managed-390.json"
+            ]
+          },
+          "664": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "managed-1100.json",
+              "managed-390.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-390.json",
+              "requirements-resources-coverage-390.json",
+              "roles-1200.json",
+              "roles-1900.json",
+              "roles-390.json"
+            ]
+          },
+          "665": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "managed-1100.json",
+              "managed-390.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-390.json",
+              "requirements-resources-coverage-390.json",
+              "roles-1200.json",
+              "roles-1900.json",
+              "roles-390.json"
+            ]
+          },
+          "666": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          },
+          "668": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "managed-1100.json",
+              "managed-390.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-390.json",
+              "requirements-resources-coverage-390.json",
+              "roles-1200.json",
+              "roles-1900.json",
+              "roles-390.json"
+            ]
+          },
+          "669": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "managed-1100.json",
+              "managed-390.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-390.json",
+              "requirements-resources-coverage-390.json",
+              "roles-1200.json",
+              "roles-1900.json",
+              "roles-390.json"
+            ]
+          },
+          "670": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "managed-1100.json",
+              "managed-390.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-390.json",
+              "requirements-resources-coverage-390.json",
+              "roles-1200.json",
+              "roles-1900.json",
+              "roles-390.json"
+            ]
+          },
+          "671": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "managed-1100.json",
+              "managed-390.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-390.json",
+              "requirements-resources-coverage-390.json",
+              "roles-1200.json",
+              "roles-1900.json",
+              "roles-390.json"
+            ]
+          },
+          "680": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-390.json",
+              "roles-1200.json",
+              "roles-1900.json",
+              "roles-390.json"
+            ]
+          },
+          "681": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-390.json",
+              "roles-1200.json",
+              "roles-1900.json",
+              "roles-390.json"
+            ]
+          },
+          "682": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-390.json",
+              "roles-1200.json",
+              "roles-1900.json",
+              "roles-390.json"
+            ]
+          },
+          "683": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-390.json",
+              "roles-1200.json",
+              "roles-1900.json",
+              "roles-390.json"
+            ]
+          },
+          "686": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "managed-1100.json",
+              "managed-390.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-1100.json",
+              "requirements-resources-coverage-390.json",
+              "requirements-resources-coverage-390.json",
+              "roles-1200.json",
+              "roles-1900.json",
+              "roles-390.json"
+            ]
+          },
+          "690": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          },
+          "691": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          },
+          "704": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          },
+          "705": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          },
+          "706": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          },
+          "707": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          },
+          "708": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          },
+          "709": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          },
+          "710": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          },
+          "712": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          },
+          "713": {
+            "first_executable_token_observed": true,
+            "samples": [
+              "roles-390.json"
+            ]
+          }
+        },
+        "samples": [
+          "managed-1100.json",
+          "managed-390.json",
+          "menu-1100-false.json",
+          "menu-1100-true.json",
+          "menu-390-false.json",
+          "menu-390-true.json",
+          "requirements-resources-coverage-1100.json",
+          "requirements-resources-coverage-390.json",
+          "roles-1200.json",
+          "roles-1900.json",
+          "roles-390.json"
+        ],
+        "observed": 24,
+        "measured": 24
+      }
+    }
+  },
+  "first_party_python_lines": {
+    "auto_monitor/__main__.py": {
+      "reported_lines": {
+        "1": 1,
+        "4": 1
+      },
+      "hit": 2,
+      "count": 2,
+      "changed_text_lines": 2
+    },
+    "auto_monitor/cli.py": {
+      "reported_lines": {
+        "11": 1,
+        "29": 1,
+        "30": 1,
+        "78": 1,
+        "103": 1,
+        "104": 1,
+        "105": 1,
+        "120": 1,
+        "123": 1,
+        "187": 1,
+        "188": 1,
+        "189": 1,
+        "199": 1,
+        "200": 1,
+        "203": 1,
+        "217": 1,
+        "218": 1,
+        "221": 1,
+        "222": 1,
+        "223": 1,
+        "224": 0,
+        "225": 0,
+        "226": 1,
+        "227": 1,
+        "228": 1,
+        "229": 0,
+        "230": 1,
+        "232": 0,
+        "233": 0,
+        "234": 0,
+        "235": 0,
+        "236": 1,
+        "237": 0,
+        "238": 1,
+        "239": 1,
+        "240": 1,
+        "241": 0,
+        "242": 1,
+        "243": 1,
+        "244": 1,
+        "245": 1,
+        "247": 1,
+        "248": 0,
+        "249": 1,
+        "250": 1,
+        "251": 1,
+        "252": 0,
+        "253": 1,
+        "258": 1,
+        "259": 1,
+        "260": 1,
+        "261": 0,
+        "262": 0,
+        "596": 0
+      },
+      "hit": 40,
+      "count": 54,
+      "changed_text_lines": 66
+    },
+    "auto_monitor/native_entrypoints.py": {
+      "reported_lines": {
+        "7": 1,
+        "8": 1,
+        "9": 1,
+        "10": 1,
+        "11": 1,
+        "12": 1,
+        "13": 1,
+        "14": 1,
+        "16": 1,
+        "17": 1,
+        "18": 1,
+        "19": 1,
+        "22": 1,
+        "23": 1,
+        "24": 0,
+        "25": 1,
+        "26": 1,
+        "30": 0,
+        "31": 0,
+        "32": 1,
+        "33": 0,
+        "34": 1,
+        "35": 0,
+        "36": 1,
+        "37": 1,
+        "38": 0,
+        "39": 1,
+        "41": 1,
+        "42": 0,
+        "43": 1,
+        "46": 1,
+        "47": 1,
+        "49": 1,
+        "50": 1,
+        "51": 0,
+        "52": 1,
+        "55": 1,
+        "56": 1,
+        "71": 1,
+        "72": 1,
+        "73": 1,
+        "75": 1,
+        "76": 0,
+        "77": 1,
+        "78": 0,
+        "79": 1,
+        "80": 0,
+        "81": 1,
+        "82": 1,
+        "83": 0,
+        "84": 1,
+        "85": 0,
+        "87": 0,
+        "88": 0,
+        "89": 1,
+        "91": 1,
+        "94": 1,
+        "95": 1,
+        "96": 0,
+        "97": 1,
+        "98": 0,
+        "99": 1,
+        "104": 1,
+        "105": 0,
+        "107": 1,
+        "108": 0,
+        "109": 1,
+        "110": 0,
+        "111": 1,
+        "112": 0,
+        "113": 0,
+        "114": 0,
+        "115": 0,
+        "116": 1,
+        "117": 1,
+        "118": 1,
+        "119": 1,
+        "120": 1,
+        "121": 1,
+        "124": 1,
+        "125": 0,
+        "126": 1,
+        "127": 0,
+        "128": 1,
+        "133": 1,
+        "134": 0,
+        "135": 0,
+        "136": 0,
+        "137": 0,
+        "138": 1,
+        "139": 1,
+        "142": 1,
+        "143": 1,
+        "144": 1,
+        "145": 1,
+        "146": 0,
+        "147": 1,
+        "148": 1,
+        "149": 1,
+        "150": 0,
+        "151": 1,
+        "152": 1,
+        "154": 1,
+        "155": 0,
+        "157": 1,
+        "166": 1,
+        "167": 1,
+        "168": 1,
+        "169": 1,
+        "171": 1,
+        "172": 1,
+        "173": 1,
+        "174": 1,
+        "175": 1,
+        "176": 0,
+        "177": 1,
+        "180": 1,
+        "181": 0,
+        "183": 0,
+        "184": 0,
+        "185": 0,
+        "186": 0,
+        "187": 0,
+        "188": 0,
+        "189": 0,
+        "190": 0,
+        "191": 0,
+        "192": 0,
+        "193": 0,
+        "194": 0,
+        "195": 0,
+        "198": 0,
+        "199": 0,
+        "201": 0,
+        "202": 0,
+        "203": 0,
+        "204": 0,
+        "205": 0,
+        "206": 0,
+        "207": 0,
+        "208": 0,
+        "209": 0,
+        "210": 0,
+        "211": 0,
+        "212": 0,
+        "213": 0,
+        "214": 0,
+        "215": 0
+      },
+      "hit": 83,
+      "count": 148,
+      "changed_text_lines": 215
+    },
+    "auto_monitor/native_handoff.py": {
+      "reported_lines": {
+        "9": 1,
+        "10": 1,
+        "11": 1,
+        "12": 1,
+        "13": 1,
+        "14": 1,
+        "15": 1,
+        "16": 1,
+        "17": 1,
+        "19": 1,
+        "20": 1,
+        "22": 1,
+        "25": 1,
+        "26": 0,
+        "27": 0,
+        "28": 0,
+        "29": 0,
+        "30": 0,
+        "31": 0,
+        "32": 0,
+        "33": 0,
+        "34": 0,
+        "35": 0,
+        "37": 0,
+        "38": 0,
+        "41": 1,
+        "42": 1,
+        "43": 1,
+        "44": 1,
+        "45": 1,
+        "46": 0,
+        "47": 0,
+        "48": 0,
+        "49": 0,
+        "50": 0,
+        "51": 0,
+        "52": 0,
+        "53": 1,
+        "54": 0,
+        "55": 1,
+        "58": 1,
+        "59": 1,
+        "60": 1,
+        "61": 1,
+        "62": 1,
+        "63": 1,
+        "64": 1,
+        "65": 1,
+        "66": 1,
+        "67": 1,
+        "68": 1,
+        "69": 1,
+        "70": 1,
+        "73": 1,
+        "74": 1,
+        "75": 1,
+        "76": 1,
+        "77": 1,
+        "78": 1,
+        "79": 1,
+        "82": 1,
+        "83": 1,
+        "86": 1,
+        "87": 1,
+        "88": 1,
+        "89": 1,
+        "90": 1,
+        "91": 1,
+        "93": 1,
+        "94": 1,
+        "95": 1,
+        "96": 1,
+        "97": 1,
+        "98": 1,
+        "99": 1,
+        "100": 1,
+        "101": 1,
+        "102": 1,
+        "103": 1,
+        "106": 1,
+        "107": 1,
+        "108": 0,
+        "109": 1,
+        "110": 1,
+        "111": 1,
+        "112": 1,
+        "113": 0,
+        "114": 1,
+        "115": 1,
+        "116": 1,
+        "117": 0,
+        "118": 1,
+        "119": 1,
+        "120": 1,
+        "121": 0,
+        "122": 1,
+        "123": 1,
+        "124": 0,
+        "125": 1,
+        "126": 1,
+        "127": 1,
+        "128": 1,
+        "129": 0,
+        "130": 1,
+        "131": 1,
+        "132": 1,
+        "133": 1,
+        "135": 1,
+        "136": 1,
+        "137": 1,
+        "140": 1,
+        "141": 1,
+        "142": 1,
+        "144": 1,
+        "145": 1,
+        "146": 1,
+        "147": 1,
+        "148": 1,
+        "149": 1,
+        "150": 0,
+        "151": 1,
+        "152": 1,
+        "153": 1
+      },
+      "hit": 96,
+      "count": 123,
+      "changed_text_lines": 153
+    },
+    "auto_monitor/workflow_routes.py": {
+      "reported_lines": {
+        "6": 1,
+        "7": 1,
+        "8": 1,
+        "9": 1,
+        "12": 1,
+        "13": 1,
+        "14": 1,
+        "15": 1,
+        "16": 0,
+        "17": 1,
+        "18": 1,
+        "19": 0,
+        "20": 1,
+        "23": 1,
+        "24": 1,
+        "25": 1,
+        "28": 1,
+        "29": 1,
+        "30": 1,
+        "31": 1,
+        "34": 1,
+        "35": 1,
+        "36": 1,
+        "37": 1,
+        "38": 1,
+        "39": 1
+      },
+      "hit": 24,
+      "count": 26,
+      "changed_text_lines": 39
+    },
+    "console/__main__.py": {
+      "reported_lines": {
+        "1": 0,
+        "3": 0
+      },
+      "hit": 0,
+      "count": 2,
+      "changed_text_lines": 2
+    }
+  },
+  "rust_diff_coverage": {
+    "covered": 181,
+    "total": 200,
+    "uncovered": {
+      "coverage_collection.rs": [
+        49,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        88,
+        93,
+        109
+      ],
+      "agent_verification.rs": [
+        1587,
+        1647,
+        1666,
+        1679,
+        1791,
+        1805
+      ],
+      "diff_coverage.rs": [],
+      "project_pipeline.rs": [],
+      "native_isolation.rs": [],
+      "execution_configuration.rs": [
+        28,
+        29,
+        30
+      ]
+    },
+    "lines": {
+      "coverage_collection.rs": {
+        "47": 3,
+        "48": 3,
+        "49": 0,
+        "50": 2,
+        "51": 1,
+        "53": 3,
+        "57": 2,
+        "58": 2,
+        "59": 0,
+        "60": 0,
+        "61": 0,
+        "62": 0,
+        "63": 0,
+        "64": 0,
+        "65": 1,
+        "66": 1,
+        "67": 1,
+        "68": 1,
+        "69": 1,
+        "70": 1,
+        "71": 1,
+        "72": 1,
+        "73": 1,
+        "74": 1,
+        "75": 1,
+        "76": 1,
+        "78": 2,
+        "79": 2,
+        "80": 2,
+        "81": 2,
+        "82": 2,
+        "83": 2,
+        "88": 0,
+        "91": 3,
+        "93": 0,
+        "108": 14,
+        "109": 0,
+        "110": 4,
+        "111": 10,
+        "113": 14,
+        "114": 24,
+        "115": 24,
+        "116": 24,
+        "117": 24,
+        "119": 24
+      },
+      "agent_verification.rs": {
+        "221": 2,
+        "222": 2,
+        "517": 7,
+        "518": 5,
+        "519": 5,
+        "1342": 7,
+        "1381": 15,
+        "1382": 15,
+        "1383": 15,
+        "1384": 15,
+        "1385": 15,
+        "1386": 15,
+        "1440": 15,
+        "1441": 15,
+        "1442": 15,
+        "1443": 8,
+        "1445": 7,
+        "1446": 7,
+        "1447": 7,
+        "1448": 7,
+        "1469": 15,
+        "1470": 14,
+        "1471": 8,
+        "1474": 15,
+        "1475": 15,
+        "1487": 15,
+        "1491": 15,
+        "1492": 15,
+        "1493": 15,
+        "1494": 15,
+        "1495": 15,
+        "1497": 15,
+        "1499": 15,
+        "1500": 15,
+        "1501": 15,
+        "1502": 15,
+        "1503": 15,
+        "1504": 15,
+        "1505": 15,
+        "1506": 15,
+        "1507": 8,
+        "1509": 7,
+        "1513": 15,
+        "1586": 7,
+        "1587": 0,
+        "1588": 2,
+        "1589": 2,
+        "1591": 5,
+        "1592": 5,
+        "1647": 0,
+        "1666": 0,
+        "1679": 0,
+        "1709": 2,
+        "1710": 2,
+        "1711": 2,
+        "1712": 2,
+        "1713": 2,
+        "1714": 2,
+        "1715": 2,
+        "1716": 2,
+        "1717": 2,
+        "1718": 2,
+        "1719": 2,
+        "1720": 2,
+        "1721": 2,
+        "1723": 2,
+        "1724": 2,
+        "1725": 2,
+        "1726": 2,
+        "1730": 5,
+        "1731": 5,
+        "1732": 5,
+        "1733": 5,
+        "1734": 5,
+        "1735": 5,
+        "1736": 5,
+        "1737": 5,
+        "1738": 5,
+        "1739": 5,
+        "1740": 5,
+        "1764": 6,
+        "1765": 6,
+        "1766": 6,
+        "1767": 6,
+        "1768": 6,
+        "1770": 6,
+        "1771": 5,
+        "1772": 5,
+        "1773": 5,
+        "1774": 5,
+        "1776": 5,
+        "1777": 5,
+        "1778": 5,
+        "1779": 1,
+        "1780": 1,
+        "1781": 4,
+        "1782": 5,
+        "1783": 5,
+        "1786": 7,
+        "1787": 7,
+        "1788": 7,
+        "1789": 7,
+        "1790": 7,
+        "1791": 0,
+        "1792": 7,
+        "1793": 7,
+        "1794": 7,
+        "1795": 7,
+        "1798": 8,
+        "1799": 8,
+        "1800": 8,
+        "1801": 8,
+        "1802": 8,
+        "1803": 8,
+        "1804": 8,
+        "1805": 0,
+        "1806": 8,
+        "1807": 8,
+        "1808": 8,
+        "1809": 8,
+        "1810": 8,
+        "1811": 8,
+        "1815": 7,
+        "1816": 7,
+        "1817": 7,
+        "1818": 7,
+        "1819": 7,
+        "1820": 7,
+        "1821": 7,
+        "1822": 8,
+        "1823": 5,
+        "1824": 5,
+        "1825": 5,
+        "1826": 2,
+        "1827": 2,
+        "1828": 2,
+        "1829": 2,
+        "1831": 7,
+        "1832": 7
+      },
+      "diff_coverage.rs": {
+        "123": 7,
+        "129": 7,
+        "130": 5,
+        "131": 2
+      },
+      "project_pipeline.rs": {
+        "472": 1,
+        "473": 1,
+        "474": 1,
+        "475": 1,
+        "476": 1,
+        "477": 1,
+        "482": 1
+      },
+      "native_isolation.rs": {
+        "83": 15,
+        "90": 15
+      },
+      "execution_configuration.rs": {
+        "28": 0,
+        "29": 0,
+        "30": 0
+      }
+    }
+  },
+  "cli_delivery": {
+    "groups": {
+      "BUILD-A": {
+        "verification": {
+          "tree": "bc75242515e3dc58e3e1679ef2a9fbb3819586eb",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000020/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "bc75242515e3dc58e3e1679ef2a9fbb3819586eb",
+          "evidence": {
+            "changed_executable_lines": 1,
+            "check_id": "diff-coverage:project-policy",
+            "coverage_check_id": "coverage",
+            "covered_lines": 1,
+            "detail": "新增和修改的可执行行覆盖 1/1，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/integration/000022/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      },
+      "BUILD-B": {
+        "verification": {
+          "tree": "e0f853d60219ea2ea86a493f0e6d4fb4fac4690c",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000025/attempt-0001/4-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        },
+        "integration": {
+          "tree": "e0f853d60219ea2ea86a493f0e6d4fb4fac4690c",
+          "evidence": {
+            "changed_executable_lines": 2,
+            "check_id": "diff-coverage:project-policy:coverage-b",
+            "coverage_check_id": "coverage-b",
+            "covered_lines": 2,
+            "detail": "新增和修改的可执行行覆盖 2/2，要求至少 100%",
+            "lcov_stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/integration/000026/attempt-0001/5-stdout.log",
+            "minimum_percent": 100,
+            "passed": true,
+            "ref_requirement": "project-policy:coverage-b",
+            "uncovered_lines": [],
+            "unreported_file_count": 0,
+            "unreported_files": []
+          }
+        }
+      }
+    },
+    "task": "task-1",
+    "status": "Succeeded",
+    "calls": 30,
+    "before": "d4dd984f01668d72e4106067e17bb6d5bb3828ce",
+    "after": "8908c077f865286c6ab43b102f3104d2e62b6332",
+    "rejected_tree": "1a031a5cc06776f5a4aabbb689fc15a88a0de746",
+    "accepted_tree": "bc75242515e3dc58e3e1679ef2a9fbb3819586eb",
+    "publication_checks": {
+      "build": {
+        "check_id": "build",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000020/attempt-0001/1-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000020/attempt-0001/1-stdout.log"
+      },
+      "lint": {
+        "check_id": "lint",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000020/attempt-0001/5-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000020/attempt-0001/5-stdout.log"
+      },
+      "secret_scan": {
+        "check_id": "scan-secrets",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000020/attempt-0001/6-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000020/attempt-0001/6-stdout.log"
+      },
+      "security_scan": {
+        "check_id": "scan-security",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000020/attempt-0001/7-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000020/attempt-0001/7-stdout.log"
+      },
+      "tests": {
+        "check_id": "test-suite",
+        "exit_code": 0,
+        "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000020/attempt-0001/9-stderr.log",
+        "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000020/attempt-0001/9-stdout.log"
+      }
+    },
+    "scan_failure": {
+      "artifact_paths": [
+        "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+        "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log"
+      ],
+      "check_id": "scan-secrets",
+      "command": "/bin/bash /tmp/am-project-scan-tools/bin/check-publication-security.sh secret_scan",
+      "coverage_profiles": null,
+      "detail": null,
+      "exit_code": 1,
+      "failure_digest": "64492bd1a87f3d272187c697f256c68ac53b79a9708c761bf19b4fc46d21405f",
+      "interruption": null,
+      "passed": false,
+      "stderr": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stderr.log",
+      "stdout": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/verification/000019/attempt-0001/6-stdout.log",
+      "stdout_observation": {
+        "bytes": 0,
+        "integer": null,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  },
+  "first_party_policy_active": false,
+  "independent_model_review": false,
+  "artifacts": {
+    "browser.log": {
+      "path": "/tmp/am-first-party-browser-20261220/browser.log",
+      "sha256": "02d20c7c2cb255679a41c9b7f21a9d97bc21a56e98914020a022a39a6d956414"
+    },
+    "roles.log": {
+      "path": "/tmp/am-first-party-browser-20261220/roles.log",
+      "sha256": "0be940a118f818617d770c85e2de12905b8711023c9af71d0bb48b5ecaa4b60e"
+    },
+    "managed-1100.log": {
+      "path": "/tmp/am-first-party-browser-20261220/managed-1100.log",
+      "sha256": "f9379d32fcc8a74de6e1420d56b1ef450b087972d4bf721cc125871789e736fa"
+    },
+    "managed-390.log": {
+      "path": "/tmp/am-first-party-browser-20261220/managed-390.log",
+      "sha256": "f9379d32fcc8a74de6e1420d56b1ef450b087972d4bf721cc125871789e736fa"
+    },
+    "candidate-browser-line-hits.json": {
+      "path": "/tmp/am-first-party-browser-20261220/candidate-browser-line-hits.json",
+      "sha256": "356e9d5cbd449e5f7f4e5f2b53bbcb05b3e9f1e962e2b8130edf29b6bddc0537"
+    },
+    "measure.py": {
+      "path": "/tmp/am-first-party-browser-20261220/measure.py",
+      "sha256": "90900a216edce3ce51f4b6412ae04ce61e73219883a81aa78c8766c2f8ecafd1"
+    },
+    "managed.mjs": {
+      "path": "/tmp/am-first-party-browser-20261220/managed.mjs",
+      "sha256": "17fa25b137869eb7d6fc03035dbf6881d2a599a36831e51359e374dc0047efc8"
+    },
+    "python-executed-tests.log": {
+      "path": "/tmp/am-first-party-browser-20261220/python-executed-tests.log",
+      "sha256": "dd3ff367ac99845b3ca58925a7f790e976197e9f3bdeb2671b2ff83fda235c24"
+    },
+    "python-empty-exit.log": {
+      "path": "/tmp/am-first-party-browser-20261220/python-empty-exit.log",
+      "sha256": "717ef8c2f2a1a5cece5c2cc2660e4c78fd2072454ad24a250eaa2d6a5b738903"
+    },
+    "python-no-tests-baseline-v3.log": {
+      "path": "/tmp/am-first-party-browser-20261220/python-no-tests-baseline-v3.log",
+      "sha256": "cf11599cc01e352ff0aea8be43e1908cfeb60aa6ab1dfa46ab298b1fdcd945fe"
+    },
+    "python-instrumented.log": {
+      "path": "/tmp/am-first-party-browser-20261220/python-instrumented.log",
+      "sha256": "f979253e654afe4911e1c3623408eea001f10fcfbe3fe44667e223440c8249e3"
+    },
+    "python-coverage-final-coverage.json": {
+      "path": "/tmp/am-first-party-browser-20261220/python-coverage-final-coverage.json",
+      "sha256": "d874586aa761dd954174fb77091feec965e630b5842cce12108f34e3195b33c5"
+    },
+    "clippy.log": {
+      "path": "/tmp/am-first-party-browser-20261220/clippy.log",
+      "sha256": "024bf3f031b095a53335095cb36b5c5a2b16e942aefaddf4847d96078f7203b0"
+    },
+    "build.log": {
+      "path": "/tmp/am-first-party-browser-20261220/build.log",
+      "sha256": "fd54212d43a44bca92af2ef2981f15845031bd75f7485c7bafb5db7bb45cebc4"
+    },
+    "first-party-python.log": {
+      "path": "/tmp/am-first-party-browser-20261220/first-party-python.log",
+      "sha256": "8f7a03ba8ef8c5daf799747b1e7fb1af5a6aacff55930d740e92133a752b513b"
+    },
+    "first-party-python-subprocess.log": {
+      "path": "/tmp/am-first-party-browser-20261220/first-party-python-subprocess.log",
+      "sha256": "4b38914ba9e23cdebe95d478cf66f9abfd0f887e942151c49d0af1d664242825"
+    },
+    "first-party-python-subprocess.lcov": {
+      "path": "/tmp/am-first-party-browser-20261220/first-party-python-subprocess.lcov",
+      "sha256": "0e7388962459bd68c7c095dba0d4446d0ec35aef8dc289db32e0bde5835ecfbe"
+    },
+    "first-party-python-subprocess-lines.json": {
+      "path": "/tmp/am-first-party-browser-20261220/first-party-python-subprocess-lines.json",
+      "sha256": "fa567ded83ade3d12d4c78e6a85669e262d3020f1c1f233b257dee550634d51c"
+    },
+    "python-delivery.log": {
+      "path": "/tmp/am-first-party-browser-20261220/python-delivery.log",
+      "sha256": "7fb32aa347a5410ec65fbb5990bf18ca5f9353d6883ca643f2c8220daae64335"
+    },
+    "python-watch.log": {
+      "path": "/tmp/am-first-party-browser-20261220/python-watch.log",
+      "sha256": "b4e1286e318b8eebe83323051c91edd3e0567f72f0fdc8d2691ffb372859affc"
+    },
+    "approval-coverage-1100.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/approval-coverage-1100.json",
+      "sha256": "e5c77e48bc05bdd78d84e6f00ae33f978b1d5750b2c34aa381b7fad26c4274a6"
+    },
+    "approval-coverage-390.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/approval-coverage-390.json",
+      "sha256": "e5c77e48bc05bdd78d84e6f00ae33f978b1d5750b2c34aa381b7fad26c4274a6"
+    },
+    "managed-1100.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/managed-1100.json",
+      "sha256": "5153c930e0df48816be0af1c8ee769ede04a210a43df496f74e85ee67aba5d70"
+    },
+    "managed-390.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/managed-390.json",
+      "sha256": "9c337c5a1c3f0099d69c3220c04b3e797fa8c6a15023005d0200fef1d3da6278"
+    },
+    "menu-1100-false.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/menu-1100-false.json",
+      "sha256": "ff4913f13b0cdbbbc12f36b5df8b0f2472752339a79246af82b1e30c12e83186"
+    },
+    "menu-1100-true.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/menu-1100-true.json",
+      "sha256": "2dddd74f8f252a985e480d60ba90995fe0621e33ed1576c43c8a0e253b7aab51"
+    },
+    "menu-390-false.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/menu-390-false.json",
+      "sha256": "32c41d23d18b7503526c250c267e7dcee478bfa1b1a4d105bba8b2828a8ce236"
+    },
+    "menu-390-true.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/menu-390-true.json",
+      "sha256": "268c7807bf9daff69a801258d2ea9582e49a7572c4ee7bb3dade7f00d663a96a"
+    },
+    "requirements-resources-coverage-1100.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/requirements-resources-coverage-1100.json",
+      "sha256": "9f01b6313308c855def3efb9bc9d71871590560446c5d082966bb03068519c6e"
+    },
+    "requirements-resources-coverage-390.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/requirements-resources-coverage-390.json",
+      "sha256": "fbcf2dfbf05929c4c68905c18980470bc230eee41a1ad9d53c6e9113d1e95585"
+    },
+    "roles-1200.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/roles-1200.json",
+      "sha256": "6b65f3ef59209313730f4ab1d8569ad12b9dfa744f8e21b44368a1ad4581aeba"
+    },
+    "roles-1900.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/roles-1900.json",
+      "sha256": "82148a0dbe8fba250c397816c3c77f773c7874bcd8cb4007cee6711acf10ef70"
+    },
+    "roles-390.json": {
+      "path": "/tmp/am-first-party-browser-20261220/raw/roles-390.json",
+      "sha256": "50f86d80981f66cd7321c07e7970aab92b91d2ff7cb02ef5ba64a3c120fd77a8"
+    },
+    "delivery-manifest.json": {
+      "path": "/tmp/am-rustsec-remediation/cli-python-coverage-executed-20261220/data/native-runs/task-1/delivery-manifest.json",
+      "sha256": "e7f84aefc0b011f7ae4c489ceb5311153c89bc9822325c4c466501553f05e259"
+    }
+  }
+}

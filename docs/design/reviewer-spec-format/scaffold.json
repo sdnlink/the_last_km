@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "RSF1"
+  ],
+  "content": "修正真实 Reviewer 需求拆解的协议指引。保留原 JSON 契约、有限修正次数和累计预算。",
+  "functions": [
+    {
+      "id": "RSF-01",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "prompt",
+      "signature": "fn prompt(context: &Value, report: &Path) -> String",
+      "criterion_ids": [
+        "RSF1"
+      ]
+    },
+    {
+      "id": "RSF-02",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "draft",
+      "signature": "pub(crate) fn draft(report: &Value) -> Result<Option<Vec<Requirement>>, String>",
+      "criterion_ids": [
+        "RSF1"
+      ]
+    },
+    {
+      "id": "RSF-03",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "freeze_draft",
+      "signature": "pub(super) fn freeze_draft(state: &WorkflowState, checkpoint: &mut RunCheckpoint, report: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "RSF1"
+      ]
+    }
+  ]
+}

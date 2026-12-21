@@ -1,7 +1,7 @@
 // AM-CONTRACT CONFIG1: 解析version、checks、collector；拒绝未知字段、不合法命令或替换冻结检查；返回合并的只读命令表。 验收：FIX2
 // AM-CONTRACT CONFIG2: 先完整验证命令、collector和真实工具，再同次修改回执；失败不写状态；按输入和规格版本绑定并归档历史配置。 验收：FIX2
 use crate::run_checkpoint::RunCheckpoint;
-use crate::coverage_collection::{FrozenCollector, LlvmCollector};
+use crate::coverage_collection::{Collector, FrozenCollector};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -13,7 +13,7 @@ struct Configuration {
     #[serde(default)]
     checks: BTreeMap<String, String>,
     #[serde(default)]
-    coverage_collectors: BTreeMap<String, LlvmCollector>,
+    coverage_collectors: BTreeMap<String, Collector>,
 }
 
 pub(crate) fn commands(state: &RunCheckpoint, report: &Value) -> Result<BTreeMap<String, String>, String> {
@@ -25,6 +25,9 @@ pub(crate) fn commands(state: &RunCheckpoint, report: &Value) -> Result<BTreeMap
     }
     let configuration: Configuration = serde_json::from_value(report["execution_configuration"].clone())
         .map_err(|error| format!("execution_configuration 无效：{error}"))?;
+    if configuration.coverage_collectors.values().any(|collector| !matches!(collector, Collector::Llvm(_))) {
+        return Err("Node、Python 或浏览器覆盖率采集须通过新任务的项目执行配置登记".into());
+    }
     if configuration.version != 1 || configuration.checks.len() > 200
         || configuration.coverage_collectors.len() > 30
         || (configuration.checks.is_empty() && configuration.coverage_collectors.is_empty()) {

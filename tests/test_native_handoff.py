@@ -14,7 +14,8 @@ from unittest.mock import patch
 from auto_monitor import cli, native_handoff
 
 
-CANDIDATE = Path(__file__).resolve().parents[1] / 'target' / 'debug' / 'auto-monitor-cli'
+TARGET = Path(os.environ.get('CARGO_TARGET_DIR', Path(__file__).resolve().parents[1] / 'target'))
+CANDIDATE = Path(os.environ.get('AUTO_MONITOR_NATIVE_CLI', TARGET / 'debug/auto-monitor-cli')).resolve()
 
 
 @unittest.skipUnless(sys.platform == 'linux' and (CANDIDATE.is_file() or shutil.which('auto-monitor-cli')),

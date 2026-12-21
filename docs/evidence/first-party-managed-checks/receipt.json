@@ -1,0 +1,43 @@
+{
+  "schedule_run": "7ce40790-d868-444f-a861-46bf46043fc9",
+  "candidate": "76eafae9ea8aca42370f1f936b4f7b2266fe9661",
+  "browser": {
+    "run": "/tmp/am-first-party-driver-20261221/managed-build/check",
+    "build": "cargo build --offline --locked -p auto-monitor-web",
+    "receipt_sha256": "9f861a325298e84acf9caa62f18731429d49a68364540c8bcb244dc70d5f84fd",
+    "lcov_sha256": "ba0533931b8cec29e88ff840217f7def3546b92848959b905a02c45ceb961a12",
+    "tests_passed": 7
+  },
+  "rust": {
+    "run": "/tmp/am-first-party-rust-20261221/run-line-only/check",
+    "driver": "/tmp/am-first-party-rust-20261221/collect-rust.sh",
+    "driver_sha256": "cc0083f244c1054b1a1ce1a8444a732df140a87b516c063c3a8910de81fb4316",
+    "receipt_sha256": "9a4d73ea874670873f392571e86783ff7cbe2dac2ec8a19fb07c09f41607e3d3",
+    "lcov_sha256": "92f8b525898816e709e8b9a9e95747e2b1fd10240260e9b4986690a9cb6b7123",
+    "tests_passed": 164,
+    "tests_ignored": 5,
+    "llvm13_regression": {
+      "log": "/tmp/am-first-party-rust-20261221/llvm13-regression.log",
+      "sha256": "43fc7c3a9f206baa66523b23657904c372568c04b082e66adf89fa9680131dd7"
+    },
+    "source_lines": {
+      "auto-monitor-core/src": {"hit": 15285, "reported": 38781},
+      "auto-monitor-cli/src": {"hit": 0, "reported": 613},
+      "auto-monitor-web/src": {"hit": 0, "reported": 442}
+    }
+  },
+  "original_failures": [
+    {
+      "path": "/tmp/am-first-party-rust-20261221/managed-rust.log",
+      "sha256": "889bdc7b64df24b46849b3637b5f3258364ad79e77b415f20d05f6f7f48b4a7f"
+    },
+    {
+      "path": "/tmp/am-first-party-rust-20261221/run-confirmed/check/1-stderr.log",
+      "sha256": "5ced97d6546788db93d387e32abce4da659222ab2ae3e959b92f64552b149f76"
+    },
+    {
+      "path": "/tmp/am-first-party-rust-20261221/run-direct/check/2-stdout.log",
+      "sha256": "b52cdc813c63a76e99deaafd60cdbd9b7b0dcc95c18b8603a3ea4043fb217273"
+    }
+  ]
+}

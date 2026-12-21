@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "PYT1",
+    "PYT2"
+  ],
+  "functions": [],
+  "content": "PYT1 Python 空测试套件、全部测试跳过及全部预期失败无法形成通过的行覆盖。PYT2 使用真实 unittest 结果及既有候选工具回执记录失败，保留正常测试和源码保护。"
+}

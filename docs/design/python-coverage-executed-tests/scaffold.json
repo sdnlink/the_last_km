@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "PYT1",
+    "PYT2"
+  ],
+  "functions": [
+    {
+      "id": "PYT-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::collect_python_coverage",
+      "signature": "fn collect_python_coverage(&mut self, collector: &FrozenCollector, python: &PythonCollector) -> Result<Value, String>",
+      "criterion_ids": [
+        "PYT1",
+        "PYT2"
+      ]
+    }
+  ],
+  "content": "在既有 Python 采集函数中使用 Coverage.py 与 unittest 原生接口，保持单一采集入口和报告协议。"
+}

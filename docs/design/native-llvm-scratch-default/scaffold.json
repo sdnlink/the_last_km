@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "LSD1"
+  ],
+  "content": "每次检查都为可能复用的 LLVM 插桩程序提供 scratch 内的 profile 路径。只有已登记的 LLVM 采集收集 profiles 目录。",
+  "functions": [
+    {
+      "id": "LSD-01",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "execute",
+      "signature": "fn execute(&self, id: &str, command: &str, direct: Option<(&Path, &[std::ffi::OsString])>) -> Result<Value, String>",
+      "criterion_ids": [
+        "LSD1"
+      ]
+    }
+  ]
+}

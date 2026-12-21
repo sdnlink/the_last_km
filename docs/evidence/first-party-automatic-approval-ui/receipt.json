@@ -1,0 +1,54 @@
+{
+  "schedule_run": "2bf79d80-bff9-41ed-9abd-d4f9ef7fef6e",
+  "first_party_snapshot": "76eafae9ea8aca42370f1f936b4f7b2266fe9661",
+  "native_web_sha256": "fa4a2221c35d6611a7193a3ca8331d753ce3fb657cc6ca13aa3ac6ab4df09b3e",
+  "base": "/tmp/am-first-party-ui-20261221",
+  "probes": {
+    "candidate-form-third.log": {
+      "sha256": "184f51605b6d379a08b56cbc5deb4ed4c6904ebdda93ecaafd7b629db73c35bd",
+      "widths": [1100, 390],
+      "http_status": 201,
+      "roles_called_per_task": 0
+    },
+    "approved-plan-first.log": {
+      "sha256": "b26536ff363072946e738d44a72754e210a25b75fe703dabb4c329adbd8af2ba",
+      "widths": [1100, 390],
+      "approval_source": "reviewer",
+      "approval_revision": "2777063c81c3c6991230edd952d6fbcdb03b489fe9560add30309a06fbfbffc2"
+    },
+    "strict-role-regression.log": {
+      "sha256": "f34e6a8e97347c09a31b6be805e6cbecc7b8a2bcb771e4b2e3e7b079382352b2",
+      "roles": "local test adapter",
+      "roles_called": 30,
+      "role_call_limit": 1000,
+      "source_branch": "main",
+      "source_head": "11ef6cce904e87c916ba12e0356bcc6a74c3ca11",
+      "delivery_manifest_current": true,
+      "present_in_source": true,
+      "run_directory": "/tmp/strict-coverage-48-1797785019786823613/data/native-runs/task-1",
+      "delivery_manifest_sha256": "43da3a233dc2802fb901dd5c89db651109bbba7af7ba4fa58d7ac7e8da3280ed",
+      "final_wait_sha256": "3df1a6fe20cf77628fb194d35d3a71f8902fc81623fab56ddfc9aa31fea6ecb2",
+      "final_blocked_observation_sha256": "f96e30bf3ef458f0f5eef7a00f9862c1b2996de1b3654f15ae48429a0ebe5ca6"
+    },
+    "compatibility.log": {
+      "sha256": "90b0d5f818a75048b67655a7fa4c87d92f5b925a93f8913bb39b8e6fc3d50887",
+      "tests_passed": 2
+    },
+    "diff-lines.json": {
+      "sha256": "02b0835a8d19613ee5e15710e12f8b50c6426908d4cdbedbde8e5d28a285e605",
+      "range": "f8670fb..0883cd0",
+      "web/agent-ui.js": {"hit": 27, "changed": 27},
+      "web/acceptance-ui.js": {"hit": 5, "changed": 8, "uncovered": [72, 73, 238]}
+    }
+  },
+  "original_failures": {
+    "candidate-form-first.log": {
+      "cause": "test selector matched both the acceptance editor and the disabled command module input",
+      "sha256": "50c10ae86d06be076ebb40088dfbf56ba216cd0e85a3d6c051338e6ec48a5d78"
+    },
+    "candidate-form-second.log": {
+      "cause": "HTTP 400 for PLAYWRIGHT_MODULE in the task build_environment map",
+      "sha256": "541bdc7b0341cdbf57fd38634a5cb6252ba41d655bbf1d4859812a49a3fd9f51"
+    }
+  }
+}

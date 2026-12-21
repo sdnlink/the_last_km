@@ -1,0 +1,42 @@
+{
+  "schedule_run": "97b2ee94-f4e4-436f-b491-d0ea2bc71108",
+  "base": "/tmp/am-first-party-entrypoints-20261221",
+  "rust": {
+    "candidate": "76eafae9ea8aca42370f1f936b4f7b2266fe9661",
+    "driver": "collect-rust-suite.sh",
+    "driver_sha256": "bbbe193b19af9f1c27cdcc413729bc5ca247acda60ea69f49519c688f8c210de",
+    "receipt": "run-llvm-fixed/check/receipt.json",
+    "receipt_sha256": "2473b0c9f2f04710181453cb123591124bfcf9d3df6958be37ec1d96fab7412a",
+    "lcov_sha256": "47cdeedf1a48d8ffd8072a5f836d88b5633c0e975b1718b6bc7370832f5664ee",
+    "tests_passed": 183,
+    "tests_ignored": 7,
+    "source_lines": {
+      "auto-monitor-core/src": {"hit": 17925, "reported": 38781},
+      "auto-monitor-cli/src": {"hit": 458, "reported": 613},
+      "auto-monitor-web/src": {"hit": 43, "reported": 442}
+    },
+    "supplemental_web": {
+      "log": "graceful-web-fixed.log",
+      "log_sha256": "b87bed063e118aa0d8cb34f7ab428878b201f9e93a292237ffd4068228d90802",
+      "lcov_sha256": "98fe4de2383645c12df93e6c1b706808fe4772ced01a2e88c1f62d1209268284",
+      "source_lines": {"hit": 233, "reported": 442}
+    }
+  },
+  "python": {
+    "candidate": "447a07366455e9d9ca270ebac840e0c5a8f3e007",
+    "receipt": "run-python-clean/check/receipt.json",
+    "receipt_sha256": "bcc3aa48ee69f5ef4611c12d1eca3f38d943d6eaf13c0fa5891453af1c4aef4f",
+    "lcov_sha256": "a85b5974f9a6ec90955819e8906933a3d8010b9735a09fc32bf1fde69744b9e6",
+    "tests_passed": 6,
+    "tests_skipped": 0,
+    "coverage_fragments": 18,
+    "regression_log": "python-collector-all.log",
+    "regression_log_sha256": "e1145451bc4cc2834b0464256b592798922b5de1ffa87c47f9f3904f52d6ac67"
+  },
+  "original_diagnostics": {
+    "run-llvm/check/0-stderr.log": "7a0a1494d49cf42ad4ec762559e11745d0267dfd9c07579cbdf98af3a9e745f9",
+    "graceful-web.log": "7feb37858389e9c0a2c02bb4ce60f044b6351161c92834a0bd0350384baf6e02",
+    "python-original.log": "20e370a672b905567eade9b2b4d51fa386bb7e3c470a6043d3b1731f5f7fe33e",
+    "python-native-check.log": "767a9b14c29e768ede606b3d5aef38883cd35e8138b9b3c9588c4e41862519f8"
+  }
+}

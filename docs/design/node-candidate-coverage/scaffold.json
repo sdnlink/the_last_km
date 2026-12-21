@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "NCC1",
+    "NCC2",
+    "NCC3"
+  ],
+  "content": "覆盖配置使用两种不混用的类型。使用已有检查运行器保留原隔离限制，复用现有 LCOV 行解析。",
+  "functions": [
+    {
+      "id": "NCC-01",
+      "file": "crates/auto-monitor-core/src/coverage_collection.rs",
+      "symbol": "Collector::freeze",
+      "signature": "pub(crate) fn freeze(&self) -> Result<FrozenCollector, String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ]
+    },
+    {
+      "id": "NCC-02",
+      "file": "crates/auto-monitor-core/src/coverage_collection.rs",
+      "symbol": "FrozenCollector::verify",
+      "signature": "pub(crate) fn verify(&self) -> Result<(), String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ]
+    },
+    {
+      "id": "NCC-03",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::collect_coverage",
+      "signature": "fn collect_coverage(&mut self, collector: &crate::coverage_collection::FrozenCollector, check: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ]
+    },
+    {
+      "id": "NCC-04",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::execute",
+      "signature": "fn execute(&self, id: &str, command: &str, direct: Option<(&Path, &[std::ffi::OsString])>) -> Result<Value, String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ]
+    },
+    {
+      "id": "NCC-05",
+      "file": "crates/auto-monitor-core/src/diff_coverage.rs",
+      "symbol": "read_report",
+      "signature": "pub(super) fn read_report(output: &Value, checkout: &Path, changed: &ChangedLines, max_bytes: usize) -> Result<LineHits, String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ]
+    },
+    {
+      "id": "NCC-06",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "CheckRunner::collect_node_coverage",
+      "signature": "fn collect_node_coverage(&mut self, collector: &crate::coverage_collection::FrozenCollector, node: &crate::coverage_collection::NodeCollector) -> Result<Value, String>",
+      "criterion_ids": [
+        "NCC1",
+        "NCC2",
+        "NCC3"
+      ]
+    }
+  ]
+}

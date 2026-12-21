@@ -62,3 +62,22 @@ test('native focus polling pauses retries and removes listeners on shutdown',asy
  focused=false;focus.dispatchEvent(new Event('blur'));const before=calls;await new Promise(resolve=>setTimeout(resolve,15));assert.equal(calls,before);
  poller.stop();focused=true;focus.dispatchEvent(new Event('focus'));await new Promise(resolve=>setTimeout(resolve,15));assert.equal(calls,before);
 });
+
+test("a periodic schedule cannot postpone a pending immediate refresh", async t => {
+  const {createTaskPoller} = await import("../transport.js");
+  const visibility = new EventTarget();
+  const refreshed = deferred();
+  const poller = createTaskPoller({
+    visibility, delay: () => 60000,
+    refresh: async () => refreshed.resolve(),
+    onError: t.assert.ifError,
+  });
+  t.after(() => poller.stop());
+  visibility.dispatchEvent(new Event("visibilitychange"));
+  poller.schedule();
+  const refreshedPromptly = await Promise.race([
+    refreshed.promise.then(() => true),
+    new Promise(resolve => setTimeout(() => resolve(false), 100)),
+  ]);
+  assert.equal(refreshedPromptly, true);
+});

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "BVD1",
+    "BVD2"
+  ],
+  "content": "复用本仓库实际浏览器用例和候选构建。只把本地 Web 实际采样交原有控制器核对，测试失败或缺少采样时失败。",
+  "functions": []
+}

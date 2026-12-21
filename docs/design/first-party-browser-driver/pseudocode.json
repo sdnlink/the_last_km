@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "BVD1",
+    "BVD2"
+  ],
+  "content": "复用本仓库实际浏览器用例和候选构建。只把本地 Web 实际采样交原有控制器核对，测试失败或缺少采样时失败。",
+  "functions": [
+    {
+      "id": "BVD-01",
+      "file": "tools/collect-browser-coverage.mjs",
+      "symbol": "runTests",
+      "signature": "async function runTests(browser, web, tests, outputDirectory)",
+      "criterion_ids": [
+        "BVD1",
+        "BVD2"
+      ],
+      "steps": [
+        "运行指定浏览器测试并保留诊断。"
+      ]
+    },
+    {
+      "id": "BVD-02",
+      "file": "tools/collect-browser-coverage.mjs",
+      "symbol": "collectSamples",
+      "signature": "async function collectSamples(outputDirectory)",
+      "criterion_ids": [
+        "BVD1",
+        "BVD2"
+      ],
+      "steps": [
+        "将本地应用实际加载的脚本映射到候选路径，产生采样原文。"
+      ]
+    },
+    {
+      "id": "BVD-03",
+      "file": "tools/collect-browser-coverage.mjs",
+      "symbol": "main",
+      "signature": "async function main(args)",
+      "criterion_ids": [
+        "BVD1",
+        "BVD2"
+      ],
+      "steps": [
+        "核对测试和候选程序位置，将实际采样交给控制器。"
+      ]
+    }
+  ]
+}

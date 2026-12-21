@@ -1811,6 +1811,25 @@ esac
     let freezes = manifest["design_freezes"].as_array().unwrap();
     assert!(!freezes.is_empty());
     let trace = manifest["traceability"].as_array().unwrap();
+    if kind == Some("feature") && model.is_empty() && !legacy_freeze {
+        let preparations: Vec<_> = manifest["repositories"][0]["deliveries"]
+            .as_array().unwrap().iter()
+            .filter(|row| row["task_id"].as_str().is_some_and(|id| id.starts_with("PREP-")))
+            .collect();
+        assert_eq!(preparations.len(), 4);
+        for row in preparations {
+            let result = Command::new("git").arg("-C").arg(&project)
+                .args(["merge-base", "--is-ancestor", row["commit"].as_str().unwrap(), "main"])
+                .status().unwrap();
+            assert!(result.success(), "准备提交应已进入 main：{}", row["task_id"]);
+            assert_eq!(row["merged"], true, "{}", row["task_id"]);
+            assert_eq!(row["available"], true, "{}", row["task_id"]);
+            let item = trace.iter().find(|item| item["assignment"] == row["task_id"]).unwrap();
+            assert_eq!(item["available"], true, "{}", row["task_id"]);
+        }
+        assert_eq!(manifest["merged"], true);
+        assert_eq!(manifest["available"], true);
+    }
     let delivered = trace.iter().find(|row| row["assignment"] == "BUILD").unwrap();
     assert!(delivered["commit"].is_string());
     assert!(delivered["design_freeze"]["number"].as_str().unwrap().starts_with("T-"));
@@ -1940,6 +1959,19 @@ esac
             }
         }
         assert!(actual_coverage, "真实 LLVM 插桩须报告候选五行代码均已覆盖");
+        let state = agent_workflow::read(&run).unwrap();
+        let published = state.deliveries.iter().find(|row| row["kind"] == "accepted" && row["task_id"] == "BUILD").unwrap();
+        let integrated = &published["integration"];
+        assert_eq!(integrated["passed"], true, "{integrated}");
+        assert_eq!(integrated["tree"], published["tree"]);
+        assert_eq!(integrated["commit"], published["commit"]);
+        let checks = integrated["checks"].as_array().unwrap();
+        let gate = checks.iter().find(|row| row["check_id"] == "diff-coverage:R1").expect("合入报告须包含冻结需求覆盖");
+        assert_eq!(gate["covered_lines"], 5);
+        assert_eq!(gate["changed_executable_lines"], 5);
+        let source = checks.iter().find(|row| row["check_id"] == "coverage").unwrap();
+        assert_eq!(source["coverage_provenance"]["kind"], "coordinator_llvm");
+        assert_eq!(gate["lcov_stdout"], source["coverage_provenance"]["report"]);
         return;
     }
     if flaky {

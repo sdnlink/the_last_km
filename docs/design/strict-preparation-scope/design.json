@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "SPS1",
+    "SPS2"
+  ],
+  "content": "SPS1：在受管 v2 项目派单审核之前拒绝保护范围内或覆盖豁免范围外的准备产物，并返回派单编号和路径。权限和冻结策略沿用现有规则。SPS2：Node 测试把取证目录移到 Git 元数据之外，Chrome 测试使用短临时目录，保留当前源码和冻结测试只读检查。",
+  "functions": []
+}

@@ -2,7 +2,7 @@
 // AM-CONTRACT PE-03: 读取有限大小的版本化清单，缺少清单沿用已有入口。
 // AM-CONTRACT PE-04: 合并同名配置时允许同值，冲突仅报告键名。
 // AM-CONTRACT PE-07: 打开后核对文件类型、Unix 身份和读取上限，拒绝竞态中的配置替换。
-use crate::{agent_workflow::AgentTask, coverage_collection::LlvmCollector};
+use crate::{agent_workflow::AgentTask, coverage_collection::Collector};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
@@ -27,7 +27,7 @@ struct Execution {
     #[serde(default)]
     checks: BTreeMap<String, String>,
     #[serde(default)]
-    coverage_collectors: BTreeMap<String, LlvmCollector>,
+    coverage_collectors: BTreeMap<String, Collector>,
     #[serde(default)]
     build_environment: BTreeMap<String, String>,
 }
@@ -213,7 +213,8 @@ mod tests {
             config.checks.keys().map(String::as_str).collect::<Vec<_>>(),
             ["build", "custom", "tests"]
         );
-        assert_eq!(config.coverage_collectors["tests"].binaries, ["test-bin"]);
+        let collector = config.coverage_collectors["tests"].clone();
+        assert_eq!(serde_json::to_value(&collector).unwrap()["binaries"], json!(["test-bin"]));
         assert_eq!(config.build_environment["CC"], "clang");
 
         let mut conflicting = profile;
@@ -244,7 +245,7 @@ mod tests {
                 .unwrap_err()
                 .contains(&format!("{key} 有冲突")));
             assert!(!config.checks.contains_key("additional"));
-            assert_eq!(config.coverage_collectors["tests"].binaries, ["test-bin"]);
+            assert!(config.coverage_collectors["tests"] == collector);
             assert_eq!(config.build_environment["CC"], "clang");
         }
     }

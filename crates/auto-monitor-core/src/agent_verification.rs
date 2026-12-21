@@ -1,6 +1,9 @@
 // AM-CONTRACT BASE1: 仅对未改变的已冻结需求允许green_checks；新功能与Bug新增检查保留红灯；真实执行并保存回执；runner按批准collector采集。 验收：FIX1、FIX2
 // AM-CONTRACT PCG-04: 在开发候选上实际采集每组已变更源码的覆盖率。
 // AM-CONTRACT PCG-05: 在合入候选上重新采集每组已变更源码的覆盖率。
+// AM-CONTRACT NCC-03: 使用已冻结的采集工具在同一只读候选上运行测试。
+// AM-CONTRACT NCC-04: 直接调用采集工具时共用候选检查的隔离、超时及原始日志。
+// AM-CONTRACT NCT-01: 每次客观检查和采集使用本轮执行目录内独立的临时目录。
 //! Coordinator-owned checks against the exact submitted Git tree.
 use super::*;
 use crate::workflow_contract;
@@ -8,6 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[path = "baseline_comparison.rs"]
 mod baseline;
+#[path = "browser_coverage.rs"]
+mod browser_coverage;
 #[path = "diff_coverage.rs"]
 mod diff_coverage;
 
@@ -216,6 +221,8 @@ pub(super) fn protected_paths(
     checkpoint: &RunCheckpoint,
 ) -> Result<Vec<String>, String> {
     let mut paths: BTreeSet<_> = state.config.protected_paths.iter().cloned().collect();
+    paths.extend(state.config.coverage_collectors.values()
+        .flat_map(crate::coverage_collection::Collector::test_files).cloned());
     paths.extend([
         ".github", ".gitlab-ci.yml", ".circleci", "Jenkinsfile", ".buildkite",
         "azure-pipelines.yml", "bitbucket-pipelines.yml", project_pipeline::FILE,
@@ -250,6 +257,7 @@ pub(super) fn protected_paths(
     Ok(paths.into_iter().collect())
 }
 
+// AM-CONTRACT RSF-03: 列出缺失与未知验收编号，保持既有冻结范围。
 pub(super) fn freeze_draft(
     state: &WorkflowState,
     checkpoint: &mut RunCheckpoint,
@@ -275,7 +283,9 @@ pub(super) fn freeze_draft(
         .filter_map(|row| row["criterion_id"].as_str())
         .collect();
     if declared != criteria {
-        return Err("结构化 spec 须覆盖登记的验收标准，每条 criterion_id 必须来自验收目录".into());
+        let missing = criteria.difference(&declared).copied().collect::<Vec<_>>().join("、");
+        let unknown = declared.difference(&criteria).copied().collect::<Vec<_>>().join("、");
+        return Err(format!("结构化 spec 须覆盖登记的验收标准。缺少编号：[{missing}]。未登记编号：[{unknown}]。"));
     }
     if state.config.task_type == "code" && requirements.iter().any(|item| item.check_ids.is_empty()) {
         return Err("代码任务的每条需求都须关联可执行的验收检查".into());
@@ -509,6 +519,9 @@ fn attach_coverage(
                         .flatten()
                         .cloned(),
                 );
+            }
+            if let Some(reason) = provenance["error"].as_str() {
+                result["coverage_error"] = json!(reason);
             }
             result["coverage_provenance"] = provenance;
         }
@@ -819,6 +832,7 @@ fn applicable_project_coverage<'a>(
         .collect()
 }
 
+// AM-CONTRACT IFC-01: 以合入差异复验冻结需求覆盖，共用同一检查的采样。
 pub(super) fn integration_check(
     directory: &Path,
     state: &WorkflowState,
@@ -844,21 +858,35 @@ pub(super) fn integration_check(
         .transpose()?
         .unwrap_or_else(|| state.config.checks.clone());
     let project_commands = commands.clone();
+    let task = checkpoint.next_pending().ok_or("缺少待合入派单")?;
     let coverage = project_pipeline::coverage_rules(state);
+    let requirement_checks = if workflow_contract::enabled(checkpoint) {
+        workflow_contract::verification_requirements(checkpoint, task)?
+    } else {
+        Vec::new()
+    };
     let project_paths: Vec<_> = coverage.iter().flat_map(|rule| rule.paths.clone()).collect();
     let changed = diff_coverage::changed_lines(
         &state.workspace,
         &staged.source,
         &staged.tree,
-        &[],
+        &requirement_checks,
         &project_paths,
     )?;
     let project_coverage = applicable_project_coverage(&coverage, &changed);
+    let mut requirement_coverage = BTreeMap::<&str, Vec<_>>::new();
+    for requirement in &requirement_checks {
+        if let Some(rule) = requirement.diff_coverage.as_ref().filter(|rule| {
+            changed.keys().any(|file| rule.paths.iter().any(|path| project_pipeline::includes(file, path)))
+        }) {
+            requirement_coverage.entry(rule.check_id.as_str()).or_default()
+                .push((requirement.id.as_str(), rule));
+        }
+    }
     let mut tests = workflow_contract::acceptance_tests(
         &json!({"acceptance_tests":checkpoint.receipts.get(workflow_contract::TESTS)}),
     )?;
     let requirements = workflow_contract::frozen_requirements(checkpoint)?;
-    let task = checkpoint.next_pending().ok_or("缺少待合入派单")?;
     let applicable_tests = workflow_contract::pipeline::integration_checks(checkpoint, task)?;
     if task.contract.get("delivery_scope").and_then(Value::as_str) != Some("requirement")
         && (state.config.managed_plan
@@ -892,8 +920,15 @@ pub(super) fn integration_check(
             commands.insert(id.to_owned(), command.clone());
         }
     }
-    tests.retain(|test| applicable_tests.contains(&test.id));
+    tests.retain(|test| applicable_tests.contains(&test.id) || requirement_coverage.contains_key(test.id.as_str()));
     add_frozen_tests(&root, &tests, &mut commands)?;
+    for id in requirement_coverage.keys().copied() {
+        if !commands.contains_key(id) {
+            let command = project_commands.get(id)
+                .ok_or_else(|| format!("合入缺少冻结的需求覆盖检查 {id}"))?;
+            commands.insert(id.to_owned(), command.clone());
+        }
+    }
     let repetitions = planned_repetitions(&requirements);
     let worktree = VerifyWorktree::checkout(
         &state.workspace,
@@ -924,7 +959,9 @@ pub(super) fn integration_check(
         let Some(mut result) = runner.run(&id, &command, count)? else {
             return Ok(None);
         };
-        if let Some((name, rule)) = project_coverage.get(id.as_str()) {
+        let project_rule = project_coverage.get(id.as_str());
+        let requirement_rules = requirement_coverage.get(id.as_str());
+        if project_rule.is_some() || requirement_rules.is_some() {
             attach_coverage(checkpoint, &mut runner, &id, &mut result);
             let report = diff_coverage::read_report(
                 &result,
@@ -932,13 +969,13 @@ pub(super) fn integration_check(
                 &changed,
                 state.config.max_output_bytes,
             );
-            results.push(diff_coverage::evaluate(
-                name,
-                rule,
-                &changed,
-                &report,
-                &result["coverage_provenance"]["report"],
-            ));
+            let check_report = &result["coverage_provenance"]["report"];
+            if let Some((name, rule)) = project_rule {
+                results.push(diff_coverage::evaluate(name, rule, &changed, &report, check_report));
+            }
+            for (name, rule) in requirement_rules.into_iter().flatten() {
+                results.push(diff_coverage::evaluate(name, rule, &changed, &report, check_report));
+            }
         }
         results.push(result);
     }
@@ -1332,7 +1369,7 @@ impl<'a> CheckRunner<'a> {
             if self.stopped() {
                 return Ok(None);
             }
-            let run = self.execute(id, command)?;
+            let run = self.execute(id, command, None)?;
             self.next_log += 1;
             attempts.push(run);
         }
@@ -1371,7 +1408,12 @@ impl<'a> CheckRunner<'a> {
         Ok(Some(summary))
     }
 
-    fn execute(&self, id: &str, command: &str) -> Result<Value, String> {
+    fn execute(
+        &self,
+        id: &str,
+        command: &str,
+        direct: Option<(&Path, &[std::ffi::OsString])>,
+    ) -> Result<Value, String> {
         let Self {
             directory,
             state,
@@ -1406,6 +1448,11 @@ impl<'a> CheckRunner<'a> {
             ("/bin/sh", &["-c", command])
         };
         let mut environment: BTreeMap<_, _> = state.config.build_environment.clone();
+        let temporary = root.join("scratch").join(format!("tmp-{index}"));
+        fs::create_dir_all(&temporary).map_err(err)?;
+        for variable in ["TMPDIR", "TEMP", "TMP"] {
+            environment.insert(variable.into(), temporary.to_string_lossy().into_owned());
+        }
         if let Some(base) = self.candidate_base {
             environment.insert("AUTO_MONITOR_PUBLICATION_BASE".into(), base.to_owned());
         }
@@ -1425,17 +1472,27 @@ impl<'a> CheckRunner<'a> {
             );
         }
         let profiles = root.join("scratch").join(format!("profiles-{index}"));
-        let collect = state.config.coverage_collectors.contains_key(id) || self.checkpoint.receipts.get(COLLECTORS).is_some_and(|collectors| collectors.get(id).is_some());
-        if collect {
-            fs::create_dir(&profiles).map_err(err)?;
-            environment.insert(
-                "LLVM_PROFILE_FILE".into(),
-                profiles
-                    .join("%p-%m.profraw")
-                    .to_string_lossy()
-                    .into_owned(),
+        let collect = self.checkpoint.receipts.get(COLLECTORS)
+            .and_then(|collectors| collectors.get(id))
+            .map_or_else(
+                || matches!(state.config.coverage_collectors.get(id),
+                    Some(crate::coverage_collection::Collector::Llvm(_))),
+                |frozen| {
+                    let configuration = &frozen["configuration"];
+                    configuration["node"].is_null() && configuration["python"].is_null()
+                },
             );
-        }
+        // AM-CONTRACT LSD-01: 复用插桩程序时将默认输出留在本轮临时目录。
+        let profile_directory = if collect {
+            fs::create_dir(&profiles).map_err(err)?;
+            &profiles
+        } else {
+            &temporary
+        };
+        environment.insert(
+            "LLVM_PROFILE_FILE".into(),
+            profile_directory.join("%p-%m.profraw").to_string_lossy().into_owned(),
+        );
         environment.insert(
             "AUTO_MONITOR_EXECUTION_ROOT".into(),
             root.join("scratch").to_string_lossy().into_owned(),
@@ -1445,9 +1502,13 @@ impl<'a> CheckRunner<'a> {
                 .entry("CARGO_TARGET_DIR".into())
                 .or_insert_with(|| cache.to_string_lossy().into_owned());
         }
+        let (program, arguments) = direct.map_or_else(
+            || (PathBuf::from(shell), args.iter().map(|arg| (*arg).into()).collect()),
+            |(program, args)| (program.to_owned(), args.to_vec()),
+        );
         let mut request = ExecutionRequest {
-            program: shell.into(),
-            args: args.iter().map(|arg| (*arg).into()).collect(),
+            program,
+            args: arguments,
             cwd: cwd.into(),
             environment: environment
                 .into_iter()
@@ -1459,18 +1520,34 @@ impl<'a> CheckRunner<'a> {
             root,
             cache,
             &state.config.protected_paths,
+            direct.is_some(),
         )?;
         let remaining = self.remaining().max(0.01);
         let should_stop = || control_signal(directory, control) != 0;
+        let collector_environment = crate::execution::ScopedEnvironment::new(
+            vec![
+                ("NODE_OPTIONS", None), ("NODE_V8_COVERAGE", None), ("NODE_TEST_CONTEXT", None),
+                ("COVERAGE_PROCESS_START", None), ("COVERAGE_RCFILE", None), ("COVERAGE_FILE", None),
+                ("COVERAGE_PROCESS_CONFIG", None),
+                ("COVERAGE_DEBUG", None), ("COVERAGE_DEBUG_FILE", None), ("COVERAGE_CORE", None),
+            ],
+            None,
+        );
+        let limits = ExecutionTimeouts {
+            turn_timeout: Duration::from_secs_f64(state.config.turn_seconds(remaining)),
+            idle_timeout: Duration::from_secs(state.config.idle_timeout_seconds),
+        }
+        .with_stop_request(&should_stop)
+        .with_output_limit(state.config.max_output_bytes)
+        .with_process_limits(state.config.process_limits());
+        let limits = if direct.is_some() {
+            limits.with_environment(&collector_environment)
+        } else {
+            limits
+        };
         let result = run_with_limits(
             &request,
-            ExecutionTimeouts {
-                turn_timeout: Duration::from_secs_f64(state.config.turn_seconds(remaining)),
-                idle_timeout: Duration::from_secs(state.config.idle_timeout_seconds),
-            }
-            .with_stop_request(&should_stop)
-            .with_output_limit(state.config.max_output_bytes)
-            .with_process_limits(state.config.process_limits()),
+            limits,
             |_| {},
         )
         .map_err(err)?;
@@ -1534,6 +1611,7 @@ impl<'a> CheckRunner<'a> {
         )
     }
 
+    // AM-CONTRACT LTI-01: 直接调用已冻结的 LLVM 工具，失败时保留原始诊断路径。
     fn collect_coverage(
         &mut self,
         collector: &crate::coverage_collection::FrozenCollector,
@@ -1543,41 +1621,25 @@ impl<'a> CheckRunner<'a> {
             return Err("覆盖率测试未通过，未执行可信采集".into());
         }
         collector.verify()?;
+        let llvm = match &collector.configuration {
+            crate::coverage_collection::Collector::Llvm(llvm) => llvm,
+            crate::coverage_collection::Collector::Node(node) => {
+                return self.collect_node_coverage(collector, node);
+            }
+            crate::coverage_collection::Collector::Python(python) => {
+                return self.collect_python_coverage(collector, python);
+            }
+            crate::coverage_collection::Collector::Browser(browser) => {
+                return self.collect_browser_coverage(collector, browser);
+            }
+        };
         let scratch = self.root.join("scratch");
         let profiles = Path::new(
             check["coverage_profiles"]
                 .as_str()
                 .ok_or("缺少插桩数据目录")?,
         );
-        let checked_file = |path: &Path| -> Result<String, String> {
-            let relative = path.strip_prefix(&scratch).map_err(err)?;
-            let mut cursor = scratch.clone();
-            for part in relative.components() {
-                if !matches!(part, std::path::Component::Normal(_)) {
-                    return Err("覆盖率产物路径超出执行目录".into());
-                }
-                cursor.push(part);
-                if fs::symlink_metadata(&cursor)
-                    .map_err(err)?
-                    .file_type()
-                    .is_symlink()
-                {
-                    return Err("覆盖率产物不得使用符号链接".into());
-                }
-            }
-            let metadata = fs::symlink_metadata(path).map_err(err)?;
-            if !metadata.is_file() || metadata.len() > 256 * 1024 * 1024 {
-                return Err("覆盖率产物不是有效的普通文件或超过上限".into());
-            }
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::MetadataExt;
-                if metadata.nlink() != 1 {
-                    return Err("覆盖率产物不得使用硬链接".into());
-                }
-            }
-            crate::execution_evidence::file_hash(path)
-        };
+        let checked_file = |path: &Path| coverage_artifact_hash(&scratch, path);
         let mut raw = BTreeMap::new();
         for entry in fs::read_dir(profiles).map_err(err)? {
             let path = entry.map_err(err)?.path();
@@ -1595,58 +1657,32 @@ impl<'a> CheckRunner<'a> {
             return Err("没有实际插桩数据；stdout 中的 LCOV 不能作为覆盖率证据".into());
         }
         let mut binaries = BTreeMap::new();
-        for file in &collector.configuration.binaries {
+        for file in &llvm.binaries {
             let path = scratch.join(file);
             binaries.insert(path.clone(), checked_file(&path)?);
         }
         let output = scratch.join(format!("collection-{}", self.next_log));
         fs::create_dir(&output).map_err(err)?;
         let merged = output.join("merged.profdata");
-        let quoted = |arguments: Vec<String>| -> Result<String, String> {
-            arguments
-                .iter()
-                .map(|arg| {
-                    shlex::try_quote(arg)
-                        .map(|arg| arg.into_owned())
-                        .map_err(err)
-                })
-                .collect::<Result<Vec<_>, _>>()
-                .map(|args| args.join(" "))
-        };
-        let mut merge = vec![
-            collector
-                .configuration
-                .profdata
-                .to_string_lossy()
-                .into_owned(),
-            "merge".into(),
-            "-sparse".into(),
-        ];
-        merge.extend(raw.keys().map(|path| path.to_string_lossy().into_owned()));
-        merge.extend(["-o".into(), merged.to_string_lossy().into_owned()]);
-        let merge_result = self
-            .run("llvm-profile-merge", &quoted(merge)?, 1)?
-            .ok_or("覆盖率采集被中止")?;
+        let mut merge = vec!["merge".into(), "-sparse".into()];
+        merge.extend(raw.keys().map(|path| path.as_os_str().to_owned()));
+        merge.extend(["-o".into(), merged.as_os_str().to_owned()]);
+        let merge_result = self.run_collector("llvm-profile-merge", &llvm.profdata, &merge)?;
         if merge_result["passed"] != true {
-            return Err("LLVM 原始插桩数据无法合并".into());
+            return Err(format!("LLVM 原始插桩数据无法合并，日志 {}", merge_result["stderr"]));
         }
-        let mut export = vec![
-            collector.configuration.cov.to_string_lossy().into_owned(),
-            "export".into(),
-            "--format=lcov".into(),
-            format!("--instr-profile={}", merged.display()),
-        ];
+        let mut profile = std::ffi::OsString::from("--instr-profile=");
+        profile.push(&merged);
+        let mut export = vec!["export".into(), "--format=lcov".into(), "--skip-functions".into(), profile];
         for (index, path) in binaries.keys().enumerate() {
             if index > 0 {
                 export.push("--object".into());
             }
-            export.push(path.to_string_lossy().into_owned());
+            export.push(path.as_os_str().to_owned());
         }
-        let result = self
-            .run("llvm-coverage-export", &quoted(export)?, 1)?
-            .ok_or("覆盖率采集被中止")?;
+        let result = self.run_collector("llvm-coverage-export", &llvm.cov, &export)?;
         if result["passed"] != true {
-            return Err("LLVM 无法导出二进制覆盖率".into());
+            return Err(format!("LLVM 无法导出二进制覆盖率，日志 {}", result["stderr"]));
         }
         collector.verify()?;
         for (path, expected) in raw.iter().chain(&binaries) {
@@ -1659,6 +1695,260 @@ impl<'a> CheckRunner<'a> {
             "tools":collector.tools,"binaries":binaries,"profiles":raw,"collector_checks":[merge_result,result]}),
         )
     }
+
+    // AM-CONTRACT NCC-06: 用已登记的 Node 测试从同一候选生成行报告并保存原始采集回执。
+    fn collect_node_coverage(
+        &mut self,
+        collector: &crate::coverage_collection::FrozenCollector,
+        node: &crate::coverage_collection::NodeCollector,
+    ) -> Result<Value, String> {
+        let mut args = vec![
+            "--experimental-test-coverage".into(),
+            "--test".into(),
+            "--test-reporter=lcov".into(),
+            "--test-reporter-destination=stdout".into(),
+            "--test-reporter=spec".into(),
+            "--test-reporter-destination=stderr".into(),
+            "--".into(),
+        ];
+        args.extend(self.candidate_tests(&node.test_files)?.into_iter().map(PathBuf::into_os_string));
+        let result = self.run_collector("node-coverage-export", &node.node, &args)?;
+        coverage_receipt(collector, "coordinator_node", vec![result])
+    }
+
+    // AM-CONTRACT BCV-01: 运行受管浏览器驱动并从已核对候选源码的采样生成 LCOV。
+    fn collect_browser_coverage(
+        &mut self,
+        collector: &crate::coverage_collection::FrozenCollector,
+        browser: &crate::coverage_collection::BrowserCollector,
+    ) -> Result<Value, String> {
+        let mut args = vec![
+            browser.driver.as_os_str().to_owned(),
+            browser.browser.as_os_str().to_owned(),
+        ];
+        args.extend(self.candidate_tests(&browser.test_files)?.into_iter().map(PathBuf::into_os_string));
+        let result = self.run_collector("browser-coverage", &browser.node, &args)?;
+        let mut receipt = coverage_receipt(collector, "coordinator_browser", vec![result])?;
+        if receipt["error"].is_null() {
+            let raw = Path::new(receipt["report"].as_str().ok_or("缺少原始浏览器覆盖记录")?);
+            let report = self.root.join(format!("browser-coverage-{}.lcov", self.next_log));
+            let lcov = match fs::read_to_string(raw).map_err(err)
+                .and_then(|raw| browser_coverage::convert(&raw, self.cwd)) {
+                Ok(lcov) => lcov,
+                Err(error) => {
+                    receipt["error"] = json!(error);
+                    return Ok(receipt);
+                }
+            };
+            use std::io::Write;
+            fs::OpenOptions::new().write(true).create_new(true).open(&report)
+                .and_then(|mut file| {
+                    file.write_all(lcov.as_bytes())?;
+                    file.sync_all()
+                }).map_err(err)?;
+            receipt["report"] = json!(report);
+            receipt["report_sha256"] = json!(crate::execution_evidence::file_hash(&report)?);
+            receipt["collector_checks"][0]["artifact_paths"].as_array_mut()
+                .ok_or("浏览器采集缺少产物清单")?.push(json!(report));
+        }
+        Ok(receipt)
+    }
+
+    // AM-CONTRACT PYC-02: 使用受管 Python 和 Coverage.py 在同一候选运行测试并导出实际行数据。
+    // AM-CONTRACT PYT-01: Python 行覆盖须来自至少一个实际通过的 unittest 用例。
+    // AM-CONTRACT PYSC-01: 根据冻结配置采集 Python 子进程，合并并保存本轮原始分片。
+    // AM-CONTRACT PEC-01: 在 POSIX Python 子进程替换进程映像前保存覆盖分片。
+    fn collect_python_coverage(
+        &mut self,
+        collector: &crate::coverage_collection::FrozenCollector,
+        python: &crate::coverage_collection::PythonCollector,
+    ) -> Result<Value, String> {
+        let tests = self.candidate_tests(&python.test_files)?;
+        let directory = self.root.join("scratch").join(format!("python-coverage-{}", self.next_log));
+        fs::create_dir(&directory).map_err(err)?;
+        let config = self.root.join(format!("python-coverage-{}.ini", self.next_log));
+        let bootstrap = if python.subprocess {
+            let bootstrap = self.root.join(format!("python-startup-{}", self.next_log));
+            fs::create_dir(&bootstrap).map_err(err)?;
+            fs::write(bootstrap.join("sitecustomize.py"), r#"
+import os, sys
+sys.path.insert(0, os.environ["AUTO_MONITOR_COVERAGE_WHEEL"])
+import coverage
+coverage.process_startup()
+"#).map_err(err)?;
+            let options = if cfg!(unix) {
+                "[run]\ncore = pytrace\nparallel = true\npatch = execv\n"
+            } else {
+                "[run]\ncore = pytrace\nparallel = true\n"
+            };
+            fs::write(&config, options).map_err(err)?;
+            bootstrap
+        } else {
+            fs::write(&config, "[run]\ncore = pytrace\n").map_err(err)?;
+            PathBuf::new()
+        };
+        let data = directory.join("coverage-data");
+        // Import the pinned pure Python wheel before making the candidate importable.
+        const MEASURE: &str = r#"
+import os, sys, unittest
+sys.path.insert(0, sys.argv[1])
+from coverage import Coverage
+coverage = Coverage(config_file=sys.argv[2], data_file=sys.argv[3])
+if sys.argv[4]:
+    prior = os.environ.get("PYTHONPATH")
+    os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, [sys.argv[4], sys.argv[1], prior]))
+    os.environ["AUTO_MONITOR_COVERAGE_WHEEL"] = sys.argv[1]
+    os.environ["COVERAGE_PROCESS_START"] = sys.argv[2]
+    os.environ["COVERAGE_FILE"] = sys.argv[3]
+sys.path.insert(0, os.getcwd())
+with coverage.collect():
+    result = unittest.main(module=None, argv=["unittest", *sys.argv[5:]], exit=False).result
+if not result.wasSuccessful():
+    sys.exit(1)
+if result.testsRun <= len(result.skipped) + len(result.expectedFailures):
+    sys.exit("Python coverage requires at least one passing test; all cases were skipped, expected failures, or missing")
+coverage.save()
+"#;
+        const EXPORT: &str = r#"
+import sys
+sys.path.insert(0, sys.argv[1])
+from coverage import Coverage, CoverageData
+coverage = Coverage(config_file=sys.argv[2], data_file=sys.argv[3])
+if sys.argv[4:]:
+    for profile in sys.argv[4:]:
+        CoverageData(basename=profile).read()
+    coverage.combine(data_paths=sys.argv[4:], strict=True, keep=True)
+else:
+    coverage.load()
+coverage.lcov_report(outfile="-")
+"#;
+        let args = |launch: &str| -> Vec<std::ffi::OsString> {
+            vec![
+                "-I".into(), "-B".into(), "-S".into(), "-c".into(), launch.into(),
+                python.coverage_wheel.as_os_str().to_owned(), config.as_os_str().to_owned(),
+                data.as_os_str().to_owned(),
+            ]
+        };
+        let mut run = args(MEASURE);
+        run.push(bootstrap.into_os_string());
+        let root = self.cwd.canonicalize().map_err(err)?;
+        for file in tests {
+            run.push(Path::new(".").join(file.strip_prefix(&root).map_err(err)?).into_os_string());
+        }
+        let measured = self.run_collector("python-coverage-test", &python.python, &run)?;
+        let mut checks = vec![measured];
+        let mut profiles = BTreeMap::new();
+        if checks[0]["passed"] == true {
+            let scratch = self.root.join("scratch");
+            let mut export = args(EXPORT);
+            if python.subprocess {
+                if fs::symlink_metadata(&directory).map_err(err)?.file_type().is_symlink() {
+                    return Err("Python 覆盖数据目录在测试后被替换".into());
+                }
+                for entry in fs::read_dir(&directory).map_err(err)? {
+                    let entry = entry.map_err(err)?;
+                    if entry.file_name().to_string_lossy().starts_with("coverage-data.") {
+                        let path = entry.path();
+                        profiles.insert(path.clone(), coverage_artifact_hash(&scratch, &path)?);
+                        if profiles.len() > 256 {
+                            return Err("Python 覆盖率原始分片超过 256 个文件".into());
+                        }
+                    }
+                }
+                if profiles.is_empty() {
+                    return Err("没有本轮 Python 覆盖率原始分片".into());
+                }
+                export.extend(profiles.keys().map(|path| path.as_os_str().to_owned()));
+            } else {
+                profiles.insert(data.clone(), coverage_artifact_hash(&scratch, &data)?);
+            }
+            checks.push(self.run_collector("python-coverage-export", &python.python, &export)?);
+            for (path, digest) in &profiles {
+                if coverage_artifact_hash(&scratch, path)? != *digest {
+                    return Err("Python 采集期间覆盖数据发生变化".into());
+                }
+            }
+        }
+        let mut receipt = coverage_receipt(collector, "coordinator_python", checks)?;
+        receipt["profiles"] = json!(profiles);
+        Ok(receipt)
+    }
+
+    // AM-CONTRACT PYC-03: 登记的测试文件须解析到候选内的原路径。
+    fn candidate_tests(&self, files: &[String]) -> Result<Vec<PathBuf>, String> {
+        let root = self.cwd.canonicalize().map_err(err)?;
+        files.iter().map(|file| {
+            let path = root.join(file);
+            if !path.is_file() || path.canonicalize().map_err(err)? != path {
+                return Err("覆盖率测试须为候选工作树内的普通文件".into());
+            }
+            Ok(path)
+        }).collect()
+    }
+
+    // AM-CONTRACT PYC-04: 直接调用采集工具并沿用现有隔离、预算和日志规则。
+    fn run_collector(
+        &mut self,
+        name: &str,
+        program: &Path,
+        args: &[std::ffi::OsString],
+    ) -> Result<Value, String> {
+        if self.stopped() {
+            return Err("覆盖率采集被中止".into());
+        }
+        let invocation = format!("{program:?} {args:?}");
+        let result = self.execute(name, &invocation, Some((program, args)))?;
+        self.next_log += 1;
+        Ok(result)
+    }
+}
+
+// AM-CONTRACT PYSC-02: 只接受执行目录内有限大小的非链接普通覆盖产物。
+fn coverage_artifact_hash(scratch: &Path, path: &Path) -> Result<String, String> {
+    let relative = path.strip_prefix(scratch).map_err(err)?;
+    let mut cursor = scratch.to_owned();
+    for part in relative.components() {
+        if !matches!(part, std::path::Component::Normal(_)) {
+            return Err("覆盖率产物路径超出执行目录".into());
+        }
+        cursor.push(part);
+        if fs::symlink_metadata(&cursor).map_err(err)?.file_type().is_symlink() {
+            return Err("覆盖率产物不得使用符号链接".into());
+        }
+    }
+    let metadata = fs::symlink_metadata(path).map_err(err)?;
+    if !metadata.is_file() || metadata.len() > 256 * 1024 * 1024 {
+        return Err("覆盖率产物不是有效的普通文件或超过上限".into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if metadata.nlink() != 1 {
+            return Err("覆盖率产物不得使用硬链接".into());
+        }
+    }
+    crate::execution_evidence::file_hash(path)
+}
+
+// AM-CONTRACT PYC-05: 保存各次采集日志，只接收成功且工具摘要匹配的行报告。
+fn coverage_receipt(
+    collector: &crate::coverage_collection::FrozenCollector,
+    kind: &str,
+    checks: Vec<Value>,
+) -> Result<Value, String> {
+    collector.verify()?;
+    let mut provenance = json!({"kind":kind,"tools":collector.tools});
+    if let Some(failed) = checks.iter().find(|check| check["passed"] != true) {
+        let id = failed["check_id"].as_str().unwrap_or(kind);
+        provenance["error"] = json!(format!("{id} 失败，日志 {}", failed["stderr"]));
+    } else {
+        let report = checks.last().and_then(|result| result["stdout"].as_str())
+            .ok_or("缺少行覆盖报告")?;
+        provenance["report"] = json!(report);
+        provenance["report_sha256"] = json!(crate::execution_evidence::file_hash(Path::new(report))?);
+    }
+    provenance["collector_checks"] = json!(checks);
+    Ok(provenance)
 }
 
 struct VerifyWorktree {

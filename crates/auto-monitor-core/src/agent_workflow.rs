@@ -136,7 +136,7 @@ pub struct AgentTask {
     #[serde(default)]
     pub checks: BTreeMap<String, String>,
     #[serde(default)]
-    pub coverage_collectors: BTreeMap<String, crate::coverage_collection::LlvmCollector>,
+    pub coverage_collectors: BTreeMap<String, crate::coverage_collection::Collector>,
     #[serde(default)]
     pub acceptance_plan: Option<crate::project_checks::Selection>,
     #[serde(default)]
@@ -1035,6 +1035,7 @@ pub enum WorkflowOutcome {
 
 /// Continue one durable workflow without repeating captured role output.
 // AM-CONTRACT AUTO-03: 自动接续已审核代码流程，保留验证门及累计实施额度。
+// AM-CONTRACT CSR-03: 本地执行器初始化失败保留原阶段与累计预算。
 pub fn run(
     directory: &Path,
     control: &AtomicU8,
@@ -1863,6 +1864,20 @@ pub fn run(
                     )
                     .ok()
                     .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+                    if let Some(detail) = execution.as_ref().and_then(|value| match value["configuration_error"].as_str() {
+                        Some("codex_readonly_startup") => Some("Codex 本地状态目录只读，初始化失败。"),
+                        Some("codex_state_directory") => Some("Codex 本地状态目录配置无效。"),
+                        _ => None,
+                    }) {
+                        state.last_error = format!("{detail}{error}。修复执行器配置后可沿当前阶段继续。");
+                        persist(directory, &mut state)?;
+                        return crate::native_wait::defer(
+                            directory,
+                            &state,
+                            crate::native_wait::WaitProbe::ConfigurationChanged,
+                            state.last_error.clone(),
+                        );
+                    }
                     if execution
                         .as_ref()
                         .is_some_and(|value| value["transport_retryable"] == true)

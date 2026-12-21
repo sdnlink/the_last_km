@@ -1,0 +1,609 @@
+{
+  "date": "2026-12-21",
+  "scope": "用户要求清理历史截图、源码补丁副本、重复日志和一次性取证脚本。原回执保留历史观察，已删除附件不再作为仓库内可复核原件。",
+  "removed_attachments": [
+    {
+      "path": "docs/evidence/acceptance-coverage-handoff-2026-12-17/measure-coverage.py",
+      "bytes": 3732,
+      "sha256": "e23de676c74ce978e3d74431769db4648afd7f66664af26560b80914fe34609d"
+    },
+    {
+      "path": "docs/evidence/acceptance-coverage-handoff-2026-12-17/preexisting.patch",
+      "bytes": 2600,
+      "sha256": "ad2258bb2aa7a24090639658ff8678a29c92b1ce94258bd2166feba2a0cf7a06"
+    },
+    {
+      "path": "docs/evidence/acceptance-coverage-handoff-2026-12-17/preserved-worktree.patch",
+      "bytes": 2378,
+      "sha256": "97d8a9e87c0f8abd4d32033b1c4a3d8835a824554636906e7788d470d49aa0f3"
+    },
+    {
+      "path": "docs/evidence/acceptance-coverage-handoff-2026-12-17/production-source.patch",
+      "bytes": 9555,
+      "sha256": "a35ebac9e9afbb109ee96bf32a801e37b08bd1bc8a9c15b9ae15302d2fe06b4b"
+    },
+    {
+      "path": "docs/evidence/acceptance-coverage-handoff-2026-12-17/run-checks.py",
+      "bytes": 2315,
+      "sha256": "deb8ee837823bbeb4b82d31e5498f2012a0477517221a25b97cbe0af394f3534"
+    },
+    {
+      "path": "docs/evidence/codex-authorization/settings-1100.png",
+      "bytes": 68015,
+      "sha256": "4d45c7c81a198987d3db13b78d458e8cc2fe8ba67e56467a2c2135edbe915d0c"
+    },
+    {
+      "path": "docs/evidence/codex-authorization/settings-390.png",
+      "bytes": 53316,
+      "sha256": "ea8ade4b6a1c0a31119edea870192e002184aa50be2a67a90cf48ca6084882cb"
+    },
+    {
+      "path": "docs/evidence/codex-connection-modes/api-390.png",
+      "bytes": 55157,
+      "sha256": "504061958e33b30c1d1ef237bdb93de8ae9a130cd36f3f452102e7e145720d05"
+    },
+    {
+      "path": "docs/evidence/codex-connection-modes/local-cli-1100.png",
+      "bytes": 84181,
+      "sha256": "444086d8f60a82d430c8aa6c0b1b319080dab7dfff10ee66eb58fd648a154bb5"
+    },
+    {
+      "path": "docs/evidence/codex-connection-modes/local-cli-390.png",
+      "bytes": 64943,
+      "sha256": "d0c5699ed4826456cc72fb25f4909f04c6c2497aa5a5de39918577527771a38a"
+    },
+    {
+      "path": "docs/evidence/codex-key-rotation/error-390.png",
+      "bytes": 62636,
+      "sha256": "1e460c21e51bcacdf94b12111fe1d473ad42f384719912384bb6b779baadb486"
+    },
+    {
+      "path": "docs/evidence/conveyor-audit-2026-12-16/measure-coverage.py",
+      "bytes": 3390,
+      "sha256": "04828c3b70d3b237e8c0f874a10cb14cb2be313046b61afcb81118ff503a74b4"
+    },
+    {
+      "path": "docs/evidence/conveyor-audit-2026-12-16/source.patch",
+      "bytes": 19716,
+      "sha256": "866cd3af1a57d9ca541caf250bd81c8f1884657bfcfc6e3a928ddc63ad790319"
+    },
+    {
+      "path": "docs/evidence/conveyor-contract-2026-12-16/measure-python.py",
+      "bytes": 4037,
+      "sha256": "9e5af37404c5037db5dfad054c2c465362323b72bf8fbde179c29f9f8cfc4a4b"
+    },
+    {
+      "path": "docs/evidence/conveyor-contract-2026-12-16/python-source.patch",
+      "bytes": 4904,
+      "sha256": "e236d2e23b168ced98f7c62397accb212d0d7d43303738c27e9114112a7d5b29"
+    },
+    {
+      "path": "docs/evidence/conveyor-controller-2026-12-16/measure-python.py",
+      "bytes": 4792,
+      "sha256": "3264445fdd36233c7378d8a8fe7a68572d7ebd412a805ef224b57f157f5fbaa1"
+    },
+    {
+      "path": "docs/evidence/conveyor-controller-2026-12-16/python-source.patch",
+      "bytes": 16511,
+      "sha256": "fb864e20dcd7c73797dc92afaba517133b799a5aef2b8f1af14e3a77f9bed004"
+    },
+    {
+      "path": "docs/evidence/conveyor-followup-2026-12-16/measure-coverage.py",
+      "bytes": 3431,
+      "sha256": "7b0b2192c741ad0c3cc37e7d782e5a77eee58b834810c4db3a9b87127e350b6c"
+    },
+    {
+      "path": "docs/evidence/conveyor-followup-2026-12-16/source.patch",
+      "bytes": 5049,
+      "sha256": "a77d56f1b746e379e2eecea03cbfb0041ff674f78fb48abe564a4e90250eb2b1"
+    },
+    {
+      "path": "docs/evidence/conveyor-merge-2026-12-16/final/measure-python.py",
+      "bytes": 3808,
+      "sha256": "5e1f82ba52005fa14bbfcedc0e4807ff85b74131ebb9d2587b5e89e88340989d"
+    },
+    {
+      "path": "docs/evidence/conveyor-merge-2026-12-16/final/python-source.before-amendment.patch",
+      "bytes": 4756,
+      "sha256": "ce63ce88a0a1adcc22fee9b9dc90c0f97abdfdace6fc20b33de8dedcc49aecbf"
+    },
+    {
+      "path": "docs/evidence/conveyor-merge-2026-12-16/final/python-source.patch",
+      "bytes": 5053,
+      "sha256": "7f8a014895400a446346a92304e4d8188e279513c76d63d4941c2700340dea01"
+    },
+    {
+      "path": "docs/evidence/conveyor-merge-2026-12-16/measure-python.py",
+      "bytes": 2950,
+      "sha256": "da41f1c904276e7cc1f90bd5b5d094a9bb383a84b5b84d4ec9d3d1282a50b431"
+    },
+    {
+      "path": "docs/evidence/conveyor-merge-2026-12-16/python-source.patch",
+      "bytes": 4299,
+      "sha256": "725b9e278ea612b2982a8c1bdeb4daa0d39e99effffc8b92e68f8c4a5bec011b"
+    },
+    {
+      "path": "docs/evidence/conveyor-progress-2026-12-16/measure-python.py",
+      "bytes": 4167,
+      "sha256": "5a55b81f5b724edeea7f6567065a99a093ddbf3f0a17fcd61884e1ad3c3039e4"
+    },
+    {
+      "path": "docs/evidence/conveyor-progress-2026-12-16/python-source.patch",
+      "bytes": 24187,
+      "sha256": "7424e58fb78e66f5ce45af3e4a77ca4d336696eedb5837f23b85ea2cf58dd75c"
+    },
+    {
+      "path": "docs/evidence/conveyor-resume-2026-12-16/measure-python.py",
+      "bytes": 2926,
+      "sha256": "da46dc582c29c1674c223459680fc608c8fbc1cf8bc31e29143a8d182d65756c"
+    },
+    {
+      "path": "docs/evidence/conveyor-resume-2026-12-16/python-source.patch",
+      "bytes": 2599,
+      "sha256": "38688c6b0c1ae1a1d1af4b49b1a783e5741e54349c5d9a0e70d53de93e01388a"
+    },
+    {
+      "path": "docs/evidence/conveyor-roles-2026-12-16/measure-python.py",
+      "bytes": 2893,
+      "sha256": "f09b083b00e645da66fa3b53be45187e5bcad9725a5188cc2785aa1c30ce3945"
+    },
+    {
+      "path": "docs/evidence/conveyor-roles-2026-12-16/measure-rust.py",
+      "bytes": 3408,
+      "sha256": "c5be46caaaf96817c3129b7c3c780af02e3eae86705514d7f908dcca2e802b4e"
+    },
+    {
+      "path": "docs/evidence/conveyor-roles-2026-12-16/python-source.patch",
+      "bytes": 1816,
+      "sha256": "d96aa17b689e938ea5569887a723ff78aadc2cf646e868a5208d00e3125f02c8"
+    },
+    {
+      "path": "docs/evidence/conveyor-roles-2026-12-16/source.patch",
+      "bytes": 6501,
+      "sha256": "57697c3afec44a23951401f8a20d99faed2e432f6bb22b25a1ac29bc9672d943"
+    },
+    {
+      "path": "docs/evidence/decision-and-approval-entry/measure-js.mjs",
+      "bytes": 2465,
+      "sha256": "249edee57765f9629f341a9ebbb5ac177e4b5f7a23c426505c65868442c7599e"
+    },
+    {
+      "path": "docs/evidence/decision-and-approval-entry/native-approval.png",
+      "bytes": 58452,
+      "sha256": "c952e90d7d2ea2f4d47d238b55519375ae6c69364a951455d8e8170aa5502f1e"
+    },
+    {
+      "path": "docs/evidence/decision-and-approval-entry/native-check.sh",
+      "bytes": 2194,
+      "sha256": "5a6b29ce10922bd5dd3a374c896a535bf98ef4ed13099a009d220ef9b73aede0"
+    },
+    {
+      "path": "docs/evidence/decision-and-approval-entry/native-entry.png",
+      "bytes": 43667,
+      "sha256": "ab2ff43a0bdf56e7f6ffd664e82833b3a39534053173bd403e3e1bc22de9fa8c"
+    },
+    {
+      "path": "docs/evidence/decision-and-approval-entry/native-requirements.png",
+      "bytes": 52876,
+      "sha256": "ec6f41b7bf3dafb0b9eb45f4600cf76b440baf12b4334d2f46bcedf6af0147ca"
+    },
+    {
+      "path": "docs/evidence/decision-and-approval-entry/waiting-1100.png",
+      "bytes": 92544,
+      "sha256": "f19c62a6f2d8b771be1fff8511b410421b44a877f1f1919a2cbc845bd325584d"
+    },
+    {
+      "path": "docs/evidence/decision-and-approval-entry/waiting-390.png",
+      "bytes": 77235,
+      "sha256": "bb9e8ecf52f67cdfb3b90f043c741a1b16b69b2a88ade8c8ec5994ea84795838"
+    },
+    {
+      "path": "docs/evidence/development-sequence-2026-12-16/measure-python.py",
+      "bytes": 3691,
+      "sha256": "3dd71b3c116ba8a324a97dd161fb6510770fbacf50c360383a798daf82cea1a5"
+    },
+    {
+      "path": "docs/evidence/development-sequence-2026-12-16/measure-rust.py",
+      "bytes": 4169,
+      "sha256": "bb824beb1f0ba3b2cf8371fbb852a6b5c2fc9923fb35b869c50f67993cf5ae52"
+    },
+    {
+      "path": "docs/evidence/development-sequence-2026-12-16/planning.preexisting.rs",
+      "bytes": 37639,
+      "sha256": "d678b7d3908dbc03431e5a8c88751de95337d93954cc82db68d5e790521a99ad"
+    },
+    {
+      "path": "docs/evidence/development-sequence-2026-12-16/python-source.patch",
+      "bytes": 19645,
+      "sha256": "889ecdfa7a7f20d64df1495c626279e0595acef82dda250a8472317481539b02"
+    },
+    {
+      "path": "docs/evidence/development-sequence-2026-12-16/run-native.py",
+      "bytes": 2459,
+      "sha256": "eb203b54dc6caed7cfa15c320db4bacf08ea6edf7b90e958e24c5d84e0af8464"
+    },
+    {
+      "path": "docs/evidence/development-sequence-2026-12-16/rust-source.patch",
+      "bytes": 35983,
+      "sha256": "2ce45e0e20342bdb4e5894575b1cee31db3e2bfd707aef1a4d954a7542da596e"
+    },
+    {
+      "path": "docs/evidence/development-sequence-fixes-2026-12-16/measure-frontend.mjs",
+      "bytes": 6718,
+      "sha256": "9276d737c8fbb599d485c0fa544ec13189571cf7f8512f2e704f2b18047465a8"
+    },
+    {
+      "path": "docs/evidence/development-sequence-fixes-2026-12-16/measure-python.py",
+      "bytes": 4471,
+      "sha256": "9f0c9e9d5dad9ef64db3864107dbbb0d7cb0b08f7e7113f769917d391a36f720"
+    },
+    {
+      "path": "docs/evidence/development-sequence-fixes-2026-12-16/measure-rust.py",
+      "bytes": 3874,
+      "sha256": "0aaff5188278362a6c86740f8d36cb284ee0d3b5d563ddc4b6ec7f085f46b45b"
+    },
+    {
+      "path": "docs/evidence/development-sequence-fixes-2026-12-16/python-source.patch",
+      "bytes": 16678,
+      "sha256": "b8c493f88756a57ac5a2ea641a91dae9d1d9fb6f609a8650ecb2127a2ac502d0"
+    },
+    {
+      "path": "docs/evidence/development-sequence-fixes-2026-12-16/run-native.py",
+      "bytes": 2146,
+      "sha256": "3a199ff3594b5859d83a2c39cd3cc3c0935ec3e72981de2190ddd7457e8f55a6"
+    },
+    {
+      "path": "docs/evidence/development-sequence-fixes-2026-12-16/rust-source.patch",
+      "bytes": 53896,
+      "sha256": "1696eadb2c4c8efc4b31fe0d52bbcafd4f8646589f38a99c88c9de64619da663"
+    },
+    {
+      "path": "docs/evidence/per-assignment-main-delivery/business-history-390.png",
+      "bytes": 62483,
+      "sha256": "92b63533b438b1390d05655080f2aabd638291166e149a0f0b78c08606d25482"
+    },
+    {
+      "path": "docs/evidence/per-assignment-main-delivery/measure-js.mjs",
+      "bytes": 2379,
+      "sha256": "eb20b335d4882607e9ffcfeec5f38a8d1bd4ae306e5accdcf5735601b873e8b9"
+    },
+    {
+      "path": "docs/evidence/per-assignment-main-delivery/measure-rust.py",
+      "bytes": 2420,
+      "sha256": "4bb771513d73ac376c487a137386c42131fca73c21d4209a51b3879a902f3ec8"
+    },
+    {
+      "path": "docs/evidence/per-assignment-main-delivery/native-executed-task.png",
+      "bytes": 32685,
+      "sha256": "f7c60054250520a98fe742f3be68b9e4b65d31803835267906c2092b8287370c"
+    },
+    {
+      "path": "docs/evidence/per-assignment-main-delivery/task-light-1100.png",
+      "bytes": 72246,
+      "sha256": "47802162f838cb2c4826ffdef798db74e01c270221087978055b0ba04bf1f565"
+    },
+    {
+      "path": "docs/evidence/project-pipeline-coverage-2026-12-14/measure-coverage.py",
+      "bytes": 2699,
+      "sha256": "9e254a0ba26911fb525f01aaee282e242636ca24b1ec03504ba97a9712ac0b89"
+    },
+    {
+      "path": "docs/evidence/project-pipeline-coverage-2026-12-14/run-checks.py",
+      "bytes": 2431,
+      "sha256": "e37e3a6a553cd331143f4b0eeb5b807fb1c3c144f3625b2cf4e1bfcba92401bd"
+    },
+    {
+      "path": "docs/evidence/project-pipeline-coverage-2026-12-14/source.patch",
+      "bytes": 1525,
+      "sha256": "d024c20f088c91efc34f05ce0cd1b17d1e6bcc912510d0e21e748279141c2762"
+    },
+    {
+      "path": "docs/evidence/project-pipeline-coverage-completion-2026-12-14/measure-coverage.py",
+      "bytes": 2675,
+      "sha256": "cc5ee80197331d384d9e33f43846d5d35c37ea483a756b39fe101f6dfc3b546e"
+    },
+    {
+      "path": "docs/evidence/project-pipeline-coverage-completion-2026-12-14/run-checks.py",
+      "bytes": 2422,
+      "sha256": "5326e72d8b5c1730d35779bd5e58c095dbd1cdd07ac9a905473e697ceccb64f2"
+    },
+    {
+      "path": "docs/evidence/project-pipeline-coverage-completion-2026-12-14/source.patch",
+      "bytes": 10427,
+      "sha256": "7fc8c580167283133e6b038b8dc57d2eb1364bb732c0a1861758e27a43fcc9ba"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/cards-dark-1100.png",
+      "bytes": 134065,
+      "sha256": "ee97c8e9b261c8bad31db5442a0be1f7665fe172a654520ba1838671a03e2ebc"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/cards-dark-390.png",
+      "bytes": 89873,
+      "sha256": "a87f47713601fe0a7bae5a37d18c49131afa03e73fd4306c72180bf20966784d"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/cards-light-1100.png",
+      "bytes": 133758,
+      "sha256": "9a51170572352011c4f30404be0e5daa7d004ca0c92b59632d10a7922f04ed58"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/cards-light-390.png",
+      "bytes": 89601,
+      "sha256": "a08edaae392240f6c11502dcfc53b6606ae01a5c6abdf78ae5d2055b2fd1cb86"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/delivery-1100.png",
+      "bytes": 95054,
+      "sha256": "b3da9d87d87b39ab735693f5932f67d9de406ae4cbddf008d352404c46fc95d5"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/delivery-390.png",
+      "bytes": 59423,
+      "sha256": "a651799528ddbab0014ea6079137b7fb15ac8cc43e737d0374bcc58ccbef158f"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/measure-js.mjs",
+      "bytes": 2533,
+      "sha256": "8af32a6d892fcc7762f83ffe7357d517889e330541a0bdb2bd0f4a84a10e7237"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/measure-rust.py",
+      "bytes": 2397,
+      "sha256": "4daf63c603b33a83f6c28fd580caa724fcfe367e8325ef0b61c866e3b3582e98"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/native-delivery.png",
+      "bytes": 93037,
+      "sha256": "cb164b67df081e158d1d0c9897205054024be0a3e5af2b94580d6d0e5dd61bcb"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/native-requirements.png",
+      "bytes": 79054,
+      "sha256": "06b1643f37ae9aa3acbc22562a7a26b93a5694025e20f8334adca9adbb281673"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/requirements-1100.png",
+      "bytes": 106782,
+      "sha256": "83511a5057b97f76d0b529c9a641c9cdea9c0d7e1828781f23f7088282a4f00b"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/requirements-390.png",
+      "bytes": 59560,
+      "sha256": "886d0f91d09d94a7a387d4b4d1261d7d7dd0fd45f64569a290188da98342ac30"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/waiting-requirements-390.png",
+      "bytes": 77691,
+      "sha256": "35f41beef7ca3511b4b9934c0209cf799dce404666a3ee1f22bb8bb2766f9529"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/window-check.sh",
+      "bytes": 1265,
+      "sha256": "af2e036e70d1ed30d647e5ca429aebae34fd2686bd7cff0ebda123c6f9f21ca9"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/analysis-detail-1100.png",
+      "bytes": 67832,
+      "sha256": "de4d23cb71145bbbadf49f94b4c182820552fea08d5454708a95b082a0bec311"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/analysis-detail-390.png",
+      "bytes": 56312,
+      "sha256": "59ce799254568e601b84fb9351d64b424c59c931f0a7f6e0b8d9fd5d8985a30b"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/business-history-1100.png",
+      "bytes": 107364,
+      "sha256": "41587dd7b84f94b6635f54bc3dbf4502d56654f367674a4cd25e7ab5e9e2a2de"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/business-history-390.png",
+      "bytes": 59242,
+      "sha256": "c5c09dc0efa6b02b0c0ddef6ed25853cef201dd19119302632e554610579c0d8"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/measure-js.mjs",
+      "bytes": 2509,
+      "sha256": "081d2700ddac7a8d39689a27e1a761e6e50904997022670e6fc9be7d196ac46b"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/native-delivery.png",
+      "bytes": 93218,
+      "sha256": "0e006606cb6db79dd49539f47454eda67b95bd93c72508a117ec2c5d75b54334"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/native-queue-detail.png",
+      "bytes": 69435,
+      "sha256": "f912297673b2b299d37dd3e16147b37ddbea0d037147d32b817eea1c860b0521"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/native-requirements-return.png",
+      "bytes": 68931,
+      "sha256": "ba70529e7b26e22167f0eb3f04c72a6bfa472f476983f78835c05dd4cec3ce0d"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/native-requirements.png",
+      "bytes": 69742,
+      "sha256": "9c53e208d049aad218cd9da635f476b1eb6c2bd19faa519a327d4dd191ac8f9f"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/native-window-check.sh",
+      "bytes": 1610,
+      "sha256": "5976f0cd02ef2b7fb64957a2d83eb39dd5e05e98d14eb2bfd4219312578f4f8e"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/record-summary-1100.png",
+      "bytes": 17555,
+      "sha256": "0f6ededfec0369e4affd4e9eba694d9d975c0c258163eefd273d3e4245902427"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/record-summary-390.png",
+      "bytes": 19218,
+      "sha256": "4334ca351d701c9d12678f0a987eef6bf5323193be858712659d5773d3a23fc3"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/reviewer-intake-1100.png",
+      "bytes": 97046,
+      "sha256": "08b2630f10e02c104f31691f64ad9472bfec73b27ca6a4047b15620d641fdc75"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/reviewer-intake-390.png",
+      "bytes": 58369,
+      "sha256": "0562853c906bd363ed4928bb0abe6701e96ff979c5934868908849c8b05b3422"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/version-detail-1100.png",
+      "bytes": 21440,
+      "sha256": "3489ade23ef49e13ceaa6df21b9f775dd23701ab225a4ade3519e52a06e3db05"
+    },
+    {
+      "path": "docs/evidence/requirements-detail-navigation/version-detail-390.png",
+      "bytes": 18664,
+      "sha256": "adad8e2f024f651940c4f86698b8b3be3337bc6c41357e8093515d9e2908b8dc"
+    },
+    {
+      "path": "docs/evidence/role-models-and-report-artifacts/business-history-390.png",
+      "bytes": 61207,
+      "sha256": "ab2e0da4c48f8001e6c48e15ab41a9751051172550eb86aaa713c79ada7cf2ac"
+    },
+    {
+      "path": "docs/evidence/role-models-and-report-artifacts/roles-1100.png",
+      "bytes": 112579,
+      "sha256": "d70598f9037f9385c5a112cd1e232d5a36161327f1e431a97334f3dcfeaeeb07"
+    },
+    {
+      "path": "docs/evidence/staged-candidate-binding/measure-rust.py",
+      "bytes": 2505,
+      "sha256": "8c741a42a51fec9f315efb4d058562c34c55943b19c5d7316bc35bd281ff7c9e"
+    },
+    {
+      "path": "docs/evidence/staged-checks-linux-focus/covered.framemd5",
+      "bytes": 36216,
+      "sha256": "3b609d8b96439f200c07d72881c2cd17f015703dc2996d8e59716fcdaddbb91b"
+    },
+    {
+      "path": "docs/evidence/staged-checks-linux-focus/measure-js.mjs",
+      "bytes": 2451,
+      "sha256": "710547be8b38c7e7b69d235dd9cccf901a4f0f62acdba1a56143b9a08a91f295"
+    },
+    {
+      "path": "docs/evidence/staged-checks-linux-focus/measure-rust.py",
+      "bytes": 2532,
+      "sha256": "ab8cf500083718ebdd4bf06dfec6fa6b416f6c57d31e09713b70f3150cea90f0"
+    },
+    {
+      "path": "docs/evidence/staged-checks-linux-focus/native-occlusion.sh",
+      "bytes": 2286,
+      "sha256": "88e496b02244d0bb28e18edf9fd5614044d74bd90f87ab76fee1eb2716549032"
+    },
+    {
+      "path": "docs/evidence/staged-checks-linux-focus/native-returned.png",
+      "bytes": 38633,
+      "sha256": "85a6bc62d2f7475d66f9fa81308ffac2ec7db83aedbc331c195a0967c498f005"
+    },
+    {
+      "path": "docs/evidence/t3-plan-repair-2026-12-18/collect_coverage.py",
+      "bytes": 3826,
+      "sha256": "4981aba344c38eb8dbd3a0aa031e8ccfc198d16a0d5b4ed4848ca532f9abaaf3"
+    },
+    {
+      "path": "docs/evidence/t3-plan-repair-2026-12-18/native/window.png",
+      "bytes": 45091,
+      "sha256": "98c3d9fa96293c8c426c27f77ef5728b1c993d85a2c77cc886cd933513f1fb80"
+    },
+    {
+      "path": "docs/evidence/t8-acceptance-2026-12-18/collect_coverage.py",
+      "bytes": 3964,
+      "sha256": "20cbb9acd70cc397289047bd7b5ad38dabcd7cb92069f69d743987238e5a1b59"
+    },
+    {
+      "path": "docs/evidence/t8-acceptance-2026-12-18/native/window.png",
+      "bytes": 45091,
+      "sha256": "98c3d9fa96293c8c426c27f77ef5728b1c993d85a2c77cc886cd933513f1fb80"
+    },
+    {
+      "path": "docs/evidence/task-menu-refresh-2026-12-18/collect_coverage.py",
+      "bytes": 3199,
+      "sha256": "fc11e8d24024419ed85adf78e5380f44a61780c5aa06891252f5322c2b06c2b3"
+    },
+    {
+      "path": "docs/evidence/task-menu-refresh-2026-12-18/native/menu-after.png",
+      "bytes": 45091,
+      "sha256": "98c3d9fa96293c8c426c27f77ef5728b1c993d85a2c77cc886cd933513f1fb80"
+    },
+    {
+      "path": "docs/evidence/task-menu-refresh-2026-12-18/native/menu-before.png",
+      "bytes": 51716,
+      "sha256": "b8a82f708969a9f390e9472386a09ca45a2bafa7c8904223a6ce31fca8214df4"
+    }
+  ],
+  "deduplicated_logs": [
+    {
+      "path": "docs/evidence/acceptance-coverage-handoff-2026-12-17/handoff-integration.context-assertion.log",
+      "retained_path": "docs/evidence/acceptance-coverage-handoff-2026-12-17/handoff-integration.log",
+      "bytes": 731,
+      "sha256": "03aeedfeb937360065bfda90545219ba1d98c93253195393b5344d18bc8d4791"
+    },
+    {
+      "path": "docs/evidence/development-sequence-fixes-2026-12-16/python.static.final.log",
+      "retained_path": "docs/evidence/acceptance-coverage-handoff-2026-12-17/llvm-diagnostics.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "docs/evidence/conveyor-followup-2026-12-16/coverage-summary.log",
+      "retained_path": "docs/evidence/conveyor-roles-2026-12-16/coverage-summary.log",
+      "bytes": 6,
+      "sha256": "0062365f010a8885f11fff039f25325a7c32edcf40443b7fc7b0d83dc9baf7f3"
+    },
+    {
+      "path": "docs/evidence/conveyor-followup-2026-12-16/pause.recovery.log",
+      "retained_path": "docs/evidence/conveyor-followup-2026-12-16/pause.initial.log",
+      "bytes": 195,
+      "sha256": "b318611db6ed162afafc5eb05dbd3acddb578bf09950f9a40ca388145040cf4e"
+    },
+    {
+      "path": "docs/evidence/development-sequence-2026-12-16/skills-validation.log",
+      "retained_path": "docs/evidence/conveyor-progress-2026-12-16/skill-validation.log",
+      "bytes": 48,
+      "sha256": "ea2e38cff45d4c7173a1e872e4b0847400818c57407941bc6cd2bba3a62265d9"
+    },
+    {
+      "path": "docs/evidence/per-assignment-main-delivery/assets.log",
+      "retained_path": "docs/evidence/decision-and-approval-entry/assets.log",
+      "bytes": 90,
+      "sha256": "b5221fa9fed38250610cb708d67a10e91dc1de05c278aaa7422b687ec1fc8091"
+    },
+    {
+      "path": "docs/evidence/requirements-and-delivery-overview/assets.log",
+      "retained_path": "docs/evidence/decision-and-approval-entry/assets.log",
+      "bytes": 90,
+      "sha256": "b5221fa9fed38250610cb708d67a10e91dc1de05c278aaa7422b687ec1fc8091"
+    },
+    {
+      "path": "docs/evidence/project-pipeline-coverage-completion-2026-12-14/native_supervision.log",
+      "retained_path": "docs/evidence/project-pipeline-coverage-2026-12-14/native_supervision.log",
+      "bytes": 307,
+      "sha256": "6ce26a227e5c6bc44939c5b37aef7f534f4b33d596541d658543170f0956e84f"
+    },
+    {
+      "path": "docs/evidence/project-pipeline-coverage-completion-2026-12-14/plan_coverage.log",
+      "retained_path": "docs/evidence/project-pipeline-coverage-2026-12-14/plan_coverage.log",
+      "bytes": 512,
+      "sha256": "078fa6b423c4c4a331be721c77d21a6744e9867af9a6c79bac52abb488e61842"
+    },
+    {
+      "path": "docs/evidence/project-pipeline-coverage-completion-2026-12-14/retry_budget.log",
+      "retained_path": "docs/evidence/project-pipeline-coverage-2026-12-14/retry_budget.log",
+      "bytes": 469,
+      "sha256": "fe22c3d2ee9c1a96609ceff28a29abfeefbdccf6cebad9f69839a10f069b97f7"
+    },
+    {
+      "path": "docs/evidence/removed-source-branch-recovery/initial-resume.log",
+      "retained_path": "docs/evidence/removed-source-branch-recovery/resume.log",
+      "bytes": 50,
+      "sha256": "314f6ce03f87031c7a370bef57c73b62eb9dc9eb672d7e3f41e84ef0db2aaa0f"
+    }
+  ]
+}

@@ -29,6 +29,7 @@ pub(super) struct RetryWatch {
     since: Option<Instant>,
     transient: bool,
     authentication: bool,
+    pub(super) codex_readonly_startup: bool,
 }
 impl RetryWatch {
     pub fn feed(&mut self, stdout: bool, bytes: &[u8]) {
@@ -42,8 +43,15 @@ impl RetryWatch {
             }
         }
     }
+    // AM-CONTRACT CSR-01: 识别 stderr 中 Codex 本地状态初始化的只读错误。
     fn line(&mut self, stdout: bool, line: &str) {
         let lower = line.trim().to_ascii_lowercase();
+        if !stdout
+            && lower.starts_with("error: failed to initialize in-process app-server client:")
+            && lower.contains("read-only file system")
+        {
+            self.codex_readonly_startup = true;
+        }
         let event = serde_json::from_str::<Value>(line).ok();
         let kind = event
             .as_ref()

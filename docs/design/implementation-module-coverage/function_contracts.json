@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "IMC1"
+  ],
+  "content": "普通实现派单可仅覆盖登记的整项需求标准，前提是后续有明确依赖它、属于同模块且覆盖模块标准的只读派单。",
+  "functions": [
+    {
+      "id": "IMC-01",
+      "file": "crates/auto-monitor-core/src/planning.rs",
+      "symbol": "validate_plan_inner",
+      "signature": "fn validate_plan_inner<'a>(report: &'a ProtocolReport, context: &PlanContext<'_>, accepted_test_files: Option<&BTreeMap<&str, &[&str]>>, owner_repositories: Option<&BTreeMap<&str, &str>>) -> Result<&'a [Value], PlanError>",
+      "criterion_ids": [
+        "IMC1"
+      ],
+      "comment": "普通实现派单可仅覆盖登记的整项需求标准，前提是后续有明确依赖它、属于同模块且覆盖模块标准的只读派单。"
+    }
+  ]
+}

@@ -398,9 +398,16 @@ pub(crate) fn planning_spec(state: &RunCheckpoint) -> Option<&Value> {
         .filter(|receipt| receipt["input_revision"] == state.binding.input_revision)
 }
 
+// AM-CONTRACT RSF-02: 指出 spec 数组和逐条 acceptance 字符串的类型错误。
 pub(crate) fn draft(report: &Value) -> Result<Option<Vec<Requirement>>, String> {
     if report["spec"].is_null() {
         return Ok(None);
+    }
+    let rows = report["spec"].as_array().ok_or("spec 须为 JSON 数组")?;
+    for (index, row) in rows.iter().enumerate() {
+        if row.is_object() && !row["acceptance"].is_string() {
+            return Err(format!("spec[{index}].acceptance 须为字符串，多条条件写在同一字符串内"));
+        }
     }
     let requirements: Vec<Requirement> = decode(report, "spec")?;
     let mut ids = BTreeSet::new();

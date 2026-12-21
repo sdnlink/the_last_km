@@ -1,0 +1,60 @@
+{
+  "schedule_run": "1a299748-348a-4489-bee5-a3bc61e04624",
+  "candidate": "da5bc2a5305b5f31ffc5cc4b2f39c92ffd24f779",
+  "base": "/tmp/am-first-party-unified-20261221",
+  "referee": {
+    "run_directory": "/tmp/structured-workflow-2-1797787996461789522/data/native-runs/task-1",
+    "status": "Succeeded",
+    "roles": "local test adapter",
+    "calls": 23,
+    "call_limit": 1000,
+    "rejected_candidate_check_exit_codes": [7, 7, 7],
+    "ruling_call": 19,
+    "final_worker_call": 20,
+    "final_candidate_check_exit_code": 0,
+    "source_head": "7c18e006d97bfa6cb606d19cb36c33473c357277",
+    "manifest_current": true,
+    "watch_sha256": "fdba2a5bb1f2acebca384b447bddf2ad4298911ff8a6fef86f329c9926d2bd13",
+    "manifest_sha256": "e4faac7aa2e9273ac96a549566e1cb7e024665fb508c5c5c32554edac5be490a"
+  },
+  "rust_supplement": {
+    "tests_passed": 44,
+    "tests_ignored": 1,
+    "lcov_sha256": "66e295fd74eef0985e0e944489efc7ddc7fbdc8ca18bd17582ae5bd84e372cff",
+    "comparison_sha256": "cbb1b5c6c80f55f8972edb481cae36f6b84ccedd94f76ca70a8ca40d8d56a28b",
+    "frozen_scope": {"covered": 2500, "executable": 3508, "unreported_files": 8},
+    "production_files_only": {"covered": 2365, "executable": 3291, "unreported_files": 0}
+  },
+  "python_original_instrumentation": {
+    "log": "python-expanded-coverage/run.log",
+    "sha256": "ac71bfe24ccd01b1ca754e4f60e9de8bdebd72b42ae8ba8cf3b39df7a2543734",
+    "tests_run": 149,
+    "tests_failed": 1,
+    "isolated_retry_sha256": "fb7cda77f575020b9dee547f4473d53e9ba295e7aeef4ef617d4510211034343"
+  },
+  "python_supplement": {
+    "tests_passed": 37,
+    "log_sha256": "eebd97ec78b787b8a01496987106f8f48865274ec9bf7e57ea0bfd992e792517",
+    "lcov_sha256": "4e0629af94bd94b1c0a276a6c4acd5ca4496cb0d461c0a92f622431495dc3f85",
+    "comparison_sha256": "262ff1b64a8dee26c12c3df3173517808013b5fd43ea417b35de6469a7e455f9",
+    "production_python": {"covered": 314, "executable": 420, "unreported_files": 0}
+  },
+  "python_expanded_parent": {
+    "tests_passed": 149,
+    "tests_failed": 0,
+    "log_sha256": "30586e1316ddaff4269c896c76194008ab7dec4e65179ea9e42bc9eefffea6bd",
+    "lcov_sha256": "21f880a3d445a2e992728b6c2e68e35277f958b5e911d4a6cef3a61af9355587",
+    "comparison_sha256": "f52b6b0946e75e4092cd711aad33ca152b84b96ec719810e5913f2a2ae8d927f",
+    "production_python": {"covered": 329, "executable": 420, "unreported_files": 0}
+  },
+  "browser_supplement": {
+    "candidate": "e3167566506214f487db44105c6638003ff37e3f",
+    "tests_passed": 2,
+    "log_sha256": "6e64ed7f265fa50b6bc32778791c41741707ed79dfa25791a662841c5af83cc5",
+    "coverage_comparison_sha256": "174dd2701b324c09b15869330cf42d971bba217fb9db4e521cc968146ae2eb4d",
+    "files": {
+      "web/agent-ui.js": {"covered": 27, "changed": 27},
+      "web/acceptance-ui.js": {"covered": 7, "changed": 8, "missed": [238]}
+    }
+  }
+}

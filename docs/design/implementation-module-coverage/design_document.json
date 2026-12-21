@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "IMC1"
+  ],
+  "content": "普通实现派单可仅覆盖登记的整项需求标准，前提是后续有明确依赖它、属于同模块且覆盖模块标准的只读派单。",
+  "functions": []
+}

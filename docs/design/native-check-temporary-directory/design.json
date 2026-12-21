@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "NCT1",
+    "NCT2"
+  ],
+  "functions": [],
+  "content": "原生客观检查使用本轮 scratch 里的独立临时目录。恢复和重复运行继续使用已有预算及回执。Linux 收集只读工具目录，项目资源和候选写权限沿既有边界。"
+}

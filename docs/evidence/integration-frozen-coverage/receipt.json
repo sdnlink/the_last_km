@@ -1,0 +1,40 @@
+{
+  "scope": "合入复验按待合入树执行冻结需求的增量行覆盖",
+  "contract": "IFC-01",
+  "local_log_directory": "/tmp/am-first-party-unified-20261221/integration-frozen-coverage",
+  "logs": {
+    "red.log": {"result": "测试准备失败", "sha256": "653dd97a0d5dd912c3fb845f10246bf36198ad8af544e97a416c15d0d55465fc"},
+    "red-reproduced.log": {"result": "复现缺少覆盖来源却通过合入复验", "sha256": "6400df0874b8b6d98368f91d92c79f7786b00122ad87c51cb3c1cae4321e1fda"},
+    "green.log": {"result": "首次修复导致旧检查点回归失败", "sha256": "b2c73f1f73b48a4f65a4a228f0bba46a42cbd6476ffb37834619315666a74d58"},
+    "green-fixed.log": {"result": "3 项合入检查回归通过", "sha256": "89c56b91ed58979fe1ea97d0e398c0b9d90a97213ef674009ac050994a9ca685"},
+    "native-llvm-regression.log": {"result": "原生 LLVM 采集与 Git 合入回归通过", "sha256": "20d797d2a77f0c272f714f6d107e6acdcf3c1560c6c42cbe501b59d8b84a3810"},
+    "core-regression.log": {"result": "旧断言仍要求普通检查不设置 LLVM_PROFILE_FILE", "sha256": "fede58757d2f7d734af5aeb792e9a24a7813ba83101d826be949087f6133f454"},
+    "core-regression-fixed.log": {"result": "153 项通过，11 项忽略", "sha256": "abbf0ab7573a9a24aad22719fa822eee943b8939c4742bbf0a1da2fd4791f7a0"}
+  },
+  "integration_change_coverage": {
+    "baseline": "da5bc2a5305b5f31ffc5cc4b2f39c92ffd24f779",
+    "native_workflow_snapshot": "f259ffdba85b069f2ea677b4e452e0d3b8f946fc",
+    "native_workflow_log_sha256": "29260febb9e581f7c69342a9223053517bac6bec7531334336a4723f2de15c0b",
+    "native_workflow_lcov_sha256": "0410f8ff231847efbaf34c7a1c9b7a13fcff06cee92c4a3f3f1e0dda9b4c6d91",
+    "integration_receipt_recovery_log_sha256": "4e861bec6565428c804eb3328e8a326af8659a0e35d181f4c6cb17cef82c2606",
+    "referee_failed_recheck_log_sha256": "a8aba692df5b48543cfa6773713a16a62bcb4a9d03e4f00a99be0576ddb2d9e5",
+    "shared_project_rule_snapshot": "a19461867800229690a71b5a82d669095497f7f5",
+    "shared_project_rule_tree": "faee345bd34f10c927aa535d16170ae2bd54e05f",
+    "shared_project_rule_unit_log_sha256": "494e1724da9e37cc31652761ce8e34d13206827eb4f405e8d108f382e7871aa3",
+    "shared_project_rule_unit_lcov_sha256": "027f8f510f93639b76cb02ec8e6e8b377f4bd25964e65d1666d72b857d1a7971",
+    "combined_line_report_sha256": "e46205dcd9eb053b8eb221aef1a03bfe825975572f2a70d0d7f4f4ff8128e627",
+    "controller_changed_executable_lines": {"hit": 36, "total": 36},
+    "native_workflow_changed_executable_test_lines": {"hit": 13, "total": 13},
+    "final_merge_requirement_lines": {"hit": 5, "total": 5}
+  },
+  "supplemental_coverage": {
+    "rust_changed_production_lines": {"hit": 2605, "total": 3291},
+    "rust_changed_crates_lines": {"hit": 3133, "total": 4127},
+    "rust_line_report_sha256": "884785f7c9f7932228d16e9d5423299441ebfb25d275bc7347e83020d293a5db",
+    "rust_original_failed_merge_log_sha256": "97d2ce3c146dfd6bedd6be7d4a265f9e8295e5c71501c123abc2fac8952ad7c1",
+    "browser_line_report_sha256": "8bef14f4e2a8946923f6e697b3b815f7ede57938ae4f9cedad117f1afb8b9be7",
+    "browser_pending_log_sha256": "3a1d3a4cab3c4a807136560cec416754a207af4fef2fdc17f55c1a28eaa28337",
+    "browser_approved_log_sha256": "8bd0883ceca614f611796998380bd0ec000643e0913d8bdf444c4886edad8f06"
+  },
+  "pipeline_acceptance_complete": false
+}

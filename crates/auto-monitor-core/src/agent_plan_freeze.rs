@@ -1,6 +1,6 @@
 //! Materialize Reviewer-approved assignments before the first implementation turn.
 use super::*;
-use crate::agent_workflow::history::{document, hex, output, ref_head, safe_path};
+use crate::agent_workflow::history::{hex, output, ref_head, safe_path};
 use crate::execution_evidence::digest;
 use crate::storage::save_text;
 
@@ -315,8 +315,8 @@ pub(super) fn verify_delivery(
     let input = root.join("freeze.json");
     safe_path(&input)?;
     let metadata = fs::metadata(&input).map_err(err)?;
-    if !metadata.is_file() || metadata.len() > 16 * 1024 * 1024 {
-        return Err("冻结输入须为不超过 16 MiB 的普通文件".into());
+    if !metadata.is_file() {
+        return Err("冻结输入须为普通文件".into());
     }
     let bytes = fs::read(&input).map_err(err)?;
     let freeze: Freeze = serde_json::from_slice(&bytes).map_err(err)?;
@@ -423,7 +423,10 @@ pub(super) fn persist(
         .collect::<Result<BTreeMap<_, _>, _>>()?;
     let interrupted = input.exists();
     let freeze: Freeze = if interrupted {
-        let saved: Freeze = document(&input)?;
+        if !fs::metadata(&input).map_err(err)?.is_file() {
+            return Err("冻结输入须为普通文件".into());
+        }
+        let saved: Freeze = serde_json::from_slice(&fs::read(&input).map_err(err)?).map_err(err)?;
         if saved.baselines != baselines {
             return Err("冻结期间工作副本基线发生变化，已保留原记录".into());
         }
@@ -492,6 +495,29 @@ pub(super) fn persist(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn freeze_input_must_remain_a_regular_file_for_resume_and_delivery() {
+        let project = super::super::project_pipeline::edge_tests::Project::new();
+        let state = project.state();
+        let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+            "binding":state.binding,"phase":"review","tasks":[],"accepted":[],
+            "budget":{"authorized":{},"used":{}},"receipts":{}
+        })).unwrap();
+        let plan = json!({"binding":state.binding});
+        let location = format!("planning/{}", digest(&serde_json::to_vec(&plan).unwrap()));
+        fs::create_dir_all(project.0.join(&location).join("freeze.json")).unwrap();
+        checkpoint.receipts.insert(PENDING.into(), plan);
+        let error = persist(&project.0, &state, &mut checkpoint).unwrap_err();
+        assert!(error.contains("冻结输入须为普通文件"));
+
+        checkpoint.receipts.insert(FROZEN.into(), json!({
+            "input_revision":state.binding.input_revision,"directory":location
+        }));
+        let task = serde_json::from_value(json!({"id":"T-1","depends_on":[]})).unwrap();
+        let error = verify_delivery(&project.0, &state, &checkpoint, &task).unwrap_err();
+        assert!(error.contains("冻结输入须为普通文件"));
+    }
 
     #[test]
     fn legacy_numbered_freeze_keeps_its_original_design_section() {

@@ -2,43 +2,87 @@
 const element=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
 function timestamp(value){const time=element('time');if(value){const date=new Date(value*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);}return time;}
 const states={historical:'历史交付',historical_verified:'已校验历史结论',available:'已可用',partial:'待补验',pending:'待执行',live:'引用正常',archived:'已归档',changed:'引用已变化',missing:'引用缺失',verified:'已校验',not_recorded:'旧交付未保存 Git 结论'};
+// AM-CONTRACT UI-ROW: 按当前检查点展示派单与详设摘要，按需读取单条详情。
 export function assignmentRecords(task,transport){
- const panel=element('details'),title=element('summary','派单与审查记录'),refresh=element('button','刷新派单记录'),body=element('ol'),notice=element('p');
- panel.className='assignment-records';panel.open=true;refresh.type='button';body.setAttribute('aria-label','派单与审查记录');notice.setAttribute('role','status');panel.append(title,refresh,notice,body);
- let busy=false,desired='',loaded=null;
- function field(parent,label,value){
-  const section=element('section');section.append(element('h4',label));
-  const values=Array.isArray(value)?value:[value];const list=element('ul');
-  for(const text of values){const item=element('li',text);item.dataset.userContent='';list.append(item);}section.append(list);parent.append(section);
+ const panel=element('section'),heading=element('h2','派单与审查记录'),toolbar=element('div'),refresh=element('button','刷新派单记录'),body=element('ol'),notice=element('p'),error=element('p');
+ const search=element('input'),kind=element('select'),status=element('select');
+ panel.className='assignment-records';panel.setAttribute('aria-label','派单与审查记录');toolbar.className='assignment-toolbar';
+ search.type='search';search.placeholder='搜索编号或摘要';search.setAttribute('aria-label','搜索派单或详设');search.autocomplete='off';
+ const options=(select,label,entries)=>{select.setAttribute('aria-label',label);for(const [value,text] of entries){const option=element('option',text);option.value=value;select.append(option);}};
+ options(kind,'记录类型',[['assignment','开发派单'],['design','需求详设']]);
+ options(status,'记录状态',[['','全部状态'],['current','当前派单'],['pending','待执行'],['accepted','已接收']]);
+ refresh.type='button';body.setAttribute('aria-label','派单与审查记录');notice.setAttribute('role','status');error.setAttribute('role','alert');error.hidden=true;
+ toolbar.append(kind,search,status,refresh);panel.append(heading,toolbar,notice,error,body);
+ const dialog=element('dialog'),title=element('h3'),close=element('button','关闭详情'),content=element('div');
+ dialog.className='assignment-dialog';dialog.setAttribute('aria-label','任务单详情');close.type='button';close.addEventListener('click',()=>dialog.close());
+ const header=element('header');header.append(title,close);dialog.append(header,content);panel.append(dialog);
+ let busy=false,active=false,desired='',loaded=null,checkpoint=null,current=null,selected=null,selectedTrigger=null;
+ const labels={accepted:'已接收',current:'当前派单',pending:'待执行',draft:'待详设',submitted:'已提交详设',approved:'详设已通过',revise:'待修改'};
+ const number=id=>id.replace(/^R(?=[0-9])/,'T-');
+ function field(label,value){
+  const values=(Array.isArray(value)?value:[value]).filter(value=>value!==undefined&&value!==null&&value!=='');
+  if(!values.length)return;
+  const section=element('section'),list=element('ul');section.append(element('h4',label));
+  for(const value of values){const item=element('li',value);item.dataset.userContent='';list.append(item);}section.append(list);content.append(section);
  }
- async function load(){
-  if(busy)return;busy=true;refresh.disabled=true;notice.textContent='正在读取派单';const signature=desired;
-  try{
-   const detail=await transport.taskOperation(task.id,'detail'),checkpoint=detail.checkpoint,receipts=checkpoint.receipts||{},tasks=checkpoint.tasks||[];
-   const requirements=receipts['/contract/spec']?.requirements||[];body.replaceChildren();
-   for(const row of tasks){
-    const contract=row,accepted=(checkpoint.accepted||[]).includes(row.id),worker=receipts[row.id],review=receipts[`/review/${row.id}`];
-    const item=element('li'),heading=element('h3',`${row.id} · ${contract.objective||'未记录需求摘要'}`);item.dataset.assignmentId=row.id;heading.dataset.userContent='';
-    const current=!accepted&&row.id===tasks.find(entry=>!(checkpoint.accepted||[]).includes(entry.id))?.id;
-    if(current)item.setAttribute('aria-current','step');
-    item.append(heading,element('p',accepted?'已接收':current?'当前派单':'待执行'));
-    const linked=requirements.filter(requirement=>(contract.requirements||[]).includes(requirement.id)||(contract.criterion_ids||[]).includes(requirement.criterion_id));
-    field(item,'需求',linked.length?linked.map(requirement=>`${requirement.id} · ${requirement.requirement}`):contract.objective||'未记录需求摘要');
-    field(item,'期望结论',linked.length?linked.map(requirement=>requirement.acceptance):contract.verification?.length?contract.verification:contract.outputs||'未记录验收标准');
-    if(row.depends_on?.length)field(item,'前置派单',row.depends_on);
-    if(worker?.summary)field(item,'Worker 结论',worker.summary);
-    field(item,'审查结论',review?.summary||(!accepted?'尚无审查结论':'已接收，未保存审查摘要'));
-    if(review?.requests?.length)field(item,'待处理意见',review.requests);
-    const ruling=receipts['/recovery/referee'];
-    if(ruling?.task_id===row.id){field(item,'Referee 结论',ruling.summary);if(ruling.requests?.length)field(item,'恢复要求',ruling.requests);}
-    body.append(item);
-   }
-   notice.textContent=tasks.length?`共 ${tasks.length} 条派单`:'尚未生成派单，当前仍在规划需求';loaded=signature;
-  }catch(error){notice.textContent=error.message||String(error);}
-  finally{busy=false;refresh.disabled=false;}
+ function show(row,trigger){
+  selected=row.id;selectedTrigger=trigger;title.textContent=row.id+' · '+row.title;title.dataset.userContent='';content.replaceChildren();
+  field('状态',labels[row.state]);
+  if(row.type==='design'){
+   field('输入需求',row.detail?.input||row.raw.requirement);field('预期输出',row.detail?.expected_output||row.raw.acceptance);
+   field('实现方案',row.detail?.solution);field('验证方式',row.detail?.verification);field('当前结论',row.detail?.conclusion);
+   field('前置需求',row.raw.depends_on);field('审查结论',row.review?.evidence);
+  }else{
+   const {raw,linked,worker,review,ruling}=row;
+   field('输入需求',linked.map(requirement=>requirement.id+' · '+requirement.requirement));field('输入',raw.inputs);
+   field('预期输出',raw.outputs);field('验收标准',linked.length?linked.map(requirement=>requirement.acceptance):raw.verification);
+   field('实施范围',raw.boundaries);field('验证方式',raw.verification);field('前置派单',raw.depends_on);
+   field('修改文件',raw.edit_files);field('测试文件',raw.test_files);field('检查编号',raw.check_ids);
+   field('Worker 结论',worker?.summary);field('审查结论',review?.summary|| (row.state==='accepted'?'已接收，未保存审查摘要':'尚无审查结论'));
+   field('待处理意见',review?.requests);field('Referee 结论',ruling?.summary);field('恢复要求',ruling?.requests);
+  }
+  dialog.showModal();close.focus();
  }
- refresh.addEventListener('click',()=>void load());panel.addEventListener('toggle',()=>{if(panel.open)void load();});
- panel.update=next=>{desired=JSON.stringify([next.workflow?.updated_at,next.workflow?.calls,next.workflow?.phase,next.workflow?.accepted]);if(panel.open&&desired!==loaded)void load();};
+ dialog.addEventListener('close',()=>{if(selectedTrigger?.isConnected)selectedTrigger.focus();else body.querySelector('li[data-assignment-id="'+CSS.escape(selected||'')+'"] button')?.focus();});
+ function render(){
+  if(!checkpoint)return;
+  const receipts=checkpoint.receipts||{},tasks=checkpoint.tasks||[],accepted=new Set(checkpoint.accepted||[]);
+  const spec=receipts['/contract/spec'],plan=receipts['/contract/work-plan'],requirements=spec?.requirements||[];
+  const designs=kind.value==='design';status.hidden=designs;
+  const frozenReview=receipts['/planning/design-review'];
+  const source=designs?requirements.map(raw=>{
+   const id=number(raw.id),reviewed=frozenReview?.spec_version===spec.version?frozenReview?.requirements?.[id]:null;
+   const detail=plan?.worker_details?.[id]||reviewed?.detail,review=plan?.approved_details?.[id]||reviewed?.review;
+   const state=review?.verdict==='accept'?'approved':review?.verdict==='revise'?'revise':detail?'submitted':'draft';
+   return {type:'design',id,raw,detail,review,title:raw.requirement,state};
+  }):tasks.map(raw=>{
+   const linked=requirements.filter(requirement=>(raw.requirements||[]).includes(requirement.id)||(raw.requirement_number?number(requirement.id)===raw.requirement_number:(raw.criterion_ids||[]).includes(requirement.criterion_id)));
+   const referee=receipts['/recovery/referee'];
+   return {type:'assignment',id:raw.id,raw,linked,title:raw.objective||raw.id,state:accepted.has(raw.id)?'accepted':raw.id===current?'current':'pending',worker:receipts[raw.id],review:receipts['/review/'+raw.id],ruling:referee?.task_id===raw.id?referee:null};
+  });
+  const query=search.value.trim().toLocaleLowerCase();
+  const matching=source.filter(row=>(designs||!status.value||status.value===row.state)&&(!query||[row.id,row.title,row.raw.module_id,row.raw.requirement_number,...(row.linked||[]).flatMap(req=>[req.id,number(req.id)])].join(' ').toLocaleLowerCase().includes(query)));
+  const focused=body.contains(document.activeElement)?document.activeElement.closest('[data-assignment-id]')?.dataset.assignmentId:null;
+  body.replaceChildren(...matching.map(row=>{
+   const item=element('li'),identity=element('strong',row.id),summary=element('span',row.title),badge=element('span',labels[row.state]),open=element('button','详情');
+   item.dataset.assignmentId=row.id;item.dataset.assignmentState=row.state;if(row.state==='current')item.setAttribute('aria-current','step');
+   identity.className='assignment-number';summary.className='assignment-summary';summary.dataset.userContent='';badge.className='assignment-state';
+   open.type='button';open.setAttribute('aria-label','查看 '+row.id+' 详情');open.addEventListener('click',()=>show(row,open));
+   item.append(identity,summary,badge,open);return item;
+  }));
+  if(focused)body.querySelector('li[data-assignment-id="'+CSS.escape(focused)+'"] button')?.focus();
+  notice.textContent=source.length?(matching.length?'显示 '+matching.length+' / '+source.length+' 条记录':'没有匹配的记录'):(designs?'尚未登记逐条需求':'尚未生成派单，当前仍在规划需求');
+ }
+ async function load(force=false){
+  if(!active||!panel.isConnected||busy||(!force&&desired===loaded))return;
+  busy=true;refresh.disabled=true;error.hidden=true;if(!checkpoint)notice.textContent='正在读取派单';const signature=desired;
+  try{const result=await transport.taskOperation(task.id,'detail');checkpoint=result.checkpoint;current=result.current_assignment;loaded=signature;render();}
+  catch(reason){error.textContent=reason.message||String(reason);error.hidden=false;if(!checkpoint)notice.textContent='';}
+  finally{busy=false;refresh.disabled=false;if(desired!==signature)void load();}
+ }
+ refresh.addEventListener('click',()=>void load(true));search.addEventListener('input',render);kind.addEventListener('change',render);status.addEventListener('change',render);
+ panel.setActive=value=>{active=value;void load();};
+ panel.update=next=>{desired=JSON.stringify([next.status,next.workflow?.calls,next.workflow?.phase,next.workflow?.accepted,next.workflow?.input_revision]);void load();};
  panel.update(task);return panel;
 }
 export function historyPanel(task,transport){
@@ -78,16 +122,18 @@ export function historyPanel(task,transport){
    item.className='delivery-card';item.dataset.assignmentId=row.id;item.dataset.deliveryState=row.status;item.setAttribute('aria-label',`交付任务 ${row.id}`);if(row.current)item.setAttribute('aria-current','step');
    header.className='delivery-card-header';identity.className='delivery-identity';number.className='delivery-number';number.dataset.userContent='';badge.className='delivery-state';identity.append(number,element('span',row.kind==='verification'?'独立验证':'任务交付'));header.append(identity,badge);heading.dataset.userContent='';item.append(header,heading);
    if(row.current){const current=element('span','当前任务');current.className='delivery-current';item.append(current);}
-   const output=element('section'),outputLabel=element('h4',row.accepted?'交付结果':'计划交付'),outputText=element('p',row.accepted?(row.summary||row.outputs||row.title||row.id):(row.outputs||row.title||row.id));output.className='delivery-output';outputText.dataset.userContent='';output.append(outputLabel,outputText);item.append(output);
-   if(row.files?.length){const files=element('ul');files.className='delivery-files';files.setAttribute('aria-label','交付产物');for(const file of row.files.slice(0,3)){const line=element('li'),name=element('code',file);name.dataset.userContent='';name.title=file;line.append(name);files.append(line);}if(row.files.length>3)files.append(element('li',`另有 ${row.files.length-3} 项产物，见任务详情`));item.append(files);}
+   const full=element('details'),context=element('p',[row.repository,row.module_id].filter(Boolean).join(' · '));
+   const description=element('p',row.title||row.id),expected=element('p',row.outputs||'未记录交付说明');
+   full.className='delivery-description';description.dataset.userContent=expected.dataset.userContent=context.dataset.userContent='';
+   full.append(element('summary','任务详情'),description,context,element('h4','计划交付'),expected);
+   if(row.summary){const summary=element('p',row.summary);summary.dataset.userContent='';full.append(element('h4',row.accepted?'交付结果':'阶段说明'),summary);}
+   rememberDisclosure(full,row.id+'/description');
+   if(row.files?.length){const files=element('ul');files.setAttribute('aria-label','交付产物');for(const file of row.files){const line=element('li',file);line.dataset.userContent='';files.append(line);}full.append(files);}
+   if(row.checks?.length){const checks=element('details'),list=element('ul');checks.className='delivery-checks';rememberDisclosure(checks,`${row.id}/checks`);checks.append(element('summary','检查与证据'));for(const check of row.checks){const record=element('li',`${check.check_id} · ${check.status} · ${check.command}`);record.dataset.userContent='';for(const artifact of check.artifacts||[]){const path=element('div',artifact);path.dataset.userContent='';record.append(path);}list.append(record);}checks.append(list);full.append(checks);}
    const footer=element('footer'),location=element('span',row.commit?(row.status==='historical'?'历史提交':row.merged?'已合入原分支':'已提交到任务分支，未合回原分支'):'尚未交付');footer.className='delivery-card-footer';location.className='delivery-location';footer.append(location);
    if(row.accepted_at)footer.append(timestamp(row.accepted_at));
-   if(row.commit){const button=element('button','查看提交');button.type='button';button.setAttribute('aria-label',`查看提交 ${row.id}`);button.addEventListener('click',()=>void show(row));const commit=element('code',row.commit.slice(0,12));commit.dataset.userContent='';button.append(commit);footer.append(button);}item.append(footer);
-   const full=element('details'),description=element('p',row.title||row.id),expected=element('p',row.outputs||'未记录交付说明'),context=element('p',`${row.repository} · ${row.module_id||''}`);full.className='delivery-description';description.dataset.userContent=expected.dataset.userContent=context.dataset.userContent='';full.append(element('summary','任务详情'),description,element('h4','计划交付'),expected,context);
-   if(row.summary){const summary=element('p',row.summary);summary.dataset.userContent='';full.append(element('h4','阶段说明'),summary);}
-   rememberDisclosure(full,`${row.id}/description`);
-   if(row.files?.length){const files=element('ul');for(const file of row.files){const line=element('li',file);line.dataset.userContent='';files.append(line);}full.append(files);}item.append(full);
-   if(row.checks?.length){const checks=element('details'),list=element('ul');checks.className='delivery-checks';rememberDisclosure(checks,`${row.id}/checks`);checks.append(element('summary','检查与证据'));for(const check of row.checks){const record=element('li',`${check.check_id} · ${check.status} · ${check.command}`);record.dataset.userContent='';for(const artifact of check.artifacts||[]){const path=element('div',artifact);path.dataset.userContent='';record.append(path);}list.append(record);}checks.append(list);item.append(checks);}body.append(item);
+   if(row.commit){const button=element('button','查看提交');button.type='button';button.setAttribute('aria-label',`查看提交 ${row.id}`);button.addEventListener('click',()=>void show(row));const commit=element('code',row.commit.slice(0,12));commit.dataset.userContent='';button.append(commit);footer.append(button);}
+   full.append(footer);item.append(full);body.append(item);
   }
   if(!visible.length){const empty=element('p',rows.length?'没有匹配的交付任务':'尚未生成派单');empty.className='delivery-empty';body.append(empty);}
  }

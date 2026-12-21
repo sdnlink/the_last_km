@@ -46,7 +46,6 @@ pub fn extract_native_output(output: &str) -> String {
     }
     result.into()
 }
-const MAX_REPORT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_ITEMS: usize = 200;
 const MAX_STRING_CHARS: usize = 16_000;
 const REQUIRED_FIELDS: &[&str] = &[
@@ -168,9 +167,6 @@ pub fn parse_report(
     stage: ProtocolStage,
     expected: ExpectedBindings<'_>,
 ) -> Result<ProtocolReport, ProtocolError> {
-    if raw_json.len() > MAX_REPORT_BYTES {
-        return Err(invalid("report exceeds 2 MiB"));
-    }
     let mut value: Value = serde_json::from_str(raw_json)
         .map_err(|error| ProtocolError::InvalidJson(error.to_string()))?;
     let object = value

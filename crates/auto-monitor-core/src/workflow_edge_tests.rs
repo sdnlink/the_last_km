@@ -2,6 +2,40 @@ use super::*;
 use project_pipeline::edge_tests::Project;
 
 #[test]
+fn new_input_on_legacy_code_task_adopts_serial_design_without_resetting_history() {
+    for task_type in ["code", "documentation"] {
+        let project = Project::new();
+        let mut state = project.state();
+        state.config.task_type = task_type.into();
+        state.calls = 104;
+        let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+            "binding":state.binding,"phase":"plan_assignments",
+            "tasks":[{"id":"ALREADY","depends_on":[]}],"accepted":["ALREADY"],
+            "budget":{"authorized":{"calls":1000},"used":{"calls":104}},
+            "receipts":{
+                "ALREADY":{"summary":"历史任务已接收"},
+                (crate::workflow_contract::WORK_PLAN):{"input_revision":state.binding.input_revision,"worker_details":{}}
+            }
+        })).unwrap();
+        fs::create_dir_all(&state.checkpoint_directory).unwrap();
+        create_run(&state.checkpoint_directory, &checkpoint).unwrap();
+        let old = checkpoint.clone();
+        let old_path = state.checkpoint_directory.clone();
+        state.config.requirement.push_str("\n补充一条需求");
+        update_input(&project.0, &mut state, &mut checkpoint).unwrap();
+        let saved = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+        assert_eq!(saved.phase, RunPhase::Plan);
+        assert_eq!(worker_design::required(&saved), task_type == "code");
+        assert_eq!(saved.accepted, old.accepted);
+        assert_eq!(saved.budget, old.budget);
+        assert_eq!(saved.receipts.get("ALREADY"), old.receipts.get("ALREADY"));
+        assert_eq!(state.calls, 104);
+        assert!(!saved.receipts.contains_key(crate::workflow_contract::WORK_PLAN));
+        assert_eq!(open_run(&old_path, &old.binding).unwrap(), old);
+    }
+}
+
+#[test]
 fn planning_report_correction_validates_stages_before_writing_and_preserves_original_stop() {
     let project = Project::new();
     let mut state = project.state();
@@ -91,7 +125,7 @@ fn detail_corrections_bind_the_current_submission_and_reviewer_digest() {
     state.config.task_type = "code".into();
     let requirement = json!({"id":"R1","criterion_id":"main:1"});
     let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
-        "binding":state.binding,"phase":"plan_assignments","tasks":[],"accepted":[],
+        "binding":state.binding,"phase":"plan_assignments","tasks":[{"id":"BUILD","depends_on":[]}],"accepted":[],
         "budget":{"authorized":{"calls":1000},"used":{"calls":12}},"receipts":{
             (worker_design::REQUIRED):1,
             "/contract/spec":{"input_revision":state.binding.input_revision,"version":"v1"},
@@ -101,12 +135,17 @@ fn detail_corrections_bind_the_current_submission_and_reviewer_digest() {
     })).unwrap();
     fs::create_dir_all(&state.checkpoint_directory).unwrap();
     create_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    persist(&project.0, &mut state).unwrap();
+    let observed = progress(&project.0).unwrap();
+    assert_eq!(observed["design_requirement"], "T-1");
+    assert_eq!(observed["assignment"]["id"], "BUILD");
     let mut submission = turn::template(RunPhase::PlanAssignments, &state, &checkpoint);
     submission["design_details"]["T-1"] = json!({"input":"原始需求","expected_output":"正确文本",
         "solution":"写入文本","verification":"逐字核对","conclusion":"等待审核"});
     worker_design::store(&mut checkpoint, &submission).unwrap();
     checkpoint.phase = RunPhase::Coverage;
     save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    assert_eq!(progress(&project.0).unwrap()["design_requirement"], "T-1");
     let mut review = turn::template(RunPhase::Coverage, &state, &checkpoint);
     review["design_reviews"]["T-1"]["verdict"] = json!("accept");
     review["design_reviews"]["T-1"]["evidence"] = json!("已核对预期输出和验证步骤");
@@ -115,6 +154,8 @@ fn detail_corrections_bind_the_current_submission_and_reviewer_digest() {
     state.last_error = "原报告摘要已失效".into();
     state.invalid_report = Some(review.clone());
     let draft = report_correction::draft(&project.0, &state).unwrap();
+    assert_eq!(draft["report"]["design_reviews"]["T-1"]["sha256"], "obsolete");
+    assert_eq!(draft["template"]["design_reviews"]["T-1"]["sha256"], valid_review["design_reviews"]["T-1"]["sha256"]);
     let payload = |report| json!({"revision":draft["revision"],"report":report});
     assert!(report_correction::correct(&project.0, &mut state, &payload(review))
         .unwrap_err().contains("原样 sha256"));
@@ -122,6 +163,22 @@ fn detail_corrections_bind_the_current_submission_and_reviewer_digest() {
     assert!(report_correction::correct(&project.0, &mut state, &payload(valid_review.clone())).is_ok());
     assert_eq!(state.pending, Some(valid_review));
     assert_eq!(open_run(&state.checkpoint_directory, &state.binding).unwrap(), checkpoint);
+    let mut legacy = checkpoint.clone();
+    legacy.receipts.remove(worker_design::REQUIRED);
+    legacy.receipts.get_mut(crate::workflow_contract::WORK_PLAN).unwrap().as_object_mut().unwrap().remove("pending_detail");
+    let proposal = json!({"plan":legacy.tasks});
+    legacy.receipts.insert(crate::workflow_contract::PROPOSAL.into(),proposal.clone());
+    legacy.receipts.insert(design_review::RECEIPT.into(),json!({"sequential":true,"spec_version":"v1",
+        "proposal":crate::execution_evidence::digest(proposal.to_string().as_bytes()),
+        "requirements":{"T-1":{"review":null}}}));
+    save_run(&state.checkpoint_directory, &legacy).unwrap();
+    assert_eq!(progress(&project.0).unwrap()["design_requirement"], "T-1");
+    legacy.receipts.get_mut(design_review::RECEIPT).unwrap()["requirements"]["T-1"]["review"]=json!({"verdict":"accept"});
+    save_run(&state.checkpoint_directory, &legacy).unwrap();
+    assert!(progress(&project.0).unwrap()["design_requirement"].is_null());
+    legacy.phase=RunPhase::Execute;
+    save_run(&state.checkpoint_directory, &legacy).unwrap();
+    assert!(progress(&project.0).unwrap()["design_requirement"].is_null());
 }
 
 #[test]

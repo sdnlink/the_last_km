@@ -2,6 +2,32 @@ use super::*;
 use crate::run_checkpoint::{RunBinding, RunBudget};
 
 #[test]
+fn replanning_resolves_referenced_scripts_without_replacing_explicit_changes() {
+    let mut state = checkpoint();
+    let original = json!({"id":"A-8","source":"printf original"});
+    let syntax = json!({"id":"A-2","source":"printf syntax"});
+    let unused = json!({"id":"A-4","source":"printf unused"});
+    state.receipts.insert(TESTS.into(), json!([original, syntax, unused]));
+    let proposal = json!({"spec":[{"id":"R1","criterion_id":"main:1",
+        "requirement":"保留原检查","acceptance":"检查脚本完整",
+        "check_ids":["A-8"],"precheck_ids":["A-2:syntax"]}],
+        "acceptance_tests":[{"id":"A-8","source":"printf changed"}]});
+    let requirements = draft(&proposal).unwrap().unwrap();
+    let resolved = replanning_tests(&state, &proposal, &requirements).unwrap();
+    assert_eq!(json!(resolved), json!([proposal["acceptance_tests"][0], syntax]));
+    assert_eq!(state.receipts[TESTS], json!([original, syntax, unused]));
+
+    let explicit = json!({"acceptance_tests":[original]});
+    assert_eq!(json!(replanning_tests(&state, &explicit, &[]).unwrap()), json!([original]));
+
+    let mut oversized = proposal.clone();
+    oversized["acceptance_tests"] = json!((10..40).map(|id| {
+        json!({"id":format!("A-{id}"),"source":"printf new"})
+    }).collect::<Vec<_>>());
+    assert!(replanning_tests(&state, &oversized, &requirements).unwrap_err().contains("最多 30 个"));
+}
+
+#[test]
 fn shared_interfaces_are_bound_to_the_frozen_spec() {
     let mut state = checkpoint();
     let mut report = json!({"spec":state.receipts[SPEC]["requirements"], "shared_interfaces":[]});

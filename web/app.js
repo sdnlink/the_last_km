@@ -29,8 +29,20 @@ const layoutButton = document.querySelector("#layout-toggle");
 initializeLayout({ root: layoutRoot, button: layoutButton });
 initializeTheme(document.documentElement, document.querySelector("#theme-toggle"));
 const search = document.querySelector("#task-search");
-const filterTasks = () => { for (const button of taskButtons) button.hidden = !button.getAttribute("aria-label").toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()); };
+const taskFilter=document.querySelector('#task-filter'),taskSearchEmpty=document.querySelector('#task-search-empty');
+// AM-CONTRACT UI-NAV: 任务搜索和状态筛选只改变摘要可见性，保留当前任务视图。
+function filterTasks(){
+ const query=search.value.trim().toLocaleLowerCase();let matches=0;
+ for(const button of taskButtons){
+  const {taskId,taskState}=button.dataset;
+  const state=activeStates.has(taskState)?'active':taskState==='Succeeded'?'done':['Failed','Paused','Stopped','Interrupted'].includes(taskState)?'attention':'';
+  button.hidden=Boolean((taskFilter.value&&state!==taskFilter.value)||!((taskId+' '+button.getAttribute('aria-label')).toLocaleLowerCase().includes(query)));
+  if(!button.hidden)matches++;
+ }
+ taskSearchEmpty.hidden=matches>0||(!query&&!taskFilter.value);
+}
 search.addEventListener("input", filterTasks);
+taskFilter.addEventListener('change',filterTasks);
 const statuses = { Pending: "待运行", Running: "运行中", Pausing: "暂停中", Paused: "已暂停", Stopping: "停止中", Stopped: "已停止", Interrupted: "运行中断", Succeeded: "命令执行完成", Failed: "失败" };
 let transport, taskPoller;
 const activeStates = new Set(["Running", "Pausing", "Stopping"]);
@@ -116,7 +128,7 @@ async function showTaskDirectories(taskId, trigger) {
   for(const button of view?.management.querySelectorAll(':scope>.management-actions>button')||[]){
     add(button.textContent,()=>{if(button.dataset.action==='delete'&&!confirm(`删除任务“${view.task.name}”？此操作不可撤销。`))return;button.click();},button);
   }
-  if(view?.task.kind==='agent')add('修正角色报告',()=>{taskButtons.find(button=>button.dataset.taskId===taskId)?.click();view.management.showModal();view.management.querySelector('details').open=true;});
+  if(view?.task.kind==='agent')add('修正角色报告',()=>{taskButtons.find(button=>button.dataset.taskId===taskId)?.click();view.management.openCorrection();});
   taskDirectoryDialog.replaceChildren(actions,content,error);
   const rect=trigger.getBoundingClientRect();taskDirectoryDialog.style.left=`${Math.max(8,Math.min(rect.right+8,innerWidth-288))}px`;taskDirectoryDialog.style.top=`${Math.max(8,Math.min(rect.top,innerHeight-360))}px`;
   taskDirectoryDialog.showPopover();actions.querySelector('button:not([hidden]):not(:disabled)')?.focus();
@@ -260,13 +272,17 @@ function addTask(task, transport) {
   page.setAttribute("aria-label", task.name);
   const toolbar = document.createElement("header");
   toolbar.className = "task-toolbar";
+  const identity=document.createElement('div');identity.className='task-identity';
+  const taskName=document.createElement('h1');taskName.textContent=task.name;taskName.dataset.userContent='';
+  const taskNumber=document.createElement('span');taskNumber.textContent=task.id;taskNumber.dataset.userContent='';
+  identity.append(taskName,taskNumber);toolbar.append(identity);
   const taskStatus = document.createElement("span");
   taskStatus.className = "status task-status";
   taskStatus.dataset.kind = task.kind || "command";
   setStatus(taskStatus, task.status);
   const actions = document.createElement("div");
   actions.className = "task-actions";
-  actions.append(taskStatus);
+  identity.append(taskStatus);
   const controls = new Map();
   for (const [action, label] of [["start", "运行任务"], ["resume", "恢复任务"], ["pause", "在模块结束后暂停"], ["stop", "停止当前命令"]]) {
     const button = document.createElement("button");
@@ -327,7 +343,10 @@ function addTask(task, transport) {
   page.append(management);
   if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
   const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));page.append(dashboard.statistics);
+  dashboard.panel.addEventListener('open-report-correction',()=>management.openCorrection());
   const workspace=workspaceTabs(page,task);
+  const menu=document.createElement('button');menu.type='button';menu.textContent='任务操作';menu.className='task-operations';menu.setAttribute('aria-haspopup','menu');
+  menu.addEventListener('click',()=>void showTaskDirectories(task.id,menu));actions.append(menu);
   const confirmation=document.createElement("button");
   confirmation.type="button";
   confirmation.hidden=true;
@@ -388,7 +407,6 @@ function addTask(task, transport) {
     }
   });
   taskButtons.push(button);
-  filterTasks();
   taskList.append(button);
   document.querySelector("#task-count").textContent = `${taskButtons.length} 个任务`;
   updateTask(task);
@@ -468,6 +486,7 @@ function updateTask(task) {
     indicator.dataset.state = task.status;
     indicator.setAttribute('aria-label', statuses[task.status] ?? task.status);
     indicator.title = statuses[task.status] ?? task.status;
+    filterTasks();
   }
   if (!visible(view)) return;
   const snapshot = JSON.stringify(task);
@@ -495,6 +514,7 @@ const refreshTasks = createRefreshQueue(async () => {
   if (!foreground()) return;
   updateRunningTasks(tasks);
   const incoming = new Set(tasks.map(task => task.id));
+  const previousCount = taskButtons.length;
   let removedCurrent = false;
   for (let index=taskButtons.length-1; index>=0; index--) {
     const button=taskButtons[index];
@@ -509,6 +529,7 @@ const refreshTasks = createRefreshQueue(async () => {
     button.remove();
     taskButtons.splice(index, 1);
   }
+  if (taskButtons.length !== previousCount) filterTasks();
   for (const task of tasks) {
     if (!views.has(task.id)) addTask(task, transport);
     else updateTask(task);

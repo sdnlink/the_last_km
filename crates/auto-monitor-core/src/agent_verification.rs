@@ -4,6 +4,7 @@
 // AM-CONTRACT NCC-03: 使用已冻结的采集工具在同一只读候选上运行测试。
 // AM-CONTRACT NCC-04: 直接调用采集工具时共用候选检查的隔离、超时及原始日志。
 // AM-CONTRACT NCT-01: 每次客观检查和采集使用本轮执行目录内独立的临时目录。
+// AM-CONTRACT RF-02: 验收校验、基线执行和规格冻结使用同一批解析后的验收脚本。
 //! Coordinator-owned checks against the exact submitted Git tree.
 use super::*;
 use crate::workflow_contract;
@@ -87,7 +88,7 @@ pub(super) fn validate_draft(
                 &json!({"acceptance_tests":checkpoint.receipts.get(workflow_contract::TESTS)}),
             )?
         } else {
-            workflow_contract::acceptance_tests(report)?
+            workflow_contract::replanning_tests(checkpoint, report, &spec)?
         };
         let frozen_tests = workflow_contract::acceptance_tests(&json!({
             "acceptance_tests":checkpoint.receipts.get(workflow_contract::TESTS)
@@ -268,7 +269,7 @@ pub(super) fn freeze_draft(
 ) -> Result<(), String> {
     let requirements = workflow_contract::draft(report)?
         .ok_or("缺少结构化需求，请在 spec 逐条填写需求和验收标准")?;
-    let tests = workflow_contract::acceptance_tests(report)?;
+    let tests = workflow_contract::replanning_tests(checkpoint, report, &requirements)?;
     let commands = spec_commands(state, checkpoint)?;
     let catalog = acceptance::catalog(&state.config);
     let modules = acceptance::module_criteria(&catalog);
@@ -361,7 +362,7 @@ pub(super) fn spec_check(
         .get(workflow_contract::PROPOSAL)
         .ok_or("缺少待验证需求")?;
     let mut requirements = workflow_contract::draft(proposal)?.ok_or("缺少结构化需求")?;
-    let tests = workflow_contract::acceptance_tests(proposal)?;
+    let tests = workflow_contract::replanning_tests(checkpoint, proposal, &requirements)?;
     let mut retained_checks = None;
     let affected = match workflow_contract::changed_requirements(checkpoint, &requirements, &tests)?
     {

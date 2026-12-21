@@ -41,6 +41,16 @@ fn report(action: &str) -> Value {
 }
 
 #[test]
+fn a_structured_detail_report_can_exceed_two_mib_without_truncation() {
+    let mut value = report("submit_detail");
+    let solution = "界".repeat(750_000);
+    value["design_details"] = json!({"T-1":{"solution":solution,"verification":"实测"}});
+    assert!(value.to_string().len() > 2 * 1024 * 1024);
+    let parsed = parse(&value, ProtocolStage::PlanAssignments).unwrap();
+    assert_eq!(parsed.value()["design_details"], value["design_details"]);
+}
+
+#[test]
 fn only_reviewer_acceptance_can_select_the_next_coverage_handoff() {
     for mode in [json!("continue"), json!("coverage"), Value::Null] {
         let mut value = report("accept");

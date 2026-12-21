@@ -623,11 +623,19 @@ pub fn progress(directory: &Path) -> Result<Value, String> {
                 "wait_condition": recovery_wait["condition"],
             })
         });
+    let design_requirement = match checkpoint.phase {
+        RunPhase::PlanAssignments => worker_design::next(&checkpoint).map(|(number, _)| number),
+        RunPhase::Coverage => worker_design::pending(&checkpoint)
+            .and_then(|detail| detail["number"].as_str())
+            .or_else(|| design_review::current(&checkpoint).and_then(design_review::next).map(|(number, _)| number))
+            .map(str::to_owned),
+        _ => None,
+    };
     let approval = plan_approval::status(&state, &checkpoint, false);
     let intervention = workflow_intervention(&state, &checkpoint, &approval, &recovery_wait);
-    Ok(
-        json!({"input_reviews":input_review::status(directory)?,"input_review_usage":input_review::ledger(state.input_review_ledger.as_deref())?,"total_usage":state.used_budget(),"task_type":state.config.task_type,"directory_project":state.directory_project.as_ref().map(|p|&p.path),"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":recovery_wait,"recovery_followup":crate::native_followup::status(directory),"execution_blocker":execution_blocker,"intervention":intervention,"project_pipeline":state.project_policies,"recovery_replan_revision":report_correction::replan_revision(&state,&checkpoint),"plan_approval":approval}),
-    )
+    let mut result = json!({"input_reviews":input_review::status(directory)?,"input_review_usage":input_review::ledger(state.input_review_ledger.as_deref())?,"total_usage":state.used_budget(),"task_type":state.config.task_type,"directory_project":state.directory_project.as_ref().map(|p|&p.path),"repository":state.active_repository,"repositories":state.repository_workspaces,"calls":state.calls,"elapsed_seconds":state.elapsed_seconds,"error":state.last_error,"deliveries":state.deliveries,"acceptance":acceptance::status(&state,&checkpoint),"updated_at":state.updated_at,"phase":checkpoint.phase,"assignment":checkpoint.next_pending(),"accepted":checkpoint.accepted,"active_since":state.active_since,"usage_reports":state.usage_reports,"provider_usage":state.provider_usage,"max_tokens":state.config.max_tokens,"max_cost_usd":state.config.max_cost_usd,"max_storage_mb":state.config.max_storage_mb,"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"max_history_mb":state.config.max_history_mb,"max_agent_state_mb":state.config.max_agent_state_mb,"max_shared_cache_mb":state.config.max_shared_cache_mb,"resource_usage":crate::native_quota::saved(directory),"requirement_queue":state.requirement_queue,"pending_inputs":pending_inputs(directory)?,"paseo_sessions":paseo_sessions,"max_agent_calls":state.config.max_agent_calls,"max_runtime_seconds":state.config.max_runtime_seconds,"execution_policy":state.config.execution_policy(),"recovery_wait":recovery_wait,"recovery_followup":crate::native_followup::status(directory),"execution_blocker":execution_blocker,"intervention":intervention,"project_pipeline":state.project_policies,"recovery_replan_revision":report_correction::replan_revision(&state,&checkpoint),"plan_approval":approval});
+    result["design_requirement"] = json!(design_requirement);
+    Ok(result)
 }
 
 fn workflow_intervention(
@@ -1533,7 +1541,8 @@ pub fn run(
         }
         if checkpoint.phase == RunPhase::SpecCheck {
             if let Some(proposal) = checkpoint.receipts.get(crate::workflow_contract::PROPOSAL) {
-                let tests = crate::workflow_contract::acceptance_tests(proposal)?;
+                let requirements = crate::workflow_contract::draft(proposal)?.unwrap_or_default();
+                let tests = crate::workflow_contract::replanning_tests(&checkpoint, proposal, &requirements)?;
                 if let Err(reason) = verification::validate_test_shells(&tests) {
                     state.invalid_report = Some(proposal.clone());
                     state.last_error = format!("report-format: {reason}");

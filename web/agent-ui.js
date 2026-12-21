@@ -8,6 +8,7 @@ import {browserPanel} from "./browser-ui.js";
 import { acceptanceEditor, acceptanceView, designDelivery, planApproval, frozenRequirementsView } from "./acceptance-ui.js";
 import {resourceFields,configureResourceFields,resourceInput,resourceCreation,resourcePanel} from "./resource-ui.js";
 import { projectChecks } from "./project-checks-ui.js";
+import { workflowStepId } from "./workspace-ui.js";
 export function automaticRecoveryPending(task) {
   return task.kind === "agent" && ["Failed", "Interrupted"].includes(task.status)
     && ["waiting", "starting"].includes(task.workflow?.recovery_wait?.status);
@@ -807,7 +808,7 @@ export function agentPanel(task, transport, refresh, report) {
     const probeTime=waiting&&recovery.next_probe_at?new Date(recovery.next_probe_at*1000):null;
     const probeLabel=probeTime&&!Number.isNaN(probeTime.valueOf())?` · 下次探测 ${probeTime.toLocaleTimeString(document.documentElement.lang)}`:"";
     const waitReason=waiting?(recovery.last_error||recovery.condition):"";
-    const text = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflow.assignment?.id || ""} · ${workflow.total_usage?.calls??workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}${probeLabel}${waitReason&&waitReason!==workflow.error?` · ${waitReason}`:""}`;
+    const text = `${multipleRepositories?`${workflow.repository} · `:""}${next.status === "Succeeded" ? completed : stage} ${workflowStepId(workflow) || ""} · ${workflow.total_usage?.calls??workflow.calls} 次调用 · ${Math.round(elapsed)} 秒${workflow.error ? ` · ${workflow.error}` : ""}${probeLabel}${waitReason&&waitReason!==workflow.error?` · ${waitReason}`:""}`;
     if(progress.textContent!==text)progress.textContent=text;
   };
   panel.update = (next) => {

@@ -549,6 +549,7 @@ pub(super) fn routing_error(error: crate::supervisor::RouteError) -> String {
 // AM-CONTRACT RSF-01: 规划提示说明 spec 与 acceptance 的原生 JSON 类型。
 // AM-CONTRACT PCF-01: 汇总派单时说明准备、实施及最终验收各自的编号范围。
 // AM-CONTRACT CAK-01: Worker 和 Reviewer 共用派单 kind 合同，审核引用当前提案字段。
+// AM-CONTRACT DF-02: Worker 详设提交及修正提示说明必填字段。
 fn prompt(context: &Value, report: &Path) -> String {
     let data = context.to_string().replace('<', r"\u003c").replace('>', r"\u003e");
     if context["stage"] == "arbitrate" {
@@ -561,6 +562,13 @@ fn prompt(context: &Value, report: &Path) -> String {
     };
     let assembling_code_plan = context["stage"] == "plan_assignments"
         && context["task_type"] == "code" && context["report_template"]["action"] == "dispatch";
+    let detail_format = if context["stage"] == "plan_assignments"
+        && context["report_template"]["action"] == "submit_detail"
+    {
+        "在 design_details 中，模板要求的 input、expected_output、solution、verification、conclusion 均填写非空字符串。\n\n"
+    } else {
+        ""
+    };
     let coverage_review = context["stage"] == "coverage" && context["pending_worker_detail"].is_null();
     let preparation_scope = if assembling_code_plan {
         "每个仓库的四个准备派单均使用该仓库本轮计划全部验收编号的并集，四份准备产物也使用同一组 criterion_ids。实施与模块验收只声明各自交付的编号。若前置需求与后续需求有依赖关系，在独立业务派单之间安排依赖，最终只读验收仍覆盖整项。\n\n"
@@ -577,7 +585,7 @@ fn prompt(context: &Value, report: &Path) -> String {
     } else {
         ""
     };
-    format!("按本轮 handoff 指定的角色执行 Auto Monitor 工作流，仅执行本轮 stage 所属工作，最终回复只返回一个 JSON 报告，原生 CLI 会将它保存至 {}。显式 adapter 按其协议写入 report 路径。\n\n{spec_format}{preparation_scope}{assignment_kind}{review_basis}\
+    format!("按本轮 handoff 指定的角色执行 Auto Monitor 工作流，仅执行本轮 stage 所属工作，最终回复只返回一个 JSON 报告，原生 CLI 会将它保存至 {}。显式 adapter 按其协议写入 report 路径。\n\n{spec_format}{detail_format}{preparation_scope}{assignment_kind}{review_basis}\
     Worker 修改授权文件并运行所有检查、准备环境和采集真实证据；Reviewer/独立覆盖会话只读，判断业务验收；Referee 诊断异常并决定有限恢复。Watcher 只检查协议、绑定和派单格式，不替代角色验收。\n\
     本轮输入 skills 包含按角色和当前派单选择的内置技能正文及来源摘要，按 guidance 应用，沿用本轮协议和职责。技能只指导当前已授权工作，不新增交付范围，不扩大文件权限、改变报告格式或替代用户明确要求；source 仅用于追溯内置版本，直接使用已提供的正文，不要求从工作区或安装目录读取 SKILL.md。技能中的外部参考不属于本轮执行证据。\n\
     按完整可独立使用业务闭环派单，复用已有 UI 和有效证据。源码、测试、持久化及失败恢复归同一派单。保留已接收工作及编号。remaining_assignments 是尚未接收的完整派单；收到追加需求后核对当前候选和 /input/ 记录，修订必要范围。未列入新计划的旧派单会保留；确实不再需要时在 retired_task_ids 明确列出待撤销编号，禁止撤销已接收工作。\n\
@@ -1890,9 +1898,6 @@ pub(super) fn invoke(
         // an execution failure that may dispatch a different role.
         return Ok(Value::String("角色进程退出成功，但没有提交报告".into()));
     }
-    if fs::metadata(&report).map_err(err)?.len() > 2 * 1024 * 1024 {
-        return Ok(Value::String("角色报告超过 2 MiB".into()));
-    }
     let bytes = fs::read(report).map_err(err)?;
     Ok(serde_json::from_slice::<Value>(&bytes)
         .ok().filter(|value| !value.is_null())
@@ -1902,6 +1907,18 @@ pub(super) fn invoke(
 #[cfg(test)]
 mod prompt_tests {
     use super::*;
+
+    #[test]
+    fn worker_detail_prompt_states_the_required_fields_during_submission_and_repair() {
+        let mut context = json!({"stage":"plan_assignments","report_template":{"action":"submit_detail"}});
+        for repair_only in [false, true] {
+            context["repair_only"] = json!(repair_only);
+            let text = prompt(&context, Path::new("report.json"));
+            assert!(text.contains("input、expected_output、solution、verification、conclusion 均填写非空字符串"));
+        }
+        context["report_template"]["action"] = json!("dispatch");
+        assert!(!prompt(&context, Path::new("report.json")).contains("input、expected_output、solution、verification、conclusion 均填写非空字符串"));
+    }
 
     #[test]
     fn code_plan_summary_distinguishes_preparation_and_delivery_criteria() {

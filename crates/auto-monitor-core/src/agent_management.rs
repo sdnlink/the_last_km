@@ -67,8 +67,13 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
         }
         "detail" | "progress" | "history" => {
             let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+            let current_assignment = if checkpoint.phase == RunPhase::Done {
+                None
+            } else {
+                checkpoint.next_pending().map(|task| &task.id)
+            };
             return Ok(
-                json!({"workflow":state,"checkpoint":checkpoint,"acceptance":acceptance::status(&state,&checkpoint)}),
+                json!({"workflow":state,"checkpoint":checkpoint,"current_assignment":current_assignment,"acceptance":acceptance::status(&state,&checkpoint)}),
             );
         }
         "cache-cleanup" => {
@@ -359,6 +364,10 @@ pub(super) fn update_input(
         .join(&state.binding.input_revision);
     checkpoint.binding = state.binding.clone();
     checkpoint.phase = RunPhase::Plan;
+    // An archived input keeps its original protocol. A fresh code revision starts with serial design.
+    if state.config.task_type == "code" {
+        checkpoint.receipts.insert(worker_design::REQUIRED.into(), json!(1));
+    }
     checkpoint.receipts.remove("/planning/proposal");
     checkpoint.receipts.remove("/planning/feedback");
     checkpoint

@@ -29,13 +29,16 @@ for(const width of [1100,390])test(`delivery overview, filters and retained deta
   window.panel=historyPanel({id:'task-1',status:'Paused'},transport);document.querySelector('main').append(window.panel);window.panel.open=true;
  });
  const panel=page.locator('.history-panel'),first=panel.locator('[data-assignment-id="T-1"]');
- await first.getByText('交付结果',{exact:true}).waitFor();
+ const description=first.locator('.delivery-description'),checks=first.locator('.delivery-checks');
+ const details=description.locator(':scope>summary');
+ await details.waitFor();
  assert.deepEqual(await panel.getByRole('definition').allTextContents(),['7','2','1','3']);
  assert.equal(await panel.locator('.delivery-card').count(),7);
  assert.equal(await panel.locator('.delivery-card img').count(),0);
- await first.getByRole('list',{name:'交付产物',exact:true}).getByText('docs/design.md',{exact:true}).waitFor();
- await first.getByText('另有 1 项产物，见任务详情',{exact:true}).waitFor();
- const third=panel.locator('[data-assignment-id="T-3"]');await third.getByText('当前任务',{exact:true}).waitFor();await third.locator('.delivery-output').getByText('计划交付',{exact:true}).waitFor();
+ assert.equal(await first.getByText('交付结果',{exact:true}).isVisible(),false);
+ assert.equal(await first.getByRole('list',{name:'交付产物',exact:true}).count(),0);
+ assert.equal(await first.getByRole('button',{name:'查看提交 T-1',exact:true}).count(),0);
+ const third=panel.locator('[data-assignment-id="T-3"]');await third.getByText('当前任务',{exact:true}).waitFor();assert.equal(await third.getByText('计划交付',{exact:true}).isVisible(),false);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const search=panel.getByRole('searchbox',{name:'搜索交付任务',exact:true}),status=panel.getByLabel('筛选交付状态',{exact:true}),module=panel.getByLabel('筛选业务模块',{exact:true});
  await search.fill('docs/flows.md');assert.equal(await panel.locator('.delivery-card').count(),1);await search.fill('无匹配内容');await panel.getByText('没有匹配的交付任务',{exact:true}).waitFor();await search.fill('');
@@ -48,13 +51,15 @@ for(const width of [1100,390])test(`delivery overview, filters and retained deta
  await page.evaluate(()=>window.versionFail=false);await panel.getByRole('button',{name:'刷新交付版本',exact:true}).click();await panel.locator('pre').getByText(/完整原始版本记录/).waitFor();if(process.env.AUTO_MONITOR_UI_SCREENSHOTS)await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`version-detail-${width}.png`)});await panel.getByRole('button',{name:'返回交付列表',exact:true}).click();assert.equal(await panel.getByRole('button',{name:'查看版本详情',exact:true}).evaluate(node=>node===document.activeElement),true);
  await panel.getByRole('button',{name:'查看审计详情',exact:true}).click();await panel.getByRole('heading',{name:'审计引用详情',exact:true}).waitFor();assert.equal(await panel.getByRole('button',{name:'执行操作',exact:true}).isDisabled(),true);await panel.getByRole('button',{name:'返回交付列表',exact:true}).click();
 
- const description=first.locator('.delivery-description'),checks=first.locator('.delivery-checks');await description.locator('summary').click();await checks.locator('summary').click();
+ await details.click();await checks.locator('summary').click();
+ await first.getByText('交付结果',{exact:true}).waitFor();
+ await first.getByRole('list',{name:'交付产物',exact:true}).getByText('docs/design.md',{exact:true}).waitFor();
  await description.getByText('docs/acceptance.md',{exact:true}).waitFor();await checks.getByText(/历史准备失败仍保留/).waitFor();
  await panel.getByRole('button',{name:'刷新业务进度',exact:true}).click();assert.equal(await description.evaluate(node=>node.open),true);assert.equal(await checks.evaluate(node=>node.open),true);
- await description.locator('summary').click();await checks.locator('summary').click();
+ await checks.locator('summary').click();await details.click();
  await page.evaluate(()=>window.fail=true);await panel.getByRole('button',{name:'刷新业务进度',exact:true}).click();await panel.getByRole('alert').getByText('交付读取测试失败',{exact:true}).waitFor();assert.equal(await panel.locator('.delivery-card').count(),7);
  await page.evaluate(()=>window.fail=false);await panel.getByRole('button',{name:'刷新业务进度',exact:true}).click();
- await first.getByRole('button',{name:'查看提交 T-1',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Git 交付详情',exact:true});await dialog.getByRole('alert').getByText('提交详情读取失败',{exact:true}).waitFor();await dialog.getByRole('button',{name:'关闭提交详情',exact:true}).click();
+ await details.click();await first.getByRole('button',{name:'查看提交 T-1',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Git 交付详情',exact:true});await dialog.getByRole('alert').getByText('提交详情读取失败',{exact:true}).waitFor();await dialog.getByRole('button',{name:'关闭提交详情',exact:true}).click();
  await page.evaluate(()=>window.gitFail=false);await first.getByRole('button',{name:'查看提交 T-1',exact:true}).click();await dialog.getByText('docs/design.md',{exact:true}).waitFor();await dialog.getByRole('button',{name:'关闭提交详情',exact:true}).click();
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await panel.locator('.delivery-record-summary').screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`record-summary-${width}.png`)});await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`overview-light-${width}.png`)});await page.evaluate(()=>document.documentElement.dataset.theme='dark');await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`overview-dark-${width}.png`)});}
  await page.evaluate(()=>{window.result.assignments=[];window.result.task_branch=null;});await panel.getByRole('button',{name:'刷新业务进度',exact:true}).click();await panel.getByText('尚未生成派单',{exact:true}).waitFor();

@@ -189,7 +189,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   assert.equal(manifest.repositories.length,2);assert.equal(manifest.current,true);
   await page.reload();await page.locator('.task-button[aria-pressed="true"][data-task-state="Succeeded"]').waitFor();
   await openWorkspaceSection(page,"派单与审查记录");
-  await page.waitForFunction(()=>document.querySelectorAll('.assignment-records [data-assignment-id]>p').length===3&&[...document.querySelectorAll('.assignment-records [data-assignment-id]>p')].every(node=>node.textContent==='已接收'));
+  await page.waitForFunction(()=>document.querySelectorAll('.assignment-records [data-assignment-id]>.assignment-state').length===3&&[...document.querySelectorAll('.assignment-records [data-assignment-id]>.assignment-state')].every(node=>node.textContent==='已接收'));
   const originalReport=JSON.stringify(JSON.parse(await readFile(path.join(root,"state/native-runs/task-1/workflow.json"),"utf8")).deliveries);
   const workflowFile=path.join(root,"state/native-runs/task-1/workflow.json");
   let saved=JSON.parse(await readFile(workflowFile,"utf8"));
@@ -221,7 +221,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   }
   assert.deepEqual(appearanceErrors,[]);
   await openWorkspaceSection(page,"派单与审查记录");
-  await page.waitForFunction(()=>document.querySelectorAll('.assignment-records [data-assignment-id]>p').length===3&&[...document.querySelectorAll('.assignment-records [data-assignment-id]>p')].every(node=>node.textContent==='已接收'));
+  await page.waitForFunction(()=>document.querySelectorAll('.assignment-records [data-assignment-id]>.assignment-state').length===3&&[...document.querySelectorAll('.assignment-records [data-assignment-id]>.assignment-state')].every(node=>node.textContent==='已接收'));
   assert.equal(saved.config.attachments.length,1);
   assert.match(await readFile(saved.config.attachments[0],"utf8"),/必须是 delivered/);
   await openWorkspaceSection(page,"待处理与后续需求");

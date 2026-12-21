@@ -1,5 +1,6 @@
 // AM-CONTRACT FLOW-12: 根据工具结果与当前源码候选安排后继。 验收 FLOW2。
 // AM-CONTRACT P5: preparation_round_key按输入、冻结版本、仓库、准备阶段生成计数键，不含候选或产物路径；may_attempt保留原重复失败门；finish_verification另记准备计数且累计rounds和预算不清零。验收REC2
+// AM-CONTRACT RF-01: 用当前提案和冻结回执解析有引用的旧脚本，保留源码、解释器及变更许可边界。
 //! Structured artifacts owned by the deterministic workflow coordinator.
 use crate::run_checkpoint::{RunCheckpoint, RunPhase, RunTask};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -181,6 +182,37 @@ pub(crate) fn acceptance_tests(report: &Value) -> Result<Vec<AcceptanceTest>, St
         return Err("验收程序最多 30 个，须使用唯一 A- 编号并提供有效的脚本内容".into());
     }
     Ok(rows)
+}
+
+pub(crate) fn replanning_tests(
+    state: &RunCheckpoint,
+    proposal: &Value,
+    requirements: &[Requirement],
+) -> Result<Vec<AcceptanceTest>, String> {
+    let proposed = acceptance_tests(proposal)?;
+    let Some(frozen) = state.receipts.get(TESTS) else {
+        return Ok(proposed);
+    };
+    let previous = acceptance_tests(&json!({"acceptance_tests": frozen}))?;
+    let references: BTreeSet<_> = requirements.iter()
+        .flat_map(|row| row.check_ids.iter().chain(&row.precheck_ids))
+        .map(|id| id.strip_suffix(":syntax").unwrap_or(id))
+        .collect();
+    let inherited = previous.iter().filter(|test| {
+        references.contains(test.id.as_str()) && !proposed.iter().any(|item| item.id == test.id)
+    });
+    let mut restored: Vec<_> = inherited.cloned().collect();
+    if restored.is_empty() {
+        return Ok(proposed);
+    }
+    restored.extend(proposed);
+    if restored.len() > 30 {
+        return Err("包含继承脚本在内，验收程序最多 30 个".into());
+    }
+    let positions: BTreeMap<_, _> = previous.iter().enumerate()
+        .map(|(position, test)| (test.id.as_str(), position)).collect();
+    restored.sort_by_key(|test| positions.get(test.id.as_str()).copied().unwrap_or(usize::MAX));
+    Ok(restored)
 }
 
 #[derive(Deserialize, Serialize)]
@@ -652,7 +684,7 @@ pub(crate) fn freeze(state: &mut RunCheckpoint, proposal: &Value) -> Result<(), 
     let tests = if planning_spec(state).is_some() {
         acceptance_tests(&json!({"acceptance_tests":state.receipts.get(TESTS)}))?
     } else {
-        acceptance_tests(proposal)?
+        replanning_tests(state, proposal, &requirements)?
     };
     freeze_requirements(state, requirements, tests)
 }

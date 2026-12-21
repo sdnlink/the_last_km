@@ -113,8 +113,6 @@ def schema(stage, *, bindings=None, reference_ids=None, module_ids=None, issue_i
 
 
 def parse(text, stage, *, task_id='', candidate_id='', input_revision='', module_ids=None, issue_ids=None):
-    if len(text.encode('utf-8')) > 2*1024*1024:
-        raise ValueError('角色报告超过 2 MiB，请保留具体证据路径并缩短报告。')
     value = json.loads(text)
     if stage == 'review' and isinstance(value, dict):
         value.setdefault('progress', None)

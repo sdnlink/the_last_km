@@ -146,14 +146,16 @@ fn revision(state: &WorkflowState, phase: RunPhase, report: &Value) -> String {
             .as_bytes(),
     )
 }
+// AM-CONTRACT UI-FIX: 读出同一检查点的原始报告和规范模板，沿原修正事务提交。
 pub(super) fn draft(directory: &Path, state: &WorkflowState) -> Result<Value, String> {
     let checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
     let Some((phase, report)) = selected(directory, state, &checkpoint)? else {
         return Ok(json!({"available":false,"reason":"没有待修正的角色报告"}));
     };
-    Ok(
-        json!({"available":true,"stage":phase,"revision":revision(state,phase,&report),"report":report,"binding":state.binding,"call":state.calls,"error":state.last_error}),
-    )
+    let template = turn::template(phase, state, &checkpoint);
+    Ok(json!({"available":true,"stage":phase,"revision":revision(state,phase,&report),
+        "report":report,"template":template,"binding":state.binding,"call":state.calls,
+        "error":state.last_error}))
 }
 pub(super) fn correct(
     directory: &Path,
@@ -177,9 +179,6 @@ pub(super) fn correct(
         .ok_or("须提供 JSON 对象形式的角色报告")?;
     let canonical = turn::canonical_report(phase, state, &checkpoint, report);
     let raw = canonical.to_string();
-    if raw.len() > 2 * 1024 * 1024 {
-        return Err("修正报告超过 2 MiB".into());
-    }
     let stage = match phase {
         RunPhase::Plan => crate::protocol::ProtocolStage::Plan,
         RunPhase::PlanAssignments => crate::protocol::ProtocolStage::PlanAssignments,

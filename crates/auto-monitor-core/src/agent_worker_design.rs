@@ -40,16 +40,25 @@ pub(super) fn next(state: &RunCheckpoint) -> Option<(String, &Value)> {
     }).min_by(|(left, _), (right, _)| left.len().cmp(&right.len()).then_with(|| left.cmp(right)))
 }
 
+// AM-CONTRACT DF-01: 校验当前 T 的必填文本类型与非空约束，不写入回执。
+fn validate_detail_text(number: &str, detail: &Value, field: &str) -> Result<(), String> {
+    detail[field]
+        .as_str()
+        .filter(|text| !text.trim().is_empty())
+        .map(|_| ())
+        .ok_or_else(|| format!("{number} 详设 {field} 须填写非空字符串"))
+}
+
 // AM-CONTRACT WD-06: 逐条与总体审核使用同一详设字段约束。
 pub(super) fn validate_detail(number: &str, detail: &Value) -> Result<(), String> {
-    if detail.as_object().is_none_or(|fields| fields.keys().any(|key| {
+    let fields = detail.as_object().ok_or_else(|| format!("{number} 详设须为 JSON 对象"))?;
+    if let Some(field) = fields.keys().find(|key| {
         !matches!(key.as_str(), "input" | "expected_output" | "solution" | "verification" | "conclusion" | "files_touched")
-    }))
-        || ["solution", "verification"].iter().any(|field| {
-            detail[*field].as_str().is_none_or(|text| text.trim().is_empty() || text.len() > 8000)
-        })
-    {
-        return Err(format!("{number} 详设须填写 solution 和 verification"));
+    }) {
+        return Err(format!("{number} 详设含未登记字段 {field}，请按本轮报告模板填写"));
+    }
+    for field in ["solution", "verification"] {
+        validate_detail_text(number, detail, field)?;
     }
     if let Some(scope) = detail.get("files_touched") {
         let scope: BTreeMap<String, Vec<String>> = serde_json::from_value(scope.clone())
@@ -83,9 +92,7 @@ pub(super) fn store(state: &mut RunCheckpoint, report: &Value) -> Result<(), Str
     validate_detail(&number, detail)?;
     let pending = if required(state) {
         for field in ["input", "expected_output", "conclusion"] {
-            if detail[field].as_str().is_none_or(|text| text.trim().is_empty() || text.len() > 8000) {
-                return Err(format!("{number} 详设须填写 {field}"));
-            }
+            validate_detail_text(&number, detail, field)?;
         }
         Some(json!({"number":number,"requirement":requirement,"detail":detail,
             "sha256":detail_digest(&report["spec_version"], requirement, detail)}))
@@ -297,6 +304,22 @@ mod tests {
     use crate::run_checkpoint::{RunBinding, RunBudget, RunPhase};
 
     #[test]
+    fn detail_format_accepts_long_text_and_reports_invalid_fields() {
+        let mut detail = json!({"solution":"方案", "verification":"验证"});
+        detail["solution"] = json!("界".repeat(3_000));
+        detail["verification"] = json!("验".repeat(3_100));
+        validate_detail("T-10", &detail).unwrap();
+        detail["solution"] = json!([]);
+        assert!(validate_detail("T-10", &detail).unwrap_err().contains("T-10 详设 solution 须填写非空字符串"));
+        detail["solution"] = json!("方案");
+        detail["verification"] = json!(" ");
+        assert!(validate_detail("T-10", &detail).unwrap_err().contains("verification 须填写非空字符串"));
+        assert!(validate_detail("T-10", &json!([])).unwrap_err().contains("JSON 对象"));
+        detail["unexpected"] = json!(true);
+        assert!(validate_detail("T-10", &detail).unwrap_err().contains("未登记字段 unexpected"));
+    }
+
+    #[test]
     fn dependent_detail_waits_for_approval_and_invalid_messages_leave_no_receipt() {
         let mut state: RunCheckpoint = serde_json::from_value(json!({
             "binding":{"run_id":"detail","input_revision":"input","candidate_id":"candidate"},
@@ -314,7 +337,9 @@ mod tests {
             assert!(store(&mut state, &report).unwrap_err().contains(field));
             report["design_details"]["T-2"][field] = json!(value);
         }
+        report["design_details"]["T-2"]["conclusion"] = json!("界".repeat(2_667));
         store(&mut state, &report).unwrap();
+        assert_eq!(pending(&state).unwrap()["detail"]["conclusion"], report["design_details"]["T-2"]["conclusion"]);
         assert!(next(&state).is_none());
         assert!(require_complete(&state).is_err());
         let mut decision = json!({"action":"accept_detail","spec_version":"v1",

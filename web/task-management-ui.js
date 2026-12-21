@@ -11,12 +11,59 @@ export function taskManagement(task,transport,refresh,removed,report){
 
  let updateReport=()=>{};
  if(task.kind==='agent'){
-  const details=document.createElement('details'),summary=document.createElement('summary'),form=document.createElement('form'),load=document.createElement('button'),label=document.createElement('label'),input=document.createElement('textarea'),status=document.createElement('p'),issue=document.createElement('p'),footer=document.createElement('div');summary.textContent='修正角色报告';load.type='button';load.textContent='读取当前报告';label.textContent='修正后的角色报告（JSON）';input.rows=14;input.maxLength=2*1024*1024;input.dataset.userContent='';input.disabled=true;input.required=true;label.append(input);status.setAttribute('role','status');issue.setAttribute('role','alert');issue.hidden=true;footer.className='management-actions';let revision=null,busy=false;
-  const save=document.createElement('button'),resume=document.createElement('button');save.type='submit';save.textContent='保存修正';resume.type='button';resume.textContent='保存并续审';footer.append(save,resume);form.append(load,status,label,issue,footer);details.append(summary,form);panel.append(details);
+  const details=document.createElement('details'),summary=document.createElement('summary'),form=document.createElement('form'),load=document.createElement('button'),label=document.createElement('label'),input=document.createElement('textarea'),status=document.createElement('p'),issue=document.createElement('p'),footer=document.createElement('div');
+  summary.textContent='修正角色报告';load.type='button';load.textContent='读取当前报告';label.textContent='修正后的角色报告（JSON）';input.rows=14;input.dataset.userContent='';input.disabled=true;input.required=true;label.append(input);status.setAttribute('role','status');issue.setAttribute('role','alert');issue.hidden=true;footer.className='management-actions';
+  const guide=document.createElement('section'),heading=document.createElement('h3'),originalError=document.createElement('pre'),steps=document.createElement('ol'),format=document.createElement('details'),formatLabel=document.createElement('summary'),schema=document.createElement('pre'),original=document.createElement('details'),originalLabel=document.createElement('summary'),originalJson=document.createElement('pre');
+  guide.className='correction-guide';guide.hidden=true;heading.textContent='错误与修正指导';formatLabel.textContent='查看本轮 JSON 模板';originalLabel.textContent='查看原始报告';originalError.dataset.userContent='';schema.dataset.userContent='';originalJson.dataset.userContent='';
+  format.append(formatLabel,schema);original.append(originalLabel,originalJson);guide.append(heading,originalError,steps,format,original);
+  let revision=null,busy=false,template=null;
+  const save=document.createElement('button'),resume=document.createElement('button');save.type='submit';save.textContent='保存修正';resume.type='button';resume.textContent='保存并续审';footer.append(save,resume);form.append(load,status,guide,label,issue,footer);details.append(summary,form);panel.append(details);
   function controls(){load.disabled=busy;input.disabled=busy||active||revision===null;save.disabled=resume.disabled=busy||active||revision===null;}
-  async function read(){busy=true;controls();issue.hidden=true;try{const value=await transport.taskOperation(task.id,'report-draft');if(!value.available){revision=null;status.textContent=value.reason;return;}if(!value.can_edit){revision=null;status.textContent='请先暂停或停止任务，再修正角色报告';return;}revision=value.revision;input.value=JSON.stringify(value.report,null,2);status.textContent=`${value.stage} · ${value.call} 次调用${value.error?` · ${value.error}`:''}`;}catch(reason){issue.textContent=reason.message||String(reason);issue.hidden=false;}finally{busy=false;controls();}}
-  load.addEventListener('click',()=>void read());details.addEventListener('toggle',()=>{if(details.open&&revision===null)void read();});
-  async function submit(continueTask){if(busy||active||revision===null)return;busy=true;controls();issue.hidden=true;let saved=false;try{const report=JSON.parse(input.value);const value=await transport.taskOperation(task.id,'retry-report',{report,revision});saved=true;revision=null;status.replaceChildren('修正已保存 · ',stamp(value.at));await refresh();if(continueTask){await transport.taskAction(task.id,'resume');await refresh();panel.close();}}catch(reason){issue.textContent=(saved?'修正已保存，续审未启动：':'')+(reason.message||String(reason));issue.hidden=false;}finally{busy=false;controls();}}
+  function renderGuide(value){
+   template=value.template||null;guide.hidden=false;originalError.textContent=value.error||'控制器未返回错误详情';schema.textContent=template?JSON.stringify(template,null,2):'';format.hidden=!template;originalJson.textContent=JSON.stringify(value.report,null,2);
+   const instructions=['按原始错误修正报告，只修改需要修正的字段并保留有效证据。','提交一个 JSON 对象。task_id、candidate_id、input_revision 按本轮模板原样填写，包含空字符串。','保存会重新校验格式、版本与本轮任务。保存并续审会在通过校验后继续当前任务。'];
+   if(template?.action==='submit_detail'){
+    const limit=value.detail_field_max_bytes?'每字段最多 '+value.detail_field_max_bytes+' 个 UTF-8 字节。':'';
+    instructions.splice(2,0,'在 design_details 中只填写模板指定的条目，plan 保持为空。模板中的输入、预期输出、实现方案、验证方式和结论按要求填写为非空字符串。'+limit);
+   }
+   if(value.stage==='plan_assignments'&&template?.action==='dispatch')instructions.splice(2,0,'plan 为派单对象数组。每条派单保留 id 和 depends_on，inputs、outputs 为字符串，boundaries、verification、test_files 为字符串数组。');
+   if(value.error?.includes('.test_files')&&value.error.includes('already belongs'))instructions.splice(2,0,'按错误中的文件路径和任务编号找到原归属。复用已有测试时，从重复派单的 test_files 移除该路径，在 check_ids 引用相应回归检查。新增测试时使用独立路径。');
+   steps.replaceChildren(...instructions.map(text=>{const item=document.createElement('li');item.textContent=text;return item;}));
+  }
+  // AM-CONTRACT UI-FIX: 使用服务端模板核对版本绑定，失败保留编辑内容和原始错误。
+  async function read(){
+   busy=true;controls();issue.hidden=true;guide.hidden=true;
+   try{
+    const value=await transport.taskOperation(task.id,'report-draft');
+    if(!value.available){revision=null;status.textContent=value.reason;return;}
+    renderGuide(value);
+    if(!value.can_edit){revision=null;status.textContent='请先暂停或停止任务，再修正角色报告';return;}
+    revision=value.revision;input.value=JSON.stringify(value.report,null,2);status.textContent=value.stage+' · '+value.call+' 次调用';
+   }catch(reason){issue.textContent=reason.message||String(reason);issue.hidden=false;}
+   finally{busy=false;controls();}
+  }
+  function parseCorrection(){
+   let result;
+   try{result=JSON.parse(input.value);}catch(reason){throw Error('JSON 语法错误：'+reason.message);}
+   if(!result||typeof result!=='object'||Array.isArray(result))throw Error('修正报告须为一个 JSON 对象');
+   if(template){
+    if(result.version!==template.version)throw Error('报告版本须为 '+template.version+'，请按本轮 JSON 模板填写');
+    for(const key of ['task_id','candidate_id','input_revision'])if(result[key]!==template[key])throw Error('报告绑定校验失败：'+key+' 须为 '+JSON.stringify(template[key]));
+   }
+   return result;
+  }
+  async function submit(continueTask){
+   if(busy||active||revision===null)return;
+   busy=true;controls();issue.hidden=true;let saved=false;
+   try{
+    const corrected=parseCorrection(),value=await transport.taskOperation(task.id,'retry-report',{report:corrected,revision});
+    saved=true;revision=null;status.replaceChildren('修正已保存 · ',stamp(value.at));await refresh();
+    if(continueTask){await transport.taskAction(task.id,'resume');await refresh();panel.close();}
+   }catch(reason){issue.textContent=(saved?'修正已保存，续审未启动：':'')+(reason.message||String(reason));issue.hidden=false;}
+   finally{busy=false;controls();}
+  }
+  load.addEventListener('click',()=>void read());details.addEventListener('toggle',()=>{if(details.open&&revision===null&&!busy)void read();});
+  panel.openCorrection=()=>{if(!panel.open)panel.showModal();details.open=true;if(revision===null&&!busy)void read();};
   form.addEventListener('submit',event=>{event.preventDefault();void submit(false);});resume.addEventListener('click',()=>void submit(true));updateReport=controls;controls();
  }
  panel.update=(next,force=false)=>{const running=['Running','Pausing','Stopping'].includes(next.status);if(active===running||!panel.isConnected&&!force)return;active=running;buttons.forEach(b=>b.disabled=active||removing);updateReport();};panel.update(task);return panel;

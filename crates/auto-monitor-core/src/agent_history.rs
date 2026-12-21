@@ -128,6 +128,16 @@ pub(crate) fn run_git(
     args: &[&str],
     input: Option<&[u8]>,
 ) -> Result<crate::execution::LimitedExecutionResult, String> {
+    run_git_with_output_limit(root, args, input, 2 * 1024 * 1024)
+}
+
+// AM-CONTRACT AM-RPT-GIT: 使用受控 Git 进程读取已绑定的审计正文，保留原始超时与退出状态。
+fn run_git_with_output_limit(
+    root: &Path,
+    args: &[&str],
+    input: Option<&[u8]>,
+    output_limit: usize,
+) -> Result<crate::execution::LimitedExecutionResult, String> {
     run_with_limits(
         &ExecutionRequest {
             program: "git".into(),
@@ -155,7 +165,7 @@ pub(crate) fn run_git(
             idle_timeout: Duration::from_secs(30),
         })
         .with_input(input)
-        .with_output_limit(2 * 1024 * 1024),
+        .with_output_limit(output_limit),
         |_| {},
     )
     .map_err(err)
@@ -189,15 +199,44 @@ pub(crate) fn ref_head(root: &Path, reference: &str) -> Result<Option<String>, S
     }
 }
 fn payload(root: &Path, record: &AuditRecord) -> Result<Value, String> {
-    let bytes = output(
+    let result = run_git_with_output_limit(
         root,
         &["show", &format!("{}:record.json", record.commit)],
         None,
+        0,
     )?;
-    if digest(bytes.as_bytes()) != record.sha256 {
+    if !result.status.success() || result.interruption.is_some() {
+        return Err("无法读取 Git 内审查结论，请检查仓库和原始记录".into());
+    }
+    if digest(&result.stdout) != record.sha256 {
         return Err("Git 内审查结论摘要不匹配".into());
     }
-    serde_json::from_str(&bytes).map_err(err)
+    serde_json::from_slice(&result.stdout).map_err(err)
+}
+
+#[cfg(test)]
+#[test]
+fn audit_payload_round_trips_a_review_larger_than_two_mib() {
+    let project = super::project_pipeline::edge_tests::Project::new();
+    let root = &project.0;
+    let state = project.state();
+    let checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"review","tasks":[],"accepted":[],
+        "budget":{"authorized":{},"used":{}},"receipts":{}
+    })).unwrap();
+    let mut delivery = json!({"task_id":"T-1","commit":project.git(&["rev-parse", "HEAD"])});
+    let review = json!({"action":"accept","detail":"界".repeat(750_000)});
+    record(root, &state, &checkpoint, &review, None, &mut delivery).unwrap();
+    let saved_index = index(root, &state).unwrap();
+    let entry = &saved_index.repositories["main"].records[0];
+    let saved = payload(root, entry).unwrap();
+    assert_eq!(saved["reviewer"], review);
+    record(root, &state, &checkpoint, &review, None, &mut delivery).unwrap();
+    let mut invalid = entry.clone();
+    invalid.sha256 = "0".repeat(64);
+    assert!(payload(root, &invalid).unwrap_err().contains("摘要不匹配"));
+    invalid.commit = "0".repeat(40);
+    assert!(payload(root, &invalid).unwrap_err().contains("无法读取"));
 }
 /// Recover a recorded ref/index transaction without invoking a role or altering business HEAD.
 fn recover(directory: &Path, state: &WorkflowState) -> Result<(), String> {
@@ -302,9 +341,6 @@ pub(super) fn record(
         value["automatic_check"] = check.clone();
     }
     let bytes = serde_json::to_vec(&value).map_err(err)?;
-    if bytes.len() > 2 * 1024 * 1024 {
-        return Err("单条审查结论超过 2 MiB，保留候选".into());
-    }
     let blob = output(&root, &["hash-object", "-w", "--stdin"], Some(&bytes))?;
     let tree = output(
         &root,

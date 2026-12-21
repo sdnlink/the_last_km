@@ -233,6 +233,10 @@ pub fn router(
             get(download_log),
         )
         .layer(DefaultBodyLimit::max(14 * 1024 * 1024))
+        .route(
+            "/api/tasks/:task_id/retry-report",
+            post(retry_report).layer(DefaultBodyLimit::disable()),
+        )
         .with_state(state)
         .layer(middleware::from_fn_with_state(
             address.to_string(),
@@ -311,6 +315,15 @@ async fn create_task(State(state): State<AppState>, Json(payload): Json<Value>) 
         Ok(task) => (StatusCode::CREATED, Json(task)).into_response(),
         Err(error) => (StatusCode::BAD_REQUEST, error).into_response(),
     }
+}
+
+// AM-CONTRACT AM-RPT: 保存当前任务的报告修正，由同一任务操作校验绑定与格式。
+async fn retry_report(
+    State(state): State<AppState>,
+    Path(task_id): Path<String>,
+    Json(payload): Json<Value>,
+) -> Response {
+    task_action(State(state), Path((task_id, "retry-report".into())), Json(payload)).await
 }
 
 async fn task_action(

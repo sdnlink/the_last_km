@@ -71,15 +71,24 @@ fn existing_feature_baseline_is_green_but_new_behavior_and_bugfix_still_require_
     assert!(validate_draft(&state,&checkpoint,&proposal).is_err());
     state.config.development_kind=Some(DevelopmentKind::Feature);
     proposal["spec"].as_array_mut().unwrap().push(json!({"id":"R11","criterion_id":"main:1","requirement":"实现App","acceptance":"App入口存在", "check_ids":["A-11"],"precheck_ids":["A-11:syntax"],"red_checks":[{"check_id":"A-11","failure_marker":"APP_MISSING"}]}));
-    proposal["acceptance_tests"].as_array_mut().unwrap().push(json!({"id":"A-11","source":"test -s app.swift || { echo APP_MISSING; exit 1; }\n"}));
-    validate_draft(&state,&checkpoint,&proposal).unwrap();
-    checkpoint.phase=RunPhase::SpecCheck;checkpoint.receipts.insert(workflow_contract::PROPOSAL.into(),proposal);
+    let saved_script = proposal["acceptance_tests"][0].clone();
+    proposal["acceptance_tests"] = json!([{"id":"A-11","source":"test -s app.swift || { echo APP_MISSING; exit 1; }\n"}]);
+    state.binding.input_revision = "revised-input".into();
+    checkpoint.binding = state.binding.clone();
+    validate_draft(&state,&checkpoint,&proposal).unwrap_or_else(|error| panic!("{error}"));
+    let mut unknown = proposal.clone();
+    unknown["spec"][1]["check_ids"] = json!(["A-99", "A-11"]);
+    assert!(validate_draft(&state, &checkpoint, &unknown).unwrap_err().contains("A-99"));
+    checkpoint.phase=RunPhase::SpecCheck;checkpoint.receipts.insert(workflow_contract::PROPOSAL.into(),proposal.clone());
     let before=checkpoint.clone();
     let result=spec_check(&directory,&state,&checkpoint,&AtomicU8::new(0)).unwrap().unwrap();
     assert_eq!(result["passed"],true,"{result}");
     assert_eq!(result["checks"]["A-10"]["exit_code"],0);
     assert_eq!(result["checks"]["A-11"]["exit_code"],1);
     assert_eq!(checkpoint,before);
+    proposal["spec"][1]["criterion_id"] = json!("req:1:1");
+    freeze_draft(&state, &mut checkpoint, &proposal).unwrap();
+    assert_eq!(checkpoint.receipts[workflow_contract::TESTS], json!([saved_script,proposal["acceptance_tests"][0]]));
 }
 
 #[test]

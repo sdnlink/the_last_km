@@ -1,9 +1,13 @@
 // AM-CONTRACT MENU3: taskManagement返回报告修正对话框并保留受控操作处理器，隐藏重复归档删除入口；操作失败向原页面提示，报告修正仍核对当前版本及权限。验收NAV1
+// AM-CONTRACT RUI-03: 归档或删除成功后将已完成的操作交回工作区，失败保留当前页面。
 const states={Pending:'待运行',Running:'运行中',Pausing:'暂停中',Paused:'已暂停',Stopping:'停止中',Stopped:'已停止',Interrupted:'运行中断',Succeeded:'已完成',Failed:'失败'};
 const stamp=(seconds)=>{const time=document.createElement('time');if(seconds){const date=new Date(seconds*1000);time.dateTime=date.toISOString();time.textContent=date.toLocaleString(document.documentElement.lang);}else time.textContent='时间未记录';return time;};
 export function taskManagement(task,transport,refresh,removed,report){
  const panel=document.createElement('dialog'),close=document.createElement('button'),actions=document.createElement('div'),error=document.createElement('p');panel.setAttribute('aria-label','修正角色报告');close.type='button';close.textContent='关闭';close.addEventListener('click',()=>panel.close());actions.className='management-actions';actions.hidden=true;error.setAttribute('role','alert');error.hidden=true;panel.className='task-management';panel.append(close,actions,error);let active=false,removing=false;
- const buttons=[];for(const [label,action] of [['归档任务','archive'],['删除任务','delete']]){const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.action=action;button.addEventListener('click',async()=>{if(removing)return;removing=true;buttons.forEach(b=>b.disabled=true);error.hidden=true;try{await transport.taskOperation(task.id,action);await removed();}catch(reason){error.hidden=false;error.textContent=reason.message||String(reason);report(error.textContent);}finally{removing=false;buttons.forEach(b=>b.disabled=active);}});buttons.push(button);actions.append(button);}
+ const buttons=[];for(const [label,action] of [['归档任务','archive'],['删除任务','delete']]){const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.action=action;button.addEventListener('click',async()=>{if(removing)return;removing=true;buttons.forEach(b=>b.disabled=true);error.hidden=true;try{
+   await transport.taskOperation(task.id,action);
+   await removed(action);
+  }catch(reason){error.hidden=false;error.textContent=reason.message||String(reason);report(error.textContent);}finally{removing=false;buttons.forEach(b=>b.disabled=active);}});buttons.push(button);actions.append(button);}
 
  let updateReport=()=>{};
  if(task.kind==='agent'){

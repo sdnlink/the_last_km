@@ -1,6 +1,7 @@
 // AM-CONTRACT CONTEXT1: 右键菜单复用受控任务操作和目录入口，异步响应隔离；方案入口打开真实子页，不改变审批或删除权限。验收UI4
 // AM-CONTRACT MENU1: closeTaskMenu、syncTaskMenu和showTaskDirectories管理菜单打开轮次、当前权限和焦点；updateTask在后台任务同样同步菜单；轮询不重建菜单，关闭后的目录结果不得覆盖新菜单。验收MENU1、MENU2、MENU3
 // AM-CONTRACT WEB-CLEAN1: showTaskDirectories 沿任务控件的插入顺序登记按钮，保留各按钮的实际状态和操作。
+// AM-CONTRACT RUI-02: 列表刷新先更新任务快照，再为已移除的当前任务选择一次去向。
 import {workspaceTabs,executionDashboard,taskPhase} from "./workspace-ui.js";
 import {browserPanel} from "./browser-ui.js";
 import {retentionCreation,retentionPanel} from "./retention-ui.js";
@@ -319,7 +320,11 @@ function addTask(task, transport) {
     page.append(panel);
   }
   if (!task.modules.length) page.append(emptyState("暂无模块"));
-  const management=taskManagement(task,transport,refreshTasks,async()=>{await refreshTasks();document.querySelector("#archives").click();},report);page.append(management);
+  const management = taskManagement(task, transport, refreshTasks, async action => {
+    if (action === "archive" && detail.contains(page)) document.querySelector("#archives").click();
+    await refreshTasks().catch(report);
+  }, report);
+  page.append(management);
   if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
   const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));page.append(dashboard.statistics);
   const workspace=workspaceTabs(page,task);
@@ -489,20 +494,34 @@ const refreshTasks = createRefreshQueue(async () => {
   const tasks = await transport.listTasks();
   if (!foreground()) return;
   updateRunningTasks(tasks);
+  const incoming = new Set(tasks.map(task => task.id));
+  let removedCurrent = false;
   for (let index=taskButtons.length-1; index>=0; index--) {
     const button=taskButtons[index];
-    if (!tasks.some((task)=>task.id===button.dataset.taskId)) {
-      const selected=button.getAttribute("aria-pressed")==="true";
-      if(taskDirectoryDialog.dataset.taskId===button.dataset.taskId)closeTaskMenu(true);
-      views.get(button.dataset.taskId)?.workspace.dispose();for(const browser of views.get(button.dataset.taskId)?.page.querySelectorAll('.browser-panel')||[])browser.dispose?.();views.delete(button.dataset.taskId);button.remove();taskButtons.splice(index,1);
-      if (selected) { if(taskButtons.length) taskButtons[0].click();else showPage(welcomeState()); }
-    }
+    const {taskId} = button.dataset;
+    if (incoming.has(taskId)) continue;
+    const view = views.get(taskId);
+    removedCurrent ||= detail.contains(view.page);
+    if (taskDirectoryDialog.dataset.taskId === taskId) closeTaskMenu();
+    view.workspace.dispose();
+    for (const browser of view.page.querySelectorAll('.browser-panel')) browser.dispose?.();
+    views.delete(taskId);
+    button.remove();
+    taskButtons.splice(index, 1);
   }
-  const count = document.querySelector("#task-count"), label = `${tasks.length} 个任务`;
-  if (count.textContent !== label) count.textContent = label;
   for (const task of tasks) {
     if (!views.has(task.id)) addTask(task, transport);
     else updateTask(task);
+  }
+  const count = document.querySelector("#task-count"), label = `${tasks.length} 个任务`;
+  if (count.textContent !== label) count.textContent = label;
+  if (removedCurrent) {
+    const next = taskButtons.find(button => !button.hidden) ?? taskButtons[0];
+    if (next) next.click();
+    else {
+      showPage(welcomeState());
+      document.title = "Auto Monitor";
+    }
   }
   const view = [...views.values()].find(visible);
   if (view) await refreshLogs(view);

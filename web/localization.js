@@ -25,6 +25,8 @@ Object.assign(catalog,{
  "改用应用 API":"Use application API",
  "任务操作":"Task actions",
  "需求摘要":"Requirements excerpt",
+ "当前需求":"Current requirements",
+ "处理与记录":"Workflow and history",
  "查看完整补充":"Read full update",
  "需求总览":"Requirements overview",
  "需求处理数量":"Requirement processing counts",

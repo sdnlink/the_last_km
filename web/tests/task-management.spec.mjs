@@ -18,7 +18,7 @@ for(const width of [1100,390])test(`archive, restore logs and correct a captured
  if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});await page.goto(url);await page.getByRole('button',{name:'运行任务',exact:true}).click();await wait(path.join(state,'native-tasks/task-1.json'),r=>r.task.status==='Succeeded');await taskMenu(page,'归档任务');await page.locator('.archive-row').getByRole('button',{name:'可恢复命令',exact:true}).waitFor();assert.equal((await fetch(url+'/api/tasks').then(r=>r.json())).length,0);
  await page.locator('.archive-row').getByRole('button',{name:'可恢复命令',exact:true}).click();await page.getByRole('button',{name:'读取归档日志',exact:true}).click();await page.locator('.archive-page .log-output').getByText('archived original log',{exact:true}).waitFor();await page.getByText('检查点与交付证据',{exact:true}).click();await page.locator('.archive-page .workflow-detail').getByText(/"attempts"/).waitFor();
  if(process.env.AUTO_MONITOR_UI_COVERAGE){await mkdir(process.env.AUTO_MONITOR_UI_COVERAGE,{recursive:true});await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,`management-before-reload-${width}-${Date.now()}.json`),JSON.stringify(await page.coverage.stopJSCoverage()));}await page.reload();if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});await page.getByRole('button',{name:'查看归档',exact:true}).click();await page.locator('.archive-row').getByRole('button',{name:'恢复任务',exact:true}).click();await page.getByRole('region',{name:'可恢复命令',exact:true}).waitFor();assert.equal(JSON.parse(await readFile(path.join(state,'native-tasks/task-1.json'),'utf8')).attempts['module-1'],1);
- await taskMenu(page,'删除任务');await page.getByText('暂无归档任务',{exact:true}).waitFor();assert.equal((await fetch(url+'/api/tasks').then(r=>r.json())).length,0);
+ await taskMenu(page,'删除任务');await page.getByRole('heading',{name:'开始一个任务',exact:true}).waitFor();assert.equal((await fetch(url+'/api/tasks').then(r=>r.json())).length,0);
  for(const relative of ['native-logs/task-1','native-tasks/task-1.json','native-archive/task-1.json'])await assert.rejects(readFile(path.join(state,relative)),{code:'ENOENT'});
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`deleted-${width}.png`)});}
  const adapter=path.join(root,'role.cjs');await writeFile(adapter,`#!${process.execPath}
@@ -48,11 +48,87 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  execFileSync('git',['-C',checkout,'checkout','--detach']);git('branch','-D',taskBranch);git('branch','-m','main','renamed-main');
  const sourceHead=git('rev-parse','HEAD');
  if(process.env.AUTO_MONITOR_UI_COVERAGE){await mkdir(process.env.AUTO_MONITOR_UI_COVERAGE,{recursive:true});await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,`management-before-reload-${width}-${Date.now()}.json`),JSON.stringify(await page.coverage.stopJSCoverage()));}await page.reload();if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});await page.locator('.task-button').filter({hasText:'分离 HEAD 删除回归'}).click();
- await taskMenu(page,'删除任务');
+ await page.locator('.task-button').filter({hasText:'修正候选报告'}).click();
+ await page.getByRole('tab',{name:'需求',exact:true}).click();
+ const disposableButton=page.locator('.task-button').filter({hasText:'分离 HEAD 删除回归'});
+ const deletePath=`**/api/tasks/${disposableId}/delete`;
+ let rejectDeleteRequest,deleteRequests=0;
+ const pendingDelete=new Promise(resolve=>{rejectDeleteRequest=resolve;});
+ const rejectDelete=async route=>{
+  deleteRequests++;
+  await pendingDelete;
+  await route.fulfill({status:409,contentType:'text/plain',body:'删除暂时失败'});
+ };
+ await page.route(deletePath,rejectDelete);
+ const deleteStarted=page.waitForRequest(request=>request.url().endsWith('/'+disposableId+'/delete'));
+ await disposableButton.click();
+ await disposableButton.click({button:'right'});
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('menuitem',{name:'删除任务',exact:true}).click();
+ await deleteStarted;
+ try{
+  const pendingActions=page.locator('dialog.task-management .management-actions button[data-action="delete"]:disabled');
+  await pendingActions.waitFor({state:'attached'});
+  await pendingActions.dispatchEvent('click');
+ }finally{
+  rejectDeleteRequest();
+ }
+ await page.locator('#notice').getByText('删除暂时失败',{exact:true}).waitFor();
+ assert.equal(deleteRequests,1);
+ assert.equal(await disposableButton.isVisible(),true);
+ await page.unroute(deletePath,rejectDelete);
+ await page.locator('.task-button').filter({hasText:'修正候选报告'}).click();
+ await page.getByRole('tab',{name:'需求',exact:true}).click();
+ await page.evaluate(()=>{
+  window.detailReplacements=0;
+  new MutationObserver(records=>window.detailReplacements+=records.length)
+   .observe(document.querySelector('#task-detail'),{childList:true});
+ });
+ await disposableButton.click({button:'right'});
+ page.once('dialog',dialog=>dialog.accept());
+ await page.getByRole('menuitem',{name:'删除任务',exact:true}).click();
  await page.locator('.task-button').filter({hasText:'分离 HEAD 删除回归'}).waitFor({state:'detached'});
  assert.equal((await fetch(url+'/api/tasks').then(r=>r.json())).length,1);
+ assert.equal(await page.getByRole('tab',{name:'需求',exact:true}).getAttribute('aria-selected'),'true');
+ assert.equal(await page.evaluate(()=>window.detailReplacements),0);
  await assert.rejects(readFile(path.join(state,'native-tasks',`${disposableId}.json`)),{code:'ENOENT'});
  await assert.rejects(readdir(disposableRun),{code:'ENOENT'});
  assert.equal(git('rev-parse','HEAD'),sourceHead);assert.equal(await readFile(path.join(project,'app.txt'),'utf8'),'delivered');
  assert.equal(git('branch','--show-current').trim(),'renamed-main');assert.deepEqual(pageErrors,[]);
+
+ const next=await api('/api/tasks',{name:'保留的任务',modules:[{name:'command',program:process.execPath,cwd:project,args:['--version']}]});
+ assert.equal(next.status,201);
+ if(process.env.AUTO_MONITOR_UI_COVERAGE){
+  await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,`management-before-final-reload-${width}.json`),JSON.stringify(await page.coverage.stopJSCoverage()));
+  await page.coverage.startJSCoverage({resetOnNavigation:false});
+ }
+ await page.reload();
+ await page.locator('.task-button').filter({hasText:'修正候选报告'}).click();
+ await page.evaluate(()=>{
+  window.detailReplacements=0;
+  new MutationObserver(records=>window.detailReplacements+=records.length)
+   .observe(document.querySelector('#task-detail'),{childList:true});
+ });
+ await taskMenu(page,'删除任务');
+ await page.getByRole('region',{name:'保留的任务',exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>window.detailReplacements),1);
+ const polled=page.waitForResponse(response=>response.url().endsWith('/api/tasks')&&response.request().method()==='GET');
+ await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ await polled;
+ assert.equal(await page.evaluate(()=>window.detailReplacements),1);
+ if(width===1100){
+  const notice=await page.evaluate(async()=>{
+   const {taskManagement}=await import('/task-management-ui.js');
+   const operation={taskOperation:async()=>{throw '任务操作失败';}};
+   return new Promise(resolve=>{
+    const panel=taskManagement({id:'test',kind:'command'},operation,()=>{},()=>{},message=>{
+     panel.remove();
+     resolve(message);
+    });
+    document.body.append(panel);
+    panel.querySelector('button[data-action="delete"]').click();
+   });
+  });
+  assert.equal(notice,'任务操作失败');
+ }
 });

@@ -1,4 +1,5 @@
 // AM-CONTRACT FORM1: 加载需求详情时更新冻结视图；角色切换按钮选择应用接口或CLI，保留手输模型并按连接目录验证，保存和重载不丢选择。 验收：UI1、UI2
+// AM-CONTRACT RUI-01: 需求总览复用现有面板及编辑器，详情和刷新保留清晰的导航与焦点。
 import {installRoleDiscovery} from "./role-discovery.js";
 // Shared task inputs and operations for HTTP and Tauri.
 import {historyPanel, ordinaryProjectHistory, assignmentRecords} from "./history-ui.js";
@@ -366,22 +367,45 @@ export function agentPanel(task, transport, refresh, report) {
   requirementTitle.textContent='需求总览';requirementRefresh.type='button';requirementRefresh.textContent='刷新需求';requirementText.className='requirement-text';requirementText.dataset.userContent='';requirementText.setAttribute('aria-label','当前完整需求');requirementError.setAttribute('role','alert');requirementError.hidden=true;attachments.setAttribute('aria-label','需求附件');attachments.dataset.userContent='';
   requirementHeader.append(requirementTitle,requirementRefresh);
   const requirementPreview=document.createElement('p');requirementPreview.className='requirement-preview';requirementPreview.dataset.userContent='';requirementPreview.textContent=task.name;requirementPreview.setAttribute('aria-label','需求摘要');
+  const requirementLayout=document.createElement('div'),requirementCard=document.createElement('section'),currentHeading=document.createElement('h3');
+  requirementLayout.className='requirement-layout';requirementCard.className='requirement-card';currentHeading.textContent='当前需求';
   const requirementStats=document.createElement('dl'),requirementCounts=[],requirementState=document.createElement('p'),requirementActions=document.createElement('div'),editRequirement=document.createElement('button'),readRequirement=document.createElement('button');
   requirementStats.className='requirement-stats';requirementStats.setAttribute('aria-label','需求处理数量');requirementState.className='requirement-state';requirementState.setAttribute('role','status');requirementActions.className='requirement-actions';
   for(const text of ['待处理补充','后续排队','分析记录']){const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');label.textContent=text;value.textContent='0';group.append(label,value);requirementStats.append(group);requirementCounts.push(value);}
   editRequirement.type=readRequirement.type='button';editRequirement.textContent='补充需求';readRequirement.textContent='查看完整需求';requirementActions.append(editRequirement,readRequirement);
   const requirementSource=document.createElement('section'),sourceHeading=document.createElement('h3'),frozenRequirements=frozenRequirementsView(),businessRequirements=document.createElement('section'),businessEmpty=document.createElement('p'),readSources=document.createElement('button');requirementSource.className='requirement-source';sourceHeading.textContent='当前完整需求';requirementSource.append(sourceHeading,requirementText,attachments);businessEmpty.textContent='尚未冻结业务需求';readSources.type='button';readSources.textContent='查看需求来源';readSources.addEventListener('click',()=>openRequirement('source'));businessRequirements.append(frozenRequirements,businessEmpty,readSources);
-  requirements.append(requirementHeader,requirementPreview,requirementStats,requirementState,requirementActions);
+  requirementCard.append(currentHeading,requirementState,requirementPreview,requirementActions);
+  requirementLayout.append(requirementCard);
+  requirements.append(requirementHeader,requirementLayout);
   readRequirement.addEventListener('click',()=>openRequirement('source'));
-  let requirementKey='',loadedRequirementKey=null,requirementsBusy=false,requirementRevision=0;
+  let requirementKey='',loadedRequirementKey=null,requirementsBusy=false,requirementRevision=0,attachmentPaths='';
   requirements.load=async(force=false)=>{
     if(requirementsBusy||(!force&&loadedRequirementKey===requirementKey))return;
     requirementsBusy=true;const key=requirementKey;requirementRefresh.disabled=true;requirementError.hidden=true;
-    try{const detail=await transport.taskOperation(task.id,'detail');requirementText.textContent=detail.workflow.config.requirement;requirementPreview.textContent=detail.workflow.config.requirement.split(/\n\s*\n/)[0]||task.name;attachments.replaceChildren(...(detail.workflow.config.attachments||[]).map(path=>{const item=document.createElement('li');item.textContent=path;return item;}));attachments.hidden=!attachments.childElementCount;frozenRequirements.update(detail);businessEmpty.hidden=!frozenRequirements.hidden;loadedRequirementKey=key;}
+    try {
+      const detail = await transport.taskOperation(task.id, 'detail');
+      const {requirement, attachments: paths = []} = detail.workflow.config;
+      if (requirementText.textContent !== requirement) requirementText.textContent = requirement;
+      const preview = requirement.split(/\n\s*\n/)[0] || task.name;
+      if (requirementPreview.textContent !== preview) requirementPreview.textContent = preview;
+      const pathsKey = JSON.stringify(paths);
+      if (attachmentPaths !== pathsKey) {
+        attachmentPaths = pathsKey;
+        attachments.replaceChildren(...paths.map(path => {
+          const item = document.createElement('li');
+          item.textContent = path;
+          return item;
+        }));
+        attachments.hidden = !paths.length;
+      }
+      frozenRequirements.update(detail);
+      businessEmpty.hidden = !frozenRequirements.hidden;
+      loadedRequirementKey = key;
+    }
     catch(error){requirementError.textContent=error.message||String(error);requirementError.hidden=false;}
     finally{requirementsBusy=false;requirementRefresh.disabled=false;if(requirementKey!==key&&!requirements.closest('[role="tabpanel"]')?.hidden)void requirements.load();}
   };
-  requirementRefresh.addEventListener('click',()=>{openRequirement('source');void requirements.load(true);});
+  requirementRefresh.addEventListener('click',()=>void requirements.load(true));
 
   const resumeWithInput=document.createElement('button');
   resumeWithInput.type='submit';
@@ -646,7 +670,7 @@ export function agentPanel(task, transport, refresh, report) {
   waitingDecision.className='waiting-decision';waitingDecision.setAttribute('aria-label','待补充事项');waitingDecision.tabIndex=-1;waitingDecision.hidden=true;
   waitingTitle.textContent='待补充事项';waitingReason.dataset.userContent='';editDecision.type='button';editDecision.textContent='填写决定与环境';
   editDecision.addEventListener('click',()=>{composer.elements.namedItem('text').focus();});
-  waitingDecision.append(waitingTitle,waitingReason,editDecision);requirements.insertBefore(waitingDecision,requirementPreview);
+  waitingDecision.append(waitingTitle,waitingReason,editDecision);requirements.insertBefore(waitingDecision,requirementLayout);
   editRequirement.addEventListener('click',()=>composer.elements.namedItem('text').focus());
   const executionForm=operation("保存执行参数",executionFields,"execution-settings",()=>executionInput(executionForm));configureExecutionFields(executionForm);executionForm.addEventListener('input',()=>executionForm.dataset.dirty='true');
   const budgetForm=operation("更新运行上限", [["calls", "累计模型调用上限", "number", "1000"], ["minutes", "累计运行时间上限（分钟）", "number", "600"], ["storage", "项目存储上限（MB）", "number", "20480"], ["tokens","累计 Token 上限（0 为不限）","number","0"], ["cost","累计费用上限（美元，0 为不限）","number","0"],...resourceFields], "budget", (data) => ({ max_agent_calls: Number(data.get("calls")), max_runtime_seconds: Number(data.get("minutes")) * 60, max_storage_mb:Number(data.get("storage")),max_tokens:Number(data.get("tokens")),max_cost_usd:Number(data.get("cost")),...Object.fromEntries(resourceFields.map(([key])=>[key,Number(data.get(key))])) }));
@@ -737,22 +761,26 @@ export function agentPanel(task, transport, refresh, report) {
   const detail = assignmentRecords(task,transport);
   const resources=resourcePanel(task,transport),preview=browserPanel(task,transport);
   const metering=document.createElement("details"),meteringTitle=document.createElement("summary");meteringTitle.textContent="用量与预算";metering.dataset.settingsSection="usage";metering.append(meteringTitle,metrics,usage);
-  const requirementWorkspace=document.createElement('section'),requirementLinks=document.createElement('nav'),pageHeader=document.createElement('header'),pageBack=document.createElement('button'),pageTitle=document.createElement('h2');
+  const requirementWorkspace=document.createElement('section'),requirementLinks=document.createElement('nav'),linksHeading=document.createElement('h3'),pageHeader=document.createElement('header'),pageBack=document.createElement('button'),pageTitle=document.createElement('h2');
   requirementWorkspace.className='requirement-workspace';requirementLinks.className='requirement-links';requirementLinks.setAttribute('aria-label','需求页面');pageHeader.className='requirement-page-header';pageBack.type='button';pageTitle.tabIndex=-1;pageHeader.append(pageBack,pageTitle);
   const requirementPages=new Map([['overview',[requirements,'需求总览']],['business',[businessRequirements,'业务需求与预期结果']],['plan',[approvals,'开发方案与验收确认']],['queue',[operations,'待处理与后续需求']],['analyses',[analysisHistory,'需求分析记录']],['source',[requirementSource,'完整需求与附件']]]),requirementButtons=new Map();
   let requirementPage='overview',reviewId=null,inputReviewKey='';
+  linksHeading.textContent='处理与记录';requirementLinks.append(linksHeading);
   for(const [key,[node,label]] of requirementPages){
     if(key==='overview')continue;
-    const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>openRequirement(key));requirementLinks.append(button);requirementButtons.set(key,button);node.setAttribute('aria-label',label);
+    node.setAttribute('aria-label',label);
+    if(key==='source'){requirementButtons.set(key,readRequirement);continue;}
+    const button=document.createElement('button');button.type='button';button.textContent=label;button.addEventListener('click',()=>openRequirement(key));requirementLinks.append(button);requirementButtons.set(key,button);
   }
+  requirementLinks.append(requirementStats);requirementLayout.append(requirementLinks);
   // Keep the shared approval loader and version checks; this workspace opens it as a page.
   approvals.open=true;approvals.querySelector(':scope>summary').hidden=true;
-  requirementWorkspace.append(requirements,requirementLinks,pageHeader,requirementError,businessRequirements,approvals,operations,analysisHistory,requirementSource);
+  requirementWorkspace.append(requirements,pageHeader,requirementError,businessRequirements,approvals,operations,analysisHistory,requirementSource);
   function renderRequirementPage(focus=false){
     if(reviewId&&![...analyses.children].some(row=>row.dataset.reviewId===reviewId))reviewId=null;
     requirementWorkspace.dataset.requirementPage=requirementPage;
     for(const [key,[node]] of requirementPages)node.hidden=key!==requirementPage;
-    requirementLinks.hidden=requirementPage!=='overview';pageHeader.hidden=requirementPage==='overview';
+    pageHeader.hidden=requirementPage==='overview';
     const refreshHeader=['source','business'].includes(requirementPage)?pageHeader:requirementHeader;if(requirementRefresh.parentNode!==refreshHeader)refreshHeader.append(requirementRefresh);
     pageTitle.textContent=reviewId?'需求分析详情':requirementPages.get(requirementPage)[1];pageBack.textContent=reviewId?'返回分析记录':'返回需求总览';
     for(const item of analyses.children){const selected=item.dataset.reviewId===reviewId;item.hidden=Boolean(reviewId)&&!selected;item.querySelector('.requirement-review-link').hidden=Boolean(reviewId);item.querySelector('.requirement-record-body').hidden=!selected;}
@@ -805,8 +833,14 @@ export function agentPanel(task, transport, refresh, report) {
     resumeWithInput.disabled=composer.dataset.submitting==='true';
     const decisionWait=workflow.phase==='waiting'&&workflow.recovery_wait?.probe?.kind==='configuration_changed';
     waitingDecision.hidden=reviewWaiting.hidden=!decisionWait;
-    for(const [index,count] of [(workflow.pending_inputs||[]).length,(workflow.requirement_queue||[]).length,(workflow.input_reviews||[]).length].entries())requirementCounts[index].textContent=String(count);
-    requirementState.textContent=decisionWait?'等待补充决定或执行环境':workflow.plan_approval?.status==='plan_pending'?'执行方案待确认':taskActive?'正在处理当前需求':'可补充或调整需求';
+    for(const [index,count] of [(workflow.pending_inputs||[]).length,(workflow.requirement_queue||[]).length,(workflow.input_reviews||[]).length].entries()){
+      if (requirementCounts[index].textContent !== String(count)) requirementCounts[index].textContent = String(count);
+    }
+    const stateLabel=decisionWait?'等待补充决定或执行环境':workflow.plan_approval?.status==='plan_pending'?'执行方案待确认':taskActive?'正在处理当前需求':'可补充或调整需求';
+    if (requirementState.dataset.label !== stateLabel) {
+      requirementState.dataset.label = stateLabel;
+      requirementState.textContent = stateLabel;
+    }
     waitingReason.textContent=decisionWait?(workflow.recovery_wait.condition||workflow.error||'请补充任务所需的决定或执行环境。'):'';
     composer.elements.namedItem('text').placeholder=decisionWait?'填写业务决定、可观察预期和可用执行环境':'输入或粘贴补充需求';
     acceptance.update(workflow.acceptance);approvals.update(workflow.plan_approval);resources.update(workflow);preview.update(workflow);

@@ -1,0 +1,27 @@
+{
+  "status": "passed",
+  "browser_tests": "2/2 wide/narrow including refresh503 retry and collapsed-history close",
+  "coverage": {
+    "source": "web/supervision-ui.js",
+    "changed_executable_lines": [
+      218,
+      219,
+      270,
+      289
+    ],
+    "covered": 4,
+    "total": 4,
+    "raw": "/tmp/chat-toolbar-coverage-final"
+  },
+  "native": "create/start/stdout passed",
+  "original_failure": "/tmp/chat-toolbar-tests.log collapsed history hid close button; corrected toolbar placement",
+  "unverified": "existing user desktop window not replaced; no external AI invocation",
+  "sha256": {
+    "web/supervision-ui.js": "281ad7c9e7517e13288b76723d703bb3738e8efb09c1d766a70da783dcfc556c",
+    "web/tests/task-management.spec.mjs": "7900abc33e133cffe2f024f6c907b17e605e6f9f7528b4e2a426905dd6eefc54",
+    "dist/native/linux-x86_64/AutoMonitor-x86_64.run": "fb3d75eb70bb29d51290be6d265393f9e40771e81cb4ba364e8c090734dea778",
+    "/tmp/chat-toolbar-tests-final.log": "8492315ac4d727bc82df1c63326b46239423b79666eecd6d23087b798648a61f",
+    "/tmp/chat-toolbar-desktop.log": "e7648da0a096814d4a445fda43cfb22368ff5261d06c0370cd2e96421f059ac3",
+    "/tmp/chat-toolbar-native/result.txt": "309201b4c8c182e01f207bc28fe935921c4fcb9a02e867d4cba1cfe2a6f5e513"
+  }
+}

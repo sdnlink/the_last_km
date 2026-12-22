@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CHATCOMPACT",
+    "CHATBEHAVIOR"
+  ],
+  "functions": [
+    {
+      "id": "taskChatWorkspace",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHATCOMPACT",
+        "CHATBEHAVIOR"
+      ]
+    },
+    {
+      "id": "taskChatDialog",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHATCOMPACT",
+        "CHATBEHAVIOR"
+      ]
+    }
+  ],
+  "content": "复用现有两个导出函数及chat-sessions、history、form-actions，既有接口与函数体已存在。workspace仅移动form-actions，dialog构造时将收起和刷新放进chat-sessions。删除header、data-context及update写入，刷新监听器沿用。本阶段不改执行代码。",
+  "layout_revision": "工具栏及确认区移动到history details之前，折叠后仍可刷新/收起；get通过workspaceHistory检索原节点。"
+}

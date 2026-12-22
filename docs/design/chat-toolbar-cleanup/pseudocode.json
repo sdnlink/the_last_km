@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "CHATCOMPACT",
+    "CHATBEHAVIOR"
+  ],
+  "functions": [
+    {
+      "id": "taskChatWorkspace",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHATCOMPACT",
+        "CHATBEHAVIOR"
+      ],
+      "steps": [
+        "迁移history和form-actions到historyArea，不再选择header及context。其余输入切换与生命周期沿用。"
+      ]
+    },
+    {
+      "id": "taskChatDialog",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHATCOMPACT",
+        "CHATBEHAVIOR"
+      ],
+      "steps": [
+        "构造时省略header及data-context，在chat-sessions末尾创建原data-refresh和data-close按钮。",
+        "history迁移仅包含reason/status/error，保留get跨容器查询及原刷新收起监听。",
+        "update保留summary身份更新，删除context写入；失败、自动刷新、确认与消息渲染保持。"
+      ]
+    }
+  ],
+  "content": "复用现有两个导出函数及chat-sessions、history、form-actions，既有接口与函数体已存在。workspace仅移动form-actions，dialog构造时将收起和刷新放进chat-sessions。删除header、data-context及update写入，刷新监听器沿用。本阶段不改执行代码。",
+  "layout_revision": "工具栏及确认区移动到history details之前，折叠后仍可刷新/收起；get通过workspaceHistory检索原节点。"
+}

@@ -1,3 +1,5 @@
+// AM-CONTRACT taskChatWorkspace: 接收原任务页面和chat节点，将历史与操作迁入工作区，复用单一输入及显隐生命周期，关闭返回需求用途，保留草稿。验收CHATCOMPACT、CHATBEHAVIOR。
+// AM-CONTRACT taskChatDialog: 接收任务和transport，创建会话工具栏内的刷新与收起按钮，删除重复标题和上下文，沿原读取及错误重试处理，保留会话持久化。验收CHATCOMPACT、CHATBEHAVIOR。
 // AM-CONTRACT CHAT_CONFIRM: taskChatDialog用history内联确认替换window.confirm；绑定session/currentRevision，取消不写入，切换或版本变化失效，busy/loading拒绝重复，失败保留原数据并可重试。输入为所属任务原状态和transport，输出为同一task-chat正式操作与内联提示，create沿原直接提交。验收CONF1、CONF2。
 // AM-CONTRACT CHAT_UI: CHAT_SESSION1 CHAT_SESSION2 CHAT_SESSION3 增加会话选择框、新建、删除与清理按钮和压缩状态；读取时携session，发送包含session；会话切换保存各自输入和scroll，解析回包只更新对应会话，隐藏停止轮询。；新建生成UUID、确认后删除/清理，错误保留旧选择与草稿；刷新保留所选，无效选择提示重选。已失败问题提供重试，把原文放回输入并使用新消息ID；旧故障read_only禁止发送。 仅操作所属任务，错误保留原数据，既有版本和累计预算校验继续适用。
 // AM-CONTRACT CHAT_INLINE_LAYOUT: 工作内容、恢复区及原需求输入保留在同一全宽工作区，AI组件作为其下方同列区域；删除分隔条与窄屏切换。 打开/关闭只切换AI区域可见性、trigger展开状态和既有轮询生命周期，保留DOM草稿；打开聚焦AI输入，关闭回到入口。 setVisible绑定页面可见与打开状态，showEditor展开恢复区但不隐藏内容或关闭AI。 输入为所属任务已有DOM和接口，输出为原位组件；错误沿既有alert保留，发送权限、版本和预算校验沿现有逻辑。
@@ -213,7 +215,8 @@ export function taskChatWorkspace(page, chat, trigger) {
   const historyArea = document.createElement('section');
   historyArea.className = 'task-chat-history-area'; historyArea.setAttribute('aria-label','AI 对话记录');
   historyArea.append(chat.history);
-  for (const node of chat.querySelectorAll(':scope > header, :scope > [data-context], :scope > .form-actions')) historyArea.append(node);
+  chat.history.before(chat.history.querySelector('.chat-sessions'), chat.history.querySelector('.chat-session-confirmation'));
+  for (const node of chat.querySelectorAll(':scope > .form-actions')) historyArea.append(node);
   chat.workspaceHistory = historyArea; work.append(historyArea);
   const composer = page.querySelector(':scope > .workspace-composer');
   const requirementForm = composer.querySelector('form'), chatForm = chat.querySelector('[data-chat-form]');
@@ -264,7 +267,7 @@ export function taskChatDialog(task, transport, correct, replan) {
   const dialog = document.createElement('aside');
   dialog.className = 'task-chat-panel';
   dialog.setAttribute('aria-label', '任务 AI 对话');
-  dialog.innerHTML = '<header><h2>AI 对话</h2><button type="button" data-close>收起对话</button></header><details class="chat-history"><summary>对话记录</summary><div class=chat-sessions><label>会话<select aria-label=会话></select></label><button type=button data-new>新建会话</button><button type=button data-delete>删除会话</button><button type=button data-clear>清理历史</button></div><p data-compression role=status></p><div data-messages role="log" aria-label="对话记录"></div></details><p data-context></p><p data-reason></p><p data-status role="status"></p><p data-error role="alert" hidden></p><div class="form-actions"><button type="button" data-correct>修正角色报告</button><button type="button" data-refresh>刷新对话</button><button type="button" data-cancel hidden>取消分析</button></div><form data-chat-form><label>询问 AI<textarea name="question" rows="3" required placeholder="描述卡点，或追问具体修正方法"></textarea></label><button type="submit">发送</button></form>';
+  dialog.innerHTML = '<details class="chat-history"><summary>对话记录</summary><div class=chat-sessions><label>会话<select aria-label=会话></select></label><button type=button data-new>新建会话</button><button type=button data-delete>删除会话</button><button type=button data-clear>清理历史</button><button type=button data-refresh>刷新对话</button><button type=button data-close>收起对话</button></div><p data-compression role=status></p><div data-messages role="log" aria-label="对话记录"></div></details><p data-reason></p><p data-status role="status"></p><p data-error role="alert" hidden></p><div class="form-actions"><button type="button" data-correct>修正角色报告</button><button type="button" data-cancel hidden>取消分析</button></div><form data-chat-form><label>询问 AI<textarea name="question" rows="3" required placeholder="描述卡点，或追问具体修正方法"></textarea></label><button type="submit">发送</button></form>';
   const history = dialog.querySelector('.chat-history');
   dialog.history = history;
   const get = selector => dialog.querySelector(selector) || history.querySelector(selector) || dialog.workspaceHistory?.querySelector(selector);
@@ -283,7 +286,7 @@ export function taskChatDialog(task, transport, correct, replan) {
   history.querySelector('.chat-sessions').after(confirmation);
   let confirmationState = null;
   history.querySelector('summary').textContent = 'AI 对话记录 · ' + task.name + ' · ' + task.id;
-  for (const selector of ['[data-reason]','[data-status]','[data-error]','[data-refresh]']) history.append(get(selector));
+  for (const selector of ['[data-reason]','[data-status]','[data-error]']) history.append(get(selector));
   history.querySelector('summary').addEventListener('click', () => {
     if (history.open) scrollPosition = dialog.workspaceHistory.scrollTop;
   });
@@ -419,7 +422,6 @@ export function taskChatDialog(task, transport, correct, replan) {
   dialog.update = value => {
     current = value; controls();
     history.querySelector('summary').textContent = 'AI 对话记录 · ' + value.name + ' · ' + value.id;
-    get('[data-context]').textContent = [value.name, value.workflow?.assignment?.id || value.workflow?.design_requirement].filter(Boolean).join(' · ');
     const next = JSON.stringify([value.status, value.workflow?.calls, value.workflow?.error]);
     if (next === stateKey) return;
     stateKey = next;

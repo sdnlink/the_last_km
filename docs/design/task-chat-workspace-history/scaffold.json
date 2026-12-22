@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CHAT_WORK_HISTORY1",
+    "CHAT_WORK_HISTORY2"
+  ],
+  "content": "仅修改supervision-ui.js两个既有函数；taskChatDialog持有history查询引用，taskChatWorkspace迁移history到工作区具名section。CSS独立history区域样式，原native接口不变。真实函数签名已核对。",
+  "functions": [
+    {
+      "id": "WORK_HISTORY_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHAT_WORK_HISTORY1",
+        "CHAT_WORK_HISTORY2"
+      ]
+    },
+    {
+      "id": "WORK_HISTORY_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHAT_WORK_HISTORY1",
+        "CHAT_WORK_HISTORY2"
+      ]
+    }
+  ]
+}

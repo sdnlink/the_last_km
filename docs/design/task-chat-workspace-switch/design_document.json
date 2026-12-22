@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "CHAT_SWITCH1",
+    "CHAT_SWITCH2"
+  ],
+  "content": "按最新需求将原任务页面与AI历史/操作放入同一上方工作区，底部输入用途选择需求或AI对话同步决定上方显示。需求显示原workspace-content和任务修正编辑器，AI显示当前任务历史和原操作栏。保留原节点、接口、草稿、滚动和会话持久化。AI历史标题明确任务归属。顶部菜单选择回需求工作区，AI修正报告入口切回需求并显示原编辑器。底部保留唯一输入区域。用桌面、窄屏及短窗口真实浏览器验证互斥显隐、切换草稿、会话操作、报告修正及需求提交；原生制品重新构建验证。 两种用途均支持Enter调用原form.requestSubmit，Shift+Enter换行，isComposing或keyCode229时不发送，保留表单校验、忙碌限制和失败草稿。",
+  "functions": []
+}

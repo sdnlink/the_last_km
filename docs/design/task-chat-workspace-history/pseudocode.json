@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "CHAT_WORK_HISTORY1",
+    "CHAT_WORK_HISTORY2"
+  ],
+  "content": "仅修改supervision-ui.js两个既有函数；taskChatDialog持有history查询引用，taskChatWorkspace迁移history到工作区具名section。CSS独立history区域样式，原native接口不变。真实函数签名已核对。",
+  "functions": [
+    {
+      "id": "WORK_HISTORY_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHAT_WORK_HISTORY1",
+        "CHAT_WORK_HISTORY2"
+      ],
+      "steps": [
+        "取chat.history原记录节点和刷新按钮移入task-work-area独立section，标题由textContent显示AI对话记录及当前任务名/id；工作内容、日志保持原节点。",
+        "AI打开时展开记录并切AI用途，关闭只切需求用途，工作区历史继续可见；所属任务页面可见状态沿原布局生命周期传递。"
+      ]
+    },
+    {
+      "id": "WORK_HISTORY_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHAT_WORK_HISTORY1",
+        "CHAT_WORK_HISTORY2"
+      ],
+      "steps": [
+        "创建时捕获history引用，get先查dialog再查history，使移出后的消息、会话、压缩、状态、错误仍访问原节点；将reason/status/error移到history以便关闭AI后查看操作结果。",
+        "公开dialog.history供布局迁移；刷新函数显式force参数用于手动刷新和历史会话选择，默认轮询仍仅visible；定时回调必须无参调用避免timer事件误作为force。",
+        "history打开时发起一次force刷新、恢复滚动，手动刷新一次不激活已停止轮询；发送、会话管理与重试沿原接口，重试打开AI并填回问题；update同步历史标题归属。"
+      ]
+    }
+  ]
+}

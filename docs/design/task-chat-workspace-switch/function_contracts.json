@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "CHAT_SWITCH1",
+    "CHAT_SWITCH2"
+  ],
+  "content": "引用supervision-ui.js既有两个函数，布局函数统一切换上方区与原输入用途，并在共享输入textarea处理Enter；chat函数继续保留迁出节点引用、历史读取及状态处理。需求原Ctrl/Meta Enter快捷键继续沿原逻辑，不重复提交。CSS同一可滚动上方区域及唯一底部输入。复用web/tests/task-management.spec.mjs与input-review.spec.mjs真实入口。",
+  "functions": [
+    {
+      "id": "SWITCH_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHAT_SWITCH1",
+        "CHAT_SWITCH2"
+      ],
+      "steps": [
+        "迁移history和原header/context/actions到上方AI区域，底部aside仅共享composer；保留所有原节点。",
+        "select(value)同时切输入用途、historyArea.hidden、workspace-content.hidden及editor.hidden；editor以有open dialog判断返回时是否显示；页面导航showEditor调用select(false)，修正报告仍沿既有入口。",
+        "底部用途选项名需求/AI对话；change需求调用select(false)，focus-requirement同样切需求并聚焦。AI打开展开history，关闭返回任务区。",
+        "共享composer监听textarea keydown，仅普通Enter且非Shift/ctrl/meta/alt、非isComposing/keyCode229、未defaultPrevented时preventDefault；找到所属form可见提交按钮，启用时requestSubmit(button)，禁用不提交；其余组合键沿原处理器。Shift Enter原生换行。",
+        "CSS令上方AI区和任务区各自占满同一flex空间，hidden规则避免被display覆盖；取消上下堆叠最小高度争抢。草稿和历史滚动原节点保存，测试忙碌/失败/空输入/IME。"
+      ],
+      "comment": "迁移history和原header/context/actions到上方AI区域，底部aside仅共享composer；保留所有原节点。 select(value)同时切输入用途、historyArea.hidden、workspace-content.hidden及editor.hidden；editor以有open dialog判断返回时是否显示；页面导航showEditor调用select(false)，修正报告仍沿既有入口。 底部用途选项名需求/AI对话；change需求调用select(false)，focus-requirement同样切需求并聚焦。AI打开展开history，关闭返回任务区。 共享composer监听textarea keydown，仅普通Enter且非Shift/ctrl/meta/alt、非isComposing/keyCode229、未defaultPrevented时preventDefault；找到所属form可见提交按钮，启用时requestSubmit(button)，禁用不提交；其余组合键沿原处理器。Shift Enter原生换行。 CSS令上方AI区和任务区各自占满同一flex空间，hidden规则避免被display覆盖；取消上下堆叠最小高度争抢。草稿和历史滚动原节点保存，测试忙碌/失败/空输入/IME。 输入为当前任务原节点，输出为用途同步的唯一工作区；表单校验失败保留原草稿和错误，不提交隐藏用途。"
+    },
+    {
+      "id": "SWITCH_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHAT_SWITCH1",
+        "CHAT_SWITCH2"
+      ],
+      "steps": [
+        "保留history和移出dialog的操作节点引用，get能查原引用容器；发送、会话、压缩、取消及失败状态沿已有协议。",
+        "history标题显示任务名/id；展开/手动刷新/会话切换继续当前task读取，错误原文，隐藏输入不清理；轮询按当前可见AI区域停止恢复。"
+      ],
+      "comment": "保留history和移出dialog的操作节点引用，get能查原引用容器；发送、会话、压缩、取消及失败状态沿已有协议。 history标题显示任务名/id；展开/手动刷新/会话切换继续当前task读取，错误原文，隐藏输入不清理；轮询按当前可见AI区域停止恢复。 输入为当前任务原节点，输出为用途同步的唯一工作区；表单校验失败保留原草稿和错误，不提交隐藏用途。"
+    }
+  ]
+}

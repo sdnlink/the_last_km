@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CHAT_SWITCH1",
+    "CHAT_SWITCH2"
+  ],
+  "content": "引用supervision-ui.js既有两个函数，布局函数统一切换上方区与原输入用途，并在共享输入textarea处理Enter；chat函数继续保留迁出节点引用、历史读取及状态处理。需求原Ctrl/Meta Enter快捷键继续沿原逻辑，不重复提交。CSS同一可滚动上方区域及唯一底部输入。复用web/tests/task-management.spec.mjs与input-review.spec.mjs真实入口。",
+  "functions": [
+    {
+      "id": "SWITCH_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHAT_SWITCH1",
+        "CHAT_SWITCH2"
+      ]
+    },
+    {
+      "id": "SWITCH_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHAT_SWITCH1",
+        "CHAT_SWITCH2"
+      ]
+    }
+  ]
+}

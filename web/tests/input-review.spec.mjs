@@ -90,7 +90,11 @@ setTimeout(()=>fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(report
  assert.equal(await input.inputValue(),'新增月报，可以按月份筛选，不删除已有需求');
  const uploads=[];
  page.on('request',request=>{if(request.url().endsWith('/api/service/attachments-upload'))uploads.push(request.postDataJSON().name);});
- await page.route('**/api/tasks/task-1/review-input',route=>route.fulfill({status:503,body:'模拟网络中断'}),{times:1});await send.click();await composer.getByRole('alert').waitFor();assert.ok((await input.inputValue()).includes('新增月报'));
+ await page.route('**/api/tasks/task-1/review-input',route=>route.fulfill({status:503,body:'模拟网络中断'}),{times:1});await input.dispatchEvent('keydown',{key:'Enter',isComposing:true,bubbles:true});
+ await input.dispatchEvent('keydown',{key:'Enter',keyCode:229,bubbles:true});
+ await input.press('Shift+Enter');assert.ok((await input.inputValue()).includes('\n'));
+ await input.fill('新增月报，可以按月份筛选，不删除已有需求');
+ await input.press('Enter');await composer.getByRole('alert').waitFor();assert.ok((await input.inputValue()).includes('新增月报'));
  const before=(await api('/api/tasks'))[0];await input.press('Control+Enter');await composer.getByRole('status').filter({hasText:'Reviewer'}).waitFor();assert.equal(await input.inputValue(),'');assert.equal((await api('/api/tasks'))[0].status,'Pending');
  assert.equal(await attachments.isVisible(),false);
  assert.ok(uploads.includes('image.png')&&!uploads.includes('移除.png')&&!uploads.includes('预览后移除.png')&&!uploads.includes('已移除.txt'));

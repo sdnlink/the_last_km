@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "baseline": "50ccc9e",
+  "criterion_ids": [
+    "CHAT_SWITCH1",
+    "CHAT_SWITCH2"
+  ],
+  "requirements": {
+    "CHAT_SWITCH1": "底部需求/AI对话选择同步上方原任务页面/历史与操作互斥，保留原节点、草稿、会话、报告修正与菜单入口",
+    "CHAT_SWITCH2": "Enter沿原表单单次发送，Shift+Enter换行，中文选词不发送，错误保留输入"
+  },
+  "source_sha256": {
+    "web/supervision-ui.js": "ad70d8a9c01ec78591cb8f27d39054609eb5dc62fe485e83670c1230d2b9d6cf",
+    "web/style.css": "8756a23db877bd5abd078843890b5b7a43632213ba65d66d08e1038fec3e4e4b",
+    "web/tests/task-management.spec.mjs": "db3bf10a73d170ad12507ba89605b9218d665619d3c4e15b8169737424567120",
+    "web/tests/input-review.spec.mjs": "a0d7323a8ad1452c1ac4fc703799ba99a6ed0bdc6cef80132092e49e5b54c17a",
+    "web/tests/wait-recovery.spec.mjs": "aeef40a03520d791dba191f726546179a384103b592003e2ee842a02244f1dae"
+  },
+  "checks": [
+    {
+      "log": "/tmp/chat-switch-ui-4.log",
+      "result": "390px任务管理真实浏览器通过；同轮1100px概览可见性断言失败，原始失败保留，随后修正测试预期",
+      "sha256": "8306f541efaeb4f17323293074a6b1dbe126b69f44a9229385eb7419769c6307"
+    },
+    {
+      "log": "/tmp/chat-switch-ui-5.log",
+      "result": "1100px任务管理真实浏览器通过，包含会话、发送失败重试、取消、历史、报告修正、删除恢复",
+      "sha256": "8bf5147874bf6e68619afbae237f4c1abbd8d151bcdbf112663657af67fe0059"
+    },
+    {
+      "log": "/tmp/chat-switch-intake-2.log",
+      "result": "2/2需求分析真实浏览器通过，包含Enter/IME/Shift Enter、Ctrl Enter、900/600高度滚动与不遮挡",
+      "sha256": "508390a90141b343d76026b77e11cb713caf9e6932b2ee6016f7bc3e89f6d843"
+    },
+    {
+      "log": "/tmp/chat-switch-replan.log",
+      "result": "1/1重规划入口与草稿回归通过",
+      "sha256": "14e7f72a5376734a46f8d64978e82095dc45eb6a99a2eebd113ac948681483af"
+    },
+    {
+      "log": "/tmp/chat-switch-desktop-build.log",
+      "result": "原生可执行发行构建退出0",
+      "sha256": "076bdc379eacd43c306bbc3474ce4738480559b2a7465d9d468ef39aa1bca41a"
+    }
+  ],
+  "line_coverage": {
+    "web/agent-ui.js": {
+      "samples": 27,
+      "hit": 0,
+      "miss": []
+    },
+    "web/supervision-ui.js": {
+      "samples": 29,
+      "hit": 29,
+      "miss": []
+    },
+    "web/workspace-ui.js": {
+      "samples": 27,
+      "hit": 0,
+      "miss": []
+    }
+  },
+  "coverage_scope": "V8按HEAD差异及精确源码匹配测量，supervision-ui.js增改可执行行29/29，非分支覆盖；CSS以真实浏览器布局行为核验",
+  "artifact": {
+    "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "3a1e47dcee5ccf9004e16677930a768c706556a3c29560c3fe8b1005b6855d0f"
+  },
+  "native_evidence": "/tmp/chat-switch-native",
+  "limitations": [
+    "浏览器角色响应使用可控本地模型子进程，未验证外部AI服务",
+    "未替换用户当前运行窗口；新制品独立验收"
+  ],
+  "supersedes": "task-chat-workspace-history 上下堆叠方案被用户最新切换布局要求取代，阶段历史保留",
+  "native_result": "window=4194307\nstate=/tmp/chat-switch-native/tasks-rXKqHE\ncreate_task=passed\nstart_task=passed\nstdout=passed\n",
+  "native_glibc": "glibc 2.28\n"
+}

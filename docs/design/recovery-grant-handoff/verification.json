@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "criterion_ids": [
+    "GRANT1",
+    "GRANT2",
+    "GRANT3"
+  ],
+  "review": "本会话逐阶段审查设计、既有骨架、伪代码、契约、实现与实测证据，未声称独立模型评审。",
+  "reproduction": {
+    "before": "/tmp/recovery-grant-before.log",
+    "result": "独立Session授权后实际Worker context.recovery_authorization为Null，断言失败"
+  },
+  "tests": {
+    "after": "/tmp/recovery-grant-after.log",
+    "passed": 1,
+    "regression": "/tmp/recovery-grant-regression.log",
+    "regression_passed": 2,
+    "coverage": {
+      "crates/auto-monitor-core/src/monitor_diagnosis.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/console_session.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_turn.rs": {
+        "covered": 12,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_managed_limits.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_management.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_handoff.rs": {
+        "covered": 1,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/input_review.rs": {
+        "covered": 0,
+        "missing": []
+      }
+    },
+    "scope": "LLVM实测本轮修改Rust可执行行13/13，集成测试源码不计覆盖分母"
+  },
+  "source": [
+    {
+      "path": "crates/auto-monitor-core/src/agent_turn.rs",
+      "sha256": "19c8f4836058ba662c28b258b5e5a43012c5b6c967c7eff4bbf2f7f0217a662e"
+    },
+    {
+      "path": "crates/auto-monitor-core/src/agent_handoff.rs",
+      "sha256": "6e1c0ebe580584ca0aabd98bde87accf0dcbe58dd59738a5380c8a39ee34cb39"
+    },
+    {
+      "path": "crates/auto-monitor-core/tests/agent_workflow.rs",
+      "sha256": "38bfb8a6946044614b153c9bfc1beb5c08ecaa11b75458f9ba99278925296df7"
+    }
+  ],
+  "artifact": {
+    "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "da71ae7073738b447ac5d7a9745178979860422cf995f3d41e26388ba6644d75"
+  },
+  "field": {
+    "task": "task-4",
+    "observed_call": 252,
+    "attempts": 5,
+    "rulings": 2,
+    "evidence": "原授权已保存但Worker第252轮上下文缺授权且含旧错误，Worker返回replan后裁决上限阻止后续",
+    "recovery": "正式replan-recovery已保存252-326b1f0b8566c5e1e8ecf14dd55be62937b1ad78c249b44e677b7f9fb2336884-replan.json；随后启动第253轮Reviewer规划；未重置历史、计数或预算；第253轮Reviewer dispatch已接收正式授权交接要求，第254轮plan_assignments已启动"
+  },
+  "limitations": [
+    "现场第254轮仍在运行，尚无新的整体覆盖审核或业务交付证据",
+    "修复仅补齐正式授权的角色交接，不自动恢复耗尽的裁决额度"
+  ],
+  "native_entry": "window=4194307\nstate=/tmp/recovery-grant-desktop/tasks-kYs1KJ\ncreate_task=passed\nstart_task=passed\nstdout=passed\n"
+}

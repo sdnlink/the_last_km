@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "GRANT1",
+    "GRANT2",
+    "GRANT3"
+  ],
+  "functions": [
+    {
+      "id": "GRANT_CTX",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "existing invoke",
+      "criterion_ids": [
+        "GRANT1",
+        "GRANT2",
+        "GRANT3"
+      ],
+      "steps": [
+        "仅Execute且report_repairs=0检查已保存operator-attempt",
+        "精确匹配binding、当前task及through_attempt等于已计次attempt，排除旧授权",
+        "context.recovery_authorization保存grant、attempt、previous_error，report_error置null；保留原state错误及账本",
+        "prompt说明控制器授权有效，仅执行派单范围且不扩大检查、环境和文件权限"
+      ],
+      "comment": "仅非修正Execute将同binding/task且当前已计次等于through_attempt的正式授权交给Worker，保留previous_error并去掉过期report_error；提示仅沿原派单权限续接，不改变状态、计数或验收。验收GRANT1、GRANT2、GRANT3"
+    },
+    {
+      "id": "GRANT_REF",
+      "file": "crates/auto-monitor-core/src/agent_handoff.rs",
+      "symbol": "build",
+      "signature": "pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, String>",
+      "criterion_ids": [
+        "GRANT1"
+      ],
+      "steps": [
+        "沿原输入引用枚举增加recovery_authorization，仅存在时进入handoff.input_refs"
+      ],
+      "comment": "将存在的recovery_authorization加入原handoff输入引用，角色、动作和其他引用规则沿原合同。验收GRANT1"
+    }
+  ],
+  "content": "本会话审查伪代码通过，冻结两个既有函数，本阶段仅添加头契约。"
+}

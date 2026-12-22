@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "GRANT1",
+    "GRANT2",
+    "GRANT3"
+  ],
+  "functions": [
+    {
+      "id": "GRANT_CTX",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "existing invoke",
+      "criterion_ids": [
+        "GRANT1",
+        "GRANT2",
+        "GRANT3"
+      ]
+    },
+    {
+      "id": "GRANT_REF",
+      "file": "crates/auto-monitor-core/src/agent_handoff.rs",
+      "symbol": "build",
+      "signature": "pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, String>",
+      "criterion_ids": [
+        "GRANT1"
+      ]
+    }
+  ],
+  "content": "本会话审查设计，引用既有invoke和build，授权保留在既有账本，无新增API或预算重置。"
+}

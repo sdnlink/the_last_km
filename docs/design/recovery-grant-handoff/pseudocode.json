@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "GRANT1",
+    "GRANT2",
+    "GRANT3"
+  ],
+  "functions": [
+    {
+      "id": "GRANT_CTX",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "existing invoke",
+      "criterion_ids": [
+        "GRANT1",
+        "GRANT2",
+        "GRANT3"
+      ],
+      "steps": [
+        "仅Execute且report_repairs=0检查已保存operator-attempt",
+        "精确匹配binding、当前task及through_attempt等于已计次attempt，排除旧授权",
+        "context.recovery_authorization保存grant、attempt、previous_error，report_error置null；保留原state错误及账本",
+        "prompt说明控制器授权有效，仅执行派单范围且不扩大检查、环境和文件权限"
+      ]
+    },
+    {
+      "id": "GRANT_REF",
+      "file": "crates/auto-monitor-core/src/agent_handoff.rs",
+      "symbol": "build",
+      "signature": "pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, String>",
+      "criterion_ids": [
+        "GRANT1"
+      ],
+      "steps": [
+        "沿原输入引用枚举增加recovery_authorization，仅存在时进入handoff.input_refs"
+      ]
+    }
+  ],
+  "content": "本会话审查引用骨架通过；计次在invoke前保存，使用等于through_attempt绑定当前调用，不复用历史授权。"
+}

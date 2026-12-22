@@ -1,3 +1,4 @@
+// AM-CONTRACT GRANT_REF: 将存在的recovery_authorization加入原handoff输入引用，角色、动作和其他引用规则沿原合同。验收GRANT1
 // AM-CONTRACT ER8: 输入沿既有任务和候选绑定，build以identity_for_context得到recipient；诊断activity只允许dispatch/wait建议，保持Plan返回绑定和只读，普通stage保持原路由表。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT ER15: 输入沿既有任务和候选绑定，仅stage=plan且controller analysis.diagnosis存在且无conversation选择Referee，其他使用既有identity(stage)。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE
 // AM-CONTRACT FLOW-06: 从活动表取角色，复用已版本化角色说明。 验收 FLOW1。
@@ -81,6 +82,7 @@ pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, S
         "feedback",
         "invalid_report",
         "report_error",
+        "recovery_authorization",
         "failed_verification",
         "reusable_execution_results",
         "publication_evidence",

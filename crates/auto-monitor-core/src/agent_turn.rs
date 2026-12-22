@@ -1,3 +1,4 @@
+// AM-CONTRACT GRANT_CTX: 仅非修正Execute将同binding/task且当前已计次等于through_attempt的正式授权交给Worker，保留previous_error并去掉过期report_error；提示仅沿原派单权限续接，不改变状态、计数或验收。验收GRANT1、GRANT2、GRANT3
 // AM-CONTRACT CTX_PREP: 完整证据先脱敏落盘再投影，输入context/call，返回保留版本、角色合同及文件索引的context；普通非诊断返回原context，写失败Err禁止调用。验收CTX1、CTX2、CTX3
 // AM-CONTRACT CTX_TURN: 输入原工作流调用参数，在handoff/skills后投影，全部追加指令后计量，MCP/CLI同投影，最终超限禁止调用；保存原日志后分类执行错误，原预算沿既有记账。验收CTX1、CTX2、CTX3、CTX4
 // AM-CONTRACT CTX_ERR: 输入stderr文本及call路径，只识别明确输入超限，返回带日志路径和重试说明的Some或普通错误None；不写文件、不执行调用、不变更预算。验收CTX4
@@ -891,6 +892,18 @@ pub(super) fn invoke(
     } else {
         "git"
     });
+    if stage == RunPhase::Execute && state.report_repairs == 0 {
+        let attempt = super::managed_limits::attempt_count(checkpoint);
+        if let Some((_, grant)) = checkpoint.receipts.iter().find(|(key, grant)| {
+            key.starts_with("/managed/operator-attempt/")
+                && grant["binding"] == json!(checkpoint.binding)
+                && grant["task_id"] == task_id
+                && grant["through_attempt"].as_u64() == Some(attempt)
+        }) {
+            context["recovery_authorization"] = json!({"grant":grant,"attempt":attempt,"previous_error":state.last_error});
+            context["report_error"] = Value::Null;
+        }
+    }
     context["development_sequence"] = crate::development_sequence::context(checkpoint);
     let design_review = match stage {
         RunPhase::PlanAssignments => checkpoint.receipts.get(super::design_review::RECEIPT)
@@ -1237,6 +1250,9 @@ pub(super) fn invoke(
     }
     if context["detail_arbitration"].is_object() {
         instruction.push_str("\n只裁决 detail_arbitration.task_id 的逐条详设争议。依据冻结需求和原退回记录，返回 replan 并在 requests 写出该条可执行的修订和验证要求。确需外部条件时返回 wait。已审核通过的其他详设继续有效。");
+    }
+    if context["recovery_authorization"].is_object() {
+        instruction.push_str("\n本次 Worker 实施已有控制器保存的单次授权，见 recovery_authorization.grant。previous_error 是历史停止原因，本轮已通过实施次数门禁。沿当前派单及授权原因完成本次允许的工作，不再仅因原实施次数上限要求重复裁决；保留原始失败、累计次数和预算。此授权不扩大文件权限，不替代检查配置批准、独立审核或环境可用证据，真实缺口按协议返回。");
     }
     if context["implementation_attempt_limit"]["final_attempt_allowed_by_ruling"] == true {
         instruction.push_str("\n控制器已请求本派单的限次裁决。若有可执行的修复且前提已满足，返回 action=retry_worker，并在 requests 给出唯一具体指令，控制器可按现有规则准许最后一次实施。检查原始定义见 workflow_contract.pipeline.approved_configuration。保留已用次数，不要求用户提高限额。有确切外部阻塞时返回 wait 和可核对的条件。你只裁决，不运行检查。");

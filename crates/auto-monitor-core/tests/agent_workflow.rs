@@ -143,6 +143,12 @@ fn exhausted_assignment_can_authorize_one_attempt_through_session_without_resett
     let context: Value = serde_json::from_slice(&fs::read(run.join("turns/000002/context.json")).unwrap()).unwrap();
     assert_eq!(context["agent"]["role"], "Worker");
     assert_eq!(context["stage"], "execute");
+    assert_eq!(context["recovery_authorization"]["grant"]["id"], "environment-restored");
+    assert_eq!(context["recovery_authorization"]["attempt"], 5);
+    assert_eq!(context["recovery_authorization"]["previous_error"], state.last_error);
+    assert!(context["report_error"].is_null());
+    assert!(context["handoff"]["input_refs"].as_array().unwrap().contains(&json!("/recovery_authorization")));
+    assert!(fs::read_to_string(run.join("turns/000002/prompt.md")).unwrap().contains("本次 Worker 实施已有控制器保存的单次授权"));
 }
 
 #[test]

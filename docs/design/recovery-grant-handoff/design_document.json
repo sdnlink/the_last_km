@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "GRANT1",
+    "GRANT2",
+    "GRANT3"
+  ],
+  "functions": [],
+  "content": "GRANT1 单次实施授权的门禁与Worker上下文必须一致，当前已计次调用携带同binding/task且through_attempt等于当前attempt的正式授权。GRANT2 保留原错误为previous_error，清除该调用过期report_error，仅正式非修正Execute携带授权；调用编号和预算不重置。GRANT3 复用handoff输入引用和控制器限次账本，授权原因仅在原派单范围续接，环境配置和验收仍沿原批准。Recover阶段不自动绕过裁决。恢复原任务须通过既有replan-recovery及正式授权。"
+}

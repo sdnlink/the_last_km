@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "LOG1",
+    "LOG2"
+  ],
+  "content": "压缩原始日志与事件视图顶部空白。仅CSS，现有execution-feed标题、阻塞原因、rawBody原节点保持；空执行摘要不占高度，raw页panel和history间距压缩，历史选择+导出路径+下载改自适应同行，窄屏单列；日志预览空内容不留空块，加载后续紧凑。保留错误/阻塞原因/跟随/运行/日志内容以及键盘名称。LOG1宽窄无溢出、工具行对齐、顶部空白可控；LOG2日志读取切换与下载、失败恢复沿原交互测试。",
+  "functions": []
+}

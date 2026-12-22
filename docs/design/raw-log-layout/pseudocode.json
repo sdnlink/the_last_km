@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "LOG1",
+    "LOG2"
+  ],
+  "content": "1 raw页执行toolbar压到6px，rawBody上padding0。2 空摘要display:none，非空摘要单行紧凑。3 raw panel padding8px，module-history margin8px0，summary10/12。4 module-history form display:flex wrap，label flex1 220、路径flex1 220、下载固定宽，窄屏label/path满宽；原hidden由全局规则保持。5 preview空内容隐藏、非空保持日志换行和可访问名称，加载后续加8/12边距。6 原生HTTP用retention.spec.mjs验证历史打开、下载与几何，task-management覆盖原始错误入口。",
+  "functions": []
+}

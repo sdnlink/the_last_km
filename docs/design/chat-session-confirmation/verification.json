@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "criterion_ids": [
+    "CONF1",
+    "CONF2"
+  ],
+  "source_sha256": {
+    "web/style.css": "38a0bfb7882b8f2b02dd2c3a2fa7fd6052c6665ba4827b85accc5bad6eba082b",
+    "web/supervision-ui.js": "584d7b1d908017a60f0ae4fdab302e03657ff1781a00e625afd5eebd143fe125",
+    "web/tests/retention.spec.mjs": "2521672f40085d94c7ee918f96fd0468123792b3570d210ba24fecad50dab836",
+    "web/tests/task-management.spec.mjs": "7d8731c2dbfb670d7628dc5747a4dc639a458ae066efb49ca92a38b080dcc6b8"
+  },
+  "checks": [
+    {
+      "log": "/tmp/layout-final-browser.log",
+      "sha256": "2bcf8439588da09fa7753cd18cae6deb39c88acd9920ebe91278067545aa7ab6"
+    },
+    {
+      "log": "/tmp/chat-confirm-final.log",
+      "sha256": "14dc9ef0e281f01d73ad32cb19d20bb3874b378283c0bcef4569326d410a1f79"
+    },
+    {
+      "log": "/tmp/retention-browser.log",
+      "sha256": "70d0144e4409b8162538ccb0fd0af4c5e38792ac86bd50123779df5734e6c539"
+    },
+    {
+      "log": "/tmp/layout-combined-browser.log",
+      "sha256": "2dbb1eb7ccac282ba877eaaa174560f5505ccd913e40441eab40786e7de4338f"
+    },
+    {
+      "log": "/tmp/layout-coverage.json",
+      "sha256": "28172d2af9584b5211ec21fbfd06a22b97850fd18a527f6c61ddea8d76ebcfdb"
+    }
+  ],
+  "passed": [
+    "三尺寸日志保留与原始日志回归3/3",
+    "任务管理与对话回归2/2，新增取消、切会话失效、后端409保留草稿、双击只提交一次、无系统dialog",
+    "V8精确源码新增改可执行行25/25覆盖，CSS几何断言及截图"
+  ],
+  "native_delivery": {
+    "build_log": "/tmp/layout-final-desktop.log",
+    "build_exit_code": 0,
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "artifact_sha256": "dd7c2c0506ac44bb7713fe85b4b887e6ec4ef2343534ef5740146488e3fb488c",
+    "first_native_log": "/tmp/layout-native-final.log",
+    "first_native_exit_code": 1,
+    "native_log": "/tmp/layout-native-retry.log",
+    "native_exit_code": 0,
+    "result": "window=4194307\nstate=/tmp/layout-native-retry/tasks-OCSN2m\ncreate_task=passed\nstart_task=passed\nstdout=passed\n",
+    "chat_delete_confirmation": "/tmp/chat-native-check/confirm.png",
+    "chat_clear_confirmation": "/tmp/chat-native-check/clear-confirm.png",
+    "chat_cancel": "/tmp/chat-native-check/cancelled.png",
+    "chat_environment": "Linux WebKit原生发行程序、独立Xvfb、软件渲染；临时失败任务副本，实际点击删除/清理/取消，未调用真实AI"
+  },
+  "unresolved": [
+    "用户实际桌面GPU/合成器裂屏尚未同环境复现；独立Linux原生两种内联确认及取消已操作并截图",
+    "外部AI未调用，用户现有桌面窗口未替换"
+  ],
+  "coverage": {
+    "web/supervision-ui.js": {
+      "samples": 19,
+      "hit": 25,
+      "miss": []
+    }
+  }
+}

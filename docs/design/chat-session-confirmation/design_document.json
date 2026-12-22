@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "CONF1",
+    "CONF2"
+  ],
+  "content": "删除会话和清理历史当前调用同步window.confirm，Linux原生WebKit触发系统模态窗口，用户报告裂屏。替换为历史区域内联确认操作，无新系统窗口。保留明确二次确认、取消、忙碌状态、版本绑定与错误恢复；确认绑定原session与revision，切会话/刷新版本后失效；create不确认。禁止通过禁用GPU或改宿主配置掩盖。浏览器证明点击不触发JS dialog、取消不发请求、确认仅一次且后端会话删除正确，Linux原生需独立窗口实测，无法复现真实合成器时保留限制。",
+  "functions": []
+}

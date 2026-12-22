@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "RET1",
+    "RET2",
+    "RET3"
+  ],
+  "content": "1 限定.task-settings-content>.retention-panel最大1120px。2 原策略表单单列，body网格按280px自动分列并align-items:start；fieldset内标签与92px输入并排。3 checkbox显式18px宽高及min-height覆盖通用form输入规则，label至少32px可点。4 390px改数字输入76px，label文本可换行，不改可访问名称。5 操作区保持保存按钮主色，保留DOM及键盘顺序，不隐藏反馈，缓存表单弱化底色并自然高度。6 运行原生HTTP保留策略测试，新增宽窄几何断言和截图，覆盖保存/继承/预览过期/清理。 用户追加RET3：隐藏任务共享输入区AI表单的重复标签文字“询问 AI”，用font-size:0保留现有label可访问名称，textarea显式12px；仅.workspace-composer [data-chat-form]作用域，不改JS。真实任务管理浏览器核对标签可访问名称、文字不显示和发送行为。",
+  "functions": []
+}

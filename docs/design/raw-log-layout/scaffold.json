@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "LOG1",
+    "LOG2"
+  ],
+  "content": "CSS-only复用execution-feed、execution-raw-body、module-history、moduleHistory原form，HTML与JS行为不改。现有日志读取与下载测试retention.spec.mjs添加几何断言，原task-management用于错误恢复。无增改函数。",
+  "functions": []
+}

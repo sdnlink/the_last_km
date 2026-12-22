@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CONF1",
+    "CONF2"
+  ],
+  "content": "引用既有taskChatDialog及其内部manage/controls/render，会话历史原DOM中追加内联确认区。现有函数体保持；不新增独立工具或系统弹窗。测试task-management.spec.mjs，CSS web/style.css。",
+  "functions": [
+    {
+      "id": "CHAT_CONFIRM",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CONF1",
+        "CONF2"
+      ]
+    }
+  ]
+}

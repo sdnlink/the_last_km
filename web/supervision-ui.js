@@ -1,3 +1,4 @@
+// AM-CONTRACT CHAT_CONFIRM: taskChatDialog用history内联确认替换window.confirm；绑定session/currentRevision，取消不写入，切换或版本变化失效，busy/loading拒绝重复，失败保留原数据并可重试。输入为所属任务原状态和transport，输出为同一task-chat正式操作与内联提示，create沿原直接提交。验收CONF1、CONF2。
 // AM-CONTRACT CHAT_UI: CHAT_SESSION1 CHAT_SESSION2 CHAT_SESSION3 增加会话选择框、新建、删除与清理按钮和压缩状态；读取时携session，发送包含session；会话切换保存各自输入和scroll，解析回包只更新对应会话，隐藏停止轮询。；新建生成UUID、确认后删除/清理，错误保留旧选择与草稿；刷新保留所选，无效选择提示重选。已失败问题提供重试，把原文放回输入并使用新消息ID；旧故障read_only禁止发送。 仅操作所属任务，错误保留原数据，既有版本和累计预算校验继续适用。
 // AM-CONTRACT CHAT_INLINE_LAYOUT: 工作内容、恢复区及原需求输入保留在同一全宽工作区，AI组件作为其下方同列区域；删除分隔条与窄屏切换。 打开/关闭只切换AI区域可见性、trigger展开状态和既有轮询生命周期，保留DOM草稿；打开聚焦AI输入，关闭回到入口。 setVisible绑定页面可见与打开状态，showEditor展开恢复区但不隐藏内容或关闭AI。 输入为所属任务已有DOM和接口，输出为原位组件；错误沿既有alert保留，发送权限、版本和预算校验沿现有逻辑。
 // AM-CONTRACT CHAT_INLINE_UI: 头部保留关闭按钮，独立details记录区含summary、会话管理、压缩状态和既有消息log；输入、上下文、错误与发送状态留在记录区外。 summary用原生details键盘语义独立展开折叠，打开恢复记录滚动位置，关闭保存位置；折叠时轮询仅在AI分析中保持，关闭整个AI停止。 发送合法问题时自动展开记录，既有发送、重试、取消及管理回包处理保持；历史get不强制展开，刷新和会话选择保留各自草稿及历史。 输入为所属任务已有DOM和接口，输出为原位组件；错误沿既有alert保留，发送权限、版本和预算校验沿现有逻辑。
@@ -271,6 +272,16 @@ export function taskChatDialog(task, transport, correct, replan) {
   let current = task, revision = '', busy = false, pending = null, timer = null, loading = false;
   let visible = false, transcriptKey = '', stateKey = '', failureKey = '', scrollPosition = 0, session = '', readOnly = false, currentRevision = '';
   const drafts = new Map();
+  const confirmation = document.createElement('section');
+  confirmation.className = 'chat-session-confirmation';
+  confirmation.setAttribute('aria-label', '确认会话操作');
+  confirmation.hidden = true;
+  const confirmationText = document.createElement('p'), approve = document.createElement('button'), cancel = document.createElement('button');
+  approve.type = cancel.type = 'button';
+  cancel.textContent = '取消';
+  confirmation.append(confirmationText, approve, cancel);
+  history.querySelector('.chat-sessions').after(confirmation);
+  let confirmationState = null;
   history.querySelector('summary').textContent = 'AI 对话记录 · ' + task.name + ' · ' + task.id;
   for (const selector of ['[data-reason]','[data-status]','[data-error]','[data-refresh]']) history.append(get(selector));
   history.querySelector('summary').addEventListener('click', () => {
@@ -283,6 +294,9 @@ export function taskChatDialog(task, transport, correct, replan) {
   const operation = payload => transport.taskOperation(task.id, 'task-chat', {session, ...payload});
   const available = () => !readOnly && current.kind === 'agent' && ['Failed','Interrupted','Paused','Stopped'].includes(current.status);
   function controls() {
+    if (loading || busy || !available() || confirmationState?.session !== session || confirmationState?.revision !== currentRevision) {
+      confirmationState = null; confirmation.hidden = true;
+    }
     form.querySelector('button').disabled = loading || busy || !revision || !available();
     get('[data-cancel]').hidden = !busy;
     get('[data-correct]').disabled = busy || !available();
@@ -360,9 +374,14 @@ export function taskChatDialog(task, transport, correct, replan) {
     const draft = drafts.get(session); input.value = draft?.text || ''; scrollPosition = draft?.scroll || 0;
     void refresh(true);
   });
-  async function manage(action) {
+  async function manage(action, confirmed = false) {
     if (loading || busy) return;
-    if (action !== 'create' && !confirm(action === 'clear' ? '清理此任务的全部历史会话？' : '删除当前会话？')) return;
+    if (action !== 'create' && !confirmed) {
+      confirmationState = {action, session, revision:currentRevision};
+      confirmationText.textContent = action === 'clear' ? '清理此任务的全部历史会话？' : '删除当前会话？';
+      approve.textContent = action === 'clear' ? '确认清理历史' : '确认删除会话';
+      confirmation.hidden = false; cancel.focus(); return;
+    }
     loading = true; controls();
     try {
       const value = await operation({action, revision:currentRevision, id:crypto.randomUUID()});
@@ -373,6 +392,15 @@ export function taskChatDialog(task, transport, correct, replan) {
     } catch (reason) { showError(reason); }
     finally { loading = false; controls(); }
   }
+  approve.addEventListener('click', () => {
+    const selected = confirmationState;
+    confirmationState = null; confirmation.hidden = true;
+    if (selected && selected.session === session && selected.revision === currentRevision) void manage(selected.action, true);
+  });
+  cancel.addEventListener('click', () => {
+    const selected = confirmationState; confirmationState = null; confirmation.hidden = true;
+    get(selected?.action === 'clear' ? '[data-clear]' : '[data-delete]').focus();
+  });
   get('[data-new]').addEventListener('click', () => void manage('create'));
   get('[data-delete]').addEventListener('click', () => void manage('delete'));
   get('[data-clear]').addEventListener('click', () => void manage('clear'));

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "CONF1",
+    "CONF2"
+  ],
+  "content": "内联确认绑定选择与版本，沿原task-chat操作；覆盖取消、切会话失效、重复提交、失败重试与无系统dialog。",
+  "functions": [
+    {
+      "id": "CHAT_CONFIRM",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CONF1",
+        "CONF2"
+      ],
+      "steps": [
+        "创建hidden内联确认section，包含问题文本、确认按钮、取消按钮，插入history；状态confirmation=null。",
+        "delete/clear第一次点击记录action/session/currentRevision，显示说明并聚焦取消，return；create直接原接口。",
+        "确认点击仅当记录会话与版本仍相同才调用manage(action,true)；loading/busy拒绝，确认前清空状态保证只提交一次。",
+        "controls在busy/loading、会话或版本变化时隐藏并清空确认，按钮disabled沿原有逻辑；取消清空确认并聚焦原按钮。",
+        "原网络失败showError保留会话与草稿，可再次请求二次确认；成功依原render清草稿。无需window.confirm。"
+      ]
+    }
+  ]
+}

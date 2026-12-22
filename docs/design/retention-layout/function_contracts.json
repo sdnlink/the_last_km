@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "RET1",
+    "RET2",
+    "RET3"
+  ],
+  "content": "无生产可执行函数增改，函数清单为空。CSS契约限定.task-settings-content>.retention-panel及其参数/复选框/操作区；输入为现有retentionPanel DOM，输出为响应式紧凑布局，继承禁用、错误提示、预览和保存行为沿原监听。复选框视觉18px、窄屏标签40px点击区域，数字字段可输入且不溢出。RET1几何断言，RET2现有真实浏览器操作。 用户追加RET3：隐藏任务共享输入区AI表单的重复标签文字“询问 AI”，用font-size:0保留现有label可访问名称，textarea显式12px；仅.workspace-composer [data-chat-form]作用域，不改JS。真实任务管理浏览器核对标签可访问名称、文字不显示和发送行为。",
+  "functions": []
+}

@@ -1,3 +1,4 @@
+// AM-CONTRACT ER11: 输入沿既有任务和候选绑定，渲染Referee方案列表，固定action映射配置菜单/证据/恢复/等待；用户选择grant展示一次额度及reason，读取recovery-status revision提交，成功提示点击运行。；拒绝未知action，不执行建议中的命令；无Referee打开角色配置，老诊断步骤保持且可重新生成。；resume_wait操作调用既有resume-wait，再提示运行；错误和版本冲突原文显示。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT taskChatWorkspace: 接收原任务页面和chat节点，将历史与操作迁入工作区，复用单一输入及显隐生命周期，关闭返回需求用途，保留草稿。验收CHATCOMPACT、CHATBEHAVIOR。
 // AM-CONTRACT taskChatDialog: 接收任务和transport，创建会话工具栏内的刷新与收起按钮，删除重复标题和上下文，沿原读取及错误重试处理，保留会话持久化。验收CHATCOMPACT、CHATBEHAVIOR。
 // AM-CONTRACT CHAT_CONFIRM: taskChatDialog用history内联确认替换window.confirm；绑定session/currentRevision，取消不写入，切换或版本变化失效，busy/loading拒绝重复，失败保留原数据并可重试。输入为所属任务原状态和transport，输出为同一task-chat正式操作与内联提示，create沿原直接提交。验收CONF1、CONF2。
@@ -61,6 +62,36 @@ export function taskMonitorPanel(task,transport,followup){
   const toggle=diagnosis.querySelector('input'),analyze=panel.querySelector('[data-analyze]'),correct=panel.querySelector('[data-correct]');
   const reason=panel.querySelector('[data-reason]'),status=panel.querySelector('[data-analysis-status]'),summary=panel.querySelector('[data-summary]');
   const steps=panel.querySelector('[data-steps]'),error=panel.querySelector('[data-diagnosis-error]');
+  const options=document.createElement('div');options.className='recovery-options';steps.after(options);
+  let recoveryRevision=null;
+  async function choose(option,button){
+    button.disabled=true;error.hidden=true;
+    try{
+      const settings={open_execution_settings:'runtime',open_roles:'roles',open_resources:'runtime'};
+      if(settings[option.action])panel.dispatchEvent(new CustomEvent('open-recovery-setting',{detail:settings[option.action]}));
+      else if(option.action==='view_evidence'){evidence.hidden=false;evidence.open=true;}
+      else if(option.action==='resume_wait'){if(!recoveryRevision)throw new Error('请重新生成恢复建议');await transport.taskOperation(task.id,'resume-wait',{recovery_revision:recoveryRevision});status.textContent='等待条件已确认，请点击运行任务续接';}
+      else if(option.action==='keep_waiting')status.textContent='保留当前检查点，完成环境准备后再续接';
+      else if(option.action==='grant_attempt'){
+        options.querySelector('[data-grant-form]')?.remove();
+        const snapshot=await transport.taskOperation(task.id,'recovery-status',{});
+        if(!snapshot.can_grant)throw new Error('当前派单不满足单次续接条件，或已有待用授权');
+        if(snapshot.revision!==recoveryRevision)throw new Error('恢复状态已变化，请重新生成建议');
+        const form=document.createElement('form'),label=document.createElement('label'),input=document.createElement('textarea'),submit=document.createElement('button');
+        form.dataset.grantForm='';
+        label.textContent='环境变化和本次续接原因';input.required=true;label.append(input);submit.type='submit';submit.textContent='授权一次实施';
+        form.append(label,submit);button.after(form);
+        const payload={id:crypto.randomUUID(),revision:snapshot.revision};
+        form.addEventListener('submit',async event=>{
+          event.preventDefault();submit.disabled=true;
+          try{await transport.taskOperation(task.id,'grant-attempt',{...payload,reason:input.value});form.remove();status.textContent='已授权一次 Worker 实施，请点击运行任务。历史次数、裁决和累计预算保留';}
+          catch(problem){error.textContent=problem.message||String(problem);error.hidden=false;}
+          finally{submit.disabled=false;}
+        });
+      }else throw new Error('恢复动作无效，请重新生成建议');
+    }catch(problem){error.textContent=problem.message||String(problem);error.hidden=false;}
+    finally{button.disabled=false;}
+  }
   const evidence=panel.querySelector('[data-evidence]'),sources=evidence.querySelector('ul'),settingError=panel.querySelector('[data-setting-error]');
   for(const node of [reason,summary,steps,error,sources,settingError])node.dataset.userContent='';
   const agent=task.kind==='agent';diagnosis.hidden=!agent;
@@ -73,12 +104,22 @@ export function taskMonitorPanel(task,transport,followup){
   function render(result){
     const key=JSON.stringify(result);if(viewKey===key)return;viewKey=key;
     analyzing=result.status==='analyzing';
-    analyze.disabled=analyzing||result.status==='unavailable'||result.status==='ready';
-    analyze.textContent=result.status==='failed'?'重新生成 AI 建议':'生成 AI 建议';
+    recoveryRevision=result.recovery?.revision||null;
+    analyze.disabled=analyzing||result.status==='unavailable';
+    analyze.textContent=['failed','ready'].includes(result.status)?'重新生成 AI 建议':'生成 AI 建议';
     correct.hidden=result.report_available!==true;
-    status.textContent=analyzing?'Reviewer 正在诊断':result.status==='ready'?'AI 修正建议':'';
+    status.textContent=analyzing?'Referee 正在诊断':result.status==='ready'?'Referee 修正建议':'';
     summary.textContent=result.summary||'';
     steps.replaceChildren(...items(result.steps||[]));
+    options.replaceChildren();
+    const choices=result.needs_referee?[{label:'配置 Referee',action:'open_roles',owner:'环境管理方',stage:'角色配置',instructions:'配置 Referee 后重新生成恢复建议',verification:'角色配置保存成功',resume_condition:'生成恢复建议'}]:result.recovery_options?.options||[];
+    for(const option of choices){
+      const section=document.createElement('section'),heading=document.createElement('h4'),body=document.createElement('p'),check=document.createElement('p'),button=document.createElement('button');
+      heading.textContent=option.label;body.textContent=[option.owner,option.stage,option.instructions].join(' · ');
+      check.textContent=`验证要求 ${option.verification}。续接条件 ${option.resume_condition}`;
+      button.type='button';button.textContent=option.label;button.addEventListener('click',()=>void choose(option,button));
+      section.append(heading,body,check,button);options.append(section);
+    }
     const refs=[...(result.evidence||[]),result.logs].filter(Boolean);
     evidence.hidden=!refs.length;sources.replaceChildren(...items(refs));
     error.hidden=!result.error;error.textContent=result.error||'';

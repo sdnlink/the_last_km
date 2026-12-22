@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "ENVROUTE",
+    "ENVCHOICE",
+    "ENVRESUME",
+    "ENVAUDIT"
+  ],
+  "functions": [
+    {
+      "id": "ER1",
+      "file": "crates/auto-monitor-core/src/agent_managed_limits.rs",
+      "symbol": "attempt_limit",
+      "signature": "fn attempt_limit(checkpoint: &RunCheckpoint) -> Option<&str>",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "Execute且原额度耗尽时先查同binding/task的operator grant，attempt_count小于through_attempt允许；其余原规则。"
+      ]
+    },
+    {
+      "id": "ER2",
+      "file": "crates/auto-monitor-core/src/agent_managed_limits.rs",
+      "symbol": "grant_attempt",
+      "signature": "fn grant_attempt(checkpoint: &mut RunCheckpoint, payload: &Value) -> Result<Value,String>",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "严格id/reason/revision校验，当前Execute确有耗尽和升级记录；重放相同id返回旧记录且不同内容拒绝。",
+        "保存binding/task/from_attempts/through_attempt=attempts+1/audit；保留历史次数/裁决和预算；相同范围已有未用grant拒绝。"
+      ]
+    },
+    {
+      "id": "ER3",
+      "file": "crates/auto-monitor-core/src/agent_management.rs",
+      "symbol": "manage",
+      "signature": "fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value,String>",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "只读recovery-status返回当前绑定、phase、task及计数摘要；grant-attempt仅checkpoint保存，仍经Session单写锁，不修改原业务报告。"
+      ]
+    },
+    {
+      "id": "ER4",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::read_mode",
+      "signature": "fn read_mode(run: &Path, fallback: &str, chat: bool) -> Result<Option<Self>,String>",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "诊断上下文加入原checkpoint计数、角色等待、原Referee报告和当前需求；敏感字段沿redact。"
+      ]
+    },
+    {
+      "id": "ER5",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::view",
+      "signature": "fn view(&self) -> Result<Value,String>",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "返回已校验recovery_options及通用recovery_status，旧status无options保留步骤；无Referee标记needs_referee。"
+      ]
+    },
+    {
+      "id": "ER6",
+      "file": "crates/auto-monitor-core/src/input_review.rs",
+      "symbol": "execute_request",
+      "signature": "fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Outcome,String>",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "只对单次诊断使用controller activity，chat有conversation沿Reviewer；校验diagnosis.recovery_options版本和动作，合法才存建议，不改变业务checkpoint。"
+      ]
+    },
+    {
+      "id": "ER7",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "fn invoke(directory: &Path, state: &mut WorkflowState, checkpoint: &RunCheckpoint, control: &AtomicU8, emit: &mut impl FnMut(&str, &[u8])) -> Result<Value,String>",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "invoke以analysis确定activity，identity_for_context选Referee配置及context角色；build沿同来源构造一致handoff。",
+        "诊断prompt要求结构化方案按用户需求和环境选择给责任/配置/验证/续接，禁止内嵌特定工具或远程推送；chat沿原提示。"
+      ]
+    },
+    {
+      "id": "ER8",
+      "file": "crates/auto-monitor-core/src/agent_handoff.rs",
+      "symbol": "build",
+      "signature": "fn build(context: &Value, protocol: ProtocolStage) -> Result<Value,String>",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "build以identity_for_context得到recipient；诊断activity只允许dispatch/wait建议，保持Plan返回绑定和只读，普通stage保持原路由表。"
+      ]
+    },
+    {
+      "id": "ER9",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "template",
+      "signature": "fn template(stage: RunPhase, state: &WorkflowState, checkpoint: &RunCheckpoint) -> Value",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "仅非conversation单次诊断模板新增diagnosis.recovery_options={version:1,options:[]}，其余模板保持。"
+      ]
+    },
+    {
+      "id": "ER10",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "Session::task_operation",
+      "signature": "fn task_operation(&self,task_id:&str,action:&str,payload:Value)->Result<Value,String>",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "recovery-status走只读入口；grant-attempt走现有active-review和running检查及Session锁。"
+      ]
+    },
+    {
+      "id": "ER11",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskMonitorPanel",
+      "signature": "taskMonitorPanel(task,transport,followup)",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "渲染Referee方案列表，固定action映射配置菜单/证据/恢复/等待；用户选择grant展示一次额度及reason，读取recovery-status revision提交，成功提示点击运行。",
+        "拒绝未知action，不执行建议中的命令；无Referee打开角色配置，老诊断步骤保持且可重新生成。",
+        "resume_wait操作调用既有resume-wait，再提示运行；错误和版本冲突原文显示。"
+      ]
+    },
+    {
+      "id": "ER12",
+      "file": "web/app.js",
+      "symbol": "addTask",
+      "signature": "function addTask(task, transport)",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE",
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "监听monitor的固定open-recovery-setting事件，打开已有运行与资源或角色配置，关闭AI遮挡并聚焦实际表单。"
+      ]
+    },
+    {
+      "id": "ER13",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "recovery_options",
+      "signature": "fn recovery_options(report: &Value) -> Result<Value,String>",
+      "criterion_ids": [
+        "ENVROUTE",
+        "ENVCHOICE"
+      ],
+      "steps": [
+        "缺少recovery_options作为旧数据返回null；存在时严格version1、options数组及各非空文本/类别/固定动作/唯一id，不接受额外参数。"
+      ]
+    },
+    {
+      "id": "ER14",
+      "file": "crates/auto-monitor-core/src/agent_managed_limits.rs",
+      "symbol": "recovery_status",
+      "signature": "fn recovery_status(checkpoint: &RunCheckpoint) -> Value",
+      "criterion_ids": [
+        "ENVRESUME",
+        "ENVAUDIT"
+      ],
+      "steps": [
+        "摘要以binding/phase/task/attempts/rulings/escalated及grant记录计算revision；输出can_grant/attempts/rulings和待用授权。"
+      ]
+    },
+    {
+      "id": "ER15",
+      "file": "crates/auto-monitor-core/src/agent_handoff.rs",
+      "symbol": "identity_for_context",
+      "signature": "fn identity_for_context(stage: &str, analysis: Option<&Value>) -> Result<&str,String>",
+      "criterion_ids": [
+        "ENVROUTE"
+      ],
+      "steps": [
+        "仅stage=plan且controller analysis.diagnosis存在且无conversation选择Referee，其他使用既有identity(stage)。"
+      ]
+    }
+  ],
+  "content": "复用当前诊断、input_review预算、managed_limits计数和Session互斥。新增grant_attempt及recovery_status辅助函数，monitor故障诊断作为controller指定Referee只读activity，保持既有Plan dispatch建议协议并由handoff明确活动角色，无业务状态迁移。chat conversation继续Reviewer。recovery_options作为diagnosis对象内version1字段由input_review严格校验再保存，view暴露。UI固定动作映射到既有菜单和正式操作，避免执行模型任意命令。",
+  "role_source": "agent_handoff::identity_for_context(stage,analysis)作为单一控制器来源：仅非conversation的diagnosis activity返回Referee，其余沿stage角色。invoke选配置及build构造recipient均调用同一函数。role范围在只读input_analysis中固定，不读取模型报告决定。",
+  "environment_boundary": {
+    "source": "执行环境及远程验证方式由项目需求、用户提供的条件和明确授权确定。",
+    "product_scope": "Auto Monitor提供通用环境阻塞诊断、结构化建议、选择、授权和正式续接。GitHub CLI推送、Actions工作流创建和远程执行不内嵌为专用功能。",
+    "referee": "核对用户选择及现有配置，提出搭建步骤、责任方、所需权限、配置文件位置、验证命令和恢复条件。用户明确选择GitHub CLI/Actions时，配合准备该项目所需环境，仓库改动交有范围授权的Worker，外部环境由用户或其执行环境管理方提供。每一步区分已执行、待授权、待用户配置及待验证。",
+    "authorization": "远程推送、工作流创建或触发必须匹配用户授权和项目执行配置；选择环境方案本身不能推导额外远程写入授权。已有有效授权继续沿用。",
+    "evidence": "通用工具可用性探针仅证明环境；验收仍须同一候选的真实执行回执和Reviewer结论。"
+  }
+}

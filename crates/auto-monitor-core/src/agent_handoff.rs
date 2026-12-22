@@ -1,3 +1,5 @@
+// AM-CONTRACT ER8: 输入沿既有任务和候选绑定，build以identity_for_context得到recipient；诊断activity只允许dispatch/wait建议，保持Plan返回绑定和只读，普通stage保持原路由表。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
+// AM-CONTRACT ER15: 输入沿既有任务和候选绑定，仅stage=plan且controller analysis.diagnosis存在且无conversation选择Referee，其他使用既有identity(stage)。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE
 // AM-CONTRACT FLOW-06: 从活动表取角色，复用已版本化角色说明。 验收 FLOW1。
 //! Controller-owned role identity and structured handoff; no model-selected roles.
 use crate::protocol::ProtocolStage;
@@ -23,10 +25,17 @@ pub(crate) fn identity(stage: &str) -> Result<(&'static str, &'static Value), St
     Ok((role, definition))
 }
 
+pub(crate) fn identity_for_context(stage: &str, analysis: Option<&Value>) -> Result<&'static str, String> {
+    let role = identity(stage)?.0;
+    Ok(if stage == "plan" && analysis.is_some_and(|value| value["diagnosis"].is_object() && value["diagnosis"].get("conversation").is_none()) { "Referee" } else { role })
+}
+
 pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, String> {
     let definitions = definitions();
     let stage = context["stage"].as_str().ok_or("交接缺少当前阶段")?;
-    let (role, definition) = identity(stage)?;
+    let (_, definition) = identity(stage)?;
+    let role = identity_for_context(stage, context.get("input_analysis"))?;
+    let diagnosis = stage == "plan" && role == "Referee";
     if (role != "Worker"
         || context["repair_only"] == true
         || matches!(stage, "plan_assignments" | "rebuttal" | "merge_execute"))
@@ -42,14 +51,16 @@ pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, S
         .as_object()
         .expect("内置交接必须定义动作")
         .iter()
-        .filter(|(action, _)| protocol.allows(action) && crate::workflow_routes::allows(stage, role, action))
+        .filter(|(action, _)| protocol.allows(action) && if diagnosis { matches!(action.as_str(), "dispatch" | "wait") } else { crate::workflow_routes::allows(stage, role, action) })
         .filter(|(action, _)| {
             (!reviewing_detail || matches!(action.as_str(), "accept_detail" | "revise"))
                 && (!writing_detail || matches!(action.as_str(), "submit_detail" | "wait"))
         })
         .map(|(action, description)| {
             let mut route = description.clone();
-            route["next_stages"] = if reviewing_detail && action == "accept_detail" {
+            route["next_stages"] = if diagnosis {
+                json!([])
+            } else if reviewing_detail && action == "accept_detail" {
                 json!(["plan_assignments"])
             } else {
                 json!(stage_rules.routes[role][action])
@@ -89,6 +100,7 @@ pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, S
         "stage":stage,"read_only":context["read_only"],"repair_only":repair,
         "binding":{"task_id":template["task_id"],"candidate_id":template["candidate_id"],"input_revision":template["input_revision"],"spec_version":template["spec_version"]},
         "expected_conclusion":if repair {json!("只修正 invalid_report 中 report_error 指定的格式问题，保持原角色、需求、派单、候选和真实证据，不重新实施或取证。")}
+            else if diagnosis {json!("只读诊断环境和流程阻塞，按用户选定的环境提供责任方、配置步骤、验证和续接选项。建议由用户选择后沿正式入口处理，保持业务阶段。")}
             else if reviewing_detail {json!("核对当前条目的版本和内容，给出接收或具体返工要求。")}
             else if writing_detail {json!("只读交付当前条目的结构化详设。")}
             else if !context["input_analysis"].is_null() {definitions["activities"]["input_analysis"]["expected_conclusion"].clone()} else {definition["expected_conclusion"].clone()},
@@ -101,6 +113,16 @@ pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, S
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn environment_diagnosis_uses_referee_and_chat_keeps_reviewer() {
+        let mut context = json!({"stage":"plan","read_only":true,"input_analysis":{"diagnosis":{"error":"tool unavailable"}},"report_template":{}});
+        let advice = build(&context, ProtocolStage::Plan).unwrap();
+        assert_eq!(advice["recipient"]["role"], "Referee");
+        assert_eq!(advice["return_contract"]["allowed_actions"], json!(["dispatch","wait"]));
+        assert_eq!(advice["return_contract"]["routes"]["dispatch"]["next_stages"], json!([]));
+        context["input_analysis"]["diagnosis"]["conversation"] = json!({});
+        assert_eq!(build(&context, ProtocolStage::Plan).unwrap()["recipient"]["role"], "Reviewer");
+    }
 
     #[test]
     fn every_stage_has_one_role_and_only_parser_allowed_transitions() {

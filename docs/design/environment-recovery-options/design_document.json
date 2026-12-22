@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "ENVROUTE",
+    "ENVCHOICE",
+    "ENVRESUME",
+    "ENVAUDIT"
+  ],
+  "functions": [],
+  "content": "目标：环境阻塞由Referee生成结构化可选择方案，任务配置/监控与恢复显示原因、责任方、阶段、菜单入口、修改建议、验证和恢复条件。复用monitor-diagnosis及原recovery/wait数据，不创建业务编号特例。环境准备归Worker配置和探针，外部网络及认证归有权操作者；Referee只读诊断并给出选择，控制器验证版本、动作白名单和原检查点绑定。选择分为打开执行配置、查看原始证据、重新探测和恢复、授权有限续接、继续等待。界面不得把文字命令自动执行，也不得把建议变成检查通过。GitHub CLI和SDK作为通用工具/平台配置需求，不能按产品名或任务编号分支。当前实施3次加裁决最后一次后wait仍阻断的问题须独立临时任务复现。有限续接单独保存授权额度、当前候选和派单绑定，保留原attempts/rulings、原始失败及总预算；只有用户明确选择才发起正式恢复，旧版本或活跃写入者拒绝。环境等待后的纯探针不计业务实施，新业务执行按授权额度记账。自动恢复仅依据原批准探针，显式停止不自动恢复。验证覆盖结构化方案缺失和旧数据、无Referee配置、无效方案与过期版本、网络/工具缺失、探针失败/成功、额度耗尽、重复操作、并发、重启持久化以及宽窄屏入口。菜单显示实际可调用动作，缺少接口时保留明确说明。",
+  "protocol": {
+    "version": 1,
+    "field": "recovery_options",
+    "option_fields": [
+      "id",
+      "label",
+      "category",
+      "owner",
+      "stage",
+      "instructions",
+      "verification",
+      "resume_condition",
+      "action"
+    ],
+    "categories": [
+      "pipeline",
+      "business",
+      "environment",
+      "permission",
+      "budget"
+    ],
+    "actions": [
+      "open_execution_settings",
+      "open_roles",
+      "open_resources",
+      "view_evidence",
+      "resume_wait",
+      "grant_attempt",
+      "keep_waiting"
+    ],
+    "parameters": "动作不接受任意命令、路径或URL；grant_attempt仅一次实施额度，服务器决定原派单和绑定；其余打开固定既有菜单。",
+    "compatibility": "旧诊断缺少options仍显示原文字步骤，提供重新诊断以生成选择；旧chat仍用Reviewer，单次monitor-diagnosis改为已配置Referee只读建议，沿既有输入分析报告dispatch，不伪装业务裁决和接收。无Referee给角色配置入口，不能默默换角色。"
+  },
+  "authorization": {
+    "unit": "一次非补证非格式修正的Worker execute调用",
+    "scope": "当前input_revision/candidate_id/task_id及attempt_count；剩余额度0时才允许新增1",
+    "consume": "沿既有record_attempt在调用前记账，grant将授权上界设为当前attempts+1；传输/环境等待保留原attempts，每次新增须用户点击并填写变化条件。",
+    "audit": "checkpoint receipt原子保存grant记录包含id、reason、at、binding、task_id、from_attempts、through_attempt；重复id返回原结果，候选或派单变化不可沿用，进程重启重新读取。单写Session锁及活跃诊断/任务排他。",
+    "budget": "总calls/seconds/token费用预算继续校验，grant不提高裁决次数；可允许原Execute限次停止续跑一次，但其后再次失败需新诊断，不能自动循环。"
+  },
+  "resume": {
+    "entry": "既有resume-wait恢复Waiting，原Execute额度阻塞grant后用户通过既有运行任务正式启动；通用执行参数使用execution-settings。具体CLI安装、认证、网络及远程runner由用户选择的项目环境承担，Referee协助规划，Worker在已有授权范围实施项目配置；不能假定宿主工具可用性等于Worker环境可用性。",
+    "probe": "探针由既有native_wait.observe/apply及批准wait_probe执行，成功仅允许续接，仍经launch和attempt_limit再次校验。没有wait记录或原Execute额度耗尽时按钮展示事实，不声称探针通过。",
+    "checks": "每次操作重新读取failure revision绑定候选/输入/阶段/任务/attempts并检查无活跃写入者；菜单显示当前次数和候选，不根据AI文字判断授权。"
+  },
+  "user_environment_policy": {
+    "source": "执行环境及远程验证方式由项目需求、用户提供的条件和明确授权确定。",
+    "product_scope": "Auto Monitor提供通用环境阻塞诊断、结构化建议、选择、授权和正式续接。GitHub CLI推送、Actions工作流创建和远程执行不内嵌为专用功能。",
+    "referee": "核对用户选择及现有配置，提出搭建步骤、责任方、所需权限、配置文件位置、验证命令和恢复条件。用户明确选择GitHub CLI/Actions时，配合准备该项目所需环境，仓库改动交有范围授权的Worker，外部环境由用户或其执行环境管理方提供。每一步区分已执行、待授权、待用户配置及待验证。",
+    "authorization": "远程推送、工作流创建或触发必须匹配用户授权和项目执行配置；选择环境方案本身不能推导额外远程写入授权。已有有效授权继续沿用。",
+    "evidence": "通用工具可用性探针仅证明环境；验收仍须同一候选的真实执行回执和Reviewer结论。"
+  }
+}

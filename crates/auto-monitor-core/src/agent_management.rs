@@ -1,9 +1,11 @@
+// AM-CONTRACT ER3: 输入沿既有任务和候选绑定，只读recovery-status返回当前绑定、phase、task及计数摘要；grant-attempt仅checkpoint保存，仍经Session单写锁，不修改原业务报告。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 //! Idle-task input changes and durable recovery of version updates.
 use super::*;
 
 /// Task-local management is serialized by Session while roles are idle.
 pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, String> {
     if ![
+        "recovery-status",
         "detail",
         "progress",
         "history",
@@ -29,6 +31,14 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
     }
     let mut state = read(directory)?;
     match action {
+        "recovery-status" | "grant-attempt" => {
+            let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+            if action == "recovery-status" { return Ok(managed_limits::recovery_status(&checkpoint)); }
+            if state.active_since.is_some() { return Err("任务正在执行，请先停止后授权续接".into()); }
+            let receipt = managed_limits::grant_attempt(&mut checkpoint, payload)?;
+            save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
+            return Ok(receipt);
+        }
         "history-evaluate" => return crate::history_evaluation::evaluate(directory),
         "publication-queue" => return delivery::publication_queue(&state, directory),
         "design-artifacts" => return design::delivered(&state),
@@ -313,6 +323,11 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
         "resume-wait" => {
             let mut checkpoint =
                 open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
+            if let Some(revision) = payload.get("recovery_revision") {
+                if *revision != managed_limits::recovery_status(&checkpoint)["revision"] {
+                    return Err("等待条件已变化，请重新读取诊断后续接".into());
+                }
+            }
             if checkpoint.phase != RunPhase::Waiting {
                 return Err("当前没有角色等待条件".into());
             }

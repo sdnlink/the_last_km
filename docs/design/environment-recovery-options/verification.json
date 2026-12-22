@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "criterion_ids": ["ENVROUTE", "ENVCHOICE", "ENVRESUME", "ENVAUDIT"],
+  "environment_policy": "执行环境由项目需求和用户选择表达。Referee 提供责任方、配置步骤、验证要求和续接条件，授权 Worker 实施项目配置，用户或环境管理方提供外部环境。",
+  "checks": [
+    {"command": "cargo test -p auto-monitor-core --lib", "passed": 179, "ignored": 11, "log": "/tmp/environment-unit-final.log"},
+    {"command": "cargo test -p auto-monitor-core --test agent_workflow exhausted_assignment", "passed": 2, "log": "/tmp/environment-real-resume.log"},
+    {"command": "cargo test -p auto-monitor-core --test agent_workflow task_chat_reuses_native_analysis", "passed": 1, "log": "/tmp/environment-coverage-chat.log"},
+    {"command": "cargo test -p auto-monitor-core --test agent_workflow recovery_", "passed": 5, "log": "/tmp/environment-coverage-recovery.log"},
+    {"command": "cargo test -p auto-monitor-core --test agent_workflow referee_environment_advice", "passed": 1, "log": "/tmp/environment-coverage-advice.log"},
+    {"command": "node --test web/tests/task-management.spec.mjs", "passed": 2, "widths": [1100, 390], "log": "/tmp/environment-browser-third.log"},
+    {"command": "node --test web/tests/recovery-options.spec.mjs", "passed": 1, "log": "/tmp/environment-options-test.log"},
+    {"command": "tools/build-desktop.sh", "log": "/tmp/environment-desktop-build.log"},
+    {"command": "tools/verify-desktop-native.sh", "result": "create_task/start_task/stdout passed", "log": "/tmp/environment-native/result.txt"}
+  ],
+  "coverage": {
+    "scope": "相对本次修改前 HEAD，7 个 Rust 源码文件中的增改可测行（包含同文件内单元测试），以及 web/app.js、web/supervision-ui.js 的增改可测行。Rust 使用 LLVM instrument-coverage，前端使用 Chrome V8。",
+    "rust": {"covered": 136, "missing": 0, "receipt": "/tmp/environment-rust-coverage.json"},
+    "javascript": {"covered": 47, "missing": 0, "receipt": "/tmp/environment-js-coverage.json"}
+  },
+  "artifact": {
+    "business_binary": "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core",
+    "business_sha256": "5d4637a3a91bdf423a79e5a70b6bc669252ec12ffee96fc3c17daca1e7b22317",
+    "runtime_source_diff_sha256": "61e300793d1880aa8344d2a1797d68c4411de8403e71407161c7ce196278902b",
+    "binding": "build-desktop.sh 将本轮编译结果发布到 libexec/auto-monitor-desktop-core，启动器调用该业务程序。构建日志和原生窗口回执对应本轮生成目录。",
+    "path": "dist/native/linux-x86_64/auto-monitor-desktop",
+    "sha256": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "native_evidence": "/tmp/environment-native"
+  },
+  "original_failures": [
+    "/tmp/environment-session-test.log",
+    "/tmp/environment-session-test2.log",
+    "/tmp/environment-browser.log",
+    "/tmp/environment-browser-final.log",
+    "/tmp/environment-browser-retry.log"
+  ],
+  "observed_limits": "验收使用独立临时项目和本地角色适配器。外部 SDK 或远程 CI 的实际可用性须由对应开发任务提交候选绑定回执。原生窗口验证日志包含 dconf 只读警告，建任务、运行和日志断言通过。"
+}

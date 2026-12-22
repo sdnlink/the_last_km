@@ -1,3 +1,6 @@
+// AM-CONTRACT ER1: 输入沿既有任务和候选绑定，Execute且原额度耗尽时先查同binding/task的operator grant，attempt_count小于through_attempt允许；其余原规则。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
+// AM-CONTRACT ER2: 输入沿既有任务和候选绑定，严格id/reason/revision校验，当前Execute确有耗尽和升级记录；重放相同id返回旧记录且不同内容拒绝。；保存binding/task/from_attempts/through_attempt=attempts+1/audit；保留历史次数/裁决和预算；相同范围已有未用grant拒绝。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
+// AM-CONTRACT ER14: 输入沿既有任务和候选绑定，摘要以binding/phase/task/attempts/rulings/escalated及grant记录计算revision；输出can_grant/attempts/rulings和待用授权。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVRESUME、ENVAUDIT
 //! Deterministic limits for an approved run. Keys survive candidate changes.
 use super::*;
 
@@ -7,6 +10,37 @@ const RULINGS: u64 = 2;
 const REPLAN_KEY: &str = "/managed/replans";
 const PENDING_REPLAN: &str = "/managed/pending-replan";
 const ESCALATED: &str = "/managed/escalated";
+
+pub(super) fn recovery_status(checkpoint: &RunCheckpoint) -> Value {
+    let attempts = attempt_count(checkpoint);
+    let task = checkpoint.next_pending().map(|task| task.id.as_str());
+    let grants: Vec<_> = checkpoint.receipts.iter().filter(|(name, _)| name.starts_with("/managed/operator-attempt/")).map(|(_, row)| row).collect();
+    let pending = grants.iter().find(|row| row["binding"] == json!(checkpoint.binding) && row["task_id"] == json!(task) && row["through_attempt"].as_u64().is_some_and(|limit| attempts < limit));
+    let escalated = checkpoint.receipts.get(ESCALATED);
+    let wait: BTreeMap<_, _> = checkpoint.receipts.iter().filter(|(name, _)| name.starts_with("/recovery/")).collect();
+    let mut status = json!({"binding":checkpoint.binding,"phase":checkpoint.phase,"task_id":task,"attempts":attempts,"rulings":ruling_count(checkpoint),"escalation":escalated,"wait":wait,"grants":grants,"pending_grant":pending,
+        "can_grant":enabled(checkpoint) && checkpoint.phase == RunPhase::Execute && task.is_some() && attempts >= ATTEMPTS && !final_attempt_available(checkpoint) && escalated.is_some_and(|row| row["task_id"] == json!(task) && row["phase"] == json!(RunPhase::Execute) && row["input_revision"] == checkpoint.binding.input_revision) && pending.is_none()});
+    status["revision"] = json!(crate::execution_evidence::digest(status.to_string().as_bytes()));
+    status
+}
+
+pub(super) fn grant_attempt(checkpoint: &mut RunCheckpoint, payload: &Value) -> Result<Value, String> {
+    let id = payload["id"].as_str().filter(|id| !id.is_empty() && id.len() <= 128 && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')).ok_or("授权编号无效")?;
+    let reason = payload["reason"].as_str().filter(|value| !value.trim().is_empty()).ok_or("请填写环境变化和本次续接原因")?;
+    let key = format!("/managed/operator-attempt/{id}");
+    if let Some(saved) = checkpoint.receipts.get(&key) {
+        return if saved["request"] == *payload { Ok(saved.clone()) } else { Err("授权编号已使用且内容不同".into()) };
+    }
+    let status = recovery_status(checkpoint);
+    if payload["revision"] != status["revision"] { return Err("恢复状态已变化，请刷新后重新选择".into()); }
+    if status["can_grant"] != true { return Err("当前派单不满足单次续接条件，或已有待用授权".into()); }
+    let attempts = attempt_count(checkpoint);
+    let through = attempts.checked_add(1).ok_or("实施次数溢出")?;
+    let receipt = json!({"id":id,"reason":reason,"request":payload,"at":now(),"binding":checkpoint.binding,"task_id":status["task_id"],"from_attempts":attempts,"through_attempt":through,"original_escalation":status["escalation"]});
+    checkpoint.receipts.insert(key, receipt.clone());
+    clear_escalation(checkpoint);
+    Ok(receipt)
+}
 
 fn key(checkpoint: &RunCheckpoint) -> String {
     format!(
@@ -79,7 +113,7 @@ pub(super) fn attempt_limit(checkpoint: &RunCheckpoint) -> Option<&'static str> 
         return None;
     }
     match checkpoint.phase {
-        RunPhase::Execute if attempt_count(checkpoint) >= ATTEMPTS && !final_attempt_available(checkpoint) => {
+        RunPhase::Execute if attempt_count(checkpoint) >= ATTEMPTS && !final_attempt_available(checkpoint) && recovery_status(checkpoint)["pending_grant"].is_null() => {
             Some("当前派单的实施尝试已达到上限")
         }
         RunPhase::Recover | RunPhase::Arbitrate if ruled(checkpoint) => {
@@ -189,6 +223,44 @@ pub(super) fn attempt_count(checkpoint: &RunCheckpoint) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn operator_grant_is_bound_idempotent_and_keeps_all_original_limits() {
+        let mut state = checkpoint();
+        for _ in 0..4 { record_attempt(&mut state); }
+        record_ruling(&mut state, false).unwrap();
+        record_ruling(&mut state, false).unwrap();
+        escalate(&mut state, "实施次数耗尽");
+        let before = state.clone();
+        let status = recovery_status(&state);
+        assert_eq!(status["can_grant"], true);
+        let request = json!({"id":"operator-one","revision":status["revision"],"reason":"环境已准备，继续验证"});
+        for bad in [json!({}), json!({"id":"../invalid"}), json!({"id":"valid","reason":""}), json!({"id":"valid","reason":"准备完成","revision":"stale"})] {
+            assert!(grant_attempt(&mut state, &bad).is_err());
+        }
+        let receipt = grant_attempt(&mut state, &request).unwrap();
+        assert_eq!(receipt["original_escalation"], before.receipts[ESCALATED]);
+        assert_eq!(grant_attempt(&mut state, &request).unwrap(), receipt);
+        let mut changed = request.clone();
+        changed["reason"] = json!("changed");
+        assert!(grant_attempt(&mut state, &changed).is_err());
+        assert_eq!(state.budget, before.budget);
+        assert_eq!(attempt_count(&state), 4);
+        assert_eq!(ruling_count(&state), 2);
+        assert!(reason(&state).is_none());
+        assert!(attempt_limit(&state).is_none());
+        let mut restored: RunCheckpoint = serde_json::from_value(json!(state)).unwrap();
+        assert!(attempt_limit(&restored).is_none());
+        restored.binding.candidate_id = "other".into();
+        assert!(attempt_limit(&restored).is_some());
+        restored = state.clone();
+        restored.phase = RunPhase::Arbitrate;
+        assert!(attempt_limit(&restored).is_some());
+        restored = state.clone();
+        record_attempt(&mut restored);
+        assert_eq!(attempt_count(&restored), 5);
+        assert!(attempt_limit(&restored).is_some());
+        assert_eq!(recovery_status(&restored)["can_grant"], false);
+    }
 
     fn checkpoint() -> RunCheckpoint {
         RunCheckpoint {

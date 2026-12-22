@@ -92,6 +92,60 @@ fn exhausted_assignment_session_replans_without_renewing_attempts() {
 }
 
 #[test]
+fn exhausted_assignment_can_authorize_one_attempt_through_session_without_resetting_history() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["max_agent_calls"] = json!(1);
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let mut state = agent_workflow::read(&run).unwrap();
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    checkpoint.phase = RunPhase::Execute;
+    checkpoint.tasks = vec![serde_json::from_value(contract("BUILD", false)).unwrap()];
+    checkpoint.receipts.insert("/worker/input-tree".into(), json!("saved-candidate"));
+    checkpoint.receipts.insert("/contract/required".into(), json!(true));
+    checkpoint.receipts.insert("/managed/task/BUILD".into(), json!({"attempts":4,"rulings":2}));
+    checkpoint.receipts.insert("/managed/escalated".into(), json!({
+        "input_revision":state.binding.input_revision,"phase":"execute",
+        "task_id":"BUILD","reason":"当前派单的实施尝试已达到上限"}));
+    state.last_error = "当前派单的实施尝试已达到上限".into();
+    save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+    let status = session.task_operation(id, "recovery-status", json!({})).unwrap();
+    assert_eq!(status["can_grant"], true);
+    let request = json!({"id":"environment-restored","revision":status["revision"],"reason":"独立环境恢复后续接一次"});
+    let receipt = session.task_operation(id, "grant-attempt", request.clone()).unwrap();
+    assert_eq!(receipt["through_attempt"], 5);
+    assert_eq!(session.task_operation(id, "grant-attempt", request).unwrap(), receipt);
+    let saved = agent_workflow::read(&run).unwrap();
+    let updated = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
+    assert_eq!(saved.calls, state.calls);
+    assert_eq!(saved.last_error, state.last_error);
+    assert_eq!(updated.budget, checkpoint.budget);
+    assert_eq!(updated.receipts["/managed/task/BUILD"], checkpoint.receipts["/managed/task/BUILD"]);
+    assert!(updated.receipts.get("/managed/escalated").is_none());
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let stopped = agent_workflow::read(&run).unwrap();
+    assert_eq!(stopped.calls, 1, "总预算仍然限制模型调用");
+    assert!(!run.join("turns/000002").exists());
+    let blocked = session.task_operation(id, "recovery-status", json!({})).unwrap();
+    assert!(blocked["pending_grant"].is_object(), "{blocked}");
+    session.task_operation(id, "budget", json!({"max_agent_calls":2})).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let executed = agent_workflow::read(&run).unwrap();
+    let after = open_run(&executed.checkpoint_directory, &executed.binding).unwrap();
+    assert_eq!(executed.calls, 2, "{}", executed.last_error);
+    assert_eq!(after.receipts["/managed/task/BUILD"]["attempts"], 5);
+    assert_eq!(after.receipts["/managed/task/BUILD"]["rulings"], 2);
+    let context: Value = serde_json::from_slice(&fs::read(run.join("turns/000002/context.json")).unwrap()).unwrap();
+    assert_eq!(context["agent"]["role"], "Worker");
+    assert_eq!(context["stage"], "execute");
+}
+
+#[test]
 fn captured_recovery_decision_is_counted_once_and_wait_does_not_consume_a_ruling() {
     for action in ["retry_worker", "replan", "wait"] {
         let (fixture, _, mut input) = setup();
@@ -501,6 +555,11 @@ fn role_child() {
         report["action"] = json!("dispatch");
         report["summary"] = json!(if question.starts_with("请压缩") { "保留已确认结论和后续验证".into() } else { format!("建议 {question}") });
         report["requests"] = json!(["核对当前报告字段并验证"]);
+        if conversation.is_null() {
+            assert_eq!(context["agent"]["role"], "Referee");
+            report["diagnosis"] = json!({"recovery_options":{"version":1,"options":[{"id":"configure","label":"配置执行环境","category":"environment","owner":"用户","stage":"环境准备","instructions":"按需求配置执行器","verification":"同候选原始回执","resume_condition":"环境准备完成","action":"open_execution_settings"}]}});
+            if context["input_analysis"]["diagnosis"]["requirement"].as_str().unwrap_or("").contains("invalid-recovery-options") { report["diagnosis"] = json!({}); }
+        }
         fs::write(report_path, serde_json::to_vec(&report).unwrap()).unwrap();
         return;
     }
@@ -8563,4 +8622,45 @@ fn task_chat_reuses_native_analysis_and_recovers_saved_conversation() {
     failed.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"failed-task","text":"slow-analysis"})).unwrap();
     assert!(failed.task_operation(id, "monitor-diagnosis", json!({"action":"analyze"})).unwrap_err().contains("分析"));
     failed.shutdown().unwrap();
+}
+
+#[test]
+fn referee_environment_advice_validates_options_without_changing_the_business_checkpoint() {
+    for invalid in [false,true] {
+        let (fixture, _, mut input) = setup();
+        input["agent"]["max_agent_calls"] = json!(1);
+        if invalid { input["agent"]["requirement"] = json!("invalid-recovery-options"); }
+        let data = fixture.0.join("data");
+        let session = Session::open(&data, &[], vec![]).unwrap();
+        let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+        let id = task["id"].as_str().unwrap();
+        session.start_task(id, |_| {}).unwrap().join().unwrap();
+        session.task_operation(id, "budget", json!({"max_agent_calls":20})).unwrap();
+        let run = data.join("native-runs").join(id);
+        let before = agent_workflow::read(&run).unwrap();
+        let checkpoint = fs::read(before.checkpoint_directory.join("state.json")).unwrap();
+        session.task_operation(id, "monitor-diagnosis", json!({"action":"analyze"})).unwrap();
+        let mut result = Value::Null;
+        for _ in 0..200 {
+            result = session.task_operation(id, "monitor-diagnosis", json!({})).unwrap();
+            if result["status"] != "analyzing" { break; }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert_eq!(result["status"], if invalid {"failed"} else {"ready"}, "{result}");
+        if invalid { assert!(result["error"].as_str().unwrap().contains("结构化恢复选项")); }
+        else { assert_eq!(result["recovery_options"]["options"][0]["action"], "open_execution_settings"); }
+        assert_eq!(agent_workflow::read(&run).unwrap().calls, before.calls);
+        assert_eq!(fs::read(before.checkpoint_directory.join("state.json")).unwrap(), checkpoint);
+    }
+}
+
+#[test]
+fn recovery_menu_rejects_a_stale_wait_then_resumes_the_bound_wait() {
+    let (_fixture, _, data, session, id) = begin_native_wait("wait-review-source");
+    let status = session.task_operation(&id, "recovery-status", json!({})).unwrap();
+    let run = data.join("native-runs").join(&id);
+    assert!(session.task_operation(&id, "resume-wait", json!({"recovery_revision":"old"})).unwrap_err().contains("等待条件已变化"));
+    session.task_operation(&id, "resume-wait", json!({"recovery_revision":status["revision"]})).unwrap();
+    let state = agent_workflow::read(&run).unwrap();
+    assert_ne!(open_run(&state.checkpoint_directory, &state.binding).unwrap().phase, RunPhase::Waiting);
 }

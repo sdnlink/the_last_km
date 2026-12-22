@@ -1,3 +1,4 @@
+// AM-CONTRACT ER12: 输入沿既有任务和候选绑定，监听monitor的固定open-recovery-setting事件，打开已有运行与资源或角色配置，关闭AI遮挡并聚焦实际表单。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT CHAT_REPLAN: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 恢复按钮提供 openEditor(host) 方法，复用原表单创建与提交逻辑；内嵌时 host 挂载 form 并用隐藏代替销毁保留草稿，成功仍沿原恢复事务。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
 // AM-CONTRACT CHAT_PAGE: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 离开当前页面时通知聊天停止可见轮询；进入新页恢复所属对话可见状态。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
 // AM-CONTRACT CHAT_UPDATE_VIEW: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 更新状态并保持所有原生agent的对话入口可见，状态变化处理交给对话组件。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
@@ -365,6 +366,10 @@ function addTask(task, transport) {
   const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));page.append(dashboard.statistics);
   dashboard.panel.addEventListener('open-report-correction',()=>management.openCorrection());
   const workspace=workspaceTabs(page,task);
+  supervision.addEventListener('open-recovery-setting',event=>{
+    const target=page.querySelector(`[data-settings-section="${event.detail==='roles'?'roles':'runtime'}"]`);
+    if(target){chatLayout?.showEditor();workspace.openSettings(target);target.querySelector('input,select,button')?.focus();}
+  });
   const menu=document.createElement('button');menu.type='button';menu.textContent='任务操作';menu.className='task-operations';menu.setAttribute('aria-haspopup','menu');
   menu.addEventListener('click',()=>void showTaskDirectories(task.id,menu));actions.append(menu);
   const confirmation=document.createElement("button");

@@ -1,3 +1,6 @@
+// AM-CONTRACT ER4: 输入沿既有任务和候选绑定，诊断上下文加入原checkpoint计数、角色等待、原Referee报告和当前需求；敏感字段沿redact。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
+// AM-CONTRACT ER5: 输入沿既有任务和候选绑定，返回已校验recovery_options及通用recovery_status，旧status无options保留步骤；无Referee标记needs_referee。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
+// AM-CONTRACT ER13: 输入沿既有任务和候选绑定，缺少recovery_options作为旧数据返回null；存在时严格version1、options数组及各非空文本/类别/固定动作/唯一id，不接受额外参数。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE
 // AM-CONTRACT CHAT_EXECUTE: CHAT_SESSION1 CHAT_SESSION2 CHAT_SESSION3 先compact_chat后执行原回答；任一步失败落原status，保留原始请求、摘要和预算，取消不进入回答。 仅操作所属任务，错误保留原数据，既有版本和累计预算校验继续适用。
 // AM-CONTRACT CHAT_PREPARE: CHAT_SESSION1 CHAT_SESSION2 CHAT_SESSION3 保留原幂等检查和故障revision，把conversation增加sequence及旧compression，仅发送through_sequence之后已完成消息；写入本轮问题后返回可执行Failure。 仅操作所属任务，错误保留原数据，既有版本和累计预算校验继续适用。
 // AM-CONTRACT CHAT_HISTORY: CHAT_SESSION1 CHAT_SESSION2 CHAT_SESSION3 读取所选会话消息并附compression元数据，保持全历史展示，缺少摘要时与旧格式一致。 仅操作所属任务，错误保留原数据，既有版本和累计预算校验继续适用。
@@ -16,6 +19,43 @@ pub(crate) struct Failure {
     id: String,
     directory: PathBuf,
     evidence: Value,
+}
+
+pub(crate) fn recovery_options(report: &Value) -> Result<Value, String> {
+    let Some(value) = report["diagnosis"].get("recovery_options") else { return Ok(Value::Null); };
+    let rows = value["options"].as_array().ok_or("恢复选项必须包含 options 数组")?;
+    if value["version"] != 1 || value.as_object().is_none_or(|fields| fields.len() != 2) {
+        return Err("恢复选项版本或字段无效".into());
+    }
+    let fields = ["id","label","category","owner","stage","instructions","verification","resume_condition","action"];
+    let mut ids = std::collections::BTreeSet::new();
+    for row in rows {
+        if row.as_object().is_none_or(|object| object.len() != fields.len())
+            || fields.iter().any(|field| row[field].as_str().is_none_or(|text| text.trim().is_empty()))
+            || !ids.insert(row["id"].as_str().unwrap_or(""))
+            || !["pipeline","business","environment","permission","budget"].contains(&row["category"].as_str().unwrap_or(""))
+            || !["open_execution_settings","open_roles","open_resources","view_evidence","resume_wait","grant_attempt","keep_waiting"].contains(&row["action"].as_str().unwrap_or("")) {
+            return Err("恢复选项缺少字段、编号重复或动作无效".into());
+        }
+    }
+    Ok(value.clone())
+}
+
+#[cfg(test)]
+#[test]
+fn structured_recovery_options_validate_actions_and_preserve_legacy_reports() {
+    assert_eq!(recovery_options(&json!({})).unwrap(), Value::Null);
+    let option = json!({"id":"prepare","label":"配置验证环境","category":"environment","owner":"用户和 Worker","stage":"环境准备","instructions":"按项目需求配置执行器","verification":"同候选 SDK 回执","resume_condition":"环境验证完成","action":"open_execution_settings"});
+    let report = json!({"diagnosis":{"recovery_options":{"version":1,"options":[option.clone()]}}});
+    assert_eq!(recovery_options(&report).unwrap()["options"][0], option);
+    for invalid in [json!({}), json!({"version":2,"options":[]}), json!({"version":1,"options":[option.clone(),option.clone()]})] {
+        assert!(recovery_options(&json!({"diagnosis":{"recovery_options":invalid}})).is_err());
+    }
+    for (field, value) in [("action",json!("run_shell")),("category",json!("unknown")),("owner",json!("")),("command",json!("unexpected"))] {
+        let mut invalid = report.clone();
+        invalid["diagnosis"]["recovery_options"]["options"][0][field] = value;
+        assert!(recovery_options(&invalid).is_err());
+    }
 }
 
 fn log_tail(path: &Path) -> Option<String> {
@@ -103,6 +143,8 @@ impl Failure {
         let assignment = checkpoint.next_pending().map(|task| task.id.as_str());
         let mut evidence = json!({"stage":checkpoint.phase,"failed_stage":state.failed_stage,"assignment":assignment,
             "call":state.calls,"binding":state.binding,"error":error,"report_draft":draft,
+            "recovery":managed_limits::recovery_status(&checkpoint),"receipts":checkpoint.receipts,
+            "requirement":state.config.requirement,"needs_referee":state.config.referee.is_none(),
             "execution":{"interruption":execution["interruption"],"exit_code":execution["exit_code"],
                 "configuration_error":execution["configuration_error"],"resource_error":execution["resource_error"],
                 "resource_limit":execution["resource_limit"],"network_retry_exhausted":execution["network_retry_exhausted"]},
@@ -348,8 +390,12 @@ impl Failure {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => json!({"status":"idle"}),
             Err(error) => return Err(err(error)),
         };
+        let report = self.directory.join("accepted-report.json");
+        let options = if report.is_file() {
+            recovery_options(&serde_json::from_slice::<Value>(&fs::read(report).map_err(err)?).map_err(err)?)?
+        } else { Value::Null };
         Ok(
-            json!({"id":self.id,"status":saved["status"],"summary":saved["summary"],"steps":saved["requirements"],
+            json!({"recovery_options":options,"needs_referee":self.evidence["needs_referee"],"recovery":self.evidence["recovery"],"id":self.id,"status":saved["status"],"summary":saved["summary"],"steps":saved["requirements"],
             "evidence":saved["evidence"],"error":saved["error"],"call":self.evidence["call"],
             "stage":self.evidence["stage"],"assignment":self.evidence["assignment"],
             "reason":self.evidence["error"],"logs":self.evidence["logs"],

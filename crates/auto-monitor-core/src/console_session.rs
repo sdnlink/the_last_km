@@ -1,3 +1,4 @@
+// AM-CONTRACT ER10: 输入沿既有任务和候选绑定，recovery-status走只读入口；grant-attempt走现有active-review和running检查及Session锁。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT CHAT_SESSION: CHAT_SESSION1 CHAT_SESSION2 CHAT_SESSION3 get读取目录和可选session，旧故障只能只读；create/delete/clear同状态锁和分析互斥，校验当前故障revision；create和send选当前故障会话，未指定session旧调用沿legacy，取消保持原键。；返回完整视图附sessions和session，对delete/clear选择当前故障默认会话或空历史。 仅操作所属任务，错误保留原数据，既有版本和累计预算校验继续适用。
 // AM-CONTRACT CHAT_ROUTING: CHAT1 CHAT2 CHAT3 CHAT4 分派任务对话并保护并发修改；分析中拒绝变更报告、需求、配置及清理，读取接口继续可用。
 // AM-CONTRACT CHAT_LAUNCH: CHAT1 CHAT2 CHAT3 CHAT4 启动任务前在状态锁内检查分析占用，拒绝与对话并行执行，保留检查点和预算。
@@ -275,7 +276,7 @@ impl Session {
             value["status"] = json!("failed");
             value["error"] = json!("诊断已中断，原始错误已保留，可手动重试。");
         }
-        if action == "get" || value["status"] == "ready" || action == "auto" && value["status"] != "idle" {
+        if action == "get" || action == "auto" && value["status"] != "idle" {
             return Ok(value);
         }
         if active.contains_key(task_id) || active.contains_key(&format!("chat:{task_id}")) {
@@ -1209,6 +1210,7 @@ impl Session {
             "approve-plan",
             "approve-module",
             "resume-wait",
+            "grant-attempt",
             "cache-cleanup",
             "audit-history",
         ]
@@ -1364,6 +1366,7 @@ impl Session {
             return crate::agent_workflow::manage(&run, action, &payload);
         }
         if [
+            "recovery-status",
             "detail",
             "progress",
             "history",

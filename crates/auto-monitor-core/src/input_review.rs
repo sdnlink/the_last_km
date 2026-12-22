@@ -1,3 +1,4 @@
+// AM-CONTRACT ER6: 输入沿既有任务和候选绑定，只对单次诊断使用controller activity，chat有conversation沿Reviewer；校验diagnosis.recovery_options版本和动作，合法才存建议，不改变业务checkpoint。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 //! Independent, read-only Reviewer intake. Never writes the active workflow journal.
 use super::*;
 use std::fs::{File, OpenOptions};
@@ -432,6 +433,10 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
                 .into());
         }
         if diagnosis.is_some() {
+            let options = super::monitor_diagnosis::recovery_options(&report)?;
+            if diagnosis.is_some_and(|value| value.get("conversation").is_none()) && options["options"].as_array().is_none_or(Vec::is_empty) {
+                return Err("Referee 尚未提供结构化恢复选项，请重新生成建议".into());
+            }
             if report["requests"].as_array().is_none_or(|rows| rows.is_empty() || rows.iter().any(|row| row.as_str().is_none_or(|text| text.trim().is_empty())))
                 || [&report["plan"], &report["modules"]].iter().any(|value| value.as_array().is_some_and(|rows| !rows.is_empty()))
             {

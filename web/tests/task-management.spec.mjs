@@ -27,7 +27,7 @@ for(const width of [1100,390])test(`archive, restore logs and correct a captured
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`deleted-${width}.png`)});}
  const adapter=path.join(root,'role.cjs');await writeFile(adapter,`#!${process.execPath}
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),args=process.argv.slice(2),text=fs.readFileSync(0,'utf8');const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length).split(String.fromCharCode(10))[0]);let result=context.report_template;
-if(context.input_analysis?.diagnosis){const d=context.input_analysis.diagnosis;assert.equal(context.read_only,true);assert.equal(d.report_draft.report.version,0);result.action='dispatch';if(d.conversation){assert.equal(d.conversation.question.includes('追问')?d.conversation.messages.length>=1:true,true);if(d.conversation.question.includes('慢速'))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);}result.summary=d.conversation?'对话回复 '+d.conversation.question:'报告版本与当前模板不符';result.requests=['核对本轮模板，将报告 version 从 0 改为 1','保留 input_revision，再保存并续审'];result.evidence=['当前报告与模板'];fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
+if(context.input_analysis?.diagnosis){const d=context.input_analysis.diagnosis;assert.equal(context.read_only,true);assert.equal(d.report_draft.report.version,0);result.action='dispatch';if(!d.conversation){assert.equal(context.agent.role,'Referee');result.diagnosis={recovery_options:{version:1,options:[{id:'environment',label:'配置执行环境',category:'environment',owner:'用户',stage:'环境准备',instructions:'按需求准备执行器',verification:'同候选检查回执',resume_condition:'环境准备完成',action:'open_execution_settings'}]}};}if(d.conversation){assert.equal(d.conversation.question.includes('追问')?d.conversation.messages.length>=1:true,true);if(d.conversation.question.includes('慢速'))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);}result.summary=d.conversation?'对话回复 '+d.conversation.question:'报告版本与当前模板不符';result.requests=['核对本轮模板，将报告 version 从 0 改为 1','保留 input_revision，再保存并续审'];result.evidence=['当前报告与模板'];fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
 if(context.repair_only){result=context.invalid_report;result.version=0;fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
 const contract=(id,verify)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'交付并核对实际内容',inputs:'原始需求',outputs:'app.txt',boundaries:['仅 app.txt'],verification:['Given 需求 | When 读取 | Then 内容为 delivered'],depends_on:verify?['BUILD']:[],delivery_scope:verify?'requirement':'function',criterion_ids:verify?['main:1','req:1:1']:['main:1'],check_ids:['check:1'],test_files:[],edit_files:verify?[]:['app.txt'],dispatch_requirements:verify?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verify?{kind:'verification',publication_source_task:null}:{})});
 if(context.stage==='plan')result.plan=[contract('BUILD',false),contract('VERIFY',true)];if(context.stage==='coverage')result.action='accept';
@@ -35,7 +35,7 @@ if(context.stage==='execute'){if(context.task.id==='BUILD')fs.writeFileSync(path
 if(context.stage==='review'){assert.equal(fs.readFileSync(path.join(context.workspace,'app.txt'),'utf8'),'delivered');result.evidence=context.receipts[context.task.id].evidence;if(context.task.id==='BUILD')result.version=0;}
 fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
 `);await chmod(adapter,0o755);
- const role={program:adapter,provider:'codex'};response=await api('/api/tasks',{name:'修正候选报告',agent:{task_type:'documentation',cwd:project,requirement:'交付 app.txt 并保留原始报告',worker:role,reviewer:role,auto_merge:true,checks:{'check:1':'Node content assertion'}}});assert.equal(response.status,201,await response.text());if(process.env.AUTO_MONITOR_UI_COVERAGE){await mkdir(process.env.AUTO_MONITOR_UI_COVERAGE,{recursive:true});await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,`management-before-reload-${width}-${Date.now()}.json`),JSON.stringify(await page.coverage.stopJSCoverage()));}await page.reload();if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});await page.locator('.task-button').filter({hasText:'修正候选报告'}).click();
+ const role={program:adapter,provider:'codex'};response=await api('/api/tasks',{name:'修正候选报告',agent:{task_type:'documentation',cwd:project,requirement:'交付 app.txt 并保留原始报告',worker:role,reviewer:role,referee:role,auto_merge:true,checks:{'check:1':'Node content assertion'}}});assert.equal(response.status,201,await response.text());if(process.env.AUTO_MONITOR_UI_COVERAGE){await mkdir(process.env.AUTO_MONITOR_UI_COVERAGE,{recursive:true});await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,`management-before-reload-${width}-${Date.now()}.json`),JSON.stringify(await page.coverage.stopJSCoverage()));}await page.reload();if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});await page.locator('.task-button').filter({hasText:'修正候选报告'}).click();
  await openTaskSetting(page,'监控与恢复');
  const monitor=page.getByRole('region',{name:'监控与恢复',exact:true});
  const preference=monitor.getByRole('checkbox',{name:'任务失败时自动生成 AI 建议',exact:true});
@@ -51,9 +51,12 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
   throw new Error(diagnostic,{cause:error});
  }
  await monitor.getByText('核对本轮模板，将报告 version 从 0 改为 1',{exact:true}).waitFor();
+ await monitor.getByRole('button',{name:'配置执行环境',exact:true}).click();
+ await page.getByRole('region',{name:'运行与资源',exact:true}).waitFor();
+ await openTaskSetting(page,'监控与恢复');
  const diagnosis=await api('/api/tasks/task-2/monitor-diagnosis',{}).then(r=>r.json());assert.equal(diagnosis.status,'ready');assert.equal(diagnosis.call,before.calls);
  const repeated=await api('/api/tasks/task-2/monitor-diagnosis',{action:'analyze'}).then(r=>r.json());assert.equal(repeated.id,diagnosis.id);
- const extra=JSON.parse(await readFile(path.join(run,'input-review-ledger.json'),'utf8'));assert.equal(extra.calls,1);
+ const extra=await wait(path.join(run,'input-review-ledger.json'),value=>value.calls===2);assert.equal(extra.calls,2);
  await page.locator('.task-toolbar').getByRole('button',{name:'AI 对话',exact:true}).click();
  const chat=page.getByRole('complementary',{name:'任务 AI 对话',exact:true});
  assert.equal(await page.locator('.task-chat-panel').evaluate(n=>n.matches(':modal')),false);
@@ -132,7 +135,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  await historyArea.getByText('AI 正在分析',{exact:true}).waitFor();
  assert.equal((await api('/api/tasks/task-2/start',{})).status,409);
  assert.equal((await api('/api/tasks/task-2/replan-recovery',{revision:'old',request:'不要启动'})).status,409);
- assert.equal((await api('/api/tasks/task-2/monitor-diagnosis',{action:'analyze'})).status,200);
+ assert.equal((await api('/api/tasks/task-2/monitor-diagnosis',{action:'analyze'})).status,409);
  await historyArea.getByRole('button',{name:'取消分析',exact:true}).click();
  await historyArea.getByText('可继续提问',{exact:true}).waitFor();
  conversation=await api('/api/tasks/task-2/task-chat',{}).then(r=>r.json());

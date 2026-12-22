@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "PAGE1",
+    "PAGE2"
+  ],
+  "functions": [],
+  "content": "逐页审查执行三视图、需求各子页、派单详情、交付、浏览器、任务配置及应用设置。使用既有真实浏览器回归与截图。已复现浏览器工具栏独占一行，1100px应与菜单同行而回归失败。仅CSS修复：通过task-toolbar container query在足够宽度将tabs和browser工具同行，窄屏自然分行，保持所有操作可见无水平溢出。其他审查未复现的页面不制造改动。执行角色结论等待超时另作证据调查，不弱化断言。"
+}

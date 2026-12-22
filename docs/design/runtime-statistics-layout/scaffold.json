@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "RUNTIME1",
+    "RUNTIME2"
+  ],
+  "content": "复用web/workspace-ui.js executionDashboard既有统计DOM，限定.runtime-layout>.execution-statistics布局，沿用CSS主题变量。仅web/style.css修改生产样式，retention.spec.mjs复用原生HTTP临时命令任务进入运行与资源并增加几何回归。CSS-only functions为空。构建cargo build -p auto-monitor-web；浏览器CHROME_BIN执行retention.spec.mjs。",
+  "functions": []
+}

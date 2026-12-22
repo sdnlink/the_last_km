@@ -1,5 +1,5 @@
 import {openExecutionLogs} from "./form-options.mjs";
-import {openWorkspacePanel} from "./form-options.mjs";
+import {openTaskSetting,openWorkspacePanel} from "./form-options.mjs";
 // Real Chromium and the native HTTP service; no AI provider calls.
 import test from 'node:test';import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';import {createInterface} from 'node:readline';
@@ -19,6 +19,15 @@ for(const width of [1900,1100,390])test(`retention settings, preview, stale reje
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`retention-task-${width}.png`),fullPage:true});}
  await retention.getByRole('button',{name:'预览日志清理',exact:true}).click();await retention.getByText(/可清理 1 个文件/).waitFor();await writeFile(log,Buffer.concat([payload,Buffer.from('new content')]));await retention.getByRole('button',{name:'执行日志清理',exact:true}).click();await retention.getByRole('alert').getByText(/预览已变化/).waitFor();assert.equal((await stat(log)).size,payload.length+11);
  await retention.getByRole('button',{name:'预览日志清理',exact:true}).click();await retention.getByRole('button',{name:'执行日志清理',exact:true}).click();await retention.getByRole('status').getByText(/已清理 1 个文件/).waitFor();assert.equal((await stat(log)).size,1048576);assert.equal(await readFile(unknown,'utf8'),'unknown must remain');assert.match(await readFile(log,'utf8'),/preserved original stdout/);
+ await openTaskSetting(page,'运行与资源');
+ const statistics=page.getByRole('region',{name:'任务统计',exact:true});
+ await statistics.waitFor();
+ const geometry=await statistics.evaluate(panel=>{const box=selector=>panel.querySelector(selector).getBoundingClientRect().toJSON();return {heading:box('h2'),current:box('.execution-current'),progress:box('progress'),panel:panel.getBoundingClientRect().toJSON(),facts:panel.querySelectorAll('.execution-facts>div').length};});
+ assert.equal(geometry.facts,4);assert.ok(geometry.progress.top-geometry.panel.top<=(width<=600?130:70));if(width>=1100)assert.ok(Math.abs(geometry.heading.top-geometry.current.top)<8);
+ const longStatus=await statistics.evaluate(panel=>{const status=panel.querySelector('.execution-current p'),original=status.textContent;status.textContent='当前派单实施失败，需要核对原始检查和候选证据。'.repeat(20);const style=getComputedStyle(status),result={noOverflow:document.documentElement.scrollWidth<=innerWidth,client:status.clientHeight,scroll:status.scrollHeight,visible:status.getBoundingClientRect().height,display:style.display,overflow:style.overflow,text:status.textContent};status.textContent=original;return result;});
+ assert.equal(longStatus.noOverflow,true);assert.ok(longStatus.visible>30);assert.ok(longStatus.scroll<=longStatus.client+1);assert.notEqual(longStatus.display,'none');assert.notEqual(longStatus.overflow,'hidden');assert.ok(longStatus.text.endsWith('候选证据。'));
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ if(process.env.AUTO_MONITOR_UI_SCREENSHOTS)await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`runtime-statistics-${width}.png`)});
  await openExecutionLogs(page);await page.getByText('历史与完整日志',{exact:true}).click();await page.getByLabel('日志执行记录',{exact:true}).selectOption('1.stdout');await page.getByRole('button',{name:'下载保留日志',exact:true}).waitFor();const downloadPromise=page.waitForEvent('download');await page.getByRole('button',{name:'下载保留日志',exact:true}).click();const download=await downloadPromise;assert.equal((await readFile(await download.path())).length,1048576);
  const historyLayout=await page.locator('.module-history[open]').evaluate(panel=>{const form=panel.querySelector('form'),button=form.querySelector('button'),label=form.querySelector('label'),body=panel.closest('.execution-raw-body');return {button:button.getBoundingClientRect().toJSON(),label:label.getBoundingClientRect().toJSON(),panel:panel.getBoundingClientRect().toJSON(),body:body.getBoundingClientRect().toJSON(),streams:panel.parentElement.querySelector('.streams')?.getBoundingClientRect().height||0};});
  if(width>=1100)assert.ok(Math.abs(historyLayout.button.bottom-historyLayout.label.bottom)<2);

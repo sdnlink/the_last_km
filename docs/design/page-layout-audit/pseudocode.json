@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "PAGE1",
+    "PAGE2"
+  ],
+  "functions": [],
+  "content": "在740px以上task-toolbar容器，tabs flex:1 1 0，browser-toolbar flex:0 0 auto/order2，工具栏前tabs作为第二行，identity与actions第一行。740px以下原分行保留，验证阈值两侧及390/1100/1900无溢出。复用workspace真实预览启动/输入/点击/刷新/停止与持久化检查。执行页timeout已用保留日志及失败截图定位为失败时自动切换AI对话，结论实际存在但隐藏；原测试切回需求用途再核对执行结论，不修改生产自动切换逻辑及断言内容。本轮修改测试以正常用途切换显式查看执行内容。functions=[]生产仅CSS。"
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "PAGE1",
+    "PAGE2"
+  ],
+  "functions": [],
+  "content": "仅修改web/style.css task-toolbar现有容器布局。已有workspace.spec.mjs宽1100同排断言复现失败，390原流程通过，沿原测试验证。使用@container最小宽度740px覆盖tabs与browser-toolbar的100%基础宽度。工具栏width:auto，tabs flex:1 1 0，两者order2同一行；窄容器保持现有分行。无JS改动，functions=[]。"
+}

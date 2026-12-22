@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "criterion_ids": [
+    "RUNTIME1",
+    "RUNTIME2"
+  ],
+  "source_sha256": {
+    "web/style.css": "b2b7d1d58c5f188e89cbc447d4c75ca77ebd81718c2bebb23f1b206aa97ba274",
+    "web/tests/retention.spec.mjs": "3a46fa183420c25eda6e39118882b2f3f1f5603de59733d5ffb5494e6407470b",
+    "web/tests/execution-workspace.spec.mjs": "e567f022c3f147a8684ca92067d16ee1033a9bbc82623ddb2f0ab1c5ade74815",
+    "web/tests/workspace.spec.mjs": "1a1bcfd02f7336f81f6d3c700c6a9fa2d87fafe7987e5cc5dff53797e60d0a39"
+  },
+  "checks": [
+    {
+      "log": "/tmp/page-audit-fixed-browser.log",
+      "sha256": "e4b47b845e44f9ebc4c698fb166ea8f000833de60d5cd312ab34b6a452490850"
+    },
+    {
+      "log": "/tmp/page-audit-regression.log",
+      "sha256": "4cd70287011c3cb4239bef2ef440c2f4eacf990fdb8d6a5e89626c8c41ff3888"
+    },
+    {
+      "log": "/tmp/page-audit-settings.log",
+      "sha256": "ec23b21658e1d564ed7c565f7338e7c546046f17615dd78eec8841c63eea9999"
+    },
+    {
+      "log": "/tmp/all-pages-navigation.log",
+      "sha256": "a2310b52c939d46d68117ed76691c2f3c83e8d2050c1c184cf888e4444a31104"
+    },
+    {
+      "log": "/tmp/all-pages-execution-retry.log",
+      "sha256": "84da863fda06141a8bfbf3dc060a143c6fd61cf2d05dc99343067ffa7b9633ac"
+    },
+    {
+      "log": "/tmp/page-audit-execution-detail.log",
+      "sha256": "3184ac16c312f902f62ec350b2f0f0bace8dfa22e82f47984131c91a08e823a4"
+    },
+    {
+      "log": "/tmp/page-audit-desktop.log",
+      "sha256": "3d84df5008811b754b97e1453148bb59a621433d42a546e070df68dd68d0364d"
+    },
+    {
+      "log": "/tmp/page-audit-desktop-retry.log",
+      "sha256": "60e559d81a177b711f4436bd0c3e9869ae3edaa1425e8eae7c7287d7b8b497a8"
+    },
+    {
+      "log": "/tmp/page-audit-native.log",
+      "sha256": "7dfb60a74a834b69811e64a631acaee3585e0d0b54e7f7bb379c76583d64dc33"
+    }
+  ],
+  "passed": [
+    "运行统计三尺寸及长错误完整显示验证通过",
+    "执行及浏览器真实入口回归5/5通过，含容器断点附近布局",
+    "其他页面回归20/20通过，覆盖需求、派单、交付、角色、保留策略、AI会话、原始日志及设置持久化",
+    "应用设置7页面乘3尺寸布局21项通过"
+  ],
+  "coverage": "生产仅CSS改动，无新增或修改生产可执行JS行；几何断言、截图及真实交互验证样式",
+  "failure_records": [
+    "浏览器工具栏同排断言初始失败，CSS容器布局修正后通过",
+    "执行结论等待初始失败，原始日志显示已生成；失败自动显示AI导致工作区隐藏，测试沿输入用途切回后原断言通过",
+    "最终桌面首次构建被SIGTERM中断exit143，重试完成exit0"
+  ],
+  "native_delivery": {
+    "build_log": "/tmp/page-audit-desktop-retry.log",
+    "build_exit_code": 0,
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "artifact_sha256": "7cd96d6d67ad629bee0071a18e92700b53cd4f5da88cb7487000ade11ff7f9c6",
+    "native_status": "通过",
+    "native_log": "/tmp/page-audit-native.log",
+    "native_exit_code": 0,
+    "result": "window=4194307\nstate=/tmp/page-audit-native/tasks-eMMWE3\ncreate_task=passed\nstart_task=passed\nstdout=passed\n",
+    "host_glibc": "glibc 2.28"
+  },
+  "unverified": [
+    "用户当前桌面窗口未替换；本轮任务均使用临时数据，未调用真实AI",
+    "应用设置21项仅验证布局，未执行更新安装或外部MCP调用"
+  ]
+}

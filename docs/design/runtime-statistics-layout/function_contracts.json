@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "RUNTIME1",
+    "RUNTIME2"
+  ],
+  "content": "统计容器grid两列auto/minmax(0,1fr)，标题与current同行并居中对齐。current flex wrap基线对齐gap8，h3和p margin0，p flex1 1 240px保留全文。progress和facts跨两列，容器gap10 padding12；progress margin0，facts gap10、dd顶部间距6。600px以下容器单列，current换行，facts沿原两列。测试通过实际菜单进入runtime，确认标题阶段同一行、短状态顶部到进度<=70px、四指标、长状态全文换行且无水平溢出，截图后返回原日志验收。 CSS契约输入runtime已有统计DOM，输出自适应紧凑布局，原阶段文字、错误、progress可访问名、指标值与实时状态完整保留。functions=[]，无生产JS函数变动。长错误测试检查clientHeight与scrollHeight相符、非hidden且无line-clamp。",
+  "functions": []
+}

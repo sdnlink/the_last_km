@@ -760,6 +760,10 @@ main {padding:22px 24px 28px;}
 .task-toolbar>.workspace-tabs {order:2;flex-basis:100%;overflow-x:auto;}
 .task-toolbar>.task-actions {order:1;flex-wrap:wrap;max-width:100%;}
 .task-toolbar>.browser-toolbar {order:3;flex-basis:100%;}
+@container (min-width:740px) {
+ .task-toolbar:has(>.browser-toolbar:not([hidden]))>.workspace-tabs {flex:1 1 0;}
+ .task-toolbar>.browser-toolbar {order:2;flex:0 0 auto;}
+}
 .task-operations {white-space:nowrap;}
 .task-discovery {display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;margin-bottom:10px;}
 .task-discovery .task-search {flex:1 1 110px;margin:0;}
@@ -1011,6 +1015,17 @@ dialog.inline-recovery[open] { position:static; display:block; width:100%; max-w
 .task-settings-content>.runtime-layout[open] {display:block;}
 .runtime-layout>section,.runtime-layout>details {margin-bottom:12px;}
 .runtime-layout>.task-settings-header {margin-bottom:12px;}
+.runtime-layout>.execution-statistics {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px 16px;padding:12px;}
+.runtime-layout>.execution-statistics h2 {margin:0;font-size:14px;}
+.runtime-layout .execution-current {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;min-width:0;}
+.runtime-layout .execution-current h3 {margin:0;font-size:13px;}
+.runtime-layout .execution-current p {flex:1 1 240px;min-width:0;margin:0;line-height:1.6;}
+.runtime-layout>.execution-statistics progress {grid-column:1/-1;margin:0;}
+.runtime-layout .execution-facts {grid-column:1/-1;gap:10px;}
+.runtime-layout .execution-facts dd {margin-top:6px;}
+@media(max-width:600px) {
+ .runtime-layout>.execution-statistics {grid-template-columns:minmax(0,1fr);gap:8px;}
+}
 
 .runtime-layout>[data-settings-section="usage"] {border:0;margin:0;background:transparent;}
 .runtime-layout>[data-settings-section="usage"]>summary {padding:6px 0;font-size:13px;}

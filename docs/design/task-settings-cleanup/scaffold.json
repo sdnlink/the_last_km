@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CLEAN1",
+    "KEEP1",
+    "MERGE1",
+    "DENSE1",
+    "LAYOUT1"
+  ],
+  "content": "引用agentPanel删除三组操作注册。workspaceTabs取消统计标签，原统计及usage移入settings，由taskSettings合并runtime。命令任务缺runtime时创建同名details，旧statistics选择映射settings且写runtime，旧usage设置映射runtime。CSS原规则调整通用控件、各页模块间距及runtime响应式网格。复用现有节点监听及数据更新。",
+  "functions": [
+    {
+      "id": "SETTINGS_CLEAN",
+      "file": "web/agent-ui.js",
+      "symbol": "agentPanel",
+      "signature": "export function agentPanel(task, transport, refresh, report)",
+      "criterion_ids": [
+        "CLEAN1",
+        "KEEP1"
+      ]
+    },
+    {
+      "id": "STATS_ROUTE",
+      "file": "web/workspace-ui.js",
+      "symbol": "workspaceTabs",
+      "signature": "export function workspaceTabs(page,task)",
+      "criterion_ids": [
+        "MERGE1",
+        "KEEP1"
+      ]
+    },
+    {
+      "id": "RUNTIME_MERGE",
+      "file": "web/workspace-ui.js",
+      "symbol": "taskSettings",
+      "signature": "function taskSettings(root,task,id,trigger,header)",
+      "criterion_ids": [
+        "MERGE1",
+        "DENSE1",
+        "KEEP1"
+      ]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 // AM-CONTRACT FORM1: 加载需求详情时更新冻结视图；角色切换按钮选择应用接口或CLI，保留手输模型并按连接目录验证，保存和重载不丢选择。 验收：UI1、UI2
 // AM-CONTRACT RUI-01: 需求总览复用现有面板及编辑器，详情和刷新保留清晰的导航与焦点。
 // AM-CONTRACT SHARED_REQUIREMENT: 需求页补充按钮及待补充操作先向composer派发focus-requirement事件，再聚焦原textarea；共享布局监听切用途，原布局无监听仍正常。 输入为所属任务现有DOM，输出为单一可见输入；用途切换不提交或清理，错误保留原表单与草稿。
+// AM-CONTRACT SETTINGS_CLEAN: agentPanel保留任务数据和其他配置注册，移除checks/activate/rollback手工表单及安装标题。输入为现有task/transport，输出配置DOM，原保存失败和恢复保持。验收CLEAN1、KEEP1。
 import {installRoleDiscovery} from "./role-discovery.js";
 // Shared task inputs and operations for HTTP and Tauri.
 import {historyPanel, ordinaryProjectHistory, assignmentRecords} from "./history-ui.js";
@@ -681,7 +682,6 @@ export function agentPanel(task, transport, refresh, report) {
   budgetForm.addEventListener("input",()=>{budgetForm.dataset.dirty="true";});
   const usage=document.createElement("dl");usage.className="usage-metrics";usage.setAttribute("aria-label","模型用量");
   const usageValues=[];for(const label of ["已报告 Token","已报告费用（美元）"]){const group=document.createElement("div"),title=document.createElement("dt"),value=document.createElement("dd");title.textContent=label;group.append(title,value);usage.append(group);usageValues.push(value);}
-  operation("调整检查", [["checks", "检查配置（编号与命令的 JSON 对象）", "textarea", "{}"]], "checks", (data)=>({checks:JSON.parse(data.get("checks"))}));
   const roleDetails=document.createElement("details");const roleSummary=document.createElement("summary");roleSummary.textContent="角色配置";
   const roles=document.createElement("form");roles.dataset.roleConfiguration="true";roleFields(roles,true);installRoleDiscovery(roles,transport);const saveRoles=document.createElement("button");saveRoles.type="submit";saveRoles.textContent="保存角色";const roleMessage=document.createElement("p"),roleError=document.createElement("p");roleMessage.setAttribute("role","status");roleError.setAttribute("role","alert");roleError.hidden=true;
   roles.append(saveRoles,roleMessage,roleError);roleDetails.append(roleSummary,roles);roleDetails.dataset.settingsSection="roles";
@@ -740,8 +740,6 @@ export function agentPanel(task, transport, refresh, report) {
     }catch(error){roleError.textContent=error.message||String(error);roleError.hidden=false;}
     finally{rolesBusy=false;for(const input of roles.querySelectorAll("input,select,textarea,button"))input.disabled=false;saveRoles.textContent=taskActive?"暂停并保存角色":"保存角色";}
   });
-  operation("激活已验收程序", [["source", "已验收程序绝对路径", "text"], ["destination", "安装目标绝对路径", "text"]], "activate", (data)=>({source:data.get("source"),destination:data.get("destination")}));
-  operation("回滚已激活程序", [], "rollback", ()=>({}));
   const cacheCleanup=operation("清理空闲编译缓存", [], "cache-cleanup", ()=>({preview:false}));
   const queue=document.createElement("ol"),queueTitle=document.createElement("h3"),queueEmpty=document.createElement("p");queue.className="requirement-queue";queue.setAttribute('aria-label','后续需求队列');queueTitle.textContent='后续需求队列';queueEmpty.textContent='暂无后续需求';queueEmpty.className='requirement-queue-empty';operations.append(queueTitle,queue,queueEmpty);
   const configuration=document.createElement("details"),configurationTitle=document.createElement("summary");configurationTitle.textContent="运行与资源";configuration.dataset.settingsSection="runtime";configuration.append(configurationTitle);
@@ -749,7 +747,6 @@ export function agentPanel(task, transport, refresh, report) {
   const sectionTitles={
     'execution-settings':'角色执行参数',
     budget:'任务预算',
-    activate:'程序安装与回滚',
   };
   for(const form of operations.querySelectorAll(':scope>form[data-live-input="false"]')){
     const title=sectionTitles[form.dataset.operation];

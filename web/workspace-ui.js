@@ -1,6 +1,8 @@
 // AM-CONTRACT NAV1: 将资源配额原面板移入运行与资源，将缓存清理原表单移入日志保留与清理；移除重复菜单并迁移旧本地导航值。 验收：UI3
 // AM-CONTRACT MENU2: workspaceTabs保留任务管理对话框在任务页，设置导航不再列出任务管理；右键入口仍能打开报告修正。验收NAV1
 // AM-CONTRACT SHARED_NAV: 菜单choose时合并composer调用syncInput决定当前用途显隐，未合并沿原逻辑；交付收起切换沿原按钮但显式聚焦当前可见textarea，禁止把隐藏需求重新显示。 输入为所属任务现有DOM，输出为单一可见输入；用途切换不提交或清理，错误保留原表单与草稿。
+// AM-CONTRACT STATS_ROUTE: workspaceTabs移除统计标签，将统计与usage原节点交给settings；旧statistics选择迁移settings/runtime并选择实际runtime面板，保存失败沿原catch。输入为既有页面和task，输出唯一导航，原监听/实时更新保持。验收MERGE1、KEEP1。
+// AM-CONTRACT RUNTIME_MERGE: taskSettings将statistics、usage、quotas原节点合并runtime，命令任务补同名容器；runtime标记响应式网格，旧usage偏好归并runtime，保留表单节点和版本/错误处理。输入为已有settings节点，输出菜单及布局，局部迁移不触发保存。验收MERGE1、DENSE1、KEEP1。
 import {followLatest} from './log-ui.js';
 // Reuse the existing panels and listeners; navigation only changes their placement.
 let sequence=0;
@@ -15,6 +17,7 @@ export function workspaceTabs(page,task){
  const header=page.querySelector('.task-toolbar'),browserTools=page.querySelector('.browser-toolbar');
  const panes=new Map(),buttons=new Map();let settingsView=null,executionMenu=null,composerToggle=null,assignments=null;
  const choose=name=>{
+  if(name==='statistics'){name='settings';try{localStorage.setItem(`auto-monitor.settings.${task.id}`,'runtime');}catch{}settingsView?.select(settings.querySelector('[data-settings-section=runtime]'));}
   if(!panes.has(name))name='activity';
   if(name!=='activity')executionMenu?.close();
   if(name!=='settings')settingsView?.close();
@@ -31,8 +34,8 @@ export function workspaceTabs(page,task){
   page.dataset.workspaceView=name;page.querySelector('.execution-dashboard')?.refreshLogViews?.();if(name==='settings')settingsView?.restore();if(name==='requirements')void panes.get(name).querySelector('.requirement-overview')?.load();
   try{localStorage.setItem(`auto-monitor.workspace.${task.id}`,name);}catch{}
  };
- for(const [name,label]of [['activity','执行'],['requirements','需求'],['assignments','派单'],['delivery','交付'],['browser','浏览器'],['statistics','统计'],['settings','任务配置']]){
-  if(['browser','statistics'].includes(name)&&task.kind==='legacy')continue;
+ for(const [name,label]of [['activity','执行'],['requirements','需求'],['assignments','派单'],['delivery','交付'],['browser','浏览器'],['settings','任务配置']]){
+  if(name==='browser'&&task.kind==='legacy')continue;
   if(['requirements','assignments'].includes(name)&&task.kind!=='agent')continue;
   const button=document.createElement('button'),pane=document.createElement('section');button.type='button';button.textContent=label;
   if(name==='settings'){button.prepend(settingsIcon());button.className='settings-tab';}
@@ -61,7 +64,7 @@ export function workspaceTabs(page,task){
     }else if(part.tagName==='DETAILS'){
      const name=part.querySelector(':scope>summary')?.textContent;
      if(part.dataset.settingsSection==='requirements')panes.get('requirements').append(part);
-     else if(part.dataset.settingsSection==='usage'){part.open=true;panes.get('statistics').append(part);}
+     else if(part.dataset.settingsSection==='usage'){part.open=true;settings.append(part);}
      else if(part.dataset.settingsSection)settings.append(part);
      else panes.get(['业务交付','交付版本','需求与验收','模块与逐条需求验收','设计图纸','项目版本记录'].includes(name)?'delivery':name==='项目预览'?'browser':'settings').append(part);
     }else if(part.tagName==='P'&&part.getAttribute('role')==='status'){part.classList.add('execution-summary');rawBody.prepend(part);}
@@ -71,7 +74,7 @@ export function workspaceTabs(page,task){
     else rawBody.append(part);
    }
    node.remove();
-  }else if(node.classList.contains('execution-statistics')){if(task.kind!=='legacy')panes.get('statistics').prepend(node);else node.remove();}
+  }else if(node.classList.contains('execution-statistics')){if(task.kind!=='legacy')settings.prepend(node);else node.remove();}
   else if(node.classList.contains('execution-dashboard')){dashboard=node;activity.append(node);}
   else if(node.classList.contains('panel')||node.classList.contains('empty-state'))rawBody.append(node);
   else if(node.classList.contains('browser-panel'))panes.get('browser').append(node);
@@ -95,7 +98,10 @@ export function workspaceTabs(page,task){
 }
 
 function taskSettings(root,task,id,trigger,header){
- const runtime=root.querySelector(':scope>details[data-settings-section="runtime"]'),quotas=[...root.querySelectorAll(':scope>details')].find(panel=>panel.querySelector(':scope>summary')?.textContent==='资源配额'),retention=root.querySelector(':scope>.retention-panel'),cache=runtime?.querySelector('form[data-operation="cache-cleanup"]');
+ let runtime=root.querySelector(':scope>details[data-settings-section="runtime"]'),quotas=[...root.querySelectorAll(':scope>details')].find(panel=>panel.querySelector(':scope>summary')?.textContent==='资源配额'),retention=root.querySelector(':scope>.retention-panel'),cache=runtime?.querySelector('form[data-operation="cache-cleanup"]');
+ const statistics=root.querySelector(':scope>.execution-statistics'),usage=root.querySelector(':scope>[data-settings-section="usage"]');
+ if(!runtime&&statistics){runtime=element('details');runtime.dataset.settingsSection='runtime';runtime.append(element('summary',null,'运行与资源'));root.prepend(runtime);}
+ if(runtime){runtime.classList.add('runtime-layout');runtime.querySelector(':scope>summary').after(...[statistics,usage].filter(Boolean));}
  if(runtime&&quotas)runtime.append(quotas);
  if(retention&&cache)retention.append(cache);
  const panels=[...root.querySelectorAll(':scope>details:has(>summary)')];
@@ -140,7 +146,7 @@ function taskSettings(root,task,id,trigger,header){
  return {...popup,select,restore(){
   if(selected)return;
   let saved='';try{saved=localStorage.getItem(`auto-monitor.settings.${task.id}`)||'';}catch{}
-  if(saved==='资源配额'||saved==='资源与配额')saved='runtime';
+  if(['资源配额','资源与配额','usage'].includes(saved))saved='runtime';
   if(['任务巡检','recovery-followup','持续跟踪与恢复'].includes(saved))saved='monitor';
   select(panels.find(panel=>options.get(panel).dataset.category===saved)||panels[0]);
  }};

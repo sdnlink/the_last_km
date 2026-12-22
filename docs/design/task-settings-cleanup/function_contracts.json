@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "CLEAN1",
+    "KEEP1",
+    "MERGE1",
+    "DENSE1",
+    "LAYOUT1"
+  ],
+  "content": "引用agentPanel删除三组操作注册。workspaceTabs取消统计标签，原统计及usage移入settings，由taskSettings合并runtime。命令任务缺runtime时创建同名details，旧statistics选择映射settings且写runtime，旧usage设置映射runtime。CSS原规则调整通用控件、各页模块间距及runtime响应式网格。复用现有节点监听及数据更新。",
+  "functions": [
+    {
+      "id": "SETTINGS_CLEAN",
+      "file": "web/agent-ui.js",
+      "symbol": "agentPanel",
+      "signature": "export function agentPanel(task, transport, refresh, report)",
+      "criterion_ids": [
+        "CLEAN1",
+        "KEEP1"
+      ],
+      "steps": [
+        "删除checks/activate/rollback操作注册及activate标题映射，其他注册不变。"
+      ],
+      "comment": "agentPanel保留任务数据和其他配置注册，移除checks/activate/rollback手工表单及安装标题。输入为现有task/transport，输出配置DOM，原保存失败和恢复保持。验收CLEAN1、KEEP1。"
+    },
+    {
+      "id": "STATS_ROUTE",
+      "file": "web/workspace-ui.js",
+      "symbol": "workspaceTabs",
+      "signature": "export function workspaceTabs(page,task)",
+      "criterion_ids": [
+        "MERGE1",
+        "KEEP1"
+      ],
+      "steps": [
+        "标签列表去掉statistics，legacy继续不显示browser。usage与statistics节点转交settings。choose遇statistics写runtime偏好并转settings，存储不可用沿现有catch。"
+      ],
+      "comment": "workspaceTabs移除统计标签，将统计与usage原节点交给settings；旧statistics选择迁移settings/runtime并选择实际runtime面板，保存失败沿原catch。输入为既有页面和task，输出唯一导航，原监听/实时更新保持。验收MERGE1、KEEP1。"
+    },
+    {
+      "id": "RUNTIME_MERGE",
+      "file": "web/workspace-ui.js",
+      "symbol": "taskSettings",
+      "signature": "function taskSettings(root,task,id,trigger,header)",
+      "criterion_ids": [
+        "MERGE1",
+        "DENSE1",
+        "KEEP1"
+      ],
+      "steps": [
+        "查询runtime、usage和statistics；若仅命令统计无runtime则建立details/summary并加入root。runtime添加class供CSS使用，将统计置于header后、用量随后、原参数预算保留；usage展开，quotas展开。旧usage分类映射runtime。原菜单及恢复逻辑保留。"
+      ],
+      "comment": "taskSettings将statistics、usage、quotas原节点合并runtime，命令任务补同名容器；runtime标记响应式网格，旧usage偏好归并runtime，保留表单节点和版本/错误处理。输入为已有settings节点，输出菜单及布局，局部迁移不触发保存。验收MERGE1、DENSE1、KEEP1。"
+    }
+  ]
+}

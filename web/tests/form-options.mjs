@@ -50,6 +50,7 @@ export async function openTaskSetting(page,name){
  await menu.getByRole('menuitemradio',{name,exact:true}).click();
 }
 export async function openWorkspaceSection(page,title){
+ if(title==='用量与预算'){await openTaskSetting(page,'运行与资源');return;}
  if(title==='派单与审查记录'){await page.getByRole('tab',{name:'派单',exact:true}).click();return;}
  if(title==='交付版本'){await page.getByRole('tab',{name:'交付',exact:true}).click();await page.getByRole('button',{name:'查看版本详情',exact:true}).click();return;}
  if(['开发方案与验收确认','待处理与后续需求'].includes(title)){await page.getByRole('tab',{name:'需求',exact:true}).click();const back=page.getByRole('button',{name:/^返回(需求总览|分析记录)$/});while(await back.isVisible())await back.click();await page.getByRole('navigation',{name:'需求页面',exact:true}).getByRole('button',{name:title,exact:true}).click();return;}

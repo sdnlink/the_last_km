@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "baseline": "853eeda",
+  "criterion_ids": [
+    "CLEAN1",
+    "KEEP1",
+    "MERGE1",
+    "DENSE1",
+    "LAYOUT1"
+  ],
+  "source_sha256": {
+    "web/agent-ui.js": "8a047c581356953ff738a5bdcf0ea6164d8b07ac0f026f9b72932e1a2dc9227e",
+    "web/workspace-ui.js": "872acc2f53c63d273d69f3e7e2dc6805aa6edfb022e34f9bb5d7beac040bedcb",
+    "web/style.css": "8f63ba2dd153aa1ae348de480af25ac6f33ab3f3e9ba6b5cd8b31ad8fdbd092b",
+    "web/tests/requirements-resources.spec.mjs": "08ef5194a63bee02f670cc9eb356481cfb48acedeaa0c41522be5924560335a4",
+    "web/tests/execution-workspace.spec.mjs": "30a292176ad53df1b36881d5a9a95b6bdf2649df64002881e8cb1ecb02c381c7",
+    "web/tests/form-options.mjs": "e505b00192c3077ce5a15c7b2176c3b924496ab95f0da97dd6f544e123565322"
+  },
+  "checks": [
+    {
+      "log": "/tmp/settings-final-layout.log",
+      "sha256": "eab76f99cf720b70549fccf036a7944faf27d6626f5ae23a619889c4d7700c6f"
+    },
+    {
+      "log": "/tmp/settings-ui-1.log",
+      "sha256": "38456f9bbc95fe77689dd62547bf787deee05a923c59223646f41d0b16964e81"
+    },
+    {
+      "log": "/tmp/settings-other-pages.log",
+      "sha256": "c345a441311a17ecabf87fb8ac8333d96a4700b341ea6dc42365e8de473652b1"
+    },
+    {
+      "log": "/tmp/settings-baseline.log",
+      "sha256": "bb373342ebb2181d366359c1f1046d31686f6bb212df5410fe3beb49e95d1cc5"
+    },
+    {
+      "log": "/tmp/settings-debug-3.log",
+      "sha256": "d8d3a9264501ca8839a5fe21ad051f3f346702b9dacb14d4aa416cc9bca5536b"
+    },
+    {
+      "log": "/tmp/settings-execution-final.log",
+      "sha256": "63baaded69edac25b7286aa3fe74e5b4d22d25901de3e750715eb50147603690"
+    },
+    {
+      "log": "/tmp/settings-focused-final.log",
+      "sha256": "743513c883c18111e7272d0b95799a1b9110d46848986be7d0997cf11828f5a2"
+    }
+  ],
+  "passed": [
+    "最终布局7/7覆盖1900/1100/390及600高窗口、检查安装回滚入口移除、参数预算保存、旧usage迁移、需求与聊天及历史恢复",
+    "metering2/2覆盖用量预算保存及续跑",
+    "派单列表1/1涵盖筛选详情与安全文本",
+    "旧statistics迁移与运行命令统计在execution-workspace各尺寸失败前通过，隔离1900曾整项通过",
+    "最终源码派单与用量预算回归3/3"
+  ],
+  "coverage": {
+    "web/agent-ui.js": {
+      "samples": 29,
+      "hit": 0,
+      "miss": []
+    },
+    "web/workspace-ui.js": {
+      "samples": 21,
+      "hit": 10,
+      "miss": []
+    }
+  },
+  "coverage_scope": "V8精确源码匹配增改可执行行10/10，agent-ui只删除可执行文本；CSS由浏览器断言与截图观察",
+  "unresolved": [
+    "执行看板恢复后等待结论超时，原HEAD workspace-ui/style在相同原生后端同样复现，日志settings-baseline，未更改后端与结论逻辑",
+    "业务交付历史测试等待BUILD已接收超时；Vite1100预览就绪超时，390通过，完整跨页业务回归未全绿",
+    "外部AI及用户运行窗口替换未验证"
+  ],
+  "native_delivery": {
+    "build_log": "/tmp/settings-desktop-retry.log",
+    "build_exit_code": 0,
+    "previous_build_log": "/tmp/settings-desktop-final.log",
+    "previous_build_exit_code": 143,
+    "verification_log": "/tmp/settings-native-final.log",
+    "verification_exit_code": 0,
+    "evidence_directory": "/tmp/settings-native-final",
+    "result": "window=4194307\nstate=/tmp/settings-native-final/tasks-01Ghat\ncreate_task=passed\nstart_task=passed\nstdout=passed",
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "artifact_sha256": "31974c90c19603a48b55289622b191c8a1165b5b6852465fd13ddae8fe50ae32",
+    "host_glibc": "glibc 2.28"
+  }
+}

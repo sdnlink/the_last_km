@@ -8,7 +8,7 @@ import path from 'node:path';
 import {openTaskSetting} from './form-options.mjs';
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
 
-for(const width of [1100,390])test(`frozen requirements, consolidated resources and task menu at ${width}px`,{timeout:90000},async context=>{
+for(const width of [1900,1100,390])test(`frozen requirements, consolidated resources and task menu at ${width}px`,{timeout:90000},async context=>{
  const root=await mkdtemp(path.join(tmpdir(),'requirement-resources-')),data=path.join(root,'data'),project=path.join(root,'project');await mkdir(data);await mkdir(project);
  const git=(...args)=>execFileSync('git',['-C',project,...args],{encoding:'utf8'});git('init','-b','main');git('config','user.name','需求界面测试');git('config','user.email','requirements@localhost');await writeFile(path.join(project,'README.md'),'initial');git('add','.');git('commit','-m','初始化需求界面测试');
  await writeFile(path.join(data,'agent-settings.json'),JSON.stringify({agents:Object.fromEntries(['codex','claude','grok','gemini','cursor','antigravity','copilot','kimi','hermes','codebuddy','glm','deepseek','paseo'].map(id=>[id,{executable:path.join(root,'missing-'+id)}]))}));
@@ -62,7 +62,21 @@ for(const width of [1100,390])test(`frozen requirements, consolidated resources 
  await navigation.getByRole('button',{name:'业务需求与预期结果',exact:true}).click();
  const business=page.locator('.frozen-requirements');await business.getByText('保存成功，取消不改变当前路线；失败后可以重试。',{exact:true}).waitFor();await business.getByText(/当前冻结版本.*frozen-version/).waitFor();await business.getByText(/需求来源.*inbox-confirmation/).waitFor();assert.equal(await business.locator('img').count(),0);
  await page.getByRole('button',{name:'查看需求来源',exact:true}).click();await page.getByLabel('当前完整需求',{exact:true}).getByText('原始确认：路线确认后进入实施。',{exact:true}).waitFor();await page.getByRole('button',{name:'返回需求总览',exact:true}).click();
- await openTaskSetting(page,'运行与资源');assert.equal(await page.locator('[data-settings-section="runtime"] details').filter({has:page.locator(':scope>summary').getByText('资源配额',{exact:true})}).count(),1);assert.equal(await page.locator('[data-settings-section="runtime"] [data-operation="cache-cleanup"]').count(),0);
+ await openTaskSetting(page,'运行与资源');
+ for(const operation of ['checks','activate','rollback'])assert.equal(await page.locator('[data-operation="'+operation+'"]').count(),0);
+ const runtime=page.locator('[data-settings-section="runtime"]');
+ await runtime.getByRole('button',{name:'保存执行参数',exact:true}).click();
+ await runtime.getByRole('button',{name:'更新运行上限',exact:true}).click();
+ await runtime.getByRole('region',{name:'任务统计',exact:true}).waitFor();
+ assert.equal(await runtime.locator('[data-settings-section="usage"]').count(),1);
+ assert.equal(await page.locator('[data-settings-section="runtime"] details').filter({has:page.locator(':scope>summary').getByText('资源配额',{exact:true})}).count(),1);assert.equal(await page.locator('[data-settings-section="runtime"] [data-operation="cache-cleanup"]').count(),0);
+ const executionBounds=await runtime.locator('[data-operation="execution-settings"]').boundingBox(),budgetBounds=await runtime.locator('[data-operation="budget"]').boundingBox();
+ assert.ok(width===1900?budgetBounds.x>executionBounds.x:budgetBounds.y>=executionBounds.y+executionBounds.height);
+ await page.setViewportSize({width,height:600});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await runtime.getByRole('button',{name:'更新运行上限',exact:true}).scrollIntoViewIfNeeded();
+ assert.ok(await runtime.getByRole('button',{name:'更新运行上限',exact:true}).evaluate(n=>n.getBoundingClientRect().height>=32));
+ await page.setViewportSize({width,height:1000});
  await page.getByRole('tab',{name:'任务配置',exact:true}).click();assert.equal(await page.getByRole('menu',{name:'任务设置分类',exact:true}).getByRole('menuitemradio',{name:'资源配额',exact:true}).count(),0);
  await openTaskSetting(page,'日志保留与清理');const retention=page.locator('.retention-panel');await retention.getByRole('button',{name:'清理空闲编译缓存',exact:true}).waitFor();const cleanup=page.waitForResponse(response=>response.url().endsWith('/cache-cleanup'));await retention.getByRole('button',{name:'清理空闲编译缓存',exact:true}).click();assert.equal((await cleanup).ok(),true);
  const taskButton=page.locator('.task-button').filter({hasText:'业务需求展示'});await taskButton.click({button:'right'});const menu=page.getByRole('menu',{name:'任务操作',exact:true});await menu.getByText(project,{exact:true}).waitFor();await menu.getByRole('menuitem',{name:'归档任务',exact:true}).waitFor();await menu.getByRole('menuitem',{name:'打开任务工作副本',exact:true}).waitFor();assert.equal(await page.getByRole('dialog',{name:'任务目录',exact:true}).count(),0);
@@ -75,6 +89,6 @@ for(const width of [1100,390])test(`frozen requirements, consolidated resources 
  const running=await api('/api/tasks',{name:'运行中菜单',modules:[{name:'command',program:'/bin/sh',cwd:project,args:['-c','sleep 20']}]});await api(`/api/tasks/${running.id}/start`,{});const runningButton=page.locator('#running-tasks').getByRole('button',{name:'查看运行任务：运行中菜单',exact:true});await runningButton.waitFor();await runningButton.click({button:'right'});assert.equal(await menu.getAttribute('data-task-id'),running.id);assert.equal(await menu.getByRole('menuitem',{name:'归档任务',exact:true}).isDisabled(),true);assert.equal(await menu.getByRole('menuitem',{name:'删除任务',exact:true}).isDisabled(),true);await page.keyboard.press('Escape');await api(`/api/tasks/${running.id}/stop`,{});
  const stopped=page.locator(`.task-button[data-task-id="${running.id}"][data-task-state="Stopped"]`);await stopped.waitFor();await stopped.click({button:'right'});await menu.getByRole('menuitem',{name:'归档任务',exact:true}).click();await stopped.waitFor({state:'detached'});await taskButton.click();
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){coverage.push(...await page.coverage.stopJSCoverage());await page.coverage.startJSCoverage({resetOnNavigation:false});}
- await page.reload();await openTaskSetting(page,'运行与资源');assert.equal(await page.locator('[data-settings-section="runtime"] .resource-observations').count(),1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);assert.equal(JSON.parse(await readFile(path.join(run,'workflow.json'),'utf8')).calls,0);
+ await page.evaluate(()=>{localStorage.setItem('auto-monitor.workspace.task-1','settings');localStorage.setItem('auto-monitor.settings.task-1','usage');});await page.reload();await page.locator('[data-settings-section=runtime]').waitFor();await openTaskSetting(page,'运行与资源');assert.equal(await page.locator('[data-settings-section="runtime"] .resource-observations').count(),1);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);assert.equal(JSON.parse(await readFile(path.join(run,'workflow.json'),'utf8')).calls,0);
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`requirements-resources-${width}.png`)});await writeFile(path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`requirements-resources-coverage-${width}.json`),JSON.stringify([...coverage,...await page.coverage.stopJSCoverage()]));}
 });

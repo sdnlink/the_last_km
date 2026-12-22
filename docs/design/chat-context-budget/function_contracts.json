@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "CTX1",
+    "CTX2",
+    "CTX3",
+    "CTX4"
+  ],
+  "functions": [
+    {
+      "id": "CTX_PREP",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "diagnostic_context",
+      "signature": "fn diagnostic_context(context: &Value, call: &Path) -> Result<Value, String>",
+      "criterion_ids": [
+        "CTX1",
+        "CTX2",
+        "CTX3"
+      ],
+      "steps": [
+        "非诊断返回原context",
+        "复制完整context，去掉receipts中重复/input/queue-analysis，对JSON序列化脱敏后保存call/diagnostic-evidence.json，写失败返回错误",
+        "投影保留角色合同、版本、report_template、task、只读标志及execution_root，input_analysis仅含settings_path与diagnosis",
+        "diagnosis保留error/stage/failed_stage/assignment/binding/call/execution/logs/tails/recovery和conversation，其他证据只索引完整文件",
+        "各投影字段超过8000字符则以preview前2000Unicode字符加文件JSON pointer代替；每个字段含完整文件引用，原问题和会话可按需读；保留conversation结构以保证路由",
+        "总投影超过64000字符时将input_analysis变成含diagnosis/conversation占位与完整文件索引的最小结构，task也引用文件，角色合同仍保留"
+      ],
+      "comment": "完整证据先脱敏落盘再投影，输入context/call，返回保留版本、角色合同及文件索引的context；普通非诊断返回原context，写失败Err禁止调用。验收CTX1、CTX2、CTX3"
+    },
+    {
+      "id": "CTX_TURN",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "existing invoke",
+      "criterion_ids": [
+        "CTX1",
+        "CTX2",
+        "CTX3",
+        "CTX4"
+      ],
+      "steps": [
+        "handoff/skills生成后调用diagnostic_context，随后原context.json保存精简值",
+        "追加全部角色指令后检查诊断instruction字符数超过64000则保留身份、只读、report_template、binding、证据文件索引及input_analysis的最小prompt重新构造，所有原追加指令保存diagnostic-instructions.md供按需读取",
+        "测最终文本仍超过64000则返回上下文超限与重发步骤，禁止执行；普通业务调用保持",
+        "执行失败时读取已保存stderr，识别长度错误并返回清楚原因和压缩后重发入口，保留原始日志，MCP同projection"
+      ],
+      "comment": "输入原工作流调用参数，在handoff/skills后投影，全部追加指令后计量，MCP/CLI同投影，最终超限禁止调用；保存原日志后分类执行错误，原预算沿既有记账。验收CTX1、CTX2、CTX3、CTX4"
+    },
+    {
+      "id": "CTX_ERR",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "context_overflow_error",
+      "signature": "fn context_overflow_error(stderr: &str, call: &Path) -> Option<String>",
+      "criterion_ids": [
+        "CTX4"
+      ],
+      "steps": [
+        "仅匹配input_too_large或Input exceeds the maximum length明确错误，返回上下文超限中文、日志路径及压缩后重试说明",
+        "其他stderr返回None，沿原错误处理"
+      ],
+      "comment": "输入stderr文本及call路径，只识别明确输入超限，返回带日志路径和重试说明的Some或普通错误None；不写文件、不执行调用、不变更预算。验收CTX4"
+    },
+    {
+      "id": "CTX_UI",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog/render",
+      "signature": "existing taskChatDialog/render",
+      "criterion_ids": [
+        "CTX4"
+      ],
+      "steps": [
+        "对历史和新失败包含上下文超限/input_too_large/Input exceeds the maximum length显示上下文超限",
+        "已有失败重试按钮超限改名压缩上下文后重试，点击仍恢复原问题到输入框由用户发送",
+        "普通失败、可访问名称、键盘、宽窄屏保持"
+      ],
+      "comment": "输入既有会话消息及失败记录，渲染超限标签与重试按钮；点击恢复原问题并聚焦输入，由用户重发；普通失败沿既有显示，不自动调用或恢复任务。验收CTX4"
+    }
+  ],
+  "content": "契约固定四项函数和步骤；本阶段只添加文件头契约注释。"
+}

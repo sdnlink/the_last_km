@@ -1,3 +1,4 @@
+// AM-CONTRACT CTX_UI: 输入既有会话消息及失败记录，渲染超限标签与重试按钮；点击恢复原问题并聚焦输入，由用户重发；普通失败沿既有显示，不自动调用或恢复任务。验收CTX4
 // AM-CONTRACT ER11: 输入沿既有任务和候选绑定，渲染Referee方案列表，固定action映射配置菜单/证据/恢复/等待；用户选择grant展示一次额度及reason，读取recovery-status revision提交，成功提示点击运行。；拒绝未知action，不执行建议中的命令；无Referee打开角色配置，老诊断步骤保持且可重新生成。；resume_wait操作调用既有resume-wait，再提示运行；错误和版本冲突原文显示。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT taskChatWorkspace: 接收原任务页面和chat节点，将历史与操作迁入工作区，复用单一输入及显隐生命周期，关闭返回需求用途，保留草稿。验收CHATCOMPACT、CHATBEHAVIOR。
 // AM-CONTRACT taskChatDialog: 接收任务和transport，创建会话工具栏内的刷新与收起按钮，删除重复标题和上下文，沿原读取及错误重试处理，保留会话持久化。验收CHATCOMPACT、CHATBEHAVIOR。
@@ -376,12 +377,13 @@ export function taskChatDialog(task, transport, correct, replan) {
       for (const row of value.messages || []) {
         const message = document.createElement('article'); message.dataset.messageId = row.id;
         const question = document.createElement('p'); question.className = 'chat-question'; question.textContent = row.text;
-        const answer = document.createElement('p'); answer.textContent = row.summary || (row.status === 'analyzing' ? '等待 AI 回复' : row.error || '分析未完成');
+        const overflow = /上下文超限|input_too_large|Input exceeds the maximum length/.test(row.error || '');
+        const answer = document.createElement('p'); answer.textContent = overflow ? '上下文超限，完整证据已保留。请压缩上下文后重试，或新建会话发送当前问题。' : row.summary || (row.status === 'analyzing' ? '等待 AI 回复' : row.error || '分析未完成');
         const steps = document.createElement('ol');
         for (const text of row.steps || []) { const item = document.createElement('li'); item.textContent = text; steps.append(item); }
         message.append(question, answer, steps);
         if (row.status === 'failed') {
-          const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = '重试此问题';
+          const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = overflow ? '压缩上下文后重试' : '重试此问题';
           retry.disabled = !available(); retry.addEventListener('click', () => { dialog.openChat(); input.value = row.text; pending = null; input.focus(); }); message.append(retry);
         }
         transcript.append(message);

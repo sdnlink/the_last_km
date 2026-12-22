@@ -27,7 +27,7 @@ for(const width of [1100,390])test(`archive, restore logs and correct a captured
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`deleted-${width}.png`)});}
  const adapter=path.join(root,'role.cjs');await writeFile(adapter,`#!${process.execPath}
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),args=process.argv.slice(2),text=fs.readFileSync(0,'utf8');const context=JSON.parse(text.slice(text.indexOf('本轮输入：')+'本轮输入：'.length).split(String.fromCharCode(10))[0]);let result=context.report_template;
-if(context.input_analysis?.diagnosis){const d=context.input_analysis.diagnosis;assert.equal(context.read_only,true);assert.equal(d.report_draft.report.version,0);result.action='dispatch';if(!d.conversation){assert.equal(context.agent.role,'Referee');result.diagnosis={recovery_options:{version:1,options:[{id:'environment',label:'配置执行环境',category:'environment',owner:'用户',stage:'环境准备',instructions:'按需求准备执行器',verification:'同候选检查回执',resume_condition:'环境准备完成',action:'open_execution_settings'}]}};}if(d.conversation){assert.equal(d.conversation.question.includes('追问')?d.conversation.messages.length>=1:true,true);if(d.conversation.question.includes('慢速'))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);}result.summary=d.conversation?'对话回复 '+d.conversation.question:'报告版本与当前模板不符';result.requests=['核对本轮模板，将报告 version 从 0 改为 1','保留 input_revision，再保存并续审'];result.evidence=['当前报告与模板'];fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
+if(context.input_analysis?.diagnosis){const d=JSON.parse(fs.readFileSync(context.evidence_index.file,'utf8')).input_analysis.diagnosis;assert.equal(context.read_only,true);assert.equal(d.report_draft.report.version,0);result.action='dispatch';if(!d.conversation){assert.equal(context.agent.role,'Referee');result.diagnosis={recovery_options:{version:1,options:[{id:'environment',label:'配置执行环境',category:'environment',owner:'用户',stage:'环境准备',instructions:'按需求准备执行器',verification:'同候选检查回执',resume_condition:'环境准备完成',action:'open_execution_settings'}]}};}if(d.conversation?.question==='模拟上下文超限'){console.error('input_too_large');process.exit(1);}if(d.conversation){assert.equal(d.conversation.question.includes('追问')?d.conversation.messages.length>=1:true,true);if(d.conversation.question.includes('慢速'))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);}result.summary=d.conversation?'对话回复 '+d.conversation.question:'报告版本与当前模板不符';result.requests=['核对本轮模板，将报告 version 从 0 改为 1','保留 input_revision，再保存并续审'];result.evidence=['当前报告与模板'];fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
 if(context.repair_only){result=context.invalid_report;result.version=0;fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
 const contract=(id,verify)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'交付并核对实际内容',inputs:'原始需求',outputs:'app.txt',boundaries:['仅 app.txt'],verification:['Given 需求 | When 读取 | Then 内容为 delivered'],depends_on:verify?['BUILD']:[],delivery_scope:verify?'requirement':'function',criterion_ids:verify?['main:1','req:1:1']:['main:1'],check_ids:['check:1'],test_files:[],edit_files:verify?[]:['app.txt'],dispatch_requirements:verify?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verify?{kind:'verification',publication_source_task:null}:{})});
 if(context.stage==='plan')result.plan=[contract('BUILD',false),contract('VERIFY',true)];if(context.stage==='coverage')result.action='accept';
@@ -140,6 +140,14 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  await historyArea.getByText('可继续提问',{exact:true}).waitFor();
  conversation=await api('/api/tasks/task-2/task-chat',{}).then(r=>r.json());
  assert.equal(conversation.messages.length,3);assert.equal(conversation.messages[2].status,'failed');
+ await draftBox.fill('模拟上下文超限');
+ await draftBox.press('Enter');
+ await historyArea.getByRole('button',{name:'压缩上下文后重试',exact:true}).waitFor();
+ await historyArea.getByText('上下文超限，完整证据已保留。请压缩上下文后重试，或新建会话发送当前问题。',{exact:true}).waitFor();
+ await historyArea.getByRole('button',{name:'压缩上下文后重试',exact:true}).click();
+ assert.equal(await draftBox.inputValue(),'模拟上下文超限');
+ await draftBox.clear();
+
  const transcript=historyArea;
  assert.equal(await historyArea.locator('[data-messages]').evaluate(n=>getComputedStyle(n).overflowY),'visible');
  assert.equal(await page.getByRole('button',{name:'重新规划任务',exact:true}).count(),0);

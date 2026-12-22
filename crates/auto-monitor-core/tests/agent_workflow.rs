@@ -307,7 +307,15 @@ fn contract(id: &str, verify: bool) -> Value {
 #[ignore = "real role subprocess, invoked by lifecycle tests"]
 fn role_child() {
     let args: Vec<_> = std::env::args().collect();
-    let context: Value = serde_json::from_slice(&fs::read(&args[args.len() - 2]).unwrap()).unwrap();
+    let mut context: Value = serde_json::from_slice(&fs::read(&args[args.len() - 2]).unwrap()).unwrap();
+    if let Some(file) = context["evidence_index"]["file"].as_str() {
+        let complete: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+        context["requirement"] = complete["requirement"].clone();
+        context["skills"] = complete["skills"].clone();
+        if context["input_analysis"]["diagnosis"]["conversation"]["question"].is_object() {
+            context["input_analysis"]["diagnosis"]["conversation"] = complete["input_analysis"]["diagnosis"]["conversation"].clone();
+        }
+    }
     let report_path = Path::new(args.last().unwrap());
     if context["requirement"]
         .as_str()
@@ -546,6 +554,10 @@ fn role_child() {
         assert_eq!(context["read_only"], true);
         let conversation = &context["input_analysis"]["diagnosis"]["conversation"];
         let question = conversation["question"].as_str().unwrap_or("");
+        if question == "simulate-context-overflow" {
+            eprintln!("turn/start failed: Input exceeds the maximum length of 1048576 characters. input_too_large");
+            std::process::exit(1);
+        }
         if question == "slow-analysis" || question.starts_with("请压缩") && question.contains("slow-compact") {
             std::thread::sleep(std::time::Duration::from_millis(1500));
         }
@@ -6540,6 +6552,43 @@ fn mcp_roles_complete_planning_implementation_review_and_git_delivery() {
     assert!(state.calls >= 6);
     assert!(state.deliveries.iter().any(|v| v["kind"] == "accepted"));
     assert_eq!(git(&project, &["show", "HEAD:app.txt"]), "delivered");
+    let task = session.create_task(serde_json::from_value(json!({"name":"MCP 对话验证","agent":serde_json::to_value(&state).unwrap()["config"]})).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.control_task(id, "stop").unwrap();
+    let run = data.join("native-runs").join(id);
+    let mut raw = serde_json::to_value(agent_workflow::read(&run).unwrap()).unwrap();
+    raw["last_error"] = json!("MCP diagnosis environment wait");
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&raw).unwrap()).unwrap();
+    let revision = session.task_operation(id, "task-chat", json!({})).unwrap()["revision"].clone();
+    session.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"mcp-advice","text":"检查环境"})).unwrap();
+    for _ in 0..400 {
+        let chat = session.task_operation(id, "task-chat", json!({})).unwrap();
+        if chat["busy"] == false {
+            assert_eq!(chat["messages"][0]["status"], "ready", "{chat}");
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(session.task_operation(id, "task-chat", json!({})).unwrap()["messages"][0]["status"], "ready");
+    let config = session.service_operation("mcp-settings", json!({})).unwrap();
+    let trace = run.join("monitor-diagnoses").join(revision.as_str().unwrap())
+        .join("chat/mcp-error/attempt-2/turns/000001/mcp-chat-trace.json");
+    session.service_operation("mcp-save",json!({"id":"models","revision":config["servers"][0]["revision"],"profile":{
+        "transport":"stdio","program":program,"args":["tool-error"],"cwd":project.canonicalize().unwrap(),
+        "environment":{"MCP_TRACE":trace},"timeout_seconds":30
+    }})).unwrap();
+    session.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"mcp-error","text":"检查失败"})).unwrap();
+    for _ in 0..400 {
+        if session.task_operation(id, "task-chat", json!({})).unwrap()["busy"] == false { break; }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let chat = session.task_operation(id, "task-chat", json!({})).unwrap();
+    assert_eq!(chat["messages"][1]["status"], "failed", "{chat}");
+    let trace: Value = serde_json::from_slice(&fs::read(trace).unwrap()).unwrap();
+    let context = &trace["params"]["arguments"]["context"];
+    assert!(context["evidence_index"]["file"].is_string());
+    assert!(context.get("receipts").is_none());
+    assert!(trace["params"]["arguments"]["prompt"].as_str().unwrap().chars().count() < 64000);
 }
 
 #[test]
@@ -8622,6 +8671,85 @@ fn task_chat_reuses_native_analysis_and_recovers_saved_conversation() {
     failed.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"failed-task","text":"slow-analysis"})).unwrap();
     assert!(failed.task_operation(id, "monitor-diagnosis", json!({"action":"analyze"})).unwrap_err().contains("分析"));
     failed.shutdown().unwrap();
+}
+
+#[test]
+fn task_chat_externalizes_large_evidence_and_explains_executor_overflow() {
+    let (fixture, _project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.control_task(id, "stop").unwrap();
+    let run = data.join("native-runs").join(id);
+    let mut state = agent_workflow::read(&run).unwrap();
+    state.last_error = "环境工具待配置".into();
+    let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    checkpoint.receipts.insert("/historical/evidence".into(), json!({"body":"完整证据".repeat(400000)}));
+    save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+    let before = fs::read(run.join("workflow.json")).unwrap();
+    let get = || session.task_operation(id, "task-chat", json!({})).unwrap();
+    let revision = get()["revision"].clone();
+    let wait = || {
+        for _ in 0..400 {
+            let value = get();
+            if value["busy"] == false { return value; }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        panic!("对话未完成");
+    };
+    for (key, question) in [("large", "请分析当前失败"), ("overflow", "simulate-context-overflow"), ("retry", "请分析当前失败")] {
+        session.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":key,"text":question})).unwrap();
+        let value = wait();
+        let message = value["messages"].as_array().unwrap().last().unwrap();
+        if key == "overflow" {
+            assert_eq!(message["status"], "failed");
+            assert!(message["error"].as_str().unwrap().contains("上下文超限"));
+        } else { assert_eq!(message["status"], "ready", "{message}"); }
+    }
+    let chat = run.join("monitor-diagnoses").join(revision.as_str().unwrap()).join("chat/large");
+    let attempt = fs::read_dir(&chat).unwrap().map(|entry| entry.unwrap().path()).find(|path|path.file_name().unwrap().to_string_lossy().starts_with("attempt-")).unwrap();
+    let turn = attempt.join("turns/000001");
+    assert!(fs::read_to_string(turn.join("prompt.md")).unwrap().chars().count() < 64000);
+    let context: Value = serde_json::from_slice(&fs::read(turn.join("context.json")).unwrap()).unwrap();
+    let evidence: Value = serde_json::from_slice(&fs::read(context["evidence_index"]["file"].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(evidence["input_analysis"]["diagnosis"]["receipts"]["/historical/evidence"], checkpoint.receipts["/historical/evidence"]);
+    assert_eq!(fs::read(run.join("workflow.json")).unwrap(), before);
+    state.last_error = "<".repeat(7900);
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&state).unwrap()).unwrap();
+    let revision = get()["revision"].clone();
+    session.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"escape","text":"<".repeat(7900)})).unwrap();
+    let escaped = wait();
+    assert_eq!(escaped["messages"][0]["status"], "ready", "{escaped}");
+    let directory = run.join("monitor-diagnoses").join(revision.as_str().unwrap()).join("chat/escape");
+    let attempt = fs::read_dir(&directory).unwrap().map(|entry|entry.unwrap().path()).find(|path|path.file_name().unwrap().to_string_lossy().starts_with("attempt-")).unwrap();
+    let turn = attempt.join("turns/000001");
+    assert!(turn.join("diagnostic-instructions.md").exists());
+    assert!(fs::read_to_string(turn.join("prompt.md")).unwrap().chars().count() < 64000);
+    let mut raw = serde_json::to_value(&state).unwrap();
+    raw["binding"]["input_revision"] = json!("large-binding".repeat(7000));
+    // Preserve checkpoint binding while making the diagnostic role contract oversized.
+    raw["last_error"] = json!("bounded failure");
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&raw).unwrap()).unwrap();
+    let binding = serde_json::from_value(raw["binding"].clone()).unwrap();
+    let mut oversized = checkpoint.clone();
+    oversized.binding = binding;
+    for entry in fs::read_dir(&state.checkpoint_directory).unwrap() {
+        let path = entry.unwrap().path();
+        if let Ok(bytes) = fs::read(&path) {
+            if let Ok(mut record) = serde_json::from_slice::<Value>(&bytes) {
+                if record.get("checkpoint").is_some() {
+                    record["checkpoint"] = serde_json::to_value(&oversized).unwrap();
+                    fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+                }
+            }
+        }
+    }
+    let revision = get()["revision"].clone();
+    session.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"rejected","text":"当前问题"})).unwrap();
+    let rejected = wait();
+    assert!(rejected["messages"][0]["error"].as_str().unwrap().contains("精简后的角色合同"), "{rejected}");
 }
 
 #[test]

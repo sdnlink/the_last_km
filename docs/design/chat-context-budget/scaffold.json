@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CTX1",
+    "CTX2",
+    "CTX3",
+    "CTX4"
+  ],
+  "functions": [
+    {
+      "id": "CTX_PREP",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "diagnostic_context",
+      "signature": "fn diagnostic_context(context: &Value, call: &Path) -> Result<Value, String>",
+      "criterion_ids": [
+        "CTX1",
+        "CTX2",
+        "CTX3"
+      ]
+    },
+    {
+      "id": "CTX_TURN",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "existing invoke",
+      "criterion_ids": [
+        "CTX1",
+        "CTX2",
+        "CTX3",
+        "CTX4"
+      ]
+    },
+    {
+      "id": "CTX_ERR",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "context_overflow_error",
+      "signature": "fn context_overflow_error(stderr: &str, call: &Path) -> Option<String>",
+      "criterion_ids": [
+        "CTX4"
+      ]
+    },
+    {
+      "id": "CTX_UI",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog/render",
+      "signature": "existing taskChatDialog/render",
+      "criterion_ids": [
+        "CTX4"
+      ]
+    }
+  ],
+  "content": "框架复用agent_turn invoke与taskChatDialog/render，在同文件新增diagnostic_context与context_overflow_error。diagnostic_context保存完整证据并白名单投影。invoke在handoff生成后投影，在全部指令完成后验证长度，MCP绑定同context。context_overflow_error识别原stderr长度错误。UI沿失败消息重试入口。既有函数引用保持原体，新增函数当前仅占位。"
+}

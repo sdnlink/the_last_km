@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "requirements": [
+    {
+      "id": "CTX1",
+      "check": "默认上下文精简、去重及当前问题/派单保留",
+      "evidence": "/tmp/chat-context-coverage-build.log",
+      "result": "passed"
+    },
+    {
+      "id": "CTX2",
+      "check": "完整证据脱敏落盘及有效 JSON pointer",
+      "evidence": "/tmp/chat-context-coverage-native.log",
+      "result": "passed"
+    },
+    {
+      "id": "CTX3",
+      "check": "最终追加指令及 JSON 转义长度检查、缩减与拒绝",
+      "evidence": "/tmp/chat-context-native-complete.log",
+      "result": "passed"
+    },
+    {
+      "id": "CTX4",
+      "check": "明确超限提示及页面重试恢复原问题",
+      "evidence": "/tmp/chat-context-browser.log",
+      "result": "passed"
+    }
+  ],
+  "tests": {
+    "core_unit": {
+      "passed": 180,
+      "ignored": 11
+    },
+    "native_session": {
+      "passed": 2
+    },
+    "mcp_workflow_and_chat": {
+      "passed": 1
+    },
+    "browser": {
+      "passed": 2,
+      "widths": [
+        1100,
+        390
+      ]
+    }
+  },
+  "coverage": {
+    "measurement": "git diff HEAD 新增或修改可执行行与 LLVM/V8 行覆盖映射；Rust 含同文件新增单元测试，集成测试文件自身未计入分母",
+    "rust": {
+      "crates/auto-monitor-core/src/monitor_diagnosis.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/console_session.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_turn.rs": {
+        "covered": 121,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_managed_limits.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_management.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_handoff.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/input_review.rs": {
+        "covered": 0,
+        "missing": []
+      }
+    },
+    "javascript": {
+      "web/supervision-ui.js": {
+        "measured": 3,
+        "covered": 3,
+        "missing": []
+      },
+      "web/app.js": {
+        "measured": 0,
+        "covered": 0,
+        "missing": []
+      }
+    },
+    "raw": [
+      "/tmp/chat-context.lcov",
+      "/tmp/chat-context.profdata"
+    ]
+  },
+  "artifact": {
+    "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "856c3a929ec48ce329d761dee72c67564336ab7ebdabb984e97937733b4f8579",
+    "host_glibc": "2.28",
+    "native_entry_receipt": "window=4194307\nstate=/tmp/chat-context-desktop-final/tasks-feh791\ncreate_task=passed\nstart_task=passed\nstdout=passed\n"
+  },
+  "reviews": {
+    "design": "accept\n设计阶段通过。已复核 docs/design/chat-context-budget/design_document.json，function_plan 将 diagnostic_context、invoke、context_overflow_error 与 taskChatDialog/render 映射至 CTX1—CTX4，可供后续框架冻结。\n上轮提出的最小角色合同、binding 保留、call 可读目录及 JSON pointer 索引、MCP 与 CLI 使用同一投影、全部追加 instruction 完成后的实际输入计量和写失败禁止调用均已写入设计。\n完整脱敏证据落盘保持无大小上限，64,000 字符属于诊断传输投影预算。原始失败和累计预算保留，超限提示复用人工重试入口。\n当前仅接受 design_document，后续 scaffold、pseudocode、function_contracts、implementation 与 verification 仍须分别核验。未运行本次实现或外部模型调用。\n",
+    "scaffold": "accept\n已核对 docs/design/chat-context-budget/scaffold.json 与 agent_turn.rs 实际源码。CTX_PREP 和 CTX_ERR 为真实 todo 占位，CTX_TURN 与 CTX_UI 复用既有函数，四项函数清单符合已通过的设计。当前仅增加两个占位函数，既有可执行路径保持原行为。\n独立执行 cargo check -p auto-monitor-core --offline，退出码 0。两个未使用占位函数产生 dead_code 警告，符合当前框架尚未接线的阶段状态。\n仅接受 scaffold，后续伪代码、契约、实现与验证尚待分别审查。\n",
+    "pseudocode": "accept\n已核对 docs/design/chat-context-budget/pseudocode.json，CTX_PREP、CTX_TURN、CTX_ERR、CTX_UI 的步骤覆盖 CTX1—CTX4。先完整脱敏落盘、再逐字段投影与整体退化、最后全部指令追加后计量和拒绝超限调用，错误识别与 UI 原问题重试均已说明。\n伪代码明确保留 conversation 路由结构、角色合同、只读限制、report_template 和 binding，MCP 与 CLI 共享投影。外置原文和追加指令都须通过本轮允许读取的文件索引访问，后续实现按此核验。\n与已审框架相比，源码仍只有两个 todo 占位函数，未提前落地本阶段行为。仅接受 pseudocode，契约、实际实现和验证尚待审查。\n",
+    "contract": "accept\n已复核 function_contracts.json 四项 comment 与对应源码契约，真实输入、输出、错误和副作用已分别说明，与已审伪代码一致。\nCTX_PREP 明确先脱敏落盘、非诊断原值及写失败 Err，CTX_TURN 明确最终调用边界和原预算记账，CTX_ERR 明确 Some/None 及无写入，CTX_UI 明确用户重发及普通失败沿既有显示。\n相对已审 scaffold 仅添加契约注释，可执行函数仍为框架占位。仅接受 function_contracts，implementation 与 verification 尚待审核。\n",
+    "implementation": "accept implementation\n已复核根 JSON pointer、原问题 pointer 与逐值脱敏修正，CTX1—CTX4 对应源码静态实现与已审契约一致，当前无新增源码阻塞项。\n实际 Session 第二轮日志 /tmp/chat-context-native-second.log 为 2/2，通过原始大证据外置、明确超限错误及再次发送，并保留旧失败日志。\nverification 尚未接受。最新 /tmp/chat-context-native-final.log 为 1通过1失败，新增最终拒绝测试在 get 时因 BindingMismatch 失败，来自测试准备只改 workflow/checkpoint binding，未同步 Session 当前绑定，尚未触发待测分支。需修正测试准备后补最终拒绝及覆盖证据。\n未验证真实外部模型或 MCP 远程调用。\n",
+    "verification": "accept verification\n已复核 docs/design/chat-context-budget/verification.json，四项需求映射、原始日志、当前四个源码文件 SHA256 与 .run 制品摘要均与实物一致，旧失败记录保留。\nSession2/2、MCP1/1、宽窄浏览器2/2、core180通过11忽略。Rust变更行121/121含同文件新增单元测试，集成测试源码本身不计分母，JavaScript变更行3/3。\n新.run SHA256 856c3a929ec48ce329d761dee72c67564336ab7ebdabb984e97937733b4f8579，独立原生窗口创建任务、启动与输出通过，host glibc2.28。\n验收范围为本轮诊断上下文精简、完整脱敏文件索引、最终输入预算、明确超限提示及原问题重试。真实外部模型未调用，用户原窗口未接管，本机原始日志在/tmp，以上限制已在验收文档披露。\n"
+  },
+  "evidence": [
+    {
+      "path": "/tmp/chat-context-coverage-build.log",
+      "sha256": "250b8b6eb9c876d15f222bf9113b3986689c88d28f394bcc7095f35cdc4cca88"
+    },
+    {
+      "path": "/tmp/chat-context-coverage-native.log",
+      "sha256": "ead5313a1d6a73239c4ec560a687edab56155a73a6fe23af8340c0bfc1b5b158"
+    },
+    {
+      "path": "/tmp/chat-context-native-complete.log",
+      "sha256": "ffe50a55ff631394f3a771e704f00ffb3c4b34ac4b73727463607263f8b4d37a"
+    },
+    {
+      "path": "/tmp/chat-context-coverage-mcp-confirmed.log",
+      "sha256": "d630e8c908b95f2d21e5ac50275ed16439a876e5e5594ef2ecc7fb7812bccd6e"
+    },
+    {
+      "path": "/tmp/chat-context-browser.log",
+      "sha256": "3c097d1825f26b3a068b3f6ce2078e6ce398bfae2ebb9ef25ef82f236303b093"
+    },
+    {
+      "path": "/tmp/chat-context-core-unit.log",
+      "sha256": "a0d6a27a6b2ea1dfd64cbead0497db01a090e2779177a060cc231c7561c2e0f0"
+    },
+    {
+      "path": "/tmp/chat-context-package.log",
+      "sha256": "05a9604ff4f2472eb277a414328e1f0441342979e3f6f3bbccbd398f39e591f8"
+    },
+    {
+      "path": "/tmp/chat-context-desktop-final/result.txt",
+      "sha256": "57fa856cd4fa387908864646c65e0e60b618e2dbb2e11766ec635dd1206641e6"
+    }
+  ],
+  "original_failures": [
+    "/tmp/chat-context-native-first-results.log",
+    "/tmp/chat-context-native-debug.log",
+    "/tmp/chat-context-native-final.log",
+    "/tmp/chat-context-native-verified.log",
+    "/tmp/chat-context-mcp.log",
+    "/tmp/chat-context-mcp-verified.log",
+    "/tmp/chat-context-coverage-mcp-final.log"
+  ],
+  "decisions": [
+    "对话传输预算64000 Unicode字符，超限正文外置到文件，完整证据存储无新增大小限制",
+    "重试按钮恢复原问题，由用户发送触发新的精简输入",
+    "验证使用独立任务、受控 CLI 适配器和 MCP peer"
+  ],
+  "limitations": [
+    "本轮未发起真实外部模型服务请求",
+    "原始测试与覆盖日志位于本机 /tmp，索引与摘要保存在本验收文档中"
+  ],
+  "source": [
+    {
+      "path": "crates/auto-monitor-core/src/agent_turn.rs",
+      "sha256": "49261be4b88bd970e06c3df242708b4ca76edfe5685fdfad1d54ba10b49ba204"
+    },
+    {
+      "path": "crates/auto-monitor-core/tests/agent_workflow.rs",
+      "sha256": "f09ae1ce8bbdce9bb91719160f83ef1c7524e458ffe6ec1b150081c02f605564"
+    },
+    {
+      "path": "web/supervision-ui.js",
+      "sha256": "205e00da90998f14e11361e5ba56ce1747c12f631b2b776404add0e7e7441a6a"
+    },
+    {
+      "path": "web/tests/task-management.spec.mjs",
+      "sha256": "89f9d5b17f498e5fbd7830dd28c27ca7a5df9c3ac3091f67b062ca4b18913197"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "CTX1",
+    "CTX2",
+    "CTX3",
+    "CTX4"
+  ],
+  "functions": [],
+  "content": "CTX1 对话默认只含当前问题、失败摘要、当前派单、近期会话和证据索引。CTX2 完整脱敏上下文和诊断保存到本轮execution_root文件，允许角色只读按需读取，无文件存储大小上限，写失败必须返回错误。CTX3 删除input_analysis在receipts中的重复。最终输入按Unicode字符计量，诊断输入超过保守传输预算时依次把长证据正文、历史会话和超长问题外置，保留完整文件及索引，重新生成整个prompt并包含追加指令，最终仍超限则明确拒绝发起调用。1,048,576是现场Codex硬上限，诊断统一初始压缩预算采用64,000字符以减少默认模型上下文，最终Codex边界保留指令余量，其他业务调用不改变。CTX4 后端识别input_too_large及明确输入长度错误，返回上下文超限、原日志及重新发送入口，UI失败消息提供压缩上下文后重试。历史错误消息也能识别。原始错误与累计预算保留。不自动重试模型执行，不恢复现场任务。复现使用独立合成大报告，证据/tmp/chat-context-reproduction.json。架构在agent_turn调用边界外置完整context，保留必要只读角色合同，input_review和monitor原始持久化保持；UI复用现有失败重试。验证含小输入、大证据、长Unicode问题、完整性、写失败、最终上限、错误识别及普通失败不误判、宽窄屏操作。 最小投影始终保留agent角色、handoff、read_only、report_template和binding，完整脱敏上下文存在本轮call可读目录并以JSON pointer绑定。MCP binding.bind与CLI使用同一投影context。实际发送前在全部instruction追加完成后计量。写文件失败返回明确错误并禁止调用。设计阶段functions按阶段合同保持空，拟修改清单作为function_plan供框架冻结。",
+  "function_plan": [
+    {
+      "id": "CTX_PREP",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "diagnostic_context",
+      "signature": "fn diagnostic_context(context: &Value, call: &Path) -> Result<Value, String>",
+      "criterion_ids": [
+        "CTX1",
+        "CTX2",
+        "CTX3"
+      ]
+    },
+    {
+      "id": "CTX_TURN",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "existing invoke",
+      "criterion_ids": [
+        "CTX1",
+        "CTX2",
+        "CTX3",
+        "CTX4"
+      ]
+    },
+    {
+      "id": "CTX_ERR",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "context_overflow_error",
+      "signature": "fn context_overflow_error(stderr: &str, call: &Path) -> Option<String>",
+      "criterion_ids": [
+        "CTX4"
+      ]
+    },
+    {
+      "id": "CTX_UI",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog/render",
+      "signature": "existing taskChatDialog/render",
+      "criterion_ids": [
+        "CTX4"
+      ]
+    }
+  ]
+}

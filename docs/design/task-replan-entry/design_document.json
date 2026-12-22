@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "REPLAN_ENTRY1",
+    "CHAT_FLAT1"
+  ],
+  "content": "保留顶部已有重新规划并继续入口，删除AI历史操作区重复重新规划任务按钮及其状态设置和监听，复用原replan-recovery接口、草稿、校验和累计预算。保持taskChatDialog函数调用合同供现有调用者使用，不修改业务恢复协议。通过原生HTTP真实浏览器从AI视图点击顶部入口，核对只有一个规划按钮、取消再打开草稿保留、提交恢复成功。 顶部按钮点击改为从views取当前chatLayout.editor，调用原openEditor(host)及showEditor，共用原AI入口内嵌表单和草稿保留行为；无chatLayout沿原弹窗。成功后editor=null，旧revision仍由服务端校验。 用户补充对话区域取消嵌套滚动；保留历史原节点及会话操作，上方AI区域作为唯一滚动容器，消息log取消max-height和overflow，移除details卡片边框和背景，沿原历史展开和标题语义，去掉内部卡片视觉。会话列表、消息与操作都在同一区域按顺序显示，AI入口展开不清理数据。验证长对话仅外层滚动、切会话和切用途草稿历史恢复。",
+  "functions": []
+}

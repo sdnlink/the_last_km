@@ -7,6 +7,8 @@
 // AM-CONTRACT WORK_HISTORY_CHAT: 创建时捕获history引用，get先查dialog再查history，使移出后的消息、会话、压缩、状态、错误仍访问原节点；将reason/status/error移到history以便关闭AI后查看操作结果。 公开dialog.history供布局迁移；刷新函数显式force参数用于手动刷新和历史会话选择，默认轮询仍仅visible；定时回调必须无参调用避免timer事件误作为force。 history打开时发起一次force刷新、恢复滚动，手动刷新一次不激活已停止轮询；发送、会话管理与重试沿原接口，重试打开AI并填回问题；update同步历史标题归属。 输入为当前任务原节点，输出为独立具名历史区域；迁移不复制或清理持久化数据，错误保留原文。
 // AM-CONTRACT SWITCH_LAYOUT: 迁移history和原header/context/actions到上方AI区域，底部aside仅共享composer；保留所有原节点。 select(value)同时切输入用途、historyArea.hidden、workspace-content.hidden及editor.hidden；editor以有open dialog判断返回时是否显示；页面导航showEditor调用select(false)，修正报告仍沿既有入口。 底部用途选项名需求/AI对话；change需求调用select(false)，focus-requirement同样切需求并聚焦。AI打开展开history，关闭返回任务区。 共享composer监听textarea keydown，仅普通Enter且非Shift/ctrl/meta/alt、非isComposing/keyCode229、未defaultPrevented时preventDefault；找到所属form可见提交按钮，启用时requestSubmit(button)，禁用不提交；其余组合键沿原处理器。Shift Enter原生换行。 CSS令上方AI区和任务区各自占满同一flex空间，hidden规则避免被display覆盖；取消上下堆叠最小高度争抢。草稿和历史滚动原节点保存，测试忙碌/失败/空输入/IME。 输入为当前任务原节点，输出为用途同步的唯一工作区；表单校验失败保留原草稿和错误，不提交隐藏用途。
 // AM-CONTRACT SWITCH_CHAT: 保留history和移出dialog的操作节点引用，get能查原引用容器；发送、会话、压缩、取消及失败状态沿已有协议。 history标题显示任务名/id；展开/手动刷新/会话切换继续当前task读取，错误原文，隐藏输入不清理；轮询按当前可见AI区域停止恢复。 输入为当前任务原节点，输出为用途同步的唯一工作区；表单校验失败保留原草稿和错误，不提交隐藏用途。
+// AM-CONTRACT REPLAN_CHAT: 删除AI重复replan按钮、controls赋值、监听；保持原函数签名。 滚动使用dialog.workspaceHistory外层容器；记录折叠/展开、渲染消息跟随、切会话草稿、新建、setVisible隐藏恢复全部读取写入同一外层scrollTop。原消息节点只承载内容，错误与会话原接口不变。 输入为所属任务已有DOM及状态，输出为单一操作入口和外层滚动。失败沿原错误与版本校验，保留会话与草稿。
+// AM-CONTRACT FLAT_LAYOUT: 沿现有chat.workspaceHistory外层引用，移入历史操作节点保持原节点。CSS historyArea唯一overflow:auto，work外层overflow:hidden，消息取消max-height/overflow；history取消卡片边框背景，details展开语义保留。 输入为所属任务已有DOM及状态，输出为单一操作入口和外层滚动。失败沿原错误与版本校验，保留会话与草稿。
 // One scoped schedule form, executed by the native application.
 function fields(form,disabled=false){
   let zone="UTC";try{zone=Intl.DateTimeFormat().resolvedOptions().timeZone||zone;}catch{}
@@ -261,7 +263,7 @@ export function taskChatDialog(task, transport, correct, replan) {
   const dialog = document.createElement('aside');
   dialog.className = 'task-chat-panel';
   dialog.setAttribute('aria-label', '任务 AI 对话');
-  dialog.innerHTML = '<header><h2>AI 对话</h2><button type="button" data-close>收起对话</button></header><details class="chat-history"><summary>对话记录</summary><div class=chat-sessions><label>会话<select aria-label=会话></select></label><button type=button data-new>新建会话</button><button type=button data-delete>删除会话</button><button type=button data-clear>清理历史</button></div><p data-compression role=status></p><div data-messages role="log" aria-label="对话记录"></div></details><p data-context></p><p data-reason></p><p data-status role="status"></p><p data-error role="alert" hidden></p><div class="form-actions"><button type="button" data-correct>修正角色报告</button><button type="button" data-replan>重新规划任务</button><button type="button" data-refresh>刷新对话</button><button type="button" data-cancel hidden>取消分析</button></div><form data-chat-form><label>询问 AI<textarea name="question" rows="3" required placeholder="描述卡点，或追问具体修正方法"></textarea></label><button type="submit">发送</button></form>';
+  dialog.innerHTML = '<header><h2>AI 对话</h2><button type="button" data-close>收起对话</button></header><details class="chat-history"><summary>对话记录</summary><div class=chat-sessions><label>会话<select aria-label=会话></select></label><button type=button data-new>新建会话</button><button type=button data-delete>删除会话</button><button type=button data-clear>清理历史</button></div><p data-compression role=status></p><div data-messages role="log" aria-label="对话记录"></div></details><p data-context></p><p data-reason></p><p data-status role="status"></p><p data-error role="alert" hidden></p><div class="form-actions"><button type="button" data-correct>修正角色报告</button><button type="button" data-refresh>刷新对话</button><button type="button" data-cancel hidden>取消分析</button></div><form data-chat-form><label>询问 AI<textarea name="question" rows="3" required placeholder="描述卡点，或追问具体修正方法"></textarea></label><button type="submit">发送</button></form>';
   const history = dialog.querySelector('.chat-history');
   dialog.history = history;
   const get = selector => dialog.querySelector(selector) || history.querySelector(selector) || dialog.workspaceHistory?.querySelector(selector);
@@ -271,10 +273,12 @@ export function taskChatDialog(task, transport, correct, replan) {
   const drafts = new Map();
   history.querySelector('summary').textContent = 'AI 对话记录 · ' + task.name + ' · ' + task.id;
   for (const selector of ['[data-reason]','[data-status]','[data-error]','[data-refresh]']) history.append(get(selector));
+  history.querySelector('summary').addEventListener('click', () => {
+    if (history.open) scrollPosition = dialog.workspaceHistory.scrollTop;
+  });
   history.addEventListener('toggle', () => {
-    const transcript = get('[data-messages]');
+    const transcript = dialog.workspaceHistory;
     if (history.open) { transcript.scrollTop = scrollPosition; void refresh(true); }
-    else scrollPosition = transcript.scrollTop;
   });
   const operation = payload => transport.taskOperation(task.id, 'task-chat', {session, ...payload});
   const available = () => !readOnly && current.kind === 'agent' && ['Failed','Interrupted','Paused','Stopped'].includes(current.status);
@@ -284,14 +288,13 @@ export function taskChatDialog(task, transport, correct, replan) {
     get('[data-correct]').disabled = busy || !available();
     for (const name of ['new','delete','clear']) get('[data-'+name+']').disabled = busy || loading || !['Failed','Interrupted','Paused','Stopped'].includes(current.status);
     get('.chat-sessions select').disabled = loading || busy;
-    get('[data-replan]').disabled = busy || !current.workflow?.recovery_replan_revision;
   }
   function showError(reason) { error.textContent = reason.message || String(reason); error.hidden = false; }
   function render(value) {
     revision = value.revision; currentRevision = value.current_revision || revision; busy = value.busy; readOnly = value.read_only === true;
     const selected = value.session || '';
     if (selected !== session) {
-      drafts.set(session, {text:input.value,scroll:get('[data-messages]').scrollTop});
+      drafts.set(session, {text:input.value,scroll:dialog.workspaceHistory.scrollTop});
       const draft = drafts.get(selected); input.value = draft?.text || ''; scrollPosition = draft?.scroll || 0;
     }
     session = selected;
@@ -310,7 +313,7 @@ export function taskChatDialog(task, transport, correct, replan) {
     const transcript = get('[data-messages]'), key = JSON.stringify(value.messages || []);
     if (key !== transcriptKey) {
       transcriptKey = key;
-      const position = transcript.scrollTop, follow = transcript.scrollHeight - transcript.clientHeight - position < 40;
+      const scroll = dialog.workspaceHistory, position = scroll.scrollTop, follow = scroll.scrollHeight - scroll.clientHeight - position < 40;
       transcript.replaceChildren();
       for (const row of value.messages || []) {
         const message = document.createElement('article'); message.dataset.messageId = row.id;
@@ -325,8 +328,8 @@ export function taskChatDialog(task, transport, correct, replan) {
         }
         transcript.append(message);
       }
-      transcript.scrollTop = follow ? transcript.scrollHeight : position;
-      if (scrollPosition) transcript.scrollTop = scrollPosition;
+      scroll.scrollTop = follow ? scroll.scrollHeight : position;
+      if (scrollPosition) scroll.scrollTop = scrollPosition;
     }
     controls();
   }
@@ -352,7 +355,7 @@ export function taskChatDialog(task, transport, correct, replan) {
     finally { loading = false; controls(); if (visible && busy) timer = setTimeout(refresh, 1000); }
   });
   get('.chat-sessions select').addEventListener('change', () => {
-    drafts.set(session, {text:input.value,scroll:get('[data-messages]').scrollTop});
+    drafts.set(session, {text:input.value,scroll:dialog.workspaceHistory.scrollTop});
     session = get('.chat-sessions select').value; pending = null; transcriptKey = '';
     const draft = drafts.get(session); input.value = draft?.text || ''; scrollPosition = draft?.scroll || 0;
     void refresh(true);
@@ -363,7 +366,7 @@ export function taskChatDialog(task, transport, correct, replan) {
     loading = true; controls();
     try {
       const value = await operation({action, revision:currentRevision, id:crypto.randomUUID()});
-      if (action === 'create') drafts.set(session, {text:input.value,scroll:get('[data-messages]').scrollTop});
+      if (action === 'create') drafts.set(session, {text:input.value,scroll:dialog.workspaceHistory.scrollTop});
       else if (action === 'clear') drafts.clear();
       else drafts.delete(session);
       if (action !== 'create') input.value = ''; pending = null; transcriptKey = ''; render(value);
@@ -379,9 +382,8 @@ export function taskChatDialog(task, transport, correct, replan) {
     try { await operation({action:'cancel'}); void refresh(); } catch (reason) { showError(reason); }
   });
   get('[data-correct]').addEventListener('click', correct);
-  get('[data-replan]').addEventListener('click', replan);
   dialog.setVisible = value => {
-    const transcript = get('[data-messages]');
+    const transcript = dialog.workspaceHistory;
     if (visible) scrollPosition = transcript.scrollTop;
     visible = value; clearTimeout(timer);
     if (value) { requestAnimationFrame(() => { transcript.scrollTop = scrollPosition; }); void refresh(); }

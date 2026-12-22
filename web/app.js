@@ -6,6 +6,7 @@
 // AM-CONTRACT MENU1: closeTaskMenu、syncTaskMenu和showTaskDirectories管理菜单打开轮次、当前权限和焦点；updateTask在后台任务同样同步菜单；轮询不重建菜单，关闭后的目录结果不得覆盖新菜单。验收MENU1、MENU2、MENU3
 // AM-CONTRACT WEB-CLEAN1: showTaskDirectories 沿任务控件的插入顺序登记按钮，保留各按钮的实际状态和操作。
 // AM-CONTRACT RUI-02: 列表刷新先更新任务快照，再为已移除的当前任务选择一次去向。
+// AM-CONTRACT REPLAN_TOOLBAR: 顶部click取views.get(taskId)?.chatLayout；openEditor(layout?.editor)后showEditor切任务区，已有host editor关闭保留，重开复用；无布局原弹窗。成功清理editor原逻辑，旧revision保持原服务端校验。 输入为所属任务已有DOM及状态，输出为单一操作入口和外层滚动。失败沿原错误与版本校验，保留会话与草稿。
 import {workspaceTabs,executionDashboard,taskPhase} from "./workspace-ui.js";
 import {browserPanel} from "./browser-ui.js";
 import {retentionCreation,retentionPanel} from "./retention-ui.js";
@@ -240,7 +241,11 @@ function recoveryReplanButton(taskId) {
     if (host) { editor = dialog; host.replaceChildren(dialog); host.hidden = false; dialog.classList.add('inline-recovery'); dialog.setAttribute('open', ''); request.focus(); }
     else { document.body.append(dialog); dialog.showModal(); }
   };
-  button.addEventListener("click", () => button.openEditor());
+  button.addEventListener("click", () => {
+    const layout = views.get(taskId)?.chatLayout;
+    button.openEditor(layout?.editor);
+    layout?.showEditor();
+  });
   return button;
 }
 

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "REPLAN_ENTRY1",
+    "CHAT_FLAT1"
+  ],
+  "content": "引用三个既有函数，taskChatWorkspace保留外层historyArea引用，taskChatDialog滚动位置统一绑定外层并去重按钮，recoveryReplanButton顶部入口复用现有内嵌编辑器。CSS唯一外层滚动，无新增后端。",
+  "functions": [
+    {
+      "id": "REPLAN_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "REPLAN_ENTRY1",
+        "CHAT_FLAT1"
+      ],
+      "steps": [
+        "删除AI重复replan按钮、controls赋值、监听；保持原函数签名。",
+        "滚动使用dialog.workspaceHistory外层容器；记录折叠/展开、渲染消息跟随、切会话草稿、新建、setVisible隐藏恢复全部读取写入同一外层scrollTop。原消息节点只承载内容，错误与会话原接口不变。"
+      ]
+    },
+    {
+      "id": "REPLAN_TOOLBAR",
+      "file": "web/app.js",
+      "symbol": "recoveryReplanButton",
+      "signature": "function recoveryReplanButton(taskId)",
+      "criterion_ids": [
+        "REPLAN_ENTRY1"
+      ],
+      "steps": [
+        "顶部click取views.get(taskId)?.chatLayout；openEditor(layout?.editor)后showEditor切任务区，已有host editor关闭保留，重开复用；无布局原弹窗。成功清理editor原逻辑，旧revision保持原服务端校验。"
+      ]
+    },
+    {
+      "id": "FLAT_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHAT_FLAT1"
+      ],
+      "steps": [
+        "沿现有chat.workspaceHistory外层引用，移入历史操作节点保持原节点。CSS historyArea唯一overflow:auto，work外层overflow:hidden，消息取消max-height/overflow；history取消卡片边框背景，details展开语义保留。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "baseline": "95adf16",
+  "criterion_ids": [
+    "REPLAN_ENTRY1",
+    "CHAT_FLAT1"
+  ],
+  "source_sha256": {
+    "web/app.js": "bb6fd7b724ff206771a0a45995c1b850e79626d944ba08e16968a9ef480011fa",
+    "web/supervision-ui.js": "bb831f3a6cd2db511ea87ef7de418d8c3742388dd8c36a5ef3bea128d96de83e",
+    "web/style.css": "b9378b1ad9dbdc97e54d20f11a4147af0f03fe9d63143824b6370a170add24c8",
+    "web/tests/task-management.spec.mjs": "d9a0c05ab3917adbe57d8bdb6c70b4dc9fa0b115dfbe24d8e64d4d16554bc6c7",
+    "web/tests/wait-recovery.spec.mjs": "70f3446b5b8ec9e52b3008689b93846bdbc55c6366a4e2b045d8f39c38385be3"
+  },
+  "checks": [
+    {
+      "log": "/tmp/chat-flat-ui-3.log",
+      "result": "2/2真实Chrome与原生HTTP回归通过，两宽覆盖唯一恢复入口、外层滚动、折叠阅读位置、切会话位置、切用途草稿、会话管理、报告修正及删除恢复",
+      "sha256": "ee2957d661f3be0b823a5267e5eaa78470c6fda4e6c808caf2ca15ad2149cd23"
+    },
+    {
+      "log": "/tmp/chat-flat-replan-2.log",
+      "result": "1/1顶部入口从AI视图打开内嵌规划、取消重开保留草稿、旧revision拒绝、实际恢复通过",
+      "sha256": "0bade4c10e1dfb514c6b52924dd931692578c34ee8992b60fe6b81a3ec0c4cce"
+    },
+    {
+      "log": "/tmp/chat-flat-intake.log",
+      "result": "2/2需求分析与短窗口布局通过",
+      "sha256": "3b72e98c05bf44da330390b3ab484739efcabc9cbf3062eceb3865d2b0537d76"
+    }
+  ],
+  "line_coverage": {
+    "web/app.js": {
+      "samples": 23,
+      "hit": 4,
+      "miss": []
+    },
+    "web/supervision-ui.js": {
+      "samples": 19,
+      "hit": 11,
+      "miss": []
+    },
+    "web/workspace-ui.js": {
+      "samples": 21,
+      "hit": 0,
+      "miss": []
+    }
+  },
+  "coverage_scope": "精确源码匹配V8增改可执行行，app.js4/4，supervision-ui.js11/11；非分支覆盖，CSS以浏览器布局验证",
+  "original_failures": [
+    "/tmp/chat-flat-ui-1.log",
+    "/tmp/chat-flat-ui-2.log",
+    "/tmp/chat-flat-desktop-build-2.log"
+  ],
+  "limitations": [
+    "角色响应使用受控本地子进程，外部AI服务未实测",
+    "用户运行窗口未替换"
+  ],
+  "native_delivery": {
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "59ddff5cbb552570f2c04ac49f7cd054cf10126d95e68b6f965e0984e597396c",
+    "build_exit_code": 0,
+    "build_log": "/tmp/chat-flat-desktop-build-3.log",
+    "build_log_sha256": "b33bdd956cd6cd9e41972f367f80b1e1f495858e3f482270eeb803bc505c3c26",
+    "verification_exit_code": 0,
+    "result": "window=4194307\nstate=/tmp/chat-flat-native/tasks-7zFUiv\ncreate_task=passed\nstart_task=passed\nstdout=passed\n",
+    "result_sha256": "3da455b3a013a83fd1dab891e14dd5742c117a010d7e14102b544e49ab55e8ff",
+    "host_glibc": "glibc 2.28",
+    "recorded_binary_sha256": "59ddff5cbb552570f2c04ac49f7cd054cf10126d95e68b6f965e0984e597396c",
+    "scope": "独立原生窗口创建并执行本地命令任务及stdout，AI交互由匹配源码Chrome/原生HTTP回归覆盖"
+  },
+  "interrupted_build": {
+    "log": "/tmp/chat-flat-desktop-build-2.log",
+    "exit_code": 143,
+    "recovery": "相同入口重新构建，最终build-3退出0"
+  }
+}

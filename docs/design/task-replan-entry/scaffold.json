@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "REPLAN_ENTRY1",
+    "CHAT_FLAT1"
+  ],
+  "content": "引用三个既有函数，taskChatWorkspace保留外层historyArea引用，taskChatDialog滚动位置统一绑定外层并去重按钮，recoveryReplanButton顶部入口复用现有内嵌编辑器。CSS唯一外层滚动，无新增后端。",
+  "functions": [
+    {
+      "id": "REPLAN_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "REPLAN_ENTRY1",
+        "CHAT_FLAT1"
+      ]
+    },
+    {
+      "id": "REPLAN_TOOLBAR",
+      "file": "web/app.js",
+      "symbol": "recoveryReplanButton",
+      "signature": "function recoveryReplanButton(taskId)",
+      "criterion_ids": [
+        "REPLAN_ENTRY1"
+      ]
+    },
+    {
+      "id": "FLAT_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHAT_FLAT1"
+      ]
+    }
+  ]
+}

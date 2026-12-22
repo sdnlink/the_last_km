@@ -1,3 +1,4 @@
+// AM-CONTRACT NAV_ROUTE: 可见任务停止时按状态、调用和原因去重，切回任务工作区打开原监控面板并聚焦；后台不抢页，运行清除停止键，刷新不重复跳转。输入task，输出原页面导航，不执行恢复或AI调用。验收NAV1、NAV2
 // AM-CONTRACT ER12: 输入沿既有任务和候选绑定，监听monitor的固定open-recovery-setting事件，打开已有运行与资源或角色配置，关闭AI遮挡并聚焦实际表单。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT CHAT_REPLAN: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 恢复按钮提供 openEditor(host) 方法，复用原表单创建与提交逻辑；内嵌时 host 挂载 form 并用隐藏代替销毁保留草稿，成功仍沿原恢复事务。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
 // AM-CONTRACT CHAT_PAGE: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 离开当前页面时通知聊天停止可见轮询；进入新页恢复所属对话可见状态。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
@@ -525,6 +526,15 @@ function updateTask(task) {
     filterTasks();
   }
   if (!visible(view)) return;
+  const recoveryKey = ['Failed', 'Interrupted', 'Stopped'].includes(task.status)
+    ? JSON.stringify([task.status, task.workflow?.calls, task.workflow?.error, task.modules.map(module => [module.attempt, module.detail])]) : '';
+  if (recoveryKey && recoveryKey !== view.recoveryKey) {
+    view.chatLayout?.showEditor();
+    view.workspace.openSettings(view.supervision);
+    const heading = view.supervision.querySelector('h2');
+    heading.tabIndex = -1; heading.focus();
+  }
+  view.recoveryKey = recoveryKey;
   const snapshot = JSON.stringify(task);
   if (view.snapshot === snapshot) {
     if (activeStates.has(task.status)) { view.agent?.tick(task); view.dashboard.tick(task); }

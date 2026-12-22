@@ -1,3 +1,4 @@
+// AM-CONTRACT NAV_GUIDE: 接收任务状态，停止时展示原因与四步恢复指引，复用已有诊断、选择、版本与授权接口；失败仍沿原错误显示，人工停止沿运行入口继续。验收NAV3
 // AM-CONTRACT CTX_UI: 输入既有会话消息及失败记录，渲染超限标签与重试按钮；点击恢复原问题并聚焦输入，由用户重发；普通失败沿既有显示，不自动调用或恢复任务。验收CTX4
 // AM-CONTRACT ER11: 输入沿既有任务和候选绑定，渲染Referee方案列表，固定action映射配置菜单/证据/恢复/等待；用户选择grant展示一次额度及reason，读取recovery-status revision提交，成功提示点击运行。；拒绝未知action，不执行建议中的命令；无Referee打开角色配置，老诊断步骤保持且可重新生成。；resume_wait操作调用既有resume-wait，再提示运行；错误和版本冲突原文显示。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT taskChatWorkspace: 接收原任务页面和chat节点，将历史与操作迁入工作区，复用单一输入及显隐生命周期，关闭返回需求用途，保留草稿。验收CHATCOMPACT、CHATBEHAVIOR。
@@ -60,6 +61,9 @@ export function taskMonitorPanel(task,transport,followup){
   panel.className='task-monitor';panel.dataset.settingsSection='monitor';
   panel.innerHTML='<summary>监控与恢复</summary><p data-live role="status"></p><div data-diagnosis hidden><label class="monitor-switch"><input type="checkbox" disabled> 任务失败时自动生成 AI 建议</label><p data-setting-error role="alert" hidden></p><section data-failure hidden><h3>当前异常</h3><p data-reason></p><div class="form-actions"><button type="button" data-analyze>生成 AI 建议</button><button type="button" data-correct hidden>打开报告修正</button></div><p data-analysis-status role="status"></p><p data-summary></p><ol data-steps></ol><details data-evidence hidden><summary>查看依据与原始日志</summary><ul></ul></details><p data-diagnosis-error role="alert" hidden></p></section></div>';
   const live=panel.querySelector('[data-live]'),diagnosis=panel.querySelector('[data-diagnosis]'),failure=panel.querySelector('[data-failure]');
+  const guide=document.createElement('ol');guide.setAttribute('aria-label','停止后的处理步骤');
+  for(const text of ['核对当前停止原因及原始日志。','失败任务点击“生成 AI 建议”，核对责任方和续接条件。','按建议选择配置、报告修正、等待恢复或单次实施授权，并完成要求的验证。','条件满足后点击“运行任务”或“恢复任务”，核对新的执行结果。']){const item=document.createElement('li');item.textContent=text;guide.append(item);}
+  live.after(guide);
   const toggle=diagnosis.querySelector('input'),analyze=panel.querySelector('[data-analyze]'),correct=panel.querySelector('[data-correct]');
   const reason=panel.querySelector('[data-reason]'),status=panel.querySelector('[data-analysis-status]'),summary=panel.querySelector('[data-summary]');
   const steps=panel.querySelector('[data-steps]'),error=panel.querySelector('[data-diagnosis-error]');
@@ -148,7 +152,9 @@ export function taskMonitorPanel(task,transport,followup){
     const label=[names[current.status]||current.status,stage].filter(Boolean).join(' · ');
     if(live.textContent!==label)live.textContent=label;
     const failed=current.status==='Failed';failure.hidden=!failed;
+    guide.hidden=!['Failed','Interrupted','Stopped'].includes(current.status);
     const original=current.workflow?.error||current.workflow_error||current.modules?.find(module=>module.status==='Failed')?.detail||'';
+    guide.firstElementChild.textContent=original?`核对停止原因：${original}。查看原始日志。`:'核对当前停止原因及原始日志。';
     if(reason.textContent!==original)reason.textContent=original;
     if(!agent){analyze.hidden=true;return;}
     const key=failed?JSON.stringify([current.workflow?.calls,stage,original]):'';

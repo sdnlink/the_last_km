@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "NAV1",
+    "NAV2",
+    "NAV3"
+  ],
+  "functions": [],
+  "content": "NAV1 当前可见任务处于 Failed/Interrupted/Stopped 时自动进入已有任务配置的监控与恢复；首次选择已停止任务同样进入。NAV2 同一停止快照仅跳转一次；后台任务不抢当前工作区；运行后再次停止可重新触发；不发起恢复、授权或模型调用。NAV3 复用现有监控面板，显示停止原因及核对、AI建议、选择处理、验证后续接步骤，沿原权限、版本和预算入口。使用已有 workspace.openSettings 及 chatLayout.showEditor。页面刷新可重新定位，保持后续手动导航。Reviewer本会话源码审查，实际页面另测。"
+}

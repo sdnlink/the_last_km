@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "NAV1",
+    "NAV2",
+    "NAV3"
+  ],
+  "functions": [
+    {
+      "id": "NAV_ROUTE",
+      "file": "web/app.js",
+      "symbol": "updateTask",
+      "signature": "function updateTask(task)",
+      "criterion_ids": [
+        "NAV1",
+        "NAV2"
+      ]
+    },
+    {
+      "id": "NAV_GUIDE",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskMonitorPanel",
+      "signature": "export function taskMonitorPanel(task,transport,followup)",
+      "criterion_ids": [
+        "NAV3"
+      ]
+    }
+  ],
+  "content": "引用真实既有函数，保留签名与全部既有行为。本会话已审查设计，导航复用 workspace.openSettings；引用骨架已核对，无新增函数。"
+}

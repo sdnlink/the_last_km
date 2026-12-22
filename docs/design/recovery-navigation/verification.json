@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "criterion_ids": [
+    "NAV1",
+    "NAV2",
+    "NAV3"
+  ],
+  "review": "本会话逐阶段审查设计、既有函数骨架、伪代码、契约及实现；未声称独立模型评审。",
+  "results": {
+    "navigation_browser": {
+      "passed": 3,
+      "widths": [
+        1100,
+        390
+      ],
+      "log": "/tmp/recovery-navigation-browser.log"
+    },
+    "existing_management": {
+      "passed": 2,
+      "log": "/tmp/recovery-navigation-management.log"
+    },
+    "coverage": {
+      "web/supervision-ui.js": {
+        "measured": 5,
+        "covered": 5,
+        "missing": []
+      },
+      "web/app.js": {
+        "measured": 9,
+        "covered": 9,
+        "missing": []
+      }
+    }
+  },
+  "scope": "新增或修改的前端可执行行14/14，Chrome V8实测；测试代码自身不计分母。真实HTTP原生服务验证失败跳转、后台隔离、同次去重、再次失败、刷新及人工停止；既有Referee恢复选项与管理操作回归。",
+  "decisions": [
+    "Failed、Interrupted、Stopped均定位恢复页，Paused保持当前页面",
+    "后台停止在选择该任务时定位；每次停止仅定位一次；不自动调用模型或恢复任务"
+  ],
+  "source": [
+    {
+      "path": "web/app.js",
+      "sha256": "7eec4f9e368cf239ce376e7d2301490d3ce4d9c688c48de0d1683f3426fdebdf"
+    },
+    {
+      "path": "web/supervision-ui.js",
+      "sha256": "6893a3c841581141a900446a755657795dd1d66f19ba07da30c63994e808e207"
+    },
+    {
+      "path": "web/tests/recovery-navigation.spec.mjs",
+      "sha256": "27112c043e0340ee62753a75f3daeec00afdbbc6607e87840cc1347a5125ea0b"
+    }
+  ],
+  "artifact": {
+    "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "6794ba96638faeddb54f518b37404e3095d904631a825f0fccc877a16162bd45"
+  },
+  "retained_failures": [
+    "/tmp/recovery-navigation-browser-first.log",
+    "/tmp/recovery-navigation-browser-selector.log"
+  ],
+  "limitations": [
+    "Interrupted 分支与 Failed/Stopped 共用导航路径，本轮未单独制造进程中断状态",
+    "外部模型与现场任务本轮未调用"
+  ],
+  "native_entry": {
+    "receipt": "window=4194307\nstate=/tmp/recovery-navigation-desktop/tasks-GVpqKA\ncreate_task=passed\nstart_task=passed\nstdout=passed\n",
+    "binary": "6794ba96638faeddb54f518b37404e3095d904631a825f0fccc877a16162bd45  /home/skn/code/auto_moniter/dist/native/linux-x86_64/AutoMonitor-x86_64.run\n",
+    "log": "/tmp/recovery-navigation-desktop.log"
+  }
+}

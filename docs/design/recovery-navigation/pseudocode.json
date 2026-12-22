@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "NAV1",
+    "NAV2",
+    "NAV3"
+  ],
+  "functions": [
+    {
+      "id": "NAV_ROUTE",
+      "file": "web/app.js",
+      "symbol": "updateTask",
+      "signature": "function updateTask(task)",
+      "criterion_ids": [
+        "NAV1",
+        "NAV2"
+      ],
+      "steps": [
+        "在可见性检查后、相同快照提前返回前，计算停止快照键，使用状态、calls、updated_at及原因标识一次停止",
+        "新的非空停止键切回任务工作区并打开原supervision面板，聚焦summary；保存键；运行状态清除键，隐藏任务保留待选择时处理",
+        "已有快照更新与刷新逻辑继续"
+      ]
+    },
+    {
+      "id": "NAV_GUIDE",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskMonitorPanel",
+      "signature": "export function taskMonitorPanel(task,transport,followup)",
+      "criterion_ids": [
+        "NAV3"
+      ],
+      "steps": [
+        "原监控面板添加四步有序引导",
+        "失败/中断/停止显示当前原因和引导，普通状态隐藏，保留AI诊断仅Failed可调用的既有合同",
+        "已有建议、选项及授权行为继续"
+      ]
+    }
+  ],
+  "content": "本会话审查骨架通过。检查去重键应仅包含停止事件稳定字段，避免累计显示变化打断用户；无需新增网络请求。"
+}

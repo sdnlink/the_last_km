@@ -318,6 +318,7 @@ fn role_child() {
         let complete: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
         context["requirement"] = complete["requirement"].clone();
         context["skills"] = complete["skills"].clone();
+        context["input_analysis"]["diagnosis"]["requirement"] = complete["input_analysis"]["diagnosis"]["requirement"].clone();
         if context["input_analysis"]["diagnosis"]["conversation"]["question"].is_object() {
             context["input_analysis"]["diagnosis"]["conversation"] = complete["input_analysis"]["diagnosis"]["conversation"].clone();
         }
@@ -557,9 +558,13 @@ fn role_child() {
         }
     }
     if context["input_analysis"]["diagnosis"].is_object() {
-        assert_eq!(context["read_only"], true);
+        assert_eq!(context["read_only"], context["chat_execution"] != true);
         let conversation = &context["input_analysis"]["diagnosis"]["conversation"];
         let question = conversation["question"].as_str().unwrap_or("");
+        if question == "write-chat-file" {
+            fs::write(root.join("chat-result.txt"), "对话实际写入").unwrap();
+            assert_eq!(context["chat_execution"], true);
+        }
         if question == "simulate-context-overflow" {
             eprintln!("turn/start failed: Input exceeds the maximum length of 1048576 characters. input_too_large");
             std::process::exit(1);
@@ -573,6 +578,13 @@ fn role_child() {
         report["action"] = json!("dispatch");
         report["summary"] = json!(if question.starts_with("请压缩") { "保留已确认结论和后续验证".into() } else { format!("建议 {question}") });
         report["requests"] = json!(["核对当前报告字段并验证"]);
+        if question == "write-chat-file" {
+            report["diagnosis"] = json!({"task_operations":[{"action":"budget","payload":{"max_agent_calls":123}},{"action":"unsupported-chat-operation","payload":{}},{"action":"budget","payload":{"max_agent_calls":456}}]});
+        }
+        if question == "chat-bad-order" { report["diagnosis"] = json!({"task_operations":[{"action":"resume"},{"action":"budget","payload":{}}]}); }
+        if question == "chat-recursive" { report["diagnosis"] = json!({"task_operations":[{"action":"task-chat"}]}); }
+        if question == "chat-stop" { report["diagnosis"] = json!({"task_operations":[{"action":"stop"}]}); }
+        if question == "chat-start" { report["diagnosis"] = json!({"task_operations":[{"action":"start"}]}); }
         if conversation.is_null() {
             assert_eq!(context["agent"]["role"], "Referee");
             report["diagnosis"] = json!({"recovery_options":{"version":1,"options":[{"id":"configure","label":"配置执行环境","category":"environment","owner":"用户","stage":"环境准备","instructions":"按需求配置执行器","verification":"同候选原始回执","resume_condition":"环境准备完成","action":"open_execution_settings"}]}});
@@ -8525,6 +8537,98 @@ fn business_delivery_exposes_results_and_deduplicates_only_successful_workspace_
     fs::write(run.join("workflow.json"), serde_json::to_vec(&saved).unwrap()).unwrap();
     let result = session.task_operation(id, "business-progress", json!({})).unwrap();
     assert_eq!(result["assignments"][0]["files"], json!(["app.txt"]));
+}
+
+#[test]
+fn task_chat_codex_runs_host_commands_and_formal_operations() {
+    let (fixture, _project, mut input) = setup();
+    input["agent"]["max_agent_calls"] = json!(100);
+    let program = fixture.0.join("chat-codex.py");
+    let binary = std::env::current_exe().unwrap();
+    let script = format!(r#"#!/usr/bin/python3
+import json,pathlib,subprocess,sys
+prompt=sys.stdin.read()
+args=sys.argv[1:]
+context=json.loads((pathlib.Path(args[args.index('-o')+1]).parent/'context.json').read_text())
+assert args[args.index('--sandbox')+1]=='danger-full-access'
+assert not any(a.startswith('default_permissions=') for a in args)
+root=pathlib.Path(context['execution_root'])
+assert context['read_only'] is False
+assert json.loads((root/'filesystem.json').read_text())['mechanism']=='host'
+(root/'host-command.txt').write_text('executed')
+subprocess.run([{binary},'--ignored','--exact','role_child','--nocapture','--quiet','--',str(root/'context.json'),args[args.index('-o')+1]],check=True)
+"#, binary=serde_json::to_string(&binary).unwrap());
+    fs::write(&program,script).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(&program,fs::Permissions::from_mode(0o755)).unwrap();
+    input["agent"]["reviewer"] = json!({"program":program,"provider":"codex","connection_mode":"cli"});
+    let data=fixture.0.join("data");
+    let session=Session::open(&data,&[],vec![]).unwrap();
+    let task=session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id=task["id"].as_str().unwrap();
+    session.control_task(id,"stop").unwrap();
+    for (index,question) in ["chat-bad-order","chat-recursive","chat-stop","chat-start"].iter().enumerate() {
+        let revision=session.task_operation(id,"task-chat",json!({})).unwrap()["revision"].clone();
+        session.task_operation(id,"task-chat",json!({"action":"send","revision":revision,"id":format!("case-{index}"),"text":question})).unwrap();
+        let mut result=Value::Null;
+        for _ in 0..400 {
+            result=session.task_operation(id,"task-chat",json!({})).unwrap();
+            if result["busy"]==false {break;}
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert_eq!(result["busy"],false,"{result}");
+        let messages=result["messages"].as_array().unwrap();
+        let message=messages.iter().find(|row|row["text"]==*question).unwrap();
+        if message["status"] == "failed" && index >= 2 {
+            let directory=Path::new(message["logs"].as_str().unwrap());
+            for entry in fs::read_dir(directory).unwrap() {
+                let stderr=entry.unwrap().path().join("turns/000001/stderr.log");
+                if stderr.exists() { eprintln!("{}",fs::read_to_string(stderr).unwrap()); }
+            }
+        }
+        if index<2 {assert_eq!(message["status"],"failed","{message}");} else {assert_eq!(message["status"],"ready","{message}");}
+        if index==3 {session.control_task(id,"stop").unwrap();}
+    }
+}
+
+#[test]
+fn task_chat_executes_in_current_worktree_and_retains_changes() {
+    let (fixture, _project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.control_task(id, "stop").unwrap();
+    let run = data.join("native-runs").join(id);
+    let state = agent_workflow::read(&run).unwrap();
+    fs::write(state.workspace.join("existing.txt"), "保留用户文件").unwrap();
+    let revision = session.task_operation(id, "task-chat", json!({})).unwrap()["revision"].clone();
+    let request = json!({"action":"send","revision":revision,"id":"write","text":"write-chat-file"});
+    session.task_operation(id, "task-chat", request.clone()).unwrap();
+    let mut result = Value::Null;
+    for _ in 0..400 {
+        result = session.task_operation(id, "task-chat", json!({})).unwrap();
+        if result["busy"] == false { break; }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(result["messages"][0]["status"], "failed", "{result}");
+    assert_eq!(fs::read_to_string(state.workspace.join("chat-result.txt")).unwrap(), "对话实际写入");
+    assert_eq!(fs::read_to_string(state.workspace.join("existing.txt")).unwrap(), "保留用户文件");
+    let status_path = run.join("monitor-diagnoses").join(revision.as_str().unwrap()).join("chat/write/status.json");
+    let mut status = Value::Null;
+    for _ in 0..200 {
+        status = serde_json::from_slice(&fs::read(&status_path).unwrap()).unwrap();
+        if status["task_operations"].as_array().is_some_and(|rows| rows.len() == 2) { break; }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(status["task_operations"][0]["action"], "budget");
+    assert!(status["task_operations"][1]["error"].is_string());
+    let saved = agent_workflow::read(&run).unwrap();
+    assert_eq!(saved.config.max_agent_calls, 123);
+    assert_eq!(saved.binding, state.binding);
+    assert_eq!(saved.calls, state.calls);
+    session.task_operation(id, "task-chat", request).unwrap();
+    assert_eq!(session.task_operation(id, "task-chat", json!({})).unwrap()["messages"].as_array().unwrap().len(), 1);
 }
 
 #[test]

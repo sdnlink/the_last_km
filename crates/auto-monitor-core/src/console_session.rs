@@ -1,3 +1,4 @@
+// AM-CONTRACT CHAT_OPS 当前用户执行对话结束后经现有Session入口逐条处理task_operations并保存实际结果，失败停止后续操作，不重复执行相同消息。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
 // AM-CONTRACT ER10: 输入沿既有任务和候选绑定，recovery-status走只读入口；grant-attempt走现有active-review和running检查及Session锁。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT CHAT_SESSION: CHAT_SESSION1 CHAT_SESSION2 CHAT_SESSION3 get读取目录和可选session，旧故障只能只读；create/delete/clear同状态锁和分析互斥，校验当前故障revision；create和send选当前故障会话，未指定session旧调用沿legacy，取消保持原键。；返回完整视图附sessions和session，对delete/clear选择当前故障默认会话或空历史。 仅操作所属任务，错误保留原数据，既有版本和累计预算校验继续适用。
 // AM-CONTRACT CHAT_ROUTING: CHAT1 CHAT2 CHAT3 CHAT4 分派任务对话并保护并发修改；分析中拒绝变更报告、需求、配置及清理，读取接口继续可用。
@@ -139,6 +140,11 @@ impl Drop for Inner {
 
 #[derive(Clone)]
 pub struct Session(Arc<Inner>);
+
+thread_local! {
+    static CHAT_OPERATION_TASK: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
 #[path = "native_archive.rs"]
 mod archive;
 #[path = "native_delete.rs"]
@@ -237,8 +243,60 @@ impl Session {
         let control = Arc::new(AtomicU8::new(0));
         active.insert(chat_key.clone(), control.clone());
         let session = self.clone();
+        let task_id = task_id.to_owned();
+        let message_directory = message.directory.clone();
         thread::spawn(move || {
             message.execute(&run, &control);
+            CHAT_OPERATION_TASK.with(|current| *current.borrow_mut() = Some(task_id.clone()));
+            let result = (|| -> Result<(), String> {
+                let status_path = message_directory.join("status.json");
+                let mut status: Value = serde_json::from_slice(&fs::read(&status_path).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
+                if status["status"] != "ready" || control.load(Ordering::Acquire) != 0 { return Ok(()); }
+                let report: Value = serde_json::from_slice(&fs::read(message_directory.join("accepted-report.json")).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
+                let Some(operations) = report["diagnosis"]["task_operations"].as_array() else { return Ok(()); };
+                let mut results = Vec::new();
+                for (index, operation) in operations.iter().enumerate() {
+                    if control.load(Ordering::Acquire) != 0 { return Err("任务操作已取消，原始回执已保留".into()); }
+                    let action = operation["action"].as_str().ok_or("对话任务操作缺少action")?;
+                    let payload = operation.get("payload").cloned().unwrap_or(json!({}));
+                    if matches!(action, "start" | "resume") && index + 1 != operations.len() {
+                        return Err("启动或恢复任务须放在操作列表最后".into());
+                    }
+                    save_json(&message_directory.join("task-operation-pending.json"), &json!({"index":index,"action":action,"payload":payload})).map_err(|error| error.to_string())?;
+                    let outcome = match action {
+                        "start" | "resume" => session.start_task(&task_id, |_| {}).map(|_| json!({"started":true})),
+                        "pause" | "stop" => session.control_task(&task_id, action).map(|_| json!({"saved":true})),
+                        "task-chat" => Err("对话任务操作不能递归调用自身".into()),
+                        _ => session.task_operation(&task_id, action, payload),
+                    };
+                    let failed = outcome.is_err();
+                    results.push(match outcome {
+                        Ok(value) => json!({"action":action,"result":value}),
+                        Err(error) => json!({"action":action,"error":error}),
+                    });
+                    status["task_operations"] = json!(results);
+                    if failed {
+                        status["status"] = json!("failed");
+                        status["error"] = results.last().unwrap()["error"].clone();
+                    }
+                    status["requirements"] = json!(results.iter().map(|row| format!("任务操作 {} {}", row["action"], row.get("error").unwrap_or(&row["result"]))).collect::<Vec<_>>());
+                    save_json(&status_path, &status).map_err(|error| error.to_string())?;
+                    fs::remove_file(message_directory.join("task-operation-pending.json")).map_err(|error| error.to_string())?;
+                    if failed { break; }
+                }
+                Ok(())
+            })();
+            if let Err(error) = result {
+                let _ = save_json(&message_directory.join("task-operation-error.json"), &json!({"error":error}));
+                if let Ok(bytes) = fs::read(message_directory.join("status.json")) {
+                    if let Ok(mut status) = serde_json::from_slice::<Value>(&bytes) {
+                        status["error"] = json!(error);
+                        status["status"] = json!("failed");
+                        let _ = save_json(&message_directory.join("status.json"), &status);
+                    }
+                }
+            }
+            CHAT_OPERATION_TASK.with(|current| *current.borrow_mut() = None);
             session.0.input_reviews.lock().unwrap().remove(&chat_key);
         });
         let mut result = chosen.chat_history()?;
@@ -1217,7 +1275,8 @@ impl Session {
         .contains(&action)
             && {
                 let active = self.0.input_reviews.lock().unwrap();
-                active.contains_key(task_id) || active.contains_key(&format!("chat:{task_id}"))
+                (active.contains_key(task_id) || active.contains_key(&format!("chat:{task_id}")))
+                    && CHAT_OPERATION_TASK.with(|current| current.borrow().as_deref() != Some(task_id))
             }
         {
             return Err("AI 正在分析此任务，请等待分析结束后再修改或清理任务".into());
@@ -2213,7 +2272,8 @@ impl Session {
         let mut state = self.0.state.lock().unwrap();
         {
             let active = self.0.input_reviews.lock().unwrap();
-            if active.contains_key(task_id) || active.contains_key(&format!("chat:{task_id}")) {
+            if (active.contains_key(task_id) || active.contains_key(&format!("chat:{task_id}")))
+                && CHAT_OPERATION_TASK.with(|current| current.borrow().as_deref() != Some(task_id)) {
                 return Err("AI 正在分析此任务，请等待分析结束后再运行任务".into());
             }
         }

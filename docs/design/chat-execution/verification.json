@@ -1,0 +1,78 @@
+{
+  "criteria": [
+    "CHATEXEC1",
+    "CHATEXEC2",
+    "CHATEXEC3"
+  ],
+  "tests": [
+    {
+      "command": "cargo test -p auto-monitor-core --test agent_workflow task_chat_ --offline",
+      "passed": 4,
+      "failed": 0,
+      "log": "/tmp/chat-execution-complete.log"
+    },
+    {
+      "command": "cargo test -p auto-monitor-core --test agent_workflow codex_verification_starts_in_the_execution_directory_with_readonly_source --offline",
+      "passed": 1,
+      "failed": 0,
+      "log": "/tmp/chat-execution-workflow-regression.log"
+    },
+    {
+      "command": "cargo test -p auto-monitor-core --test agent_workflow referee_environment_advice --offline",
+      "passed": 1,
+      "failed": 0,
+      "log": "/tmp/chat-execution-diagnosis-final.log"
+    },
+    {
+      "command": "cargo test -p auto-monitor-core --test agent_workflow reviewer_intake_ --offline",
+      "passed": 6,
+      "failed": 0,
+      "log": "/tmp/chat-execution-intake.log"
+    },
+    {
+      "command": "cargo test -p auto-monitor-core --lib agent_handoff --offline",
+      "passed": 5,
+      "failed": 0,
+      "log": "/tmp/chat-execution-handoff.log"
+    }
+  ],
+  "coverage": {
+    "tool": "LLVM instrument-coverage",
+    "scope": "本次修改的Rust生产源码可执行映射行，按git diff HEAD -U0与lcov DA逐行交集测量",
+    "covered": 98,
+    "total": 98,
+    "per_file": {
+      "monitor_diagnosis.rs": 2,
+      "console_session.rs": 47,
+      "agent_turn.rs": 28,
+      "agent_handoff.rs": 5,
+      "input_review.rs": 16
+    },
+    "lcov": "/tmp/chat-execution.lcov"
+  },
+  "sources": {
+    "agent_handoff.rs": "842239b4e3d9343817bb4235d950e83bc20988c64226d2ad172b81b92c4f3d47",
+    "agent_turn.rs": "fee770dc2f1068dcccbc8b06c0bb84b1755eccc63fa0788e2a54c9a02bffd1ea",
+    "console_session.rs": "d7acd7ec468672892e15c90b99ef9af25a126b0413b3d3827e338b740a317c90",
+    "input_review.rs": "b67b39d239e15f68b77d97a3b563a5c75fde699a1d6bb33ccdca26553f5e9ea8",
+    "monitor_diagnosis.rs": "c68ea05ad2f1a05986b4b409500f6b5484940d99111fd26aac58c17c1e508717"
+  },
+  "build": {
+    "log": "/tmp/chat-execution-package.log",
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "a349323bf5173191f38c6c0dac2d1a9a5c13161082c358cda523c368e00377d6",
+    "status": "passed"
+  },
+  "remaining": [
+    "原生窗口自动验收连续在会话总线连接处失败，日志为/tmp/chat-execution-native-window-final.log，未取得创建任务及运行窗口回执。",
+    "真实外部模型服务未参与本次验收。Codex通过模拟CLI入口实际执行主机命令并核对完整权限参数，不能代替外部服务及其他平台的实机验证。"
+  ],
+  "original_failures": [
+    "/tmp/chat-execution-regression.log",
+    "/tmp/chat-execution-operations.log",
+    "/tmp/chat-execution-extra.log",
+    "/tmp/chat-execution-codex.log",
+    "/tmp/chat-execution-diagnosis.log"
+  ],
+  "review": "本会话逐阶段审查设计、既有函数清单、伪代码、契约和实现，不声称独立模型审查。"
+}

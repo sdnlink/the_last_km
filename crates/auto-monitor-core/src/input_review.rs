@@ -1,5 +1,6 @@
+// AM-CONTRACT CHAT_RUN 输入沿原函数签名，用户execute对话可执行，自动诊断与压缩保持原权限，输出和失败沿原回执保存，不自动接收或发布。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
 // AM-CONTRACT ER6: 输入沿既有任务和候选绑定，只对单次诊断使用controller activity，chat有conversation沿Reviewer；校验diagnosis.recovery_options版本和动作，合法才存建议，不改变业务checkpoint。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
-//! Independent, read-only Reviewer intake. Never writes the active workflow journal.
+//! Reviewer intake and user-authorized chat execution with persistent results.
 use super::*;
 use std::fs::{File, OpenOptions};
 
@@ -288,6 +289,8 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
         serde_json::from_slice(&fs::read(folder.join("request.json")).map_err(err)?)
             .map_err(err)?;
     let diagnosis = request.get("diagnosis");
+    let chat_execution = request["execution_mode"] == "execute"
+        && diagnosis.is_some_and(|value| value["conversation"].is_object());
     let mut saved_report = None;
     let result = (|| {
         if diagnosis.is_none() && folder.join("accepted-report.json").exists() {
@@ -309,9 +312,11 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
             used.calls += 1;
             save_json(&run.join("input-review-ledger.json"), &used).map_err(err)?;
         }
-        let source = state.repository("main")?;
+        let repository_id = if chat_execution { state.active_repository.clone() } else { "main".into() };
+        let source = state.repository(&repository_id)?;
         let commit = git(&source.source_root, &["rev-parse", &source.task_branch])?;
-        let snapshot = folder.join("checkout");
+        let snapshot = if chat_execution { state.workspace.clone() } else { folder.join("checkout") };
+        if !chat_execution {
         if snapshot.exists() {
             git(
                 &source.source_root,
@@ -333,13 +338,14 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
                 &commit,
             ],
         )?;
+        }
         let attempt = ledger(Some(&run.join("input-review-ledger.json")))?.calls;
         let execution = folder.join(format!("attempt-{attempt}"));
         fs::create_dir_all(&execution).map_err(err)?;
         let mut checkpoint = open_run(&state.checkpoint_directory, &state.binding).map_err(err)?;
         let settings_path = run.parent().and_then(Path::parent).ok_or("任务设置目录无效")?.join("agent-settings.json");
         let analysis = if let Some(failure) = diagnosis {
-            json!({"diagnosis":failure,"settings_path":settings_path})
+            json!({"diagnosis":failure,"settings_path":settings_path,"execution_mode":request["execution_mode"]})
         } else {
             json!({"original_text":request["text"],"current_requirements":state.config.requirement,"queued_requirements":state.requirement_queue,"accepted_deliveries":state.deliveries,"settings_path":settings_path})
         };
@@ -356,9 +362,9 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
             .max(1);
         state.workspace = snapshot.clone();
         state.config.cwd = source.source_root.clone();
-        state.active_repository = "main".into();
+        state.active_repository = repository_id.clone();
         state.repository_workspaces = BTreeMap::from([(
-            "main".into(),
+            repository_id,
             repositories::RepositoryWorkspace {
                 workspace: snapshot.clone(),
                 ..source.clone()
@@ -397,15 +403,17 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
             save_json(&run.join("input-review-ledger.json"), &used).map_err(err)?;
         }
         let cleanup = turn::quiesce_paseo_sessions(&execution, &mut state, control);
-        let _ = git(
-            &source.source_root,
-            &[
-                "worktree",
-                "remove",
-                "--force",
-                snapshot.to_str().ok_or("快照路径无效")?,
-            ],
-        );
+        if !chat_execution {
+            let _ = git(
+                &source.source_root,
+                &[
+                    "worktree",
+                    "remove",
+                    "--force",
+                    snapshot.to_str().ok_or("快照路径无效")?,
+                ],
+            );
+        }
         cleanup?;
         let report = response?;
         saved_report = Some(report.clone());

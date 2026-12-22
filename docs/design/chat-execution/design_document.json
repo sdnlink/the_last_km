@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "CHATEXEC1",
+    "CHATEXEC2",
+    "CHATEXEC3"
+  ],
+  "functions": [],
+  "content": "CHATEXEC1 用户对话在当前任务工作副本执行修改和命令，成功或失败均保留文件和原始日志。CHATEXEC2 自动诊断与会话压缩保持只读，历史会话、预算和单写入控制沿用。CHATEXEC3 对话使用已配置执行器完整工具权限，依当前用户指令执行，实际系统权限错误如实报告。task-chat请求保存execution_mode=execute，input_review使用当前工作副本，agent_turn据标记构造执行模式。压缩请求不继承执行标记。普通角色权限保持既有逻辑。对话不自动作为流水线接收或发布，正式任务操作仍经Session。独立临时任务验证文件持久化、失败保留、去重、只读压缩和既有诊断。本会话逐阶段审查，不冒充独立模型审查。"
+}

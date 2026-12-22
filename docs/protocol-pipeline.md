@@ -198,9 +198,11 @@ Reviewer 在 `progress` 中用稳定的 `issue_key` 记录同一问题。`kind` 
 
 ## 任务 AI 对话
 
-原生开发任务暂停、停止、失败或运行中断后，在工具栏点击「AI 对话」。输入问题后使用当前 Reviewer 配置，结合故障、候选、报告及对话历史给出结论和修正步骤。支持连续追问、取消分析和刷新恢复。回复中的操作按钮打开现有报告修正与重规划表单。
+原生开发任务暂停、停止、失败或运行中断后，在工具栏点击「AI 对话」。输入问题后使用当前 Reviewer 配置，结合故障、候选、报告及对话历史执行用户要求。新消息保存 execution_mode=execute，执行器可读写当前任务工作副本、运行命令、构建检查及使用其已有工具，文件修改与原始执行日志持久保留。Codex 使用 danger-full-access，其他 CLI 使用现有完整工具权限模式。实际权限受运行 Auto Monitor 的系统账户及外部服务控制。自动诊断、历史无执行标记的消息和会话压缩继续采用只读快照。对话产生的修改仍须沿正式流水线审核才能成为已接收交付。支持连续追问、取消分析和刷新恢复。回复中的操作按钮打开现有报告修正与重规划表单。
 
 HTTP 与原生 IPC 共用 task-chat 操作。读取传 action=get，返回 revision、messages、busy、reason、report_available。发送传 action=send、revision、id、text。id 为 1–80 位 ASCII 字母数字或连字符，同 id 同文本幂等返回，异文或旧 revision 拒绝。取消传 action=cancel，仅终止当前对话。每条消息包含 id、sequence、text、status、summary、steps、error、logs。
+
+执行对话可以在报告 diagnosis.task_operations 中提供按序执行的任务操作，每项包含 action 和 payload，目标固定为当前任务。控制器使用既有 Session 校验版本、权限与预算，逐项写入实际回执，首次失败停止后续操作。start/resume 须在最后，重复消息不重放操作。操作期间继续持有对话占用，其他界面写入等待完成。中断后的未知结果保留 pending 记录供核对。
 
 请求和回执落盘于运行目录 monitor-diagnoses/<故障版本>/chat/<消息编号>/，沿既有输入分析账本计入累计预算。分析中任务启动、报告修正、需求修改、检查配置、审批和清理等待完成。重启后未完成分析显示中断，以新消息编号重试，保留候选、原失败和预算。
 

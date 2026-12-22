@@ -1,3 +1,4 @@
+// AM-CONTRACT CHAT_SAVE 输入沿原函数签名，用户execute对话可执行，自动诊断与压缩保持原权限，输出和失败沿原回执保存，不自动接收或发布。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
 // AM-CONTRACT ER4: 输入沿既有任务和候选绑定，诊断上下文加入原checkpoint计数、角色等待、原Referee报告和当前需求；敏感字段沿redact。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT ER5: 输入沿既有任务和候选绑定，返回已校验recovery_options及通用recovery_status，旧status无options保留步骤；无Referee标记needs_referee。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT ER13: 输入沿既有任务和候选绑定，缺少recovery_options作为旧数据返回null；存在时严格version1、options数组及各非空文本/类别/固定动作/唯一id，不接受额外参数。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE
@@ -17,7 +18,7 @@ use std::io::{Read, Seek, SeekFrom};
 
 pub(crate) struct Failure {
     id: String,
-    directory: PathBuf,
+    pub(crate) directory: PathBuf,
     evidence: Value,
 }
 
@@ -143,7 +144,7 @@ impl Failure {
         let assignment = checkpoint.next_pending().map(|task| task.id.as_str());
         let mut evidence = json!({"stage":checkpoint.phase,"failed_stage":state.failed_stage,"assignment":assignment,
             "call":state.calls,"binding":state.binding,"error":error,"report_draft":draft,
-            "recovery":managed_limits::recovery_status(&checkpoint),"receipts":checkpoint.receipts,
+            "recovery":managed_limits::recovery_status(&checkpoint),"recovery_replan_revision":report_correction::replan_revision(&state, &checkpoint),"receipts":checkpoint.receipts,
             "requirement":state.config.requirement,"needs_referee":state.config.referee.is_none(),
             "execution":{"interruption":execution["interruption"],"exit_code":execution["exit_code"],
                 "configuration_error":execution["configuration_error"],"resource_error":execution["resource_error"],
@@ -378,7 +379,7 @@ impl Failure {
         redact_evidence(&mut evidence);
         fs::create_dir_all(&directory).map_err(err)?;
         save_json(&directory.join("request.json"), &json!({"id":id,"text":text,"text_digest":text_digest,
-            "sequence":messages.len()+1,"attachment_paths":[],"created_at":now(),"diagnosis":evidence}))
+            "sequence":messages.len()+1,"attachment_paths":[],"created_at":now(),"execution_mode":"execute","diagnosis":evidence}))
             .map_err(err)?;
         save_json(&directory.join("status.json"), &json!({"status":"analyzing"})).map_err(err)?;
         Ok(Some(Self { id: id.into(), directory, evidence }))

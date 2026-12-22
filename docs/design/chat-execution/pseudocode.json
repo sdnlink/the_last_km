@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "CHATEXEC1",
+    "CHATEXEC2",
+    "CHATEXEC3"
+  ],
+  "functions": [
+    {
+      "id": "CHAT_RUN",
+      "file": "crates/auto-monitor-core/src/input_review.rs",
+      "symbol": "execute_request",
+      "signature": "fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Outcome, String>",
+      "criterion_ids": [
+        "CHATEXEC1",
+        "CHATEXEC2",
+        "CHATEXEC3"
+      ],
+      "steps": [
+        "读取已保存execution_mode及conversation判断用户执行",
+        "执行对话直接绑定当前workspace，其他调用照旧建立并清理只读快照",
+        "预算、日志、失败及报告沿原入口保存，执行后保留工作副本"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_TURN",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "pub(super) fn invoke(directory, state, checkpoint, control, emit) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHATEXEC1",
+        "CHATEXEC2",
+        "CHATEXEC3"
+      ],
+      "steps": [
+        "读取已保存执行标记决定可写性并保持普通阶段规则",
+        "对话CLI启用完整权限，跳过对话外层文件隔离且回执准确标明",
+        "对话提示以当前问题为指令，历史日志为数据，记录实际操作及验证"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_HANDOFF",
+      "file": "crates/auto-monitor-core/src/agent_handoff.rs",
+      "symbol": "build",
+      "signature": "pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHATEXEC1",
+        "CHATEXEC2",
+        "CHATEXEC3"
+      ],
+      "steps": [
+        "执行对话使用独立对话活动身份和不推进流水线的返回合同",
+        "只允许该明确标记使对话可写，普通Reviewer保持只读"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_SAVE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "chat_prepare",
+      "signature": "pub(crate) fn chat_prepare(&self, payload: &Value) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "CHATEXEC1",
+        "CHATEXEC2",
+        "CHATEXEC3"
+      ],
+      "steps": [
+        "新用户消息持久化execution_mode=execute",
+        "历史消息和压缩保持原始模式，重复消息不重放操作"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_OPS",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "task_chat",
+      "signature": "fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHATEXEC1",
+        "CHATEXEC2",
+        "CHATEXEC3"
+      ],
+      "steps": [
+        "对话完成后读取已保存结构化任务操作，仅定位原任务",
+        "逐条调用Session既有入口，保存真实结果，失败停止后续操作",
+        "保持消息幂等和累计预算，取消不执行后续操作"
+      ],
+      "comment": ""
+    }
+  ],
+  "content": "框架审查通过，复用函数签名和现有单写入锁。执行标记必须同时有用户conversation，普通角色和压缩不放权。"
+}

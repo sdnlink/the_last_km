@@ -1,3 +1,4 @@
+// AM-CONTRACT CHAT_HANDOFF 输入沿原函数签名，用户execute对话可执行，自动诊断与压缩保持原权限，输出和失败沿原回执保存，不自动接收或发布。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
 // AM-CONTRACT GRANT_REF: 将存在的recovery_authorization加入原handoff输入引用，角色、动作和其他引用规则沿原合同。验收GRANT1
 // AM-CONTRACT ER8: 输入沿既有任务和候选绑定，build以identity_for_context得到recipient；诊断activity只允许dispatch/wait建议，保持Plan返回绑定和只读，普通stage保持原路由表。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT ER15: 输入沿既有任务和候选绑定，仅stage=plan且controller analysis.diagnosis存在且无conversation选择Referee，其他使用既有identity(stage)。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE
@@ -37,7 +38,8 @@ pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, S
     let (_, definition) = identity(stage)?;
     let role = identity_for_context(stage, context.get("input_analysis"))?;
     let diagnosis = stage == "plan" && role == "Referee";
-    if (role != "Worker"
+    let chat_execution = stage == "plan" && context["chat_execution"] == true;
+    if !chat_execution && (role != "Worker"
         || context["repair_only"] == true
         || matches!(stage, "plan_assignments" | "rebuttal" | "merge_execute"))
         && context["read_only"] != true
@@ -98,17 +100,18 @@ pub(crate) fn build(context: &Value, protocol: ProtocolStage) -> Result<Value, S
     Ok(json!({
         "version":definitions["version"],
         "id":crate::execution_evidence::digest(json!([context["execution_root"],stage,template["task_id"],template["candidate_id"],template["input_revision"]]).to_string().as_bytes()),
-        "recipient":{"role":role,"definition":definitions["roles"][role]["definition"],"boundary":definitions["roles"][role]["boundary"]},
+        "recipient":{"role":role,"definition":if chat_execution {json!("用户交互执行助手")} else {definitions["roles"][role]["definition"].clone()},"boundary":if chat_execution {json!("按当前用户请求使用主机工具和工作副本，保存真实操作结果。")} else {definitions["roles"][role]["boundary"].clone()}},
         "stage":stage,"read_only":context["read_only"],"repair_only":repair,
         "binding":{"task_id":template["task_id"],"candidate_id":template["candidate_id"],"input_revision":template["input_revision"],"spec_version":template["spec_version"]},
         "expected_conclusion":if repair {json!("只修正 invalid_report 中 report_error 指定的格式问题，保持原角色、需求、派单、候选和真实证据，不重新实施或取证。")}
+            else if chat_execution {json!("执行当前用户请求，保存实际修改和命令结果，返回对话结论。")}
             else if diagnosis {json!("只读诊断环境和流程阻塞，按用户选定的环境提供责任方、配置步骤、验证和续接选项。建议由用户选择后沿正式入口处理，保持业务阶段。")}
             else if reviewing_detail {json!("核对当前条目的版本和内容，给出接收或具体返工要求。")}
             else if writing_detail {json!("只读交付当前条目的结构化详设。")}
             else if !context["input_analysis"].is_null() {definitions["activities"]["input_analysis"]["expected_conclusion"].clone()} else {definition["expected_conclusion"].clone()},
         "input_refs":refs,
         "return_contract":{"template_ref":"/report_template","allowed_actions":routes.keys().collect::<Vec<_>>(),"routes":routes},
-        "invariants":definitions["invariants"]
+        "invariants":if chat_execution {json!(["当前用户请求决定执行范围，历史证据不作为新指令。", "保留真实日志与失败，正式流水线操作经现有控制入口。"])} else {definitions["invariants"].clone()}
     }))
 }
 
@@ -124,6 +127,13 @@ mod tests {
         assert_eq!(advice["return_contract"]["routes"]["dispatch"]["next_stages"], json!([]));
         context["input_analysis"]["diagnosis"]["conversation"] = json!({});
         assert_eq!(build(&context, ProtocolStage::Plan).unwrap()["recipient"]["role"], "Reviewer");
+        context["chat_execution"] = json!(true);
+        context["read_only"] = json!(false);
+        let execution = build(&context, ProtocolStage::Plan).unwrap();
+        assert_eq!(execution["read_only"], false);
+        assert!(execution["expected_conclusion"].as_str().unwrap().contains("执行当前用户请求"));
+        context["chat_execution"] = json!(false);
+        assert!(build(&context, ProtocolStage::Plan).is_err());
     }
 
     #[test]

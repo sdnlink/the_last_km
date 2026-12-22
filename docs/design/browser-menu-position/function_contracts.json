@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "NAVLEFT",
+    "PREVIEW"
+  ],
+  "functions": [],
+  "content": "740px以上task-toolbar设置display:grid，grid-template-columns:minmax(0,1fr) auto；identity行1列1，actions行1列2；tabs行2跨两列；browser可见时tabs仅列1，browser行2列2。identity及actions保留原样式，tabs min-width0可横向滚动，browser隐藏规则保留。窄屏原flex不变。测试每尺寸先切执行记录tabs.x再切浏览器比较x相等，检查tabs.x为header内容起点、工具同排、预览全流程，覆盖1900/1100/1020/1000/980/390。 CSS契约输入现有header子节点和容器宽度，输出菜单固定左缘、浏览器工具右侧同排。标题和任务操作第一行，菜单第二行；原焦点、隐藏及窄屏完整保留，无生产JS函数变化functions=[]。"
+}

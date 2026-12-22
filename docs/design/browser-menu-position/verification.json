@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "criterion_ids": [
+    "NAVLEFT",
+    "PREVIEW"
+  ],
+  "source_sha256": {
+    "web/style.css": "3140e323bc4578bb5f27e77605e6d6b0ae18c5bef9b878bce612f0ae5715183d",
+    "web/tests/workspace.spec.mjs": "007f74a1ab9841ae00672f6c67ba1503d3c832f1dd2be608865f1ea7cb7b7adb"
+  },
+  "checks": [
+    {
+      "log": "/tmp/browser-menu-build.log",
+      "sha256": "b7fbcb6e7c4a91a393220561a0d9d3d926df5a711332582a24bcd56409a7223b"
+    },
+    {
+      "log": "/tmp/browser-menu-browser.log",
+      "sha256": "ff0c6c19cad2776851769fa17e3eaed3e1e8a3ac494d1a0f7a44358a4b71394f"
+    },
+    {
+      "log": "/tmp/browser-menu-desktop.log",
+      "sha256": "dd733cbbbb35cbb1aff0bdc7ad2a1a43a120c27f1277dfc08e5902d9631e2852"
+    },
+    {
+      "log": "/tmp/browser-menu-native.log",
+      "sha256": "5fd9f11f8ba6946870bc92aab0f99bc7a594533bb9924da904c9296ab827a95e"
+    },
+    {
+      "log": "/tmp/browser-menu-native-retry.log",
+      "sha256": "3ab8c00aab1e683f53ce886526a61c3dd58592a4ca0a992c7e8fd9fa212ff07b"
+    }
+  ],
+  "passed": [
+    "原生HTTP浏览器回归5/5，菜单切换左缘及1900/1100/1020/1000/980几何断言通过，390窄屏通过",
+    "预览启动、输入点击、设置、刷新、停止及角色保存/恢复通过",
+    "桌面编译exit0，原生重试创建任务/启动/stdout通过"
+  ],
+  "coverage": "生产仅CSS，无新增生产可执行JS行，真实几何断言和截图覆盖布局",
+  "native_delivery": {
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "artifact_sha256": "c355c1caa9b1280387ba8106fd41adbc3b3d9b6e2e7e73712b1821c52f1db03a",
+    "build_exit_code": 0,
+    "first_native_exit_code": 1,
+    "native_exit_code": 0,
+    "result": "window=4194307\nstate=/tmp/browser-menu-native-retry/tasks-Tp6aPT\ncreate_task=passed\nstart_task=passed\nstdout=passed\n"
+  },
+  "failure_records": [
+    "原生首次验证D-Bus连接失败exit1，重试通过，保留首次日志"
+  ],
+  "unverified": [
+    "用户现有桌面窗口未替换，临时任务未调用外部AI"
+  ]
+}

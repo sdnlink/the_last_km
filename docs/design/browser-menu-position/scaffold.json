@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "NAVLEFT",
+    "PREVIEW"
+  ],
+  "functions": [],
+  "content": "复用web/style.css .task-toolbar既有task-identity/task-actions/workspace-tabs/browser-toolbar。仅改原740px容器规则，用grid显式定位两行，列minmax(0,1fr)/auto。workspace.spec.mjs真实HTTP原入口添加菜单左边缘及切换对比，沿原预览启动输入刷新停止测试。functions=[]无生产JS修改。"
+}

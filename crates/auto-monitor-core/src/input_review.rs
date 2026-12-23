@@ -1,3 +1,4 @@
+// AM-CONTRACT FULL_RUN: 输入沿现有签名和任务版本，输出保留完整正文、原错误及会话状态；发送即时反馈、按id增量更新，轮询串行且随隐藏停止；失败保留草稿和幂等id，绑定错误明确指引且不放行。验收SMOOTH1、SMOOTH2、FULL1
 // AM-CONTRACT LIVE_RUN: 沿原会话与角色输出协议提供实时助手正文，输入按签名，保留旧数据、取消、失败与预算，文件错误明确返回。验收LIVE1、LIVE2
 // AM-CONTRACT AI_CHAT_RUN: AI_CHAT_RUN 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT CHAT_RUN 输入沿原函数签名，用户execute对话可执行，自动诊断与压缩保持原权限，输出和失败沿原回执保存，不自动接收或发布。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
@@ -449,7 +450,11 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
                 input_revision: &state.binding.input_revision,
             },
         )
-        .map_err(err)?;
+        .map_err(|error| {
+            if diagnosis.is_some_and(|value| value["conversation"].is_object()) && error == crate::protocol::ProtocolError::BindingMismatch {
+                format!("对话报告绑定不匹配：task_id、candidate_id 应沿本轮 report_template 为空字符串，input_revision 应为 {}。请重试并按本轮模板修正，故障证据中的派单绑定仅供分析。原始错误：{error}", state.binding.input_revision)
+            } else { err(error) }
+        })?;
         if control.load(Ordering::Acquire) != 0 {
             return Err(if diagnosis.is_some() { "诊断已取消，原始记录已保留" } else { "需求分析已取消，原文已保留" }.into());
         }

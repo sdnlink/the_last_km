@@ -1,3 +1,4 @@
+// AM-CONTRACT FULL_PROMPT: 输入沿现有签名和任务版本，输出保留完整正文、原错误及会话状态；发送即时反馈、按id增量更新，轮询串行且随隐藏停止；失败保留草稿和幂等id，绑定错误明确指引且不放行。验收SMOOTH1、SMOOTH2、FULL1
 // AM-CONTRACT AI_CHAT_PROMPT: AI_CHAT_PROMPT 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT CHAT_TURN 输入沿原函数签名，用户execute对话可执行，自动诊断与压缩保持原权限，输出和失败沿原回执保存，不自动接收或发布。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
 // AM-CONTRACT GRANT_CTX: 仅非修正Execute将同binding/task且当前已计次等于through_attempt的正式授权交给Worker，保留previous_error并去掉过期report_error；提示仅沿原派单权限续接，不改变状态、计数或验收。验收GRANT1、GRANT2、GRANT3
@@ -1249,6 +1250,7 @@ pub(super) fn invoke(
         instruction.push_str("\nWindows 生成的验收脚本使用 shell=powershell，兼容 Windows PowerShell 5.1。脚本设置 $ErrorActionPreference = 'Stop'，通过 exit 0、实际失败的非零退出码和固定断言标记报告结果；无需 Bash、WSL 或额外安装。");
     }
     if context["input_analysis"]["diagnosis"]["conversation"].is_object() {
+        instruction.push_str("本轮对话报告 task_id 与 candidate_id 必须保持 report_template 中的空字符串，input_revision 原样使用本轮 report_template。故障证据中其他报告的业务派单编号、候选和版本仅供分析，不得复制为本轮报告绑定。\n");
         instruction.push_str("用户统一通过AI输入，请根据当前问题判断新增/调整需求、项目管理操作或普通问答。新增需求在diagnosis.task_operations返回{action:review-input,payload:{text:完整需求原文}}，由正式Reviewer入口分析入队；summary说明转入需求分析。项目管理使用既有任务操作并在summary说明实际结果，不用直接修改检查点或代填证据。混合输入可依次返回多个操作。运行中的任务使用只读快照，要求修改工作副本时先返回pause操作，待任务暂停后用户继续对话执行，不能同时写入Worker工作区。操作面向当前任务，start或resume必须最后。plan、modules留空，action=dispatch。\n");
     }
     if context["input_analysis"]["diagnosis"].is_object() {

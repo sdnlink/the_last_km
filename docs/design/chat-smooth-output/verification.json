@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "status": "verified",
+  "criterion_ids": [
+    "SMOOTH1",
+    "SMOOTH2",
+    "FULL1"
+  ],
+  "reviewer": "本会话源码与实际入口核对",
+  "independent_review": false,
+  "source_sha256": {
+    "web/supervision-ui.js": "528a8b57ca667f8d4975c6bf8d4c522d405c3eb15ca8d502bc57859371a6635e",
+    "web/style.css": "282c4643eabe47e30a84899e076169032b95eaec56b8669348e49b90291edf6c",
+    "crates/auto-monitor-core/src/input_review.rs": "82090fe7c3a7c4422ceaee3d0f4e095ae8986188806c59b4238ef44f67f2bf6c",
+    "crates/auto-monitor-core/src/agent_turn.rs": "23aab1ad67930c9fb144e3eb522384af7e420a521554b00f203dc74e7d55bc2e",
+    "web/tests/chat-rendering.spec.mjs": "ba3fd02be5b9b28b3c34278df56d7ae46f4818950d6a21c29f7de55768dcb830",
+    "web/tests/task-management.spec.mjs": "de8df0748eadfb478df1fa2772c9e64879a9c7a85d25e28f77c41cfec3a2f270"
+  },
+  "checks": [
+    {
+      "command": "node --test web/tests/chat-rendering.spec.mjs",
+      "raw_log": "/tmp/chat-smooth-rendering-final2.log",
+      "passed": 2,
+      "scope": "1100和390px，200条历史、650ms模拟接口延迟，立即显示、增量Text节点、原滚动位置、失败回滚、幂等重试、隐藏停止轮询与长正文"
+    },
+    {
+      "command": "node --test web/tests/task-management.spec.mjs",
+      "raw_log": "/tmp/chat-smooth-management-final.log",
+      "passed": 2,
+      "scope": "真实原生HTTP、Chrome和本地角色进程，长正文超过单次管道缓冲仍完整、最终结论与步骤、错误绑定拒绝、会话切换草稿滚动、取消和存储失败"
+    },
+    {
+      "command": "node --test web/tests/execution-workspace.spec.mjs",
+      "raw_log": "/tmp/chat-smooth-workspace.log",
+      "passed": 3,
+      "scope": "1900、1200、390px既有执行工作区行为回归，测量构建在本次尾部历史错误中文提示增补之前，其余生产代码相同；最终对话专测覆盖完整候选"
+    },
+    {
+      "command": "cargo test --offline --locked -p auto-monitor-core --lib chat_",
+      "raw_log": "/tmp/chat-smooth-units.log",
+      "passed": 5
+    },
+    {
+      "command": "tools/build-desktop-portable.sh",
+      "raw_log": "/tmp/chat-smooth-package.log",
+      "exit_code": 0
+    },
+    {
+      "command": "tools/verify-desktop-native.sh",
+      "raw_log": "/tmp/chat-smooth-native.log",
+      "result": "/tmp/chat-smooth-native/result.txt",
+      "scope": "glibc2.28主机，私有图形库，Xvfb真实原生窗口，创建命令任务、启动及stdout通过"
+    }
+  ],
+  "baseline": {
+    "revision": "3251c43",
+    "script": "/tmp/chat-smooth-baseline.mjs",
+    "load": "200条历史，650ms发送接口延迟",
+    "human_visible_within_100ms": false,
+    "removed_article_nodes_per_update": 201
+  },
+  "candidate": {
+    "raw_log": "/tmp/chat-smooth-rendering-final2.log",
+    "human_observed_ms": [
+      61.200000047683716,
+      44.299999952316284
+    ],
+    "output_observed_ms": [
+      153.29999995231628,
+      266.7999999523163
+    ],
+    "removed_article_nodes_per_update": 0,
+    "history_and_answer_nodes_retained": true,
+    "scroll_position_retained": true
+  },
+  "coverage": {
+    "javascript": {
+      "web/supervision-ui.js": {
+        "samples": 15,
+        "hit": 71,
+        "miss": []
+      }
+    },
+    "rust": {
+      "crates/auto-monitor-core/src/input_review.rs": {
+        "hit": 5,
+        "total": 5,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_turn.rs": {
+        "hit": 1,
+        "total": 1,
+        "missing": []
+      }
+    },
+    "scope": "仅本次增改生产可执行行，排除契约注释、CSS和测试源码，Chrome精确匹配源文件，LLVM原生HTTP二进制；JS71/71、Rust6/6。",
+    "raw_js": "/tmp/chat-smooth-final-coverage",
+    "raw_rust": "/tmp/chat-smooth-profiles",
+    "rust_export": "/tmp/chat-smooth-rust-coverage.json"
+  },
+  "artifacts": {
+    "dist/native/linux-x86_64/AutoMonitor-x86_64.run": "04397e2564a4dee378710e20d9106bf419614f96367e44e531dc41c992a3de0f",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "9d4162199a153f4551fd68ce030ce6861455ac8f0eb1e43f999118e25b937b21"
+  },
+  "original_failures": [
+    "/tmp/chat-smooth-management.log",
+    "/tmp/chat-smooth-management2.log",
+    "/tmp/chat-smooth-management3.log",
+    "/tmp/chat-smooth-management4.log"
+  ],
+  "failure_corrections": [
+    "隐藏的历史动画节点须限定visible选择器",
+    "历史消息独立alert后读取错误须定位data-error并允许HTTP JSON外壳",
+    "模拟角色process.exit前console.log的大正文未完整排空，改fs.writeSync保证测试进程输出完整"
+  ],
+  "limitations": [
+    "真实外部模型服务未调用，角色为本地模拟；250ms串行轮询仍受提供方输出粒度和接口耗时影响。",
+    "完整实时正文保留，summary与其相同子串去重，其余结论追加；协议绑定错误仍拒收，历史失败不被自动重写或恢复。",
+    "原生窗口验证创建启动与stdout，聊天行为经原生HTTP后端和Chrome实测，未在WebKit内进行同等延迟测量。",
+    "未更改现场任务与累计预算，未恢复已停止的监听。"
+  ]
+}

@@ -1119,3 +1119,8 @@ main:has(> .task-page.has-task-chat) {padding-inline:16px;}
 
 .task-chat-history-area .form-actions {border:0;padding:0;}
 .task-chat-history-area .form-actions:not(:has(button:not([hidden]))) {display:none;}
+
+/* Preserve full replies inside the shared scroll surface. */
+.task-chat-history-area,.task-chat-history-area .chat-history,.task-chat-history-area [data-messages],.task-chat-history-area article {min-width:0;max-width:100%;}
+.task-chat-history-area :is(.chat-answer,.chat-message-error,ol) {white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;}
+.chat-activity[hidden] {display:none;}

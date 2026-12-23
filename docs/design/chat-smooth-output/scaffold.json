@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "SMOOTH1",
+    "SMOOTH2",
+    "FULL1"
+  ],
+  "functions": [
+    {
+      "id": "SMOOTH_RENDER",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "SMOOTH1",
+        "SMOOTH2",
+        "FULL1"
+      ]
+    },
+    {
+      "id": "FULL_RUN",
+      "file": "crates/auto-monitor-core/src/input_review.rs",
+      "symbol": "execute_request",
+      "signature": "fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Outcome, String>",
+      "criterion_ids": [
+        "FULL1"
+      ]
+    },
+    {
+      "id": "FULL_PROMPT",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "pub(super) fn invoke(directory: &Path, state: &mut WorkflowState, checkpoint: &RunCheckpoint, control: &AtomicU8, emit: &mut impl FnMut(&str, &[u8])) -> Result<Value, String>",
+      "criterion_ids": [
+        "FULL1"
+      ]
+    }
+  ],
+  "content": "核对并复用既有函数骨架，无新模块。taskChatDialog维护消息id对应DOM与上次快照，提交前绘制临时消息，串行刷新增量正文。execute_request绑定错误沿现有拒绝增加中文处理指引。invoke说明诊断证据绑定与本轮输出模板的用途。CSS为消息区域设置最小宽度及换行。",
+  "review": {
+    "reviewer": "本会话源码与Chrome基线审查",
+    "accepted": true,
+    "reason": "已核对函数骨架、IPC/HTTP共用task-chat与现有原子文件和协议校验，无并行写入者。"
+  }
+}

@@ -1,3 +1,4 @@
+// AM-CONTRACT SMOOTH_RENDER: 输入沿现有签名和任务版本，输出保留完整正文、原错误及会话状态；发送即时反馈、按id增量更新，轮询串行且随隐藏停止；失败保留草稿和幂等id，绑定错误明确指引且不放行。验收SMOOTH1、SMOOTH2、FULL1
 // AM-CONTRACT LIVE_RENDER: 沿原会话与角色输出协议提供实时助手正文，输入按签名，保留旧数据、取消、失败与预算，文件错误明确返回。验收LIVE1、LIVE2
 // AM-CONTRACT FEED_LAYOUT: 接收既有任务DOM与接口，执行区单一消息流，程序左侧人工右侧，会话管理经任务操作popover；保留草稿、错误、取消和原持久化协议。验收FEED1、FEED2
 // AM-CONTRACT FEED_CHAT: 接收既有任务DOM与接口，执行区单一消息流，程序左侧人工右侧，会话管理经任务操作popover；保留草稿、错误、取消和原持久化协议。验收FEED1、FEED2
@@ -373,7 +374,8 @@ export function taskChatDialog(task, transport, correct, replan) {
   }
   let current = task, revision = '', busy = false, pending = null, timer = null, loading = false;
   let visible = false, transcriptKey = '', stateKey = '', failureKey = '', scrollPosition = 0, session = '', readOnly = false, currentRevision = '';
-  const drafts = new Map();
+  const drafts = new Map(), messageNodes = new Map();
+  let lastView = null, reading = false, sessionsKey = '';
   const confirmation = document.createElement('section');
   confirmation.className = 'chat-session-confirmation';
   confirmation.setAttribute('aria-label', '确认会话操作');
@@ -393,14 +395,15 @@ export function taskChatDialog(task, transport, correct, replan) {
     }
     send.disabled = loading || busy || !revision || !available();
     send.hidden = busy;
-    stop.hidden = !busy;
+    stop.hidden = !busy; stop.disabled = loading;
     get('[data-correct]').disabled = busy || !available();
     for (const name of ['new','delete','clear']) get('[data-'+name+']').disabled = busy || loading || current.kind !== 'agent';
     model.disabled = effort.disabled = loading || busy;
     get('.chat-sessions select').disabled = loading || busy;
   }
   function showError(reason) { error.textContent = reason.message || String(reason); error.hidden = false; }
-  function render(value) {
+  function render(value, optimistic = false) {
+    if (!optimistic) lastView = value;
     revision = value.revision; currentRevision = value.current_revision || revision; busy = value.busy; readOnly = value.read_only === true;
     const selected = value.session || '';
     if (selected !== session) {
@@ -408,67 +411,87 @@ export function taskChatDialog(task, transport, correct, replan) {
       const draft = drafts.get(selected); input.value = draft?.text || ''; scrollPosition = draft?.scroll || 0;
     }
     session = selected;
-    const select = get('.chat-sessions select'); select.replaceChildren();
-    for (const row of value.sessions || []) {
-      const option = document.createElement('option'); option.value = row.id;
-      option.textContent = row.title + (row.created_at ? ' · ' + new Date(row.created_at*1000).toLocaleString() : '') + ' · ' + row.id.slice(-8);
-      select.append(option);
+    const select = get('.chat-sessions select'), nextSessions = JSON.stringify([session, value.sessions]);
+    if (sessionsKey !== nextSessions) {
+      sessionsKey = nextSessions; select.replaceChildren();
+      for (const row of value.sessions || []) {
+        const option = document.createElement('option'); option.value = row.id;
+        option.textContent = row.title + (row.created_at ? ' · ' + new Date(row.created_at*1000).toLocaleString() : '') + ' · ' + row.id.slice(-8);
+        select.append(option);
+      }
+      if (!select.querySelector('option[value="'+CSS.escape(session)+'"]')) { const option = document.createElement('option'); option.value = session; option.textContent = '当前会话'; select.append(option); }
+      select.value = session;
     }
-    if (!select.querySelector('option[value="'+CSS.escape(session)+'"]')) { const option = document.createElement('option'); option.value = session; option.textContent = '当前会话'; select.append(option); }
-    select.value = session;
     get('[data-compression]').textContent = value.compression?.summary ? '上下文已自动压缩，原始消息保留' : '';
     get('[data-reason]').textContent = value.reason || '';
     get('[data-correct]').hidden = !value.report_available;
     get('[data-status]').textContent = busy ? 'AI 正在分析' : available() ? '可继续提问' : '历史会话仅供查看，请新建会话';
-    const transcript = get('[data-messages]'), key = JSON.stringify(value.messages || []);
-    if (key !== transcriptKey) {
-      transcriptKey = key;
-      const scroll = dialog.workspaceHistory, position = scroll.scrollTop, follow = scroll.scrollHeight - scroll.clientHeight - position < 40;
-      if (scrollPosition > 0) scroll.closest('.execution-feed').querySelector('.log-tail-follow[aria-label="执行结论：跟随最新"][aria-pressed="true"]')?.click();
-      transcript.replaceChildren();
-      for (const row of value.messages || []) {
+    const transcript = get('[data-messages]'), scroll = dialog.workspaceHistory;
+    const position = scroll.scrollTop, follow = scroll.scrollHeight - scroll.clientHeight - position < 40;
+    if (scrollPosition > 0) scroll.closest('.execution-feed')?.querySelector('.log-tail-follow[aria-label="执行结论：跟随最新"][aria-pressed="true"]')?.click();
+    if (transcriptKey !== session) { transcriptKey = session; transcript.replaceChildren(); messageNodes.clear(); }
+    const ids = new Set();
+    let changed = false;
+    for (const row of value.messages || []) {
+      ids.add(row.id);
+      let node = messageNodes.get(row.id);
+      if (!node) {
         const message = document.createElement('article'); message.dataset.messageId = row.id;
-        const question = document.createElement('p'); question.className = 'chat-question'; question.textContent = row.text;
-        const overflow = /上下文超限|input_too_large|Input exceeds the maximum length/.test(row.error || '');
-        const answer = document.createElement('p'); answer.textContent = overflow ? '上下文超限，完整证据已保留。请压缩上下文后重试，或新建会话发送当前问题。' : row.summary || row.live_output || (row.status === 'analyzing' ? '' : row.error || '分析未完成');
-        answer.hidden = !answer.textContent;
-        const steps = document.createElement('ol');
-        for (const text of row.steps || []) { const item = document.createElement('li'); item.textContent = text; steps.append(item); }
-        const role = document.createElement('p'); role.className = 'chat-role'; role.textContent = 'AI'; role.hidden = !answer.textContent;
-        message.append(question, role, answer, steps);
-        if (row.status === 'analyzing') {
-          const activity = document.createElement('div'); activity.className = 'chat-activity'; activity.setAttribute('role','status'); activity.setAttribute('aria-label','AI 正在生成');
-          activity.innerHTML = '<span class="chat-activity-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><time></time>';
-          activity.dataset.startedAt = row.created_at || Math.floor(Date.now()/1000);
-          message.append(activity);
-        }
-        if (row.status === 'failed' && row.live_output && row.error && !overflow) {
-          const failure = document.createElement('p'); failure.textContent = row.error; message.append(failure);
-        }
-        if (row.status === 'failed') {
-          const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = overflow ? '压缩上下文后重试' : '重试此问题';
-          retry.disabled = !available(); retry.addEventListener('click', () => { dialog.openChat(); input.value = row.text; pending = null; input.focus(); }); message.append(retry);
-        }
-        transcript.append(message);
+        message.innerHTML = '<p class="chat-question"></p><p class="chat-role">AI</p><p class="chat-answer"></p><ol></ol><div class="chat-activity" role="status" aria-label="AI 正在生成"><span class="chat-activity-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><time></time></div><p class="chat-message-error" role="alert"></p><button type="button" hidden></button>';
+        node = {message, key:'', question:message.querySelector('.chat-question'), role:message.querySelector('.chat-role'), answer:message.querySelector('.chat-answer'), steps:message.querySelector('ol'), activity:message.querySelector('.chat-activity'), failure:message.querySelector('.chat-message-error'), retry:message.querySelector('button')};
+        node.retry.addEventListener('click', () => { dialog.openChat(); input.value = node.question.textContent; pending = null; input.focus(); });
+        messageNodes.set(row.id, node); transcript.append(message);
       }
-      scroll.scrollTop = follow ? scroll.scrollHeight : position;
-      if (scrollPosition) {
-        const restore = scrollPosition;
-        scroll.scrollTop = restore;
-        requestAnimationFrame(() => { scroll.scrollTop = restore; scroll.dispatchEvent(new Event('scroll')); });
+      const key = JSON.stringify(row);
+      if (node.key === key) continue;
+      node.key = key; changed = true;
+      node.question.textContent = row.text;
+      const overflow = /上下文超限|input_too_large|Input exceeds the maximum length/.test(row.error || '');
+      const live = row.live_output || '', summary = row.summary || '';
+      const messageError = row.error === 'task_id, candidate_id, or input_revision does not match' ? '对话报告绑定不匹配。请重试并按本轮 report_template 修正 task_id、candidate_id 和 input_revision，故障证据中的派单绑定仅供分析。原始错误：' + row.error : row.error;
+      const body = live && summary && !live.includes(summary) ? live + '\n\n' + summary : live || summary;
+      const text = overflow ? '上下文超限，完整证据已保留。请压缩上下文后重试，或新建会话发送当前问题。' : body || (row.status === 'analyzing' ? '' : messageError || '分析未完成');
+      const previous = node.answer.textContent;
+      if (text !== previous) {
+        if (previous && text.startsWith(previous)) node.answer.firstChild.appendData(text.slice(previous.length));
+        else node.answer.textContent = text;
       }
+      node.answer.hidden = node.role.hidden = !text;
+      const stepsKey = JSON.stringify(row.steps || []);
+      if (node.stepsKey !== stepsKey) {
+        node.stepsKey = stepsKey; node.steps.replaceChildren();
+        for (const text of row.steps || []) { const item = document.createElement('li'); item.textContent = text; node.steps.append(item); }
+      }
+      node.activity.hidden = row.status !== 'analyzing';
+      node.activity.dataset.startedAt = row.created_at || Math.floor(Date.now()/1000);
+      node.failure.hidden = !(row.status === 'failed' && body && row.error && !overflow);
+      node.failure.textContent = node.failure.hidden ? '' : messageError;
+      node.retry.hidden = row.status !== 'failed'; node.retry.disabled = !available();
+      node.retry.textContent = overflow ? '压缩上下文后重试' : '重试此问题';
     }
-    for (const activity of transcript.querySelectorAll('.chat-activity')) activity.querySelector('time').textContent = Math.max(0, Math.floor(Date.now()/1000 - Number(activity.dataset.startedAt))) + 's';
+    for (const [id, node] of messageNodes) {
+      if (!ids.has(id)) { node.message.remove(); messageNodes.delete(id); changed = true; }
+    }
+    if (changed) scroll.scrollTop = follow ? scroll.scrollHeight : position;
+    if (scrollPosition) {
+      const restore = scrollPosition; scrollPosition = 0;
+      scroll.scrollTop = restore;
+      requestAnimationFrame(() => { scroll.scrollTop = restore; scroll.dispatchEvent(new Event('scroll')); });
+    }
+    for (const activity of transcript.querySelectorAll('.chat-activity:not([hidden])')) {
+      const time = activity.querySelector('time'), elapsed = Math.max(0, Math.floor(Date.now()/1000 - Number(activity.dataset.startedAt))) + 's';
+      if (time.textContent !== elapsed) time.textContent = elapsed;
+    }
     controls();
   }
   async function refresh(force = false) {
     clearTimeout(timer);
-    if ((!visible && !force) || !dialog.isConnected || loading) return;
-    loading = true; controls();
-    const requestedState = stateKey, requestedSession = session;
-    try { await loadConfiguration(); const value = await operation({action:'get'}); if (requestedState === stateKey && requestedSession === session) { render(value); error.hidden = true; } }
+    if ((!visible && !force) || !dialog.isConnected || loading || reading) return;
+    reading = true;
+    const requestedState = stateKey, requestedSession = session, requestedView = lastView;
+    try { await loadConfiguration(); const value = await operation({action:'get'}); if (!loading && requestedState === stateKey && requestedSession === session && requestedView === lastView) { render(value); error.hidden = true; } }
     catch (reason) { showError(reason); }
-    finally { loading = false; controls(); if (visible && (busy || requestedState !== stateKey)) timer = setTimeout(refresh, 1000); }
+    finally { reading = false; if (visible && (busy || requestedState !== stateKey || requestedSession !== session)) timer = setTimeout(refresh, 250); }
   }
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -477,10 +500,11 @@ export function taskChatDialog(task, transport, correct, replan) {
     if (!text.trim()) return;
     dialog.openChat();
     if (!pending || pending.text !== text || pending.revision !== revision) pending = {action:'send', id:crypto.randomUUID(), revision, session, text, execution_options:{model:model.value, reasoning_effort:effort.value}};
-    loading = true; controls(); error.hidden = true;
+    clearTimeout(timer); loading = true; error.hidden = true;
+    render({...lastView, busy:true, messages:[...(lastView?.messages || []), {...pending, status:'analyzing', created_at:Math.floor(Date.now()/1000)}]}, true);
     try { render(await operation(pending)); if (input.value === text) input.value = ''; pending = null; }
-    catch (reason) { showError(reason); }
-    finally { loading = false; controls(); if (visible && busy) timer = setTimeout(refresh, 1000); }
+    catch (reason) { render(lastView); showError(reason); }
+    finally { loading = false; controls(); if (visible && busy) timer = setTimeout(refresh, 250); }
   });
   get('.chat-sessions select').addEventListener('change', () => {
     drafts.set(session, {text:input.value,scroll:dialog.workspaceHistory.scrollTop});

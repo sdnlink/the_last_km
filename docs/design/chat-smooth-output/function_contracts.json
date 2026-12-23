@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "SMOOTH1",
+    "SMOOTH2",
+    "FULL1"
+  ],
+  "functions": [
+    {
+      "id": "SMOOTH_RENDER",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "SMOOTH1",
+        "SMOOTH2",
+        "FULL1"
+      ],
+      "steps": [
+        "保存最近服务器快照，提交前按幂等id渲染临时消息，失败恢复服务器快照和输入，原id可重试",
+        "按会话和消息id保留节点，比较行快照，只更新变化的文字、步骤、错误与动画；增长正文用Text.appendData",
+        "可见忙碌时250ms串行轮询，读取与写入分开防重入，完成或隐藏停止；遵循现有滚动跟随与会话草稿",
+        "显示live_output完整正文并追加尚未包含的最终summary，requests独立列表，失败仍显示正文与原错误；CSS约束换行与宽度"
+      ],
+      "comment": "输入沿现有签名和任务版本，输出保留完整正文、原错误及会话状态；发送即时反馈、按id增量更新，轮询串行且随隐藏停止；失败保留草稿和幂等id，绑定错误明确指引且不放行。验收SMOOTH1、SMOOTH2、FULL1"
+    },
+    {
+      "id": "FULL_RUN",
+      "file": "crates/auto-monitor-core/src/input_review.rs",
+      "symbol": "execute_request",
+      "signature": "fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Outcome, String>",
+      "criterion_ids": [
+        "FULL1"
+      ],
+      "steps": [
+        "保留parse_report绑定拒绝，对对话的BindingMismatch附加本轮模板修正指引与实际期望值，保存原失败及正文"
+      ],
+      "comment": "输入沿现有签名和任务版本，输出保留完整正文、原错误及会话状态；发送即时反馈、按id增量更新，轮询串行且随隐藏停止；失败保留草稿和幂等id，绑定错误明确指引且不放行。验收SMOOTH1、SMOOTH2、FULL1"
+    },
+    {
+      "id": "FULL_PROMPT",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "pub(super) fn invoke(directory: &Path, state: &mut WorkflowState, checkpoint: &RunCheckpoint, control: &AtomicU8, emit: &mut impl FnMut(&str, &[u8])) -> Result<Value, String>",
+      "criterion_ids": [
+        "FULL1"
+      ],
+      "steps": [
+        "对话指令明确task_id和candidate_id按本轮模板空值，input_revision按模板；证据中的业务派单编号仅供分析"
+      ],
+      "comment": "输入沿现有签名和任务版本，输出保留完整正文、原错误及会话状态；发送即时反馈、按id增量更新，轮询串行且随隐藏停止；失败保留草稿和幂等id，绑定错误明确指引且不放行。验收SMOOTH1、SMOOTH2、FULL1"
+    }
+  ],
+  "content": "核对并复用既有函数骨架，无新模块。taskChatDialog维护消息id对应DOM与上次快照，提交前绘制临时消息，串行刷新增量正文。execute_request绑定错误沿现有拒绝增加中文处理指引。invoke说明诊断证据绑定与本轮输出模板的用途。CSS为消息区域设置最小宽度及换行。",
+  "review": {
+    "reviewer": "本会话源码与Chrome基线审查",
+    "accepted": true,
+    "reason": "契约仅增加源码头注释，函数签名和可执行文本保持，准备阶段完成。"
+  }
+}

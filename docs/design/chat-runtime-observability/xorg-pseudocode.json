@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "XORG1",
+    "XORG2"
+  ],
+  "content": "逐条删除.loading、运行任务/执行信号/阶段伪元素和.chat-activity-dots i中的animation声明，删除已无引用spin/execution-pulse/chat-pulse keyframes与animation-delay nth-child规则。保留所有尺寸、颜色、状态选择器和prefers-reduced-motion兼容；空task-phase active规则删除。仅去装饰动画，不改组件DOM、文本、按钮、请求频率或iframe。执行真实Chrome状态节点getAnimations无无限动画断言；默认GTK同等native sleep任务重复CPU采样，基线与候选固定构建参数和显示尺寸，记录进程身份与制品hash。",
+  "functions": []
+}

@@ -1,0 +1,13 @@
+Xorg 伪代码只读审核（2026-12-23）
+
+结论：伪代码通过，无伪代码阶段阻断。
+
+实际读取 docs/design/chat-runtime-observability/xorg-pseudocode.json 和 xorg-scaffold.json，对照已通过设计及前轮源码落点核对。stage=pseudocode、criterion_ids=XORG1/XORG2、functions=[] 与纯 CSS 框架一致，未新增函数或扩大修改范围。
+
+删除步骤明确覆盖 .loading、运行任务/执行信号/阶段伪元素、.chat-activity-dots i 的无限 animation 声明；仅在无引用后删除 spin/execution-pulse/chat-pulse keyframes，清理相应 nth-child animation-delay，删除移除动画后为空的 task-phase active 规则，范围闭合。保留尺寸、颜色、状态选择器和 reduced-motion 兼容，符合静态状态仍可辨认的设计；原有 hover transition 继续沿用。
+
+明确不改 DOM、正文、按钮、请求频率和 iframe，与已通过设计保持真实输出、交互及状态无障碍语义的要求一致。无需修改既有按秒值变化写 DOM 的计时函数。
+
+验证计划已覆盖真实 Chrome 状态节点无无限动画断言、默认 GTK 下同负载原生 sleep 任务重复采样、固定构建参数/显示尺寸、进程身份与制品 hash。实施验证时须实际呈现各相关运行/加载/排队/失败状态，检查伪元素及其关联动画，避免只检查父节点或隐藏节点而漏检；基线与候选保持相同窗口可见性、motion 偏好、任务与预热/采样条件，同时核对按钮、文本、工具输出和无障碍状态，不以降低业务更新频率取得收益。这些是既有验收要求的落实，不增加产品范围。
+
+本结论仅通过伪代码阶段，尚需函数/规则契约阶段与后续实施、功能及实际性能证据；不能据此认定宿主 Xorg CPU 已改善。本轮仅写入本回执，未修改源码或设计文件，未运行构建、测试或性能采样。

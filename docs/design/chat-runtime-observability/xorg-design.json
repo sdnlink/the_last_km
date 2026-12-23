@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "XORG1",
+    "XORG2"
+  ],
+  "content": "用户报告打开原生桌面后Xorg持续高CPU。独立原生窗口相同私有运行库/Xvfb/一个sleep任务无日志，默认动画Xvfb31.87%、应用18.88%、WebKit17.68%；通过GTK禁用动画且沿现有prefers-reduced-motion规则，Xvfb0.60%、应用2.89%、WebKit2.39%，10秒采样。空数据静止窗口Xvfb0%。宿主10秒采样Xorg21.34%、WebKit28.29%，不修改现场任务。候选：删除产品CSS中所有无限状态装饰动画（execution-pulse、chat-pulse和loading spin），状态仍以文本、图标、进度和每秒真实输出表达，加载圈保留静态外观。保留交互hover transition和真实消息/请求频率，避免使用全局disable而影响项目浏览器iframe。对话计时器仅当秒变化更新。保留prefers-reduced-motion和失败/排队/活动无障碍语义。无宿主GTK配置修改、无图形沙箱关闭、无修改glibc。原生同命令同任务对比CPU并Chrome检查运行状态无无限动画，按钮可操作。收益按本机样本，不承诺全环境固定倍数。",
+  "functions": [],
+  "evidence": [
+    "/tmp/am-chat-observability/x11-running/animations-on.json",
+    "/tmp/am-chat-observability/x11-running/cpu.json",
+    "/tmp/am-chat-observability/x11-baseline/cpu.json",
+    "/tmp/am-chat-observability/xorg-host.json"
+  ]
+}

@@ -1,0 +1,21 @@
+第二轮只读设计审核结论（2026-12-23）
+
+审核输入：
+- docs/design/chat-runtime-observability/backdrop-design.json
+- docs/design/chat-runtime-observability/continuity-design.json
+- 原始需求、补充的移除单独 AI 文案要求及第一轮审核意见。
+
+1. backdrop-design.json：设计通过，无设计阻断。
+补充的 boundaries 明确以浏览器 top-layer 事件目标确定唯一候选，不使用 DOM 顺序；同一主指针在同一 modal 边框外完成按下、释放和 click 才关闭。不同指针、内部按下/释放、pointercancel、blur、close/toggle 均重置手势，覆盖拖拽和关闭重开场景。关闭后截断当前事件，保持底层 modal；document 幂等注册和动态弹窗已覆盖。close("cancel") 明确取消结果，保留原 close 监听、草稿及焦点处理，不触发确认和提交。新增 verification 覆盖了第一轮要求的主要边界。implementation 字段是简写，实施应以 boundaries 中包含 pointerup 的完整手势契约为准。
+
+2. continuity-design.json：设计通过，无设计阻断。
+protocol/contracts 已分离历史 session/revision 与 current_revision，旧元数据不改，无 workflow 时不可续发；can_continue 只表达追加能力。发送必须绑定当前 revision，rebind_chat 使用当前 Failure.id/evidence 与同任务验证后的历史 directory 构造新请求，原历史请求保持不变。UI 已明确发送 currentRevision、保留会话和历史、冲突不自动重发。
+contracts 补齐了完整 revision 复核、每任务发送互斥和整个执行/操作阶段的占用边界；不能仅实现 authorization 字段简写中的 binding/calls 检查。合法操作引起 revision 改变时，只能在同一受保护的当前请求操作列表中更新后续比较版本，binding/calls 仍须逐项核对；该规则不能用来重新授权已过期的排队请求。start/resume 最后、失败停止、相同消息 ID 对 text/options/revision 的幂等与冲突、取消/重启及 pending 操作不自动重放均已明确。旧报告与压缩摘要不提供授权。上述约束解决了第一轮的设计阻断。
+
+3. 移除每条回复上方单独 AI 文案：设计通过，无设计阻断。
+verification 已纳入移除重复可见标签，同时保留消息角色无障碍名称、正文和工具状态，与补充需求一致。正文中的 AI 文本不属于本次删除范围；既有生成、排队、失败、取消和重试状态仍按原始要求保留。
+
+审核边界与后续证据：
+本结论仅确认设计可进入后续准备阶段，未实施、未运行行为测试，也未证明设计声明的现有 start_task/task_operation 占用检查已完整满足并发契约。后续实现与独立验收仍须实际证明：不同打开顺序嵌套弹窗及 close("cancel") 的各既有回调无确认副作用；同一旧会话至少跨两次版本变化连续发送且旧 request 不变；同 binding/calls 下仅完整 revision 变化仍拒绝旧操作；外部启动/写入与对话执行互斥；ID 冲突、取消/重启和部分操作结果不重复产生副作用；legacy/无 workflow 兼容、刷新/切换草稿及可访问状态保留。verification 中的概括项不能替代这些实际断言和版本绑定原始回执，新增/修改可执行行覆盖仍按仓库规范核验。
+
+本轮仅写入本文件，未修改源码或设计文件。

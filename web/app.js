@@ -1,3 +1,7 @@
+// AM-CONTRACT APP_DISMISS: 输入沿冻结签名，约束：导入initializeDialogDismiss并在应用启动注册一次。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
+// AM-CONTRACT CHAT_MENU: 输入沿冻结签名，职责：移除报告修正菜单项；原运行/暂停/停止和会话管理菜单保留；popover以trigger右边缘对齐并限制窗口范围。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
+// AM-CONTRACT CHAT_CREATE: 输入沿冻结签名，职责：顶部仅显示右对齐菜单，保留不可见控制对象供菜单复用；报告修正事件改为打开AI输入，停用人工JSON编辑入口。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
+// AM-CONTRACT CHAT_UPDATE: 输入沿冻结签名，职责：后台更新不再自动打开设置或替换对话，任务按钮仍正常刷新；顶部隐藏控制组的状态继续服务任务菜单。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT FEED_MENU: 接收既有任务DOM与接口，执行区单一消息流，程序左侧人工右侧，会话管理经任务操作popover；保留草稿、错误、取消和原持久化协议。验收FEED1、FEED2
 // AM-CONTRACT NAV_ROUTE: 可见任务停止时按状态、调用和原因去重，切回任务工作区打开原监控面板并聚焦；后台不抢页，运行清除停止键，刷新不重复跳转。输入task，输出原页面导航，不执行恢复或AI调用。验收NAV1、NAV2
 // AM-CONTRACT ER12: 输入沿既有任务和候选绑定，监听monitor的固定open-recovery-setting事件，打开已有运行与资源或角色配置，关闭AI遮挡并聚焦实际表单。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
@@ -15,7 +19,7 @@ import {browserPanel} from "./browser-ui.js";
 import {retentionCreation,retentionPanel} from "./retention-ui.js";
 import { setupAgentCreation, agentPanel, uploadFiles, roleFields, automaticRecoveryPending } from "./agent-ui.js";
 import { createTransport, createRefreshQueue, createTaskPoller } from "./transport.js";
-import { initializeLayout, initializeTheme } from "./layout.js";
+import { initializeLayout, initializeTheme, initializeDialogDismiss } from "./layout.js";
 import {taskMonitorPanel,supervisionCreation,recoveryFollowupPanel,taskChatDialog,taskChatWorkspace} from "./supervision-ui.js";
 import { initializeOverview, legacyPanel } from "./overview-ui.js";
 import { moduleHistory } from "./log-ui.js";
@@ -24,6 +28,7 @@ import { initializeSettings } from "./settings-ui.js";
 import { initializeLocalization } from "./localization.js";
 
 initializeLocalization();
+initializeDialogDismiss();
 
 const taskList = document.querySelector("#task-list");
 const detail = document.querySelector("#task-detail");
@@ -138,15 +143,14 @@ async function showTaskDirectories(taskId, trigger) {
   content.textContent = "正在读取任务目录";
   const actions=document.createElement('div'),error=document.createElement('p');error.setAttribute('role','alert');error.hidden=true;
   const add=(label,action,source)=>{const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('role','menuitem');button.tabIndex=-1;button.disabled=source?.disabled||false;button.hidden=source?.hidden||false;if(source)contextActions.set(button,source);button.addEventListener('click',()=>{closeTaskMenu();action();});actions.append(button);return button;};
-  for(const button of view?.controls.values()||[])add(button.textContent,()=>button.click(),button);
+  for(const button of [...(view?.controls.values()||[]),view?.confirmation,view?.replan].filter(Boolean))add(button.textContent,()=>button.click(),button);
   for(const button of view?.management.querySelectorAll(':scope>.management-actions>button')||[]){
     add(button.textContent,()=>{if(button.dataset.action==='delete'&&!confirm(`删除任务“${view.task.name}”？此操作不可撤销。`))return;button.click();},button);
   }
-  if(view?.task.kind==='agent')add('修正角色报告',()=>{taskButtons.find(button=>button.dataset.taskId===taskId)?.click();view.management.openCorrection();});
   if(view?.task.kind==='agent')add('会话管理',()=>{taskButtons.find(button=>button.dataset.taskId===taskId)?.click();view.chat.openSessions();});
   taskDirectoryDialog.replaceChildren(actions,content,error);
-  const rect=trigger.getBoundingClientRect();taskDirectoryDialog.style.left=`${Math.max(8,Math.min(rect.right+8,innerWidth-288))}px`;taskDirectoryDialog.style.top=`${Math.max(8,Math.min(rect.top,innerHeight-360))}px`;
-  taskDirectoryDialog.showPopover();actions.querySelector('button:not([hidden]):not(:disabled)')?.focus();
+  const rect=trigger.getBoundingClientRect();taskDirectoryDialog.style.left=`${Math.max(8,Math.min(rect.right-280,innerWidth-288))}px`;taskDirectoryDialog.style.top=`${Math.max(8,Math.min(rect.top,innerHeight-360))}px`;
+  taskDirectoryDialog.showPopover();const menuWidth=taskDirectoryDialog.getBoundingClientRect().width;taskDirectoryDialog.style.left=Math.max(8,Math.min(rect.right-menuWidth,innerWidth-menuWidth-8))+'px';actions.querySelector('button:not([hidden]):not(:disabled)')?.focus();
   try {
     const directories = await transport.taskOperation(taskId, "task-directory");
     if(ticket!==directoryRequest)return;
@@ -364,10 +368,10 @@ function addTask(task, transport) {
     await refreshTasks().catch(report);
   }, report);
   page.append(management);
-  supervision.addEventListener('open-report-correction',()=>management.openCorrection());
+  supervision.addEventListener('open-report-correction',()=>views.get(task.id)?.chat.openChat());
   if(task.kind!=="agent"&&task.kind!=="legacy")page.append(browserPanel(task,transport));
   const dashboard=executionDashboard(task);dashboard.panel.hidden=task.kind==="legacy";page.insertBefore(dashboard.panel,page.querySelector('.panel'));page.append(dashboard.statistics);
-  dashboard.panel.addEventListener('open-report-correction',()=>management.openCorrection());
+  dashboard.panel.addEventListener('open-report-correction',()=>views.get(task.id)?.chat.openChat());
   const workspace=workspaceTabs(page,task);
   supervision.addEventListener('open-recovery-setting',event=>{
     const target=page.querySelector(`[data-settings-section="${event.detail==='roles'?'roles':'runtime'}"]`);
@@ -385,12 +389,14 @@ function addTask(task, transport) {
   actions.prepend(confirmation);
   const replan = recoveryReplanButton(task.id);
   actions.prepend(replan);
-  const chat = taskChatDialog(task, transport, () => { management.openCorrection(chatLayout.editor); chatLayout.showEditor(); }, () => { replan.openEditor(chatLayout.editor); chatLayout.showEditor(); });
+  const chat = taskChatDialog(task, transport, () => views.get(task.id)?.chat.openChat(), () => { replan.openEditor(chatLayout.editor); chatLayout.showEditor(); });
   const chatButton = document.createElement('button');
   chatButton.type = 'button'; chatButton.textContent = 'AI 对话';
   chatButton.hidden = task.kind !== 'agent';
   chatButton.addEventListener('click', () => chat.openChat());
-  actions.prepend(chatButton);
+  chatButton.hidden = true;
+  const controlsStore = document.createElement('div'); controlsStore.hidden = true;
+  controlsStore.append(...controls.values(), confirmation, replan, chatButton); page.append(controlsStore);
   const chatLayout = task.kind === 'agent' ? taskChatWorkspace(page, chat, chatButton) : null;
   toolbar.addEventListener('click', event => { if (event.target.closest('[role=tab], .workspace-nav button')) chatLayout?.showEditor(); });
   views.set(task.id, { page, toolbar, modules, taskStatus, controls, agent, supervision, followup, management, workspace, dashboard, task, confirmation, replan, chat, chatButton, chatLayout });
@@ -504,7 +510,7 @@ function updateTask(task) {
   if (!view) return;
   view.task = task;
   if (view.chatLayout) view.chat.update(task);
-  view.chatButton.hidden = task.kind !== 'agent';
+  view.chatButton.hidden = true;
   view.supervision.update(task);
   view.management?.update(task,taskDirectoryDialog.dataset.taskId===task.id&&taskDirectoryDialog.matches(':popover-open'));
   const active = ["Running", "Pausing", "Stopping"].includes(task.status);
@@ -531,10 +537,7 @@ function updateTask(task) {
   const recoveryKey = ['Failed', 'Interrupted', 'Stopped'].includes(task.status)
     ? JSON.stringify([task.status, task.workflow?.calls, task.workflow?.error, task.modules.map(module => [module.attempt, module.detail])]) : '';
   if (recoveryKey && recoveryKey !== view.recoveryKey) {
-    view.chatLayout?.showEditor();
-    view.workspace.openSettings(view.supervision);
-    const heading = view.supervision.querySelector('h2');
-    heading.tabIndex = -1; heading.focus();
+    view.supervision.dataset.hasFailure = 'true';
   }
   view.recoveryKey = recoveryKey;
   const snapshot = JSON.stringify(task);
@@ -695,7 +698,7 @@ async function initialize() {
   document.addEventListener("keydown", (event) => {
     if(event.defaultPrevented||event.isComposing||event.keyCode===229)return;
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !document.querySelector("dialog[open]")) {
-      const run=toolbarSlot.querySelector('.task-actions button[data-action="start"]:not([hidden]),.task-actions button[data-action="resume"]:not([hidden])');
+      const view=[...views.values()].find(view=>detail.contains(view.page));const run=view?.controls.get('start')?.hidden===false?view.controls.get('start'):view?.controls.get('resume')?.hidden===false?view.controls.get('resume'):null;
       if(run&&!run.disabled){event.preventDefault();run.click();}
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {

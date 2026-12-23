@@ -198,13 +198,17 @@ Reviewer 在 `progress` 中用稳定的 `issue_key` 记录同一问题。`kind` 
 
 ## 任务 AI 对话
 
-原生开发任务暂停、停止、失败或运行中断后，在工具栏点击「AI 对话」。输入问题后使用当前 Reviewer 配置，结合故障、候选、报告及对话历史执行用户要求。新消息保存 execution_mode=execute，执行器可读写当前任务工作副本、运行命令、构建检查及使用其已有工具，文件修改与原始执行日志持久保留。Codex 使用 danger-full-access，其他 CLI 使用现有完整工具权限模式。实际权限受运行 Auto Monitor 的系统账户及外部服务控制。自动诊断、历史无执行标记的消息和会话压缩继续采用只读快照。对话产生的修改仍须沿正式流水线审核才能成为已接收交付。支持连续追问、取消分析和刷新恢复。回复中的操作按钮打开现有报告修正与重规划表单。
+执行页面同时显示执行记录、人工问题、助手正文和实际工具步骤。任务运行或已有问题分析时仍可发送；不同任务独立处理，同一任务的新消息先落盘再依次出队。同一任务的写入保持互斥，其他任务及只读菜单继续响应。任务菜单提供运行、恢复、暂停、停止及会话管理，Ctrl+Enter 使用当前任务的运行入口。
 
-HTTP 与原生 IPC 共用 task-chat 操作。读取传 action=get，返回 revision、messages、busy、reason、report_available。发送传 action=send、revision、id、text。id 为 1–80 位 ASCII 字母数字或连字符，同 id 同文本幂等返回，异文或旧 revision 拒绝。取消传 action=cancel，仅终止当前对话。每条消息包含 id、sequence、text、status、summary、steps、error、logs。
+静止且版本一致时，新消息保存 execution_mode=execute，执行器可读写当前任务工作副本、运行命令和检查。任务运行中或出队前版本改变时降为只读分析。权限仍受系统账户及外部服务控制；对话修改须经过正式流水线审核才能成为已接收交付。自动诊断、历史无执行标记的消息及会话压缩保持只读。人工 JSON 报告修正表单已移除，用户通过对话说明问题，由 AI 使用正式 report-draft、retry-report 等接口处理。
 
-执行对话可以在报告 diagnosis.task_operations 中提供按序执行的任务操作，每项包含 action 和 payload，目标固定为当前任务。控制器使用既有 Session 校验版本、权限与预算，逐项写入实际回执，首次失败停止后续操作。start/resume 须在最后，重复消息不重放操作。操作期间继续持有对话占用，其他界面写入等待完成。中断后的未知结果保留 pending 记录供核对。
+HTTP 与原生 IPC 共用 task-chat 操作。读取传 action=get，返回 revision、current_revision、session、sessions、read_only、can_continue、messages、busy、reason、report_available。revision 属于所选历史会话，current_revision 属于当前工作流；can_continue=true 时可在历史会话中续问当前问题。发送传 action=send、revision=current_revision、id、text，可附 session 及 execution_options。id 为 1–80 位 ASCII 字母数字或连字符；同版本、同 ID、同文本及同模型参数幂等返回，跨版本复用或不同内容拒绝，历史消息不改写。
 
-请求和回执落盘于运行目录 monitor-diagnoses/<故障版本>/chat/<消息编号>/，沿既有输入分析账本计入累计预算。分析中任务启动、报告修正、需求修改、检查配置、审批和清理等待完成。重启后未完成分析显示中断，以新消息编号重试，保留候选、原失败和预算。
+消息包含 id、sequence、text、status、summary、steps、error、logs、live_output 和 activities。队列状态为 queued、analyzing、ready 或 failed；工具活动保留实际工具名、命令、输出、退出码和 in_progress、completed、failed、interrupted 或 unknown 状态。页面以纯文本显示命令和输出。错误优先采用标准输出中的结构化消息，否则使用标准错误尾部；展示内容沿既有规则脱敏、限长，完整原始日志仍落盘。queue_error 表明队列读取、出队或状态保存失败，需要核对原始文件再重试。
+
+执行对话可以在报告 diagnosis.task_operations 中提供按序执行的任务操作，每项包含 action 和 payload，目标固定为当前任务。每项操作前再次核对原候选绑定、调用次数、完整故障版本及占用状态，复用 Session 的权限与预算校验，保存实际回执并在首次失败后停止。成功后只更新本批操作的预期版本，原请求和授权绑定保留。start/resume 须在最后，重复消息不重放。操作期间继续持有同一任务的写入占用；中断后的未知结果保留 pending 记录供核对。
+
+请求和回执保存于 monitor-diagnoses/<故障版本>/chat/<消息编号>/ 或新会话的 chat-sessions/<会话编号>/chat/<消息编号>/，沿既有输入分析账本累计预算。action=cancel 终止当前分析并取消尚未执行的排队消息，保留问题和日志。重启后排队消息由读取入口唤醒，分析中断的消息以新 ID 重试。上下文过长沿既有会话压缩处理；仍超限时可在任务菜单新建会话，原始错误、旧历史及累计预算保留。
 
 ## 次数耗尽后的规划恢复
 

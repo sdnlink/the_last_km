@@ -1,0 +1,14 @@
+{
+  "stage": "design_document",
+  "requirement": "任务轮次更新继续在同一会话显示历史并可发送，不能继承旧请求的执行权限。",
+  "protocol": "get返回旧session/revision/read_only及当前current_revision与can_continue:true；无workflow仅历史时can_continue:false。send沿选中session存储，必须提交current_revision；后端从当前Failure取得id和evidence，把directory设为经过chat_session校验的选中目录（rebind_chat方法），调用chat_prepare。视图session与revision继续表示旧历史，current_revision标识新请求绑定；原始请求不改。",
+  "authorization": "每个请求保存最新revision与binding、calls和证据；activate_chat和操作前重复确认binding/calls及执行状态，失配只允许只读分析且禁止task_operations。旧消息和压缩摘要只作为上下文数据，不提供授权。",
+  "UI": "available使用can_continue或非readOnly；新请求pending.revision=currentRevision，不切session不清历史不清草稿；过期revision拒绝，刷新后用户重试。",
+  "verification": [
+    "原生临时仓库同一session跨calls更新发送，保留旧消息，新请求revision等于当前",
+    "旧revision发送拒绝；出队后轮次再变不运行操作",
+    "已有数据及重复消息幂等语义保留",
+    "移除单独AI可见标签，保留消息角色无障碍名称及正文工具状态"
+  ],
+  "contracts": "rebind_chat(&self, history:&Self)->Self只能由同一task的chat_session验证结果调用，保留history.directory，克隆当前self.id/evidence。session元数据revision永远不改；can_continue表示可追加新请求，缺workflow false，旧调用方缺字段沿只读。task_chat每任务intake锁保护发送校验/准备落盘，运行chat占用由input_reviews登记，start_task和task_operation已检查该占用并仅允许当前thread_local CHAT_OPERATION_TASK。模型执行和后续task_operations全部期间维持占用，外部start/resume/写操作不能穿入。每操作完整revision重新计算（当前错误fallback取原诊断error），比较最新允许revision；操作成功如合法改变revision，同一已授权列表在互斥占用下重新读取结果revision用于下一操作，每个操作仍核对binding/calls，不继承原旧报告的授权。start/resume最后，失败停止。相同消息id仅相同text/options/revision幂等，跨版本同id拒绝；取消/重启只恢复queued，不重跑已ready操作；pending操作不自动重放。错误保留草稿，不自动换revision重发。"
+}

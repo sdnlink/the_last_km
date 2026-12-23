@@ -1,0 +1,19 @@
+{
+  "crates/auto-monitor-core/src/agent_turn.rs": "954fe98e58f9f9484f319743c5be724459c8063b88ce12534d8ed1783d56009f",
+  "crates/auto-monitor-core/src/chat_output.rs": "280fe27134e06a2475ee517ca43638a1344233af56dd98a2e2264beae0827252",
+  "crates/auto-monitor-core/src/console_session.rs": "1139aae53eb5f17d003a530322938892e7f4e813e4108dbb9c0d8b22e5617969",
+  "crates/auto-monitor-core/src/input_review.rs": "1de9c59e63685dcf3e9e3d94b0d6a4edf6b99d87be8a50a8269cb42c26fb64f2",
+  "crates/auto-monitor-core/src/monitor_diagnosis.rs": "b9ce3879a8ca53fc274f3c07fa60af99e494e79af8efba23edb5dcc3938d2657",
+  "crates/auto-monitor-core/tests/agent_workflow.rs": "bc14a33cf6a323d304bfc43b39092723dcb647fe6856fb8e6baa49ba00067fb7",
+  "docs/multi-platform-migration.md": "ba8bac361d3814ae08185ac6d20dfade72942eb09d2ce46b5ada7f8b3fb9bb6f",
+  "docs/native-refresh-performance.md": "56bcfcc3b5fef1e290105e03785af7526e247e07f8089bc94663ba6e92732f7b",
+  "docs/protocol-pipeline.md": "3ab4fd352491881156f387cd4aa8b882a46ecfcde2f9d670029d5041590aea2f",
+  "web/app.js": "f2d6bef7d7446d905e577f05695fbf22db4d725cc520abfe4350bc7cc5a9573e",
+  "web/layout.js": "b639a78c5b250975eb19212d3a22423ee0c3d7fe5f38b7422c3c8cfa5398e3db",
+  "web/style.css": "69daeb5ca4db56dea0707069985d359bfdd9254678c1fd0d8d6c2c9f07bdf8fa",
+  "web/supervision-ui.js": "620dd06a9bbb3526b6950061b7dc0c5e5a8cac37e8cf1906272f47631a905bee",
+  "web/task-management-ui.js": "60762a91be9b677221b1a164038adb544fa713d38e8ffd19ac2aa670bef39058",
+  "web/tests/chat-rendering.spec.mjs": "b8a85459c5e1b678c4891e67241e765eb40063eb31117a5b1d70c91032ae100c",
+  "web/workspace-ui.js": "d1d461804b89f8b52838eba5df399cee3daba53749f3b80a1a025de59ad16ea6",
+  "web/tests/chat-runtime.spec.mjs": "176b3bc3ba36890b87de18e77f5f0229c690647ad66f85467e1d5a8703946978"
+}

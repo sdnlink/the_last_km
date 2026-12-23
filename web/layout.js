@@ -1,3 +1,4 @@
+// AM-CONTRACT DIALOG_DISMISS: 输入沿冻结签名，约束：WeakSet幂等初始化document；共享outside(event)仅接受事件target为dialog:modal且坐标在边框外；pointerdown先清空手势，仅primary/button0外部登记dialog/pointerId；pointerup同指针同modal外部登记released，否则清理；click先复制共享手势到局部snapshot，再清空共享手势，仅用snapshot核对released、target、pointerId、坐标，close(cancel)、preventDefault并stopImmediatePropagation；所有其他情况不关闭；pointercancel/blur/捕获close/toggle重置；返回或重复初始化不新增监听；动态modal事件委托。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
 const STORAGE_KEY = "auto-monitor-layout-v1";
 const DEFAULT_LAYOUT = Object.freeze({ mode: "narrow", sidebarPercent: 23 });
 
@@ -84,4 +85,35 @@ export function initializeTheme(root, button, storage = globalThis.localStorage)
     apply();
     try { storage?.setItem("auto-monitor-theme", theme); } catch { /* Theme switching still works for this window. */ }
   });
+}
+
+const dismissDocuments = new WeakSet();
+export function initializeDialogDismiss(root = document) {
+  if (dismissDocuments.has(root)) return;
+  dismissDocuments.add(root);
+  let gesture = null;
+  const reset = () => { gesture = null; };
+  const outside = event => {
+    const dialog = event.target;
+    if (!dialog?.matches?.('dialog:modal')) return null;
+    const bounds = dialog.getBoundingClientRect();
+    return event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom ? dialog : null;
+  };
+  root.addEventListener('pointerdown', event => {
+    reset();
+    const dialog = outside(event);
+    if (dialog && event.isPrimary && event.button === 0) gesture = {dialog, pointerId:event.pointerId, released:false};
+  }, true);
+  root.addEventListener('pointerup', event => {
+    if (gesture && gesture.pointerId === event.pointerId && gesture.dialog === outside(event) && event.isPrimary && event.button === 0) gesture.released = true;
+    else reset();
+  }, true);
+  root.addEventListener('click', event => {
+    const snapshot = gesture; reset();
+    if (!snapshot?.released || snapshot.pointerId !== event.pointerId || snapshot.dialog !== outside(event) || event.button !== 0) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    snapshot.dialog.close('cancel');
+  }, true);
+  for (const name of ['pointercancel','close','toggle']) root.addEventListener(name, reset, true);
+  root.defaultView.addEventListener('blur', reset);
 }

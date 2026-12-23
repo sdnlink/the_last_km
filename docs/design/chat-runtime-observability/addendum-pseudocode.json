@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "DIALOG1",
+    "CONTINUE1",
+    "LABEL1"
+  ],
+  "content": "按已审核设计处理弹窗手势、当前版本新请求与历史会话分离，伪代码不改源码。",
+  "functions": [
+    {
+      "id": "DIALOG_DISMISS",
+      "file": "web/layout.js",
+      "symbol": "initializeDialogDismiss",
+      "signature": "export function initializeDialogDismiss(root = document)",
+      "criterion_ids": [
+        "DIALOG1"
+      ],
+      "steps": [
+        "WeakSet幂等初始化document；共享outside(event)仅接受事件target为dialog:modal且坐标在边框外",
+        "pointerdown先清空手势，仅primary/button0外部登记dialog/pointerId；pointerup同指针同modal外部登记released，否则清理",
+        "click先复制共享手势到局部snapshot，再清空共享手势，仅用snapshot核对released、target、pointerId、坐标，close(cancel)、preventDefault并stopImmediatePropagation；所有其他情况不关闭",
+        "pointercancel/blur/捕获close/toggle重置；返回或重复初始化不新增监听；动态modal事件委托"
+      ]
+    },
+    {
+      "id": "APP_DISMISS",
+      "file": "web/app.js",
+      "symbol": "module-initialization",
+      "signature": "initializeDialogDismiss()",
+      "criterion_ids": [
+        "DIALOG1"
+      ],
+      "steps": [
+        "导入initializeDialogDismiss并在应用启动注册一次"
+      ]
+    },
+    {
+      "id": "CONTINUE_HISTORY",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "rebind_chat",
+      "signature": "pub(crate) fn rebind_chat(&self, history: &Self) -> Self",
+      "criterion_ids": [
+        "CONTINUE1",
+        "LABEL1"
+      ],
+      "steps": [
+        "返回当前id/evidence克隆与已验证history.directory；仅由同任务task_chat调用，保留旧请求"
+      ]
+    },
+    {
+      "id": "CONTINUE_PREPARE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "chat_prepare",
+      "signature": "pub(crate) fn chat_prepare(&self, payload: &Value) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "CONTINUE1",
+        "LABEL1"
+      ],
+      "steps": [
+        "同id已存在时读取request，text/options/revision全部相同幂等，任一冲突拒绝",
+        "新请求仍用当前self.id/evidence与旧目录持久化，conversation顺序和compression复用"
+      ]
+    },
+    {
+      "id": "CONTINUE_ROUTE",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "task_chat",
+      "signature": "fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CONTINUE1",
+        "LABEL1"
+      ],
+      "steps": [
+        "选择会话照旧get构造history view；can_continue=true只在workflow可读且选中有效",
+        "send比较payload.revision与当前revision；chosen为历史owner；current.rebind_chat(chosen)准备新请求",
+        "busy及idle返回旧view归属session/revision/read_only并更新messages与busy，不替换历史归属",
+        "无workflow沿latest_chat_history且can_continue=false；无授权不提交"
+      ]
+    },
+    {
+      "id": "CONTINUE_OPS",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "run_chat_queue",
+      "signature": "fn run_chat_queue(&self, task_id: &str, run: &Path, control: &AtomicU8)",
+      "criterion_ids": [
+        "CONTINUE1",
+        "LABEL1"
+      ],
+      "steps": [
+        "出队沿activate_chat完整revision核验；循环外expected=request.revision并固定原binding/calls与diagnosis.error fallback",
+        "每操作前用固定原error fallback重新Failure.read_mode并比较其id==expected，原binding/calls一致、operations_allowed=true及占用规则；任何失配拒绝后停止",
+        "同一占用批次操作成功后，用相同error fallback重新读取Failure.id更新局部expected，始终保留原binding/calls，不修改原request，不在每轮重置expected",
+        "取消、失败停止；start/resume只能末项；pending操作保留，不自动重放"
+      ]
+    },
+    {
+      "id": "CONTINUE_UI",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CONTINUE1",
+        "LABEL1"
+      ],
+      "steps": [
+        "available=agent且(!readOnly或can_continue)，发送pending.revision=currentRevision，刷新冲突保留草稿",
+        "移除chat-role可见节点与引用，正文p aria-label=助手回复；保留正文、工具步骤、队列状态和错误重试",
+        "异步返回继续既有session/state/view防旧响应覆盖，发送成功后才清同文草稿"
+      ]
+    },
+    {
+      "id": "CONTINUE_ACTIVATE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "activate_chat",
+      "signature": "pub(crate) fn activate_chat(&self, run: &Path, workspace_busy: bool) -> Result<(), String>",
+      "criterion_ids": [
+        "CONTINUE1"
+      ],
+      "steps": [
+        "复用原activate_chat完整revision和active_since复核，变更只读且禁操作，不做新授权"
+      ]
+    }
+  ]
+}

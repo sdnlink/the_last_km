@@ -1,3 +1,5 @@
+// AM-CONTRACT CHAT_DASHBOARD: 输入沿冻结签名，职责：执行过程与结论沿既有菜单选择，保留统一对话区显示；移除修正报告入口并阻止后台输出切换视图。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
+// AM-CONTRACT CHAT_MENU_ALIGN: 输入沿冻结签名，职责：所有workspace菜单以右边缘对齐，限定视口且保留键盘导航。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT NAV1: 将资源配额原面板移入运行与资源，将缓存清理原表单移入日志保留与清理；移除重复菜单并迁移旧本地导航值。 验收：UI3
 // AM-CONTRACT MENU2: workspaceTabs保留任务管理对话框在任务页，设置导航不再列出任务管理；右键入口仍能打开报告修正。验收NAV1
 // AM-CONTRACT SHARED_NAV: 菜单choose时合并composer调用syncInput决定当前用途显隐，未合并沿原逻辑；交付收起切换沿原按钮但显式聚焦当前可见textarea，禁止把隐藏需求重新显示。 输入为所属任务现有DOM，输出为单一可见输入；用途切换不提交或清理，错误保留原表单与草稿。
@@ -50,6 +52,7 @@ export function workspaceTabs(page,task){
    choose(names[next]);buttons.get(names[next]).focus();
   });tabs.append(button);body.append(pane);
  }
+ page.addEventListener('show-task-activity',()=>choose('activity'));
  page.addEventListener('show-task-requirements',()=>{choose('requirements');panes.get('requirements').querySelector('.requirement-workspace').showOverview();});
  const activity=panes.get('activity'),settings=panes.get('settings');
  const raw=document.createElement('details'),rawTitle=document.createElement('summary'),rawBody=document.createElement('div');raw.className='execution-raw';rawTitle.textContent='原始日志与审查';rawBody.className='execution-raw-body';raw.append(rawTitle,rawBody);
@@ -185,7 +188,7 @@ function attachWorkspaceMenu(trigger,header,menu,options,selected,select){
  menu.addEventListener('beforetoggle',event=>{
   if(event.newState!=='open')return;
   const bounds=trigger.getBoundingClientRect();
-  menu.style.left=`${Math.max(8,Math.min(bounds.left,innerWidth-208))}px`;
+  menu.style.left=`${Math.max(8,Math.min(bounds.right-200,innerWidth-208))}px`;
   menu.style.top=`${bounds.bottom}px`;
   menu.style.maxHeight=`${Math.max(96,innerHeight-bounds.bottom-12)}px`;
  });
@@ -282,8 +285,8 @@ export function executionDashboard(task){
   selected=name;
   for(const [key,pane] of panes){
    const active=key===name;
-   pane.hidden=!active;
-   if(pane.tagName==='DETAILS')pane.open=active;
+   pane.hidden=key==='raw' ? !active : name==='raw' && key==='process';
+   if(pane.tagName==='DETAILS')pane.open=key==='raw'?active:true;
    buttons.get(key).setAttribute('aria-checked',String(active));
    followers.get(key).button.hidden=!active;
   }
@@ -374,7 +377,7 @@ export function executionDashboard(task){
    ];
    for(const [node,text] of content)if(node.textContent!==text)node.textContent=text;
    recoveryStep.hidden=!recoveryStep.textContent;
-   correctionLink.hidden=next.kind!=='agent'||!(cause.includes('report-format:')||failureText.includes('report-format:'));
+   correctionLink.hidden=true;
    browserLink.hidden=!/浏览器|browser|WebView/i.test(failureText+' '+(nextStep||''));
   }
   const accepted=(w?.deliveries||[]).filter(row=>row.kind==='accepted').length;

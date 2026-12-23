@@ -565,11 +565,16 @@ fn role_child() {
             fs::write(root.join("chat-result.txt"), "对话实际写入").unwrap();
             assert_eq!(context["chat_execution"], true);
         }
+        if question == "simulate-503" {
+            println!("{}", json!({"type":"error","message":"unexpected status 503 Service Unavailable: Service temporarily unavailable, request id: synthetic-request-503"}));
+            println!("{}", json!({"type":"turn.failed","error":{"message":"unexpected status 503 Service Unavailable: Service temporarily unavailable, request id: synthetic-request-503"}}));
+            std::process::exit(1);
+        }
         if question == "simulate-context-overflow" {
             eprintln!("turn/start failed: Input exceeds the maximum length of 1048576 characters. input_too_large");
             std::process::exit(1);
         }
-        if question == "slow-analysis" || question.starts_with("请压缩") && question.contains("slow-compact") {
+        if question == "slow-analysis" || question == "stale-operations" || question.starts_with("请压缩") && question.contains("slow-compact") {
             std::thread::sleep(std::time::Duration::from_millis(1500));
         }
         if question.starts_with("请压缩") && question.contains("fail-compact") || question.starts_with("本轮问题：fail-answer") {
@@ -588,6 +593,7 @@ fn role_child() {
             assert_eq!(context["agent"]["reasoning_effort"], "high");
             report["diagnosis"] = json!({"task_operations":[{"action":"review-input","payload":{"text":"新增运营报表"}}]});
         }
+        if question == "stale-operations" { report["diagnosis"] = json!({"task_operations":[{"action":"budget","payload":{"max_agent_calls":321}}]}); }
         if question == "chat-stop" { report["diagnosis"] = json!({"task_operations":[{"action":"stop"}]}); }
         if question == "chat-start" { report["diagnosis"] = json!({"task_operations":[{"action":"start"}]}); }
         if conversation.is_null() {
@@ -8668,7 +8674,7 @@ fn task_chat_reuses_native_analysis_and_recovers_saved_conversation() {
     assert!(send("first", "slow-analysis").unwrap()["busy"].as_bool().unwrap());
     assert!(send("first", "slow-analysis").is_ok());
     assert!(send("first", "conflict").is_err());
-    assert!(send("other", "another").is_err());
+    assert_eq!(send("other", "another").unwrap()["messages"][1]["status"], "queued");
     assert!(session.task_operation(id, "monitor-diagnosis", json!({"action":"analyze"})).is_ok());
     assert!(session.start_task(id, |_| {}).is_err());
     for action in ["retry-report", "roles", "budget", "replan-recovery", "delete", "directions", "review-input", "checks", "queue-remove", "queue-move", "approve-plan", "approve-module", "resume-wait"] {
@@ -8686,8 +8692,9 @@ fn task_chat_reuses_native_analysis_and_recovers_saved_conversation() {
         panic!("对话超时");
     };
     assert_eq!(wait()["messages"][0]["status"], "failed");
+    assert_eq!(wait()["messages"][1]["status"], "failed");
     send("second", "详细步骤").unwrap();
-    assert_eq!(wait()["messages"][1]["status"], "ready");
+    assert_eq!(wait()["messages"][2]["status"], "ready");
     let create = session.task_operation(id, "task-chat", json!({"action":"create","revision":revision,"id":"session-one"})).unwrap();
     let selected = create["session"].clone();
     assert_eq!(create["messages"], json!([]));
@@ -8751,18 +8758,18 @@ fn task_chat_reuses_native_analysis_and_recovers_saved_conversation() {
     }
     session.task_operation(id, "task-chat", json!({"action":"delete","session":selected,"revision":revision})).unwrap();
     assert!(!session_root.exists());
-    assert_eq!(get()["messages"].as_array().unwrap().len(), 2);
+    assert_eq!(get()["messages"].as_array().unwrap().len(), 3);
     let run = data.join("native-runs").join(id);
     let chat = run.join("monitor-diagnoses").join(revision.as_str().unwrap()).join("chat");
     // Simulate a process exit after request publication but before status publication.
     let saved = chat.join("interrupted"); fs::create_dir_all(&saved).unwrap();
-    fs::write(saved.join("request.json"), serde_json::to_vec(&json!({"id":"interrupted","sequence":3,"text":"保留原请求"})).unwrap()).unwrap();
+    fs::write(saved.join("request.json"), serde_json::to_vec(&json!({"id":"interrupted","sequence":4,"text":"保留原请求"})).unwrap()).unwrap();
     let value = get();
-    assert_eq!(value["messages"][2]["status"], "failed");
+    assert_eq!(value["messages"][3]["status"], "failed");
     fs::write(saved.join("status.json"), r#"{"status":"analyzing"}"#).unwrap();
-    assert_eq!(get()["messages"][2]["status"], "failed");
+    assert_eq!(get()["messages"][3]["status"], "failed");
     send("after-restart", "继续追问").unwrap();
-    assert_eq!(wait()["messages"][3]["status"], "ready");
+    assert_eq!(wait()["messages"][4]["status"], "ready");
     let stale: Value = serde_json::from_slice(&fs::read(saved.join("status.json")).unwrap()).unwrap();
     assert_eq!(stale["status"], "failed");
     let workflow = agent_workflow::read(&run).unwrap();
@@ -8772,8 +8779,8 @@ fn task_chat_reuses_native_analysis_and_recovers_saved_conversation() {
     drop(session);
     let restored = Session::open(&data, &[], vec![]).unwrap();
     let history = restored.task_operation(id, "task-chat", json!({})).unwrap();
-    assert_eq!(history["messages"].as_array().unwrap().len(), 4);
-    assert_eq!(history["messages"][1]["summary"], "建议 详细步骤");
+    assert_eq!(history["messages"].as_array().unwrap().len(), 5);
+    assert_eq!(history["messages"][2]["summary"], "建议 详细步骤");
     restored.shutdown().unwrap();
     assert!(restored.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"closed","text":"hi"})).unwrap_err().contains("退出"));
     drop(restored);
@@ -8966,4 +8973,208 @@ fn task_chat_routes_requirements_and_uses_per_message_models() {
     assert_eq!(message["status"], "ready");
     let saved: Value = serde_json::from_slice(&fs::read(Path::new(message["logs"].as_str().unwrap()).join("request.json")).unwrap()).unwrap();
     assert_eq!(saved["execution_mode"], "analyze");
+}
+
+#[test]
+fn chat_reports_stdout_provider_failure_and_accepts_pending_messages() {
+    let (fixture, _, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.control_task(id, "stop").unwrap();
+    let revision = session.task_operation(id, "task-chat", json!({})).unwrap()["revision"].clone();
+    let send = |key: &str, text: &str| session.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":key,"text":text}));
+    send("error", "simulate-503").unwrap();
+    let wait = || {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        loop {
+            let view = session.task_operation(id, "task-chat", json!({})).unwrap();
+            if view["busy"] == false { break view; }
+            assert!(std::time::Instant::now() < until, "{view}");
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+    };
+    let failed = wait();
+    let error = failed["messages"][0]["error"].as_str().unwrap();
+    assert!(error.contains("503 Service Unavailable"), "{error}");
+    assert!(error.contains("synthetic-request-503"), "{error}");
+    assert!(!error.contains("None"), "{error}");
+    let message_logs = PathBuf::from(failed["messages"][0]["logs"].as_str().unwrap());
+    let attempt = fs::read_dir(message_logs).unwrap().filter_map(Result::ok).map(|entry|entry.path()).find(|path|path.join("turns/000001/execution.json").is_file()).unwrap();
+    let execution: Value = serde_json::from_slice(&fs::read(attempt.join("turns/000001/execution.json")).unwrap()).unwrap();
+    assert!(execution["error"].as_str().unwrap().contains("synthetic-request-503"), "{execution}");
+
+    send("slow", "slow-analysis").unwrap();
+    let queued = send("next", "后续问题").unwrap();
+    assert_eq!(queued["messages"][2]["status"], "queued");
+    assert!(send("next", "后续问题").is_ok());
+    assert!(send("next", "冲突内容").is_err());
+    let completed = wait();
+    assert_eq!(completed["messages"][1]["status"], "ready", "{completed}");
+    assert_eq!(completed["messages"][2]["status"], "ready", "{completed}");
+    let history_session = completed["session"].clone();
+    let original_path = PathBuf::from(completed["messages"][0]["logs"].as_str().unwrap()).join("request.json");
+    let original_bytes = fs::read(&original_path).unwrap();
+    let run = data.join("native-runs").join(id);
+    for step in 0..2 {
+        let mut state = agent_workflow::read(&run).unwrap();
+        state.last_error = format!("新轮次故障 {step}");
+        fs::write(run.join("workflow.json"),serde_json::to_vec(&state).unwrap()).unwrap();
+        let history = session.task_operation(id,"task-chat",json!({"session":history_session})).unwrap();
+        assert_eq!(history["read_only"],true);
+        assert_eq!(history["can_continue"],true);
+        assert!(session.task_operation(id,"task-chat",json!({"action":"send","session":history_session,"revision":revision,"id":format!("old-{step}"),"text":"过期版本"})).is_err());
+        session.task_operation(id,"task-chat",json!({"action":"send","session":history_session,"revision":history["current_revision"],"id":format!("continue-{step}"),"text":"继续当前问题"})).unwrap();
+        loop {
+            let view=session.task_operation(id,"task-chat",json!({"session":history_session})).unwrap();
+            if view["busy"]==false {
+                let row=view["messages"].as_array().unwrap().last().unwrap();
+                assert_eq!(row["status"],"ready","{view}");
+                let request: Value=serde_json::from_slice(&fs::read(Path::new(row["logs"].as_str().unwrap()).join("request.json")).unwrap()).unwrap();
+                assert_eq!(request["revision"],history["current_revision"]);
+                assert_eq!(request["diagnosis"]["error"],state.last_error);
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        assert_eq!(fs::read(&original_path).unwrap(),original_bytes);
+    }
+    let before = agent_workflow::read(&run).unwrap();
+    let current = session.task_operation(id,"task-chat",json!({"session":history_session})).unwrap();
+    session.task_operation(id,"task-chat",json!({"action":"send","session":history_session,"revision":current["current_revision"],"id":"stale-operation","text":"stale-operations"})).unwrap();
+    let deadline=std::time::Instant::now()+std::time::Duration::from_secs(10);
+    loop {
+        let view=session.task_operation(id,"task-chat",json!({"session":history_session})).unwrap();
+        if view["messages"].as_array().unwrap().last().unwrap()["status"]=="analyzing" { break; }
+        assert!(std::time::Instant::now()<deadline);
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert!(session.start_task(id, |_| {}).is_err());
+    let mut changed=before.clone(); changed.last_error="同binding和calls的新故障".into();
+    fs::write(run.join("workflow.json"),serde_json::to_vec(&changed).unwrap()).unwrap();
+    loop {
+        let view=session.task_operation(id,"task-chat",json!({"session":history_session})).unwrap();
+        if view["busy"]==false {
+            let row=view["messages"].as_array().unwrap().last().unwrap();
+            assert_eq!(row["status"],"failed","{view}");
+            assert!(row["error"].as_str().unwrap().contains("版本"));
+            break;
+        }
+        assert!(std::time::Instant::now()<deadline);
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(agent_workflow::read(&run).unwrap().config.max_agent_calls,before.config.max_agent_calls);
+
+
+}
+
+#[test]
+fn chat_running_marker_keeps_analysis_readonly_and_tasks_independent() {
+    let (fixture, _, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let a = session.create_task(serde_json::from_value(input.clone()).unwrap()).unwrap();
+    let b = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let aid = a["id"].as_str().unwrap(); let bid = b["id"].as_str().unwrap();
+    for id in [aid,bid] { session.control_task(id,"stop").unwrap(); }
+    let run = data.join("native-runs").join(aid);
+    let mut state = agent_workflow::read(&run).unwrap();
+    state.active_since = Some(1);
+    fs::write(run.join("workflow.json"),serde_json::to_vec(&state).unwrap()).unwrap();
+    let send = |id: &str,key: &str,text: &str| {
+        let revision = session.task_operation(id,"task-chat",json!({})).unwrap()["revision"].clone();
+        session.task_operation(id,"task-chat",json!({"action":"send","revision":revision,"id":key,"text":text})).unwrap()
+    };
+    send(aid,"running","slow-analysis");
+    send(bid,"parallel","其他任务独立处理");
+    let until=std::time::Instant::now()+std::time::Duration::from_secs(15);
+    loop {
+        let view=session.task_operation(bid,"task-chat",json!({})).unwrap();
+        if view["busy"]==false { assert_eq!(view["messages"][0]["status"],"ready","{view}"); break; }
+        assert!(std::time::Instant::now()<until);
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let view=session.task_operation(aid,"task-chat",json!({})).unwrap();
+    assert_eq!(view["busy"],true,"other task must finish before the slow analysis");
+    session.task_operation(aid,"task-chat",json!({"action":"cancel"})).unwrap();
+    while session.task_operation(aid,"task-chat",json!({})).unwrap()["busy"]==true {
+        assert!(std::time::Instant::now()<until);
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let logs=PathBuf::from(view["messages"][0]["logs"].as_str().unwrap());
+    let request:Value=serde_json::from_slice(&fs::read(logs.join("request.json")).unwrap()).unwrap();
+    assert_eq!(request["execution_mode"],"analyze");
+    assert_eq!(agent_workflow::read(&run).unwrap().binding,state.binding);
+}
+
+#[test]
+fn chat_restarts_durable_pending_messages_after_reopening() {
+    let (fixture, _, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.control_task(id, "stop").unwrap();
+    let view = session.task_operation(id, "task-chat", json!({})).unwrap();
+    session.task_operation(id, "task-chat", json!({"action":"send","revision":view["revision"],"id":"original","text":"slow-analysis"})).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    let completed = loop {
+        let view = session.task_operation(id, "task-chat", json!({})).unwrap();
+        if view["busy"] == false { break view; }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    };
+    let original = PathBuf::from(completed["messages"][0]["logs"].as_str().unwrap());
+    let pending = original.parent().unwrap().join("pending");
+    let mut request: Value = serde_json::from_slice(&fs::read(original.join("request.json")).unwrap()).unwrap();
+    request["id"] = json!("pending");
+    request["sequence"] = json!(2);
+    fs::create_dir(&pending).unwrap();
+    fs::write(pending.join("request.json"), serde_json::to_vec(&request).unwrap()).unwrap();
+    fs::write(pending.join("status.json"), br#"{"status":"queued"}"#).unwrap();
+    drop(session);
+    let reopened = Session::open(&data, &[], vec![]).unwrap();
+    let resumed = reopened.task_operation(id, "task-chat", json!({"session":completed["session"]})).unwrap();
+    assert_eq!(resumed["busy"], true);
+    loop {
+        let view = reopened.task_operation(id, "task-chat", json!({"session":completed["session"]})).unwrap();
+        if view["busy"] == false {
+            assert_eq!(view["messages"][1]["status"], "ready", "{view}");
+            assert_eq!(view["messages"].as_array().unwrap().len(), 2);
+            assert_eq!(view["messages"][0], completed["messages"][0]);
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+}
+
+#[test]
+fn chat_retains_operation_error_when_status_storage_becomes_unreadable() {
+    let (fixture, _, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.control_task(id, "stop").unwrap();
+    let revision = session.task_operation(id, "task-chat", json!({})).unwrap()["revision"].clone();
+    session.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"broken-storage","text":"slow-analysis"})).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    let directory = loop {
+        let view = session.task_operation(id, "task-chat", json!({})).unwrap();
+        if view["messages"][0]["status"] == "analyzing" { break PathBuf::from(view["messages"][0]["logs"].as_str().unwrap()); }
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    };
+    fs::remove_file(directory.join("status.json")).unwrap();
+    fs::create_dir(directory.join("status.json")).unwrap();
+    while !data.join("native-runs").join(id).join("chat-queue-error.json").is_file() {
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let error: Value = serde_json::from_slice(&fs::read(directory.join("task-operation-error.json")).unwrap()).unwrap();
+    assert!(!error["error"].as_str().unwrap().is_empty());
+    assert!(directory.join("request.json").is_file());
+    assert!(session.task_operation(id, "task-chat", json!({})).is_err());
 }

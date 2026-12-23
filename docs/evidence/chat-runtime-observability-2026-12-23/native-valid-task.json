@@ -1,0 +1,1 @@
+{"version":1,"task":{"id":"task-1","name":"Native direct check","status":"Succeeded","modules":[{"id":"module-1","name":"native module","status":"Succeeded"}]},"commands":[{"task_id":"task-1","module_id":"module-1","program":"/bin/pwd","args":[],"cwd":"/tmp"}],"details":{"module-1":"exit status: 0"},"attempts":{"module-1":1},"agent":null,"legacy":false,"retention":null}

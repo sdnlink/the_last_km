@@ -1,0 +1,63 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 2m 14s
+     Running tests/agent_workflow.rs (target/debug/deps/agent_workflow-114f93a6eec457ba)
+
+running 1 test
+test chat_reports_stdout_provider_failure_and_accepts_pending_messages ... FAILED
+
+failures:
+
+---- chat_reports_stdout_provider_failure_and_accepts_pending_messages stdout ----
+
+thread 'chat_reports_stdout_provider_failure_and_accepts_pending_messages' (60) panicked at crates/auto-monitor-core/tests/agent_workflow.rs:8998:5:
+角色执行失败：exit status: 1 None；原始日志 /tmp/native-agent-59-0/data/native-runs/task-1/monitor-diagnoses/3c3f4a3674a6520bdbbc19bbd016c8f7245ed9431c622fb323b602e246c20847/chat/error/attempt-1/turns/000001
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    chat_reports_stdout_provider_failure_and_accepts_pending_messages
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 166 filtered out; finished in 0.19s
+
+error: test failed, to rerun pass `-p auto-monitor-core --test agent_workflow`
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 137 个当前构建根及 531 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 1 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 192 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/x86_64-pc-windows-gnu/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 2 个当前构建根及 2 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/aarch64-apple-darwin/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 2 个当前构建根及 2 个依赖节点"
+    }
+  ]
+}

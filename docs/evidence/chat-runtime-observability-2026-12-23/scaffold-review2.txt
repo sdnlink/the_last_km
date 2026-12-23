@@ -1,0 +1,13 @@
+框架第二轮只读审核（2026-12-23）
+
+结论：框架通过，无框架阻断。
+
+本轮读取 docs/design/chat-runtime-observability/addendum-scaffold.json，并复核 activate_chat 源码，其余函数签名与位置沿用上一轮实际核对结果。
+
+1. APP_DISMISS 已在 content 明确为 implementation 阶段计划接线的模块初始化调用，当前尚未执行。functions 中 initializeDialogDismiss() 应据此解释为计划调用表达式，而非现存函数声明；上一轮清单与实际阶段不一致的问题已解除。
+2. 已新增 CONTINUE_ACTIVATE，登记 crates/auto-monitor-core/src/monitor_diagnosis.rs:128 的 activate_chat，签名 pub(crate) fn activate_chat(&self, run: &Path, workspace_busy: bool) -> Result<(), String> 与源码一致，并关联 CONTINUE1。现有函数确实核对 binding/calls、重新计算完整 revision 并结合 active_since/workspace_busy 决定执行模式，作为本阶段直接复用入口合理。
+3. initializeDialogDismiss、rebind_chat 两个新增占位和 chat_prepare、task_chat、run_chat_queue、taskChatDialog 既有入口的清单/签名未发生影响前轮结论的变化。两个占位仍属框架产物，不能据此推断功能已实现。
+
+上一轮关于后端条目关联 LABEL1 的建议仍属非阻断的追溯精度建议；可见 AI 标签删除与无障碍保留的实际职责落在 CONTINUE_UI。
+
+本结论仅通过框架阶段，不等同于伪代码、函数契约、实现或行为验收通过。后续仍须遵循已通过设计，包括逐操作完整 revision 复核和执行期间互斥。此次仅写入本回执，未修改源码或设计文件，未执行构建和行为测试。

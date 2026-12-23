@@ -1,0 +1,36 @@
+{
+  "sampled_at": "2026-12-23T16:15:04+0800",
+  "seconds": 10.012129398994148,
+  "processes": [
+    {
+      "pid": "10",
+      "name": "xvfb-run",
+      "command": "/bin/sh /usr/bin/xvfb-run -a -s -screen 0 1280x900x24 bash -c \n dist=/home/skn/code/auto_moniter/dist/native/linux-x86_64\n \"$dist/auto-monitor-desktop\" --data-dir /tmp/am-chat-observability/x11-running/task-data > /tmp/am-chat-observability/x11-running/window.log 2>&1 &\n app=$!\n trap \"kill $app 2>/dev/null || true\" EXIT\n sleep 7\n xdotool key --clearmodifiers ctrl+Return\n sleep 2\n python3 /tmp/am-chat-observability/sample-x11.py > /tmp/am-chat-observability/x11-running/cpu.json\n xdotool search --onlyvisible --pid \"$app\" > /tmp/am-chat-observability/x11-running/windows.txt || true\n ",
+      "cpu_percent": 0.0
+    },
+    {
+      "pid": "20",
+      "name": "Xvfb",
+      "command": "Xvfb :141 -screen 0 1280x900x24 -nolisten tcp -auth /tmp/xvfb-run.paptpc/Xauthority ",
+      "cpu_percent": 29.26
+    },
+    {
+      "pid": "24",
+      "name": "ld-linux-x86-64",
+      "command": "/home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/x86_64-conda-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2 --library-path /home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/lib:/home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/x86_64-conda-linux-gnu/sysroot/lib64:/home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/x86_64-conda-linux-gnu/sysroot/usr/lib64 /home/skn/code/auto_moniter/dist/native/linux-x86_64/libexec/auto-monitor-desktop-core --data-dir /tmp/am-chat-observability/x11-running/task-data ",
+      "cpu_percent": 18.48
+    },
+    {
+      "pid": "68",
+      "name": "ld-linux-x86-64",
+      "command": "/home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/x86_64-conda-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2 --library-path /home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/lib:/home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/x86_64-conda-linux-gnu/sysroot/lib64:/home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/x86_64-conda-linux-gnu/sysroot/usr/lib64 /home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/libexec/webkit2gtk-4.1/WebKitNetworkProcess.real 1 15 17 ",
+      "cpu_percent": 0.0
+    },
+    {
+      "pid": "71",
+      "name": "ld-linux-x86-64",
+      "command": "/home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/x86_64-conda-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2 --library-path /home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/lib:/home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/x86_64-conda-linux-gnu/sysroot/lib64:/home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/x86_64-conda-linux-gnu/sysroot/usr/lib64 /home/skn/code/auto_moniter/dist/native/linux-x86_64/runtime/libexec/webkit2gtk-4.1/WebKitWebProcess.real 26 15 19 ",
+      "cpu_percent": 18.38
+    }
+  ]
+}

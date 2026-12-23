@@ -1,0 +1,18 @@
+
+running 12 tests
+test chat_retains_operation_error_when_status_storage_becomes_unreadable ... ok
+test chat_running_marker_keeps_analysis_readonly_and_tasks_independent ... ok
+test chat_restarts_durable_pending_messages_after_reopening ... ok
+test chat_reports_stdout_provider_failure_and_accepts_pending_messages ... ok
+test bounded_transport_recovery_retries_the_reviewer_without_reexecuting_the_worker ... ok
+test task_chat_executes_in_current_worktree_and_retains_changes ... ok
+test task_chat_codex_runs_host_commands_and_formal_operations ... ok
+test task_chat_routes_requirements_and_uses_per_message_models ... ok
+test mcp_roles_complete_planning_implementation_review_and_git_delivery ... ok
+test task_chat_reuses_native_analysis_and_recovers_saved_conversation ... ok
+test transport_retry_limit_survives_reopening_and_pause_blocks_automatic_recovery ... ok
+test task_chat_externalizes_large_evidence_and_explains_executor_overflow has been running for over 60 seconds
+test task_chat_externalizes_large_evidence_and_explains_executor_overflow ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 158 filtered out; finished in 111.32s
+

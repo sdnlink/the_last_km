@@ -1,0 +1,13 @@
+伪代码第二轮只读审核（2026-12-23）
+
+结论：伪代码通过，无伪代码阶段阻断。
+
+本轮实际读取 docs/design/chat-runtime-observability/addendum-pseudocode.json，对照前轮已审核设计、框架清单与 P1/P2 要求复核。
+
+P1 已解除：DIALOG_DISMISS 明确先将共享手势复制到局部 snapshot，再清空共享记录，仅用 snapshot 核对 released、target、pointerId 和坐标。结合既有 outside(event) 的 dialog:modal/边框外校验、pointerup 同指针同 modal 规则及 pointercancel/blur/close/toggle 重置，能够表达正常点击关闭与不同指针、取消、内外拖拽不误关的设计要求。每次 click 消费共享记录，不能复用旧手势。
+
+P2 已解除：CONTINUE_OPS 明确在循环外初始化 expected=request.revision，固定原 binding/calls 与 diagnosis.error fallback。每项操作前重新计算完整 Failure.id，比较 expected、原 binding/calls、operations_allowed 与占用规则；失配拒绝并停止。仅同一受保护批次中操作成功后，以相同 fallback 重读结果更新局部 expected，不重写原 request、不在下一项重置 expected。取消/失败停止、start/resume 末项和 pending 不自动重放均已明确。
+
+函数清单和签名与前轮框架保持一致；历史目录与当前执行证据分离、消息 ID 幂等冲突、can_continue/currentRevision 前后端语义、旧响应隔离和 AI 标签移除的无障碍保留未出现新的设计偏离。执行互斥、旧报告/摘要不提供授权及原有恢复规则继续以已通过设计为约束。
+
+本结论仅通过伪代码阶段，不等同于函数契约、实现或行为验收通过。实际指针事件、完整 revision 变化、并发占用与取消恢复仍需后续版本绑定的真实证据。本轮仅写入本回执，未修改源码或设计文件，未运行构建和行为测试。

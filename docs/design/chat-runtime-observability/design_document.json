@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "CHATERR1",
+    "CHATQUEUE1",
+    "CHATQUEUE2",
+    "CHATSTEPS1",
+    "CHATMENU1",
+    "CHATASYNC1",
+    "CHATFEED1",
+    "CHATAI1",
+    "CHATCHECK1"
+  ],
+  "content": "目标：用户可以定位角色执行错误，在任务运行或对话忙碌时继续提交消息，并查看真实工具执行步骤。CHATERR1：从已脱敏 stdout 的 error/turn.failed JSON 事件及 stderr 尾部提取有界错误，保留退出状态、中断原因、HTTP 状态、request id 和日志路径；无错误仍准确回退，不显示 None。上下文超限和网络重试超时也附实际错误。CHATQUEUE1：复用每条对话 request.json/status.json 持久化 queued 状态，消息幂等、内容冲突拒绝，单任务串行消费。新消息不会将正在执行消息改成中断；消费时根据前一条已完成结果重组上下文。运行中的任务仍使用原只读快照分析，不能并发写当前工作树。CHATQUEUE2：刷新能读排队状态，重启不自动重放已执行消息或未完成副作用；持久队列由正常 get/send 唤醒，原 analyzing 消息保留为中断并可重发。取消当前回复时停止当前批次并将排队消息标为取消，保留请求、预算和日志。失效故障版本的已接收消息仍按原会话绑定处理，不把它冒充当前恢复授权。CHATSTEPS1：从真实执行器 JSON 事件提取 command_execution/tool_call/mcp_tool_call 及 Claude tool_use/tool_result，按工具调用编号更新执行中/成功/失败、命令、输出和退出码，逐块持久化并通过 task-chat history 返回。只展示实际事件，不执行其中内容；输出有界且脱敏，原日志保留。UI 使用 details/summary 实现逐步骤展开，纯文本渲染防止 HTML 注入，保留阅读位置、IME、Shift Enter、原正文和错误。忙碌时保留发送和停止两个按钮，排队有明确状态。沿现有 task-chat HTTP/IPC，无新增依赖；旧消息缺 queue/activity 字段按原格式读取。验证：临时仓库的原生 Session/HTTP 复现503、排队、单写入、取消、刷新与重启；Chrome桌面和窄屏验证真实界面及步骤；LLVM/V8核验本次生产可执行行覆盖。范围不包含修改业务任务、预算、冻结证据、发布或自动恢复 task-4。 出队须重新核对任务占用和故障版本，旧绑定只能只读分析且不能执行task_operations；重启仅续接queued，analyzing保留中断不重放。取消当前批次及排队消息，不改变业务任务状态。工具JSON分片完整后处理，输出上限8192字符，快照原子保存；缺终结事件显示中断、退出码缺失显示未知，不推断成功。CHATMENU1：去掉顶部AI对话及运行暂停停止按钮组，保留标题右侧任务菜单入口并右对齐；弹出菜单对齐触发按钮右边缘且限制窗口范围，原操作和键盘菜单保持可达。 CHATASYNC1：不同任务、菜单和只读接口独立异步推进，不用全局任务队列阻塞菜单。只在保存消息、出队检查、写入权交接时短时持锁，不在模型调用和磁盘大读取时持锁。CHATFEED1：人工消息、AI回答和流水线输出始终保留在同一执行页；新事件只追加，不自动切换视图、替换人工消息或清空草稿。未跟随最新时保持阅读位置。 CHATAI1：移除页面、任务菜单及AI回复下修正角色报告按钮和人工编辑入口；通过AI对话既有task_operations的retry-report等正式入口提交修正，不移除后端版本/协议校验。 CHATCHECK1：checkbox固定14px方形并覆盖form input通用min-height34px，不改变密钥清除语义。",
+  "functions": []
+}

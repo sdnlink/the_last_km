@@ -17,14 +17,15 @@ for (const width of [1100, 390]) test('incremental chat rendering at ' + width +
   const browser = await chromium.launch({executablePath:process.env.CHROME_BIN || '/usr/bin/google-chrome',headless:true,args:['--no-sandbox']});
   t.after(async () => { await browser.close(); server.kill(); await new Promise(resolve => server.once('exit', resolve)); await rm(directory,{recursive:true,force:true}); });
   const page = await browser.newPage({viewport:{width,height:900}});
-  await page.goto(url);
   if (process.env.AUTO_MONITOR_UI_COVERAGE) await page.coverage.startJSCoverage({resetOnNavigation:false});
+  await page.goto(url);
   const result = await page.evaluate(async () => {
     const {taskChatDialog} = await import('/supervision-ui.js');
     const pause = ms => new Promise(resolve => setTimeout(resolve,ms));
     const rows = Array.from({length:200}, (_,index) => ({id:String(index),text:'历史问题 '+index,summary:'历史结论 '+index,status:'ready'}));
+    let newer = false;
     let busy = false, reads = 0, failSend = false, nextId = '', live = '开始', summary = '';
-    const snapshot = () => ({revision:'r',current_revision:'r',session:'s',busy,sessions:[{id:'s',title:'会话'}],messages:rows});
+    const snapshot = () => ({revision:'r',current_revision:'r',session:'s',read_only:newer,can_continue:newer,current_revision:newer?'r2':'r',busy,sessions:[{id:'s',title:'会话'}],messages:rows});
     const transport = {
       serviceOperation:async () => ({}),
       taskOperation:async (id, action, payload) => {
@@ -40,6 +41,9 @@ for (const width of [1100, 390]) test('incremental chat rendering at ' + width +
       },
     };
     document.body.replaceChildren();
+    const checkboxForm=document.createElement('form'),checkbox=document.createElement('input');checkbox.type='checkbox';checkboxForm.append(checkbox);document.body.append(checkboxForm);
+    const checkboxBounds=checkbox.getBoundingClientRect();const squareCheckbox=checkboxBounds.width===14&&checkboxBounds.height===14;
+
     const scroll = document.createElement('div'); scroll.style.cssText = 'height:600px;overflow:auto;width:100%';
     document.body.append(scroll);
     const dialog = taskChatDialog({id:'probe',kind:'agent'},transport,()=>{},()=>{});
@@ -66,6 +70,15 @@ for (const width of [1100, 390]) test('incremental chat rendering at ' + width +
       outputLatencies.push(performance.now()-changed);
     }
     const sameAnswerText = answer.firstChild === answerText;
+    newer = true; dialog.history.querySelector('[data-refresh]').click(); await pause(350);
+    const canSendWhileBusy = !form.querySelector('[type=submit]').disabled && !form.querySelector('[type=submit]').hidden;
+    rows.at(-1).activities=[{id:'shell',tool:'Shell',command:'echo <unsafe>',output:'working',status:'in_progress',exit_code:null}];
+    const toolRefresh = dialog.history.querySelector('[data-refresh]'); toolRefresh.click(); await pause(350);
+    const toolDetail=message.querySelector('.chat-tools details'); toolDetail.open=true;
+    rows.at(-1).activities[0].status='failed';rows.at(-1).activities[0].exit_code=2;rows.at(-1).activities[0].output='HTTP 503 request id: ui-503';
+    toolRefresh.click(); await pause(350);
+    const realSteps=toolDetail.open && toolDetail.textContent.includes('失败') && toolDetail.textContent.includes('ui-503') && !toolDetail.querySelector('unsafe');
+
     scroll.scrollTop = 30;
     live += '\n'+('Task<Void, Never> 和 func \u0060continue\u0060()。'.repeat(150));
     rows.at(-1).live_output = live;
@@ -90,10 +103,10 @@ for (const width of [1100, 390]) test('incremental chat rendering at ' + width +
     dialog.setVisible(false); const before=reads; await pause(400);
     const stopped = reads === before;
     observer.disconnect();
-    return {immediate,humanLatency,retained,sameAnswerText,removals:removals-1,outputLatencies,readingPosition,fullBody,completeSteps,noOverflow,deduplicated,failedBodyKept,rolledBack,reusedId,stopped};
+    return {squareCheckbox,canSendWhileBusy,realSteps,immediate,humanLatency,retained,sameAnswerText,removals:removals-1,outputLatencies,readingPosition,fullBody,completeSteps,noOverflow,deduplicated,failedBodyKept,rolledBack,reusedId,stopped};
   });
   console.log(JSON.stringify({width,...result}));
-  for (const name of ['immediate','retained','sameAnswerText','fullBody','completeSteps','noOverflow','deduplicated','failedBodyKept','rolledBack','reusedId','stopped']) assert.equal(result[name],true,name);
+  for (const name of ['squareCheckbox','canSendWhileBusy','realSteps','immediate','retained','sameAnswerText','fullBody','completeSteps','noOverflow','deduplicated','failedBodyKept','rolledBack','reusedId','stopped']) assert.equal(result[name],true,name);
   assert.ok(result.humanLatency < 150);
   assert.ok(Math.max(...result.outputLatencies) < 500);
   assert.equal(result.readingPosition,30);

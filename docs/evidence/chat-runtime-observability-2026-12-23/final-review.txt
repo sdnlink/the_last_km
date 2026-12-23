@@ -1,0 +1,29 @@
+最终只读审核（2026-12-23）
+
+结论：当前范围功能与性能改动有有效通过证据，前轮 I1 源码问题已解除；最终交付验收暂不通过。阻断为覆盖率未达仓库要求且 Rust 覆盖导出存在候选不匹配警告、原生键盘创建任务失败补测尚未完成。不得宣称全部验收或 100% 覆盖通过。
+
+源码复核：
+console_session.rs:244、:267 已直接使用 Failure.id 比较/更新 expected_revision，不再读取无关 chat_history 或 .ok() 吞错；原 fallback、循环外 expected、原 binding/calls、失败停止保持。CSS diff 删除已审 loading spin、execution-pulse、chat-pulse、无引用 keyframes 与延迟规则，保留静态尺寸/颜色、状态选择器和 reduced-motion；未发现此次删除动画新增的明确功能错误。弹窗、续发、同 ID 跨 revision 拒绝与会话连续视图沿前轮静态审核范围，未发现新的明确阻断缺陷。
+
+实际通过回执：
+- coverage-final.log：6 个单元测试及 7 个集成测试通过，分别有 188/161 filtered out。是聚焦回归，不是全仓 Rust 全量测试。
+- stale-operation.log：1 个集成测试通过，167 filtered out。对照实际测试源码，新增部分在分析期间断言 start_task 被拒绝，仅修改 last_error 而保持 binding/calls 后断言消息因版本变化失败，预算 max_agent_calls 保持不变。支持完整 revision 和启动互斥的所述结论。
+- browser-runtime-final.log：桌面 1100px、窄屏 390px 两项 runtime 均通过，0 fail/skip。
+- browser-final3.log：两个 rendering 均通过；同一批 runtime 桌面用例失败，窄屏通过，因此该文件整体是 3 pass/1 fail，不能称整批通过。失败原文为 getByText(排队中) 同时匹配两条消息的 strict mode violation；同时排队本身是允许状态，属于该日志显示的测试定位不唯一，仍需保留原始失败。随后独立 runtime-final 两项通过可作为相应复测证据，不能抹除前次失败。
+
+覆盖率交付阻断：
+已实际读取 rust-changed-lines.json、js-changed-lines.json 和 coverage-summary.log。导出记录值如下，仅代表报告测量口径，未认定可靠绑定最终候选：
+- Rust agent_turn.rs 36/40，console_session.rs 123/137；chat_output.rs 37/37、input_review.rs 14/14、monitor_diagnosis.rs 42/42。
+- JS app.js 13/14，layout.js 30/30，supervision-ui.js 34/35，workspace-ui.js 4/5，task-management-ui.js 1/1。
+上述文件是累计变更测量范围，并非本审核扩大源码范围；报告明确仍有未命中行。更关键的是 coverage-summary.log 提示 profile data may be out of date - object is newer 与 6 functions have mismatched data，不能把其满覆盖子项视为最终可信的候选覆盖结论。应针对相同源码/二进制重新采集并导出匹配 profile，覆盖本次全部增改可执行行及错误/恢复分支；缺口保持未满足，不通过扩大忽略、缩小有效范围或自报 100% 消除。测试通过数量不替代覆盖证据。
+
+性能证据及适用范围：
+两份默认动画基线 animations-on.json/default-baseline2.json 的 10 秒 Xvfb 为 31.87%/29.26%；候选 candidate1.json/cpu.json 两次约 10 秒 Xvfb 都为 0.00%，WebKitWebProcess 为 1.10%/0.70%，应用为 2.00%/1.50%。较新样本记录了启动命令及进程身份，同为 1280x900 原生窗口与 sleep 任务脚本；本轮检查该隔离配置目录已无 gtk-3.0/settings.ini，符合撤销先前 GTK 禁动画干预的方向。未单独采集进程运行时 GTK/motion 属性和各采样时任务存活快照，保持这项证据限度。
+数据支持本机独立原生 Xvfb 条件下持续图形 CPU 明显下降；0.00% 是该时长与取整精度下的观察，不是永远零开销，不能计算为无限倍收益。宿主 Xorg 尚无同负载候选前后采样，不能宣称所有桌面环境或实际宿主 Xorg 已修复。
+
+原生制品与交付限制：
+desktop-build.log 记录原生图形程序生成并产出 dist/native/linux-x86_64/AutoMonitor-x86_64.run；文件确实存在且可执行，当前大小 215317317 字节。此次只读计算 SHA-256：587bb4595095ffa3e4f4a624314c260c3bfb999038e1254cfe73b82a669c8fb3。这绑定当前文件，不逆向证明历史测试日志全部运行的是该制品。
+旧 verify-desktop-native.sh 键盘创建任务失败已由用户报告，独立补测尚未交成功回执。native-window.log 可见 FUSE 缺失、dconf 只读与 bus 连接错误，不能据此认定创建失败必然为环境原因或产品问题；需保持原失败，核对测试准备/键盘定位及实际持久化任务结果后给出原生入口回执。Chrome/HTTP 测试和能打开原生窗口均不能替代该验收。
+还未获得该 .run 脱离项目构建目录安装运行、宿主 glibc/图形库兼容及运行时无 Python/Conda 工具依赖的完整验收记录。采样命令使用发行目录中的私有 loader/运行库，不等同于依赖宿主 Conda，但也不能凭此认定安装后全部可迁移。不得把“已生成原生包”写作“原生功能迁移与安装运行验收全部完成”。
+
+交接：可以报告聚焦功能回归通过和本机独立原生性能改善；最终交付仍需匹配候选的覆盖率原始回执、覆盖缺口闭合及原生创建任务补测/发行运行验收。若只能交付当前候选，应明确这些未满足项，不能标记整体验收通过。本轮仅生成本回执，未修改源码、设计、测试或宿主配置，未另行运行构建/测试/采样。

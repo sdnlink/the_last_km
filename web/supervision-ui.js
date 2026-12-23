@@ -1,3 +1,6 @@
+// AM-CONTRACT CONTINUE_UI: 输入沿冻结签名，约束：available=agent且(!readOnly或can_continue)，发送pending.revision=currentRevision，刷新冲突保留草稿；移除chat-role可见节点与引用，正文p aria-label=助手回复；保留正文、工具步骤、队列状态和错误重试；异步返回继续既有session/state/view防旧响应覆盖，发送成功后才清同文草稿。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
+// AM-CONTRACT CHAT_RENDER: 输入沿冻结签名，职责：busy时继续显示发送和停止，提交新消息乐观显示queued，保留用户正在输入的下一条草稿；按实际activities增量创建details/summary和纯文本命令输出，保留展开状态及阅读位置；显示排队/执行中/成功/失败/中断/未知，移除修正报告按钮，具体错误包括超限原文可查看。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
+// AM-CONTRACT CHAT_LAYOUT: 输入沿冻结签名，职责：人工对话区成为统一feed的永久子节点，切执行视图不会隐藏消息；去掉依赖顶部AI按钮的导航，原菜单和底部输入可打开对话。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT SMOOTH_RENDER: 输入沿现有签名和任务版本，输出保留完整正文、原错误及会话状态；发送即时反馈、按id增量更新，轮询串行且随隐藏停止；失败保留草稿和幂等id，绑定错误明确指引且不放行。验收SMOOTH1、SMOOTH2、FULL1
 // AM-CONTRACT LIVE_RENDER: 沿原会话与角色输出协议提供实时助手正文，输入按签名，保留旧数据、取消、失败与预算，文件错误明确返回。验收LIVE1、LIVE2
 // AM-CONTRACT FEED_LAYOUT: 接收既有任务DOM与接口，执行区单一消息流，程序左侧人工右侧，会话管理经任务操作popover；保留草稿、错误、取消和原持久化协议。验收FEED1、FEED2
@@ -122,7 +125,7 @@ export function taskMonitorPanel(task,transport,followup){
     recoveryRevision=result.recovery?.revision||null;
     analyze.disabled=analyzing||result.status==='unavailable';
     analyze.textContent=['failed','ready'].includes(result.status)?'重新生成 AI 建议':'生成 AI 建议';
-    correct.hidden=result.report_available!==true;
+    correct.hidden=true;
     status.textContent=analyzing?'Referee 正在诊断':result.status==='ready'?'Referee 修正建议':'';
     summary.textContent=result.summary||'';
     steps.replaceChildren(...items(result.steps||[]));
@@ -283,7 +286,7 @@ export function taskChatWorkspace(page, chat, trigger) {
   for (const node of chat.querySelectorAll(':scope > .form-actions')) historyArea.append(node);
   const feed = work.querySelector('.execution-conclusion-pane');
   feed.append(historyArea);
-  chat.messageArea = historyArea; chat.workspaceHistory = feed;
+  chat.messageArea = historyArea; chat.workspaceHistory = feed.closest('.execution-feed');
   chat.history.querySelector('[data-reason]').hidden = true;
   chat.history.querySelector('[data-status]').classList.add('visually-hidden');
   const composer = page.querySelector(':scope > .workspace-composer');
@@ -303,8 +306,7 @@ export function taskChatWorkspace(page, chat, trigger) {
   layout.append(work, chat); page.append(layout); page.classList.add('has-task-chat');
   let active = false;
   chat.openChat = () => {
-    trigger.closest('.task-toolbar').querySelector('[role=tab][id$="-activity-tab"]').click();
-    trigger.closest('.task-toolbar').querySelector('[role=menuitemradio][aria-controls$="-conclusions"]').click();
+    page.dispatchEvent(new Event('show-task-activity'));
     composer.dataset.deliveryExpanded = 'true'; composer.syncInput(true);
     trigger.setAttribute('aria-expanded', 'true');
     if (active) chatForm.querySelector('textarea').focus();
@@ -321,7 +323,7 @@ export function taskChatDialog(task, transport, correct, replan) {
   const dialog = document.createElement('aside');
   dialog.className = 'task-chat-panel';
   dialog.setAttribute('aria-label', '任务 AI 对话');
-  dialog.innerHTML = '<section class="chat-history"><div class=chat-sessions><label>会话<select aria-label=会话></select></label><button type=button data-new>新建会话</button><button type=button data-delete>删除会话</button><button type=button data-clear>清理历史</button><button type=button data-refresh>刷新对话</button><button type=button data-close>收起对话</button></div><p data-compression role=status></p><div data-messages role="log" aria-label="对话记录"></div></section><p data-reason></p><p data-status role="status"></p><p data-error role="alert" hidden></p><div class="form-actions"><button type="button" data-correct>修正角色报告</button><button type="button" data-cancel hidden>取消分析</button></div><form data-chat-form><label>询问 AI<textarea name="question" rows="3" required placeholder="输入需求、项目管理指令或问题"></textarea></label><button type="submit">发送</button></form>';
+  dialog.innerHTML = '<section class="chat-history"><div class=chat-sessions><label>会话<select aria-label=会话></select></label><button type=button data-new>新建会话</button><button type=button data-delete>删除会话</button><button type=button data-clear>清理历史</button><button type=button data-refresh>刷新对话</button><button type=button data-close>收起对话</button></div><p data-compression role=status></p><div data-messages role="log" aria-label="对话记录"></div></section><p data-reason></p><p data-status role="status"></p><p data-error role="alert" hidden></p><div class="form-actions"><button type="button" data-cancel hidden>取消分析</button></div><form data-chat-form><label>询问 AI<textarea name="question" rows="3" required placeholder="输入需求、项目管理指令或问题"></textarea></label><button type="submit">发送</button></form>';
   const history = dialog.querySelector('.chat-history');
   dialog.history = history;
   const get = selector => dialog.querySelector(selector) || history.querySelector(selector) || dialog.messageArea?.querySelector(selector);
@@ -373,7 +375,7 @@ export function taskChatDialog(task, transport, correct, replan) {
     model.placeholder = role.model || '沿用 Reviewer'; updateEfforts(); configurationLoaded = true;
   }
   let current = task, revision = '', busy = false, pending = null, timer = null, loading = false;
-  let visible = false, transcriptKey = '', stateKey = '', failureKey = '', scrollPosition = 0, session = '', readOnly = false, currentRevision = '';
+  let visible = false, transcriptKey = '', stateKey = '', failureKey = '', scrollPosition = 0, session = '', readOnly = false, canContinue = false, currentRevision = '';
   const drafts = new Map(), messageNodes = new Map();
   let lastView = null, reading = false, sessionsKey = '';
   const confirmation = document.createElement('section');
@@ -388,15 +390,15 @@ export function taskChatDialog(task, transport, correct, replan) {
   let confirmationState = null;
   for (const selector of ['[data-reason]','[data-status]','[data-error]']) history.append(get(selector));
   const operation = payload => transport.taskOperation(task.id, 'task-chat', {session, ...payload});
-  const available = () => !readOnly && current.kind === 'agent';
+  const available = () => (!readOnly || canContinue) && current.kind === 'agent';
   function controls() {
     if (loading || busy || !available() || confirmationState?.session !== session || confirmationState?.revision !== currentRevision) {
       confirmationState = null; confirmation.hidden = true;
     }
-    send.disabled = loading || busy || !revision || !available();
-    send.hidden = busy;
+    send.disabled = loading || !revision || !available();
+    send.hidden = false;
     stop.hidden = !busy; stop.disabled = loading;
-    get('[data-correct]').disabled = busy || !available();
+
     for (const name of ['new','delete','clear']) get('[data-'+name+']').disabled = busy || loading || current.kind !== 'agent';
     model.disabled = effort.disabled = loading || busy;
     get('.chat-sessions select').disabled = loading || busy;
@@ -404,11 +406,11 @@ export function taskChatDialog(task, transport, correct, replan) {
   function showError(reason) { error.textContent = reason.message || String(reason); error.hidden = false; }
   function render(value, optimistic = false) {
     if (!optimistic) lastView = value;
-    revision = value.revision; currentRevision = value.current_revision || revision; busy = value.busy; readOnly = value.read_only === true;
+    revision = value.revision; currentRevision = value.current_revision || revision; busy = value.busy; readOnly = value.read_only === true; canContinue = value.can_continue === true;
     const selected = value.session || '';
     if (selected !== session) {
       drafts.set(session, {text:input.value,scroll:dialog.workspaceHistory.scrollTop});
-      const draft = drafts.get(selected); input.value = draft?.text || ''; scrollPosition = draft?.scroll || 0;
+      const draft = drafts.get(selected); input.value = draft?.text ?? (session ? '' : input.value); scrollPosition = draft?.scroll || 0;
     }
     session = selected;
     const select = get('.chat-sessions select'), nextSessions = JSON.stringify([session, value.sessions]);
@@ -424,8 +426,9 @@ export function taskChatDialog(task, transport, correct, replan) {
     }
     get('[data-compression]').textContent = value.compression?.summary ? '上下文已自动压缩，原始消息保留' : '';
     get('[data-reason]').textContent = value.reason || '';
-    get('[data-correct]').hidden = !value.report_available;
-    get('[data-status]').textContent = busy ? 'AI 正在分析' : available() ? '可继续提问' : '历史会话仅供查看，请新建会话';
+    if (value.queue_error) showError(value.queue_error);
+
+    get('[data-status]').textContent = busy ? 'AI 正在处理，可继续发送' : available() ? '可继续提问' : '历史会话仅供查看，请新建会话';
     const transcript = get('[data-messages]'), scroll = dialog.workspaceHistory;
     const position = scroll.scrollTop, follow = scroll.scrollHeight - scroll.clientHeight - position < 40;
     if (scrollPosition > 0) scroll.closest('.execution-feed')?.querySelector('.log-tail-follow[aria-label="执行结论：跟随最新"][aria-pressed="true"]')?.click();
@@ -437,8 +440,8 @@ export function taskChatDialog(task, transport, correct, replan) {
       let node = messageNodes.get(row.id);
       if (!node) {
         const message = document.createElement('article'); message.dataset.messageId = row.id;
-        message.innerHTML = '<p class="chat-question"></p><p class="chat-role">AI</p><p class="chat-answer"></p><ol></ol><div class="chat-activity" role="status" aria-label="AI 正在生成"><span class="chat-activity-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><time></time></div><p class="chat-message-error" role="alert"></p><button type="button" hidden></button>';
-        node = {message, key:'', question:message.querySelector('.chat-question'), role:message.querySelector('.chat-role'), answer:message.querySelector('.chat-answer'), steps:message.querySelector('ol'), activity:message.querySelector('.chat-activity'), failure:message.querySelector('.chat-message-error'), retry:message.querySelector('button')};
+        message.innerHTML = '<p class="chat-question"></p><p class="chat-answer" aria-label="助手回复"></p><ol></ol><section class="chat-tools" aria-label="执行步骤"></section><div class="chat-activity" role="status" aria-label="AI 正在生成"><span class="chat-activity-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><time></time></div><p class="chat-message-error" role="alert"></p><button type="button" hidden></button>';
+        node = {message, key:'', question:message.querySelector('.chat-question'), answer:message.querySelector('.chat-answer'), steps:message.querySelector('ol'), tools:message.querySelector('.chat-tools'), toolNodes:new Map(), activity:message.querySelector('.chat-activity'), failure:message.querySelector('.chat-message-error'), retry:message.querySelector('button')};
         node.retry.addEventListener('click', () => { dialog.openChat(); input.value = node.question.textContent; pending = null; input.focus(); });
         messageNodes.set(row.id, node); transcript.append(message);
       }
@@ -450,21 +453,35 @@ export function taskChatDialog(task, transport, correct, replan) {
       const live = row.live_output || '', summary = row.summary || '';
       const messageError = row.error === 'task_id, candidate_id, or input_revision does not match' ? '对话报告绑定不匹配。请重试并按本轮 report_template 修正 task_id、candidate_id 和 input_revision，故障证据中的派单绑定仅供分析。原始错误：' + row.error : row.error;
       const body = live && summary && !live.includes(summary) ? live + '\n\n' + summary : live || summary;
-      const text = overflow ? '上下文超限，完整证据已保留。请压缩上下文后重试，或新建会话发送当前问题。' : body || (row.status === 'analyzing' ? '' : messageError || '分析未完成');
+      const text = overflow ? '上下文超限，完整证据已保留。请压缩上下文后重试，或新建会话发送当前问题。' : body || (row.status === 'queued' ? '排队中' : row.status === 'analyzing' ? '' : messageError || '分析未完成');
       const previous = node.answer.textContent;
       if (text !== previous) {
         if (previous && text.startsWith(previous)) node.answer.firstChild.appendData(text.slice(previous.length));
         else node.answer.textContent = text;
       }
-      node.answer.hidden = node.role.hidden = !text;
+      node.answer.hidden = !text;
       const stepsKey = JSON.stringify(row.steps || []);
       if (node.stepsKey !== stepsKey) {
         node.stepsKey = stepsKey; node.steps.replaceChildren();
         for (const text of row.steps || []) { const item = document.createElement('li'); item.textContent = text; node.steps.append(item); }
       }
+      const toolStatuses = {in_progress:'执行中',completed:'成功',failed:'失败',interrupted:'中断',unknown:'状态未知'};
+      for (const step of row.activities || []) {
+        let tool = node.toolNodes.get(step.id);
+        if (!tool) {
+          const detail = document.createElement('details'), title = document.createElement('summary'), command = document.createElement('pre'), output = document.createElement('pre');
+          command.setAttribute('aria-label','命令或操作'); output.setAttribute('aria-label','执行输出');
+          detail.append(title,command,output); node.tools.append(detail);
+          tool = {detail,title,command,output}; node.toolNodes.set(step.id,tool);
+        }
+        tool.detail.dataset.toolStatus = step.status;
+        tool.title.textContent = (toolStatuses[step.status] || '状态未知')+' · '+step.tool+(step.command?' · '+step.command.split('\n')[0].slice(0,160):'');
+        tool.command.textContent = step.command || '';
+        tool.output.textContent = (step.output || '')+(step.exit_code == null ? '' : '\n退出码：'+step.exit_code);
+      }
       node.activity.hidden = row.status !== 'analyzing';
       node.activity.dataset.startedAt = row.created_at || Math.floor(Date.now()/1000);
-      node.failure.hidden = !(row.status === 'failed' && body && row.error && !overflow);
+      node.failure.hidden = !(row.status === 'failed' && (body || overflow) && row.error);
       node.failure.textContent = node.failure.hidden ? '' : messageError;
       node.retry.hidden = row.status !== 'failed'; node.retry.disabled = !available();
       node.retry.textContent = overflow ? '压缩上下文后重试' : '重试此问题';
@@ -489,19 +506,19 @@ export function taskChatDialog(task, transport, correct, replan) {
     if ((!visible && !force) || !dialog.isConnected || loading || reading) return;
     reading = true;
     const requestedState = stateKey, requestedSession = session, requestedView = lastView;
-    try { await loadConfiguration(); const value = await operation({action:'get'}); if (!loading && requestedState === stateKey && requestedSession === session && requestedView === lastView) { render(value); error.hidden = true; } }
+    try { await loadConfiguration(); const value = await operation({action:'get'}); if (!loading && requestedState === stateKey && requestedSession === session && requestedView === lastView) { render(value); error.hidden = !value.queue_error; } }
     catch (reason) { showError(reason); }
     finally { reading = false; if (visible && (busy || requestedState !== stateKey || requestedSession !== session)) timer = setTimeout(refresh, 250); }
   }
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (loading || busy || !available()) return;
+    if (loading || !available()) return;
     const text = input.value;
     if (!text.trim()) return;
     dialog.openChat();
-    if (!pending || pending.text !== text || pending.revision !== revision) pending = {action:'send', id:crypto.randomUUID(), revision, session, text, execution_options:{model:model.value, reasoning_effort:effort.value}};
+    if (!pending || pending.text !== text || pending.revision !== currentRevision) pending = {action:'send', id:crypto.randomUUID(), revision:currentRevision, session, text, execution_options:{model:model.value, reasoning_effort:effort.value}};
     clearTimeout(timer); loading = true; error.hidden = true;
-    render({...lastView, busy:true, messages:[...(lastView?.messages || []), {...pending, status:'analyzing', created_at:Math.floor(Date.now()/1000)}]}, true);
+    render({...lastView, busy:true, messages:[...(lastView?.messages || []), {...pending, status:busy?'queued':'analyzing', created_at:Math.floor(Date.now()/1000)}]}, true);
     try { render(await operation(pending)); if (input.value === text) input.value = ''; pending = null; }
     catch (reason) { render(lastView); showError(reason); }
     finally { loading = false; controls(); if (visible && busy) timer = setTimeout(refresh, 250); }
@@ -546,7 +563,6 @@ export function taskChatDialog(task, transport, correct, replan) {
   get('[data-cancel]').addEventListener('click', async () => {
     try { await operation({action:'cancel'}); void refresh(); } catch (reason) { showError(reason); }
   });
-  get('[data-correct]').addEventListener('click', correct);
   dialog.setVisible = value => {
     if (visible === value) return;
     const transcript = dialog.workspaceHistory;
@@ -559,15 +575,7 @@ export function taskChatDialog(task, transport, correct, replan) {
     const next = JSON.stringify([value.status, value.workflow?.calls, value.workflow?.error]);
     if (next === stateKey) return;
     stateKey = next;
-    if (session.endsWith('/legacy')) {
-      drafts.set(session, {text:input.value,scroll:dialog.workspaceHistory.scrollTop});
-      session = ''; pending = null;
-    }
     const fault = ['Failed','Interrupted'].includes(value.status) ? JSON.stringify([value.status, value.workflow?.error]) : '';
-    if (fault && fault !== failureKey) {
-      drafts.set(session, {text:input.value,scroll:dialog.workspaceHistory.scrollTop});
-      session = ''; pending = null; dialog.openChat();
-    }
     failureKey = fault;
     if (visible) void refresh();
   };

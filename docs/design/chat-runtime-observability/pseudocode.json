@@ -1,0 +1,423 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "CHATERR1",
+    "CHATQUEUE1",
+    "CHATQUEUE2",
+    "CHATSTEPS1",
+    "CHATMENU1",
+    "CHATASYNC1",
+    "CHATFEED1",
+    "CHATAI1"
+  ],
+  "content": "逐函数实现步骤；不修改源码。",
+  "functions": [
+    {
+      "id": "CHATERR_EXTRACT",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "execution_failure_detail",
+      "signature": "fn execution_failure_detail(call: &Path) -> String",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "复用现有log_tail按stdout/stderr有界读取末尾4096字节；stdout仅提取明确error或turn.failed的message",
+        "优先终结错误，再stderr最后非空行；泛化脱敏并限制2048字符，空日志返回空字符串"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_QUEUE_NEXT",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::next_queued",
+      "signature": "pub(crate) fn next_queued(run: &Path) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "遍历所属任务会话目录并读取queued消息，按created_at/sequence/目录排序",
+        "返回首条消息的持久目录和原证据；无队列返回None；损坏文件报错不消费"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_QUEUE_ACTIVATE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::activate_chat",
+      "signature": "pub(crate) fn activate_chat(&self, run: &Path, workspace_busy: bool) -> Result<(), String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "读取本条request及当前workflow和会话历史",
+        "重新核对原故障revision、binding、calls及任务占用，过期只能analyze且禁止task_operations",
+        "用前序ready消息及摘要重组conversation；原子保存request和analyzing状态后执行"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_QUEUE_RUN",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "Session::run_chat_queue",
+      "signature": "fn run_chat_queue(&self, task_id: &str, run: &Path, control: &AtomicU8)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "每任务独立线程在短状态锁内出队并激活，input_reviews占用保持到批次完成",
+        "原execute执行模型并保存错误；正常授权消息沿既有task_operations执行与审计，旧绑定不执行操作",
+        "每条结束取下一条；取消时将queued标为failed并保留请求；空队列与移除占用在同一锁内完成",
+        "其他input_reviews[task_id]占用时在无锁状态等待50ms重查，线程保留chat占用避免新写入；需求分析结束释放原键后自动唤醒，无须修改control_listener。",
+        "模型和磁盘历史读取在全局state锁外；激活前仅短锁复制running占用状态与当前版本。执行每个task_operations前重新读取workflow并核对binding/calls及running占用；非pause/stop操作在工作区占用或绑定变化时明确拒绝并记录真实错误。"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_STEP_COLLECT",
+      "file": "crates/auto-monitor-core/src/chat_output.rs",
+      "symbol": "Preview::activities",
+      "signature": "pub fn activities(&self, finished: bool) -> Vec<Value>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "按工具事件编号返回脱敏命令、名称、输出、退出状态的快照",
+        "未终结步骤在finished时标为interrupted，缺退出状态保留unknown"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_STREAM",
+      "file": "crates/auto-monitor-core/src/chat_output.rs",
+      "symbol": "Preview::feed",
+      "signature": "pub fn feed(&mut self, bytes: &[u8]) -> Option<String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "缓冲分片直到完整JSON或换行，原正文提取保持",
+        "识别Codex command/tool/MCP事件和Claude tool_use/tool_result，按id更新同一步，输出截断标注",
+        "无有效事件不改变快照，不把外部数据执行"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_SAVE_STREAM",
+      "file": "crates/auto-monitor-core/src/input_review.rs",
+      "symbol": "execute_request",
+      "signature": "fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Outcome, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "stdout调用Preview并将正文及activities原子保存到live-output.json",
+        "调用结束持久化终结快照；保存失败明确返回，保留原日志与预算"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_SAVE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::chat_prepare",
+      "signature": "pub(crate) fn chat_prepare(&self, payload: &Value) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "原ID内容一致幂等返回，内容冲突拒绝",
+        "新消息保存queued不覆盖active消息；request保持原revision、问题和模型配置"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_HISTORY",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::chat_history",
+      "signature": "pub(crate) fn chat_history(&self) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "读取持久化消息，缺activities兼容空数组",
+        "返回activities及queued状态和原始日志路径，坏快照返回实际错误"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_ROUTE",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "Session::task_chat",
+      "signature": "fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "get/send/cancel保持版本校验；busy send先保存queued，不再拒绝",
+        "仅无chat worker时启动每任务线程；get唤醒持久queued，未完成analyzing标为中断",
+        "不在模型期间持Session锁；不同任务和菜单独立处理",
+        "只在复制record和占用时持state锁，磁盘读取释放state锁；input_reviews按任务key互斥，锁不覆盖模型调用。",
+        "每任务独立intake mutex串行保存/出队，新增Inner.chat_requests仅存各任务锁；全局input_reviews只短时查询/登记，不包住磁盘读取。"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_INVOKE",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "pub(super) fn invoke(directory: &Path, state: &mut WorkflowState, checkpoint: &RunCheckpoint, control: &AtomicU8, emit: &mut impl FnMut(&str, &[u8])) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "在失败和网络超时路径调用错误提取，保存execution.json错误并返回退出状态/中断原因/具体错误/日志路径",
+        "明确上下文超限保持中文恢复指引并附实际错误，不显示None"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_RENDER",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "busy时继续显示发送和停止，提交新消息乐观显示queued，保留用户正在输入的下一条草稿",
+        "按实际activities增量创建details/summary和纯文本命令输出，保留展开状态及阅读位置",
+        "显示排队/执行中/成功/失败/中断/未知，移除修正报告按钮，具体错误包括超限原文可查看"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "人工对话区成为统一feed的永久子节点，切执行视图不会隐藏消息",
+        "去掉依赖顶部AI按钮的导航，原菜单和底部输入可打开对话"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_MENU",
+      "file": "web/app.js",
+      "symbol": "showTaskDirectories",
+      "signature": "async function showTaskDirectories(taskId, trigger)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "移除报告修正菜单项；原运行/暂停/停止和会话管理菜单保留",
+        "popover以trigger右边缘对齐并限制窗口范围"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_CREATE",
+      "file": "web/app.js",
+      "symbol": "addTask",
+      "signature": "function addTask(task, transport)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "顶部仅显示右对齐菜单，保留不可见控制对象供菜单复用",
+        "报告修正事件改为打开AI输入，停用人工JSON编辑入口"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_UPDATE",
+      "file": "web/app.js",
+      "symbol": "updateTask",
+      "signature": "function updateTask(task)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "后台更新不再自动打开设置或替换对话，任务按钮仍正常刷新",
+        "顶部隐藏控制组的状态继续服务任务菜单"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_DASHBOARD",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard",
+      "signature": "export function executionDashboard(task)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "执行过程与结论沿既有菜单选择，保留统一对话区显示",
+        "移除修正报告入口并阻止后台输出切换视图"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_MENU_ALIGN",
+      "file": "web/workspace-ui.js",
+      "symbol": "attachWorkspaceMenu",
+      "signature": "function attachWorkspaceMenu(trigger,header,menu,options,selected,select)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "所有workspace菜单以右边缘对齐，限定视口且保留键盘导航"
+      ],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_MANAGEMENT",
+      "file": "web/task-management-ui.js",
+      "symbol": "taskManagement",
+      "signature": "export function taskManagement(task,transport,refresh,removed,report)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [
+        "删除人工JSON修正dialog及事件处理，归档删除菜单功能保留"
+      ],
+      "comment": ""
+    }
+  ]
+}

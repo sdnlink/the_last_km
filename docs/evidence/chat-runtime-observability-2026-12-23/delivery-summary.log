@@ -1,0 +1,27 @@
+{
+  "crates/auto-monitor-core/src/agent_turn.rs": {
+    "measured": 26,
+    "covered": 26,
+    "missing": []
+  },
+  "crates/auto-monitor-core/src/chat_output.rs": {
+    "measured": 37,
+    "covered": 37,
+    "missing": []
+  },
+  "crates/auto-monitor-core/src/console_session.rs": {
+    "measured": 137,
+    "covered": 137,
+    "missing": []
+  },
+  "crates/auto-monitor-core/src/input_review.rs": {
+    "measured": 14,
+    "covered": 14,
+    "missing": []
+  },
+  "crates/auto-monitor-core/src/monitor_diagnosis.rs": {
+    "measured": 42,
+    "covered": 42,
+    "missing": []
+  }
+}

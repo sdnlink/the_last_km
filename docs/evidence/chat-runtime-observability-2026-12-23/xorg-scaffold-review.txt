@@ -1,0 +1,17 @@
+Xorg 框架只读审核（2026-12-23）
+
+结论：框架通过，无框架登记阻断。
+
+实际读取 docs/design/chat-runtime-observability/xorg-scaffold.json 与已通过的 xorg-design.json，并只读核对对应 CSS 和计时源码。stage=scaffold，criterion_ids=XORG1/XORG2 与设计一致。此次为纯 CSS 规则调整，functions=[] 合理，无需新增空函数或扩大既有 JavaScript 函数清单。
+
+框架登记的实际落点全部存在于 web/style.css：
+- :151 的 .loading，对应 spin；:164 为其 keyframes。
+- :330 的 #running-tasks>span::before、:351 的 .execution-dashboard[data-active="true"] .execution-signal::before、:376 的 .task-phase[data-active="true"]::before，对应 execution-pulse；:536 为其 keyframes。
+- :1116 的 .chat-activity-dots i，对应 chat-pulse；:1119 为其 keyframes。
+登记中的 [data-active=true] 与源码的 [data-active="true"] 表达相同选择条件，不构成签名或位置不一致。实施时同步处理仅服务该动画的延迟声明等关联规则，保留静态外观与已通过设计中的 reduced-motion、hover transition 和无障碍状态边界。
+
+web/supervision-ui.js:500 已有 if (time.textContent !== elapsed) time.textContent = elapsed，支持“计时按实际秒值变化才写 DOM”的登记判断。本次无需修改 taskChatDialog 或增加函数项；不据此推断全部计时开销为零。
+
+原生构建与真实 Chrome 验证复用、保持轮询和嵌入项目 CSS 原样，与已通过设计一致。框架通过只确认范围与落点，后续仍需独立伪代码和契约阶段，以及默认 GTK 配置下同负载原生前后采样和状态/交互回归证据。当前动画仍存在属未实施状态，不是框架缺陷，不宣称性能优化完成。
+
+本轮仅写入本回执，未修改源码或设计文件，未运行构建、测试或采样。

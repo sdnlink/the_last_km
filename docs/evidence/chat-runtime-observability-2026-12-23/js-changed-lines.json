@@ -1,0 +1,27 @@
+{
+  "web/app.js": {
+    "measured": 14,
+    "covered": 14,
+    "missing": []
+  },
+  "web/layout.js": {
+    "measured": 30,
+    "covered": 30,
+    "missing": []
+  },
+  "web/supervision-ui.js": {
+    "measured": 35,
+    "covered": 35,
+    "missing": []
+  },
+  "web/workspace-ui.js": {
+    "measured": 5,
+    "covered": 5,
+    "missing": []
+  },
+  "web/task-management-ui.js": {
+    "measured": 1,
+    "covered": 1,
+    "missing": []
+  }
+}

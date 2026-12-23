@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "DIALOG1",
+    "CONTINUE1",
+    "LABEL1"
+  ],
+  "content": "现有layout/app初始化、task_chat/queue/chat_prepare/taskChatDialog复用，仅新增幂等document弹窗关闭初始化与Failure.rebind_chat，实际新函数暂占位，既有函数保持。 APP_DISMISS明确是实施阶段计划接线的模块初始化调用，尚未执行；函数签名为module initialization而非真实函数。activate_chat为原已审核函数直接复用，已有完整revision/active_since核验，本次不改实现。",
+  "functions": [
+    {
+      "id": "DIALOG_DISMISS",
+      "file": "web/layout.js",
+      "symbol": "initializeDialogDismiss",
+      "signature": "export function initializeDialogDismiss(root = document)",
+      "criterion_ids": [
+        "DIALOG1"
+      ]
+    },
+    {
+      "id": "APP_DISMISS",
+      "file": "web/app.js",
+      "symbol": "module-initialization",
+      "signature": "initializeDialogDismiss()",
+      "criterion_ids": [
+        "DIALOG1"
+      ]
+    },
+    {
+      "id": "CONTINUE_HISTORY",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "rebind_chat",
+      "signature": "pub(crate) fn rebind_chat(&self, history: &Self) -> Self",
+      "criterion_ids": [
+        "CONTINUE1",
+        "LABEL1"
+      ]
+    },
+    {
+      "id": "CONTINUE_PREPARE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "chat_prepare",
+      "signature": "pub(crate) fn chat_prepare(&self, payload: &Value) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "CONTINUE1",
+        "LABEL1"
+      ]
+    },
+    {
+      "id": "CONTINUE_ROUTE",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "task_chat",
+      "signature": "fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CONTINUE1",
+        "LABEL1"
+      ]
+    },
+    {
+      "id": "CONTINUE_OPS",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "run_chat_queue",
+      "signature": "fn run_chat_queue(&self, task_id: &str, run: &Path, control: &AtomicU8)",
+      "criterion_ids": [
+        "CONTINUE1",
+        "LABEL1"
+      ]
+    },
+    {
+      "id": "CONTINUE_UI",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CONTINUE1",
+        "LABEL1"
+      ]
+    },
+    {
+      "id": "CONTINUE_ACTIVATE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "activate_chat",
+      "signature": "pub(crate) fn activate_chat(&self, run: &Path, workspace_busy: bool) -> Result<(), String>",
+      "criterion_ids": [
+        "CONTINUE1"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "stage": "design_document",
+  "requirement": "所有原生HTML dialog点击弹窗外空白处关闭，内部点击不关闭，拖拽到外部不误关，只关闭最上层modal；关闭保留既有close事件、草稿和取消行为，不自动确认危险操作。",
+  "implementation": "在现有layout.js导出initializeDialogDismiss(document)，app启动时注册一次捕获pointerdown与click，判定target为dialog且坐标在边框外且同一dialog从外部按下并释放；仅匹配dialog:modal，调用close。",
+  "verification": [
+    "真实Chrome设置弹窗外单击关闭，内部留存，按内拖外不关",
+    "新建任务弹窗、嵌套modal关闭顶层",
+    "窄屏与桌面、Escape和关闭按钮既有行为保持",
+    "不同DOM与打开顺序嵌套modal，关闭顶层后底层保留；动态创建与幂等",
+    "按外拖内、不同pointerId、pointercancel/blur、关闭重开不误关；非modal与边框留存",
+    "取消弹窗无submit与危险动作，Escape与关闭按钮可用"
+  ],
+  "boundaries": "唯一候选来自事件target的dialog:modal，浏览器top-layer派发确定顶层，不依DOM顺序。每次pointerdown清理旧记录，仅主指针button0且边框外登记{dialog,pointerId}；pointerup核对同指针同dialog仍modal与外部坐标后登记已释放；click核对pointerId和同dialog外部坐标才close并preventDefault/stopImmediatePropagation，一次关闭即结束。pointercancel/window blur、任何内部按下/释放、不同指针清理。捕获close事件与toggle事件重置手势，避免关闭重开沿旧手势。非modal/padding/边框/内容/滚动条不触发。WeakSet保证每document幂等，事件委托支持动态弹窗。调用close(\"cancel\")，既有close监听继续处理草稿焦点，不提交、不点击确认，不沿用returnValue。"
+}

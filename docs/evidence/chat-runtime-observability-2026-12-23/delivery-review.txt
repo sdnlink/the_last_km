@@ -1,0 +1,37 @@
+最终交付只读审核（2026-12-23）
+
+结论：本次已审范围可以交付，前轮覆盖率缺证与原生创建/独立启动未补测项已由本轮及上一轮补证解除。结论限当前本机候选、所列生产增改行和实际执行场景，不代表全仓测试、全部分支、所有发行版或全量业务迁移通过；宿主 Xorg 候选前后对照仍未满足，不宣称已全面修复。
+
+一、最终运行回执已核实
+- units-delivery.log：184 passed、0 failed、11 ignored、0 filtered。忽略项仍是忽略，不能写成全部无跳过。
+- integration-delivery.log：12 passed、0 failed、158 filtered，已有完整结束记录，包含 chat_retains_operation_error_when_status_storage_becomes_unreadable、持久队列重开、对话、MCP 与重试/恢复的所选用例。不是整个 integration 全量执行。
+- frontend-units.log：7 pass、0 fail/skip。
+- browser-runtime-matching3.log：1100px/390px 两项 runtime 通过。browser-matching.log 两项 rendering 通过、两项 runtime 因新增测试读取 executionDashboard 返回对象方式错误而失败；当前测试已使用 dashboard.panel，matching3 复测通过。保留原失败和修正后的回执，不把 browser-matching 整批描述为通过。
+
+二、覆盖率独立核算
+实际读取 export-delivery.py、delivery.lcov、delivery-summary.log、rust-changed-delivery.json、js-coverage.py、js-changed-lines.json 和 v8-final 样本，并执行仅内存计算、不写产物的独立复核。
+Rust：脚本只合并 profiles-delivery/*.profraw，不混入根目录旧 profile；用最终 lib/integration 二进制导出。delivery-summary.log 未出现旧 profile/mismatch 警告。coverage-binaries.json 两个二进制 SHA-256 均与本轮读取的文件一致。独立按当前 git 增改行与 LCOV DA 映射相交核算：
+agent_turn.rs 26/26；chat_output.rs 37/37；console_session.rs 137/137；input_review.rs 14/14；monitor_diagnosis.rs 42/42，合计 256/256，未命中生产映射增改行为零。
+
+测试模块排除口径正确：agent_turn.rs:2087 起为 #[cfg(test)] mod prompt_tests；console_session.rs:2948 起为 #[cfg(all(test,target_os=linux))] mod chat_queue_tests。实际检查其尾部为测试模块，未借截断隐藏后续生产代码。旧脚本只认 mod tests，漏排 prompt_tests；新脚本识别 cfg(test) 下任意 mod，属于纠正测试行误入生产分母，不是缩小生产范围。当前最终 LCOV 的 agent 新增映射总数为 42，其中尾部测试映射 16，生产 26；用户所述“旧版 40 中误纳 14”是上一版快照，不能拿最终测试增长后的 42 否定生产 26 的正确性。console 尾部新增 24 条映射测试行亦正确排除。未映射生产增改内容经核对为字段声明及括号/结构边界等，不存在因此漏掉的明确新增可执行语句。
+
+JS：以 source 全文等于当前文件的 V8 样本匹配，并用 V8 UTF-16 偏移重新计算，仍为 app.js 14/14、layout.js 30/30、supervision-ui.js 35/35、workspace-ui.js 5/5、task-management-ui.js 1/1，共 85/85。原脚本使用 Python 字符偏移并非通用 UTF-16 换算，但本轮正确偏移独立复算结果一致，不影响当前数值。
+口径边界：JS 每个增改非注释行以首个非空白位置所属最小 V8 range 是否命中计行覆盖，不能证明同一压缩行的所有语句/条件分支都执行。Rust 同样是 LLVM 映射行命中。可报告“本次生产增改映射行 Rust 256/256、JS 85/85”，不能写成全仓覆盖率或 100% 分支覆盖；纯 CSS 删除通过规则与状态/性能验收核对，不冒充 LLVM/V8 行覆盖。
+
+三、源码与新增测试
+前轮 I1 已解除：操作完整版本比较/更新直接取 Failure.id，不再为版本读取无关历史或吞错；本轮未发现新的明确源码阻断。最终集成运行已补齐此前存储测试正在构建的缺口。
+新增取消保存失败测试仍依赖当前 Linux 非 root 的 chmod 失败注入，跨权限模型可移植性限制保留。状态损坏测试只证明 status 读取失败的旁路错误保存，没有实际 task_operations，不能扩大为任意业务动作故障恢复证明。持久 queued 重开是干净重开而非强杀未知副作用；没有删减断言来获得本结论。行覆盖命中错误处理不自动证明所有失败组合或业务副作用分支已穷尽。
+
+四、原生制品与性能交付范围
+沿上一轮实际核对的两组原生任务 JSON、/tmp stdout 和完成截图，原生 GUI 创建命令任务及 Ctrl+Enter 执行 /bin/pwd 成功，任务/模块 Succeeded。复制到项目外单文件、PATH=/usr/bin:/bin、独立缓存启动同样成功，当前包与复制包 SHA-256 均为 587bb4595095ffa3e4f4a624314c260c3bfb999038e1254cfe73b82a669c8fb3。
+本机 glibc 2.28 的记录已读取。该本机独立运行冒烟支持所述发行方式；便携入口 GLIBC_2.2.5、私有 core glibc 2.34 的 ABI 说明未在本轮重新做 readelf 全库审计，不扩展为所有目标平台兼容承诺。启动脚本未记录 cwd=/tmp，归档 README 正确说明任务 /tmp 输出不能证明应用启动 cwd。现有 FUSE/dconf 警告和此前输入节奏/JSON 引号错误保留，不作为此次成功场景的产品失败。
+默认动画两份基线 Xvfb 31.87%/29.26%，候选两次 0.00%/0.00%，WebKit 1.10%/0.70%，支持本机 Xvfb 同负载图形 CPU 改善。0.00% 为约 10 秒、取整后的观察，非永远零开销；实际宿主 Xorg 未有候选同负载前后采样，不能声称该项已解决。
+包构建后仅新增测试/文档、生产可执行文本未变是提交方的版本说明；现有文件摘要准确绑定当前源码与测试，包摘要绑定上述已冒烟制品。本轮没有包构建时逐源码清单可供逐字节重建该历史关系，不能把当前 candidate 摘要本身当作可复现构建证明。当前没有发现与所述生产一致性相矛盾的证据。
+
+五、证据归档复核
+已实际读取 docs/evidence/chat-runtime-observability-2026-12-23/README.md。测试数量、忽略/过滤、browser-matching 原始失败及后续复测、覆盖率范围、权限注入限制、status 存储与 queued 重开观察范围、独立启动 cwd 限度和宿主 Xorg 未对照等说明，与本轮核对一致。README 包含较广总体业务范围，本轮认可仍限本会话已审功能和证据，不追认未重新审核的所有累积行为。
+candidate-files.json 所有 17 个源码/测试/文档摘要均与当前文件匹配；coverage-binaries.json 两项匹配。归档 delivery.lcov.gz 解压字节与本轮审计 delivery.lcov 完全一致。已核对存档中的关键文件与说明，不把单纯完成打包或压缩当成测试通过。
+
+允许的交付表述：本次已审功能及本机原生冒烟通过，限定范围增改映射行覆盖已达 256/256 和 85/85，本机独立 Xvfb CPU 明显改善。随交付保留 11 ignored、158 filtered、原始失败、测试可移植性和宿主 Xorg 未对照限制，不将业务旧任务自动重启/迁移。无新增必须修源码的阻断；如后续源码或制品变化，需对受影响候选重新绑定证据。
+
+本轮仅写本审核回执，未修改源码、测试、设计、存档或宿主配置；未重跑构建/测试/采样，独立计算均为只读证据复核。

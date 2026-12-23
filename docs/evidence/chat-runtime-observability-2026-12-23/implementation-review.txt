@@ -1,0 +1,22 @@
+实施只读审核（2026-12-23）
+
+结论：需修改一处错误处理，并补齐最终 Rust/覆盖率证据，暂不作实施验收通过。仅审核指定五个文件的累计 git diff、相应源码及相关现有测试/日志；未修改源码，未运行测试。
+
+I1（MAJOR，错误处理回归）：console_session.rs:244 在每项操作的完整 revision 校验中调用 failure.chat_history().ok()，把文件读取/JSON 解析的真实错误吞成 false，最终显示“任务版本或占用状态已变化”。该 Failure 的 id 已由 read_mode 根据当前 workflow/checkpoint 算出，读取整个默认 legacy 会话仅为取返回视图的 revision，没有必要，却额外引入与当前选中会话无关的磁盘失败来源。
+触发例：在有效命名会话执行两个 task_operations；当前版本默认 legacy chat 的历史 request/status/live-output 或 compression 在第一项执行期间变为损坏/不可读。下一项即使完整 revision/binding/calls 没变，也会以版本冲突拒绝，真实文件错误丢失。:267 在每项成功后再次 chat_history()? 也存在不必要的历史依赖，且最后一项成功后仍会执行该读操作，可能把已完成操作的消息改标为 failed。
+修正条件：完整版本比较直接使用 read_mode 返回 Failure 的版本标识（通过适当的内部只读接口），或至少传播实际错误而非 .ok()；成功后的 expected 更新同样避免为版本标识读取无关会话历史。保留原 request、固定 fallback 与原 binding/calls，不以改写版本绕过校验。验证版本不变时无关历史故障不会伪装成版本冲突；真实版本失配仍拒绝，操作实际成功与消息错误状态能准确区分。
+
+重点项静态核对结果：
+- 同 ID 跨 revision：monitor_diagnosis.rs:423 明确比较已保存 request.revision 与 payload.revision；相同内容/选项但版本不同仍冲突，不重写旧请求。相同版本、内容/摘要和选项一致则幂等返回。task_chat 先比较当前版本，旧 payload 不会借历史会话绕过校验。
+- 连续视图：task_chat 保留 chosen 历史 id/directory 构造视图，使用当前 Failure.rebind_chat(chosen) 仅准备新消息；busy 与 idle 返回保持历史 session/revision/read_only，附 current_revision/can_continue。无 workflow 返回 can_continue=false。前端使用 currentRevision 发送且不再因任务状态更新清空 legacy session，未发现此次续发引入的历史归属切换错误。
+- 完整版本：expected_revision 在操作循环外初始化，original_error 固定；逐项检查原 binding/calls、operations_allowed、完整 revision 和占用；成功后只更新局部 expected，不修改原请求 revision。start/resume 末项及失败停止保留。除 I1 外未见比较算法退回仅 binding/calls 的问题。
+- 弹窗：app 已导入并启动 initializeDialogDismiss；layout 采用 WeakSet、事件目标 dialog:modal 与外部坐标、主指针/button0、pointerup 同指针同 dialog、click 局部 snapshot 消费及 pointercancel/close/toggle/blur 清理。close(cancel) 前截断事件，只关闭唯一目标，内部点击及内拖外不能形成有效手势。静态检查未发现此次实现的明确关闭逻辑错误。
+- AI 标签：删除可见 chat-role 及缓存引用，保留助手回复 aria-label、正文、工具步骤、生成状态和错误/重试。未发现残留 node.role 空引用。
+
+已读取实际证据：
+1. /tmp/am-chat-observability/browser-final2.log 为完整 TAP 结束记录：4 tests、4 pass、0 fail、0 skipped，包含 1100px/390px 渲染与 runtime 两组用例。只读核对 chat-runtime.spec.mjs 发现真实设置/新建入口外部关闭、按内拖外保留，动态嵌套、取消和非 modal 检查。动态嵌套/取消使用合成 PointerEvent，并非全都是真实鼠标手势；没有据此宣称不同 pointerId、blur、关闭重开等全部边界已实测。
+2. regression-final.log 本轮读取仍只有 Compiling auto-monitor-core，未有测试结束和退出状态，Rust regression 保留待完成。相关现有测试源码包含同一旧 session 跨两次 last_error 变化续发、核对新 request revision/证据与旧 request 字节不变；这是测试设计/断言存在，尚不能当作最终运行通过。该两次变化不是 calls 更新，不扩大其覆盖表述。
+3. rust-changed-lines.json 是已有测量：console_session measured=126/covered=112，存在 missing；monitor_diagnosis measured=0/covered=0，不能解释为全部覆盖。该报告早于本次最终实现/构建，不能绑定为当前候选覆盖率。当前五文件新增/修改可执行行 100% 的最终证据仍未提供，不把已有 V8 数据目录或 profraw 文件存在当作覆盖验收通过。
+4. 日志未明确绑定当前五文件源码摘要与实际退出状态来源，最终验收应由现有运行器补充候选绑定原始回执；本轮未新增测试或扩大检查范围。
+
+范围说明：累计 diff 包含早先队列、工具流及菜单等已存在工作，本轮集中核对弹窗、标签、续发、幂等和完整操作版本校验，不将其他累积改动当作本次新缺陷。Xorg CPU 独立采样与优化未纳入本结论。

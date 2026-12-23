@@ -1,0 +1,33 @@
+补证只读审核（2026-12-23）
+
+结论：原生窗口创建/执行及单文件独立缓存启动的本机冒烟补证可接受，前轮对应“尚未补测”项解除。新增队列测试具有实际行为断言，未发现需要修改生产源码的确定性新缺陷；存储错误测试的观察范围和可移植性存在下述限制。最终覆盖率按用户要求留待明确采集结束后另审，本轮不作整体验收通过结论。
+
+一、新增测试与当前源码
+
+1. console_session.rs:2949 chat_queue_tests
+queue_preserves_activation_and_cancel_persistence_errors 通过真实目录和 request/status 文件调用 run_chat_queue，不是仅模拟返回值。非取消分支缺少 workflow，触发 activate_chat 失败；断言保存“出队失败”回执、消息 failed、占用释放和请求文件保留。取消分支把消息目录置为 0555，令取消状态保存失败；断言“取消状态”错误、原 queued 状态保留、占用释放和请求文件存在。与当前源码 :189-214 的恢复分支对应，测试目标合理。
+限制：权限故障依赖非 root、无绕过 DAC 权限环境，root 下 0555 不保证写失败；当前 Linux cfg 不能保证非 root。直接调用队列没有超时保护，若权限注入未生效，取消分支会走另一条结果并断言失败。当前环境有效不等于所有 Linux CI 都适用。可在后续维护中明确运行前提或使用确定性的存储故障注入。测试保留请求只检查文件存在，并未断言字节完全不变；不要扩大证据表述。非取消分支不包含“激活失败且 failed 状态也保存失败”的组合，不声称覆盖所有失败组合。
+
+2. agent_workflow.rs:9112 chat_restarts_durable_pending_messages_after_reopening
+先完成 original，再人工准备第二条持久 queued 请求；销毁 Session 后重新打开，通过原 task-chat get 唤醒队列。断言 busy、第二条 ready、消息总数为 2、第一条历史视图完全不变。真实验证持久 queued 可被原入口恢复，未观察到把历史 ready 重新改为 analyzing 的逻辑。integration-final.log 已有该测试 ok。
+范围：是干净关闭后恢复人工准备的 queued，不是强杀模型中途或 pending task_operation 的崩溃恢复；原请求复制包含既有运行字段，但 activate_chat 会重新计算授权。没有副作用计数器，不应以原历史视图相同单独证明任意业务副作用绝不重复。一个 15 秒 deadline 同时覆盖首次执行与重开恢复，负载大时可能较紧，属于测试稳定性限制。
+
+3. agent_workflow.rs:9154 chat_retains_operation_error_when_status_storage_becomes_unreadable
+在模型 analyzing 时把 status.json 文件替换为目录，等待队列错误，然后断言 task-operation-error.json 有非空错误、原 request 仍存在、get 明确失败。该注入不依赖 chmod，能命中 run_chat_queue 在 execute 后读取 status 失败并保存旁路错误的分支，覆盖方向有效。
+重要范围限制：该输入为 slow-analysis，角色测试准备不生成 task_operations；故并未执行真实任务操作，也未制造业务动作自身的错误。这证明“操作处理阶段读取状态失败后保留错误回执”，不能描述为“执行过任务操作、保留其原始业务错误或避免重复副作用”。若冻结标准要求后者，仍需对应操作与副作用断言；本次只为补状态存储错误分支时不构成新增生产问题。当前错误仅断言非空，不能证明错误原因/路径准确，应避免过强结论。
+稳定性限制：读取 analyzing 与将 status 文件替换为目录之间无执行屏障，仅依赖角色 1500ms sleep 留出时间，繁忙执行器中有竞争；最终仍需实际运行回执。build-storage-test.log 本轮仍只有 Compiling，不能认定测试已过。
+
+当前源码仍直接以 Failure.id 进行完整 revision 比较/成功后更新，没有恢复无关 chat_history 依赖或吞错。生产错误回执和原请求保留路径与上述注入一致。本轮没有因分支覆盖目的要求无关重构或改变授权机制。
+
+二、原生补证
+
+实际读取 tasks-valid/native-tasks/task-1.json 与 tasks-standalone/native-tasks/task-1.json：均为任务和模块 Succeeded，program=/bin/pwd、args=[]、cwd=/tmp、attempts=1、exit status: 0；相应 native-logs/task-1/module-1/1.stdout 均为 /tmp。实际查看 finished.png、standalone-finished.png，两张原生窗口截图均显示 Native direct check、任务已完成和 /tmp 输出，时间分别为 16:34:46、16:36:27。
+已读 native-ui-valid.sh 与 native-ui-standalone.sh：脚本通过键盘/鼠标操作新建原生命令任务，再 Ctrl+Return 启动，和持久化结果相互支持。此前创建任务未补测的交付限制在该本机 /bin/pwd 场景解除。按用户补充保留之前输入过快和 shell JSON 引号处理失败记录，不将这些失败归因产品；本轮未重演失败因果。
+standalone 脚本设置 PATH=/usr/bin:/bin、独立 XDG_CACHE_HOME，运行复制到 /tmp 的 AutoMonitor.run；window.log 中的应用请求路径来自 standalone/cache/auto-monitor/native/...，支持实际从独立缓存启动。两份 .run 本轮 SHA-256 相同：587bb4595095ffa3e4f4a624314c260c3bfb999038e1254cfe73b82a669c8fb3。
+证据限度：所读 standalone 脚本没有显式 cd /tmp 或记录进程 cwd，用户所述 cwd=/tmp 作为执行说明记录，无法仅由 /bin/pwd 的 /tmp 输出证明，因为任务 cwd 本身已设为 /tmp。无需否定有效独立启动结果，但严格的启动 cwd 记录仍应区分。成功运行支持当前系统私有运行库与图形库可用，不能扩展为全平台 glibc 兼容或所有原生业务能力全量迁移通过。portal/FUSE/dconf 警告仍存在，但此次结果证明它们未阻止这两个具体场景成功。
+
+三、本轮回执状态
+units-final.log 实际结尾为 184 passed、0 failed、11 ignored；忽略项保持忽略，不能称零跳过。integration-final.log 本轮已有 10 个 ok（含队列重开测试），剩余 externalizes_large_evidence 用例显示运行超过 60 秒，尚无总结束回执，不宣称 11 项已完成。最后存储测试正在构建。
+用户报告的浏览器新增断言修正和 JS 累计 85/85 留待最终候选证据一并复核；本轮未复算或接受最终覆盖率，也未读取新旧 profile 进行合并判断。不把无警告的上一版 matching-summary.log 当作尚在构建的最终二进制覆盖结论。
+
+本轮仅写入 supplement-review.txt，未修改源码、测试、设计或宿主配置，未运行构建/测试/采样。

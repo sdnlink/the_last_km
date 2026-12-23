@@ -1,0 +1,20 @@
+TAP version 13
+# Subtest: runtime chat, tools, errors and unified feed 1100
+ok 1 - runtime chat, tools, errors and unified feed 1100
+  ---
+  duration_ms: 10729.562086
+  ...
+# Subtest: runtime chat, tools, errors and unified feed 390
+ok 2 - runtime chat, tools, errors and unified feed 390
+  ---
+  duration_ms: 10696.304596
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 21985.07776

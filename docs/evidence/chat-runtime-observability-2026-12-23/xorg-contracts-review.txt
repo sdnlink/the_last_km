@@ -1,0 +1,13 @@
+Xorg 规则契约只读审核（2026-12-23）
+
+结论：规则契约阶段通过，无契约一致性阻断。
+
+实际读取 docs/design/chat-runtime-observability/xorg-function_contracts.json、已通过的 xorg-pseudocode.json，并核对 web/style.css 文件头、累计 git diff 和相关动画声明。stage=function_contracts、criterion_ids=XORG1/XORG2、functions=[] 与纯 CSS 设计及框架一致，无新增函数或签名变更。
+
+web/style.css:1 已登记唯一 AM-CONTRACT XORG_STATE，明确删除产品无限装饰动画，保留静态状态、真实更新、交互与嵌入项目行为，并用默认 GTK 原生同负载采样核验 XORG1/XORG2。该注释与独立契约文档及前阶段伪代码语义一致。具体选择器、无引用 keyframes/animation-delay 清理、保留 reduced-motion 和不改宿主设置等细节继续由已通过伪代码与契约文档共同约束；头部单行注释不替代这些约定。
+
+当前源码仍包含 loading spin、execution-pulse、chat-pulse 的无限动画、相应 keyframes/延迟和 reduced-motion 规则，符合尚未实施动画删除的阶段状态。现有 Git HEAD 累计 diff 还含早前聊天/布局 CSS 改动，不能归因于本次契约阶段；未提供本阶段起点的独立候选摘要，故不能单凭累计 diff 证明本阶段所有可执行 CSS 字节完全不变。本轮通过范围为规则契约与既定清单、实际头注释及待实施状态一致；阶段纯注释差异如需机械证明，应由原检查入口对阶段基线给出回执。
+
+后续实施仍只删除既定装饰动画和失去引用的关联规则，保留静态 loading/运行/对话状态、原交互、文本和真实输出/请求更新，不修改 iframe 或宿主动画设置。最终性能收益及功能回归需实际原生对照采样和浏览器证据，本契约通过不表示 Xorg 问题已解决。
+
+本轮仅写入本回执，未修改源码或设计文件，未执行构建、测试或采样。

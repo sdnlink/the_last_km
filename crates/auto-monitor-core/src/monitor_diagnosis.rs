@@ -1,3 +1,10 @@
+// AM-CONTRACT CONTINUE_HISTORY: 输入沿冻结签名，约束：返回当前id/evidence克隆与已验证history.directory；仅由同任务task_chat调用，保留旧请求。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
+// AM-CONTRACT CONTINUE_PREPARE: 输入沿冻结签名，约束：同id已存在时读取request，text/options/revision全部相同幂等，任一冲突拒绝；新请求仍用当前self.id/evidence与旧目录持久化，conversation顺序和compression复用。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
+// AM-CONTRACT CONTINUE_ACTIVATE: 输入沿冻结签名，约束：复用原activate_chat完整revision和active_since复核，变更只读且禁操作，不做新授权。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
+// AM-CONTRACT CHAT_QUEUE_NEXT: 输入沿冻结签名，职责：遍历所属任务会话目录并读取queued消息，按created_at/sequence/目录排序；返回首条消息的持久目录和原证据；无队列返回None；损坏文件报错不消费。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
+// AM-CONTRACT CHAT_QUEUE_ACTIVATE: 输入沿冻结签名，职责：读取本条request及当前workflow和会话历史；重新核对原故障revision、binding、calls及任务占用，过期只能analyze且禁止task_operations；用前序ready消息及摘要重组conversation；原子保存request和analyzing状态后执行。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
+// AM-CONTRACT CHAT_SAVE: 输入沿冻结签名，职责：原ID内容一致幂等返回，内容冲突拒绝；新消息保存queued不覆盖active消息；request保持原revision、问题和模型配置。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
+// AM-CONTRACT CHAT_HISTORY: 输入沿冻结签名，职责：读取持久化消息，缺activities兼容空数组；返回activities及queued状态和原始日志路径，坏快照返回实际错误。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT LIVE_HISTORY: 沿原会话与角色输出协议提供实时助手正文，输入按签名，保留旧数据、取消、失败与预算，文件错误明确返回。验收LIVE1、LIVE2
 // AM-CONTRACT AI_CHAT_READ: AI_CHAT_READ 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT AI_CHAT_SAVE: AI_CHAT_SAVE 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
@@ -20,7 +27,7 @@ use super::*;
 use std::io::{Read, Seek, SeekFrom};
 
 pub(crate) struct Failure {
-    id: String,
+    pub(crate) id: String,
     pub(crate) directory: PathBuf,
     evidence: Value,
 }
@@ -62,7 +69,7 @@ fn structured_recovery_options_validate_actions_and_preserve_legacy_reports() {
     }
 }
 
-fn log_tail(path: &Path) -> Option<String> {
+pub(super) fn log_tail(path: &Path) -> Option<String> {
     const TAIL_BYTES: u64 = 4096;
     let mut file = fs::File::open(path).ok()?;
     let metadata = file.metadata().ok()?;
@@ -105,6 +112,44 @@ fn redact_evidence(value: &mut Value) {
 }
 
 impl Failure {
+    pub(crate) fn next_queued(run: &Path) -> Result<Option<Self>, String> {
+        let mut queued = Vec::new();
+        for session in Self::chat_catalog(run)? {
+            let owner = Self { id:String::new(), directory:run.join("monitor-diagnoses/current"), evidence:json!({}) }
+                .chat_session(session["id"].as_str().ok_or("会话编号无效")?)?;
+            for row in owner.chat_history()?["messages"].as_array().ok_or("会话消息无效")? {
+                if row["status"] != "queued" { continue; }
+                let directory = owner.directory.join("chat").join(row["id"].as_str().ok_or("消息编号无效")?);
+                let request: Value = serde_json::from_slice(&fs::read(directory.join("request.json")).map_err(err)?).map_err(err)?;
+                queued.push((row["created_at"].as_u64().unwrap_or(0),row["sequence"].as_u64().unwrap_or(0), directory, request));
+            }
+        }
+        queued.sort_by(|a,b| (&a.0,&a.1,&a.2).cmp(&(&b.0,&b.1,&b.2)));
+        Ok(queued.into_iter().next().map(|(_,_,directory,request)| Self { id:request["id"].as_str().unwrap_or("").into(),directory,evidence:request["diagnosis"].clone() }))
+    }
+
+    pub(crate) fn activate_chat(&self, run: &Path, workspace_busy: bool) -> Result<(), String> {
+        let path = self.directory.join("request.json");
+        let mut request: Value = serde_json::from_slice(&fs::read(&path).map_err(err)?).map_err(err)?;
+        let current = super::read(run)?;
+        let original = &request["diagnosis"];
+        let unchanged = original["binding"] == json!(current.binding) && original["call"] == current.calls
+            && Self::read_mode(run, original["error"].as_str().unwrap_or("任务对话"), true)?.is_some_and(|failure| request["revision"] == failure.id);
+        let workspace_busy = workspace_busy || current.active_since.is_some();
+        request["execution_mode"] = json!(if !workspace_busy && unchanged {"execute"} else {"analyze"});
+        request["operations_allowed"] = json!(unchanged);
+        let session = self.directory.parent().and_then(Path::parent).ok_or("会话目录无效")?;
+        let history = Self { id:String::new(),directory:session.to_path_buf(),evidence:json!({}) }.chat_history()?;
+        let messages = history["messages"].as_array().ok_or("对话消息无效")?;
+        request["diagnosis"]["conversation"] = json!({"messages":messages.iter()
+            .filter(|row| row["status"] == "ready" && row["sequence"].as_u64().unwrap_or(0) > history["compression"]["through_sequence"].as_u64().unwrap_or(0))
+            .map(|row| json!({"sequence":row["sequence"],"text":row["text"],"summary":row["summary"],"steps":row["steps"]})).collect::<Vec<_>>(),
+            "compression":history["compression"],"question":request["text"]});
+        request["diagnosis"]["workspace_busy"] = json!(workspace_busy);
+        save_json(&path, &request).map_err(err)?;
+        save_json(&self.directory.join("status.json"), &json!({"status":"analyzing"})).map_err(err)
+    }
+
     // AM-CONTRACT MON1: Identify a saved failure by its candidate, turn and report revision.
     pub(crate) fn read(run: &Path, fallback: &str) -> Result<Option<Self>, String> {
         Self::read_mode(run, fallback, false)
@@ -215,6 +260,10 @@ impl Failure {
         if !directory.is_dir() { return Err("会话已清理，请重新选择或新建会话".into()); }
         let evidence = if parts[0] == self.id { self.evidence.clone() } else { json!({"error":"历史故障会话，仅供查看","report_available":false}) };
         Ok(Self { id: parts[0].into(), directory, evidence })
+    }
+
+    pub(crate) fn rebind_chat(&self, history: &Self) -> Self {
+        Self { id:self.id.clone(), directory:history.directory.clone(), evidence:self.evidence.clone() }
     }
 
     pub(crate) fn manage_chat(&self, run: &Path, payload: &Value) -> Result<Value, String> {
@@ -334,7 +383,7 @@ impl Failure {
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => Value::Null,
                     Err(error) => return Err(err(error)),
                 };
-                messages.push(json!({"id":request["id"],"sequence":request["sequence"],"created_at":request["created_at"],"live_output":live["text"],
+                messages.push(json!({"id":request["id"],"sequence":request["sequence"],"created_at":request["created_at"],"live_output":live["text"],"activities":live["activities"],
                     "text":request["text"],"execution_options":request["execution_options"],"status":status["status"],"summary":status["summary"],
                     "steps":status["requirements"],"error":status["error"],"logs":directory}));
             }
@@ -371,16 +420,11 @@ impl Failure {
         if let Some(previous) = messages.iter().find(|row| row["id"] == id) {
             let request: Value = serde_json::from_slice(&fs::read(self.directory.join("chat")
                 .join(id).join("request.json")).map_err(err)?).map_err(err)?;
-            if previous["text"] != text || request.get("text_digest").is_some_and(|saved| saved != &json!(text_digest))
+            if request["revision"] != payload["revision"] || previous["text"] != text || request.get("text_digest").is_some_and(|saved| saved != &json!(text_digest))
                 || request.get("execution_options").unwrap_or(&json!({})) != &options {
                 return Err("此消息编号已用于其他内容，请使用新的消息编号。".into());
             }
             return Ok(None);
-        }
-        for row in messages.iter().filter(|row| row["status"] == "analyzing") {
-            let old_id = row["id"].as_str().ok_or("历史消息编号无效")?;
-            save_json(&self.directory.join("chat").join(old_id).join("status.json"),
-                &json!({"status":"failed","error":"上次对话已中断，原始请求及日志已保留。"})).map_err(err)?;
         }
         let directory = self.directory.join("chat").join(id);
         let mut evidence = self.evidence.clone();
@@ -394,9 +438,9 @@ impl Failure {
         redact_evidence(&mut evidence);
         fs::create_dir_all(&directory).map_err(err)?;
         save_json(&directory.join("request.json"), &json!({"id":id,"text":text,"text_digest":text_digest,
-            "sequence":messages.len()+1,"attachment_paths":[],"created_at":now(),"execution_options":options,"execution_mode":if self.evidence["workspace_busy"] == true {"analyze"} else {"execute"},"diagnosis":evidence}))
+            "revision":self.id,"sequence":messages.len()+1,"attachment_paths":[],"created_at":now(),"execution_options":options,"execution_mode":if self.evidence["workspace_busy"] == true {"analyze"} else {"execute"},"diagnosis":evidence}))
             .map_err(err)?;
-        save_json(&directory.join("status.json"), &json!({"status":"analyzing"})).map_err(err)?;
+        save_json(&directory.join("status.json"), &json!({"status":"queued"})).map_err(err)?;
         Ok(Some(Self { id: id.into(), directory, evidence }))
     }
 

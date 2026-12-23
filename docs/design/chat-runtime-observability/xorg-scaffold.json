@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "XORG1",
+    "XORG2"
+  ],
+  "content": "纯CSS维护，函数清单为空。真实框架为web/style.css的.loading、#running-tasks>span::before、.execution-dashboard[data-active=true] .execution-signal::before、.task-phase[data-active=true]::before、.chat-activity-dots i及相应keyframes。taskChatDialog计时已按elapsed值比较后更新，无须改函数或扩清单。复用原生构建与真实Chrome测试；不更改轮询和嵌入项目CSS。",
+  "functions": []
+}

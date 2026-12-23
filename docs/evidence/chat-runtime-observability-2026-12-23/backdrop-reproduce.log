@@ -1,0 +1,27 @@
+TAP version 13
+# Subtest: runtime chat, tools, errors and unified feed 1100
+not ok 1 - runtime chat, tools, errors and unified feed 1100
+  ---
+  duration_ms: 32188.11412
+  location: '/home/skn/code/auto_moniter/web/tests/chat-runtime.spec.mjs:8:32'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.waitFor: Timeout 30000ms exceeded.
+    Call log:
+    [2m  - waiting for locator('#settings-dialog') to be hidden[22m
+    [2m    64 × locator resolved to visible <dialog open="" id="settings-dialog" class="settings-center" aria-labelledby="settings-title">…</dialog>[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/chat-runtime.spec.mjs:31:266)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 32693.67007

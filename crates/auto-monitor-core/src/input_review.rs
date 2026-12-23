@@ -1,3 +1,4 @@
+// AM-CONTRACT CHAT_SAVE_STREAM: 输入沿冻结签名，职责：stdout调用Preview并将正文及activities原子保存到live-output.json；调用结束持久化终结快照；保存失败明确返回，保留原日志与预算。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT FULL_RUN: 输入沿现有签名和任务版本，输出保留完整正文、原错误及会话状态；发送即时反馈、按id增量更新，轮询串行且随隐藏停止；失败保留草稿和幂等id，绑定错误明确指引且不放行。验收SMOOTH1、SMOOTH2、FULL1
 // AM-CONTRACT LIVE_RUN: 沿原会话与角色输出协议提供实时助手正文，输入按签名，保留旧数据、取消、失败与预算，文件错误明确返回。验收LIVE1、LIVE2
 // AM-CONTRACT AI_CHAT_RUN: AI_CHAT_RUN 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
@@ -403,13 +404,24 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
         let mut preview_error = None;
         let response = invoke(&execution, &mut state, &checkpoint, control, &mut |stream, bytes| {
             if stream == "stdout" && diagnosis.is_some_and(|value| value["conversation"].is_object()) {
-                if let Some(text) = preview.feed(bytes) {
-                    if let Err(error) = save_json(&folder.join("live-output.json"), &json!({"text":text})) {
-                        preview_error = Some(format!("无法保存对话实时输出：{error}"));
+                let text = preview.feed(bytes);
+                let mut snapshot = json!({"activities":preview.activities(false)});
+                if let Some(text) = text { snapshot["text"] = json!(text); }
+                let path = folder.join("live-output.json");
+                if snapshot.get("text").is_none() {
+                    if let Ok(bytes) = fs::read(&path) {
+                        if let Ok(previous) = serde_json::from_slice::<Value>(&bytes) { snapshot["text"] = previous["text"].clone(); }
                     }
                 }
+                if let Err(error) = save_json(&path, &snapshot) { preview_error = Some(format!("无法保存对话实时输出：{error}")); }
             }
         });
+        if diagnosis.is_some_and(|value| value["conversation"].is_object()) {
+            let path = folder.join("live-output.json");
+            let mut snapshot = fs::read(&path).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()).unwrap_or(json!({}));
+            snapshot["activities"] = json!(preview.activities(true));
+            if let Err(error) = save_json(&path, &snapshot) { preview_error = Some(format!("无法保存对话实时输出：{error}")); }
+        }
         let seconds = started.elapsed().as_secs_f64();
         let usage = state.provider_usage.reconcile(&execution, 1);
         {

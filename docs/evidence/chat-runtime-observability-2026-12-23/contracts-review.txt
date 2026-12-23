@@ -1,0 +1,25 @@
+函数契约只读审核（2026-12-23）
+
+结论：函数契约阶段通过，无契约/清单/源码头注释一致性阻断。
+
+实际读取 addendum-function_contracts.json，并用只读 Node 核对已通过 addendum-pseudocode.json、addendum-scaffold.json 与所列源码。三份产物均为 8 项；逐项 file、symbol、signature、criterion_ids 一致；契约 steps 与已通过伪代码逐项一致。每条 comment 均与对应源码文件头唯一的完整 // AM-CONTRACT <id>: <comment> 行精确一致。7 个真实函数的声明签名均在对应源码存在；APP_DISMISS 保持计划模块调用的语义，不误认作已接线函数。
+
+源码头注释位置：
+- DIALOG_DISMISS：web/layout.js:1
+- APP_DISMISS：web/app.js:1
+- CONTINUE_HISTORY：crates/auto-monitor-core/src/monitor_diagnosis.rs:1
+- CONTINUE_PREPARE：crates/auto-monitor-core/src/monitor_diagnosis.rs:2
+- CONTINUE_ACTIVATE：crates/auto-monitor-core/src/monitor_diagnosis.rs:3
+- CONTINUE_ROUTE：crates/auto-monitor-core/src/console_session.rs:1
+- CONTINUE_OPS：crates/auto-monitor-core/src/console_session.rs:2
+- CONTINUE_UI：web/supervision-ui.js:1
+
+关键契约保持：不同 pointerId、pointercancel/blur/close/toggle 清理及 click 局部 snapshot 后消费共享记录；新请求绑定当前版本而保留历史目录和原请求；同 ID 的 text/options/revision 幂等与冲突；操作循环外 expected、固定原诊断 error fallback、逐项完整 revision/binding/calls/授权及占用复核、仅成功后更新局部 expected；取消/失败停止、start/resume 最后及 pending 不自动重放。UI 契约保留 currentRevision、草稿/异步隔离和 AI 标签移除后的助手身份、正文、工具及错误重试语义。
+
+阶段状态：web/layout.js:90 的 initializeDialogDismiss 仍为空体；monitor_diagnosis.rs:265 的 rebind_chat 仍以 todo!() 占位；app 仅有新增契约注释，未检出 initializeDialogDismiss 导入或调用。符合本轮契约阶段不实施新行为的边界。
+
+证据限制：工作区相对 Git HEAD 已有多文件可执行文本改动，包含此前框架占位及其他既存工作。未提供本次契约阶段开始前的候选摘要或独立 diff，因此不能仅凭当前累计 git diff 独立证明“本阶段所有可执行文本完全未变”；本轮通过范围为已提交契约、冻结清单、源码注释和占位状态的一致性，不将累计改动归因于本阶段，也不宣称行为实现通过。若流水线需要验证阶段纯注释差异，应由确定性 Tool 对阶段基线与候选给出差异回执。
+
+Xorg CPU 高：独立原生窗口基线采样中，尚无实现、因果结论或性能验收证据；不计入本次三个 criterion 的通过范围。后续如提出优化，须单独提供采样与设计依据，不能以本契约审核推断问题已解决。
+
+本轮仅写入本回执，未修改源码或设计文件，未运行构建及行为测试。

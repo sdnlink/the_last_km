@@ -1,3 +1,5 @@
+// AM-CONTRACT CHATERR_EXTRACT: 输入沿冻结签名，职责：复用现有log_tail按stdout/stderr有界读取末尾4096字节；stdout仅提取明确error或turn.failed的message；优先终结错误，再stderr最后非空行；泛化脱敏并限制2048字符，空日志返回空字符串。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
+// AM-CONTRACT CHAT_INVOKE: 输入沿冻结签名，职责：在失败和网络超时路径调用错误提取，保存execution.json错误并返回退出状态/中断原因/具体错误/日志路径；明确上下文超限保持中文恢复指引并附实际错误，不显示None。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT FULL_PROMPT: 输入沿现有签名和任务版本，输出保留完整正文、原错误及会话状态；发送即时反馈、按id增量更新，轮询串行且随隐藏停止；失败保留草稿和幂等id，绑定错误明确指引且不放行。验收SMOOTH1、SMOOTH2、FULL1
 // AM-CONTRACT AI_CHAT_PROMPT: AI_CHAT_PROMPT 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT CHAT_TURN 输入沿原函数签名，用户execute对话可执行，自动诊断与压缩保持原权限，输出和失败沿原回执保存，不自动接收或发布。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
@@ -710,6 +712,23 @@ fn diagnostic_context(context: &Value, call: &Path) -> Result<Value, String> {
     Ok(projected)
 }
 
+fn execution_failure_detail(call: &Path) -> String {
+    let stdout = super::monitor_diagnosis::log_tail(&call.join("stdout.log")).unwrap_or_default();
+    let stderr = super::monitor_diagnosis::log_tail(&call.join("stderr.log")).unwrap_or_default();
+    let message = stdout.lines().rev().find_map(|line| {
+        let event: Value = serde_json::from_str(line).ok()?;
+        match event["type"].as_str()? {
+            "error" => event["message"].as_str().map(str::to_owned),
+            "turn.failed" => event["error"]["message"].as_str().map(str::to_owned),
+            _ => None,
+        }
+    }).unwrap_or_else(|| stderr.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("").to_owned());
+    let redacted = crate::diagnostic_redaction::redact(&message);
+    let mut detail: String = redacted.chars().take(2048).collect();
+    if redacted.chars().count() > 2048 { detail.push_str("…（已截断，完整错误见原始日志）"); }
+    detail
+}
+
 fn context_overflow_error(stderr: &str, call: &Path) -> Option<String> {
     (stderr.contains("input_too_large") || stderr.contains("Input exceeds the maximum length"))
         .then(|| format!("上下文超限：AI 执行器拒绝了输入。完整证据及原始日志已保留在 {}，请选择压缩上下文后重试，或新建会话重新发送当前问题。", call.display()))
@@ -1251,7 +1270,7 @@ pub(super) fn invoke(
     }
     if context["input_analysis"]["diagnosis"]["conversation"].is_object() {
         instruction.push_str("本轮对话报告 task_id 与 candidate_id 必须保持 report_template 中的空字符串，input_revision 原样使用本轮 report_template。故障证据中其他报告的业务派单编号、候选和版本仅供分析，不得复制为本轮报告绑定。\n");
-        instruction.push_str("用户统一通过AI输入，请根据当前问题判断新增/调整需求、项目管理操作或普通问答。新增需求在diagnosis.task_operations返回{action:review-input,payload:{text:完整需求原文}}，由正式Reviewer入口分析入队；summary说明转入需求分析。项目管理使用既有任务操作并在summary说明实际结果，不用直接修改检查点或代填证据。混合输入可依次返回多个操作。运行中的任务使用只读快照，要求修改工作副本时先返回pause操作，待任务暂停后用户继续对话执行，不能同时写入Worker工作区。操作面向当前任务，start或resume必须最后。plan、modules留空，action=dispatch。\n");
+        instruction.push_str("用户统一通过AI输入，请根据当前问题判断新增/调整需求、项目管理操作或普通问答。角色报告格式或内容需修正时，读取report-draft中的当前revision和模板，经diagnosis.task_operations的retry-report提交{revision,report}，仅修正真实错误字段并保留原证据；保存后需要续审时最后返回resume。所有动作接受原版本和协议校验，失败如实输出，不要求用户手工编辑JSON。新增需求在diagnosis.task_operations返回{action:review-input,payload:{text:完整需求原文}}，由正式Reviewer入口分析入队；summary说明转入需求分析。项目管理使用既有任务操作并在summary说明实际结果，不用直接修改检查点或代填证据。混合输入可依次返回多个操作。运行中的任务使用只读快照，要求修改工作副本时先返回pause操作，待任务暂停后用户继续对话执行，不能同时写入Worker工作区。操作面向当前任务，start或resume必须最后。plan、modules留空，action=dispatch。\n");
     }
     if context["input_analysis"]["diagnosis"].is_object() {
         if chat_execution {
@@ -1987,14 +2006,15 @@ pub(super) fn invoke(
         && !candidate_changed
         && retries.borrow().codex_readonly_startup).then_some("codex_readonly_startup")
         .or_else(|| (!result.status.success() && !candidate_changed && result.interruption.is_none() && retries.borrow().provider_quota).then_some("provider_quota"));
-    save_json(&call.join("execution.json"),&json!({"program":request.program,"exit_code":if mcp_server.is_some(){None}else{result.status.code()},"mcp":mcp_server.as_ref().map(|server|json!({"transport":server.transport,"server":role.mcp.as_ref().map(|v|&v.server),"tool":role.mcp.as_ref().map(|v|&v.tool),"success":mcp_failure.is_none(),"error":mcp_failure,"cleanup":mcp_cleanup.borrow().clone()})), "filesystem":filesystem,"interruption":result.interruption,"configuration_error":configuration_error,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now(),"execution_policy":state.config.execution_policy(),"network_retry_exhausted":retries.borrow().exhausted(state.config.network_retry_seconds),"transport_retryable":(!result.status.success()||retries.borrow().exhausted(state.config.network_retry_seconds))&&retries.borrow().retryable()&&quota_error.borrow().is_none()&&!file_limit_reached&&result.interruption.is_none_or(|reason|reason=="stop requested")})).map_err(err)?;
+    let failure_detail = execution_failure_detail(&call);
+    save_json(&call.join("execution.json"),&json!({"program":request.program,"error":failure_detail,"exit_code":if mcp_server.is_some(){None}else{result.status.code()},"mcp":mcp_server.as_ref().map(|server|json!({"transport":server.transport,"server":role.mcp.as_ref().map(|v|&v.server),"tool":role.mcp.as_ref().map(|v|&v.tool),"success":mcp_failure.is_none(),"error":mcp_failure,"cleanup":mcp_cleanup.borrow().clone()})), "filesystem":filesystem,"interruption":result.interruption,"configuration_error":configuration_error,"resource_error":quota_error.borrow().clone(),"resource_limit":file_limit_reached.then_some("file_size"),"memory_mb":state.config.memory_mb,"file_size_mb":state.config.file_size_mb,"recorded_at":now(),"execution_policy":state.config.execution_policy(),"network_retry_exhausted":retries.borrow().exhausted(state.config.network_retry_seconds),"transport_retryable":(!result.status.success()||retries.borrow().exhausted(state.config.network_retry_seconds))&&retries.borrow().retryable()&&quota_error.borrow().is_none()&&!file_limit_reached&&result.interruption.is_none_or(|reason|reason=="stop requested")})).map_err(err)?;
     if let Some(error) = mcp_failure {
         save_json(
             &call.join("mcp-error.json"),
             &json!({"error":error,"recorded_at":now()}),
         )
         .map_err(err)?;
-        return Err(context_overflow_error(&error, &call).unwrap_or(error));
+        return Err(context_overflow_error(&error, &call).map(|guidance| format!("{guidance}；原始错误：{error}")).unwrap_or(error));
     }
     if candidate_changed {
         return Err(format!("只读角色修改了候选文件，已拒绝接收本轮报告；请由 Worker 按派单处理修改。原始日志和候选保留在 {}", call.display()));
@@ -2017,22 +2037,19 @@ pub(super) fn invoke(
         && control_signal(directory, control) == 0
     {
         return Err(format!(
-            "模型网络重试超过 {} 秒，已保留当前候选和原始日志 {}",
+            "模型网络重试超过 {} 秒；原始错误：{}；已保留当前候选和原始日志 {}",
             state.config.network_retry_seconds,
+            failure_detail,
             call.display()
         ));
     }
     if !result.status.success() || result.interruption.is_some() {
-        let stderr = fs::read_to_string(call.join("stderr.log")).map_err(err)?;
-        if let Some(error) = context_overflow_error(&stderr, &call) {
-            return Err(error);
+        if let Some(error) = context_overflow_error(&failure_detail, &call) {
+            return Err(format!("{error}；原始错误：{failure_detail}"));
         }
-        return Err(format!(
-            "角色执行失败：{} {:?}；原始日志 {}",
-            result.status,
-            result.interruption,
-            call.display()
-        ));
+        let interruption = result.interruption.map(|reason| format!("；中断原因：{reason}")).unwrap_or_default();
+        let detail = if failure_detail.is_empty() { String::new() } else { format!("；原始错误：{failure_detail}") };
+        return Err(format!("角色执行失败：{}{interruption}{detail}；原始日志 {}", result.status, call.display()));
     }
     let raw = fs::read(call.join("stdout.log")).map_err(err)?;
     for line in String::from_utf8_lossy(&raw).lines() {
@@ -2118,6 +2135,24 @@ mod prompt_tests {
         assert!(context_overflow_error("input_too_large", &root).unwrap().contains("上下文超限"));
         assert!(context_overflow_error("Input exceeds the maximum length of 1048576 characters", &root).is_some());
         assert!(context_overflow_error("HTTP 503", &root).is_none());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn execution_errors_include_stdout_events_or_stderr_without_unbounded_logs() {
+        let root = std::env::temp_dir().join(format!("execution-detail-{}",std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        assert_eq!(execution_failure_detail(&root), "");
+        fs::write(root.join("stderr.log"), "first\nError: HTTP 401 Bearer fake-token\n").unwrap();
+        assert_eq!(execution_failure_detail(&root), "Error: HTTP 401 Bearer [REDACTED]");
+        fs::write(root.join("stdout.log"), "bad\n{\"type\":\"thread.started\"}\n{\"type\":\"error\",\"message\":\"HTTP 503 request id: id-503\"}\n").unwrap();
+        assert_eq!(execution_failure_detail(&root), "HTTP 503 request id: id-503");
+        fs::write(root.join("stdout.log"), "{\"type\":\"thread.started\"}\n").unwrap();
+        assert_eq!(execution_failure_detail(&root), "Error: HTTP 401 Bearer [REDACTED]");
+        fs::write(root.join("stdout.log"), json!({"type":"turn.failed","error":{"message":"中文".repeat(1300)}}).to_string()).unwrap();
+        assert!(execution_failure_detail(&root).contains("已截断") || execution_failure_detail(&root).contains("401"));
+        fs::write(root.join("stdout.log"), json!({"type":"turn.failed","error":{"message":"x".repeat(3000)}}).to_string()).unwrap();
+        assert!(execution_failure_detail(&root).contains("已截断"));
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "XORG1",
+    "XORG2"
+  ],
+  "content": "规则契约XORG1/XORG2：只删除产品无限装饰动画与孤立keyframes，静态loading/运行/对话状态和真实DOM/请求更新保持；不污染iframe和宿主动画设置。无函数签名变更；CSS头部增加AM-CONTRACT XORG_STATE注释，其余可执行CSS本阶段不变。",
+  "functions": []
+}

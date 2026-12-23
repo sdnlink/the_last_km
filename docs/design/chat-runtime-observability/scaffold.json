@@ -1,0 +1,359 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CHATERR1",
+    "CHATQUEUE1",
+    "CHATQUEUE2",
+    "CHATSTEPS1",
+    "CHATMENU1",
+    "CHATASYNC1",
+    "CHATFEED1",
+    "CHATAI1"
+  ],
+  "content": "复用既有Rust工作流、请求持久化、异步Session线程及原生HTTP；既有函数保持实现，新函数仅占位。工具事件跟随Preview的完整JSON解析，无新依赖。前端沿既有DOM与右键任务菜单；本次核对已存在函数及调用边界，不重建框架。 CHATASYNC1范围限定在task_chat短锁提交及独立每任务线程，保留既有task_operation/control_listener实现；不修改这两个函数。",
+  "functions": [
+    {
+      "id": "CHATERR_EXTRACT",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "execution_failure_detail",
+      "signature": "fn execution_failure_detail(call: &Path) -> String",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_QUEUE_NEXT",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::next_queued",
+      "signature": "pub(crate) fn next_queued(run: &Path) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_QUEUE_ACTIVATE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::activate_chat",
+      "signature": "pub(crate) fn activate_chat(&self, run: &Path, workspace_busy: bool) -> Result<(), String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_QUEUE_RUN",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "Session::run_chat_queue",
+      "signature": "fn run_chat_queue(&self, task_id: &str, run: &Path, control: &AtomicU8)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_STEP_COLLECT",
+      "file": "crates/auto-monitor-core/src/chat_output.rs",
+      "symbol": "Preview::activities",
+      "signature": "pub fn activities(&self, finished: bool) -> Vec<Value>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_STREAM",
+      "file": "crates/auto-monitor-core/src/chat_output.rs",
+      "symbol": "Preview::feed",
+      "signature": "pub fn feed(&mut self, bytes: &[u8]) -> Option<String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_SAVE_STREAM",
+      "file": "crates/auto-monitor-core/src/input_review.rs",
+      "symbol": "execute_request",
+      "signature": "fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Outcome, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_SAVE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::chat_prepare",
+      "signature": "pub(crate) fn chat_prepare(&self, payload: &Value) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_HISTORY",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "Failure::chat_history",
+      "signature": "pub(crate) fn chat_history(&self) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_ROUTE",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "Session::task_chat",
+      "signature": "fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_INVOKE",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "pub(super) fn invoke(directory: &Path, state: &mut WorkflowState, checkpoint: &RunCheckpoint, control: &AtomicU8, emit: &mut impl FnMut(&str, &[u8])) -> Result<Value, String>",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_RENDER",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_MENU",
+      "file": "web/app.js",
+      "symbol": "showTaskDirectories",
+      "signature": "async function showTaskDirectories(taskId, trigger)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_CREATE",
+      "file": "web/app.js",
+      "symbol": "addTask",
+      "signature": "function addTask(task, transport)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_UPDATE",
+      "file": "web/app.js",
+      "symbol": "updateTask",
+      "signature": "function updateTask(task)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_DASHBOARD",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard",
+      "signature": "export function executionDashboard(task)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_MENU_ALIGN",
+      "file": "web/workspace-ui.js",
+      "symbol": "attachWorkspaceMenu",
+      "signature": "function attachWorkspaceMenu(trigger,header,menu,options,selected,select)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    },
+    {
+      "id": "CHAT_MANAGEMENT",
+      "file": "web/task-management-ui.js",
+      "symbol": "taskManagement",
+      "signature": "export function taskManagement(task,transport,refresh,removed,report)",
+      "criterion_ids": [
+        "CHATERR1",
+        "CHATQUEUE1",
+        "CHATQUEUE2",
+        "CHATSTEPS1",
+        "CHATMENU1",
+        "CHATASYNC1",
+        "CHATFEED1",
+        "CHATAI1"
+      ],
+      "steps": [],
+      "comment": ""
+    }
+  ]
+}

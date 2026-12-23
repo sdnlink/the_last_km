@@ -1,0 +1,45 @@
+TAP version 13
+# Subtest: page layout initialization, toggle, persistence, and reload use the shared entry point
+ok 1 - page layout initialization, toggle, persistence, and reload use the shared entry point
+  ---
+  duration_ms: 3.765947
+  ...
+# Subtest: malformed saved page layout initializes with the narrow preset
+ok 2 - malformed saved page layout initializes with the narrow preset
+  ---
+  duration_ms: 0.552704
+  ...
+# Subtest: applyLayoutPreset persists and applies the selected preset
+ok 3 - applyLayoutPreset persists and applies the selected preset
+  ---
+  duration_ms: 0.44984
+  ...
+# Subtest: creation during a stale list waits for a fresh snapshot and coalesces polling
+ok 4 - creation during a stale list waits for a fresh snapshot and coalesces polling
+  ---
+  duration_ms: 5.755979
+  ...
+# Subtest: a failed stale refresh preserves the queued update and later retries
+ok 5 - a failed stale refresh preserves the queued update and later retries
+  ---
+  duration_ms: 3.00688
+  ...
+# Subtest: native focus polling pauses retries and removes listeners on shutdown
+ok 6 - native focus polling pauses retries and removes listeners on shutdown
+  ---
+  duration_ms: 62.881381
+  ...
+# Subtest: a periodic schedule cannot postpone a pending immediate refresh
+ok 7 - a periodic schedule cannot postpone a pending immediate refresh
+  ---
+  duration_ms: 3.683564
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 270.856222

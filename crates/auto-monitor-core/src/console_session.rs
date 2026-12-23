@@ -1,3 +1,7 @@
+// AM-CONTRACT CONTINUE_ROUTE: 输入沿冻结签名，约束：选择会话照旧get构造history view；can_continue=true只在workflow可读且选中有效；send比较payload.revision与当前revision；chosen为历史owner；current.rebind_chat(chosen)准备新请求；busy及idle返回旧view归属session/revision/read_only并更新messages与busy，不替换历史归属；无workflow沿latest_chat_history且can_continue=false；无授权不提交。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
+// AM-CONTRACT CONTINUE_OPS: 输入沿冻结签名，约束：出队沿activate_chat完整revision核验；循环外expected=request.revision并固定原binding/calls与diagnosis.error fallback；每操作前用固定原error fallback重新Failure.read_mode并比较其id==expected，原binding/calls一致、operations_allowed=true及占用规则；任何失配拒绝后停止；同一占用批次操作成功后，用相同error fallback重新读取Failure.id更新局部expected，始终保留原binding/calls，不修改原request，不在每轮重置expected；取消、失败停止；start/resume只能末项；pending操作保留，不自动重放。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
+// AM-CONTRACT CHAT_QUEUE_RUN: 输入沿冻结签名，职责：每任务独立线程在短状态锁内出队并激活，input_reviews占用保持到批次完成；原execute执行模型并保存错误；正常授权消息沿既有task_operations执行与审计，旧绑定不执行操作；每条结束取下一条；取消时将queued标为failed并保留请求；空队列与移除占用在同一锁内完成；其他input_reviews[task_id]占用时在无锁状态等待50ms重查，线程保留chat占用避免新写入；需求分析结束释放原键后自动唤醒，无须修改control_listener。；模型和磁盘历史读取在全局state锁外；激活前仅短锁复制running占用状态与当前版本。执行每个task_operations前重新读取workflow并核对binding/calls及running占用；非pause/stop操作在工作区占用或绑定变化时明确拒绝并记录真实错误。。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
+// AM-CONTRACT CHAT_ROUTE: 输入沿冻结签名，职责：get/send/cancel保持版本校验；busy send先保存queued，不再拒绝；仅无chat worker时启动每任务线程；get唤醒持久queued，未完成analyzing标为中断；不在模型期间持Session锁；不同任务和菜单独立处理；只在复制record和占用时持state锁，磁盘读取释放state锁；input_reviews按任务key互斥，锁不覆盖模型调用。；每任务独立intake mutex串行保存/出队，新增Inner.chat_requests仅存各任务锁；全局input_reviews只短时查询/登记，不包住磁盘读取。。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT AI_CHAT_ROUTE: AI_CHAT_ROUTE 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT AI_INTAKE: AI_INTAKE 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT CHAT_OPS 当前用户执行对话结束后经现有Session入口逐条处理task_operations并保存实际结果，失败停止后续操作，不重复执行相同消息。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
@@ -131,6 +135,7 @@ struct Inner {
     installations: Arc<crate::agent_installation::Manager>,
     codex_auth: Arc<crate::codex_auth::Manager>,
     input_reviews: Mutex<BTreeMap<String, Arc<AtomicU8>>>,
+    chat_requests: Mutex<BTreeMap<String, Arc<Mutex<()>>>>,
 }
 
 impl Drop for Inner {
@@ -170,93 +175,56 @@ impl Drop for ControlListener {
 }
 
 impl Session {
-    fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String> {
-        let action = payload["action"].as_str().unwrap_or("get");
-        if !matches!(action, "get" | "send" | "cancel" | "create" | "delete" | "clear") {
-            return Err("不支持此对话操作".into());
-        }
-        let directory = self.0.directory.as_ref().ok_or("对话需要持久化数据目录")?;
-        let state = self.0.state.lock().unwrap();
-        let record = state.records.iter().find(|record| record.task.id == task_id).ok_or("任务不存在")?;
-        let run = directory.join("native-runs").join(task_id);
-        if record.legacy || record.agent.is_none() {
-            return Err("AI 对话需要原生开发任务".into());
-        }
-        if !run.join("workflow.json").is_file() {
-            if action == "get" {
-                return crate::agent_workflow::monitor_diagnosis::Failure::latest_chat_history(&run, payload["session"].as_str());
-            }
-            return Err("请先运行任务以初始化工作区，再使用 AI 对话".into());
-        }
-        let fallback = format!("任务状态 {:?}", record.task.status);
-        let failure = crate::agent_workflow::monitor_diagnosis::Failure::read_mode(&run, &fallback, true)?
-            .ok_or("当前工作流仍在执行，请稍后打开对话")?;
+    fn run_chat_queue(&self, task_id: &str, run: &Path, control: &AtomicU8) {
+        let session = self;
         let chat_key = format!("chat:{task_id}");
-        let mut active = self.0.input_reviews.lock().unwrap();
-        let managing = matches!(action, "create" | "delete" | "clear");
-        let session = if managing {
-            if active.contains_key(task_id) || active.contains_key(&chat_key) { return Err("请等待 AI 分析结束再管理会话".into()); }
-            failure.manage_chat(&run, payload)?["session"].as_str().unwrap_or("").to_owned()
-        } else { payload["session"].as_str().unwrap_or("").to_owned() };
-        let current_revision = failure.chat_history()?["revision"].clone();
-        let catalog = crate::agent_workflow::monitor_diagnosis::Failure::chat_catalog(&run)?;
-        let preferred = if (payload.get("session").is_some() || managing) && action != "clear" {
-            catalog.iter().rev().find(|row| row["revision"] == current_revision).and_then(|row| row["id"].as_str())
-        } else { None };
-        let selected = if session.is_empty() { preferred.map(str::to_owned).unwrap_or_else(|| format!("{}/legacy", current_revision.as_str().unwrap_or(""))) } else { session };
-        let selected_revision = selected.split('/').next().unwrap_or("");
-        if action == "send" && current_revision != selected_revision { return Err("历史故障会话仅供查看，请新建当前故障会话".into()); }
-        let chosen = if selected.ends_with("/legacy") && current_revision == selected_revision { failure } else { failure.chat_session(&selected)? };
-        let mut view = chosen.chat_history()?;
-        view["session"] = json!(selected);
-        view["sessions"] = json!(catalog);
-        view["read_only"] = json!(current_revision != selected_revision);
-        view["current_revision"] = current_revision;
-        let chat_busy = active.contains_key(&chat_key);
-        if action == "send" && view["revision"] != payload["revision"] {
-            return Err("任务故障版本已变化，请刷新对话后重新发送。".into());
-        }
-        if let Some(messages) = view["messages"].as_array_mut() {
-            for row in messages {
-                if row["status"] == "analyzing" && !chat_busy {
-                    row["status"] = json!("failed");
-                    row["error"] = json!("对话分析已中断，原始记录已保留，请重新发送。");
-                }
+        loop {
+            let intake = self.0.chat_requests.lock().unwrap().get(task_id).unwrap().clone();
+            let guard = intake.lock().unwrap();
+            if self.0.input_reviews.lock().unwrap().contains_key(task_id) && control.load(Ordering::Acquire) == 0 {
+                drop(guard);
+                thread::sleep(std::time::Duration::from_millis(50));
+                continue;
             }
-        }
-        view["busy"] = json!(chat_busy);
-        if action == "get" || managing { return Ok(view); }
-        if action == "cancel" {
-            let control = active.get(&chat_key).ok_or("当前没有正在进行的任务对话")?;
-            control.store(2, Ordering::Release);
-            return Ok(json!({"cancel_requested":true}));
-        }
-        if self.is_shutting_down() {
-            return Err("程序正在退出，对话尚未发送".into());
-        }
-        // An exact replay is valid even while its original call is still running.
-        let repeated = view["messages"].as_array().is_some_and(|rows|
-            rows.iter().any(|row| row["id"] == payload["id"]));
-        if !repeated && (active.contains_key(task_id) || chat_busy) {
-            return Err("当前任务已有 AI 分析，请等待结束后再发送。".into());
-        }
-        let Some(message) = chosen.chat_prepare(payload)? else {
-            return Ok(view);
-        };
-        let control = Arc::new(AtomicU8::new(0));
-        active.insert(chat_key.clone(), control.clone());
-        let session = self.clone();
-        let task_id = task_id.to_owned();
-        let message_directory = message.directory.clone();
-        thread::spawn(move || {
-            message.execute(&run, &control);
-            CHAT_OPERATION_TASK.with(|current| *current.borrow_mut() = Some(task_id.clone()));
+            let next = crate::agent_workflow::monitor_diagnosis::Failure::next_queued(run);
+            let message = match next {
+                Ok(Some(message)) => message,
+                result => {
+                    if let Err(error) = result {
+                        let _ = save_json(&run.join("chat-queue-error.json"), &json!({"error":format!("对话队列读取失败：{error}")}));
+                    }
+                    self.0.input_reviews.lock().unwrap().remove(&chat_key);
+                    return;
+                }
+            };
+            if control.load(Ordering::Acquire) != 0 || self.is_shutting_down() {
+                if let Err(error) = save_json(&message.directory.join("status.json"), &json!({"status":"failed","error":"对话已取消，排队消息与原始请求已保留"})) {
+                    let _ = save_json(&run.join("chat-queue-error.json"), &json!({"error":format!("无法保存排队消息取消状态：{error}")}));
+                    self.0.input_reviews.lock().unwrap().remove(&chat_key);
+                    return;
+                }
+                continue;
+            }
+            let workspace_busy = self.0.state.lock().unwrap().running.contains_key(task_id);
+            let message_directory = message.directory.clone();
+            if let Err(error) = message.activate_chat(run, workspace_busy) {
+                let saved = save_json(&message_directory.join("status.json"), &json!({"status":"failed","error":error}));
+                let _ = save_json(&run.join("chat-queue-error.json"), &json!({"error":format!("对话出队失败：{error}；状态保存结果：{saved:?}")}));
+                self.0.input_reviews.lock().unwrap().remove(&chat_key);
+                return;
+            }
+            drop(guard);
+            message.execute(run, control);
+            CHAT_OPERATION_TASK.with(|current| *current.borrow_mut() = Some(task_id.to_owned()));
             let result = (|| -> Result<(), String> {
                 let status_path = message_directory.join("status.json");
                 let mut status: Value = serde_json::from_slice(&fs::read(&status_path).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
                 if status["status"] != "ready" || control.load(Ordering::Acquire) != 0 { return Ok(()); }
                 let report: Value = serde_json::from_slice(&fs::read(message_directory.join("accepted-report.json")).map_err(|error| error.to_string())?).map_err(|error| error.to_string())?;
                 let Some(operations) = report["diagnosis"]["task_operations"].as_array() else { return Ok(()); };
+                let original: Value = serde_json::from_slice(&fs::read(message_directory.join("request.json")).map_err(|error|error.to_string())?).map_err(|error|error.to_string())?;
+                let mut expected_revision = original["revision"].clone();
+                let original_error = original["diagnosis"]["error"].as_str().unwrap_or("任务对话");
                 let mut results = Vec::new();
                 for (index, operation) in operations.iter().enumerate() {
                     if control.load(Ordering::Acquire) != 0 { return Err("任务操作已取消，原始回执已保留".into()); }
@@ -269,12 +237,19 @@ impl Session {
                         return Err("启动或恢复任务须放在操作列表最后".into());
                     }
                     save_json(&message_directory.join("task-operation-pending.json"), &json!({"index":index,"action":action,"payload":payload})).map_err(|error| error.to_string())?;
-                    let outcome = match action {
+                    let current = crate::agent_workflow::read(run)?;
+                    let running = current.active_since.is_some() || session.0.state.lock().unwrap().running.contains_key(task_id);
+                    let valid = original["operations_allowed"] == true && original["diagnosis"]["binding"] == json!(current.binding)
+                        && original["diagnosis"]["call"] == current.calls
+                        && crate::agent_workflow::monitor_diagnosis::Failure::read_mode(run, original_error, true)?.is_some_and(|failure| json!(failure.id) == expected_revision);
+                    let outcome = if !valid || running && !matches!(action, "pause" | "stop" | "review-input") {
+                        Err("任务版本或占用状态已变化，请基于当前状态重新发送操作要求".into())
+                    } else { match action {
                         "start" | "resume" => session.start_task(&task_id, |_| {}).map(|_| json!({"started":true})),
                         "pause" | "stop" => session.control_task(&task_id, action).map(|_| json!({"saved":true})),
                         "task-chat" => Err("对话任务操作不能递归调用自身".into()),
                         _ => session.task_operation(&task_id, action, payload),
-                    };
+                    }};
                     let failed = outcome.is_err();
                     results.push(match outcome {
                         Ok(value) => json!({"action":action,"result":value}),
@@ -289,6 +264,7 @@ impl Session {
                     save_json(&status_path, &status).map_err(|error| error.to_string())?;
                     fs::remove_file(message_directory.join("task-operation-pending.json")).map_err(|error| error.to_string())?;
                     if failed { break; }
+                    expected_revision = crate::agent_workflow::monitor_diagnosis::Failure::read_mode(run, original_error, true)?.ok_or("当前任务版本不可读")?.id.into();
                 }
                 Ok(())
             })();
@@ -303,11 +279,106 @@ impl Session {
                 }
             }
             CHAT_OPERATION_TASK.with(|current| *current.borrow_mut() = None);
-            session.0.input_reviews.lock().unwrap().remove(&chat_key);
-        });
+        }
+    }
+
+    fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String> {
+        let action = payload["action"].as_str().unwrap_or("get");
+        if !matches!(action, "get" | "send" | "cancel" | "create" | "delete" | "clear") {
+            return Err("不支持此对话操作".into());
+        }
+        let directory = self.0.directory.as_ref().ok_or("对话需要持久化数据目录")?;
+        let intake = self.0.chat_requests.lock().unwrap().entry(task_id.into()).or_insert_with(|| Arc::new(Mutex::new(()))).clone();
+        let _intake = intake.lock().unwrap();
+        let record = self.0.state.lock().unwrap().records.iter().find(|record| record.task.id == task_id).cloned().ok_or("任务不存在")?;
+        let run = directory.join("native-runs").join(task_id);
+        if record.legacy || record.agent.is_none() {
+            return Err("AI 对话需要原生开发任务".into());
+        }
+        if !run.join("workflow.json").is_file() {
+            if action == "get" {
+                let mut view = crate::agent_workflow::monitor_diagnosis::Failure::latest_chat_history(&run, payload["session"].as_str())?;
+                view["can_continue"] = json!(false);
+                return Ok(view);
+            }
+            return Err("请先运行任务以初始化工作区，再使用 AI 对话".into());
+        }
+        let fallback = format!("任务状态 {:?}", record.task.status);
+        let failure = crate::agent_workflow::monitor_diagnosis::Failure::read_mode(&run, &fallback, true)?
+            .ok_or("当前工作流仍在执行，请稍后打开对话")?;
+        let chat_key = format!("chat:{task_id}");
+        let chat_busy = self.0.input_reviews.lock().unwrap().contains_key(&chat_key);
+        let managing = matches!(action, "create" | "delete" | "clear");
+        let session = if managing {
+            if self.0.input_reviews.lock().unwrap().contains_key(task_id) || chat_busy { return Err("请等待 AI 分析结束再管理会话".into()); }
+            failure.manage_chat(&run, payload)?["session"].as_str().unwrap_or("").to_owned()
+        } else { payload["session"].as_str().unwrap_or("").to_owned() };
+        let current_revision = failure.chat_history()?["revision"].clone();
+        let catalog = crate::agent_workflow::monitor_diagnosis::Failure::chat_catalog(&run)?;
+        let preferred = if (payload.get("session").is_some() || managing) && action != "clear" {
+            catalog.iter().rev().find(|row| row["revision"] == current_revision).and_then(|row| row["id"].as_str())
+        } else { None };
+        let selected = if session.is_empty() { preferred.map(str::to_owned).unwrap_or_else(|| format!("{}/legacy", current_revision.as_str().unwrap_or(""))) } else { session };
+        let selected_revision = selected.split('/').next().unwrap_or("");
+        let chosen = if selected.ends_with("/legacy") && current_revision == selected_revision { failure.rebind_chat(&failure) } else { failure.chat_session(&selected)? };
+        let mut view = chosen.chat_history()?;
+        view["session"] = json!(selected);
+        view["sessions"] = json!(catalog);
+        view["read_only"] = json!(current_revision != selected_revision);
+        view["current_revision"] = current_revision;
+        view["can_continue"] = json!(true);
+        if action == "send" && view["current_revision"] != payload["revision"] {
+            return Err("任务故障版本已变化，请刷新对话后重新发送。".into());
+        }
+        if let Some(messages) = view["messages"].as_array_mut() {
+            for row in messages {
+                if row["status"] == "analyzing" && !chat_busy {
+                    row["status"] = json!("failed");
+                    row["error"] = json!("对话分析已中断，原始记录已保留，请重新发送。");
+                    let folder = Path::new(row["logs"].as_str().ok_or("消息日志路径无效")?);
+                    save_json(&folder.join("status.json"), &json!({"status":"failed","error":row["error"]})).map_err(|error|error.to_string())?;
+                }
+            }
+        }
+        view["busy"] = json!(chat_busy);
+        if let Ok(bytes) = fs::read(run.join("chat-queue-error.json")) {
+            view["queue_error"] = serde_json::from_slice::<Value>(&bytes).map_err(|error|error.to_string())?["error"].clone();
+        }
+        if managing { return Ok(view); }
+        if action == "get" {
+            if !chat_busy && view["queue_error"].is_null() && crate::agent_workflow::monitor_diagnosis::Failure::next_queued(&run)?.is_some() && !self.is_shutting_down() {
+                let control = Arc::new(AtomicU8::new(0));
+                self.0.input_reviews.lock().unwrap().insert(chat_key.clone(), control.clone());
+                let session = self.clone(); let task_id = task_id.to_owned();
+                thread::spawn(move || session.run_chat_queue(&task_id, &run, &control));
+                view["busy"] = json!(true);
+            }
+            return Ok(view);
+        }
+        if action == "cancel" {
+            let active = self.0.input_reviews.lock().unwrap();
+            let control = active.get(&chat_key).ok_or("当前没有正在进行的任务对话")?;
+            control.store(2, Ordering::Release);
+            return Ok(json!({"cancel_requested":true}));
+        }
+        if self.is_shutting_down() {
+            return Err("程序正在退出，对话尚未发送".into());
+        }
+        if failure.rebind_chat(&chosen).chat_prepare(payload)?.is_none() { return Ok(view); }
+        if run.join("chat-queue-error.json").exists() { fs::remove_file(run.join("chat-queue-error.json")).map_err(|error|error.to_string())?; }
+        if chat_busy {
+            let mut result = chosen.chat_history()?;
+            for key in ["session", "sessions", "read_only", "current_revision", "can_continue"] { result[key] = view[key].clone(); }
+            result["busy"] = json!(true);
+            return Ok(result);
+        }
+        let control = Arc::new(AtomicU8::new(0));
+        self.0.input_reviews.lock().unwrap().insert(chat_key.clone(), control.clone());
+        let session = self.clone();
+        let task_id = task_id.to_owned();
+        thread::spawn(move || session.run_chat_queue(&task_id, &run, &control));
         let mut result = chosen.chat_history()?;
-        result["session"] = view["session"].clone();
-        result["sessions"] = view["sessions"].clone();
+        for key in ["revision", "session", "sessions", "read_only", "current_revision", "can_continue"] { result[key] = view[key].clone(); }
         let mut view = result;
         view["busy"] = json!(true);
         Ok(view)
@@ -1912,6 +1983,7 @@ impl Session {
             installations: Arc::new(crate::agent_installation::Manager::default()),
             codex_auth: Arc::new(crate::codex_auth::Manager::default()),
             input_reviews: Mutex::new(BTreeMap::new()),
+            chat_requests: Mutex::new(BTreeMap::new()),
         }));
         {
             let state = session.0.state.lock().unwrap();
@@ -2871,4 +2943,37 @@ fn validate_command(record: &Record, config: &ModuleConfig) -> Result<(), String
 
 fn message(error: impl std::fmt::Display) -> String {
     error.to_string()
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod chat_queue_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn queue_preserves_activation_and_cancel_persistence_errors() {
+        for cancel in [false, true] {
+            let root = std::env::temp_dir().join(format!("am-queue-error-{}-{cancel}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            let session = Session::open(&root.join("data"), &[], vec![]).unwrap();
+            let run = root.join("run");
+            let message = run.join("monitor-diagnoses/revision/chat/message");
+            fs::create_dir_all(&message).unwrap();
+            save_json(&message.join("request.json"), &json!({"id":"message","sequence":1,"diagnosis":{}})).unwrap();
+            save_json(&message.join("status.json"), &json!({"status":"queued"})).unwrap();
+            session.0.chat_requests.lock().unwrap().insert("task".into(), Arc::new(Mutex::new(())));
+            session.0.input_reviews.lock().unwrap().insert("chat:task".into(), Arc::new(AtomicU8::new(0)));
+            if cancel { fs::set_permissions(&message, fs::Permissions::from_mode(0o555)).unwrap(); }
+            session.run_chat_queue("task", &run, &AtomicU8::new(if cancel { 2 } else { 0 }));
+            fs::set_permissions(&message, fs::Permissions::from_mode(0o755)).unwrap();
+            let error: Value = serde_json::from_slice(&fs::read(run.join("chat-queue-error.json")).unwrap()).unwrap();
+            assert!(error["error"].as_str().unwrap().contains(if cancel { "取消状态" } else { "出队失败" }), "{error}");
+            assert!(!session.0.input_reviews.lock().unwrap().contains_key("chat:task"));
+            let status: Value = serde_json::from_slice(&fs::read(message.join("status.json")).unwrap()).unwrap();
+            assert_eq!(status["status"], if cancel { "queued" } else { "failed" });
+            assert!(message.join("request.json").is_file());
+            drop(session);
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
 }

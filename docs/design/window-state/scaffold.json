@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "WINDOW1",
+    "WINDOW2"
+  ],
+  "functions": [
+    {
+      "id": "WINDOW_RUN",
+      "file": "crates/auto-monitor-desktop/src/main.rs",
+      "symbol": "run",
+      "signature": "fn run() -> Result<(), String>",
+      "criterion_ids": [
+        "WINDOW1",
+        "WINDOW2"
+      ]
+    },
+    {
+      "id": "WINDOW_READ",
+      "file": "crates/auto-monitor-desktop/src/window_state.rs",
+      "symbol": "WindowState::load",
+      "signature": "fn load(path: &Path) -> Self",
+      "criterion_ids": [
+        "WINDOW1",
+        "WINDOW2"
+      ]
+    },
+    {
+      "id": "WINDOW_UPDATE",
+      "file": "crates/auto-monitor-desktop/src/window_state.rs",
+      "symbol": "WindowState::capture",
+      "signature": "fn capture(&mut self, window: &WebviewWindow) -> tauri::Result<()>",
+      "criterion_ids": [
+        "WINDOW1",
+        "WINDOW2"
+      ]
+    },
+    {
+      "id": "WINDOW_SAVE",
+      "file": "crates/auto-monitor-desktop/src/window_state.rs",
+      "symbol": "WindowState::save",
+      "signature": "fn save(&self, path: &Path)",
+      "criterion_ids": [
+        "WINDOW1",
+        "WINDOW2"
+      ]
+    },
+    {
+      "id": "WINDOW_JSON",
+      "file": "crates/auto-monitor-core/src/storage.rs",
+      "symbol": "save_json",
+      "signature": "pub fn save_json(path: &Path, value: &impl serde::Serialize) -> Result<(), StorageError>",
+      "criterion_ids": [
+        "WINDOW1",
+        "WINDOW2"
+      ]
+    }
+  ],
+  "content": "沿用run窗口构建，新增窗口状态模块，复用core原子JSON持久化函数并公开现有签名。",
+  "review": {
+    "reviewer": "本会话源码审查",
+    "accepted": true,
+    "reason": "既有run和save_json可复用，新增状态模块负责读取、采集、保存。"
+  }
+}

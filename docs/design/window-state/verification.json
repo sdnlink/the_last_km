@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "status": "verified_with_remaining_evidence",
+  "reviewer": "本会话源码与实际入口核对",
+  "independent_review": false,
+  "checks": [
+    {
+      "raw_log": "/tmp/window-state-acceptance/result-wm.log",
+      "scope": "实际原生程序1170×810正常关闭后重开，读取持久化JSON及X11窗口尺寸",
+      "observed": {
+        "width": 1170,
+        "height": 810
+      }
+    },
+    {
+      "command": "桌面单元测试二进制经发行包私有loader运行 restores_saved_geometry_and_handles_invalid_files",
+      "raw_log": "/tmp/window-state-unit-private-runtime.log",
+      "passed": 1,
+      "failed": 0,
+      "scope": "缺失、有效尺寸、最大化字段、损坏JSON、无效尺寸、读取与保存失败"
+    }
+  ],
+  "original_failures": [
+    "/tmp/window-state-acceptance/result.log",
+    "/tmp/window-state-unit.log",
+    "/tmp/single-feed-native-final.log"
+  ],
+  "unverified": [
+    "新增Rust可执行行100%覆盖尚未实测完成",
+    "最大化、最小化与多显示器切换尚未做实际桌面验收"
+  ],
+  "source_sha256": {
+    "web/app.js": "9d143cb09f2e3cc8a2c8065cc62ee15f84b630fdeaa1fff96618b57da226c654",
+    "web/supervision-ui.js": "87542408477219abc84e3ad8678e968b9ce37c6b4e381c3fcf12e3bc754234db",
+    "web/workspace-ui.js": "7a7de1ad556323ffc8b387de99977154061f6c0078e193797bb5f35b0e177efb",
+    "web/style.css": "8d7b21387cdfa34ac7111d14f474fdf82b62e0da4a94611764eece195c18f385",
+    "crates/auto-monitor-desktop/src/main.rs": "b8ab098bdb282969aab50339462667e0a5ca94d1e8089b19dc7d6955c3049ee3",
+    "crates/auto-monitor-desktop/src/window_state.rs": "3e6e36d445bec8f757a6aaf5bec6577869fd06280b760eef01b62d07120fedef",
+    "crates/auto-monitor-core/src/storage.rs": "f3f227d4c143c8e7ee667aa90689b6d5a8895eba7c8ffad24d9d15c436a0f758"
+  },
+  "package": {
+    "command": "tools/build-desktop-portable.sh",
+    "exit_code": 0,
+    "raw_log": "/tmp/single-feed-final-package.log",
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "50ba4b637f49fb451b381c2ac83d77a86242a215f8dce9cea3c294326eff0b8d",
+    "host_glibc": "2.28"
+  },
+  "native_window": {
+    "raw_log": "/tmp/window-state-acceptance/final-result.log",
+    "exit_code": 0,
+    "restored_size": [
+      1170,
+      810
+    ]
+  },
+  "native_smoke": {
+    "command": "tools/verify-desktop-native.sh",
+    "raw_log": "/tmp/single-feed-native-retry.log",
+    "exit_code": 0,
+    "result": "/tmp/single-feed-native-retry/result.txt",
+    "scope": "真实原生窗口创建临时任务、运行并读取stdout"
+  }
+}

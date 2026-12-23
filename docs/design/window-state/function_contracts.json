@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "WINDOW1",
+    "WINDOW2"
+  ],
+  "functions": [
+    {
+      "id": "WINDOW_RUN",
+      "file": "crates/auto-monitor-desktop/src/main.rs",
+      "symbol": "run",
+      "signature": "fn run() -> Result<(), String>",
+      "criterion_ids": [
+        "WINDOW1",
+        "WINDOW2"
+      ],
+      "steps": [
+        "解析实例目录并沿原Session锁打开",
+        "加载状态并按主屏逻辑工作区约束恢复尺寸，创建窗口并恢复最大化",
+        "Resized只更新内存，CloseRequested和ExitRequested保存；退出沿原生命周期"
+      ],
+      "comment": "窗口尺寸持久化。输入沿签名，保留普通逻辑尺寸与最大化状态，关闭和退出原子保存，损坏回默认并报告错误，不影响任务生命周期。验收WINDOW1、WINDOW2"
+    },
+    {
+      "id": "WINDOW_READ",
+      "file": "crates/auto-monitor-desktop/src/window_state.rs",
+      "symbol": "WindowState::load",
+      "signature": "fn load(path: &Path) -> Self",
+      "criterion_ids": [
+        "WINDOW1",
+        "WINDOW2"
+      ],
+      "steps": [
+        "读取JSON，缺失回默认，损坏或无效尺寸报错回默认"
+      ],
+      "comment": "窗口尺寸持久化。输入沿签名，保留普通逻辑尺寸与最大化状态，关闭和退出原子保存，损坏回默认并报告错误，不影响任务生命周期。验收WINDOW1、WINDOW2"
+    },
+    {
+      "id": "WINDOW_UPDATE",
+      "file": "crates/auto-monitor-desktop/src/window_state.rs",
+      "symbol": "WindowState::capture",
+      "signature": "fn capture(&mut self, window: &WebviewWindow) -> tauri::Result<()>",
+      "criterion_ids": [
+        "WINDOW1",
+        "WINDOW2"
+      ],
+      "steps": [
+        "最小化直接返回，最大化只记录标志；普通状态读取逻辑尺寸且非零才更新"
+      ],
+      "comment": "窗口尺寸持久化。输入沿签名，保留普通逻辑尺寸与最大化状态，关闭和退出原子保存，损坏回默认并报告错误，不影响任务生命周期。验收WINDOW1、WINDOW2"
+    },
+    {
+      "id": "WINDOW_SAVE",
+      "file": "crates/auto-monitor-desktop/src/window_state.rs",
+      "symbol": "WindowState::save",
+      "signature": "fn save(&self, path: &Path)",
+      "criterion_ids": [
+        "WINDOW1",
+        "WINDOW2"
+      ],
+      "steps": [
+        "复用save_json原子写，错误输出具体路径"
+      ],
+      "comment": "窗口尺寸持久化。输入沿签名，保留普通逻辑尺寸与最大化状态，关闭和退出原子保存，损坏回默认并报告错误，不影响任务生命周期。验收WINDOW1、WINDOW2"
+    },
+    {
+      "id": "WINDOW_JSON",
+      "file": "crates/auto-monitor-core/src/storage.rs",
+      "symbol": "save_json",
+      "signature": "pub fn save_json(path: &Path, value: &impl serde::Serialize) -> Result<(), StorageError>",
+      "criterion_ids": [
+        "WINDOW1",
+        "WINDOW2"
+      ],
+      "steps": [
+        "公开既有原子写函数，调用行为不变"
+      ],
+      "comment": "窗口尺寸持久化。输入沿签名，保留普通逻辑尺寸与最大化状态，关闭和退出原子保存，损坏回默认并报告错误，不影响任务生命周期。验收WINDOW1、WINDOW2"
+    }
+  ],
+  "content": "沿用run窗口构建，新增窗口状态模块，复用core原子JSON持久化函数并公开现有签名。",
+  "review": {
+    "reviewer": "本会话源码审查",
+    "accepted": true,
+    "reason": "清单、签名和步骤一致，契约阶段仅写注释。"
+  }
+}

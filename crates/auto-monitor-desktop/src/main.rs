@@ -1,9 +1,11 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+// AM-CONTRACT WINDOW_RUN: 窗口尺寸持久化。输入沿签名，保留普通逻辑尺寸与最大化状态，关闭和退出原子保存，损坏回默认并报告错误，不影响任务生命周期。验收WINDOW1、WINDOW2
 
 #[cfg(feature = "desktop-acceptance")]
 mod acceptance;
 mod session;
 mod updater;
+mod window_state;
 
 use std::{ffi::OsStr, fs::File, path::PathBuf, process::ExitCode};
 
@@ -13,7 +15,7 @@ use auto_monitor_core::{
 };
 use serde_json::Value;
 use session::Session;
-use tauri::{Emitter, State, WebviewWindow};
+use tauri::{Emitter, Manager, State, WebviewWindow};
 
 const USAGE: &str = "Usage: auto-monitor-desktop [--task-file <path>]... [--module-config <path>] [--data-dir <path>] [--health-bind <loopback-ip:port>]\n\
     Headless: auto-monitor-desktop doctor [--data-dir <path>] [--task <id>] [--file <path>]\n\
@@ -236,23 +238,36 @@ fn run() -> Result<(), String> {
         }
         None => Vec::new(),
     };
-    let session = match data_dir {
-        Some(directory) => Session::open(&directory, &tasks, modules)?,
-        None => {
-            let directory = auto_monitor_core::paths::data_dir()?.join("native");
-            Session::open(&directory, &tasks, modules)?
-        }
+    let directory = match data_dir {
+        Some(directory) => directory,
+        None => auto_monitor_core::paths::data_dir()?.join("native"),
     };
+    let session = Session::open(&directory, &tasks, modules)?;
+    let window_path = directory.join("window-state.json");
+    let window_state = std::sync::Arc::new(std::sync::Mutex::new(window_state::WindowState::load(
+        &window_path,
+    )));
+    let setup_state = window_state.clone();
+    let event_state = window_state.clone();
+    let event_path = window_path.clone();
     let shutdown_session = session.clone();
     let resume_session = session.clone();
     let builder = tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
             #[cfg(feature = "desktop-acceptance")]
             {
                 use tauri::Manager;
                 app.add_capability(r#"{"identifier":"ci-acceptance","local":true,"webviews":["main"],"permissions":["allow-acceptance-report"]}"#)?;
             }
+            let saved = setup_state.lock().unwrap().clone();
+            let monitor = app.primary_monitor()?;
+            let (width, height) = monitor.map(|monitor| {
+                let area = monitor.work_area().size.to_logical::<f64>(monitor.scale_factor());
+                (saved.width.min(area.width), saved.height.min(area.height))
+            }).unwrap_or((saved.width, saved.height));
             tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+                .inner_size(width, height)
+                .maximized(saved.maximized)
                 // WebView2 runs document initialization scripts in subframes as well.
                 // Keep the public app API out of project pages. Tauri's origin ACL
                 // independently restricts all native commands to the app origin.
@@ -261,6 +276,15 @@ fn run() -> Result<(), String> {
                 )
                 .build()?;
             Ok(())
+        })
+        .on_window_event(move |window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Resized(_) | tauri::WindowEvent::CloseRequested { .. }) {
+                if let Some(window) = window.get_webview_window("main") {
+                    let mut state = event_state.lock().unwrap();
+                    if let Err(error) = state.capture(&window) { eprintln!("无法读取窗口尺寸：{error}"); }
+                    if matches!(event, tauri::WindowEvent::CloseRequested { .. }) { state.save(&event_path); }
+                }
+            }
         })
         .manage(session)
         .manage(readiness.clone())
@@ -355,8 +379,15 @@ fn run() -> Result<(), String> {
             }))
         })
         .transpose()?;
-    app.run(move |_, event| {
+    app.run(move |handle, event| {
         if matches!(event, tauri::RunEvent::ExitRequested { .. }) {
+            let mut state = window_state.lock().unwrap();
+            if let Some(window) = handle.get_webview_window("main") {
+                if let Err(error) = state.capture(&window) {
+                    eprintln!("无法读取窗口尺寸：{error}");
+                }
+            }
+            state.save(&window_path);
             readiness.set(false);
             let action = if intent.load(std::sync::atomic::Ordering::Acquire) {
                 ExitIntent::Restart

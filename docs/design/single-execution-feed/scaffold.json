@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "FEED1",
+    "FEED2"
+  ],
+  "functions": [
+    {
+      "id": "FEED_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "FEED1",
+        "FEED2"
+      ]
+    },
+    {
+      "id": "FEED_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "FEED1",
+        "FEED2"
+      ]
+    },
+    {
+      "id": "FEED_MENU",
+      "file": "web/app.js",
+      "symbol": "showTaskDirectories",
+      "signature": "async function showTaskDirectories(taskId, trigger)",
+      "criterion_ids": [
+        "FEED1",
+        "FEED2"
+      ]
+    },
+    {
+      "id": "FEED_FOLLOW",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard",
+      "signature": "export function executionDashboard(task)",
+      "criterion_ids": [
+        "FEED1"
+      ]
+    }
+  ],
+  "content": "复用taskChatWorkspace迁移消息、taskChatDialog创建管理popover及showTaskDirectories菜单入口，不新增后端协议。",
+  "review": {
+    "reviewer": "本会话源码审查",
+    "accepted": true,
+    "reason": "已核对函数、执行结论容器和管理菜单入口。"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "WINDOW1",
+    "WINDOW2"
+  ],
+  "functions": [],
+  "content": "手动调整窗口后退出并重启，恢复逻辑宽高及最大化状态。状态存储在实例数据目录window-state.json，缺失或损坏用1040x720。拖动只更新内存，关闭及应用退出原子保存，复用storage::save_json。最小化和最大化不覆盖普通窗口尺寸。恢复尺寸不超过当前主显示器工作区，保护换屏场景。失败打印路径及原因，保留任务数据。",
+  "review": {
+    "reviewer": "本会话源码审查",
+    "accepted": true,
+    "reason": "确认main.rs仅固定尺寸创建。使用本地状态，不触发任务执行或改变任务预算。"
+  }
+}

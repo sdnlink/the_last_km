@@ -1,3 +1,4 @@
+// AM-CONTRACT WINDOW_JSON: 窗口尺寸持久化。输入沿签名，保留普通逻辑尺寸与最大化状态，关闭和退出原子保存，损坏回默认并报告错误，不影响任务生命周期。验收WINDOW1、WINDOW2
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -49,7 +50,7 @@ pub fn save_task(path: impl AsRef<Path>, task: &Task) -> Result<(), StorageError
     save_json(path.as_ref(), task)
 }
 
-pub(crate) fn save_json(path: &Path, value: &impl serde::Serialize) -> Result<(), StorageError> {
+pub fn save_json(path: &Path, value: &impl serde::Serialize) -> Result<(), StorageError> {
     save_with(path, |file| {
         serde_json::to_writer(&mut *file, value)?;
         file.write_all(b"\n")?;

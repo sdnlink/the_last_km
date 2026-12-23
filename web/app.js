@@ -1,3 +1,4 @@
+// AM-CONTRACT FEED_MENU: 接收既有任务DOM与接口，执行区单一消息流，程序左侧人工右侧，会话管理经任务操作popover；保留草稿、错误、取消和原持久化协议。验收FEED1、FEED2
 // AM-CONTRACT NAV_ROUTE: 可见任务停止时按状态、调用和原因去重，切回任务工作区打开原监控面板并聚焦；后台不抢页，运行清除停止键，刷新不重复跳转。输入task，输出原页面导航，不执行恢复或AI调用。验收NAV1、NAV2
 // AM-CONTRACT ER12: 输入沿既有任务和候选绑定，监听monitor的固定open-recovery-setting事件，打开已有运行与资源或角色配置，关闭AI遮挡并聚焦实际表单。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT CHAT_REPLAN: CHAT_LAYOUT1 CHAT_LAYOUT2 CHAT_LAYOUT3 恢复按钮提供 openEditor(host) 方法，复用原表单创建与提交逻辑；内嵌时 host 挂载 form 并用隐藏代替销毁保留草稿，成功仍沿原恢复事务。 输入由所属任务限定，错误在原界面显示，保留草稿和原版本校验。
@@ -142,6 +143,7 @@ async function showTaskDirectories(taskId, trigger) {
     add(button.textContent,()=>{if(button.dataset.action==='delete'&&!confirm(`删除任务“${view.task.name}”？此操作不可撤销。`))return;button.click();},button);
   }
   if(view?.task.kind==='agent')add('修正角色报告',()=>{taskButtons.find(button=>button.dataset.taskId===taskId)?.click();view.management.openCorrection();});
+  if(view?.task.kind==='agent')add('会话管理',()=>{taskButtons.find(button=>button.dataset.taskId===taskId)?.click();view.chat.openSessions();});
   taskDirectoryDialog.replaceChildren(actions,content,error);
   const rect=trigger.getBoundingClientRect();taskDirectoryDialog.style.left=`${Math.max(8,Math.min(rect.right+8,innerWidth-288))}px`;taskDirectoryDialog.style.top=`${Math.max(8,Math.min(rect.top,innerHeight-360))}px`;
   taskDirectoryDialog.showPopover();actions.querySelector('button:not([hidden]):not(:disabled)')?.focus();

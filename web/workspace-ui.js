@@ -266,6 +266,7 @@ function conclusionDetails(value){
  }
  const technical=element('details','conclusion-technical'),raw=element('pre');technical.append(element('summary',null,'技术详情'));raw.textContent=JSON.stringify(value,null,2);technical.append(raw);body.append(technical);return body;
 }
+// AM-CONTRACT FEED_FOLLOW: 统一消息区域的跟随目标。输入任务，输出执行看板，跟随最新作用于实际滚动容器。验收FEED1
 export function executionDashboard(task){
  const panel=element('section','execution-dashboard');panel.setAttribute('aria-label','任务执行看板');
  const feed=element('section','execution-feed'),feedHeader=element('header','execution-feed-heading'),signal=element('span','execution-signal');
@@ -310,7 +311,7 @@ export function executionDashboard(task){
  browserLink.type='button';
  blocker.append(failedStep,failureReason,recoveryStep,correctionLink,logsLink,browserLink);
  function register(name,pane,target){pane.id=`${unique}-${name}`;pane.dataset.executionView=name;pane.tabIndex=0;pane.setAttribute('role','region');pane.setAttribute('aria-labelledby',buttons.get(name).id);const follower=followLatest(target,buttons.get(name).textContent,{nested:name==='raw',onChange:value=>{if(name==='raw')for(const input of pane.querySelectorAll('.log-follow input'))input.checked=value;}});followers.set(name,follower);actions.append(follower.button);}
- register('conclusions',conclusionPane,conclusions);register('process',process,events);
+ register('conclusions',conclusionPane,conclusionPane);register('process',process,events);
  feedHeader.replaceChildren(actions,signal);feed.append(feedHeader,blocker,conclusionPane,process);
  panel.attachRaw=raw=>{panes.set('raw',raw);register('raw',raw,raw.querySelector('.execution-raw-body'));feed.append(raw);chooseLog(selected);};
  panel.refreshLogViews=()=>followers.get(selected)?.refresh();panel.disposeLogViews=()=>{for(const follower of followers.values())follower.dispose();};

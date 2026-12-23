@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "FEED1",
+    "FEED2"
+  ],
+  "functions": [
+    {
+      "id": "FEED_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "FEED1",
+        "FEED2"
+      ],
+      "steps": [
+        "管理工具栏与确认节点放入命名popover，作为chat后代保持get可达",
+        "消息区域直接放入执行结论pane，去除独立标题、收起与重复原因",
+        "openChat切执行页、展开结论并聚焦输入，刷新不隐藏任务内容",
+        "历史滚动引用现有执行pane，get兼容持有的消息引用"
+      ]
+    },
+    {
+      "id": "FEED_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "FEED1",
+        "FEED2"
+      ],
+      "steps": [
+        "history改为section且保留原类和消息容器，使用messageArea引用支持移出原树",
+        "会话管理popover显示原会话工具及关闭按钮，不触发系统dialog",
+        "原刷新与轮询、草稿及错误行为保留，输入消息右对齐"
+      ]
+    },
+    {
+      "id": "FEED_MENU",
+      "file": "web/app.js",
+      "symbol": "showTaskDirectories",
+      "signature": "async function showTaskDirectories(taskId, trigger)",
+      "criterion_ids": [
+        "FEED1",
+        "FEED2"
+      ],
+      "steps": [
+        "任务操作增加会话管理入口，激活正确任务并打开其popover"
+      ]
+    },
+    {
+      "id": "FEED_FOLLOW",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard",
+      "signature": "export function executionDashboard(task)",
+      "criterion_ids": [
+        "FEED1"
+      ],
+      "steps": [
+        "跟随最新观察并滚动执行结论pane，包含执行记录和AI消息"
+      ]
+    }
+  ],
+  "content": "复用taskChatWorkspace迁移消息、taskChatDialog创建管理popover及showTaskDirectories菜单入口，不新增后端协议。",
+  "review": {
+    "reviewer": "本会话源码审查",
+    "accepted": true,
+    "reason": "核对DOM移出后get必须查询独立messageArea，scroll使用执行结论pane避免多滚动区。"
+  }
+}

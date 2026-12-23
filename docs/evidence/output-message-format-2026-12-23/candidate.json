@@ -1,0 +1,8 @@
+{
+  "base": "cd649c058b8fb754263d850b4db699e35e812d80",
+  "files": {
+    "web/workspace-ui.js": "8485cb670321973e22bedfd10f7a31a0b11ed3f02b0ebb1d7b951af7b0ac7506",
+    "web/style.css": "4fecd31aaf59f7fd1f2ed3fd4b62aa5dd83e4baae712cd44e6f4e20d593cbb95",
+    "web/tests/output-format.spec.mjs": "22c478db79d56524de8e756c7142b4e9a54b7389d097344e667cc9c566030516"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "web/workspace-ui.js": {
+    "sha256": "8485cb670321973e22bedfd10f7a31a0b11ed3f02b0ebb1d7b951af7b0ac7506",
+    "matching": [
+      {
+        "path": "target/desktop-local/x86_64-unknown-linux-gnu/debug/build/auto-monitor-desktop-68781f4d30f2438f/out/tauri-codegen-assets/8f988fcf0d5ae2defa4e252d3db2ff7eea97844087517e7c18b2b917bd7946a9.js",
+        "embedded_in_core": true
+      }
+    ]
+  },
+  "web/supervision-ui.js": {
+    "sha256": "24d64490495d3c8fbee0765fd0f4f23480242d693c336c51f394d4398aae9f35",
+    "matching": [
+      {
+        "path": "target/desktop-local/x86_64-unknown-linux-gnu/debug/build/auto-monitor-desktop-68781f4d30f2438f/out/tauri-codegen-assets/20a80131246ce1875b6b2fe1733f4c257e1a90165a14097e988b47a2982b302c.js",
+        "embedded_in_core": true
+      }
+    ]
+  },
+  "web/style.css": {
+    "sha256": "4fecd31aaf59f7fd1f2ed3fd4b62aa5dd83e4baae712cd44e6f4e20d593cbb95",
+    "matching": [
+      {
+        "path": "target/desktop-local/x86_64-unknown-linux-gnu/debug/build/auto-monitor-desktop-68781f4d30f2438f/out/tauri-codegen-assets/d6a523116d9dd339b7ac4354f87463c7c01797fef0b326ef2013fe4c28677a65.css",
+        "embedded_in_core": true
+      }
+    ]
+  },
+  "artifacts": {
+    "dist/native/linux-x86_64/AutoMonitor-x86_64.run": {
+      "bytes": 215331697,
+      "sha256": "1ac9079bf0a5ade9edcd2599e264f0da1a4c4fdb79d89301fa8dcffd3034bbc9"
+    },
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": {
+      "bytes": 82700432,
+      "sha256": "f682e16e7edb2dd2ef0dbdc0fc2a154be91a859b3d48c30210928a688a8e1c8e"
+    }
+  }
+}

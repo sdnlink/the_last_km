@@ -1,0 +1,11 @@
+输出格式统一：设计复核（2026-12-23）
+
+结论：暂不通过，前轮去重与内部滚动阻断已补齐，尚有一项状态来源约定需明确。
+
+剩余阻断（STATE1）：补充优先表只定义合并后item.status和exit_code，未说明外层event.type是否参与。例：item.started携带status=in_progress，随后item.completed仅携带同id与aggregated_output，无status/exit_code；按字段存在性合并会一直显示执行中，即使外层明确已完成。需明确外层started/updated/completed与显式item.status的关系、completed缺状态及退出码时显示成功还是未知，以及旧in_progress是否由外层完成事件替代。显式失败/中断、旧非零码不得被外层completed错误覆盖。可选择不以完成推断成功，但不能留下“已完成事件仍显示执行中”的未决边界；增加该稀疏生命周期验收即可，不要求修改后端。
+
+已满足：无id以source/scope/绝对行offset识别，marker按绝对offset幂等，快照重置清索引且保留历史、80裁剪清命令索引；稀疏字段按存在性合并，显式空串/null覆盖，聚合输出按字段值替换，0与非零有限数值及未知退出码规则明确。普通文本/角色报告沿旧去重，不扩大为全历史语义去重。
+
+详情合同充分：具名tabIndex pre保留节点/open/焦点，更新前后恢复各自scrollTop并允许夹限，overscroll:auto交还主feed，沿唯一follower刷新与暂停语义。纯文本全文、预览省略、尾错误与局部CSS方向符合，后续框架/伪代码应落实source默认上下文及多turn/重置隔离，不全局按item.id合并。
+
+仅设计复核，未修改源码、设计或测试，未运行行为验证；仅写本回执。

@@ -1,0 +1,15 @@
+输出格式统一：实施静态审核（2026-12-23）
+
+结论：暂不通过，存在一项去重作用域阻断；不作行为或最终交付验收。
+
+阻断（PRESERVE1）：web/workspace-ui.js:412 非agent路径先将本批lines裁为最后80行，:417才解析thread.started/turn.started。若新turn marker落在被跳过的行中，scopes仍沿旧turn（或default），尾部同id命令会错误更新旧turn条目，违背不同turn不合并合同。例：command任务先显示turn A的id=x，再在同source一次追加turn B marker、80条普通日志及id=x完成事件；marker被slice掉，后者仍命中A索引。offset跳过长度补偿正确不能补回丢失的scope事件。需让全部增量行参与作用域识别，再限制普通可视记录数量；或等价地在跳过区域扫描marker并维护正确scope，不放宽80普通项限制。专项覆盖非agent单批超过80行、marker位于截断区、相同id跨turn及多source隔离。
+
+其余静态符合项：
+- 两函数签名及职责保持；commandRecord按字段存在性合并，显式空串/null覆盖，外层状态仅在本次status缺失时补；原status与toolStatus分离，非零码/失败/中断/完成或0/进行/未知顺序符合最终合同，退出码0保留且非有限/字符串不伪装为数字。
+- 已处理行的offset从from逐行累计，marker按type+绝对offset幂等；命令key区分source/scope/字符串id或数值offset，不经普通lastOutput文本去重；快照非prefix清该source索引/scope而保留旧DOM。
+- 新条目insertBefore尾errorItem，80普通条裁剪同步删除匹配命令索引；同条目更新保留time/details/pre节点，JSON相同时跳过；文本差异才更新，pre保留scrollTop，具名/tabIndex和局部限高/overscroll:auto规则存在。原位保留焦点/open的方向符合，但实际滚动/夹限仍待浏览器验证。
+- 普通预览加省略号，命令预览不混输出/退出码，全文取消16384裁剪；textContent避免HTML解释，角色结论兼容路由、尾错误、唯一follower及composer未改。CSS变更限于时间轴相关选择器，无后端或依赖变更。
+
+补充落实检查：当前command entry未添加伪代码所述“entry不在events则删除索引”防御；内部裁剪已同步清索引，静态未见其他内部移除通道，暂不列独立阻断。若后续存在外部清理入口，须补该防御，避免更新离开DOM的节点。状态p目前使用class而非伪代码data-command-status；不影响现有语义，但测试定位及契约标识应保持一致或明确采用class。
+
+修复后继续专项与原11项有效回归、增改映射行覆盖、宽窄真实wheel/键盘及原生构建/资产绑定/WebKit证据。本轮仅只读git diff、合同和关联调用链，未修改源码/测试/设计，未执行构建或行为测试，仅写本回执。

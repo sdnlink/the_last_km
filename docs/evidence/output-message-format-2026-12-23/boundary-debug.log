@@ -1,0 +1,28 @@
+TAP version 13
+# boundary 390 { x: 35, y: 258.5625, width: 320, height: 240 } 197 { top: 2598, h: 2838, c: 240 }
+# Subtest: command details wheel, keyboard and paused updates 390
+not ok 1 - command details wheel, keyboard and paused updates 390
+  ---
+  duration_ms: 2852.213724
+  location: '/home/skn/code/auto_moniter/web/tests/output-format.spec.mjs:41:31'
+  failureType: 'testCodeFailure'
+  error: 'bottom boundary should move feed'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/output-format.spec.mjs:47:665)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3582.583835

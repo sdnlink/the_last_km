@@ -1,0 +1,82 @@
+TAP version 13
+# 1100 {
+#   started: true,
+#   merged: true,
+#   reading: true,
+#   noExit: true,
+#   unknown: true,
+#   outer: true,
+#   reread: true,
+#   distinct: true,
+#   split: true,
+#   marker: true,
+#   turns: true,
+#   reset: true,
+#   full: true,
+#   plainFull: true,
+#   capped: true,
+#   recreated: true,
+#   tail: true
+# }
+# Subtest: timeline command formatting and lifecycle 1100
+ok 1 - timeline command formatting and lifecycle 1100
+  ---
+  duration_ms: 1852.050605
+  ...
+# 390 {
+#   started: true,
+#   merged: true,
+#   reading: true,
+#   noExit: true,
+#   unknown: true,
+#   outer: true,
+#   reread: true,
+#   distinct: true,
+#   split: true,
+#   marker: true,
+#   turns: true,
+#   reset: true,
+#   full: true,
+#   plainFull: true,
+#   capped: true,
+#   recreated: true,
+#   tail: true
+# }
+# Subtest: timeline command formatting and lifecycle 390
+ok 2 - timeline command formatting and lifecycle 390
+  ---
+  duration_ms: 1429.862191
+  ...
+# Subtest: command details wheel, keyboard and paused updates 1100
+ok 3 - command details wheel, keyboard and paused updates 1100
+  ---
+  duration_ms: 2426.364906
+  ...
+# Subtest: command details wheel, keyboard and paused updates 390
+ok 4 - command details wheel, keyboard and paused updates 390
+  ---
+  duration_ms: 2426.447997
+  ...
+# {
+#   isolated: true,
+#   source: true,
+#   explicit: true,
+#   invalidCode: true,
+#   detached: true,
+#   repeated: true,
+#   report: true
+# }
+# Subtest: command task batches preserve turn scope and sparse values
+ok 5 - command task batches preserve turn scope and sparse values
+  ---
+  duration_ms: 1233.11655
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10201.273164

@@ -1,0 +1,11 @@
+输出格式统一：框架独立审核（2026-12-23）
+
+结论：框架阶段通过，无函数清单、签名、真实位置或CSS范围阻断；不代表伪代码、实施或交付通过。
+
+- COMMAND_RECORD：web/workspace-ui.js:274 的私有function commandRecord(item,event,previous={})与冻结签名一致，位于executionDashboard前，正文仅return null；当前无调用，不改变原行为。职责为纯数据合并及状态规范化，与设计一致。
+- TIMELINE_FORMAT：web/workspace-ui.js:277 的export function executionDashboard(task)签名一致，record/output索引、scope、原位节点更新及清理统一归父函数；update/tick和唯一follower沿用，未漏登记独立新函数。当前git diff只增加上述三行占位，父函数及CSS尚未改动。
+- CSS限定execution-event命令状态与具名pre，不扩展聊天工具、尾错误或完整日志；无后端/依赖变更。验收编号与通过设计一致。
+
+后续伪代码明确commandRecord返回数据形状及缺失/空值/外层状态优先，父函数落实每source scope与绝对offset身份、80裁剪清索引和原位更新保留焦点/滚动；保留既定11项回归、专项覆盖及原生web/desktop构建、资产绑定和WebKit验收。此处为后续阶段落实事项，不要求框架提前实现。
+
+本轮只读核对scaffold、通过设计回执及实际源码diff，未修改源码、设计或测试，未执行构建或行为测试，仅写本回执。

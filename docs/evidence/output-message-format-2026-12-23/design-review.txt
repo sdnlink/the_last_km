@@ -1,0 +1,15 @@
+输出格式统一：设计阶段独立审核（2026-12-23）
+
+结论：设计暂不通过，需补齐以下确定性边界，尚不进入框架或实施。
+
+1. 增量重读与无id事件去重未闭合。当前output从旧快照最后换行后重读；设计只明确上下文marker的offset幂等，却规定无id命令“每次不同事件保留”，未定义同一绝对offset事件重读不得新增。需区分事件身份与命令身份：同source/重置代次/绝对位置的已完成行重读不重放，不同位置即使命令文本相同也保留；最后未完整JSON行补全后只入账一次。不能继续让lastOutput文本去重吞掉两条内容相同但位置不同的无id命令，也不能重复追加旧末行。验收覆盖有/无尾换行、分块JSON、连续相同无id命令和marker重读。
+
+2. 同id更新的数据合并和状态判定不充分。需明确updated/completed缺失command/output/exit_code时保留前值，缺失与显式空串是否不同，以及聚合输出覆盖而非无条件拼接；否则完成事件可能清掉started中的完整命令或已有输出。给出item.status与外层item.started/updated/completed、显式失败/中断、非零/0/缺失退出码的优先表。尤其“completed但缺失退出码”显示成功还是状态未知要写清，不以缺失推断0；未知原始状态仍在详情可诊断。验收稀疏完成事件、输出空串/增长、冲突状态、0与缺失。
+
+3. CSS新增pre内部限高滚动需补AX及滚动边界合同。当前follower仅识别主feed滚动；需明确pre键盘可聚焦且有名称，PageUp/Down作用目标、内部wheel边界是否向主feed链式传递，不得形成滚动陷阱。原位更新不能替换已展开details/pre节点，不能在跟随暂停时重置pre内部阅读位置或焦点；更新后仍沿唯一follower.refresh/toggle/dispose机制，不新增抢滚动写入。现“保留details.open”不足以覆盖新增内部滚动区。
+
+方向符合：保留时间轴/角色与结构化结论、160预览加截断标志、详情去16384裁剪、纯文本DOM、中文文字状态及独立退出码；不改后端/预算/聊天/单按钮。source+thread/turn marker绝对offset隔离、快照重置清命令索引而不删除历史、80普通项裁剪同步删索引、尾errorItem及唯一跟随器方向合理。需在后续框架落实每source状态和无marker默认上下文，不声称前端能识别日志完全无运行标记的独立调用边界。
+
+兼容性核对：当前executionDashboard仍识别agent_message、command_execution、error、legacy及auto_monitor.conclusion；不得让新命令通道改变其他分支去重或角色结论路由。app.js向output传moduleId:name的source，不能改为全局item.id去重。CSS需局部限定新执行详情，避免影响聊天工具、尾错误或完整日志。
+
+后续按文档收集独立复现、宽窄真实wheel/键盘、既有11项有效回归、生产增改映射行覆盖及原生构建/资产绑定/WebKit证据；本轮不要求提前提供实施测试。仅只读设计及现有源码/CSS/关联调用链，未修改源码、设计或测试，未运行行为测试，仅写本回执。

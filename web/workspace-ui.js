@@ -1,3 +1,5 @@
+// AM-CONTRACT COMMAND_RECORD: 合并命令稀疏字段与外层状态，保留raw status，非零码/失败/中断/完成或0/进行/未知依次判定，输出纯数据不操作DOM；验收FORMAT1/DETAIL1/STATE1。
+// AM-CONTRACT TIMELINE_FORMAT: 时间轴统一预览和命令详情，source/scope/id或绝对offset去重并原位更新，裁剪清索引，保留全文、time/open/焦点/内部阅读位置与尾错误和唯一跟随；验收FORMAT1/DETAIL1/STATE1/PRESERVE1。
 // AM-CONTRACT UNIFIED_TABS: 保留任务功能tab及设置菜单，移除执行三视图子菜单，完整输出details同页复用原节点，失败不修改任务数据；验收UNIFIED1/PRESERVE1。
 // AM-CONTRACT UNIFIED_DASH: 唯一feed跟随器与记录列表，错误li始终末尾且不计80普通项，差异更新及显隐/toggle显式refresh，暂停不抢滚动；详情与聊天同页、日志展开可达，dispose清理；验收UNIFIED1/TAIL1/ERROR1/FOLLOW1/PRESERVE1。
 // AM-CONTRACT SCROLL_REGISTER: SCROLL1/PRESERVE1：executionDashboard.register沿既有name/pane/target注册跟随器，延迟解析history挂载；共享模式仅selected===name返回feed，其余null，非共享返回原target；保留raw checkbox与可访问名称，视图切换仅刷新当前实例。
@@ -271,6 +273,18 @@ function conclusionDetails(value){
  const technical=element('details','conclusion-technical'),raw=element('pre');technical.append(element('summary',null,'技术详情'));raw.textContent=JSON.stringify(value,null,2);technical.append(raw);body.append(technical);return body;
 }
 // AM-CONTRACT FEED_FOLLOW: 统一消息区域的跟随目标。输入任务，输出执行看板，跟随最新作用于实际滚动容器。验收FEED1
+function commandRecord(item,event,previous={}){
+ const data={...previous};
+ for(const key of ['command','aggregated_output','status','exit_code'])if(Object.hasOwn(item,key))data[key]=item[key];
+ if(!Object.hasOwn(item,'status')){
+  const implied={'item.started':'in_progress','item.completed':'completed','item.failed':'failed'}[event.type];
+  if(implied)data.status=implied;
+ }
+ const code=typeof data.exit_code==='number'&&Number.isFinite(data.exit_code)?data.exit_code:null;
+ const rawStatus=String(data.status??'');
+ const status=code!==null&&code!==0||rawStatus==='failed'?'failed':['interrupted','cancelled'].includes(rawStatus)?'interrupted':rawStatus==='completed'||code===0?'completed':rawStatus==='in_progress'?'in_progress':'unknown';
+ return {...data,command:String(data.command??''),aggregated_output:String(data.aggregated_output??''),rawStatus,toolStatus:status,code,label:{in_progress:'执行中',completed:'成功',failed:'失败',interrupted:'中断',unknown:'状态未知'}[status]};
+}
 export function executionDashboard(task){
  const panel=element('section','execution-dashboard');panel.setAttribute('aria-label','任务执行看板');
  const feed=element('section','execution-feed'),feedHeader=element('header','execution-feed-heading'),signal=element('span','execution-signal');
@@ -309,6 +323,7 @@ export function executionDashboard(task){
  statistics.append(element('h2',null,'统计'),current,meter,facts);panel.append(feed);
  let lastKey=null;
  const snapshots=new Map(),lastOutput=new Map(),acceptedDeliveries=new Set();
+ const commandEntries=new Map(),scopes=new Map();
  const displayedReports=new Set(),reportedMessages=new Map();
  function record(text,kind='state',timeValue=Date.now(),detail='',role='Watcher'){
   const item=element('li',`execution-event execution-event-${kind}`),time=element('time'),disclosure=element('details'),summary=element('summary');
@@ -317,12 +332,16 @@ export function executionDashboard(task){
   time.textContent=date.toLocaleString(document.documentElement.lang,{
    year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',
   });
-  summary.textContent=text.replace(/\s+/g,' ').slice(0,160);summary.dataset.userContent='';
+  const preview=text.replace(/\s+/g,' ');summary.textContent=preview.slice(0,160)+(preview.length>160?'…':'');summary.dataset.userContent='';
   const message=conclusionDetails(detail||text);message.dataset.userContent='';disclosure.append(summary,message);
   const metadata=kind==='conclusion'?element('div','execution-event-meta'):time;
   if(kind==='conclusion')metadata.append(roleLabel(role),time);
-  item.append(metadata,disclosure);events.insertBefore(item,errorItem);while(events.childElementCount>81)events.firstElementChild.remove();empty.hidden=true;
-  follower.refresh();
+  item.append(metadata,disclosure);events.insertBefore(item,errorItem);
+  while(events.childElementCount>81){
+   const removed=events.firstElementChild;removed.remove();
+   for(const [key,entry]of commandEntries)if(entry.item===removed)commandEntries.delete(key);
+  }
+  empty.hidden=true;follower.refresh();return {item,disclosure,summary};
  }
  function update(next){
   const w=next.workflow,active=['Running','Pausing','Stopping'].includes(next.status),phase=w?.phase;
@@ -384,17 +403,49 @@ export function executionDashboard(task){
  }
  function output(value,source='default'){
   const before=snapshots.get(source)||'';if(before===value)return;snapshots.set(source,value);
-  const from=value.startsWith(before)?before.lastIndexOf('\n')+1:0;
+  const incremental=value.startsWith(before);
+  if(!incremental){for(const [key,entry]of commandEntries)if(entry.source===source)commandEntries.delete(key);scopes.delete(source);}
+  const from=incremental?before.lastIndexOf('\n')+1:0;
+  let offset=from;
   const lines=value.slice(from).split('\n');
   const agent=task.kind==='agent';
-  for(const line of agent?lines:lines.slice(-80)){
+  let lineIndex=0;
+  for(const line of lines){
+   const lineOffset=offset;offset+=line.length+1;
    let event,text='',report;
    try{event=JSON.parse(line);}catch{if(line&&!line.startsWith('{'))text=line;}
+   const skipped=!agent&&lineIndex++<lines.length-80;
+   if(['thread.started','turn.started'].includes(event?.type)){scopes.set(source,event.type+':'+lineOffset);continue;}
+   if(skipped)continue;
    const item=event?.item;
+   if(item?.type==='command_execution'){
+    const key=JSON.stringify([source,scopes.get(source)||'default',typeof item.id==='string'&&item.id?item.id:lineOffset]);
+    let entry=commandEntries.get(key);
+    if(entry&&entry.item.parentNode!==events){commandEntries.delete(key);entry=null;}
+    const data=commandRecord(item,event,entry?.data);
+    if(entry&&JSON.stringify(data)===JSON.stringify(entry.data))continue;
+    if(!entry){
+     const row=record('','output'),state=element('p','execution-command-status'),command=element('pre'),output=element('pre'),exit=element('p'),rawState=element('p');
+     state.dataset.commandStatus='';
+     command.setAttribute('aria-label','命令或操作');output.setAttribute('aria-label','执行输出');command.tabIndex=output.tabIndex=0;
+     row.item.classList.add('execution-command');row.disclosure.replaceChildren(row.summary,state,command,output,exit,rawState);
+     entry={...row,state,command,output,exit,rawState,source};commandEntries.set(key,entry);
+    }
+    entry.data=data;entry.item.dataset.toolStatus=data.toolStatus;
+    const first=data.command.split('\n')[0],preview=first.slice(0,160)+(data.command.includes('\n')||first.length>160?'…':'');
+    const title=data.label+' · Shell'+(preview?' · '+preview:'');if(entry.summary.textContent!==title)entry.summary.textContent=title;
+    if(entry.state.textContent!==data.label)entry.state.textContent=data.label;
+    for(const [node,text]of [[entry.command,data.command],[entry.output,data.aggregated_output]]){
+     if(node.textContent!==text){const position=node.scrollTop;node.textContent=text;node.scrollTop=position;}node.hidden=!text;
+    }
+    const exit=data.code===null?'':'退出码：'+data.code;if(entry.exit.textContent!==exit)entry.exit.textContent=exit;entry.exit.hidden=data.code===null;
+    const raw=data.toolStatus==='unknown'&&data.rawStatus?'原始状态：'+data.rawStatus:'';if(entry.rawState.textContent!==raw)entry.rawState.textContent=raw;entry.rawState.hidden=!raw;
+    follower.refresh();continue;
+   }
    if(item?.type==='agent_message'){
     text=item.text||'';
     try{report=JSON.parse(text);}catch{}
-   }else if(item?.type==='command_execution')text=[item.command,item.status,item.exit_code==null?'':`退出码：${item.exit_code}`,item.aggregated_output].filter(value=>value!==undefined&&value!=='').join(String.fromCharCode(10));
+   }
    else if(event?.type==='error')text=event.message||'';
    else if(typeof event?.summary==='string')report=event;
    const legacy=line.match(/^\[(\d+)\]\s+(dispatch|submit|accept|revise|replan|wait|retry_worker|retry_reviewer)[：:]\s*(.+)$/);
@@ -425,14 +476,14 @@ export function executionDashboard(task){
      reportedMessages.set(key,report);
      if(reportedMessages.size>80)reportedMessages.delete(reportedMessages.keys().next().value);
     }else if(text!==lastOutput.get(source)){
-     record(text.slice(0,16384),'conclusion',Date.now(),report,'命令');
+     record(text,'conclusion',Date.now(),report,'命令');
      lastOutput.set(source,text);
      continue;
     }
    }
    if(!text||text===lastOutput.get(source))continue;
    lastOutput.set(source,text);
-   record(text.slice(0,16384),'output');
+   record(text,'output');
   }
  }
 

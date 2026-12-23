@@ -1,3 +1,4 @@
+/* AM-CONTRACT TIMELINE_COMMAND_STYLE: 时间轴命令状态用文字和token，详情pre具名可聚焦限高换行并允许滚动交接；验收FORMAT1/DETAIL1/PRESERVE1。 */
 /* AM-CONTRACT UNIFIED_LAYOUT: 有界feed单主滚动，步骤/结论/聊天/完整输出自然高度同页，尾错误保留li与内部region限高滚动；验收UNIFIED1/TAIL1/ERROR1/FOLLOW1/PRESERVE1。 */
 /* AM-CONTRACT BLOCKER_LAYOUT: BLOCKER1/SCROLL1/PRESERVE1：共享feed为有界主滚动区，header/blocker不收缩；长错误限高可滚且边界交接，events/raw-body静态自然高度，非共享grid保持。 */
 /* AM-CONTRACT XORG_STATE: 删除产品无限装饰动画，保留静态状态、真实更新、交互与嵌入项目行为；默认GTK原生同负载采样核验XORG1/XORG2。 */
@@ -1145,3 +1146,9 @@ form input[type="checkbox"] {height:14px;min-height:14px;max-height:14px;min-wid
 .execution-error-item[hidden] {display:none;}
 .execution-error-item .execution-blocker {overscroll-behavior:auto;}
 .execution-conclusion-pane:has(> .task-chat-history-area) {overflow:visible;}
+
+.execution-process .execution-event>details>summary {font-size:12px;line-height:1.8;color:var(--text);}
+.execution-command pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;overscroll-behavior:auto;padding:8px;background:var(--surface);font:11px/1.7 var(--mono);}
+.execution-command pre:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+.execution-command-status {margin:8px 0 4px;color:var(--muted);font-size:12px;}
+.execution-command[data-tool-status="failed"]>details>summary,.execution-command[data-tool-status="failed"] .execution-command-status {color:var(--danger-text);}

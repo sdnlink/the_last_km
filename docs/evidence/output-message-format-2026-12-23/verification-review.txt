@@ -1,0 +1,21 @@
+输出格式统一：阶段性验证审核（2026-12-23）
+
+结论：当前专项结果与增改映射行覆盖在下述范围有效；验证尚未收口，不作最终交付通过。
+
+已实际读取format-final2.log、output-format.spec.mjs、js-coverage.mjs/JSON及v8-final原始样本。专项完整TAP为5/5通过，0失败/取消/跳过。用例使用真实Chrome及实际前端模块，主要直接构造dashboard输入事件，不能称为真实命令执行器全链路端到端测试。
+
+行为范围：
+- 1100/390宽下中文状态及Shell预览、HTML纯文本、0/非零/缺失/字符串退出码、失败/中断/未知/未知+0、外层稀疏completed；同id原位合并保留命令、time、details.open、pre节点/焦点/scrollTop。长命令/输出及普通正文超过16384的全文保留有对应断言。
+- 无尾换行重读、相同文本不同offset无id事件、分块JSON补全、turn/reset隔离、80普通项裁剪后重新出现、尾错误位置均有断言。大批次nonagent用ignored JSON填满窗口，使旧命令未被裁剪，直接断言旧标题不变且新turn另起条目；这比只检查末尾条数更能证明本次scope修复。另覆盖多source、显式空串/null、离开DOM后重建及thread marker重读。
+- 560高宽窄页面已实际mouse.wheel上下滚输出pre、focus后PageDown、命令pre键盘滚动，且更新后内部位置/焦点/open保持，唯一follower处于暂停。不能将这些断言扩大为主feed位置完全不变或内部边界滚动链已测。
+
+覆盖率独立复算：只读解析当前git diff与原始样本，不执行会覆盖JSON的原脚本；严格source相等的workspace样本18份，57条新增非空非注释映射行全部可测且命中，未测量/未命中集合皆空，与js-coverage.json一致。口径是行首非空白位置最内V8 range累计命中，不是分支、条件、每个子表达式、CSS或全仓100%。原脚本missing只列已测未中；本轮另核对changed-minus-measured为空。
+
+必要待补证：
+1. 新pre的overscroll:auto边界交还主feed是冻结合同：现专项只测内部中段滚轮，需补可见命中pre在内部顶/底时继续wheel，断言主feed实际相应移动，避免嵌套滚动陷阱。可由后续Chrome或原生补齐。
+2. regression2完整原11项有效回归、desktop-build2完整结束及候选绑定；旧regression.log只到部分用例、desktop-build.log只到编译中，不接受其为通过证据。外部143中断按用户报告保留，不归为业务断言失败，也不抹去。
+3. 原生独立数据WebKit实际详情展开/中文状态与全文、滚轮/键盘和阅读保留冒烟，最终包源码Brotli绑定、候选/测试摘要及证据归档；准备中不提前认定已通过。
+
+建议最终补充或明确不扩大：缺command/output的稀疏完成路径部分已测，但“缺exit_code保留旧非零”的独立后续事件、显式未知status不被外层completed补写及内部滚动位置夹限等不是57/57自动证明的完整状态组合覆盖。
+
+本轮只读源码与原始证据，独立执行覆盖复算，未修改源码/测试/设计，未重跑浏览器或构建，仅写本回执。

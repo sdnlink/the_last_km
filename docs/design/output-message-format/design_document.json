@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "FORMAT1",
+    "DETAIL1",
+    "STATE1",
+    "PRESERVE1"
+  ],
+  "content": "用户选择保留当前时间轴，统一文字、状态和展开详情格式。仅改执行列表渲染及CSS，不改后端、任务状态、日志持久化、预算、单按钮和聊天协议。所有普通文字/状态/结论沿时间+可展开详情结构，预览长度统一160字符并用省略号明确表示截短，展开保留原文，不截16384字符；纯文本DOM防HTML解释。结论的结构化字段和角色/时间保留。\n命令输出采用时间+details：summary中状态中文、工具Shell、命令首行预览；原始命令/输出各自具名pre，退出码单独文本（0必须保留，未知缺失不显示空退出码），未知状态保留原始状态文本于详情。成功/失败/中断/执行中/状态未知统一到聊天已有用词；非零退出码优先失败，显式失败/中断不被completed误盖。summary无需把stdout及退出码混排。状态用文字+data-tool-status，失败颜色沿token；pre断行并限高内部滚动，宽窄均可键盘展开和读完整内容。\n同一source、运行上下文、item.id的command_execution started/updated/completed更新同一时间轴条目，保留details.open和原time；无id命令不能猜测同一条，每次不同事件保留。上下文用thread.started/turn.started的绝对日志行offset构造，增量最后一行重读不重复开作用域。快照不以旧快照开头即视为重置，清该source命令索引和上下文，但不删已显示历史。不同source、不同turn或重置后的同id不合并。最多80普通记录裁剪时同步删索引避免引用脱离DOM；errorItem永远末尾，原follower与暂停/展开状态不变。纯重复快照不更新，命令对象字段未变时不写DOM；变化后refresh仍尊重暂停。\n验证先在独立临时数据目录和真实浏览器复现raw英文状态拼命令、同id重复条；新测试验证中文状态、缺失/非零/0退出码、同id更新与展开不丢、多source/turn/重置不错误合并、80裁剪、长命令与输出全文、HTML纯文本、plain output无截断、失败尾项、暂停与真实wheel/键盘、1100/390宽。复用现有11项统一流回归，不改旧冻结断言；新增改可执行行实测V8映射100%（不声称分支100%），CSS行为验证。原生web/桌面包编译和源码Brotli绑定，隔离WebKit冒烟，产物与原日志归档。\n补充去重契约：仅对结构化命令维护索引。key为[source,scope,item.id]，无id使用[source,scope,绝对行起始offset]，因此增量重复解析未换行的相同记录只更新原行，不把相同文字的不同命令猜为同一操作。含id同scope稀疏更新按字段存在性合并，缺command/status/aggregated_output/exit_code保留前值，显式空字符串/exit_code null按事件值覆盖。解析保持原字符串快照/最后行重读，scope marker用绝对offset派生，所以重复读thread/turn marker不会生成不同scope。普通文本与角色报告的既有lastOutput/displayedReports去重保持，不承诺重建所有历史的语义去重。\n状态优先：合并后非零有限数值exit_code->失败；否则显式failed->失败，interrupted/cancelled->中断；completed或零有限退出码->成功；in_progress->执行中；其余->状态未知且详情原状态保留。后到显式字段允许从错误变更状态，不把历史状态永远锁定；缺失字段保留的非零码仍优先失败。退出码只接受有限number（含0），未知/字符串/null不显示“退出码”。\n命令详情的pre具名且tabIndex=0，键盘Tab/PageDown/PageUp可滚；保留同一details/pre节点、open、焦点。字段变化只在text不同时更新，更新前读取两个pre.scrollTop，更新后各自恢复并允许浏览器按新高度夹限，不自动滚到内部末尾；未变化不得写DOM。内部长输出滚轮到边界沿overscroll:auto交还主feed。主feed的记录变化只调用原refresh，暂停不抢；不改变通用followLatest。summary预览命令首行，换行或>160加省略；普通预览折叠空白后>160加省略，完整正文保留。\n外层状态：本次item.status存在时按显式值；否则event.type=item.completed补status=completed（即替换之前in_progress），item.started补in_progress，item.failed补failed；item.updated等无隐含状态保留之前status。item.completed无exit_code仅根据完成状态显示成功；若已有非零退出码仍按非零优先显示失败。外层完成不覆盖本次显式failed/interrupted/未知status。对started后外层completed且无status/exit_code、稀疏updated和显式failed/非零组合加验收。",
+  "functions": []
+}

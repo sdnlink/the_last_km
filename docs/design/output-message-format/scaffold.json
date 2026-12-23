@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "FORMAT1",
+    "DETAIL1",
+    "STATE1",
+    "PRESERVE1"
+  ],
+  "content": "web/workspace-ui.js新增私有commandRecord纯数据合并辅助函数占位，executionDashboard复用record/update/output/tick和唯一follower，新增作用域与命令索引，更新节点及清理都归现有父函数，不新建滚动器。web/style.css仅execution-event命令状态/pre文字与布局规则。无后端或依赖变更。构建auto-monitor-web及desktop-portable；新增output-format.spec.mjs并复用11项统一流测试。",
+  "functions": [
+    {
+      "id": "COMMAND_RECORD",
+      "file": "web/workspace-ui.js",
+      "symbol": "commandRecord",
+      "signature": "function commandRecord(item,event,previous={})",
+      "criterion_ids": [
+        "FORMAT1",
+        "DETAIL1",
+        "STATE1"
+      ],
+      "location": "executionDashboard前；新私有函数，占位返回null，后续生成合并字段、规范化状态、原始状态和退出码。"
+    },
+    {
+      "id": "TIMELINE_FORMAT",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard",
+      "signature": "export function executionDashboard(task)",
+      "criterion_ids": [
+        "FORMAT1",
+        "DETAIL1",
+        "STATE1",
+        "PRESERVE1"
+      ],
+      "location": "既有公开函数；record/output内处理预览、命令节点索引、scope及原位更新，update/tick保留。"
+    }
+  ]
+}

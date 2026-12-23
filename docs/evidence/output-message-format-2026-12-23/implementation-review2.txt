@@ -1,0 +1,13 @@
+输出格式统一：实施静态复核（2026-12-23）
+
+结论：本轮实施静态复核通过，前轮跨turn作用域阻断已修正；可以继续专项验证，不代表行为或最终交付通过。
+
+- web/workspace-ui.js:413-419 现遍历全部lines并累计绝对offset；thread/turn marker在skipped判断返回之前处理。非agent批次前部marker不再被最后80行窗口吞掉，尾部命令将使用新scope，前轮明确的跨turn误合并路径已消除。每source独立scope、非prefix重置清该source索引和scope、尾行重读按offset幂等的规则保持。
+- :424 对entry.item.parentNode与events不符时删除索引，避免继续更新离开列表的节点；:429 增加data-command-status，与伪代码定位标识一致。内部80普通项裁剪仍同步清索引，errorItem保留末尾。
+- 状态合并及顺序、全文/预览、原位details/pre与time、焦点/open/内部scrollTop保持、唯一follower及局部CSS沿上轮已审实现，未扩大后端/聊天/单按钮范围。
+
+后续专项需实际覆盖非agent一次追加超过80行且新turn marker在跳过区域、同id跨turn及多source；验证末尾事件使用新scope且旧节点不被原位误改（旧项是否已被80条裁剪需单独断言，不能只看最后条数）。另保留同scope稀疏字段、未换行/分块JSON、无id不同offset、重置与裁剪后更新、脱离DOM防御、状态冲突及原位滚动/焦点用例。当前非agent仍保留原批次末80行显示窗口，不应宣称窗口外命令事件均被合并或完整重建。
+
+构建和准备中的专项未在本轮作为通过证据；原11项有效回归、生产增改映射行覆盖、宽窄真实wheel/键盘及原生构建/资产绑定/WebKit仍待验证阶段核对。
+
+本轮仅只读当前源码、git diff和上轮回执，未修改源码/测试/设计，未运行构建或行为测试，仅写本回执。

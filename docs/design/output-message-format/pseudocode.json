@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "FORMAT1",
+    "DETAIL1",
+    "STATE1",
+    "PRESERVE1"
+  ],
+  "content": "两函数不变，以下步骤落实已审设计。",
+  "functions": [
+    {
+      "id": "COMMAND_RECORD",
+      "file": "web/workspace-ui.js",
+      "symbol": "commandRecord",
+      "signature": "function commandRecord(item,event,previous={})",
+      "criterion_ids": [
+        "FORMAT1",
+        "DETAIL1",
+        "STATE1"
+      ],
+      "location": "executionDashboard前；新私有函数，占位返回null，后续生成合并字段、规范化状态、原始状态和退出码。",
+      "steps": [
+        "复制previous后按item字段存在性覆盖command/aggregated_output/status/exit_code；无本次status时按event.type补started/completed/failed，否则updated保留。",
+        "command/output转纯文本，有限number退出码保留0，其余null；保存raw status；严格沿已审设计状态优先：非零code->failed、raw failed->failed、interrupted/cancelled->interrupted、raw completed或code0->completed、raw in_progress->in_progress、其余unknown（原值详情保留）。返回合并字段和规范状态/中文状态，不操作DOM。"
+      ]
+    },
+    {
+      "id": "TIMELINE_FORMAT",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard",
+      "signature": "export function executionDashboard(task)",
+      "criterion_ids": [
+        "FORMAT1",
+        "DETAIL1",
+        "STATE1",
+        "PRESERVE1"
+      ],
+      "location": "既有公开函数；record/output内处理预览、命令节点索引、scope及原位更新，update/tick保留。",
+      "steps": [
+        "新增commandEntries Map、scopes Map，record返回item/details/summary引用。普通预览折空白160+省略号，详情原文保留。80普通条裁剪逐个移除对应commandEntries key。",
+        "output沿原snapshots判断prefix和最后行from，使用offset=from+各line.length+1。非prefix重置清该source索引和scope但保留旧DOM。marker thread.started/turn.started用type+绝对offset设scope并continue；重复重读得到相同scope。",
+        "command key JSON[source,scope||default,item.id有效字符串否则offset]。旧entry不在events则删除索引。调用commandRecord(item,event,旧data)，JSON相同直接continue，不受普通lastOutput文字去重。",
+        "新entry通过record(commandPreview,output)创建；清原conclusionDetails，追加p状态（data-command-status）、命令pre、输出pre、退出码p和原状态p（只unknown可见），pre aria-label/tabIndex=0；建立索引。既有entry更新保持time/details/pre；预览状态+Shell+首行160(多行或过长省略)，summary纯textContent。",
+        "变更时对两pre保存scrollTop、文本不同时写入并恢复scrollTop；缺command/output按合并数据显示，缺exitcode隐藏，未知原状态详情显示；item.dataset.toolStatus=规范status。refresh唯一follower，continue到下一行。",
+        "非命令路由沿报告/legacy/canonical及lastOutput原去重，删除record参数的16384截正文，scope索引不跨source/turn/reset；errorItem尾序、错误与composer不变。CSS规范summary字体、状态文字颜色、命令pre白空格换行/anywhere/max-height240/overflowauto/overscrollauto/focus可见，未知/失败不只颜色。"
+      ]
+    }
+  ]
+}

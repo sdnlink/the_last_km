@@ -1,0 +1,13 @@
+输出格式统一：契约阶段独立审核（2026-12-23）
+
+结论：契约阶段通过，无清单、签名、注释或纯注释证据阻断；可以进入实施，不代表实现或交付通过。
+
+- 独立程序核对function_contracts与已通过pseudocode：COMMAND_RECORD、TIMELINE_FORMAT的全部既有字段及steps逐项一致，签名及验收编号未变。workspace头部两条AM-CONTRACT与各自comment全文匹配。
+- CSS新增TIMELINE_COMMAND_STYLE单行注释限定时间轴命令状态与具名可聚焦pre、限高换行及滚动交接，符合已审CSS范围；未提前修改规则。
+- 不只采信contracts-body-proof.json的true：独立移除workspace新增两行、CSS新增一行后计算SHA256，均与scaffold-baseline.json一致；另用Git当前HEAD加已审三行commandRecord占位重建框架正文，亦逐字节匹配。父函数未改，helper仍return null。
+
+实施继续按上轮回执明确含义：offset逐行累计且使用当前行起点；raw status与规范status分开保存，外层状态仅在本次status缺失时补；非零/失败/中断/完成或0/进行/未知顺序；索引隔离与裁剪清理、纯文本全文、原位节点及焦点/open/内部scrollTop、唯一follower与尾错误保持。
+
+后续验证仍需专项与原11项有效回归、增改映射行实测覆盖、局部CSS宽窄真实wheel/键盘和原生构建/资产绑定/WebKit证据。契约通过不代替这些实际行为证明。
+
+本轮只读源码与阶段产物，执行摘要及契约一致性计算；未修改源码、测试、设计或基线，未运行构建/行为测试，仅写本回执。

@@ -1,0 +1,13 @@
+TAP version 13
+# {"width":1100,"squareCheckbox":true,"canSendWhileBusy":true,"realSteps":true,"immediate":true,"humanLatency":69.40000009536743,"retained":true,"sameAnswerText":true,"removals":0,"outputLatencies":[156.90000009536743,260,267.60000014305115,248.39999985694885],"readingPosition":30,"fullBody":true,"completeSteps":true,"noOverflow":true,"deduplicated":true,"failedBodyKept":true,"rolledBack":true,"reusedId":true,"stopped":true}
+# Subtest: incremental chat rendering at 1100px
+ok 1 - incremental chat rendering at 1100px
+  ---
+  duration_ms: 8058.917602
+  ...
+# {"width":390,"squareCheckbox":true,"canSendWhileBusy":true,"realSteps":true,"immediate":true,"humanLatency":70.69999980926514,"retained":true,"sameAnswerText":true,"removals":0,"outputLatencies":[154.59999990463257,238.79999995231628,267.39999985694885,264.90000009536743],"readingPosition":30,"fullBody":true,"completeSteps":true,"noOverflow":true,"deduplicated":true,"failedBodyKept":true,"rolledBack":true,"reusedId":true,"stopped":true}
+# Subtest: incremental chat rendering at 390px
+ok 2 - incremental chat rendering at 390px
+  ---
+  duration_ms: 7644.335762
+  ...

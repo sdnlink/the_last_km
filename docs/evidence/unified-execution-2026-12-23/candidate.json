@@ -1,0 +1,11 @@
+{
+  "base": "2d9e4e636c2ac419de412ad79ac0c812c1f18d3b",
+  "files": {
+    "web/workspace-ui.js": "2ffb569cf1bd3369b387b85ab67ebbf24a4a37941c747571ad5ee78787de2614",
+    "web/supervision-ui.js": "24d64490495d3c8fbee0765fd0f4f23480242d693c336c51f394d4398aae9f35",
+    "web/style.css": "5b062d4465479eb6c99740b8b5f9459fa0f03213969c3fec54ec7ceef8c924a2",
+    "web/tests/unified-execution.spec.mjs": "685b0fc7222533054496e94699801a5dbbd8aa31044b5c90a0170ba113a41c65",
+    "web/tests/unified-chat-runtime.spec.mjs": "9561b8e939b0ce1432073713b5fee060979dcfb5309bad03ed69251a0973d116",
+    "web/tests/unified-chat-rendering.spec.mjs": "0cdc4262a675a80a4719b5147ffa4da4a451daf5d1f75b0956339aa743493333"
+  }
+}

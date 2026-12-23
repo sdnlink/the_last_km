@@ -1,0 +1,84 @@
+TAP version 13
+# Subtest: shared follow ownership, delayed mounting, queued frames and disposal
+not ok 1 - shared follow ownership, delayed mounting, queued frames and disposal
+  ---
+  duration_ms: 6566.655806
+  location: '/home/skn/code/auto_moniter/web/tests/blocker-scroll.spec.mjs:21:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.evaluate: TypeError: panel.attachMenu is not a function
+        at eval (eval at evaluate (:377:30), <anonymous>:15:148)
+        at async <anonymous>:388:23
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    eval (eval at evaluate (:377:30), <anonymous>:15:148)
+    async <anonymous>:388:23
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/blocker-scroll.spec.mjs:23:26)
+  ...
+# Subtest: error visibility and real wheel in full task page 1100x850
+not ok 2 - error visibility and real wheel in full task page 1100x850
+  ---
+  duration_ms: 4986.511442
+  location: '/home/skn/code/auto_moniter/web/tests/blocker-scroll.spec.mjs:57:63'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    '1' !== '0'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '0'
+  actual: '1'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/blocker-scroll.spec.mjs:65:169)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: error visibility and real wheel in full task page 1100x560
+not ok 3 - error visibility and real wheel in full task page 1100x560
+  ---
+  duration_ms: 4366.138276
+  location: '/home/skn/code/auto_moniter/web/tests/blocker-scroll.spec.mjs:57:63'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    '1' !== '0'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '0'
+  actual: '1'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/blocker-scroll.spec.mjs:65:169)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: incremental chat rendering at 1100px
+not ok 4 - incremental chat rendering at 1100px
+  ---
+  duration_ms: 5296.610046
+  location: '/home/skn/code/auto_moniter/web/tests/chat-rendering.spec.mjs:10:34'
+  failureType: 'testCodeFailure'
+  error: |-
+    page.evaluate: TypeError: Cannot read properties of null (reading 'disabled')
+        at eval (eval at evaluate (:377:30), <anonymous>:53:66)
+        at async <anonymous>:388:23
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    eval (eval at evaluate (:377:30), <anonymous>:53:66)
+    async <anonymous>:388:23
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/chat-rendering.spec.mjs:22:29)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 0
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 18109.04123

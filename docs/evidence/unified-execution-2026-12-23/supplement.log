@@ -1,0 +1,126 @@
+TAP version 13
+# Subtest: runtime chat, tools, errors and unified feed 1100
+ok 1 - runtime chat, tools, errors and unified feed 1100
+  ---
+  duration_ms: 17726.749716
+  ...
+# Subtest: runtime chat, tools, errors and unified feed 390
+ok 2 - runtime chat, tools, errors and unified feed 390
+  ---
+  duration_ms: 18062.333165
+  ...
+# 1100 {
+#   bounded: true,
+#   tail: true,
+#   stable: true,
+#   paused: true,
+#   samePage: true,
+#   long: true,
+#   innerScroll: true,
+#   resumed: true,
+#   restored: true,
+#   fallback: true,
+#   browser: true,
+#   command: true,
+#   conclusion: true,
+#   success: true,
+#   unique: true,
+#   geometry: true,
+#   disposed: true
+# }
+# Subtest: unified steps, tail error and one follower 1100
+ok 3 - unified steps, tail error and one follower 1100
+  ---
+  duration_ms: 3676.112662
+  ...
+# 390 {
+#   bounded: true,
+#   tail: true,
+#   stable: true,
+#   paused: true,
+#   samePage: true,
+#   long: true,
+#   innerScroll: true,
+#   resumed: true,
+#   restored: true,
+#   fallback: true,
+#   browser: true,
+#   command: true,
+#   conclusion: true,
+#   success: true,
+#   unique: true,
+#   geometry: true,
+#   disposed: true
+# }
+# Subtest: unified steps, tail error and one follower 390
+ok 4 - unified steps, tail error and one follower 390
+  ---
+  duration_ms: 4472.729917
+  ...
+# {
+#   one: true,
+#   running: true,
+#   taskStopError: true,
+#   green: true,
+#   concurrent: true,
+#   cancelError: true,
+#   retry: true,
+#   independentStop: true,
+#   idle: true,
+#   sendError: true,
+#   sent: true,
+#   canSend: true,
+#   reading: true,
+#   visibleRestore: true,
+#   visibleStable: false
+# }
+# Subtest: single composer, persistent stop errors and draft concurrency
+not ok 5 - single composer, persistent stop errors and draft concurrency
+  ---
+  duration_ms: 3439.061655
+  location: '/home/skn/code/auto_moniter/web/tests/unified-execution.spec.mjs:48:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    visibleStable
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/unified-execution.spec.mjs:79:81)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: actual task navigation retains a single execution page 1100
+ok 6 - actual task navigation retains a single execution page 1100
+  ---
+  duration_ms: 14278.827359
+  ...
+# Subtest: actual task navigation retains a single execution page 390
+ok 7 - actual task navigation retains a single execution page 390
+  ---
+  duration_ms: 12875.87835
+  ...
+# Subtest: real wheel and keyboard in unified feed 1100
+ok 8 - real wheel and keyboard in unified feed 1100
+  ---
+  duration_ms: 2634.935422
+  ...
+# Subtest: real wheel and keyboard in unified feed 390
+ok 9 - real wheel and keyboard in unified feed 390
+  ---
+  duration_ms: 2635.160764
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 8
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 44835.939616

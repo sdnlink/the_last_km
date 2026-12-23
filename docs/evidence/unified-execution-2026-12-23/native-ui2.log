@@ -1,0 +1,78 @@
+dbus-daemon[5]: [session uid=1000 pid=5] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.0' (uid=1000 pid=20 comm="/home/skn/code/auto_moniter/dist/native/linux-x86_")
+dbus-daemon[5]: [session uid=1000 pid=5] Activating service name='org.gtk.vfs.Daemon' requested by ':1.1' (uid=1000 pid=28 comm="/usr/libexec/xdg-desktop-portal ")
+dbus-daemon[5]: [session uid=1000 pid=5] Successfully activated service 'org.gtk.vfs.Daemon'
+dbus-daemon[5]: [session uid=1000 pid=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=1000 pid=28 comm="/usr/libexec/xdg-desktop-portal ")
+fuse: device not found, try 'modprobe fuse' first
+dbus-daemon[5]: [session uid=1000 pid=5] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.3' (uid=1000 pid=40 comm="/usr/libexec/xdg-document-portal ")
+dbus-daemon[5]: [session uid=1000 pid=5] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[5]: [session uid=1000 pid=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device not found, try 'modprobe fuse' first
+error: fuse init failed: Can't mount fuse fs
+dbus-daemon[5]: [session uid=1000 pid=5] Activating service name='org.freedesktop.portal.Documents' requested by ':1.1' (uid=1000 pid=28 comm="/usr/libexec/xdg-desktop-portal ")
+dbus-daemon[5]: [session uid=1000 pid=5] Successfully activated service 'org.freedesktop.portal.Documents'
+fuse: device not found, try 'modprobe fuse' first
+error: fuse init failed: Can't mount fuse fs
+dbus-daemon[5]: [session uid=1000 pid=5] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.1' (uid=1000 pid=28 comm="/usr/libexec/xdg-desktop-portal ")
+
+(xdg-desktop-portal-gtk:55): dconf-CRITICAL **: 21:25:34.147: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:55): dconf-CRITICAL **: 21:25:34.147: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:55): dconf-CRITICAL **: 21:25:34.148: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:55): dconf-CRITICAL **: 21:25:34.148: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:55): dconf-CRITICAL **: 21:25:34.148: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:55): dconf-CRITICAL **: 21:25:34.148: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:55): dconf-CRITICAL **: 21:25:34.148: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+dbus-daemon[5]: [session uid=1000 pid=5] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+
+(xdg-desktop-portal-gtk:55): dconf-CRITICAL **: 21:25:34.148: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:55): dconf-CRITICAL **: 21:25:34.148: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(xdg-desktop-portal-gtk:55): dconf-CRITICAL **: 21:25:34.149: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.161: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.162: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.162: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.162: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.162: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.162: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.162: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.162: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.162: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.162: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.162: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.162: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.163: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.163: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.163: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.163: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.163: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.163: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.163: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+
+(/usr/libexec/xdg-desktop-portal:28): dconf-CRITICAL **: 21:25:34.163: unable to create file '/run/user/1000/dconf/user': 只读文件系统.  dconf will not work properly.
+dbus-daemon[5]: [session uid=1000 pid=5] Successfully activated service 'org.freedesktop.portal.Desktop'
+A connection to the bus can't be made

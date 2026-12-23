@@ -1,0 +1,88 @@
+TAP version 13
+# 1100 {
+#   bounded: true,
+#   tail: true,
+#   stable: true,
+#   paused: true,
+#   samePage: true,
+#   long: true,
+#   innerScroll: true,
+#   resumed: true,
+#   restored: true,
+#   fallback: true,
+#   browser: true,
+#   command: true,
+#   conclusion: true,
+#   success: true,
+#   unique: true,
+#   geometry: true,
+#   disposed: true
+# }
+# Subtest: unified steps, tail error and one follower 1100
+ok 1 - unified steps, tail error and one follower 1100
+  ---
+  duration_ms: 2042.595574
+  ...
+# 390 {
+#   bounded: true,
+#   tail: true,
+#   stable: true,
+#   paused: true,
+#   samePage: true,
+#   long: true,
+#   innerScroll: true,
+#   resumed: true,
+#   restored: true,
+#   fallback: true,
+#   browser: true,
+#   command: true,
+#   conclusion: true,
+#   success: true,
+#   unique: true,
+#   geometry: true,
+#   disposed: true
+# }
+# Subtest: unified steps, tail error and one follower 390
+ok 2 - unified steps, tail error and one follower 390
+  ---
+  duration_ms: 1814.10657
+  ...
+# {
+#   one: true,
+#   running: true,
+#   taskStopError: true,
+#   green: true,
+#   concurrent: true,
+#   cancelError: true,
+#   retry: true,
+#   independentStop: true,
+#   idle: true,
+#   sendError: true,
+#   sent: true,
+#   canSend: true,
+#   reading: true
+# }
+# Subtest: single composer, persistent stop errors and draft concurrency
+ok 3 - single composer, persistent stop errors and draft concurrency
+  ---
+  duration_ms: 2613.989423
+  ...
+# Subtest: actual task navigation retains a single execution page 1100
+ok 4 - actual task navigation retains a single execution page 1100
+  ---
+  duration_ms: 12026.929893
+  ...
+# Subtest: actual task navigation retains a single execution page 390
+ok 5 - actual task navigation retains a single execution page 390
+  ---
+  duration_ms: 12026.498043
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 31290.641227

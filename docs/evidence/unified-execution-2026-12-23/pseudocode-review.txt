@@ -1,0 +1,16 @@
+统一页面伪代码审核（2026-12-23）
+
+结论：pseudocode阶段通过，无确定性伪代码阻断。仅通过该阶段，不代表契约、实施或验收通过。
+
+已实际读取 pseudocode.json，并程序核对 scaffold.json：三个函数ID、file、symbol、signature、criterion_ids及总体验收编号全部一致，无清单缺失或签名变化。
+
+- UNIFIED_TABS：移除执行子菜单接线，同时保留其他任务tab和设置菜单；完整输出仍承接既有日志/审查节点，符合最新需求。
+- UNIFIED_DASH：唯一列表和唯一feed跟随器，普通记录插在errorItem前，80条裁剪排除尾错误；错误按既有状态判断差异更新与显隐，失败重复outcome取消而合法角色/交付结论保留。raw挂载、toggle捕获、显式refresh及dispose清理齐全；错误/聊天同页且原始步骤详情与去重保留。
+- SINGLE_COMPOSER：同一真实button按输入/忙闲切换type与外观；停止仅受loading禁用，发送另校验revision/可用性/非空；busy优先cancel否则stop，失败保留输入与错误，回填/清空/状态变化同步controls，Enter/IME沿已审语义。
+- CSS明确恢复raw summary展开入口，统一主滚动和errorItem样式，未扩展到后端/任务数据。
+
+后续契约和实施核对重点：errorChanged及空提示仅在实际变化时写DOM；send图标/文案也避免无变化反复重建。唯一follower观察feed包含自身按钮，不能由无意义写入制造额外刷新。停止失败与成功都必须在loading解除后恢复controls并刷新实际状态；原refresh若因loading直接返回，不能把该次调用当作已刷新。发送期间用户新草稿沿原同文比较保留，不能无条件清空。以上落实已通过设计的差异更新与真实状态要求，不增加函数或产品范围。
+
+保持原生web及desktop-portable构建、浏览器专项/有效聊天回归、原生资产绑定和隔离WebKit验收；JS增改映射行实测、CSS几何/操作核验。旧冻结冲突保留异议，不宣称原检查通过。当前未实施，未要求提前提交行为结果。
+
+本轮未修改源码、设计或测试，未运行构建/行为测试，仅写本回执。

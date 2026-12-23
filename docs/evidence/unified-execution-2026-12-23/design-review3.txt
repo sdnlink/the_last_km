@@ -1,0 +1,12 @@
+新版统一页面设计审核（2026-12-23）
+结论：需补充两处确定契约，暂不通过。仅审新版设计，不实施旧方案，不修改源码。
+
+总体方向认可：统一页面、唯一feed跟随器、保留完整输出折叠详情、唯一错误尾li且排除80条裁剪，以及真正单按钮发送/停止，符合最新需求；任务需求/派单等其他页面保留，范围清晰。
+
+阻断1：唯一follower观察整个feed可能观察自身按钮文案，并漏掉仅显隐变化。现有followLatest只观察childList/characterData/subtree，不观察hidden/open等属性；因此“错误显隐均能观察”不成立。feed也包含该follower按钮，不能把自身aria-pressed/title更新加入观察，否则手动暂停或按钮更新可能形成无关刷新。请明确：错误/空状态显隐、完整输出展开收起、挂载聊天等实际布局变化显式通知唯一follower.refresh（或窄范围观察属性并排除自身），仍由following保护暂停，文本无变化不重复写DOM。仅复用原MutationObserver不能覆盖这些状态。
+
+阻断2：单按钮停止模式与发送可用性禁用规则冲突。设计一方面要求任务运行无AI时可停止，另一方面写“无可用revision/只读按既有发送可用性禁用”；若统一套用，运行任务但尚无会话revision时红色停止也会禁用，busy旧会话只读时取消也可能不可用。请分开定义：发送模式需要有效current_revision及会话可续发；停止模式不依赖发送revision/read_only，仅检查当前可停止对象和loading等既有控制条件。点击时重新核对模式/目标，busy优先cancel否则stop，禁止旧状态把发送误当停止或反之。验证无revision的运行任务可stop、只读历史中busy可cancel、只读不可续发不send、输入/清空即时切换。
+
+后续清单需登记workspaceTabs移除执行菜单/ArrowDown接线、executionDashboard/record/update/attachRaw与taskChatDialog/controls等实际改动职责；functions=[]只作当前设计占位，不代表没有函数改动。原始输出折叠需恢复原summary可操作样式，不能残留旧隐藏summary规则；非聊天也统一feed属于此次授权范围。
+
+补齐上述契约后再审设计。现阶段不要求实施或提供候选行为通过记录；旧冻结断言冲突继续走异议，不能把记录异议当作旧检查已通过。

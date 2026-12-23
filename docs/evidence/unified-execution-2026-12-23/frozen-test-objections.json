@@ -1,0 +1,12 @@
+{
+ "baseline":"2d9e4e6",
+ "original_tests_unchanged":true,
+ "failed_log":"frozen-objections.log",
+ "observed_failures":4,
+ "objections":[
+  {"test":"blocker-scroll.spec.mjs shared follow ownership","actual":"panel.attachMenu is not a function","reason":"用户要求删除执行三视图菜单，旧多跟随器菜单入口移除","replacement":"unified-execution: one follower / actual navigation / pause / restore / dispose"},
+  {"test":"blocker-scroll.spec.mjs 1100x850 and 1100x560","actual":"blocker flexShrink: 1 !== 0","reason":"错误已迁移到自然高度列表项内部，原flex直接子项前提不成立；旧测试在真实wheel前中断","replacement":"unified-execution: real wheel and keyboard at 1100/390 width, 560 height; native WebKit top/bottom screenshots"},
+  {"test":"chat-rendering.spec.mjs 1100","actual":"Cannot read properties of null (reading disabled)","reason":"用户要求忙碌空输入只保留type=button停止，不再存在空输入type=submit","replacement":"unified-chat-rendering填写有效草稿后检查busy发送；其余增量/正文/错误/回滚/延迟原断言保留"}
+ ],
+ "claim":"保留冻结测试原失败，不宣称全仓绿色；替代测试仅按新需求验收。"
+}

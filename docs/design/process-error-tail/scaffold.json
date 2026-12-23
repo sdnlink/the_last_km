@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "UNIFIED1",
+    "TAIL1",
+    "ERROR1",
+    "FOLLOW1",
+    "COMPOSER1",
+    "PRESERVE1"
+  ],
+  "content": "引用以上三既有公开函数框架，签名保持，内部闭包归所属函数；无新增公开函数或依赖，本阶段不改执行文本。workspaceTabs移除activity子菜单及raw标题；executionDashboard合并同一ol和唯一follower，错误尾li，回调record/update/output/tick沿原输入输出，保留panel.attachRaw/refreshLogViews/disposeLogViews供调用；移除attachMenu及register/chooseLog/pendingEvents。taskChatDialog复用唯一send按钮，controls/停止监听/输入和重试回填归本函数。CSS范围UNIFIED_LAYOUT：feed/pane/process/events/raw/static overflow及errorItem；样式类chat-stop沿用，不改通用followLatest。构建原生web及desktop-portable，浏览器新专项web/tests/unified-execution.spec.mjs，不改旧冻结测试。真实签名已逐项在源码核对。",
+  "functions": [
+    {
+      "id": "UNIFIED_TABS",
+      "file": "web/workspace-ui.js",
+      "symbol": "workspaceTabs",
+      "signature": "export function workspaceTabs(page,task)",
+      "criterion_ids": [
+        "UNIFIED1",
+        "PRESERVE1"
+      ]
+    },
+    {
+      "id": "UNIFIED_DASH",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard",
+      "signature": "export function executionDashboard(task)",
+      "criterion_ids": [
+        "UNIFIED1",
+        "TAIL1",
+        "ERROR1",
+        "FOLLOW1",
+        "PRESERVE1"
+      ]
+    },
+    {
+      "id": "SINGLE_COMPOSER",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "COMPOSER1",
+        "PRESERVE1"
+      ]
+    }
+  ]
+}

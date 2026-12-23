@@ -1,0 +1,13 @@
+统一执行页面：实施静态审核（2026-12-23）
+
+结论：实施阶段暂不通过，存在两项阻断；尚未运行行为测试，不构成交付结论。
+
+1. 停止失败提示会被随后成功的get清除（COMPOSER1/PRESERVE1）。web/supervision-ui.js:566-571 在cancel或task stop拒绝后showError，但finally仍强制refresh(true)；:511 对成功get无条件执行error.hidden=!value.queue_error。若停止接口失败而get正常且无queue_error，刚显示的操作错误立即隐藏，违背“停失败原error保留”。需区分操作错误与刷新/队列错误，刷新真实状态不能抹去尚未处理的停止失败。验收：分别注入cancel/stop拒绝、get成功，确认错误持续可见、草稿保留、按钮恢复且可重试。
+
+2. 唯一follower改名后，已有会话阅读位置恢复仍引用旧名称（FOLLOW1/PRESERVE1）。web/workspace-ui.js:281 新按钮为“执行记录：跟随最新”，但web/supervision-ui.js:436 仍查“执行结论：跟随最新”，因此恢复正scrollPosition前暂停跟随的逻辑必然找不到按钮。:495-498 恢复位置与feed内容变化安排的follower rAF可能竞争；web/log-ui.js:75 在已有frame时忽略scroll，不能假定恢复回调的合成scroll一定暂停跟随。需将既有恢复路径接到当前唯一follower，避免新增第二个跟随器。验收：当前保持跟随，切回保存了非零非尾位置的会话，等全部rAF结束并继续收到输出后，仍保持原阅读位置且按钮反映暂停；同时核对任务功能tab切回。
+
+静态符合项：三个公开函数签名未变，改动限定三份前端文件；执行子菜单移除、其他任务导航保留；raw详情同页且summary可达；唯一followLatest(feed)及toggle捕获/dispose清理存在。普通记录insertBefore(errorItem)，常驻尾li计数81对应80普通条，裁剪仅移除最前普通项；错误内容差异更新/隐藏复用，成功及合法角色结论保留。单实际按钮的type/class/name按草稿与busy/running切换，停止仅loading禁用，busy优先cancel否则stop，输入/重试/会话回填同步controls。CSS方向与自然高度主滚动契约一致。上述为源码判断，不代表已测几何、滚轮或键盘行为。
+
+后续验证仍须覆盖长错误/80条/恢复重现、完整输出与details、手动暂停及会话恢复、单按钮发送停止失败与并发草稿、有效聊天回归，以及原生web/desktop构建、候选资产绑定和隔离WebKit验收；JS增改映射行实测覆盖另审。当前未测不记为测试失败，也不宣称交付或全仓绿色。
+
+本轮仅只读审查契约、git diff及关联调用链，未修改源码/测试/设计，未运行构建或行为测试；仅写本回执。

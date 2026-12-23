@@ -1,0 +1,12 @@
+设计只读审核（2026-12-23）
+结论：需补充，暂不通过。仅审 design_document.json 与现有 executionDashboard，不修改源码，不涉及已结束 task-4。
+
+方向认可：复用完整错误与恢复/日志入口，单一末尾条目、普通步骤插入其前、重复轮询不重复、恢复隐藏、计数与80条裁剪排除错误，符合本次需求。
+
+阻断1：跟随触发契约不足。当前 conclusions 跟随器观察 conclusionPane，process 跟随器观察 events。错误移入 events 后，选择“执行结论”的共享模式中，错误变化只触发非当前 process observer，该实例解析目标为 null；当前 conclusions observer 看不到错误变化。移除失败结论后更不能依赖结论新增触发。请明确错误新增/变化/显隐及过程追加如何通知当前选中跟随器 refresh，暂停时不得强制滚动，同错误不重复写DOM；不能笼统称“既有MutationObserver即可”。
+
+阻断2：非共享布局未闭合。现有非共享 feed 为 header/blocker/content 三行 grid，视图指定 grid-row:3；blocker 移走后原第二行及原事件列表绝对定位/overflow 规则如何调整未说明。错误成为列表末尾后，其限高局部滚动、按钮键盘可达、列表计数语义（li覆写role=region）也需明确。请冻结共享/非共享的具体CSS落点，避免顶部残留空行、内容行受压或错误被裁剪，并保留列表项语义及内部有名称的区域。
+
+需求边界补充：正文“仅成功结论继续保留”应明确只取消 update 生成的重复失败 outcome，不删除 Reviewer 已接收交付或其他既有有效结论；原始错误日志仍完整保留。停止且有 execution_blocker、Interrupted、原因为空、恢复后再失败应沿既有状态判断。
+
+补齐以上契约后再审设计；后续测试须覆盖共享当前conclusions/process的错误更新跟随/暂停、非共享grid、超过80步骤后的唯一尾错误、重复轮询、新输出及恢复、日志入口和长错误可达。暂不审核框架或实施。

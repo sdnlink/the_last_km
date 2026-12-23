@@ -1,3 +1,4 @@
+/* AM-CONTRACT UNIFIED_LAYOUT: 有界feed单主滚动，步骤/结论/聊天/完整输出自然高度同页，尾错误保留li与内部region限高滚动；验收UNIFIED1/TAIL1/ERROR1/FOLLOW1/PRESERVE1。 */
 /* AM-CONTRACT BLOCKER_LAYOUT: BLOCKER1/SCROLL1/PRESERVE1：共享feed为有界主滚动区，header/blocker不收缩；长错误限高可滚且边界交接，events/raw-body静态自然高度，非共享grid保持。 */
 /* AM-CONTRACT XORG_STATE: 删除产品无限装饰动画，保留静态状态、真实更新、交互与嵌入项目行为；默认GTK原生同负载采样核验XORG1/XORG2。 */
 /* AM-CONTRACT SCROLL_BOUNDARY: 固定视口应用外壳，隐藏播报限制在历史定位范围，正文与菜单沿原滚动及焦点，验收SCROLL1、SCROLL2。 */
@@ -692,7 +693,7 @@ main {padding:22px 24px 28px;}
 .execution-log-actions {margin-left:auto;}
 .log-tail-follow {font-size:11px;padding:5px 8px;color:var(--muted);background:transparent;border-color:transparent;white-space:nowrap;}
 .log-tail-follow[aria-pressed="true"] {color:var(--accent);background:var(--accent-soft);}
-.execution-dashboard .execution-process>summary,.execution-dashboard .execution-raw>summary {display:none;}
+.execution-dashboard .execution-raw>summary {display:list-item;padding:10px 12px;font-size:11px;color:var(--muted);cursor:pointer;}
 .execution-process,.execution-raw {margin:0;border:0;}
 .execution-conclusions,.execution-events,.execution-raw-body {overflow-anchor:none;overscroll-behavior:contain;scrollbar-width:thin;}
 .execution-raw-body {overflow:auto;padding-top:12px;}
@@ -711,15 +712,16 @@ main {padding:22px 24px 28px;}
 [data-workspace-pane="activity"]:has(>.execution-dashboard:not([hidden])) {height:100%;}
 .execution-dashboard {height:100%;min-height:0;}
 .execution-feed {
-  display:grid;
+  display:flex;
+  flex-direction:column;
   height:100%;
-  grid-template-rows:auto auto minmax(0,1fr);
+  min-height:0;
+  overflow:auto;
 }
-.execution-feed>[data-execution-view] {grid-row:3;min-height:0;min-width:0;}
-.execution-conclusion-pane {display:flex;flex-direction:column;}
+.execution-conclusion-pane {display:flex;flex-direction:column;flex:none;overflow:visible;}
 .execution-conclusions {min-height:0;}
-.execution-feed>.execution-process,.execution-feed>.execution-raw {position:relative;}
-.execution-process>.execution-events,.execution-dashboard .execution-raw-body {position:absolute;inset:0;}
+.execution-feed>.execution-raw {position:relative;flex:none;}
+.execution-process>.execution-events,.execution-dashboard .execution-raw-body {position:static;overflow:visible;overscroll-behavior:auto;}
 .execution-dashboard .execution-raw-body .log-output,
 .execution-dashboard .execution-raw-body .workflow-detail {max-height:none;overflow:visible;}
 .execution-dashboard .execution-feed-heading {padding:6px 12px;}
@@ -1136,11 +1138,10 @@ form input[type="checkbox"] {height:14px;min-height:14px;max-height:14px;min-wid
 .chat-tools pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;padding:8px;background:var(--surface);}
 .chat-tools [data-tool-status="failed"]>summary {color:var(--danger-text);}
 
-.execution-feed:has(.task-chat-history-area) {display:flex;flex-direction:column;height:100%;min-height:0;overflow:auto;}
-.execution-feed:has(.task-chat-history-area)>:is(.execution-feed-heading,.execution-blocker) {flex:none;}
-.execution-feed:has(.task-chat-history-area)>.execution-blocker {overscroll-behavior:auto;}
-.execution-feed:has(.task-chat-history-area)>.execution-conclusion-pane {flex:none;overflow:visible;}
-.execution-feed:has(.task-chat-history-area)>.execution-process {flex:none;}
-.execution-feed:has(.task-chat-history-area) .execution-process>.execution-events,
-.execution-feed:has(.task-chat-history-area) .execution-raw-body {position:static;overflow:visible;overscroll-behavior:auto;}
-.execution-feed:has(.task-chat-history-area)>.execution-raw {flex:none;min-height:240px;}
+/* One scroll surface for task records, replies and expanded output. */
+.execution-feed-heading {flex:none;}
+.execution-process {flex:none;margin:0;border:0;}
+.execution-error-item {list-style:none;display:block;margin:8px 0;padding:0;}
+.execution-error-item[hidden] {display:none;}
+.execution-error-item .execution-blocker {overscroll-behavior:auto;}
+.execution-conclusion-pane:has(> .task-chat-history-area) {overflow:visible;}

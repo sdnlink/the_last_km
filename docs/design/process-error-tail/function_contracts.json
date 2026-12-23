@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "UNIFIED1",
+    "TAIL1",
+    "ERROR1",
+    "FOLLOW1",
+    "COMPOSER1",
+    "PRESERVE1"
+  ],
+  "content": "三既有公开函数签名与steps不变，在源码连续头部契约块新增本轮契约；CSS新增UNIFIED_LAYOUT头部契约。仅注释增补，原执行文本字节不变，独立baseline保存于/tmp/am-process-error-tail/baseline.json。",
+  "functions": [
+    {
+      "id": "UNIFIED_TABS",
+      "file": "web/workspace-ui.js",
+      "symbol": "workspaceTabs",
+      "signature": "export function workspaceTabs(page,task)",
+      "criterion_ids": [
+        "UNIFIED1",
+        "PRESERVE1"
+      ],
+      "steps": [
+        "workspaceTabs保留任务tabs和设置菜单；去executionMenu变量/关闭/ArrowDown及attachMenu，仅settings响应ArrowDown。",
+        "raw title为查看完整输出，节点仍承接所有既有日志/审查/状态面板；dashboard.attachRaw同页挂载，保留browserLink和其他导航。"
+      ],
+      "comment": "保留任务功能tab及设置菜单，移除执行三视图子菜单，完整输出details同页复用原节点，失败不修改任务数据；验收UNIFIED1/PRESERVE1。"
+    },
+    {
+      "id": "UNIFIED_DASH",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard",
+      "signature": "export function executionDashboard(task)",
+      "criterion_ids": [
+        "UNIFIED1",
+        "TAIL1",
+        "ERROR1",
+        "FOLLOW1",
+        "PRESERVE1"
+      ],
+      "steps": [
+        "创建feed/header、唯一events兼容conclusions类、process section及conclusionPane、空提示。errorItem li含原blocker section置events末尾，blocker初始hidden；唯一followLatest(feed,执行记录,{nested:true})。",
+        "attachRaw原details挂feed尾，开闭toggle捕获刷新；logsLink展开raw、focus、scrollIntoView。refresh/dispose复用唯一follower并清理toggle监听。",
+        "record构造原time/角色/details与全文；insertBefore(errorItem)，普通数最多80且只裁剪普通首项；empty按普通数+blocker显隐设置，调用唯一refresh。移除pendingEvents/processCount闭包及多跟随器。",
+        "update沿原blocked/cause/phase/完整恢复文本逐项差异更新，记录errorChanged；hidden变化更新，errorItem.hidden与blocker.hidden同步；错误变动refresh。状态步骤不拼error；接受交付结论沿去重；仅成功outcome生成结果，失败只在尾错误保留。",
+        "output保留历史去重及报告判别，将命令执行完成/失败的原始输出和退出状态作为步骤details内容；结论与步骤进入同一record。taskChatWorkspace沿原pane挂载，唯一follower观察feed包含聊天；纯轮询无差异不产生新错误条目。"
+      ],
+      "comment": "唯一feed跟随器与记录列表，错误li始终末尾且不计80普通项，差异更新及显隐/toggle显式refresh，暂停不抢滚动；详情与聊天同页、日志展开可达，dispose清理；验收UNIFIED1/TAIL1/ERROR1/FOLLOW1/PRESERVE1。"
+    },
+    {
+      "id": "SINGLE_COMPOSER",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "COMPOSER1",
+        "PRESERVE1"
+      ],
+      "steps": [
+        "移除模板独立data-cancel及stop变量，只将send追加actions；controls计算hasText、running、stopMode=(busy||running)&&!hasText，同一button设置class/type/图标/name/title。stopMode.disabled=loading；发送disabled=loading||!revision||!available||!hasText。",
+        "input.addEventListener(input,controls)，render/update、会话切换/填回/重试回填后调用controls；所有沿原发送乐观queued/输入保留/失败回滚，finally重新计算按钮。",
+        "button click仅type=button且!loading时停止；选busy为task-chat cancel否则taskOperation stop；设置loading防重复，成功refresh真实状态，错误showError，finally恢复controls。submit路径仅有效非空且可用按原发送；Enter看type=submit，IME/Shift沿原。"
+      ],
+      "comment": "同一button按有效草稿与运行状态切发送或停止，停止仅loading禁用且busy优先cancel否则task stop，发送保留排队/版本/草稿/失败语义，输入回填与状态同步、原错误可见；验收COMPOSER1/PRESERVE1。"
+    }
+  ]
+}

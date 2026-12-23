@@ -1,0 +1,13 @@
+统一页面设计四审（2026-12-23）
+
+结论：设计通过，前轮两处设计阻断已解除。仅通过设计阶段，不代表框架、实现或交付通过。
+
+已实际读取更新后的 design_document.json。末尾补充明确替代此前“显隐均由MutationObserver观察”的概括：捕获toggle处理details展开/收起；错误hidden/内容实际变化、record及raw挂载显式refresh；通用followLatest不扩大属性观察，继续以following/rAF复查保护暂停；dispose清理捕获监听与唯一实例。该契约能覆盖统一流的布局变化。实施不得无变化重复写按钮正文，造成观察自身内容的无意义刷新。
+
+单按钮停止模式已与发送可用性解耦：停止只因loading禁用，不依赖revision/readOnly/available；发送才检查版本、可续发与非空输入。停止监听校验当前type和loading，busy优先cancel，否则沿stop入口，期间防重复，finally恢复controls并刷新实际状态，失败保留错误和输入。满足运行任务无会话版本仍可停止，以及只读历史不误禁取消的需求边界。
+
+统一页面/唯一跟随器、错误li固定列表末尾及80普通步骤裁剪、保留合法结论与完整输出详情、其他任务功能保留均与新版范围一致；旧方案不实施。后续框架须登记workspaceTabs、executionDashboard及taskChatDialog等真实修改职责，functions=[]不能解释为无JS改动。旧冻结断言冲突继续保留异议，不等同旧检查通过。
+
+后续验收重点：错误显隐及details展开在跟随/暂停两种状态下的实际滚动；错误唯一尾项与长内容可达；同一按钮输入/清空/忙闲切换、无revision停止、busy取消、失败保留草稿、Enter/IME及并发新草稿。按仓库顺序提交下一阶段，不提前实施。
+
+本轮仅写本回执，未修改源码、设计或测试，未运行行为测试。

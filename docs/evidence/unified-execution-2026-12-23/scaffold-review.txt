@@ -1,0 +1,14 @@
+统一页面框架审核（2026-12-23）
+
+结论：scaffold阶段通过，无函数清单、签名或调用范围阻断。仅审核框架，未修改源码，未提前通过实施或验收。
+
+已实际读取 docs/design/process-error-tail/scaffold.json 并核对现有源码：
+- UNIFIED_TABS：web/workspace-ui.js:18，export function workspaceTabs(page,task)，签名一致。其当前调用 dashboard.attachMenu、attachRaw、refreshLogViews/disposeLogViews，并为执行tab接ArrowDown子菜单；清单登记移除执行菜单而保留其他任务tab，覆盖真实调用方。任务配置菜单及左右/Home/End导航不应随执行子菜单误删。
+- UNIFIED_DASH：web/workspace-ui.js:274，export function executionDashboard(task)，签名一致。record/update/output/tick及挂载/清理闭包归该ID合理；移除register/chooseLog/pendingEvents与attachMenu，保留attachRaw/refreshLogViews/disposeLogViews，与workspaceTabs调用同步调整，未遗漏已知公开依赖。app.js沿现有dashboard接口及返回panel/statistics，不需为本框架改签名。
+- SINGLE_COMPOSER：web/supervision-ui.js:322，export function taskChatDialog(task, transport, correct, replan)，签名一致，app.js现有调用兼容。controls、输入/回填同步及单按钮停止监听归该函数，覆盖既有send/stop节点与data-cancel接线；已审设计中停止不受revision/只读误禁的契约继续有效。
+
+CSS UNIFIED_LAYOUT范围对应实际规则：feed由grid统一为有界flex；pane/process/events/raw-body自然高度、去绝对定位和内层主滚动；清理grid-row及共享重复覆盖；errorItem内部保留限高局部滚动；chat-stop类可随同一button状态复用。需同步恢复原始输出summary（现有style.css:695隐藏该summary），不能只改raw标题却保留不可展开样式。此属于已审设计与登记范围，不是新增函数需求。
+
+复用通用followLatest不增加修改范围合理；唯一实例的toggle捕获/显式refresh/dispose均应在UNIFIED_DASH后续阶段明确。保留execution-conclusion-pane供taskChatWorkspace挂聊天，workspaceHistory仍定位feed，避免兼容类改动破坏现有挂载调用。
+
+阶段状态是引用既有真实函数，不因当前仍有三视图/双按钮而判框架失败。后续按已审设计提交独立伪代码和契约；保留原生web构建、Chrome专项与有效聊天回归、desktop-portable构建/源码资产绑定及隔离WebKit验收要求，JS实测增改覆盖、CSS行为核验，旧冻结冲突保留异议。框架通过不能替代这些证据。

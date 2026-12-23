@@ -1,3 +1,4 @@
+// AM-CONTRACT SINGLE_COMPOSER: 同一button按有效草稿与运行状态切发送或停止，停止仅loading禁用且busy优先cancel否则task stop，发送保留排队/版本/草稿/失败语义，输入回填与状态同步、原错误可见；验收COMPOSER1/PRESERVE1。
 // AM-CONTRACT CONTINUE_UI: 输入沿冻结签名，约束：available=agent且(!readOnly或can_continue)，发送pending.revision=currentRevision，刷新冲突保留草稿；移除chat-role可见节点与引用，正文p aria-label=助手回复；保留正文、工具步骤、队列状态和错误重试；异步返回继续既有session/state/view防旧响应覆盖，发送成功后才清同文草稿。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
 // AM-CONTRACT CHAT_RENDER: 输入沿冻结签名，职责：busy时继续显示发送和停止，提交新消息乐观显示queued，保留用户正在输入的下一条草稿；按实际activities增量创建details/summary和纯文本命令输出，保留展开状态及阅读位置；显示排队/执行中/成功/失败/中断/未知，移除修正报告按钮，具体错误包括超限原文可查看。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT CHAT_LAYOUT: 输入沿冻结签名，职责：人工对话区成为统一feed的永久子节点，切执行视图不会隐藏消息；去掉依赖顶部AI按钮的导航，原菜单和底部输入可打开对话。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
@@ -336,14 +337,12 @@ export function taskChatDialog(task, transport, correct, replan) {
   effortLabel.textContent = '推理强度'; effort.name = 'reasoning_effort'; effortLabel.append(effort);
   const toolbar = document.createElement('div'); toolbar.className = 'chat-composer-toolbar';
   const actions = document.createElement('div'); actions.className = 'chat-composer-actions';
-  const send = form.querySelector('button[type="submit"]'), stop = get('[data-cancel]');
+  const send = form.querySelector('button[type="submit"]');get('[data-cancel]').remove();
   send.className = 'chat-send'; send.setAttribute('aria-label', '发送'); send.title = '发送（Enter）';
   send.innerHTML = '<span aria-hidden="true">↑</span>';
-  stop.className = 'chat-stop'; stop.setAttribute('aria-label', '停止回复'); stop.title = '停止回复';
-  stop.innerHTML = '<span aria-hidden="true">■</span>';
   input.placeholder = '发送消息，提出需求或处理项目问题';
   options.append(modelLabel, effortLabel);
-  actions.append(stop, send); toolbar.append(options, actions); form.append(toolbar);
+  actions.append(send); toolbar.append(options, actions); form.append(toolbar);
   const preferenceKey = 'auto-monitor.chat-options.' + task.id;
   let catalog = [], savedOptions = {};
   try { savedOptions = JSON.parse(localStorage.getItem(preferenceKey) || '{}') || {}; } catch {}
@@ -377,7 +376,7 @@ export function taskChatDialog(task, transport, correct, replan) {
   let current = task, revision = '', busy = false, pending = null, timer = null, loading = false;
   let visible = false, transcriptKey = '', stateKey = '', failureKey = '', scrollPosition = 0, session = '', readOnly = false, canContinue = false, currentRevision = '';
   const drafts = new Map(), messageNodes = new Map();
-  let lastView = null, reading = false, sessionsKey = '';
+  let lastView = null, reading = false, sessionsKey = '', stopError = false;
   const confirmation = document.createElement('section');
   confirmation.className = 'chat-session-confirmation';
   confirmation.setAttribute('aria-label', '确认会话操作');
@@ -395,9 +394,12 @@ export function taskChatDialog(task, transport, correct, replan) {
     if (loading || busy || !available() || confirmationState?.session !== session || confirmationState?.revision !== currentRevision) {
       confirmationState = null; confirmation.hidden = true;
     }
-    send.disabled = loading || !revision || !available();
-    send.hidden = false;
-    stop.hidden = !busy; stop.disabled = loading;
+    const hasText=Boolean(input.value.trim()), running=['Running','Pausing','Stopping'].includes(current.status);
+    const stopping=(busy||running)&&!hasText, label=stopping?(busy?'停止回复':'停止任务'):'发送';
+    send.disabled=stopping?loading:loading||!revision||!available()||!hasText;
+    send.type=stopping?'button':'submit';send.className=stopping?'chat-stop':'chat-send';
+    send.setAttribute('aria-label',label);send.title=stopping?label:'发送（Enter）';
+    const icon=stopping?'■':'↑';if(send.firstChild.textContent!==icon)send.firstChild.textContent=icon;
 
     for (const name of ['new','delete','clear']) get('[data-'+name+']').disabled = busy || loading || current.kind !== 'agent';
     model.disabled = effort.disabled = loading || busy;
@@ -431,7 +433,7 @@ export function taskChatDialog(task, transport, correct, replan) {
     get('[data-status]').textContent = busy ? 'AI 正在处理，可继续发送' : available() ? '可继续提问' : '历史会话仅供查看，请新建会话';
     const transcript = get('[data-messages]'), scroll = dialog.workspaceHistory;
     const position = scroll.scrollTop, follow = scroll.scrollHeight - scroll.clientHeight - position < 40;
-    if (scrollPosition > 0) scroll.closest('.execution-feed')?.querySelector('.log-tail-follow[aria-label="执行结论：跟随最新"][aria-pressed="true"]')?.click();
+    if (scrollPosition > 0) scroll.closest('.execution-feed')?.querySelector('.log-tail-follow[aria-label="执行记录：跟随最新"][aria-pressed="true"]')?.click();
     if (transcriptKey !== session) { transcriptKey = session; transcript.replaceChildren(); messageNodes.clear(); }
     const ids = new Set();
     let changed = false;
@@ -442,7 +444,7 @@ export function taskChatDialog(task, transport, correct, replan) {
         const message = document.createElement('article'); message.dataset.messageId = row.id;
         message.innerHTML = '<p class="chat-question"></p><p class="chat-answer" aria-label="助手回复"></p><ol></ol><section class="chat-tools" aria-label="执行步骤"></section><div class="chat-activity" role="status" aria-label="AI 正在生成"><span class="chat-activity-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><time></time></div><p class="chat-message-error" role="alert"></p><button type="button" hidden></button>';
         node = {message, key:'', question:message.querySelector('.chat-question'), answer:message.querySelector('.chat-answer'), steps:message.querySelector('ol'), tools:message.querySelector('.chat-tools'), toolNodes:new Map(), activity:message.querySelector('.chat-activity'), failure:message.querySelector('.chat-message-error'), retry:message.querySelector('button')};
-        node.retry.addEventListener('click', () => { dialog.openChat(); input.value = node.question.textContent; pending = null; input.focus(); });
+        node.retry.addEventListener('click', () => { dialog.openChat(); input.value = node.question.textContent; pending = null; controls(); input.focus(); });
         messageNodes.set(row.id, node); transcript.append(message);
       }
       const key = JSON.stringify(row);
@@ -506,7 +508,7 @@ export function taskChatDialog(task, transport, correct, replan) {
     if ((!visible && !force) || !dialog.isConnected || loading || reading) return;
     reading = true;
     const requestedState = stateKey, requestedSession = session, requestedView = lastView;
-    try { await loadConfiguration(); const value = await operation({action:'get'}); if (!loading && requestedState === stateKey && requestedSession === session && requestedView === lastView) { render(value); error.hidden = !value.queue_error; } }
+    try { await loadConfiguration(); const value = await operation({action:'get'}); if (!loading && requestedState === stateKey && requestedSession === session && requestedView === lastView) { render(value); if (!stopError) error.hidden = !value.queue_error; } }
     catch (reason) { showError(reason); }
     finally { reading = false; if (visible && (busy || requestedState !== stateKey || requestedSession !== session)) timer = setTimeout(refresh, 250); }
   }
@@ -517,7 +519,7 @@ export function taskChatDialog(task, transport, correct, replan) {
     if (!text.trim()) return;
     dialog.openChat();
     if (!pending || pending.text !== text || pending.revision !== currentRevision) pending = {action:'send', id:crypto.randomUUID(), revision:currentRevision, session, text, execution_options:{model:model.value, reasoning_effort:effort.value}};
-    clearTimeout(timer); loading = true; error.hidden = true;
+    clearTimeout(timer); loading = true; stopError = false; error.hidden = true;
     render({...lastView, busy:true, messages:[...(lastView?.messages || []), {...pending, status:busy?'queued':'analyzing', created_at:Math.floor(Date.now()/1000)}]}, true);
     try { render(await operation(pending)); if (input.value === text) input.value = ''; pending = null; }
     catch (reason) { render(lastView); showError(reason); }
@@ -526,7 +528,7 @@ export function taskChatDialog(task, transport, correct, replan) {
   get('.chat-sessions select').addEventListener('change', () => {
     drafts.set(session, {text:input.value,scroll:dialog.workspaceHistory.scrollTop});
     session = get('.chat-sessions select').value; pending = null; transcriptKey = '';
-    const draft = drafts.get(session); input.value = draft?.text || ''; scrollPosition = draft?.scroll || 0;
+    const draft = drafts.get(session); input.value = draft?.text || ''; scrollPosition = draft?.scroll || 0;controls();
     void refresh(true);
   });
   async function manage(action, confirmed = false) {
@@ -560,15 +562,23 @@ export function taskChatDialog(task, transport, correct, replan) {
   get('[data-delete]').addEventListener('click', () => void manage('delete'));
   get('[data-clear]').addEventListener('click', () => void manage('clear'));
   get('[data-refresh]').addEventListener('click', () => void refresh(true));
-  get('[data-cancel]').addEventListener('click', async () => {
-    try { await operation({action:'cancel'}); void refresh(); } catch (reason) { showError(reason); }
+  input.addEventListener('input',controls);
+  send.addEventListener('click',async()=>{
+    if(send.type!=='button'||loading)return;
+    const cancelReply=busy;loading=true;stopError=false;error.hidden=true;controls();
+    try{if(cancelReply)await operation({action:'cancel'});else await transport.taskOperation(task.id,'stop',{});}
+    catch(reason){stopError=true;showError(reason);}
+    finally{loading=false;controls();void refresh(true);}
   });
   dialog.setVisible = value => {
     if (visible === value) return;
     const transcript = dialog.workspaceHistory;
     if (visible) scrollPosition = transcript.scrollTop;
     visible = value; clearTimeout(timer);
-    if (value) { requestAnimationFrame(() => { transcript.scrollTop = scrollPosition; }); void refresh(); }
+    if (value) {
+      if (scrollPosition > 0) transcript.closest('.execution-feed')?.querySelector('.log-tail-follow[aria-label="执行记录：跟随最新"][aria-pressed="true"]')?.click();
+      requestAnimationFrame(() => { transcript.scrollTop = scrollPosition; }); void refresh();
+    }
   };
   dialog.update = value => {
     current = value; controls();

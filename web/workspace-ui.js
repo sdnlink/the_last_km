@@ -1,3 +1,5 @@
+// AM-CONTRACT UNIFIED_TABS: 保留任务功能tab及设置菜单，移除执行三视图子菜单，完整输出details同页复用原节点，失败不修改任务数据；验收UNIFIED1/PRESERVE1。
+// AM-CONTRACT UNIFIED_DASH: 唯一feed跟随器与记录列表，错误li始终末尾且不计80普通项，差异更新及显隐/toggle显式refresh，暂停不抢滚动；详情与聊天同页、日志展开可达，dispose清理；验收UNIFIED1/TAIL1/ERROR1/FOLLOW1/PRESERVE1。
 // AM-CONTRACT SCROLL_REGISTER: SCROLL1/PRESERVE1：executionDashboard.register沿既有name/pane/target注册跟随器，延迟解析history挂载；共享模式仅selected===name返回feed，其余null，非共享返回原target；保留raw checkbox与可访问名称，视图切换仅刷新当前实例。
 // AM-CONTRACT CHAT_DASHBOARD: 输入沿冻结签名，职责：执行过程与结论沿既有菜单选择，保留统一对话区显示；移除修正报告入口并阻止后台输出切换视图。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT CHAT_MENU_ALIGN: 输入沿冻结签名，职责：所有workspace菜单以右边缘对齐，限定视口且保留键盘导航。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
@@ -18,11 +20,10 @@ export function settingsIcon(){
 export function workspaceTabs(page,task){
  const id=`workspace-${++sequence}`,tabs=document.createElement('nav'),body=document.createElement('div');tabs.className='workspace-tabs';tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label','任务工作区');body.className='workspace-content';
  const header=page.querySelector('.task-toolbar'),browserTools=page.querySelector('.browser-toolbar');
- const panes=new Map(),buttons=new Map();let settingsView=null,executionMenu=null,composerToggle=null,assignments=null;
+ const panes=new Map(),buttons=new Map();let settingsView=null,composerToggle=null,assignments=null;
  const choose=name=>{
   if(name==='statistics'){name='settings';try{localStorage.setItem(`auto-monitor.settings.${task.id}`,'runtime');}catch{}settingsView?.select(settings.querySelector('[data-settings-section=runtime]'));}
   if(!panes.has(name))name='activity';
-  if(name!=='activity')executionMenu?.close();
   if(name!=='settings')settingsView?.close();
   for(const [key,pane]of panes){pane.hidden=key!==name;const button=buttons.get(key);button.setAttribute('aria-selected',String(key===name));button.tabIndex=key===name?0:-1;}
   if(browserTools)browserTools.hidden=name!=='browser';
@@ -44,7 +45,7 @@ export function workspaceTabs(page,task){
   if(name==='settings'){button.prepend(settingsIcon());button.className='settings-tab';}
   button.id=`${id}-${name}-tab`;button.setAttribute('role','tab');button.setAttribute('aria-controls',`${id}-${name}`);pane.id=`${id}-${name}`;pane.setAttribute('role','tabpanel');pane.setAttribute('aria-labelledby',button.id);pane.dataset.workspacePane=name;panes.set(name,pane);buttons.set(name,button);
   button.addEventListener('click',()=>choose(name));button.addEventListener('keydown',event=>{
-   const menu=name==='activity'?executionMenu:name==='settings'?settingsView:null;
+   const menu=name==='settings'?settingsView:null;
    if(menu&&event.key==='ArrowDown'&&!event.isComposing){
     event.preventDefault();choose(name);menu.open();return;
    }
@@ -56,7 +57,7 @@ export function workspaceTabs(page,task){
  page.addEventListener('show-task-activity',()=>choose('activity'));
  page.addEventListener('show-task-requirements',()=>{choose('requirements');panes.get('requirements').querySelector('.requirement-workspace').showOverview();});
  const activity=panes.get('activity'),settings=panes.get('settings');
- const raw=document.createElement('details'),rawTitle=document.createElement('summary'),rawBody=document.createElement('div');raw.className='execution-raw';rawTitle.textContent='原始日志与审查';rawBody.className='execution-raw-body';raw.append(rawTitle,rawBody);
+ const raw=document.createElement('details'),rawTitle=document.createElement('summary'),rawBody=document.createElement('div');raw.className='execution-raw';rawTitle.textContent='查看完整输出';rawBody.className='execution-raw-body';raw.append(rawTitle,rawBody);
  let dashboard=null,composer=null;
  for(const node of [...page.children]){
   if(node.classList.contains('task-toolbar'))continue;
@@ -87,7 +88,6 @@ export function workspaceTabs(page,task){
  }
  if(dashboard&&task.kind!=='legacy'){
   dashboard.attachRaw(raw);
-  executionMenu=dashboard.attachMenu(buttons.get('activity'),header);
   dashboard.querySelector('.execution-open-browser').addEventListener('click',()=>{choose('browser');buttons.get('browser').focus();});
  }else activity.append(raw);
  settingsView=taskSettings(settings,task,id,buttons.get('settings'),header);
@@ -274,52 +274,33 @@ function conclusionDetails(value){
 export function executionDashboard(task){
  const panel=element('section','execution-dashboard');panel.setAttribute('aria-label','任务执行看板');
  const feed=element('section','execution-feed'),feedHeader=element('header','execution-feed-heading'),signal=element('span','execution-signal');
- const conclusions=element('ol','execution-conclusions');conclusions.setAttribute('aria-label','执行结论');
- const events=element('ol','execution-events');events.setAttribute('aria-label','任务动态');
- const process=element('details','execution-process'),processTitle=element('summary',null,'执行过程');process.append(processTitle,events);
- const empty=element('p','execution-empty','暂无执行结论');
- const conclusionPane=element('section','execution-conclusion-pane');conclusionPane.append(empty,conclusions);
- const panes=new Map([['conclusions',conclusionPane],['process',process]]),buttons=new Map(),followers=new Map();let selected='conclusions';
- const unique=`execution-${++sequence}`,menu=workspaceMenu(unique,'执行记录');
- function chooseLog(name){
-  if(!panes.has(name))return;
-  selected=name;
-  for(const [key,pane] of panes){
-   const active=key===name;
-   pane.hidden=key==='raw' ? !active : name==='raw' && key==='process';
-   if(pane.tagName==='DETAILS')pane.open=key==='raw'?active:true;
-   buttons.get(key).setAttribute('aria-checked',String(active));
-   followers.get(key).button.hidden=!active;
-  }
-  followers.get(name).refresh();
- }
- for(const [name,title] of [['conclusions','执行结论'],['process','执行过程'],['raw','原始日志与审查']]){
-  const item=menuOption(`${unique}-${name}`,title);
-  menu.append(item);
-  buttons.set(name,item);
- }
- panel.attachMenu=(trigger,header)=>attachWorkspaceMenu(trigger,header,menu,buttons,()=>selected,chooseLog);
- const actions=element('div','execution-log-actions');
+ const events=element('ol','execution-events execution-conclusions');events.setAttribute('aria-label','运行记录');
+ const process=element('section','execution-process');process.setAttribute('aria-label','运行步骤');process.append(events);
+ const empty=element('p','execution-empty','暂无运行记录');
+ const conclusionPane=element('section','execution-conclusion-pane');conclusionPane.append(empty,process);
+ const follower=followLatest(feed,'执行记录',{nested:true,onChange:value=>{for(const input of feed.querySelectorAll('.log-follow input'))input.checked=value;}});
+ const actions=element('div','execution-log-actions');actions.append(follower.button);
+ const errorItem=element('li','execution-error-item');errorItem.hidden=true;
  const blocker=element('section','execution-blocker');
  blocker.setAttribute('aria-label','阻塞原因');
  blocker.hidden=true;
+ errorItem.append(blocker);events.append(errorItem);
+ let rawPanel=null;
  const failedStep=element('strong');
  const failureReason=element('p');
  const recoveryStep=element('p');
  const correctionLink=element('button',null,'查看错误与修正');correctionLink.type='button';
  correctionLink.addEventListener('click',()=>panel.dispatchEvent(new Event('open-report-correction')));
- const logsLink=element('button',null,'查看原始日志');
+ const logsLink=element('button',null,'查看完整输出');
  logsLink.type='button';
- logsLink.addEventListener('click',()=>{chooseLog('raw');panes.get('raw')?.focus();});
+ logsLink.addEventListener('click',()=>{if(rawPanel){rawPanel.open=true;rawPanel.focus();rawPanel.scrollIntoView({block:'nearest'});follower.refresh();}});
  const browserLink=element('button','execution-open-browser','打开项目预览');
  browserLink.type='button';
  blocker.append(failedStep,failureReason,recoveryStep,correctionLink,logsLink,browserLink);
- function register(name,pane,target){pane.id=`${unique}-${name}`;pane.dataset.executionView=name;pane.tabIndex=0;pane.setAttribute('role','region');pane.setAttribute('aria-labelledby',buttons.get(name).id);const follower=followLatest(target,buttons.get(name).textContent,{nested:name==='raw',scrollTarget:()=>feed.querySelector('.task-chat-history-area')?(selected===name?feed:null):target,onChange:value=>{if(name==='raw')for(const input of pane.querySelectorAll('.log-follow input'))input.checked=value;}});followers.set(name,follower);actions.append(follower.button);}
- register('conclusions',conclusionPane,conclusionPane);register('process',process,events);
- feedHeader.replaceChildren(actions,signal);feed.append(feedHeader,blocker,conclusionPane,process);
- panel.attachRaw=raw=>{panes.set('raw',raw);register('raw',raw,raw.querySelector('.execution-raw-body'));feed.append(raw);chooseLog(selected);};
- panel.refreshLogViews=()=>followers.get(selected)?.refresh();panel.disposeLogViews=()=>{for(const follower of followers.values())follower.dispose();};
- chooseLog(selected);
+ feedHeader.replaceChildren(actions,signal);feed.append(feedHeader,conclusionPane);
+ const onToggle=()=>follower.refresh();feed.addEventListener('toggle',onToggle,true);
+ panel.attachRaw=raw=>{rawPanel=raw;raw.tabIndex=0;feed.append(raw);follower.refresh();};
+ panel.refreshLogViews=()=>follower.refresh();panel.disposeLogViews=()=>{feed.removeEventListener('toggle',onToggle,true);follower.dispose();};
  const statistics=element('section','execution-statistics');statistics.setAttribute('aria-label','任务统计');
  const current=element('div','execution-current'),stage=element('h3'),objective=element('p');objective.dataset.userContent='';current.append(stage,objective);
  const meter=element('progress');meter.setAttribute('aria-label','任务交付进度');meter.max=1;meter.value=0;
@@ -327,14 +308,9 @@ export function executionDashboard(task){
  for(const [key,title]of [['assignment','当前条目'],['calls','模型调用'],['elapsed','累计时长'],['accepted','已接收交付']]){const group=element('div'),dt=element('dt',null,title),dd=element('dd');values[key]=dd;group.append(dt,dd);facts.append(group);}
  statistics.append(element('h2',null,'统计'),current,meter,facts);panel.append(feed);
  let lastKey=null;
- const snapshots=new Map(),lastOutput=new Map(),acceptedDeliveries=new Set(),pendingEvents=[];
+ const snapshots=new Map(),lastOutput=new Map(),acceptedDeliveries=new Set();
  const displayedReports=new Set(),reportedMessages=new Map();
- const eventCount=()=>Math.min(80,events.childElementCount+pendingEvents.length);
- function processCount(){const text=`执行过程（${eventCount()}）`;if(processTitle.textContent!==text)processTitle.textContent=text;}
- process.addEventListener('toggle',()=>{if(!process.open||!pendingEvents.length)return;const pending=pendingEvents.splice(0);for(const row of pending)record(...row);});
  function record(text,kind='state',timeValue=Date.now(),detail='',role='Watcher'){
-  if(kind!=='conclusion'&&!process.open){pendingEvents.push([text,kind,timeValue,detail]);if(pendingEvents.length>80)pendingEvents.shift();processCount();return;}
-  const target=kind==='conclusion'?conclusions:events;
   const item=element('li',`execution-event execution-event-${kind}`),time=element('time'),disclosure=element('details'),summary=element('summary');
   const date=new Date(timeValue);
   time.dateTime=date.toISOString();
@@ -345,9 +321,8 @@ export function executionDashboard(task){
   const message=conclusionDetails(detail||text);message.dataset.userContent='';disclosure.append(summary,message);
   const metadata=kind==='conclusion'?element('div','execution-event-meta'):time;
   if(kind==='conclusion')metadata.append(roleLabel(role),time);
-  item.append(metadata,disclosure);target.append(item);while(target.children.length>80)target.firstElementChild.remove();empty.hidden=!!conclusions.childElementCount;
-  processCount();
-  followers.get(kind==='conclusion'?'conclusions':'process').refresh();
+  item.append(metadata,disclosure);events.insertBefore(item,errorItem);while(events.childElementCount>81)events.firstElementChild.remove();empty.hidden=true;
+  follower.refresh();
  }
  function update(next){
   const w=next.workflow,active=['Running','Pausing','Stopping'].includes(next.status),phase=w?.phase;
@@ -364,7 +339,8 @@ export function executionDashboard(task){
   const failure=w?.execution_blocker;
   const blocked=['Failed','Interrupted'].includes(next.status)
    || (next.status==='Stopped'&&Boolean(failure));
-  blocker.hidden=!blocked;
+  let errorChanged=blocker.hidden===blocked;
+  if(errorChanged){blocker.hidden=!blocked;errorItem.hidden=!blocked;}
   if(blocked){
    const failedPhase=failure?.phase||w?.recovery_wait?.resume_phase||phase;
    const step=phaseNames[failedPhase]||failedModule?.name||'执行受阻';
@@ -376,11 +352,13 @@ export function executionDashboard(task){
     [failureReason,failureText],
     [recoveryStep,nextStep&&nextStep!==failureText?nextStep:'']
    ];
-   for(const [node,text] of content)if(node.textContent!==text)node.textContent=text;
+   for(const [node,text] of content)if(node.textContent!==text){node.textContent=text;errorChanged=true;}
    recoveryStep.hidden=!recoveryStep.textContent;
    correctionLink.hidden=true;
    browserLink.hidden=!/浏览器|browser|WebView/i.test(failureText+' '+(nextStep||''));
   }
+  const noRecords=events.childElementCount===1&&!blocked;if(empty.hidden===noRecords)empty.hidden=!noRecords;
+  if(errorChanged)follower.refresh();
   const accepted=(w?.deliveries||[]).filter(row=>row.kind==='accepted').length;
   const completed=next.modules.filter(m=>m.status==='Succeeded').length;
   stage.textContent=w?(phaseNames[phase]||phase||'准备任务'):active?'正在执行命令':next.status==='Succeeded'?'命令执行完成':'等待执行';
@@ -389,13 +367,13 @@ export function executionDashboard(task){
   const configured=w?.acceptance?.requirements||[],total=configured.length||next.modules.length,finished=configured.length?configured.filter(row=>row.status==='accepted').length:completed;
   meter.max=Math.max(1,total);meter.value=next.status==='Succeeded'?meter.max:finished;meter.setAttribute('aria-valuetext',`${finished} / ${total} 已完成`);
   const key=JSON.stringify([next.status,phase,w?.calls,stepId,w?.error,accepted]);
-  if(key!==lastKey){const initial=lastKey===null;lastKey=key;if(!initial||active||next.status!=='Pending')record(`${stage.textContent}${stepId?' · '+stepId:''}${w?.error?' · '+w.error:''}`);}
+  if(key!==lastKey){const initial=lastKey===null;lastKey=key;if(!initial||active||next.status!=='Pending')record(`${stage.textContent}${stepId?' · '+stepId:''}`);}
   for(const delivery of w?.deliveries||[]){
    if(delivery.kind!=='accepted')continue;
    const id=JSON.stringify([delivery.repository,delivery.task_id,delivery.commit,delivery.accepted_at]);if(acceptedDeliveries.has(id))continue;acceptedDeliveries.add(id);
    record(`Reviewer 已接收 ${delivery.task_id} 的交付${delivery.written_to_directory?'，改动已写回项目目录。':delivery.merged?'，代码已合入原分支。':delivery.commit?'，代码已提交。':'。'}`,'conclusion',delivery.accepted_at?delivery.accepted_at*1000:Date.now(),delivery,'Reviewer');
   }
-  const outcome=next.status==='Succeeded'?'任务已完成':w?.error||(['Failed','Interrupted'].includes(next.status)?next.modules.find(m=>m.detail)?.detail:'');
+  const outcome=next.status==='Succeeded'?'任务已完成':'';
   if(outcome&&panel.dataset.outcome!==outcome){panel.dataset.outcome=outcome;record(outcome,'conclusion');}
  }
  function tick(next){
@@ -416,7 +394,7 @@ export function executionDashboard(task){
    if(item?.type==='agent_message'){
     text=item.text||'';
     try{report=JSON.parse(text);}catch{}
-   }else if(item?.type==='command_execution')text=item.command||'';
+   }else if(item?.type==='command_execution')text=[item.command,item.status,item.exit_code==null?'':`退出码：${item.exit_code}`,item.aggregated_output].filter(value=>value!==undefined&&value!=='').join(String.fromCharCode(10));
    else if(event?.type==='error')text=event.message||'';
    else if(typeof event?.summary==='string')report=event;
    const legacy=line.match(/^\[(\d+)\]\s+(dispatch|submit|accept|revise|replan|wait|retry_worker|retry_reviewer)[：:]\s*(.+)$/);

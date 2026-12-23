@@ -1,0 +1,50 @@
+TAP version 13
+# visible before 137 27.390625 false
+# visible after 137 64.1875 false
+# {
+#   one: true,
+#   running: true,
+#   taskStopError: true,
+#   green: true,
+#   concurrent: true,
+#   cancelError: true,
+#   retry: true,
+#   independentStop: true,
+#   idle: true,
+#   sendError: true,
+#   sent: true,
+#   canSend: true,
+#   reading: true,
+#   visibleRestore: true,
+#   visibleStable: false
+# }
+# Subtest: single composer, persistent stop errors and draft concurrency
+not ok 1 - single composer, persistent stop errors and draft concurrency
+  ---
+  duration_ms: 3249.236577
+  location: '/home/skn/code/auto_moniter/web/tests/unified-execution.spec.mjs:48:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    visibleStable
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/unified-execution.spec.mjs:79:81)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3955.464329

@@ -27,7 +27,7 @@ for(const width of [1100,390])test(`archive, restore logs and correct a captured
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`deleted-${width}.png`)});}
  const adapter=path.join(root,'role.cjs');await writeFile(adapter,`#!${process.execPath}
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),args=process.argv.slice(2),text=fs.readFileSync(0,'utf8');const context=JSON.parse(fs.readFileSync(path.join(path.dirname(args[args.indexOf('-o')+1]),'context.json'),'utf8'));let result=context.report_template;
-if(context.input_analysis?.diagnosis){const d=JSON.parse(fs.readFileSync(context.evidence_index.file,'utf8')).input_analysis.diagnosis;assert.equal(context.read_only,!context.chat_execution);assert.equal(d.report_draft.report.version,0);result.action='dispatch';if(!d.conversation){assert.equal(context.agent.role,'Referee');result.diagnosis={recovery_options:{version:1,options:[{id:'environment',label:'配置执行环境',category:'environment',owner:'用户',stage:'环境准备',instructions:'按需求准备执行器',verification:'同候选检查回执',resume_condition:'环境准备完成',action:'open_execution_settings'}]}};}if(d.conversation?.question==='模拟上下文超限'){console.error('input_too_large');process.exit(1);}if(d.conversation){assert.equal(d.conversation.question.includes('追问')?d.conversation.messages.length>=1:true,true);if(d.conversation.question.includes('慢速'))Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);}result.summary=d.conversation?'对话回复 '+d.conversation.question:'报告版本与当前模板不符';result.requests=['核对本轮模板，将报告 version 从 0 改为 1','保留 input_revision，再保存并续审'];result.evidence=['当前报告与模板'];fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
+if(context.input_analysis?.diagnosis){const d=JSON.parse(fs.readFileSync(context.evidence_index.file,'utf8')).input_analysis.diagnosis;assert.equal(context.read_only,!context.chat_execution);assert.equal(d.report_draft.report.version,0);result.action='dispatch';if(!d.conversation){assert.equal(context.agent.role,'Referee');result.diagnosis={recovery_options:{version:1,options:[{id:'environment',label:'配置执行环境',category:'environment',owner:'用户',stage:'环境准备',instructions:'按需求准备执行器',verification:'同候选检查回执',resume_condition:'环境准备完成',action:'open_execution_settings'}]}};}if(d.conversation?.question==='模拟上下文超限'){console.error('input_too_large');process.exit(1);}if(d.conversation){assert.equal(d.conversation.question.includes('追问')?d.conversation.messages.length>=1:true,true);if(d.conversation.question.includes('慢速')){console.log(JSON.stringify({type:'item.updated',item:{id:'reply',type:'agent_message',text:'正在核对原始记录'}}));Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,2500);console.log(JSON.stringify({type:'item.updated',item:{id:'reply',type:'agent_message',text:'核对原始记录完成'}}));Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,1000);}}result.summary=d.conversation?'对话回复 '+d.conversation.question:'报告版本与当前模板不符';result.requests=['核对本轮模板，将报告 version 从 0 改为 1','保留 input_revision，再保存并续审'];result.evidence=['当前报告与模板'];fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
 if(context.repair_only){result=context.invalid_report;result.version=0;fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));process.exit(0);}
 const contract=(id,verify)=>({id,module_id:'main',file:'app.txt',symbol:'deliver',objective:'交付并核对实际内容',inputs:'原始需求',outputs:'app.txt',boundaries:['仅 app.txt'],verification:['Given 需求 | When 读取 | Then 内容为 delivered'],depends_on:verify?['BUILD']:[],delivery_scope:verify?'requirement':'function',criterion_ids:verify?['main:1','req:1:1']:['main:1'],check_ids:['check:1'],test_files:[],edit_files:verify?[]:['app.txt'],dispatch_requirements:verify?null:{workspace:'project_worktree',tests:[]},publication_check_ids:[],review_test:null,...(verify?{kind:'verification',publication_source_task:null}:{})});
 if(context.stage==='plan')result.plan=[contract('BUILD',false),contract('VERIFY',true)];if(context.stage==='coverage')result.action='accept';
@@ -140,7 +140,18 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  await historyArea.getByText('对话回复 追问验证方式',{exact:true}).waitFor();
  await chat.getByRole('textbox',{name:'询问 AI'}).fill('慢速取消');
  await chat.getByRole('button',{name:'发送',exact:true}).click();
- await historyArea.getByText('AI 正在分析',{exact:true}).waitFor();
+ await historyArea.getByRole('status',{name:'AI 正在生成',exact:true}).waitFor();
+ assert.equal(await historyArea.getByText('等待 AI 回复',{exact:true}).count(),0);
+ await historyArea.getByText('正在核对原始记录',{exact:true}).waitFor();
+ assert.equal((await api('/api/tasks/task-2/task-chat',{}).then(r=>r.json())).busy,true);
+ assert.equal(await historyArea.locator('article').last().evaluate(n=>getComputedStyle(n).borderBottomWidth),'0px');
+ assert.equal(await chat.evaluate(n=>getComputedStyle(n).borderTopWidth),'0px');
+ if(process.env.AUTO_MONITOR_UI_SCREENSHOTS)await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,'live-output-'+width+'.png')});
+ const indicator=historyArea.locator('.chat-activity');await indicator.locator('time').getByText(/\d+s/).waitFor();
+ assert.notEqual(await indicator.locator('i').first().evaluate(n=>getComputedStyle(n).animationName),'none');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ assert.equal(await indicator.locator('i').first().evaluate(n=>getComputedStyle(n).animationName),'none');
+ await page.emulateMedia({reducedMotion:'no-preference'});
  assert.equal(await toolbar.getByRole('button',{name:'发送',exact:true}).isVisible(),false);
  assert.equal(await toolbar.getByRole('button',{name:'停止回复',exact:true}).isVisible(),true);
  assert.equal((await api('/api/tasks/task-2/start',{})).status,409);
@@ -150,6 +161,20 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  await historyArea.getByText('可继续提问',{exact:true}).waitFor();
  conversation=await api('/api/tasks/task-2/task-chat',{}).then(r=>r.json());
  assert.equal(conversation.messages.length,3);assert.equal(conversation.messages[2].status,'failed');
+ assert.equal(conversation.messages[2].live_output,'正在核对原始记录');
+ if(width===1100){
+  await draftBox.fill('慢速存储失败');await draftBox.press('Enter');
+  await page.waitForFunction(async()=>{const r=await fetch('/api/tasks/task-2/task-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'get'})}).then(r=>r.json());return r.busy&&r.messages.at(-1)?.text==='慢速存储失败'&&r.messages.at(-1)?.live_output;});
+  const progressing=await api('/api/tasks/task-2/task-chat',{}).then(r=>r.json());
+  const latest=progressing.messages.at(-1),previewFile=path.join(latest.logs,'live-output.json');
+  assert.equal(latest.text,'慢速存储失败');
+  await wait(previewFile,row=>Boolean(row.text));
+  await rm(previewFile);await mkdir(previewFile);
+  await wait(path.join(latest.logs,'status.json'),row=>row.status==='failed'&&row.error.includes('无法保存对话实时输出'));
+  await rm(previewFile,{recursive:true});await manageSessions();await manager.getByRole('button',{name:'刷新对话',exact:true}).click();await manager.getByRole('button',{name:'关闭会话管理',exact:true}).click();
+  await historyArea.getByText(/无法保存对话实时输出/).first().waitFor();
+ }
+
  await draftBox.fill('模拟上下文超限');
  await draftBox.press('Enter');
  await historyArea.getByRole('button',{name:'压缩上下文后重试',exact:true}).waitFor();
@@ -182,7 +207,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  assert.equal(historyReads,1);
  page.off('request',countHistory);
  await manager.getByRole('button',{name:'关闭会话管理',exact:true}).click();
- await historyArea.getByRole('button',{name:'重试此问题',exact:true}).click();
+ await historyArea.locator('article').filter({has:page.locator('.chat-question').getByText('慢速取消',{exact:true})}).getByRole('button',{name:'重试此问题',exact:true}).click();
  assert.equal(await draftBox.inputValue(),'慢速取消');
 
  if(process.env.AUTO_MONITOR_UI_COVERAGE)await writeFile(path.join(process.env.AUTO_MONITOR_UI_COVERAGE,'chat-before-reload-'+width+'.json'),JSON.stringify(await page.coverage.stopJSCoverage()));
@@ -219,6 +244,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  await manager.getByRole('combobox',{name:'会话',exact:true}).selectOption(legacySession);
  assert.equal(await chat.getByRole('textbox',{name:'询问 AI'}).inputValue(),'原会话草稿');
  await historyArea.getByText('对话回复 追问验证方式',{exact:true}).waitFor();
+ await page.waitForFunction(position=>document.querySelector('.execution-conclusion-pane').scrollTop===position,sessionPosition);
  assert.equal(await transcript.evaluate(n=>n.scrollTop),sessionPosition);
  await manager.getByRole('combobox',{name:'会话',exact:true}).selectOption(newSession);
  assert.equal(await chat.getByRole('textbox',{name:'询问 AI'}).inputValue(),'新会话草稿');

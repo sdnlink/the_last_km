@@ -1,3 +1,4 @@
+// AM-CONTRACT LIVE_RUN: 沿原会话与角色输出协议提供实时助手正文，输入按签名，保留旧数据、取消、失败与预算，文件错误明确返回。验收LIVE1、LIVE2
 // AM-CONTRACT AI_CHAT_RUN: AI_CHAT_RUN 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT CHAT_RUN 输入沿原函数签名，用户execute对话可执行，自动诊断与压缩保持原权限，输出和失败沿原回执保存，不自动接收或发布。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
 // AM-CONTRACT ER6: 输入沿既有任务和候选绑定，只对单次诊断使用controller activity，chat有conversation沿Reviewer；校验diagnosis.recovery_options版本和动作，合法才存建议，不改变业务checkpoint。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
@@ -397,7 +398,17 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
             checkpoint.receipts.retain(|key, _| key == "/input/queue-analysis");
         }
         let started = Instant::now();
-        let response = invoke(&execution, &mut state, &checkpoint, control, &mut |_, _| {});
+        let mut preview = crate::chat_output::Preview::default();
+        let mut preview_error = None;
+        let response = invoke(&execution, &mut state, &checkpoint, control, &mut |stream, bytes| {
+            if stream == "stdout" && diagnosis.is_some_and(|value| value["conversation"].is_object()) {
+                if let Some(text) = preview.feed(bytes) {
+                    if let Err(error) = save_json(&folder.join("live-output.json"), &json!({"text":text})) {
+                        preview_error = Some(format!("无法保存对话实时输出：{error}"));
+                    }
+                }
+            }
+        });
         let seconds = started.elapsed().as_secs_f64();
         let usage = state.provider_usage.reconcile(&execution, 1);
         {
@@ -425,6 +436,7 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
             );
         }
         cleanup?;
+        if let Some(error) = preview_error { return Err(error); }
         let report = response?;
         saved_report = Some(report.clone());
         let report = turn::canonical_report(RunPhase::Plan, &state, &checkpoint, &report);

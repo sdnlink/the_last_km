@@ -28,7 +28,7 @@ dbus-run-session -- xvfb-run -a -s '-screen 0 1280x900x24' sh -c '
         "$AUTO_MONITOR_VERIFY_BINARY" --data-dir "$task_state" > "$task_evidence/app.log" 2>&1 &
     task_pid=$!
     trap '\''kill "$task_pid" 2>/dev/null || true'\'' EXIT
-    task_window=$(timeout 25 xdotool search --sync --onlyvisible --name "^Auto Monitor$" | head -n 1)
+    task_window=$(timeout 25 xdotool search --sync --onlyvisible --pid "$task_pid" | head -n 1)
     test -n "$task_window"
     sleep 6
     xdotool windowfocus "$task_window"

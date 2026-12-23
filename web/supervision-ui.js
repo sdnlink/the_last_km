@@ -1,3 +1,4 @@
+// AM-CONTRACT LIVE_RENDER: 沿原会话与角色输出协议提供实时助手正文，输入按签名，保留旧数据、取消、失败与预算，文件错误明确返回。验收LIVE1、LIVE2
 // AM-CONTRACT FEED_LAYOUT: 接收既有任务DOM与接口，执行区单一消息流，程序左侧人工右侧，会话管理经任务操作popover；保留草稿、错误、取消和原持久化协议。验收FEED1、FEED2
 // AM-CONTRACT FEED_CHAT: 接收既有任务DOM与接口，执行区单一消息流，程序左侧人工右侧，会话管理经任务操作popover；保留草稿、错误、取消和原持久化协议。验收FEED1、FEED2
 // AM-CONTRACT MERGED_WORKSPACE: 接收原任务DOM和chat对象，输出执行与对话连续共享的滚动工作区；去除底部切换，保留输入、修正和草稿，AI入口展开聚焦、收起折叠记录。验收MERGE1、MERGE2
@@ -423,16 +424,27 @@ export function taskChatDialog(task, transport, correct, replan) {
     if (key !== transcriptKey) {
       transcriptKey = key;
       const scroll = dialog.workspaceHistory, position = scroll.scrollTop, follow = scroll.scrollHeight - scroll.clientHeight - position < 40;
+      if (scrollPosition > 0) scroll.closest('.execution-feed').querySelector('.log-tail-follow[aria-label="执行结论：跟随最新"][aria-pressed="true"]')?.click();
       transcript.replaceChildren();
       for (const row of value.messages || []) {
         const message = document.createElement('article'); message.dataset.messageId = row.id;
         const question = document.createElement('p'); question.className = 'chat-question'; question.textContent = row.text;
         const overflow = /上下文超限|input_too_large|Input exceeds the maximum length/.test(row.error || '');
-        const answer = document.createElement('p'); answer.textContent = overflow ? '上下文超限，完整证据已保留。请压缩上下文后重试，或新建会话发送当前问题。' : row.summary || (row.status === 'analyzing' ? '等待 AI 回复' : row.error || '分析未完成');
+        const answer = document.createElement('p'); answer.textContent = overflow ? '上下文超限，完整证据已保留。请压缩上下文后重试，或新建会话发送当前问题。' : row.summary || row.live_output || (row.status === 'analyzing' ? '' : row.error || '分析未完成');
+        answer.hidden = !answer.textContent;
         const steps = document.createElement('ol');
         for (const text of row.steps || []) { const item = document.createElement('li'); item.textContent = text; steps.append(item); }
-        const role = document.createElement('p'); role.className = 'chat-role'; role.textContent = 'AI';
+        const role = document.createElement('p'); role.className = 'chat-role'; role.textContent = 'AI'; role.hidden = !answer.textContent;
         message.append(question, role, answer, steps);
+        if (row.status === 'analyzing') {
+          const activity = document.createElement('div'); activity.className = 'chat-activity'; activity.setAttribute('role','status'); activity.setAttribute('aria-label','AI 正在生成');
+          activity.innerHTML = '<span class="chat-activity-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><time></time>';
+          activity.dataset.startedAt = row.created_at || Math.floor(Date.now()/1000);
+          message.append(activity);
+        }
+        if (row.status === 'failed' && row.live_output && row.error && !overflow) {
+          const failure = document.createElement('p'); failure.textContent = row.error; message.append(failure);
+        }
         if (row.status === 'failed') {
           const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = overflow ? '压缩上下文后重试' : '重试此问题';
           retry.disabled = !available(); retry.addEventListener('click', () => { dialog.openChat(); input.value = row.text; pending = null; input.focus(); }); message.append(retry);
@@ -440,8 +452,13 @@ export function taskChatDialog(task, transport, correct, replan) {
         transcript.append(message);
       }
       scroll.scrollTop = follow ? scroll.scrollHeight : position;
-      if (scrollPosition) scroll.scrollTop = scrollPosition;
+      if (scrollPosition) {
+        const restore = scrollPosition;
+        scroll.scrollTop = restore;
+        requestAnimationFrame(() => { scroll.scrollTop = restore; scroll.dispatchEvent(new Event('scroll')); });
+      }
     }
+    for (const activity of transcript.querySelectorAll('.chat-activity')) activity.querySelector('time').textContent = Math.max(0, Math.floor(Date.now()/1000 - Number(activity.dataset.startedAt))) + 's';
     controls();
   }
   async function refresh(force = false) {

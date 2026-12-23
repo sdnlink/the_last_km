@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "LIVE1",
+    "LIVE2",
+    "LIVE3"
+  ],
+  "functions": [],
+  "content": "LIVE1 移除AI等待占位、消息底线和输入区顶部分隔线，用动态点阵与已用秒数表示执行中，支持减少动画偏好。LIVE2 对话沿现有角色stdout事件、文件持久化、task-chat轮询链路显示助手输出，先出正文再完成正式报告；仅解析助手文本和报告summary，原工具日志保留文件，失败与取消保留已生成内容，旧会话兼容。LIVE3 原生标题文字置空，窗口控制保留，真实验收通过进程PID定位。共享收集器缓冲不完整JSON行，追加完整助手消息、按id替换快照，忽略工具和stderr；预览原子落盘失败使本次对话明确失败。无新权限、预算、业务派单或网络调用。 task-chat get响应messages新增可选created_at（Unix秒）与live_output（助手正文字符串或null），旧会话字段缺省兼容；前端可见且busy时每秒沿原get刷新。仅提供整份JSON的执行器在其输出完整对象后显示正文。",
+  "review": {
+    "reviewer": "本会话源码审查",
+    "accepted": true,
+    "reason": "已核对input_review丢弃输出回调、chat_history只读最终status，以及现有role原始stdout事件与脱敏逻辑。"
+  }
+}

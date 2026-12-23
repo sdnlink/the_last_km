@@ -38,7 +38,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "Auto Monitor",
+        "title": "",
         "width": 1040,
         "height": 720,
         "devtools": false

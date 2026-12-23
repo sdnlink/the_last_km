@@ -29,7 +29,7 @@ ime_pid=$!
 "$AUTO_MONITOR_VERIFY_BINARY" --data-dir "$probe_root/state" > "$probe_root/app.log" 2>&1 &
 app_pid=$!
 trap 'kill "$app_pid" "$ime_pid" 2>/dev/null || true' EXIT
-window=$(timeout 25 xdotool search --sync --onlyvisible --name "^Auto Monitor$" | head -n1)
+window=$(timeout 25 xdotool search --sync --onlyvisible --pid "$app_pid" | head -n1)
 sleep 5
 xdotool windowfocus "$window"
 xdotool key --clearmodifiers ctrl+k

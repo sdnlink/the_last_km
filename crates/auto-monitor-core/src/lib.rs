@@ -17,6 +17,7 @@ mod workflow_routes;
 pub mod protocol;
 
 mod diagnostic_redaction;
+mod chat_output;
 pub mod execution;
 pub mod process_resources;
 

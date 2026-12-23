@@ -1,3 +1,4 @@
+// AM-CONTRACT LIVE_HISTORY: 沿原会话与角色输出协议提供实时助手正文，输入按签名，保留旧数据、取消、失败与预算，文件错误明确返回。验收LIVE1、LIVE2
 // AM-CONTRACT AI_CHAT_READ: AI_CHAT_READ 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT AI_CHAT_SAVE: AI_CHAT_SAVE 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT CHAT_SAVE 输入沿原函数签名，用户execute对话可执行，自动诊断与压缩保持原权限，输出和失败沿原回执保存，不自动接收或发布。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
@@ -328,7 +329,12 @@ impl Failure {
                         json!({"status":"failed","error":"对话保存后中断，请重新发送。"}),
                     Err(error) => return Err(err(error)),
                 };
-                messages.push(json!({"id":request["id"],"sequence":request["sequence"],
+                let live = match fs::read(directory.join("live-output.json")) {
+                    Ok(bytes) => serde_json::from_slice::<Value>(&bytes).map_err(err)?,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Value::Null,
+                    Err(error) => return Err(err(error)),
+                };
+                messages.push(json!({"id":request["id"],"sequence":request["sequence"],"created_at":request["created_at"],"live_output":live["text"],
                     "text":request["text"],"execution_options":request["execution_options"],"status":status["status"],"summary":status["summary"],
                     "steps":status["requirements"],"error":status["error"],"logs":directory}));
             }
@@ -531,6 +537,14 @@ mod chat_tests {
         let child = root.join("chat/first");
         save_json(&child.join("status.json"), &json!({"status":"ready","summary":"结论","requirements":["修正字段"]})).unwrap();
         failure.chat_prepare(&json!({"revision":"revision","id":"second","text":"追问"})).unwrap();
+        save_json(&root.join("chat/second/live-output.json"), &json!({"text":"生成中的中文正文"})).unwrap();
+        assert_eq!(failure.chat_history().unwrap()["messages"][1]["live_output"], "生成中的中文正文");
+        fs::write(root.join("chat/second/live-output.json"), "broken").unwrap();
+        assert!(failure.chat_history().is_err());
+        fs::remove_file(root.join("chat/second/live-output.json")).unwrap();
+        fs::create_dir(root.join("chat/second/live-output.json")).unwrap();
+        assert!(failure.chat_history().is_err());
+        fs::remove_dir(root.join("chat/second/live-output.json")).unwrap();
         let next: Value = serde_json::from_slice(&fs::read(root.join("chat/second/request.json")).unwrap()).unwrap();
         assert_eq!(next["diagnosis"]["conversation"]["messages"][0]["summary"], "结论");
         fs::remove_file(root.join("chat/second/status.json")).unwrap();

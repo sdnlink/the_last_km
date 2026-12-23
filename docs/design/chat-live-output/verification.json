@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "status": "verified",
+  "reviewer": "本会话源码与实际入口核对",
+  "independent_review": false,
+  "criterion_ids": [
+    "LIVE1",
+    "LIVE2",
+    "LIVE3"
+  ],
+  "source_sha256": {
+    "crates/auto-monitor-core/src/chat_output.rs": "7989f8cfdd1e73b4265037adf702c04f0418e48c9667f770b5970c5fd05652b5",
+    "crates/auto-monitor-core/src/input_review.rs": "36eb861e20512e41e791ed838694c26df1800d1e4f796a4894604808aaea79d9",
+    "crates/auto-monitor-core/src/monitor_diagnosis.rs": "5e4a52eb2b46a4dcb3a7bb25e01a42e69b89e573014e3f1cc28c4dcebe534c36",
+    "web/supervision-ui.js": "90f6d4dcb43bab0930e5482e815004fbdcba0a18f281f40b7370dc45460d5e36",
+    "web/style.css": "2475fca1eeec82481c0bdc5f274b236fcac0f1f5af8e189b5038483a872ab167",
+    "web/index.html": "40935d0b6344a342343f859e18e6b70c3db072f605f1b263f1ab7b45ec1d5021",
+    "crates/auto-monitor-desktop/tauri.conf.json": "dadd5d4149bde1c37b4bbef3764025ab818f5cffba207216d9709cad7c0f3e8b",
+    "tools/verify-desktop-native.sh": "89dfb85f9f56b6dc07962ca842462ab80c7ebd36639ec7e599a7ce3d1134c646",
+    "tools/verify-desktop-ime.sh": "d827c22b6480d36a7a7bd2859695c24c5eab708558fde9467dfcf5b1c31dbae4"
+  },
+  "checks": [
+    {
+      "command": "cargo test --offline --locked -p auto-monitor-core --lib chat_",
+      "raw_log": "/tmp/chat-live-units-final.log",
+      "passed": 5,
+      "failed": 0
+    },
+    {
+      "command": "node --test web/tests/task-management.spec.mjs",
+      "raw_log": "/tmp/chat-live-final-all.log",
+      "passed": 2,
+      "failed": 0,
+      "scope": "1100px及390px真实HTTP和Chrome，AI进程为本地模拟。断言正文在busy时出现、动画与减少动态效果、取消保留正文、存储写失败、重试、会话切换滚动与历史清理。"
+    },
+    {
+      "command": "tools/verify-desktop-native.sh",
+      "raw_log": "/tmp/chat-live-delivery-native.log",
+      "result": "/tmp/chat-live-delivery-native/result.txt",
+      "exit_code": 0
+    },
+    {
+      "command": "dbus-run-session -- xvfb-run -a sh /tmp/chat-live-title-check.sh",
+      "raw_log": "/tmp/chat-live-title-check-final.log",
+      "properties": "/tmp/chat-live-title-check/window-properties.txt",
+      "exit_code": 0,
+      "observed": "WM_NAME和_NET_WM_NAME为空"
+    }
+  ],
+  "coverage": {
+    "Rust": {
+      "crates/auto-monitor-core/src/chat_output.rs": {
+        "hit": 63,
+        "total": 63,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/input_review.rs": {
+        "hit": 7,
+        "total": 7,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/monitor_diagnosis.rs": {
+        "hit": 5,
+        "total": 5,
+        "missing": []
+      }
+    },
+    "JavaScript": {
+      "web/supervision-ui.js": {
+        "samples": 35,
+        "hit": 16,
+        "miss": []
+      }
+    },
+    "scope": "相对468380b增改生产源码中可执行行，LLVM排除仅含括号/分隔符行，Chrome V8按最内层范围。测试源码、配置和CSS不计入可执行行分母。",
+    "rust_raw": "/tmp/chat-live-rust-coverage-final.json",
+    "rust_measurement": "/tmp/chat-live-measure.py",
+    "js_raw": "/tmp/chat-live-js-coverage",
+    "js_measurement": "/tmp/chat-live-js-coverage.js"
+  },
+  "package": {
+    "command": "tools/build-desktop-portable.sh",
+    "raw_log": "/tmp/chat-live-final-package.log",
+    "exit_code": 0,
+    "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "7ce149bc5926c1d418d1e8de290a718e3ecfb9d41ee26ab4c3600daa874f04ce",
+    "host_glibc": "2.28"
+  },
+  "limitations": [
+    "真实外部模型服务本次未调用。只有执行器已发送的助手文本事件可实时显示，单次完整JSON输出的执行器在其对象输出后显示。",
+    "窗口标题通过Linux X11实际验收，其他平台未实际运行。"
+  ],
+  "original_failures": [
+    "/tmp/chat-live-baseline.log",
+    "/tmp/chat-live-browser.log",
+    "/tmp/chat-live-browser-final.log",
+    "/tmp/chat-live-browser-storage.log",
+    "/tmp/chat-live-storage-retry.log",
+    "/tmp/chat-live-storage-path.log",
+    "/tmp/chat-live-acceptance.log"
+  ],
+  "screenshots": [
+    "/tmp/chat-live-screenshots/live-output-1100.png",
+    "/tmp/chat-live-screenshots/live-output-390.png"
+  ]
+}

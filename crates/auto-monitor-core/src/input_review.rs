@@ -1,3 +1,4 @@
+// AM-CONTRACT AI_CHAT_RUN: AI_CHAT_RUN 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT CHAT_RUN 输入沿原函数签名，用户execute对话可执行，自动诊断与压缩保持原权限，输出和失败沿原回执保存，不自动接收或发布。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
 // AM-CONTRACT ER6: 输入沿既有任务和候选绑定，只对单次诊断使用controller activity，chat有conversation沿Reviewer；校验diagnosis.recovery_options版本和动作，合法才存建议，不改变业务checkpoint。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 //! Reviewer intake and user-authorized chat execution with persistent results.
@@ -311,6 +312,15 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
             let mut used = ledger(Some(&run.join("input-review-ledger.json")))?;
             used.calls += 1;
             save_json(&run.join("input-review-ledger.json"), &used).map_err(err)?;
+        }
+        if diagnosis.is_some_and(|value| value["conversation"].is_object()) {
+            let options = &request["execution_options"];
+            if let Some(model) = options["model"].as_str().filter(|value| !value.is_empty()) {
+                state.config.reviewer.model = model.into();
+            }
+            if let Some(effort) = options["reasoning_effort"].as_str().filter(|value| !value.is_empty()) {
+                state.config.reviewer.reasoning_effort = effort.into();
+            }
         }
         let repository_id = if chat_execution { state.active_repository.clone() } else { "main".into() };
         let source = state.repository(&repository_id)?;

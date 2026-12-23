@@ -1,3 +1,5 @@
+// AM-CONTRACT AI_CHAT_ROUTE: AI_CHAT_ROUTE 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
+// AM-CONTRACT AI_INTAKE: AI_INTAKE 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT CHAT_OPS 当前用户执行对话结束后经现有Session入口逐条处理task_operations并保存实际结果，失败停止后续操作，不重复执行相同消息。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
 // AM-CONTRACT ER10: 输入沿既有任务和候选绑定，recovery-status走只读入口；grant-attempt走现有active-review和running检查及Session锁。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT CHAT_SESSION: CHAT_SESSION1 CHAT_SESSION2 CHAT_SESSION3 get读取目录和可选session，旧故障只能只读；create/delete/clear同状态锁和分析互斥，校验当前故障revision；create和send选当前故障会话，未指定session旧调用沿legacy，取消保持原键。；返回完整视图附sessions和session，对delete/clear选择当前故障默认会话或空历史。 仅操作所属任务，错误保留原数据，既有版本和累计预算校验继续适用。
@@ -177,13 +179,14 @@ impl Session {
         let state = self.0.state.lock().unwrap();
         let record = state.records.iter().find(|record| record.task.id == task_id).ok_or("任务不存在")?;
         let run = directory.join("native-runs").join(task_id);
-        let stopped = !state.running.contains_key(task_id)
-            && matches!(record.task.status, RunStatus::Failed | RunStatus::Interrupted | RunStatus::Paused | RunStatus::Stopped);
-        if !record.legacy && record.agent.is_some() && !stopped && action == "get" {
-            return crate::agent_workflow::monitor_diagnosis::Failure::latest_chat_history(&run, payload["session"].as_str());
+        if record.legacy || record.agent.is_none() {
+            return Err("AI 对话需要原生开发任务".into());
         }
-        if record.legacy || record.agent.is_none() || !stopped {
-            return Err("请先暂停或停止原生开发任务，再打开 AI 对话。".into());
+        if !run.join("workflow.json").is_file() {
+            if action == "get" {
+                return crate::agent_workflow::monitor_diagnosis::Failure::latest_chat_history(&run, payload["session"].as_str());
+            }
+            return Err("请先运行任务以初始化工作区，再使用 AI 对话".into());
         }
         let fallback = format!("任务状态 {:?}", record.task.status);
         let failure = crate::agent_workflow::monitor_diagnosis::Failure::read_mode(&run, &fallback, true)?
@@ -258,7 +261,10 @@ impl Session {
                 for (index, operation) in operations.iter().enumerate() {
                     if control.load(Ordering::Acquire) != 0 { return Err("任务操作已取消，原始回执已保留".into()); }
                     let action = operation["action"].as_str().ok_or("对话任务操作缺少action")?;
-                    let payload = operation.get("payload").cloned().unwrap_or(json!({}));
+                    let mut payload = operation.get("payload").cloned().unwrap_or(json!({}));
+                    if action == "review-input" {
+                        payload.as_object_mut().ok_or("需求转入参数须为 JSON 对象")?.insert("id".into(), json!(crate::execution_evidence::digest(format!("{}:{index}", message_directory.display()).as_bytes())));
+                    }
                     if matches!(action, "start" | "resume") && index + 1 != operations.len() {
                         return Err("启动或恢复任务须放在操作列表最后".into());
                     }
@@ -1159,7 +1165,8 @@ impl Session {
             let directory = self.0.directory.as_ref().ok_or("需求分析需要持久化目录")?;
             let run = directory.join("native-runs").join(&record.task.id);
             let mut active = self.0.input_reviews.lock().unwrap();
-            if active.contains_key(&format!("chat:{task_id}")) {
+            if active.contains_key(&format!("chat:{task_id}"))
+                && !CHAT_OPERATION_TASK.with(|current| current.borrow().as_deref() == Some(task_id)) {
                 return Err("任务对话正在分析，请等待结束后再提交需求".into());
             }
             if let Some(saved) = crate::agent_workflow::input_review::queued(&run, &payload)? {

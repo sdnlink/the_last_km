@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "AIINPUT1",
+    "AIINPUT2",
+    "AIINPUT3"
+  ],
+  "functions": [],
+  "content": "底部只留AI输入。按当前消息选择模型与推理强度，默认沿用Reviewer，execute对话保持全部权限。AI判定新增需求时返回review-input正式操作，管理时返回原task_operations。运行期间用只读快照分析，允许正式暂停后下一轮写入，保留单写入者。模型参数持久化、重复请求校验、仅临时覆盖Reviewer，不改开发角色。界面保留工作区和对话历史切换、Enter发送和IME换行。失败保留草稿、原请求和预算。",
+  "review": {
+    "reviewer": "当前会话源码审查",
+    "accepted": true,
+    "reason": "复用既有对话、需求分析、任务操作和模型目录，运行期保持单写入者，外部权限沿实际执行器。"
+  }
+}

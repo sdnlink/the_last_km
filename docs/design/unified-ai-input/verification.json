@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "criteria": {
+    "AIINPUT1": "底部单一AI输入，AI输出正式需求转入或项目管理操作；文本、模型与推理选项绑定消息并持久化",
+    "AIINPUT2": "模型目录及手动输入、推理强度、当前Reviewer默认、每任务选择恢复，实际执行使用消息配置且开发角色不变",
+    "AIINPUT3": "全部权限默认沿既有执行模式，运行中快照分析，正式任务操作、单写入者、预算、历史及故障恢复保持"
+  },
+  "tests": [
+    {
+      "command": "cargo test -p auto-monitor-core --lib chat_tests --offline",
+      "passed": 3,
+      "log": "/tmp/unified-ai-unit.log"
+    },
+    {
+      "command": "cargo test -p auto-monitor-core --test agent_workflow task_chat_ --offline",
+      "passed": 5,
+      "log": "/tmp/unified-ai-coverage-final-2.log"
+    },
+    {
+      "command": "cargo test -p auto-monitor-core --test agent_workflow reviewer_intake --offline",
+      "passed": 6,
+      "log": "/tmp/unified-ai-intake.log"
+    },
+    {
+      "command": "cargo test -p auto-monitor-core --test agent_workflow referee_environment_advice --offline",
+      "passed": 1,
+      "log": "/tmp/unified-ai-referee.log"
+    },
+    {
+      "command": "node --test web/tests/task-management.spec.mjs web/tests/execution-workspace.spec.mjs",
+      "passed": 5,
+      "log": "/tmp/unified-ai-ui-pass.log",
+      "viewport_widths": [
+        1900,
+        1200,
+        1100,
+        390
+      ]
+    }
+  ],
+  "coverage": {
+    "rust_added_executable_lines": {
+      "crates/auto-monitor-core/src/monitor_diagnosis.rs": {
+        "covered": 11,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/console_session.rs": {
+        "covered": 11,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_turn.rs": {
+        "covered": 7,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_managed_limits.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_management.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/agent_handoff.rs": {
+        "covered": 0,
+        "missing": []
+      },
+      "crates/auto-monitor-core/src/input_review.rs": {
+        "covered": 6,
+        "missing": []
+      }
+    },
+    "javascript_added_executable_lines": {
+      "web/agent-ui.js": {
+        "samples": 49,
+        "hit": 2,
+        "miss": []
+      },
+      "web/supervision-ui.js": {
+        "samples": 25,
+        "hit": 67,
+        "miss": []
+      },
+      "web/workspace-ui.js": {
+        "samples": 47,
+        "hit": 0,
+        "miss": []
+      }
+    },
+    "scope": "LLVM与V8映射的本次新增可执行行，Rust35/35，JS69/69；CSS由真实页面布局验收。agent-ui新增头注释按原始字节偏移平移复用同一可执行源码覆盖样本。",
+    "lcov": "/tmp/unified-ai.lcov",
+    "browser_samples": "/tmp/unified-ai-ui-coverage"
+  },
+  "build": {
+    "log": "/tmp/unified-ai-package-final.log",
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "9131aa0de59694439b579095d848a3236439cb07960994200dadab1a98bab482",
+    "status": "passed",
+    "host_glibc": "2.28"
+  },
+  "sources": {
+    "crates/auto-monitor-core/src/agent_turn.rs": "a06d43c1bb626d01d9f1ab35dc37b6a11ac670bf69889fdf13fd456ab7a25cfa",
+    "crates/auto-monitor-core/src/console_session.rs": "4b5cac51c085f9abe98aaa20ae40225d218c5f633bfc70de8a82ef1821005d79",
+    "crates/auto-monitor-core/src/input_review.rs": "96f422175ecf77be8c3e2f30c852ba4f614cceedb99dda7321559e61467279c0",
+    "crates/auto-monitor-core/src/monitor_diagnosis.rs": "a04cca7689565dc99610c89121e212f396e3cec88d6737e91a4a50735e70e6f6",
+    "web/supervision-ui.js": "b3611ef9b2f652ace137011bcff8960eaa56eda6deb8b65b3aa4db96360fee97",
+    "web/agent-ui.js": "1013b730340fc0c38784713c307f0347fb8c1aad63eda6fad5803d258ba96108",
+    "web/style.css": "7748876ee9642d3db9baed3847191e15bf9a5346c9ee86a23ce6523ffad9fc2e"
+  },
+  "original_failures": [
+    "/tmp/unified-ai-integration.log",
+    "/tmp/unified-ai-integration-2.log",
+    "/tmp/unified-ai-browser.log",
+    "/tmp/unified-ai-browser-2.log",
+    "/tmp/unified-ai-browser-3.log",
+    "/tmp/unified-ai-workspace-debug.log",
+    "/tmp/unified-ai-ui-verified.log"
+  ],
+  "remaining": [
+    "原生窗口工具在系统会话总线报A connection to the bus can't be made，未取得当前WebView交互验收。日志/tmp/unified-ai-native-window.log。",
+    "真实外部模型服务尚未参与验收，测试以真实子进程模拟执行器验证协议、模型、参数、主机写入及正式任务操作。"
+  ],
+  "review": "当前会话逐阶段源码审查，未声称独立模型审查。模型默认沿用当前Reviewer，运行期为保持单写入者采用只读快照，AI可通过正式pause动作暂停后继续修改。"
+}

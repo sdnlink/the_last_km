@@ -1,3 +1,5 @@
+// AM-CONTRACT AI_CHAT_READ: AI_CHAT_READ 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
+// AM-CONTRACT AI_CHAT_SAVE: AI_CHAT_SAVE 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT CHAT_SAVE 输入沿原函数签名，用户execute对话可执行，自动诊断与压缩保持原权限，输出和失败沿原回执保存，不自动接收或发布。验收CHATEXEC1、CHATEXEC2、CHATEXEC3
 // AM-CONTRACT ER4: 输入沿既有任务和候选绑定，诊断上下文加入原checkpoint计数、角色等待、原Referee报告和当前需求；敏感字段沿redact。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
 // AM-CONTRACT ER5: 输入沿既有任务和候选绑定，返回已校验recovery_options及通用recovery_status，旧status无options保留步骤；无Referee标记needs_referee。失败保留原记录并返回明确错误。旧诊断可重新生成，Referee独立建议路由，单次授权只放行Worker，裁决次数和累计预算保持。验收ENVROUTE、ENVCHOICE、ENVRESUME、ENVAUDIT
@@ -109,7 +111,7 @@ impl Failure {
 
     pub(crate) fn read_mode(run: &Path, fallback: &str, chat: bool) -> Result<Option<Self>, String> {
         let state = super::read(run)?;
-        if state.active_since.is_some() {
+        if state.active_since.is_some() && !chat {
             return Ok(None);
         }
         let error = if state.last_error.is_empty() {
@@ -143,7 +145,7 @@ impl Failure {
         );
         let assignment = checkpoint.next_pending().map(|task| task.id.as_str());
         let mut evidence = json!({"stage":checkpoint.phase,"failed_stage":state.failed_stage,"assignment":assignment,
-            "call":state.calls,"binding":state.binding,"error":error,"report_draft":draft,
+            "call":state.calls,"binding":state.binding,"error":error,"report_draft":draft,"workspace_busy":state.active_since.is_some(),
             "recovery":managed_limits::recovery_status(&checkpoint),"recovery_replan_revision":report_correction::replan_revision(&state, &checkpoint),"receipts":checkpoint.receipts,
             "requirement":state.config.requirement,"needs_referee":state.config.referee.is_none(),
             "execution":{"interruption":execution["interruption"],"exit_code":execution["exit_code"],
@@ -327,7 +329,7 @@ impl Failure {
                     Err(error) => return Err(err(error)),
                 };
                 messages.push(json!({"id":request["id"],"sequence":request["sequence"],
-                    "text":request["text"],"status":status["status"],"summary":status["summary"],
+                    "text":request["text"],"execution_options":request["execution_options"],"status":status["status"],"summary":status["summary"],
                     "steps":status["requirements"],"error":status["error"],"logs":directory}));
             }
         }
@@ -350,6 +352,12 @@ impl Failure {
             .ok_or("消息编号须为 1–80 位字母、数字或连字符")?;
         let text = payload["text"].as_str().filter(|text| !text.trim().is_empty())
             .ok_or("请输入要询问的问题")?;
+        let options = payload.get("execution_options").cloned().unwrap_or(json!({}));
+        if options.as_object().is_none_or(|fields| fields.keys().any(|key| !["model", "reasoning_effort"].contains(&key.as_str())))
+            || options.get("model").is_some_and(|value| value.as_str().is_none_or(|text| text.len() > 256 || text.chars().any(char::is_control)))
+            || options.get("reasoning_effort").is_some_and(|value| value.as_str().is_none_or(|text| !["", "low", "medium", "high", "xhigh", "max"].contains(&text))) {
+            return Err("对话模型或推理强度无效".into());
+        }
         let text_digest = crate::execution_evidence::digest(text.as_bytes());
         let text = crate::diagnostic_redaction::redact(text);
         let history = self.chat_history()?;
@@ -357,7 +365,8 @@ impl Failure {
         if let Some(previous) = messages.iter().find(|row| row["id"] == id) {
             let request: Value = serde_json::from_slice(&fs::read(self.directory.join("chat")
                 .join(id).join("request.json")).map_err(err)?).map_err(err)?;
-            if previous["text"] != text || request.get("text_digest").is_some_and(|saved| saved != &json!(text_digest)) {
+            if previous["text"] != text || request.get("text_digest").is_some_and(|saved| saved != &json!(text_digest))
+                || request.get("execution_options").unwrap_or(&json!({})) != &options {
                 return Err("此消息编号已用于其他内容，请使用新的消息编号。".into());
             }
             return Ok(None);
@@ -379,7 +388,7 @@ impl Failure {
         redact_evidence(&mut evidence);
         fs::create_dir_all(&directory).map_err(err)?;
         save_json(&directory.join("request.json"), &json!({"id":id,"text":text,"text_digest":text_digest,
-            "sequence":messages.len()+1,"attachment_paths":[],"created_at":now(),"execution_mode":"execute","diagnosis":evidence}))
+            "sequence":messages.len()+1,"attachment_paths":[],"created_at":now(),"execution_options":options,"execution_mode":if self.evidence["workspace_busy"] == true {"analyze"} else {"execute"},"diagnosis":evidence}))
             .map_err(err)?;
         save_json(&directory.join("status.json"), &json!({"status":"analyzing"})).map_err(err)?;
         Ok(Some(Self { id: id.into(), directory, evidence }))

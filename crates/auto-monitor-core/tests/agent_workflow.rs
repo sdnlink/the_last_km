@@ -583,6 +583,11 @@ fn role_child() {
         }
         if question == "chat-bad-order" { report["diagnosis"] = json!({"task_operations":[{"action":"resume"},{"action":"budget","payload":{}}]}); }
         if question == "chat-recursive" { report["diagnosis"] = json!({"task_operations":[{"action":"task-chat"}]}); }
+        if question == "route-new-requirement" {
+            assert_eq!(context["agent"]["model"], "chat-selected");
+            assert_eq!(context["agent"]["reasoning_effort"], "high");
+            report["diagnosis"] = json!({"task_operations":[{"action":"review-input","payload":{"text":"新增运营报表"}}]});
+        }
         if question == "chat-stop" { report["diagnosis"] = json!({"task_operations":[{"action":"stop"}]}); }
         if question == "chat-start" { report["diagnosis"] = json!({"task_operations":[{"action":"start"}]}); }
         if conversation.is_null() {
@@ -8569,10 +8574,10 @@ subprocess.run([{binary},'--ignored','--exact','role_child','--nocapture','--qui
     session.control_task(id,"stop").unwrap();
     for (index,question) in ["chat-bad-order","chat-recursive","chat-stop","chat-start"].iter().enumerate() {
         let revision=session.task_operation(id,"task-chat",json!({})).unwrap()["revision"].clone();
-        session.task_operation(id,"task-chat",json!({"action":"send","revision":revision,"id":format!("case-{index}"),"text":question})).unwrap();
+        let selected = session.task_operation(id,"task-chat",json!({"action":"send","revision":revision,"id":format!("case-{index}"),"text":question})).unwrap()["session"].clone();
         let mut result=Value::Null;
         for _ in 0..400 {
-            result=session.task_operation(id,"task-chat",json!({})).unwrap();
+            result=session.task_operation(id,"task-chat",json!({"session":selected})).unwrap();
             if result["busy"]==false {break;}
             std::thread::sleep(std::time::Duration::from_millis(25));
         }
@@ -8639,7 +8644,7 @@ fn task_chat_reuses_native_analysis_and_recovers_saved_conversation() {
     let session = Session::open(&data, &[], vec![]).unwrap();
     let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
     let id = task["id"].as_str().unwrap();
-    assert_eq!(session.task_operation(id, "task-chat", json!({})).unwrap()["read_only"], true);
+    assert_eq!(session.task_operation(id, "task-chat", json!({})).unwrap()["read_only"], false);
     session.control_task(id, "stop").unwrap();
     let run = data.join("native-runs").join(id);
     let mut workflow: Value = serde_json::from_slice(&fs::read(run.join("workflow.json")).unwrap()).unwrap();
@@ -8901,4 +8906,64 @@ fn recovery_menu_rejects_a_stale_wait_then_resumes_the_bound_wait() {
     session.task_operation(&id, "resume-wait", json!({"recovery_revision":status["revision"]})).unwrap();
     let state = agent_workflow::read(&run).unwrap();
     assert_ne!(open_run(&state.checkpoint_directory, &state.binding).unwrap().phase, RunPhase::Waiting);
+}
+
+#[test]
+fn task_chat_routes_requirements_and_uses_per_message_models() {
+    let (fixture, _project, input) = setup();
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.control_task(id, "stop").unwrap();
+    let run = data.join("native-runs").join(id);
+    let before = agent_workflow::read(&run).unwrap();
+    let revision = session.task_operation(id, "task-chat", json!({})).unwrap()["revision"].clone();
+    let request = json!({"action":"send","revision":revision,"id":"route-input","text":"route-new-requirement","execution_options":{"model":"chat-selected","reasoning_effort":"high"}});
+    session.task_operation(id, "task-chat", request.clone()).unwrap();
+    let mut view = Value::Null;
+    for _ in 0..400 {
+        view = session.task_operation(id, "task-chat", json!({})).unwrap();
+        if view["busy"] == false && !agent_workflow::pending_inputs(&run).unwrap().as_array().unwrap().is_empty() { break; }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(view["messages"][0]["status"], "ready", "{view}");
+    assert!(view["messages"][0]["steps"].to_string().contains("review-input"));
+    let after = agent_workflow::read(&run).unwrap();
+    assert_eq!(agent_workflow::pending_inputs(&run).unwrap().as_array().unwrap().len(), 1);
+    assert_eq!(after.config.reviewer.model, before.config.reviewer.model);
+    assert_eq!(after.config.reviewer.reasoning_effort, before.config.reviewer.reasoning_effort);
+    assert_eq!(after.calls, before.calls);
+    session.task_operation(id, "task-chat", request.clone()).unwrap();
+    let mut changed = request.clone(); changed["execution_options"]["model"] = json!("other");
+    assert!(session.task_operation(id, "task-chat", changed).is_err());
+    for (index, options) in [json!([]),json!({"model":4}),json!({"model":"bad\nmodel"}),json!({"reasoning_effort":"invalid"}),json!({"permissions":"none"})].into_iter().enumerate() {
+        let mut invalid = request.clone(); invalid["id"] = json!(format!("invalid-{index}")); invalid["execution_options"] = options;
+        assert!(session.task_operation(id, "task-chat", invalid).is_err());
+    }
+    assert!(session.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"long-model","text":"hi","execution_options":{"model":"m".repeat(257)}})).is_err());
+    let command = session.create_task(serde_json::from_value(json!({"name":"command","modules":[{"name":"noop","program":"/bin/true","cwd":fixture.0}]})).unwrap()).unwrap();
+    assert!(session.task_operation(command["id"].as_str().unwrap(), "task-chat", json!({})).is_err());
+    let workflow_path = run.join("workflow.json");
+    fs::rename(&workflow_path, run.join("workflow-saved.json")).unwrap();
+    assert!(session.task_operation(id, "task-chat", json!({})).unwrap()["read_only"] == true);
+    assert!(session.task_operation(id, "task-chat", json!({"action":"send"})).is_err());
+    fs::rename(run.join("workflow-saved.json"), &workflow_path).unwrap();
+    // A running checkpoint permits snapshot analysis and requirement intake.
+    let mut persisted: Value = serde_json::from_slice(&fs::read(run.join("workflow.json")).unwrap()).unwrap();
+    persisted["active_since"] = json!(1);
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&persisted).unwrap()).unwrap();
+    let revision = session.task_operation(id, "task-chat", json!({})).unwrap()["revision"].clone();
+    session.task_operation(id, "task-chat", json!({"action":"send","revision":revision,"id":"running-route","text":"route-new-requirement","execution_options":{"model":"chat-selected","reasoning_effort":"high"}})).unwrap();
+    for _ in 0..400 {
+        view = session.task_operation(id, "task-chat", json!({})).unwrap();
+        if view["busy"] == false && agent_workflow::pending_inputs(&run).unwrap().as_array().unwrap().len() == 2 { break; }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert_eq!(agent_workflow::pending_inputs(&run).unwrap().as_array().unwrap().len(), 2, "{view}");
+    let messages = view["messages"].as_array().unwrap();
+    let message = messages.iter().find(|row| row["id"] == "running-route").unwrap();
+    assert_eq!(message["status"], "ready");
+    let saved: Value = serde_json::from_slice(&fs::read(Path::new(message["logs"].as_str().unwrap()).join("request.json")).unwrap()).unwrap();
+    assert_eq!(saved["execution_mode"], "analyze");
 }

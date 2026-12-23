@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "AIINPUT1",
+    "AIINPUT2",
+    "AIINPUT3"
+  ],
+  "functions": [
+    {
+      "id": "AI_COMPOSER",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "AIINPUT1",
+        "AIINPUT2",
+        "AIINPUT3"
+      ],
+      "steps": [
+        "移除需求表单和用途选择，保留唯一AI表单",
+        "工作区和AI历史切换只控制上方显示",
+        "输入聚焦和Enter沿现有行为"
+      ],
+      "comment": "AI_COMPOSER 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3"
+    },
+    {
+      "id": "AI_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "AIINPUT1",
+        "AIINPUT2",
+        "AIINPUT3"
+      ],
+      "steps": [
+        "加载当前Reviewer和可用目录，模型/推理选择按任务持久化",
+        "发送携带execution_options，重试绑定文本和配置",
+        "全部权限默认，失败保留草稿，运行期也允许分析"
+      ],
+      "comment": "AI_CHAT 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3"
+    },
+    {
+      "id": "AI_CHAT_READ",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "read_mode",
+      "signature": "pub(crate) fn read_mode(run: &Path, fallback: &str, chat: bool) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "AIINPUT1",
+        "AIINPUT2",
+        "AIINPUT3"
+      ],
+      "steps": [
+        "chat读取运行中检查点，普通诊断保留静止要求",
+        "证据标记workspace_busy，绑定当前版本"
+      ],
+      "comment": "AI_CHAT_READ 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3"
+    },
+    {
+      "id": "AI_CHAT_SAVE",
+      "file": "crates/auto-monitor-core/src/monitor_diagnosis.rs",
+      "symbol": "chat_prepare",
+      "signature": "pub(crate) fn chat_prepare(&self, payload: &Value) -> Result<Option<Self>, String>",
+      "criterion_ids": [
+        "AIINPUT1",
+        "AIINPUT2",
+        "AIINPUT3"
+      ],
+      "steps": [
+        "验证模型和推理输入，重复id核对配置",
+        "持久化execution_options，运行期模式为分析，其余execute"
+      ],
+      "comment": "AI_CHAT_SAVE 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3"
+    },
+    {
+      "id": "AI_CHAT_RUN",
+      "file": "crates/auto-monitor-core/src/input_review.rs",
+      "symbol": "execute_request",
+      "signature": "fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Outcome, String>",
+      "criterion_ids": [
+        "AIINPUT1",
+        "AIINPUT2",
+        "AIINPUT3"
+      ],
+      "steps": [
+        "读取保存选项，只覆盖本次临时Reviewer",
+        "分析复用只读快照，execute复用当前工作副本"
+      ],
+      "comment": "AI_CHAT_RUN 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3"
+    },
+    {
+      "id": "AI_CHAT_ROUTE",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "task_chat",
+      "signature": "fn task_chat(&self, task_id: &str, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "AIINPUT1",
+        "AIINPUT2",
+        "AIINPUT3"
+      ],
+      "steps": [
+        "允许原生已初始化任务对话，保留历史与并发锁",
+        "AI输出review-input时补确定性id并走原入口",
+        "操作保存真实结果，失败停止，保留预算"
+      ],
+      "comment": "AI_CHAT_ROUTE 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3"
+    },
+    {
+      "id": "AI_INTAKE",
+      "file": "crates/auto-monitor-core/src/console_session.rs",
+      "symbol": "task_operation",
+      "signature": "pub fn task_operation(&self, task_id: &str, action: &str, payload: Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "AIINPUT1",
+        "AIINPUT2",
+        "AIINPUT3"
+      ],
+      "steps": [
+        "仅同一对话操作线程可穿过自身chat锁",
+        "保留原需求审核与幂等队列"
+      ],
+      "comment": "AI_INTAKE 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3"
+    },
+    {
+      "id": "AI_CHAT_PROMPT",
+      "file": "crates/auto-monitor-core/src/agent_turn.rs",
+      "symbol": "invoke",
+      "signature": "pub(super) fn invoke(directory, state, checkpoint, control, emit) -> Result<Value, String>",
+      "criterion_ids": [
+        "AIINPUT1",
+        "AIINPUT2",
+        "AIINPUT3"
+      ],
+      "steps": [
+        "区分用户对话与自动诊断，给出需求转入和项目管理动作合同",
+        "运行期明确快照分析及正式暂停入口，修改待静止",
+        "保持已有格式与证据索引"
+      ],
+      "comment": "AI_CHAT_PROMPT 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3"
+    },
+    {
+      "id": "AI_REQUIREMENT_FOCUS",
+      "file": "web/agent-ui.js",
+      "symbol": "agentPanel",
+      "signature": "export function agentPanel(task, transport, refresh, report)",
+      "criterion_ids": [
+        "AIINPUT1"
+      ],
+      "steps": [
+        "需求入口派发已有focus-requirement事件",
+        "统一布局聚焦当前可见AI输入，兼容原需求表单"
+      ],
+      "comment": "需求补充入口聚焦当前可见输入，统一布局沿AI输入，原布局仍沿需求表单。验收AIINPUT1"
+    }
+  ],
+  "content": "伪代码审查通过。请求保存选项，临时覆盖本轮模型，单输入AI路由需求与管理，原始失败与预算保持。",
+  "review": {
+    "reviewer": "当前会话源码审查",
+    "accepted": true,
+    "reason": "函数清单一致，源码契约仅增加头注释，下一阶段才改可执行文本。",
+    "revision_reason": "联调发现需求补充入口仍聚焦隐藏旧表单，补入既有agentPanel函数引用，未新增模块。逐阶段重新核对函数清单、步骤及契约。"
+  }
+}

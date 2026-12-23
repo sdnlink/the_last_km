@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "criterion_ids": [
+    "COMPOSER1",
+    "COMPOSER2",
+    "COMPOSER3"
+  ],
+  "review": {
+    "reviewer": "本会话源码审查及真实Chrome操作",
+    "accepted": true,
+    "reason": "DOM迁移保持原发送与取消对象，controls显式选择发送，未增加协议分支。"
+  },
+  "checks": [
+    {
+      "command": "cargo build -p auto-monitor-web --offline",
+      "exit_code": 0,
+      "log": "/tmp/composer-layout-build.log"
+    },
+    {
+      "command": "node --test web/tests/task-management.spec.mjs web/tests/execution-workspace.spec.mjs",
+      "exit_code": 0,
+      "passed": 5,
+      "failed": 0,
+      "log": "/tmp/composer-layout-ui.log",
+      "viewports": [
+        1900,
+        1200,
+        1100,
+        390
+      ],
+      "assertions": [
+        "输入区上置、工具栏下置，单一可见文本框",
+        "Enter发送、Shift+Enter换行、IME确认不发送",
+        "发送失败保留草稿，重试使用原消息",
+        "忙碌隐藏发送、显示停止，停止经原接口生效",
+        "模型与推理持久化、会话切换和刷新保留历史"
+      ]
+    },
+    {
+      "command": "node /tmp/composer-layout-js-coverage.js",
+      "log": "/tmp/composer-layout-js-coverage.json",
+      "changed_executable_lines": 13,
+      "covered": 13,
+      "scope": "web/supervision-ui.js相对765eb35新增或修改的可执行行，真实Chrome V8精确源码样本。CSS通过截图和布局断言核对，不计入JS可执行行。"
+    },
+    {
+      "command": "AUTO_MONITOR_NATIVE_EVIDENCE_DIR=/tmp/composer-layout-native tools/verify-desktop-native.sh",
+      "exit_code": 0,
+      "log": "/tmp/composer-layout-native-window.log",
+      "receipt": "/tmp/composer-layout-native/result.txt",
+      "screenshot": "/tmp/composer-layout-native/executed-task.png",
+      "assertions": [
+        "实际原生窗口可见",
+        "从窗口创建命令任务",
+        "从窗口运行任务",
+        "持久化Succeeded及stdout包含native direct verified"
+      ],
+      "scope": "独立临时数据目录，原生启动及命令任务冒烟。AI输入交互验收由真实Chrome和HTTP角色模拟覆盖。",
+      "warnings": "日志存在dconf只读与辅助服务bus警告，窗口操作和持久化结果实际通过。"
+    }
+  ],
+  "screenshots": [
+    "/tmp/composer-layout-screenshots/workspace-history-1100.png",
+    "/tmp/composer-layout-screenshots/workspace-history-390.png"
+  ],
+  "source_sha256": {
+    "web/supervision-ui.js": "daae70924c3975e7a9e891cd7d83b80b04aa2855cafc55015a760d9d80a21da9",
+    "web/style.css": "e4991c86914b3280812334dfa704fcc4a93a8ab957ddad2d036ffa5f624bd0cc",
+    "web/tests/task-management.spec.mjs": "47acdc673571e0cc976dd4b054e497d5f0114ea6859d5af9a394656fd47525fa"
+  },
+  "delivery": {
+    "status": "built",
+    "log": "/tmp/composer-layout-package.log",
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "27919d7a8ba78f2929d7cc4f060fab99db4b2432169f40f00240416b36cac0ae",
+    "native_binary_sha256": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "host_glibc": "2.28"
+  },
+  "limitations": [
+    "真实Chrome使用本地模拟角色验证AI交互，未调用外部模型。原生窗口完成命令任务冒烟，未在WebKit窗口中单独执行AI对话。"
+  ]
+}

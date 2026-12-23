@@ -1063,10 +1063,30 @@ dialog.inline-recovery[open] { position:static; display:block; width:100%; max-w
 
 .chat-workspace-switch,.chat-execution-options {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
 .chat-workspace-switch button[aria-pressed="true"] {background:var(--accent-soft);color:var(--accent);}
-.chat-execution-options {margin-bottom:8px;}
-.chat-execution-options label {display:flex;align-items:center;gap:6px;font-size:11px;margin:0;}
-.chat-execution-options input {width:190px;min-width:100px;}
+/* Shared AI composer keeps text and execution controls on one input surface. */
+.task-page .workspace-composer.shared-task-input {padding:0;border:0;background:transparent;border-radius:0;max-height:38dvh;}
+.shared-task-input > header {margin-bottom:8px;}
+.shared-task-input [data-chat-form] {gap:0;padding:12px;border:1px solid var(--line);border-radius:20px;background:var(--surface-2);transition:border-color .15s;}
+.shared-task-input [data-chat-form]:focus-within {border-color:var(--line-action);}
+.shared-task-input [data-chat-form] > label {display:block;margin:0;}
+.shared-task-input [data-chat-form] textarea {min-height:64px;max-height:160px;padding:4px 4px 12px;border:0;border-radius:0;outline:none;box-shadow:none;background:transparent;resize:vertical;line-height:1.7;}
+.chat-composer-toolbar {display:flex;align-items:flex-end;gap:8px;min-width:0;}
+.chat-execution-options {flex:1;min-width:0;gap:4px 10px;margin:0;}
+.chat-execution-options label {display:flex;align-items:center;gap:4px;font-size:0;margin:0;min-width:0;}
+.chat-execution-options input {width:180px;min-width:80px;}
 .chat-execution-options select {width:130px;}
-.chat-execution-options input,.chat-execution-options select {padding:5px 8px;min-height:30px;}
-.chat-execution-options span {font-size:11px;color:var(--muted);margin-left:auto;}
-@media(max-width:460px){.chat-execution-options input{width:150px;}.chat-execution-options span{margin-left:0;}}
+.task-chat-panel .chat-execution-options :is(input,select) {font-size:12px;padding:5px 6px;min-height:32px;border:1px solid transparent;border-radius:7px;background-color:transparent;color:var(--muted);}
+.chat-execution-options :is(input,select):hover {background-color:var(--surface-hover);}
+.chat-execution-options span {font-size:11px;color:var(--muted);white-space:nowrap;}
+.chat-composer-actions {display:flex;align-items:center;flex:none;gap:6px;}
+.task-page .chat-composer-actions button {display:inline-flex;align-items:center;justify-content:center;min-width:32px;width:32px;min-height:32px;height:32px;padding:0;border:0;border-radius:50%;font-size:22px;line-height:1;background:var(--accent);color:var(--accent-text);}
+.task-page .chat-composer-actions .chat-stop {background:var(--danger);color:var(--surface);font-size:14px;}
+.task-page .chat-composer-actions button:disabled {background:var(--line);color:var(--text-disabled);}
+.chat-composer-actions button[hidden] {display:none;}
+@media(max-width:600px) {
+ .shared-task-input [data-chat-form] {padding:10px;border-radius:16px;}
+ .chat-execution-options {gap:2px 6px;}
+ .task-chat-panel .chat-execution-options input {width:130px;}
+ .task-chat-panel .chat-execution-options select {width:110px;}
+ .task-page .chat-composer-actions button {width:40px;min-width:40px;height:40px;min-height:40px;}
+}

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "COMPOSER1",
+    "COMPOSER2",
+    "COMPOSER3"
+  ],
+  "functions": [
+    {
+      "id": "COMPOSER_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "COMPOSER1",
+        "COMPOSER2"
+      ],
+      "steps": [
+        "保留工作区切换原节点及隐藏旧需求表单",
+        "将会话动作迁移后，取消按钮留在输入工具栏",
+        "沿既有textarea键盘提交处理和草稿引用"
+      ],
+      "comment": "接收既有任务DOM与chat对象，输出正文上置、工具栏下置的单输入卡片；保留切换、草稿与Enter/IME提交语义，取消按钮留在工具栏。验收COMPOSER1、COMPOSER2"
+    },
+    {
+      "id": "COMPOSER_CONTROLS",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "COMPOSER1",
+        "COMPOSER3"
+      ],
+      "steps": [
+        "使用现有textarea与可访问标签，模型及推理选项追加至底部工具栏",
+        "将既有取消按钮移至工具栏，与圆形发送按钮并排",
+        "controls显式选择submit按钮，忙碌时隐藏发送、显示停止，空闲时恢复",
+        "请求失败保留原草稿，取消和会话管理接口保持原协议"
+      ],
+      "comment": "接收既有任务、transport和回调，输出模型与推理选择及发送/停止工具栏；controls仅控制submit并同步busy可见性，失败保留草稿与原错误。验收COMPOSER1、COMPOSER3"
+    }
+  ],
+  "content": "仅重排原DOM。样式约束输入区与工具栏共享圆角背景，窄屏允许参数换行，发送/停止使用稳定aria-label与可访问焦点。",
+  "review": {
+    "reviewer": "本会话源码审查",
+    "accepted": true,
+    "reason": "函数清单和步骤一致，仅追加源码契约注释，既有可执行内容保留。"
+  }
+}

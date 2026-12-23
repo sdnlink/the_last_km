@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "COMPOSER1",
+    "COMPOSER2",
+    "COMPOSER3"
+  ],
+  "functions": [],
+  "content": "按用户截图重排既有工作区单一 AI 输入。输入正文在上方，模型、推理强度、权限状态在底部左侧，发送和停止在底部右侧。工作区/AI对话切换保留卡片外。复用既有发送、取消、草稿、会话和参数持久化，不新增附件、语音或后端权限能力。桌面和390px窄屏无横向溢出，Enter发送、Shift+Enter换行、输入法确认不发送，忙碌可停止，错误保留草稿。",
+  "review": {
+    "reviewer": "本会话源码审查",
+    "accepted": true,
+    "reason": "核对既有taskChatWorkspace、taskChatDialog和样式，可以仅通过DOM重排及样式实现，取消复用原接口。"
+  }
+}

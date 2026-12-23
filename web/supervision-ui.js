@@ -1,3 +1,5 @@
+// AM-CONTRACT COMPOSER_LAYOUT: 接收既有任务DOM与chat对象，输出正文上置、工具栏下置的单输入卡片；保留切换、草稿与Enter/IME提交语义，取消按钮留在工具栏。验收COMPOSER1、COMPOSER2
+// AM-CONTRACT COMPOSER_CONTROLS: 接收既有任务、transport和回调，输出模型与推理选择及发送/停止工具栏；controls仅控制submit并同步busy可见性，失败保留草稿与原错误。验收COMPOSER1、COMPOSER3
 // AM-CONTRACT AI_COMPOSER: AI_COMPOSER 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT AI_CHAT: AI_CHAT 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
 // AM-CONTRACT NAV_GUIDE: 接收任务状态，停止时展示原因与四步恢复指引，复用已有诊断、选择、版本与授权接口；失败仍沿原错误显示，人工停止沿运行入口继续。验收NAV3
@@ -323,7 +325,16 @@ export function taskChatDialog(task, transport, correct, replan) {
   const effortLabel = document.createElement('label'), effort = document.createElement('select');
   effortLabel.textContent = '推理强度'; effort.name = 'reasoning_effort'; effortLabel.append(effort);
   const permission = document.createElement('span'); permission.textContent = '权限 · 全部允许';
-  options.append(modelLabel, effortLabel, permission); form.prepend(options);
+  const toolbar = document.createElement('div'); toolbar.className = 'chat-composer-toolbar';
+  const actions = document.createElement('div'); actions.className = 'chat-composer-actions';
+  const send = form.querySelector('button[type="submit"]'), stop = get('[data-cancel]');
+  send.className = 'chat-send'; send.setAttribute('aria-label', '发送'); send.title = '发送（Enter）';
+  send.innerHTML = '<span aria-hidden="true">↑</span>';
+  stop.className = 'chat-stop'; stop.setAttribute('aria-label', '停止回复'); stop.title = '停止回复';
+  stop.innerHTML = '<span aria-hidden="true">■</span>';
+  input.placeholder = '发送消息，提出需求或处理项目问题';
+  options.append(modelLabel, effortLabel, permission);
+  actions.append(stop, send); toolbar.append(options, actions); form.append(toolbar);
   const preferenceKey = 'auto-monitor.chat-options.' + task.id;
   let catalog = [], savedOptions = {};
   try { savedOptions = JSON.parse(localStorage.getItem(preferenceKey) || '{}') || {}; } catch {}
@@ -382,8 +393,9 @@ export function taskChatDialog(task, transport, correct, replan) {
     if (loading || busy || !available() || confirmationState?.session !== session || confirmationState?.revision !== currentRevision) {
       confirmationState = null; confirmation.hidden = true;
     }
-    form.querySelector('button').disabled = loading || busy || !revision || !available();
-    get('[data-cancel]').hidden = !busy;
+    send.disabled = loading || busy || !revision || !available();
+    send.hidden = busy;
+    stop.hidden = !busy;
     get('[data-correct]').disabled = busy || !available();
     for (const name of ['new','delete','clear']) get('[data-'+name+']').disabled = busy || loading || current.kind !== 'agent';
     model.disabled = effort.disabled = loading || busy;

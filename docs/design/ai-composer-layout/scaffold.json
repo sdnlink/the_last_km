@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "COMPOSER1",
+    "COMPOSER2",
+    "COMPOSER3"
+  ],
+  "functions": [
+    {
+      "id": "COMPOSER_LAYOUT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "COMPOSER1",
+        "COMPOSER2"
+      ]
+    },
+    {
+      "id": "COMPOSER_CONTROLS",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "COMPOSER1",
+        "COMPOSER3"
+      ]
+    }
+  ],
+  "content": "核对并引用现有两函数骨架。taskChatWorkspace管理原节点搬迁和键盘提交，taskChatDialog管理模型、推理参数、忙碌和取消。样式沿用web/style.css令牌，测试沿真实HTTP和Chrome任务管理入口。",
+  "review": {
+    "reviewer": "本会话源码审查",
+    "accepted": true,
+    "reason": "已核对真实函数签名与调用，无需新函数或重复提交入口。"
+  }
+}

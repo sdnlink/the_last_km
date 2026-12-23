@@ -957,8 +957,8 @@ main {padding:22px 24px 28px;}
 /* Task content and AI input share one full-width workspace. */
 .task-page.has-task-chat { max-width:none; height:100%; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
 .task-chat-workspace { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; }
-.task-work-area { flex:1 1 0; min-width:0; min-height:64px; display:flex; flex-direction:column; overflow:hidden; }
-.task-work-area > .workspace-content { flex:1; min-height:0; overflow:auto; }
+.task-work-area { flex:1 1 0; min-width:0; min-height:64px; display:flex; flex-direction:column; overflow:auto; }
+.task-work-area > .workspace-content { flex:none; min-height:0; overflow:visible; }
 .task-work-area > .workspace-composer { flex-shrink:0; }
 .task-chat-panel { min-width:0; min-height:0; flex:0 1 auto; max-height:60%; display:flex; flex-direction:column; border-top:1px solid var(--line); padding:12px 0 0; background:var(--surface); overflow:auto; }
 .task-chat-panel header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
@@ -998,12 +998,13 @@ dialog.inline-recovery[open] { position:static; display:block; width:100%; max-w
 .task-chat-workspace[data-chat-open="false"] .task-chat-panel > :not(.shared-task-input) { display:none; }
 
 /* AI conversation belongs to its task workspace, separate from execution logs. */
-.task-chat-history-area { flex:1 1 0; min-height:0; overflow:auto; padding:12px 0; }
+.task-chat-history-area { flex:none; min-height:0; overflow:visible; padding:12px 0; }
 .task-chat-history-area .chat-history { margin:0; border:0; border-radius:0; padding:0; background:transparent; }
 .task-chat-history-area summary { font-weight:600; cursor:pointer; }
 .task-chat-history-area [data-messages] { max-height:none; overflow:visible; overscroll-behavior:contain; overflow-wrap:anywhere; }
 .task-chat-history-area article { padding:12px 0; border-bottom:1px solid var(--line); white-space:pre-wrap; }
-.task-chat-history-area .chat-question { font-weight:600; }
+.task-chat-history-area .chat-question { width:fit-content; max-width:85%; margin:0 0 16px auto; padding:10px 14px; border-radius:16px 16px 4px 16px; background:var(--surface-hover); font-weight:400; }
+.task-chat-history-area .chat-role {font-size:12px;font-weight:600;color:var(--accent);margin:0 0 6px;}
 .task-chat-history-area p { overflow-wrap:anywhere; }
 .task-chat-history-area [role="status"] { font-size:12px; color:var(--muted); }
 .task-chat-history-area select { width:100%; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-control); padding:6px; }
@@ -1061,8 +1062,7 @@ dialog.inline-recovery[open] { position:static; display:block; width:100%; max-w
  .execution-facts {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
 }
 
-.chat-workspace-switch,.chat-execution-options {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
-.chat-workspace-switch button[aria-pressed="true"] {background:var(--accent-soft);color:var(--accent);}
+.chat-execution-options {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
 /* Shared AI composer keeps text and execution controls on one input surface. */
 .task-page .workspace-composer.shared-task-input {padding:0;border:0;background:transparent;border-radius:0;max-height:38dvh;}
 .shared-task-input > header {margin-bottom:8px;}
@@ -1090,3 +1090,7 @@ dialog.inline-recovery[open] { position:static; display:block; width:100%; max-w
  .task-chat-panel .chat-execution-options select {width:110px;}
  .task-page .chat-composer-actions button {width:40px;min-width:40px;height:40px;min-height:40px;}
 }
+
+/* Keep the shared task canvas and composer aligned with wider content. */
+main:has(> .task-page.has-task-chat) {padding-inline:16px;}
+@media(max-width:600px) {main:has(> .task-page.has-task-chat) {padding-inline:12px;}}

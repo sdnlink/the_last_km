@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "MERGE1",
+    "MERGE2"
+  ],
+  "functions": [
+    {
+      "id": "MERGED_WORKSPACE",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatWorkspace",
+      "signature": "export function taskChatWorkspace(page, chat, trigger)",
+      "criterion_ids": [
+        "MERGE1",
+        "MERGE2"
+      ]
+    },
+    {
+      "id": "MERGED_HISTORY",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "MERGE2"
+      ]
+    }
+  ],
+  "content": "引用现有函数骨架，work作为统一滚动容器，historyArea保留语义区域，workspaceHistory指向work以延续草稿滚动恢复。CSS取消子区独立滚动，测试沿原Chrome真实入口。 根据用户补充，将任务页面横向内边距从24px缩至16px，内容区和输入框同步增加16px可用宽度，窄屏保留12px安全边距。",
+  "review": {
+    "reviewer": "本会话源码审查",
+    "accepted": true,
+    "reason": "已核对两函数签名与滚动引用，复用原骨架。"
+  }
+}

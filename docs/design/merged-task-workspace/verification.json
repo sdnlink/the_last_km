@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "criterion_ids": [
+    "MERGE1",
+    "MERGE2"
+  ],
+  "review": {
+    "reviewer": "本会话源码及真实Chrome检查",
+    "accepted": true,
+    "reason": "复用原节点和滚动引用，执行区始终可见，底部移除切换，人工/AI消息可明确区分。"
+  },
+  "checks": [
+    {
+      "command": "cargo build -p auto-monitor-web --offline",
+      "exit_code": 0,
+      "log": "/tmp/merged-workspace-width-build.log"
+    },
+    {
+      "command": "node --test web/tests/task-management.spec.mjs",
+      "exit_code": 0,
+      "passed": 2,
+      "log": "/tmp/merged-workspace-management-retry.log"
+    },
+    {
+      "command": "node --test web/tests/execution-workspace.spec.mjs",
+      "log": "/tmp/merged-workspace-ui.log",
+      "passed_viewports": [
+        1900,
+        1200
+      ],
+      "result": "原组合进程收到SIGTERM，已完成的两项有TAP成功回执，390px另行执行。"
+    },
+    {
+      "command": "node --test --test-name-pattern=390px web/tests/execution-workspace.spec.mjs",
+      "log": "/tmp/merged-workspace-execution-390.log",
+      "exit_code": 0,
+      "passed": 1
+    },
+    {
+      "command": "node /tmp/merged-workspace-js-coverage.js",
+      "log": "/tmp/merged-workspace-js-coverage.json",
+      "changed_executable_lines": 11,
+      "covered": 11,
+      "scope": "web/supervision-ui.js相对6add9ac的变更可执行行，精确源码V8样本；CSS以实际截图与布局检查验证。"
+    },
+    {
+      "command": "node --test web/tests/task-management.spec.mjs",
+      "exit_code": 0,
+      "passed": 2,
+      "log": "/tmp/merged-workspace-width-ui.log",
+      "scope": "最终加宽CSS后的1100px与390px，发送、停止、模型选择、会话草稿、人工右侧/AI左侧、任务区同时可见及原报告修正"
+    },
+    {
+      "command": "AUTO_MONITOR_NATIVE_EVIDENCE_DIR=/tmp/merged-workspace-native tools/verify-desktop-native.sh",
+      "exit_code": 0,
+      "log": "/tmp/merged-workspace-native-window.log",
+      "receipt": "/tmp/merged-workspace-native/result.txt",
+      "scope": "临时数据目录原生窗口创建、运行任务和stdout检查通过。AI交互在Chrome完成，未执行原生WebKit对话。",
+      "warnings": "辅助bus及dconf只读警告保留原日志。"
+    }
+  ],
+  "original_failures": [
+    {
+      "log": "/tmp/merged-workspace-management.log",
+      "reason": "窄屏点击会话按钮时浏览器自动滚动，旧测试在点击前且按钮不可见时取30px，返回会话后为353px。测试改为先将按钮滚入可见区再保存位置，覆盖真实用户点击起点。"
+    }
+  ],
+  "source_sha256": {
+    "web/supervision-ui.js": "1da322b5f54705b280f7c5dace8337ba454abb13f85e1f5107eca05b21b6899c",
+    "web/style.css": "9047f3538b2100e8792b4e50c54c6d69a3a4509517d887ba6877973eb1f22722",
+    "web/tests/task-management.spec.mjs": "410776a508d8c1528a34f1794dc1e433999ec6d18efef189dbf1e1b55ad56903",
+    "web/tests/execution-workspace.spec.mjs": "51e9c705de26fa4b527b55a5bac7bb19477191ec5194e8ca3a274428b8c2b0ec"
+  },
+  "screenshots": [
+    "/tmp/merged-workspace-screenshots/workspace-history-1100.png",
+    "/tmp/merged-workspace-screenshots/workspace-history-390.png"
+  ],
+  "delivery": {
+    "status": "built",
+    "log": "/tmp/merged-workspace-width-package.log",
+    "artifact": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "ca5a154081f9dd03e6f96b1d4f9bb7f2bda58f05416d8bcb7a9b1944a74755c1"
+  },
+  "limitations": [
+    "本地模拟角色验证AI交互，未调用外部AI服务。"
+  ]
+}

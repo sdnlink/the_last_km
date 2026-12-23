@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "MERGE1",
+    "MERGE2"
+  ],
+  "functions": [],
+  "content": "合并执行内容与AI历史到同一工作区，底部仅保留单一AI输入，移除工作区/AI对话切换。顶部AI入口展开历史并聚焦输入，收起只折叠记录。执行内容、会话和修正入口保持可达。工作区统一滚动，保留发送、停止、草稿、历史及持久化。 消息按用户补充截图组织，人工输入右对齐，AI回复左对齐并带角色标识，保留原始错误与重试入口。 根据用户补充，将任务页面横向内边距从24px缩至16px，内容区和输入框同步增加16px可用宽度，窄屏保留12px安全边距。",
+  "review": {
+    "reviewer": "本会话源码审查",
+    "accepted": true,
+    "reason": "核对taskChatWorkspace和taskChatDialog已有引用，可复用DOM和原协议。"
+  }
+}

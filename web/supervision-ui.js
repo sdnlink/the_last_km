@@ -1,3 +1,5 @@
+// AM-CONTRACT MERGED_WORKSPACE: 接收原任务DOM和chat对象，输出执行与对话连续共享的滚动工作区；去除底部切换，保留输入、修正和草稿，AI入口展开聚焦、收起折叠记录。验收MERGE1、MERGE2
+// AM-CONTRACT MERGED_HISTORY: 接收原任务与transport，输出右侧人工消息和左侧AI角色回复；统一容器恢复滚动，原失败、步骤、重试及会话接口保持。验收MERGE2
 // AM-CONTRACT COMPOSER_LAYOUT: 接收既有任务DOM与chat对象，输出正文上置、工具栏下置的单输入卡片；保留切换、草稿与Enter/IME提交语义，取消按钮留在工具栏。验收COMPOSER1、COMPOSER2
 // AM-CONTRACT COMPOSER_CONTROLS: 接收既有任务、transport和回调，输出模型与推理选择及发送/停止工具栏；controls仅控制submit并同步busy可见性，失败保留草稿与原错误。验收COMPOSER1、COMPOSER3
 // AM-CONTRACT AI_COMPOSER: AI_COMPOSER 输入沿现有签名，统一AI输入并保存本轮模型和推理配置，需求与管理经原入口处理，失败保留草稿、证据和累计预算，运行期保持单写入者。验收AIINPUT1、AIINPUT2、AIINPUT3
@@ -269,20 +271,14 @@ export function taskChatWorkspace(page, chat, trigger) {
   historyArea.append(chat.history);
   chat.history.before(chat.history.querySelector('.chat-sessions'), chat.history.querySelector('.chat-session-confirmation'));
   for (const node of chat.querySelectorAll(':scope > .form-actions')) historyArea.append(node);
-  chat.workspaceHistory = historyArea; work.append(historyArea);
+  chat.workspaceHistory = work; work.append(historyArea);
   const composer = page.querySelector(':scope > .workspace-composer');
   const requirementForm = composer.querySelector('form'), chatForm = chat.querySelector('[data-chat-form]');
-  const switches = document.createElement('div'); switches.className = 'chat-workspace-switch';
-  const workspaceButton = document.createElement('button'), conversationButton = document.createElement('button');
-  workspaceButton.type = conversationButton.type = 'button';
-  workspaceButton.textContent = '工作区'; conversationButton.textContent = 'AI 对话';
-  switches.append(workspaceButton, conversationButton); composer.querySelector('header h2').replaceWith(switches);
+  composer.querySelector('header h2').remove();
   requirementForm.hidden = true;
   composer.setAttribute('aria-label', 'AI 输入');
   composer.classList.add('shared-task-input'); composer.append(chatForm); chat.append(composer);
   composer.syncInput = expanded => { requirementForm.hidden = true; chatForm.hidden = expanded === false; };
-  workspaceButton.addEventListener('click', () => select(false));
-  conversationButton.addEventListener('click', () => chat.openChat());
   composer.addEventListener('focus-requirement', () => { chat.openChat(); });
   composer.addEventListener('keydown', event => {
     if (event.target.tagName !== 'TEXTAREA' || event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
@@ -292,20 +288,16 @@ export function taskChatWorkspace(page, chat, trigger) {
   });
   layout.append(work, chat); page.append(layout); page.classList.add('has-task-chat');
   let active = false;
-  const select = value => {
-    layout.dataset.chatOpen = String(value);
-    historyArea.hidden = !value;
-    work.querySelector(':scope > .workspace-content').hidden = value;
-    editor.hidden = value || !editor.querySelector('dialog[open]');
-    workspaceButton.setAttribute('aria-pressed', String(!value)); conversationButton.setAttribute('aria-pressed', String(value));
-    trigger.setAttribute('aria-expanded', String(value)); chat.setVisible(active);
+  chat.openChat = () => {
+    composer.dataset.deliveryExpanded = 'true'; composer.syncInput(true); chat.history.open = true;
+    trigger.setAttribute('aria-expanded', 'true');
+    if (active) chatForm.querySelector('textarea').focus();
   };
-  chat.openChat = () => { select(true); composer.dataset.deliveryExpanded = 'true'; composer.syncInput(true); chat.history.open = true; if (active) chatForm.querySelector('textarea').focus(); };
-  chat.closeChat = () => { select(false); trigger.focus(); };
+  chat.closeChat = () => { chat.history.open = false; trigger.setAttribute('aria-expanded', 'false'); trigger.focus(); };
   layout.setVisible = value => { active = value; chat.setVisible(active); };
   layout.editor = editor;
-  layout.showEditor = () => { select(false); editor.scrollIntoView({block:'nearest'}); };
-  select(false);
+  layout.showEditor = () => { editor.hidden = !editor.querySelector('dialog[open]'); editor.scrollIntoView({block:'nearest'}); };
+  trigger.setAttribute('aria-expanded', 'false');
   return layout;
 }
 
@@ -434,7 +426,8 @@ export function taskChatDialog(task, transport, correct, replan) {
         const answer = document.createElement('p'); answer.textContent = overflow ? '上下文超限，完整证据已保留。请压缩上下文后重试，或新建会话发送当前问题。' : row.summary || (row.status === 'analyzing' ? '等待 AI 回复' : row.error || '分析未完成');
         const steps = document.createElement('ol');
         for (const text of row.steps || []) { const item = document.createElement('li'); item.textContent = text; steps.append(item); }
-        message.append(question, answer, steps);
+        const role = document.createElement('p'); role.className = 'chat-role'; role.textContent = 'AI';
+        message.append(question, role, answer, steps);
         if (row.status === 'failed') {
           const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = overflow ? '压缩上下文后重试' : '重试此问题';
           retry.disabled = !available(); retry.addEventListener('click', () => { dialog.openChat(); input.value = row.text; pending = null; input.focus(); }); message.append(retry);

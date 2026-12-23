@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stage": "implementation",
+  "criterion_ids": [
+    "SCROLL1",
+    "SCROLL2"
+  ],
+  "functions": [],
+  "content": "实施修正html/body/workspace根滚动边界，chat-history定位包含隐藏状态。回归发现390×640窗口顶部侧栏和阻塞摘要占据正文，补充高度自适应：常规窄屏侧栏最多28dvh，短窗口22dvh，阻塞摘要14dvh，保留局部滚动。候选长正文、聚焦、外侧滚轮在多个窗口尺寸断言document等于视口、scrollY=0、导航和输入可见且正文高度至少40px。",
+  "review": {
+    "reviewer": "本会话代码及回归核对",
+    "accepted": true,
+    "reason": "保留正文及无障碍播报，只调整定位与空间分配，无协议/预算/运行状态写入。"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "SCROLL1",
+    "SCROLL2"
+  ],
+  "functions": [],
+  "content": "SCROLL1 应用外壳保持视口高度，长AI回复、焦点移动和窗口缩放不能触发document外层滚动或底部大块空白。SCROLL2 原有工作区滚动、历史阅读、输入与无障碍状态播报保留。真实原生HTTP临时任务已复现，基线8363b3d在1229px宽、900/480/1300/700px高时document.scrollHeight约5000px，window.scrollY达到4316。仅超出视口的绝对定位元素是chat-history中的visually-hidden状态p，无定位祖先。修复CSS定位边界和根视口滚动，保留内容自身滚动容器。",
+  "review": {
+    "reviewer": "本会话源码和Chrome复现核对",
+    "accepted": true,
+    "reason": "原始基线见/tmp/viewport-baseline.json与/tmp/viewport-escaped.log，独立临时任务无现场写入。"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "SCROLL1",
+    "SCROLL2"
+  ],
+  "functions": [],
+  "content": "本次只调整web/style.css已有html、body、workspace及chat-history选择器，核对既有taskChatWorkspace组件和视口网格结构；无新增或修改JavaScript/Rust函数，functions为空。测试扩展真实HTTP task-management现有长正文场景，覆盖窗口高低变化、滚轮、焦点及菜单。",
+  "review": {
+    "reviewer": "本会话源码和Chrome复现核对",
+    "accepted": true,
+    "reason": "核对现有CSS网格和嵌套滚动结构，修改限于布局规则，不改变运行协议。"
+  }
+}

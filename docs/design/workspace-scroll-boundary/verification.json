@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "stage": "verification",
+  "status": "verified",
+  "criterion_ids": [
+    "SCROLL1",
+    "SCROLL2"
+  ],
+  "reviewer": "本会话源码及真实入口核对",
+  "independent_review": false,
+  "source_sha256": {
+    "web/style.css": "8363a008c41880c3bc11c18c86a50684bf1621398e2befaeb354aef31ab36d57",
+    "web/tests/task-management.spec.mjs": "3bb0641854de340d469514c9bb8493ebd80bfbd4de4d1251c4e990e215c09ff2"
+  },
+  "baseline": {
+    "revision": "8363b3d",
+    "raw_log": "/tmp/viewport-baseline.log",
+    "escaped_element_log": "/tmp/viewport-escaped.log",
+    "document_height_px": "约5000",
+    "window_scroll_y_px": "2000至4316",
+    "cause": "无定位祖先的visually-hidden状态元素绝对定位到视口外，根页面形成溢出滚动"
+  },
+  "candidate": {
+    "raw_geometry": "/tmp/viewport-candidate.json",
+    "raw_log": "/tmp/viewport-candidate.log",
+    "viewports": [
+      "1229×900",
+      "1229×480",
+      "1229×1300",
+      "1229×700",
+      "390×900",
+      "390×640"
+    ],
+    "document_equals_viewport": true,
+    "window_scroll_y": 0,
+    "header_and_composer_visible": true,
+    "minimum_feed_height_px": 40,
+    "screenshots": "/tmp/workspace-boundary-delivery-images/viewport-*.png"
+  },
+  "checks": [
+    {
+      "command": "node --test web/tests/task-management.spec.mjs",
+      "raw_log": "/tmp/workspace-boundary-management3.log",
+      "passed": 2,
+      "scope": "真实原生HTTP临时任务、长回复、6组尺寸、滚轮与焦点、完整正文、AX状态和会话操作"
+    },
+    {
+      "command": "node --test web/tests/execution-workspace.spec.mjs web/tests/settings.spec.mjs",
+      "raw_log": "/tmp/workspace-boundary-regression-delivery.log",
+      "passed_before_interruption": 2,
+      "exit_code": 143,
+      "scope": "当前候选1900及1200px工作区通过；进程被外部SIGTERM终止，后续分开重试"
+    },
+    {
+      "command": "node --test --test-name-pattern=390px web/tests/execution-workspace.spec.mjs",
+      "raw_log": "/tmp/workspace-boundary-regression-390.log",
+      "passed": 1
+    },
+    {
+      "command": "node --test web/tests/settings.spec.mjs",
+      "raw_log": "/tmp/workspace-boundary-settings-final.log",
+      "passed": 2
+    },
+    {
+      "command": "node --test web/tests/chat-rendering.spec.mjs",
+      "raw_log": "/tmp/workspace-boundary-chat.log",
+      "passed": 2,
+      "scope": "根滚动与定位修正后对话增量更新、完整正文、失败和幂等回归；本次尾部短窗口媒体样式无JS改动"
+    },
+    {
+      "command": "tools/build-desktop-portable.sh",
+      "raw_log": "/tmp/workspace-boundary-package3.log",
+      "exit_code": 0
+    },
+    {
+      "command": "tools/verify-desktop-native.sh",
+      "raw_log": "/tmp/workspace-boundary-native.log",
+      "result": "/tmp/workspace-boundary-native/result.txt",
+      "exit_code": 0,
+      "scope": "实际Linux Xvfb原生窗口，glibc2.28和私有GUI运行库，创建任务、启动及stdout通过"
+    }
+  ],
+  "coverage": {
+    "scope": "仅修改CSS布局规则，JavaScript/Rust生产可执行行0；通过实际尺寸和交互断言核验各增改样式，未声称CSS行覆盖率。"
+  },
+  "original_failures": [
+    "/tmp/workspace-boundary-management.log",
+    "/tmp/workspace-boundary-package.log",
+    "/tmp/workspace-boundary-package2.log",
+    "/tmp/workspace-boundary-regression-delivery.log"
+  ],
+  "failure_corrections": [
+    "窄屏640px高度下消息区曾被侧栏和错误摘要挤没，按视口高度约束这两个可滚动区域，最终断言正文高度至少40px。",
+    "两次打包进程143终止，沿同一构建缓存顺序重试，第三次完成。",
+    "回归组合进程143终止后，保留通过记录并分别重试剩余390px工作区与设置检查。"
+  ],
+  "artifacts": {
+    "dist/native/linux-x86_64/AutoMonitor-x86_64.run": "6c8aba3abe150c8b0ade30b66912cd5c9bbf210105cd6ec6808edbcda68d0d72",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "c674b7d376ec560c6892ed01790d3c61a526807012e94234ba78923243e96e5e"
+  },
+  "limitations": [
+    "长回复和resize在Chrome/原生HTTP验证，原生WebKit窗口完成创建启动和输出检查，未进行相同的长对话自动操作。",
+    "保持现有已打开桌面进程，用户重启应用后加载新包。"
+  ]
+}

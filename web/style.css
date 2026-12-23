@@ -1,3 +1,4 @@
+/* AM-CONTRACT SCROLL_BOUNDARY: 固定视口应用外壳，隐藏播报限制在历史定位范围，正文与菜单沿原滚动及焦点，验收SCROLL1、SCROLL2。 */
 :root {
   color-scheme: light;
   --surface: #ffffff; --surface-2: #f4f6f9; --surface-hover: #eef2f6;
@@ -34,7 +35,8 @@
 .task-context-menu {margin:0;width:min(280px,calc(100vw - 16px));max-height:calc(100vh - 24px);overflow:auto;}
 .task-context-menu p {margin:4px 12px 12px;overflow-wrap:anywhere;font-size:12px;color:var(--muted);}
 * { box-sizing: border-box; }
-body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+html { height:100%; overflow:hidden; }
+body { margin: 0; height: 100dvh; overflow:hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 [hidden] { display: none !important; }
 h1,h2,h3,p { margin: 0; overflow-wrap: anywhere; }
 button,input,textarea,select { font: inherit; }
@@ -60,7 +62,7 @@ button:hover:not(:disabled) { background: var(--surface-hover); border-color: va
 button:disabled { color: var(--text-disabled); cursor: default; }
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible,pre:focus-visible,a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 button svg,.workspace-label svg,.task-search svg,.app-mark svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
-.workspace { grid-row: 2; min-height: 0; display: grid; grid-template-columns: clamp(220px,var(--sidebar-percent,23%),274px) minmax(0,1fr); }
+.workspace { grid-row: 2; min-height: 0; overflow:hidden; display: grid; grid-template-columns: clamp(220px,var(--sidebar-percent,23%),274px) minmax(0,1fr); }
 .workspace[data-layout-mode="custom"] { grid-template-columns: minmax(180px,var(--sidebar-percent,30%)) minmax(0,1fr); }
 aside { min-width: 0; padding: 26px 16px 14px; border-right: 1px solid var(--line); background: var(--sidebar); overflow: auto; display: flex; flex-direction: column; }
 .app-brand { display: flex; align-items: center; gap: 11px; font-size: 16px; font-weight: 700; letter-spacing: -.45px; padding: 0 8px 26px; }
@@ -802,7 +804,7 @@ main {padding:22px 24px 28px;}
 @media(max-width:600px){
  .workspace[data-layout-mode="narrow"] .task-discovery,.workspace[data-layout-mode="narrow"] #task-search-empty {grid-column:1/-1;}
  .workspace[data-layout-mode="narrow"] .task-discovery .task-search {display:flex;padding:4px 8px;}
- .workspace[data-layout-mode="narrow"] aside {max-height:250px;}
+ .workspace[data-layout-mode="narrow"] aside {max-height:min(250px,28dvh);}
  .assignment-records>ol>li {grid-template-columns:minmax(0,1fr) auto auto;gap:6px 8px;}
  .assignment-summary {grid-row:2;grid-column:1/-1;}
 }
@@ -999,7 +1001,7 @@ dialog.inline-recovery[open] { position:static; display:block; width:100%; max-w
 
 /* AI conversation belongs to its task workspace, separate from execution logs. */
 .task-chat-history-area { flex:none; min-height:0; overflow:visible; padding:12px 0; }
-.task-chat-history-area .chat-history { margin:0; border:0; border-radius:0; padding:0; background:transparent; }
+.task-chat-history-area .chat-history { position:relative; margin:0; border:0; border-radius:0; padding:0; background:transparent; }
 .task-chat-history-area summary { font-weight:600; cursor:pointer; }
 .task-chat-history-area [data-messages] { max-height:none; overflow:visible; overscroll-behavior:contain; overflow-wrap:anywhere; }
 .task-chat-history-area article { padding:12px 0; border-bottom:0; white-space:pre-wrap; }
@@ -1124,3 +1126,8 @@ main:has(> .task-page.has-task-chat) {padding-inline:16px;}
 .task-chat-history-area,.task-chat-history-area .chat-history,.task-chat-history-area [data-messages],.task-chat-history-area article {min-width:0;max-width:100%;}
 .task-chat-history-area :is(.chat-answer,.chat-message-error,ol) {white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;}
 .chat-activity[hidden] {display:none;}
+
+@media(max-width:600px) and (max-height:700px) {
+ .workspace[data-layout-mode="narrow"] aside {max-height:22dvh;}
+ .execution-blocker {max-height:14dvh;}
+}

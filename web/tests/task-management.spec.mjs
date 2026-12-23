@@ -197,6 +197,24 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  assert.ok((await fullAnswer.textContent()).includes('Task<Void, Never> 与中文换行内容 '.repeat(500)));
  assert.equal(await fullAnswer.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
  assert.equal(await fullAnswer.evaluate(n=>n.getBoundingClientRect().right<=innerWidth),true);
+ const dimensions=width===1100?[{width:1229,height:900},{width:1229,height:480},{width:1229,height:1300},{width:1229,height:700}]:[{width:390,height:900},{width:390,height:640}];
+ for(const viewport of dimensions){
+  await page.setViewportSize(viewport);await draftBox.focus();
+  const feed=page.locator('.execution-conclusion-pane');
+  await feed.evaluate(n=>n.scrollTop=n.scrollHeight);
+  await page.mouse.move(viewport.width-3,viewport.height-3);await page.mouse.wheel(0,2000);await page.waitForTimeout(100);
+  const geometry=await page.evaluate(()=>({viewport:innerHeight,document:document.documentElement.scrollHeight,scrollY,header:document.querySelector('.workspace-bar').getBoundingClientRect().toJSON(),input:document.querySelector('.shared-task-input').getBoundingClientRect().toJSON(),feed:document.querySelector('.execution-conclusion-pane').getBoundingClientRect().toJSON(),text:document.querySelector('.task-chat-history-area [data-status]').textContent}));
+  assert.equal(geometry.scrollY,0,JSON.stringify(geometry));
+  assert.ok(geometry.document<=geometry.viewport+1,JSON.stringify(geometry));
+  assert.ok(geometry.header.top>=0&&geometry.header.bottom<=geometry.viewport,JSON.stringify(geometry));
+  assert.ok(geometry.input.top>=0&&geometry.input.bottom<=geometry.viewport,JSON.stringify(geometry));
+  assert.ok(geometry.feed.height>=40,JSON.stringify(geometry));
+  assert.equal(geometry.text,'可继续提问');
+  await fullAnswer.getByText(/完整正文结束[\s\S]*对话回复 完整正文验证/).waitFor();
+  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS)await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,'viewport-'+viewport.width+'-'+viewport.height+'.png')});
+ }
+ await page.setViewportSize({width,height:900});
+
 
  const transcript=page.locator('.execution-conclusion-pane');
  assert.equal(await historyArea.locator('[data-messages]').evaluate(n=>getComputedStyle(n).overflowY),'visible');

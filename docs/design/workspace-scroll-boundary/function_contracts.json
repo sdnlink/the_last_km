@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "SCROLL1",
+    "SCROLL2"
+  ],
+  "functions": [],
+  "content": "本次无函数变更。CSS契约SCROLL_BOUNDARY，输入为视口尺寸及任意长度会话，输出为固定视口应用外壳与可滚动正文；隐藏播报状态须位于history定位范围，原有焦点、弹出菜单和局部滚动保持；根页面不产生额外滚动。异常由已有错误区域显示。",
+  "review": {
+    "reviewer": "本会话源码和Chrome复现核对",
+    "accepted": true,
+    "reason": "无函数签名变化，先补充CSS头契约注释，执行样式尚未改变。"
+  }
+}

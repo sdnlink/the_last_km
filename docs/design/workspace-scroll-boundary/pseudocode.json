@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "SCROLL1",
+    "SCROLL2"
+  ],
+  "functions": [],
+  "content": "1 html和body绑定视口高度并禁止根滚动，workspace限制内容溢出。2 chat-history设position:relative，将绝对定位的隐藏播报元素包含在历史区域。3 实际长回复后在宽屏/窄屏及480至1300px高度滚轮和聚焦，断言window.scrollY=0、document.scrollHeight=innerHeight、导航和输入在视口、历史可滚到尾部。4 复测其它页面和原生窗口。",
+  "review": {
+    "reviewer": "本会话源码和Chrome复现核对",
+    "accepted": true,
+    "reason": "状态仍通过role=status供AX读取，内容仍由已有overflow容器访问，未剪裁正文数据。"
+  }
+}

@@ -1,3 +1,4 @@
+// AM-CONTRACT SCROLL_FOLLOW: SCROLL1/PRESERVE1：followLatest输入内容target和可选scrollTarget解析器（默认原target，null表示无控制权），输出button/refresh/dispose；观察原内容，捕获实际滚动目标，refresh及rAF均复查当前目标/可见性/跟随状态，无控制权不写；手动暂停保留，dispose取消帧并对称清理监听，不改业务数据。
 export function moduleHistory(taskId, moduleId, transport, report) {
   const root=document.createElement("details");root.className="module-history";
   const title=document.createElement("summary");title.textContent="历史与完整日志";root.append(title);
@@ -38,7 +39,7 @@ export function moduleHistory(taskId, moduleId, transport, report) {
 }
 
 // Follow appended output only while the user remains at the end. No polling.
-export function followLatest(target, label, { nested = false, onChange = () => {} } = {}) {
+export function followLatest(target, label, { nested = false, onChange = () => {}, scrollTarget = () => target } = {}) {
  const button = document.createElement('button');
  button.type = 'button';
  button.className = 'log-tail-follow';
@@ -60,16 +61,18 @@ export function followLatest(target, label, { nested = false, onChange = () => {
  }
 
  function refresh() {
-  if (frame !== null || !following || !shown()) return;
+  if (frame !== null || !following || !shown() || !scrollTarget()) return;
   frame = requestAnimationFrame(() => {
    frame = null;
-   if (following && shown()) target.scrollTop = target.scrollHeight;
+   const container = scrollTarget();
+   if (following && shown() && container) container.scrollTop = container.scrollHeight;
   });
  }
 
  function scroll(event) {
-  if (event.target !== target || explicitlyPaused || frame !== null || !shown()) return;
-  setFollowing(target.scrollHeight - target.scrollTop - target.clientHeight < 32);
+  const container = scrollTarget();
+  if (event.target !== container || explicitlyPaused || frame !== null || !shown()) return;
+  setFollowing(container.scrollHeight - container.scrollTop - container.clientHeight < 32);
  }
 
  function toggle(value) {
@@ -84,7 +87,7 @@ export function followLatest(target, label, { nested = false, onChange = () => {
 
  button.addEventListener('click', () => toggle(!following));
  target.addEventListener('change', change);
- target.addEventListener('scroll', scroll);
+ document.addEventListener('scroll', scroll, true);
  document.addEventListener('visibilitychange', refresh);
  const observer = new MutationObserver(refresh);
  observer.observe(target, { childList: true, characterData: true, subtree: true });
@@ -95,7 +98,7 @@ export function followLatest(target, label, { nested = false, onChange = () => {
    if (frame !== null) cancelAnimationFrame(frame);
    observer.disconnect();
    target.removeEventListener('change', change);
-   target.removeEventListener('scroll', scroll);
+   document.removeEventListener('scroll', scroll, true);
    document.removeEventListener('visibilitychange', refresh);
   }
  };

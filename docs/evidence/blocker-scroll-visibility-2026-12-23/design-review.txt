@@ -1,0 +1,24 @@
+错误提示与滚动可见性：设计只读审核（2026-12-23）
+
+结论：需求边界及 CSS 修复方向合理，设计需补充后再通过；本轮不审核后续阶段。
+
+已按 software-engineering 核对 design_document.json、独立 reproduce.mjs/reproduce.log、before.png 与当前相关 CSS/滚动调用方。未修改可执行源码、未运行复现脚本或生成新浏览器测量。
+
+已支持的结论：
+独立临时页面用现有 executionDashboard 构造失败任务，添加长历史和聊天标记，固定 panel 450px，实际日志记录 blocker.clientHeight=20、scrollHeight=176、flex-shrink=1；边框 bounds 高 21px，日志按钮 top=201.56 而错误区 bottom=89。截图与错误区压缩现象一致。共享 feed 覆盖为 flex，错误区默认可收缩，明确禁止头部/错误区收缩、保留错误区限高局部滚动，方向与该证据相符。
+BLOCKER1/SCROLL1/PRESERVE1 已覆盖长短错误、恢复条件、日志入口、双向滚轮、历史/对话尾部、草稿/刷新、宽窄及矮窗口、原生命令任务隔离，无新接口或依赖；纯 CSS 规则以 computed/几何和实际交互验收，而非虚构脚本覆盖率，口径合理。
+
+阻断 D1：滚轮根因和实际高度链尚缺证，当前不能冻结“纯 CSS 即可解决”的完整方案。
+reproduce.mjs 未发送 wheel、未测任何容器 scrollTop 前后/scrollHeight/clientHeight，也未包含真实页面 toolbar/workspace/composer 的完整高度链，仅使用组件和固定 panel；可确认压缩，不足以确认用户页面滚不动的位置、方向及原因。请按设计已提出的补证步骤，记录当前候选/构建来源、真实失败任务入口、viewport，以及 main/task-page/work-area/workspace-content/activity/dashboard/feed/conclusion/process/raw/blocker 的 bounds、clientHeight/scrollHeight、overflow、min-height、flex/grid 与 overscroll-behavior。
+至少分别在普通消息、错误区、执行过程和原始日志内容上真实 wheel 上下滚动，记录命中容器与滚动前后值；长错误中部应先局部滚动，局部上下边界应交接主区，外层页面保持固定。区分“无溢出所以无需滚”与“有溢出但滚轮被限制”。收集后在设计里固定受影响选择器与高度/overflow 规则，而非把具体 CSS 落点留待实施猜测。
+
+阻断 D2：单一主滚动区与现有跟随最新/聊天位置保存调用方的兼容契约未闭合。
+现有 workspace-ui.js:316-318 把 followLatest 分别绑定 conclusionPane、events 和 raw-body；log-ui.js:66、:72 直接读写传入 target.scrollTop/scrollHeight，并监听该 target 的 scroll。supervision-ui.js 的聊天刷新与位置保存使用 dialog.workspaceHistory，布局把其挂到共享 feed。把 conclusion/process 改为自然内容高且 overflow:visible 后，原 followLatest 对内层的 scrollTop 可能失效，主区滚动也不一定触发该 target 的 scroll。设计同时要求单一主滚动区、仅改 CSS 和跟随最新原行为保持，需提供兼容依据。
+请明确共享模式中唯一负责滚动的元素，以及跟随按钮开/关、向上阅读停止跟随、真实新消息到达、切换执行过程/原始日志、草稿和阅读位置保存如何继续针对该元素生效。应先用原 JS 的真实按钮/流式更新补证；若纯 CSS 无法维持，需在设计阶段如实调整最小调用方范围并重新送审，不在后续阶段暗中扩大范围或降低 PRESERVE1。
+
+需要随 D1/D2 补齐的边界：
+- “正文不裁剪”解释为长内容全部可滚动到达，错误区允许限高而非强制一次完整显示；非收缩不等于超出矮窗口时仍占满所有可用区，应保留 composer/主要操作可达。
+- 检查 execution-conclusions/execution-events/raw-body 的 overscroll-behavior:contain，以及 raw-body 的绝对定位；仅设置 overflow:auto 或 flex:none 不能证明滚轮交接及自然高度正确。
+- 记录点击“查看原始日志”后的焦点与内容可达，以及错误解除/重新出现、短历史不需滚动、非聊天 grid、长错误局部键盘滚动和窄/矮窗口无横溢；修复后补 Chrome 与原生 WebKit 入口。
+
+通过条件：补充真实 wheel/高度链证据，冻结有界共享主滚动区的具体 CSS 方向，证明或调整跟随/位置保存兼容契约。当前保留两个阻断，不把用户滚轮反馈归因于唯一未经验证原因；不否定已确认的 flex 收缩问题，也不将本轮结论扩展到业务任务或预算。

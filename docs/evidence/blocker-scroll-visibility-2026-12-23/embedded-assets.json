@@ -1,0 +1,23 @@
+{
+  "web/log-ui.js": {
+    "compressed_asset": [
+      "target/desktop-local/x86_64-unknown-linux-gnu/debug/build/auto-monitor-desktop-68781f4d30f2438f/out/tauri-codegen-assets/0714f4602a1466db8d3f50b8b3b734f7427fa9f1cd48dc618bed2489e21be481.js"
+    ],
+    "compressed_bytes_in_core": true,
+    "source_equal_after_brotli": true
+  },
+  "web/workspace-ui.js": {
+    "compressed_asset": [
+      "target/desktop-local/x86_64-unknown-linux-gnu/debug/build/auto-monitor-desktop-68781f4d30f2438f/out/tauri-codegen-assets/3cd3dda4f4bba8d3c0fa7202ea2dd5c622d7ec04e1a7b627a58e582b043b49ac.js"
+    ],
+    "compressed_bytes_in_core": true,
+    "source_equal_after_brotli": true
+  },
+  "web/style.css": {
+    "compressed_asset": [
+      "target/desktop-local/x86_64-unknown-linux-gnu/debug/build/auto-monitor-desktop-68781f4d30f2438f/out/tauri-codegen-assets/30f3c04b1fd1fc78dcfdb7790e0cc46a84f1c0764ec0ed749dbcab154c22e699.css"
+    ],
+    "compressed_bytes_in_core": true,
+    "source_equal_after_brotli": true
+  }
+}

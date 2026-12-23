@@ -1,0 +1,8 @@
+{
+  "test": "web/tests/execution-log-tabs.spec.mjs",
+  "observed": "两个尺寸在点击已移入任务操作菜单的运行任务按钮处超时；后续断言未执行",
+  "static_conflict": "互斥隐藏结论/过程的旧断言与既有统一消息流需求不一致",
+  "action": "保留原测试和真实失败，记录准备/断言更新异议；本次不删除或放宽旧断言",
+  "replacement_scope": "新增真实命令Ctrl+Enter/grid三视图wheel和默认跟随/共享控制权检查；不等同旧流式追加与菜单键盘全序列",
+  "status": "旧测试集合仍未通过，不宣称全仓检查通过"
+}

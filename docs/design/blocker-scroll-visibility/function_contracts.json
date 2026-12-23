@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "BLOCKER1",
+    "SCROLL1",
+    "PRESERVE1"
+  ],
+  "content": "函数清单与伪代码不变，真实源码头插入对应单行AM-CONTRACT；CSS头BLOCKER_LAYOUT限定共享feed/头部/错误/自然高pane及events/raw-body规则，长错误限高局部滚动且边界交接，非共享grid不变。仅头注释改变，基线正文逐字节核对。",
+  "functions": [
+    {
+      "id": "SCROLL_FOLLOW",
+      "file": "web/log-ui.js",
+      "symbol": "followLatest",
+      "signature": "export function followLatest(target, label, { nested = false, onChange = () => {}, scrollTarget = () => target } = {})",
+      "criterion_ids": [
+        "SCROLL1",
+        "PRESERVE1"
+      ],
+      "steps": [
+        "保留target作为可见性判定与内容MutationObserver对象；可选scrollTarget默认返回target，无当前控制权可返回null。",
+        "refresh先解析当前容器；无容器、已暂停、已有frame或不可见则返回；rAF执行时重新解析，仍有容器且following且shown才写scrollTop=scrollHeight。",
+        "document捕获scroll，实时解析容器；仅event.target相同且非explicitlyPaused、无待执行frame、shown时依底部距离更新following。",
+        "toggle保留原显式暂停语义；嵌套change与onChange原样。切换视图仅对应register实例刷新。",
+        "dispose取消待执行frame、断开observer并移除change/document捕获scroll/visibilitychange；不同任务解析器不匹配，不改业务数据。"
+      ],
+      "comment": "SCROLL1/PRESERVE1：followLatest输入内容target和可选scrollTarget解析器（默认原target，null表示无控制权），输出button/refresh/dispose；观察原内容，捕获实际滚动目标，refresh及rAF均复查当前目标/可见性/跟随状态，无控制权不写；手动暂停保留，dispose取消帧并对称清理监听，不改业务数据。"
+    },
+    {
+      "id": "SCROLL_REGISTER",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard.register",
+      "signature": "function register(name,pane,target)",
+      "criterion_ids": [
+        "SCROLL1",
+        "PRESERVE1"
+      ],
+      "steps": [
+        "保留pane标识、region、名称及按钮。followLatest传入scrollTarget闭包，调用时才检查history是否已挂载。",
+        "共享history存在：selected===name时返回feed，否则null；非共享返回原target。保持raw嵌套checkbox和onChange，保存follower并添加原button。"
+      ],
+      "comment": "SCROLL1/PRESERVE1：executionDashboard.register沿既有name/pane/target注册跟随器，延迟解析history挂载；共享模式仅selected===name返回feed，其余null，非共享返回原target；保留raw checkbox与可访问名称，视图切换仅刷新当前实例。"
+    }
+  ]
+}

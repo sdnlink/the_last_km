@@ -1,0 +1,31 @@
+错误提示与滚动可见性实施静态审核（2026-12-23）
+
+结论：本轮静态审核通过，未发现确定性源码阻断；行为、覆盖率和交付验收仍待实际回执。新增测试有实际断言，但不能称独立 A1–A8 已全部覆盖或通过。
+
+审核范围：实际读取 web/log-ui.js、web/workspace-ui.js、web/style.css 的 git diff 与相关正文，以及新增 web/tests/blocker-scroll.spec.mjs；对照已审设计、框架、伪代码、契约和 acceptance-cases.txt。本轮未修改源码/测试，未运行测试或采集覆盖率。
+
+实现范围与控制权：
+- followLatest 的可选 scrollTarget 默认 ()=>target，现有调用兼容；内容 observer 与可见性仍绑定原 target。refresh 入队前检查解析目标，rAF 实际执行时重新解析并复查 following/shown，未缓存旧目标写入。
+- executionDashboard.register 每次查询 history 挂载状态，共享模式仅 selected===name 返回 feed，其余 null；非共享沿原 target。既有 chooseLog 只 refresh 当前实例，符合延迟挂载、当前控制权和旧 rAF 不抢写的设计。
+- scroll 改为 document 捕获，实时解析容器并匹配 event.target，保留 explicitlyPaused、frame、shown 条件。null 目标不可能与正常 Event.target 相等，因此不会读 null.scrollHeight；其他任务或局部错误区事件不会被误认为 feed 滚动。
+- dispose 先设 disposed，再取消 frame、断开 observer，以相同 capture=true 移除 document scroll，移除 change/visibilitychange；即使原排队回调仍被执行，shown 的 disposed 判断也阻止写入。未见新增持续轮询、全局业务状态或无关依赖。
+
+CSS：
+所有新增行为规则限定 .execution-feed:has(.task-chat-history-area)。有界 feed 保持 height:100%/min-height:0/overflow:auto，header/blocker flex:none 防止压缩；blocker 原限高/overflow 保留且 overscroll:auto。conclusion/process/raw 自然内容不收缩，events/raw-body 改静态定位、overflow:visible、overscroll:auto，raw 最小 240px 保留。非共享 grid 与基础错误限高没有被全局覆盖。规则对应已确认的收缩、绝对定位和目标错配，未扩大到任务业务/预算或滚轮事件拦截。实际矮窗几何与边界交接仍须运行证据。
+
+新增测试静态评价：
+1. 控制权用例使用真实组件、可控 rAF 队列、MutationObserver 和原菜单，断言默认目标跟随/暂停、nested checkbox/onChange、dispose、回调时 null 重解析、延迟 history 挂载、暂停时多内容源更新不跳、旧帧与视图切换、恢复跟随和 raw checkbox。这些断言具有实际行为意义，覆盖 A1–A4/A7 的主要路径。
+2. 完整页面用例使用真实 HTTP 任务与页面，再拦截任务 GET 注入错误/历史，属于明确的测试数据准备，不伪称后台角色自然产生该历史。wheel 前计算目标/feed/viewport 交集并验证 elementFromPoint 属于目标，再调用真实 mouse.wheel；覆盖结论、人工回复、events/raw 双向滚动、raw 自然高度、短长错误局部滚动及上下边界交接、日志入口焦点、当前草稿与位置、文档无横溢。对应 A5/A6 的主要观察正确，不再用视口外坐标当有效 wheel。
+
+尚需补测或准确限定的 A1–A8 范围：
+- A1/A4：没有创建第二任务并断言其 scroll/内容变更不影响当前实例；也未在捕获事件中直接断言错误局部区滚动不改变 feed 跟随按钮状态。
+- A2：主要验证 process 显式暂停后其他内容新增不跳；缺 conclusions 暂停后事件更新的反向场景，以及共享 feed 真实手动向上滚后新输出不跳的专门断言。默认目标 manual 测试不能完全替代共享模式。
+- A3：已有旧 rAF 交错及解析器变 null；未测试已排帧后实际移除 history 导致目标回退的具体 DOM 路径，不能将前者扩大为后者实测。
+- A4：dispose 后不再写位置已有断言，但未直接核对其他事件不再触发 onChange、监听移除数量或 observer 释放；“位置不变”不单独证明无残留监听。
+- A7：仅独立 followLatest 默认目标测试；未用真正非共享命令任务验证三个 grid 视图的滚动与跟随。CSS 选择器静态隔离不等于该入口运行通过。
+- A8：现有尺寸为 1100×850 与 390×650，缺独立矮窗口；未观察短历史无需滚动、错误解除/重现、实际键盘滚动、刷新/切会话后的草稿和阅读位置。填入草稿后等待 180ms 只证明即时保留，不等于刷新保留。尚无原生 WebKit 运行证据。
+这些是已独立列出的验收观察缺口，不要求改动无关生产代码，也不因测试尚在收集而提前断言实现失败；最终报告需逐项补证或保留未满足，不得只以当前三个测试数量代替 A1–A8 结论。
+
+测试准备稳定性提醒：setup 的 t.after 在服务/浏览器启动完成后才登记；启动中途失败可能遗留 server/临时目录。测试依据定时等待页面轮询和 wheel，负载环境需保留实际失败并区分准备与产品错误。可控 rAF 修改位于 page.evaluate 中，失败页面会随 teardown 关闭；不影响实际生产实现。以上非本轮生产源码阻断。
+
+后续：以候选绑定的真实浏览器/原生交互、必要前端回归及 JS 增改可执行行覆盖提交验收。CSS 用 computed/几何/wheel 核对；不把静态通过、测试源码存在或尚未完成的采集说成交付通过。

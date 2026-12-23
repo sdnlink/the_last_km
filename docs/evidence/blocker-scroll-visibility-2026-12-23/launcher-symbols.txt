@@ -1,0 +1,13 @@
+
+Version symbols section '.gnu.version' contains 20 entries:
+ 地址：00000000004005ba  Offset: 0x0005ba  Link: 5 (.dynsym)
+  000:   0 (*本地*)       2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)
+  004:   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)
+  008:   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   0 (*本地*)    
+  00c:   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)
+  010:   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)   2 (GLIBC_2.2.5)
+
+Version needs section '.gnu.version_r' contains 1 entry:
+ 地址：0x00000000004005e8  Offset: 0x0005e8  Link: 6 (.dynstr)
+  000000: Version: 1  文件：libc.so.6  计数：1
+  0x0010:   Name: GLIBC_2.2.5  标志：无  版本：2

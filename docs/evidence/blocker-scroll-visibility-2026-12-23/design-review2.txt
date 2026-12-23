@@ -1,0 +1,20 @@
+错误提示与滚动可见性设计二审（2026-12-23）
+
+结论：D1 的主要定位证据已补齐，CSS 与最小 JS 调整方向认可；D2 仍需补一项共享跟随控制契约，当前暂不通过。仅审设计，未审后续阶段，未修改源码或运行测量。
+
+实际读取更新后的 design_document.json、wheel.mjs、wheel4.log、wheel5.log 和当前 followLatest/注册逻辑。
+
+D1：完整页面测量支持 feed 为实际主滚动区：clientHeight=557、scrollHeight=2702，普通结论区域真实 wheel 后 scrollTop 从 0 到 500 再到 0。blocker 为 20/157，错误提示被收缩仍已确认。设计已纠正“所有区域滚轮都失败”的过强说法，明确共享模式限定的 header/blocker 不收缩、pane/process/raw 自然高度、events/raw-body overflow:visible/overscroll:auto、raw-body position:static，非共享 grid 保留。可据此开展后续设计。
+证据表述需保留限制：wheel.mjs 是真实 HTTP 创建任务、随后 stop，再拦截 GET /api/tasks 注入 Failed/error/35 条历史的完整页面测试准备，不是后台角色真实失败产出的全部历史。wheel5 中 events/raw-body y≈2723，超过 853px 视口；脚本未先滚动到可见区域便用 boundingBox 坐标发 wheel，因此对应“不动”不能证明在可见内容上滚轮被 containment 吞掉。contain 和 raw 绝对定位是已测样式，因果仍应在后续可见区域操作中验证。脚本点击跟随按钮前未断言原 aria-pressed，不能仅凭 follow 一行证明按钮已开启却无效；源码直接写内层 target 则确有目标不一致依据。
+
+D2 已解决部分：
+scrollTarget 默认 ()=>target 保持既有调用兼容；workspace.register 传动态解析器，history 挂载后才切到 feed，避免注册时过早选错。几何读写与事件目标比较统一经实时解析器，内容 observer 留原 target，document 捕获 scroll 并在 dispose 对称清理，范围适当。聊天 workspaceHistory 既有 feed 的位置保存保持。
+
+剩余阻断 D2-1：共享 feed 的多个 followLatest 实例如何仲裁“跟随/暂停”尚未明确。
+当前 executionDashboard 为 conclusions/process/raw 分别创建独立 following/explicitlyPaused/MutationObserver；选择 process 时 conclusionPane 与 process 可以同时可见。按新增解析器，至少前两实例可同时 shown 且都把同一 feed 作为滚动目标。此时用户在当前 process 按钮明确暂停，隐藏按钮的 conclusions 跟随器可能仍为 following=true；结论或聊天内容新增触发其 observer，就会把 feed 拉到底，违反 PRESERVE1 的“手动暂停保持阅读位置”。反方向选 conclusions 时，process 内容变化也可能由非当前跟随器写同一 feed。document 捕获和目标匹配只能排除其他任务，不能自动排除同任务另外的跟随器。
+请在本设计明确同一 feed 的控制权：只有当前选中的跟随器可执行自动滚动，或共享同一跟随/显式暂停状态；同时说明选择视图时控制权和暂停状态如何交接，以及尚在队列的 requestAnimationFrame 必须在实际写入时复核当前控制权。保持最小接口范围，不能靠删除已有跟随/暂停断言规避。此处是同一个新滚动目标导致的直接兼容问题，不扩大业务范围。
+通过条件：在 process 显式暂停后注入结论/聊天新消息，feed 不跳；在 conclusions 暂停后注入事件，feed 不跳；点击当前跟随按钮重新开启才定位尾部；切换视图且旧 rAF 未执行时，旧跟随器不抢写新视图位置。非聊天模式继续原目标/事件行为，其他任务滚动无影响，dispose 后无监听和待执行滚动。
+
+文档一致性：content 前半仍写“仅 CSS/无新接口/先补证再冻结”，尾部已明确替代为两个既有函数改动，实际审核按后半新版方案。下次修订应合并过期描述；functions=[] 不应继续被解释为没有既有函数需要登记，后续框架须登记 followLatest 与 executionDashboard/register 的实际职责及解析器选项。此项不另设新阻断。
+
+其余验收保持既有计划：可见错误区上下边界交接、可见 events/raw 正反 wheel、长短错误及矮窗口、日志入口焦点、键盘和草稿刷新、Chrome/原生 WebKit。缺少修复后行为证据符合当前设计阶段，不据此要求提前实施。补齐 D2-1 后可复核设计，不改变前轮已确认的 flex 收缩事实。

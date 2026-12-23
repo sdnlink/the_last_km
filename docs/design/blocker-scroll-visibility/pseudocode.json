@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "BLOCKER1",
+    "SCROLL1",
+    "PRESERVE1"
+  ],
+  "content": "沿已审框架两函数不变，伪代码不改源码。CSS：共享feed明确height100%/min-height0/overflow:auto；header/blocker和pane/process/raw flex:none；blocker保留限高overflow:auto且overscroll:auto；events/raw-body静态布局自然高度overflow:visible与overscroll:auto；raw保留240px下限。非共享grid规则不变。wheel测试先断言命中点在视口交集内、elementFromPoint属于目标区域再wheel；pause和view切换+旧rAF需交错验证。",
+  "functions": [
+    {
+      "id": "SCROLL_FOLLOW",
+      "file": "web/log-ui.js",
+      "symbol": "followLatest",
+      "signature": "export function followLatest(target, label, { nested = false, onChange = () => {}, scrollTarget = () => target } = {})",
+      "criterion_ids": [
+        "SCROLL1",
+        "PRESERVE1"
+      ],
+      "steps": [
+        "保留target作为可见性判定与内容MutationObserver对象；可选scrollTarget默认返回target，无当前控制权可返回null。",
+        "refresh先解析当前容器；无容器、已暂停、已有frame或不可见则返回；rAF执行时重新解析，仍有容器且following且shown才写scrollTop=scrollHeight。",
+        "document捕获scroll，实时解析容器；仅event.target相同且非explicitlyPaused、无待执行frame、shown时依底部距离更新following。",
+        "toggle保留原显式暂停语义；嵌套change与onChange原样。切换视图仅对应register实例刷新。",
+        "dispose取消待执行frame、断开observer并移除change/document捕获scroll/visibilitychange；不同任务解析器不匹配，不改业务数据。"
+      ]
+    },
+    {
+      "id": "SCROLL_REGISTER",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard.register",
+      "signature": "function register(name,pane,target)",
+      "criterion_ids": [
+        "SCROLL1",
+        "PRESERVE1"
+      ],
+      "steps": [
+        "保留pane标识、region、名称及按钮。followLatest传入scrollTarget闭包，调用时才检查history是否已挂载。",
+        "共享history存在：selected===name时返回feed，否则null；非共享返回原target。保持raw嵌套checkbox和onChange，保存follower并添加原button。"
+      ]
+    }
+  ]
+}

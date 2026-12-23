@@ -1,0 +1,870 @@
+[
+  {
+    class: 'task-chat-workspace',
+    h: 721,
+    sh: 721,
+    overflow: 'visible',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 720.609375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 825,
+      left: 296
+    }
+  },
+  {
+    class: 'task-work-area',
+    h: 557,
+    sh: 557,
+    overflow: 'auto',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'workspace-content',
+    h: 557,
+    sh: 557,
+    overflow: 'visible',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-feed',
+    h: 557,
+    sh: 2702,
+    overflow: 'auto',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-conclusion-pane',
+    h: 2553,
+    sh: 2553,
+    overflow: 'visible',
+    rect: {
+      x: 296,
+      y: 170.390625,
+      width: 917,
+      height: 2552.78125,
+      top: 170.390625,
+      right: 1213,
+      bottom: 2723.171875,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-conclusions',
+    h: 2553,
+    sh: 2553,
+    overflow: 'visible',
+    rect: {
+      x: 296,
+      y: 170.390625,
+      width: 917,
+      height: 2552.78125,
+      top: 170.390625,
+      right: 1213,
+      bottom: 2723.171875,
+      left: 296
+    }
+  }
+]
+wheel down { top: 500, h: 557, sh: 2702 }
+wheel up { top: 0, h: 557, sh: 2702 }
+.execution-blocker 500 [
+  {
+    class: 'execution-feed',
+    top: 0,
+    h: 557,
+    sh: 2702,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-blocker',
+    top: 137,
+    h: 20,
+    sh: 157,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 149.390625,
+      width: 917,
+      height: 21,
+      top: 149.390625,
+      right: 1213,
+      bottom: 170.390625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-process',
+    top: 0,
+    h: 83,
+    sh: 83,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 83.390625,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2806.5625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-events',
+    top: 0,
+    h: 83,
+    sh: 83,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 83.390625,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2806.5625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-raw',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  },
+  {
+    class: 'execution-raw-body',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  }
+]
+.execution-blocker -500 [
+  {
+    class: 'execution-feed',
+    top: 0,
+    h: 557,
+    sh: 2702,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-blocker',
+    top: 0,
+    h: 20,
+    sh: 157,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 149.390625,
+      width: 917,
+      height: 21,
+      top: 149.390625,
+      right: 1213,
+      bottom: 170.390625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-process',
+    top: 0,
+    h: 83,
+    sh: 83,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 83.390625,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2806.5625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-events',
+    top: 0,
+    h: 83,
+    sh: 83,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 83.390625,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2806.5625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-raw',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  },
+  {
+    class: 'execution-raw-body',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  }
+]
+follow [
+  {
+    class: 'execution-feed',
+    top: 0,
+    h: 557,
+    sh: 2702,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-blocker',
+    top: 0,
+    h: 20,
+    sh: 157,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 149.390625,
+      width: 917,
+      height: 21,
+      top: 149.390625,
+      right: 1213,
+      bottom: 170.390625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-process',
+    top: 0,
+    h: 83,
+    sh: 83,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 83.390625,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2806.5625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-events',
+    top: 0,
+    h: 83,
+    sh: 83,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 83.390625,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2806.5625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-raw',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  },
+  {
+    class: 'execution-raw-body',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  }
+]
+.execution-events 500 [
+  {
+    class: 'execution-feed',
+    top: 0,
+    h: 557,
+    sh: 2702,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-blocker',
+    top: 0,
+    h: 20,
+    sh: 157,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 149.390625,
+      width: 917,
+      height: 21,
+      top: 149.390625,
+      right: 1213,
+      bottom: 170.390625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-process',
+    top: 0,
+    h: 83,
+    sh: 83,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 83.390625,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2806.5625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-events',
+    top: 0,
+    h: 83,
+    sh: 83,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 83.390625,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2806.5625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-raw',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  },
+  {
+    class: 'execution-raw-body',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  }
+]
+.execution-events -500 [
+  {
+    class: 'execution-feed',
+    top: 0,
+    h: 557,
+    sh: 2702,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-blocker',
+    top: 0,
+    h: 20,
+    sh: 157,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 149.390625,
+      width: 917,
+      height: 21,
+      top: 149.390625,
+      right: 1213,
+      bottom: 170.390625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-process',
+    top: 0,
+    h: 83,
+    sh: 83,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 83.390625,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2806.5625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-events',
+    top: 0,
+    h: 83,
+    sh: 83,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 83.390625,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2806.5625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-raw',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  },
+  {
+    class: 'execution-raw-body',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  }
+]
+.execution-raw-body 500 [
+  {
+    class: 'execution-feed',
+    top: 0,
+    h: 557,
+    sh: 2859,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-blocker',
+    top: 0,
+    h: 20,
+    sh: 157,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 149.390625,
+      width: 917,
+      height: 21,
+      top: 149.390625,
+      right: 1213,
+      bottom: 170.390625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-process',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  },
+  {
+    class: 'execution-events',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  },
+  {
+    class: 'execution-raw',
+    top: 0,
+    h: 240,
+    sh: 240,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 240,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2963.171875,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-raw-body',
+    top: 0,
+    h: 240,
+    sh: 240,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 240,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2963.171875,
+      left: 296
+    }
+  }
+]
+.execution-raw-body -500 [
+  {
+    class: 'execution-feed',
+    top: 0,
+    h: 557,
+    sh: 2859,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-blocker',
+    top: 0,
+    h: 20,
+    sh: 157,
+    overflow: 'auto',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 149.390625,
+      width: 917,
+      height: 21,
+      top: 149.390625,
+      right: 1213,
+      bottom: 170.390625,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-process',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  },
+  {
+    class: 'execution-events',
+    top: 0,
+    h: 0,
+    sh: 0,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0
+    }
+  },
+  {
+    class: 'execution-raw',
+    top: 0,
+    h: 240,
+    sh: 240,
+    overflow: 'clip',
+    overscroll: 'auto',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 240,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2963.171875,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-raw-body',
+    top: 0,
+    h: 240,
+    sh: 240,
+    overflow: 'auto',
+    overscroll: 'contain',
+    rect: {
+      x: 296,
+      y: 2723.171875,
+      width: 917,
+      height: 240,
+      top: 2723.171875,
+      right: 1213,
+      bottom: 2963.171875,
+      left: 296
+    }
+  }
+]

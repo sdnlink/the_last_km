@@ -1,0 +1,59 @@
+TAP version 13
+# follow checks {
+#   initial: true,
+#   manual: true,
+#   explicit: true,
+#   nested: true,
+#   disposed: true,
+#   recheck: true,
+#   delayed: true,
+#   inactive: true,
+#   stale: true,
+#   resumed: true,
+#   reversePause: true,
+#   isolated: true,
+#   rawPaused: true,
+#   rawResumed: true,
+#   panelDisposed: true
+# }
+# Subtest: shared follow ownership, delayed mounting, queued frames and disposal
+ok 1 - shared follow ownership, delayed mounting, queued frames and disposal
+  ---
+  duration_ms: 3784.04621
+  ...
+# layout checks {
+#   width: 1100,
+#   height: 850,
+#   short: { h: 101, sh: 101, shrink: '0' },
+#   long: { h: 152, sh: 696 },
+#   raw: { position: 'static', overflow: 'visible', h: 2122 }
+# }
+# Subtest: error visibility and real wheel in full task page 1100x850
+ok 2 - error visibility and real wheel in full task page 1100x850
+  ---
+  duration_ms: 33365.322561
+  ...
+# layout checks {
+#   width: 390,
+#   height: 650,
+#   short: { h: 90, sh: 109, shrink: '0' },
+#   long: { h: 90, sh: 1504 },
+#   raw: { position: 'static', overflow: 'visible', h: 2175 }
+# }
+# Subtest: error visibility and real wheel in full task page 390x650
+ok 3 - error visibility and real wheel in full task page 390x650
+  ---
+  duration_ms: 33029.634643
+  ...
+# layout checks {
+#   width: 1100,
+#   height: 560,
+#   short: { h: 100, sh: 101, shrink: '0' },
+#   long: { h: 100, sh: 696 },
+#   raw: { position: 'static', overflow: 'visible', h: 2122 }
+# }
+# Subtest: error visibility and real wheel in full task page 1100x560
+ok 4 - error visibility and real wheel in full task page 1100x560
+  ---
+  duration_ms: 33651.044789
+  ...

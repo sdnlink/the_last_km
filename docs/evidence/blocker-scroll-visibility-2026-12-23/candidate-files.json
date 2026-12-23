@@ -1,0 +1,12 @@
+{
+  "web/log-ui.js": "9c9bb2b6632d9f508159877e5594a6070d269f229e7f97d6f6727b893637c91b",
+  "web/workspace-ui.js": "4070ff1d2431c57a74b837037477058b3c4a441f877efd7254803d6b3b0388e8",
+  "web/style.css": "671b19e016e6ed138959889ed0e19e967920ef2468c080b399afc02c6f667bd4",
+  "web/tests/blocker-scroll.spec.mjs": "38d83d115de83ee22c358bb441833cab39ebd8ccf8c015106c3e672a1db3e6db",
+  "docs/design/blocker-scroll-visibility/pseudocode.json": "872d8fe3894c60c0b505372cb0a8fa9de2fb27af68d5195a59a2386b1c5d87bc",
+  "docs/design/blocker-scroll-visibility/scaffold.json": "2059cc165db610177c3612b7ae2a506ad7fdd46aab7c3c7f3ba78ad33600331d",
+  "docs/design/blocker-scroll-visibility/design_document.json": "2dd3e167dc7ac5ae4f5081989ed04fab216faad38addd26c76ac12c0e55b1601",
+  "docs/design/blocker-scroll-visibility/function_contracts.json": "1911138f51db27345bd5d5c71d1566c5aea55155c574fea893b95c921ff25476",
+  "dist/native/linux-x86_64/AutoMonitor-x86_64.run": "b6039b87b7eb8058241498b8ba84e7f9223ded27044c0ec914c491501850bed1",
+  "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "f8cc0350ca968c709b78f31910fff8fe048898d8d29bcd9eba2f478c2e463e57"
+}

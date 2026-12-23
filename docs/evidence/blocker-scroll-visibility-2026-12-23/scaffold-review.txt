@@ -1,0 +1,15 @@
+错误提示与滚动可见性框架审核（2026-12-23）
+
+结论：scaffold 阶段通过，无清单、签名说明或 CSS 范围阻断。仅通过框架，不审核伪代码或实施。
+
+实际读取 docs/design/blocker-scroll-visibility/scaffold.json。首次读取时文件尚不存在，随后查找及重读已取得有效产物，本次按最终读到的内容审核。stage=scaffold，三个 criterion_ids 与 design-review3 已通过设计一致。
+
+SCROLL_FOLLOW：真实定义位于 web/log-ui.js:41。当前签名为 export function followLatest(target, label, { nested = false, onChange = () => {} } = {})；清单目标签名增加 scrollTarget = () => target。content 已明确这是后续扩展的目标签名、源码暂沿既有实现，不把尚未存在的选项描述成已实施，因此不是清单错误。原有两个位置参数和可选配置默认值保持兼容。setFollowing/refresh/scroll/toggle/change/dispose 等内部闭包统一归属该 ID 合理，无需为框架新增占位闭包。
+
+SCROLL_REGISTER：web/workspace-ui.js:316 存在 executionDashboard 内部 function register(name,pane,target)，签名与清单一致；其所属 executionDashboard 位于 :273，已可访问 selected、feed、pane 和原 target，具备后续延迟目标解析及当前视图控制所需作用域，无新接口或额外抽象需求。既有 chooseLog 在切换时调用当前 follower.refresh，沿设计复用。
+
+CSS BLOCKER_LAYOUT 范围合理：共享模式 execution-feed:has(.task-chat-history-area) 及其 header/blocker/panes/events/raw-body；实际现有共享覆盖位于 web/style.css:1138 起，blocker 基础规则位于 :741，窄屏限高位于 :1127，原 events/raw-body 绝对定位规则位于 :721。后续以共享选择器限定修正，不全局破坏非共享 grid；保留错误区 max-height/局部 overflow，处理自然高度与 overscroll 交接。纯 CSS 规则不是函数签名，使用独立规则 ID 而不伪造函数条目正确。
+
+后续阶段仍受已通过设计约束：共享模式解析器仅当前 selected 对应实例返回 feed，其余 null；注册时不得缓存尚未挂载 history 的结果；refresh/rAF/scroll 均重新解析，dispose 清理捕获监听及待执行滚动；观察原内容 target。此次框架通过不代表这些行为已有实现或测试通过。
+
+本轮未修改源码、设计或测试，未执行构建与行为测试，仅写入本回执。

@@ -1,3 +1,4 @@
+/* AM-CONTRACT BLOCKER_LAYOUT: BLOCKER1/SCROLL1/PRESERVE1：共享feed为有界主滚动区，header/blocker不收缩；长错误限高可滚且边界交接，events/raw-body静态自然高度，非共享grid保持。 */
 /* AM-CONTRACT XORG_STATE: 删除产品无限装饰动画，保留静态状态、真实更新、交互与嵌入项目行为；默认GTK原生同负载采样核验XORG1/XORG2。 */
 /* AM-CONTRACT SCROLL_BOUNDARY: 固定视口应用外壳，隐藏播报限制在历史定位范围，正文与菜单沿原滚动及焦点，验收SCROLL1、SCROLL2。 */
 :root {
@@ -1135,8 +1136,11 @@ form input[type="checkbox"] {height:14px;min-height:14px;max-height:14px;min-wid
 .chat-tools pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;padding:8px;background:var(--surface);}
 .chat-tools [data-tool-status="failed"]>summary {color:var(--danger-text);}
 
-.execution-feed:has(.task-chat-history-area) {display:flex;flex-direction:column;overflow:auto;}
+.execution-feed:has(.task-chat-history-area) {display:flex;flex-direction:column;height:100%;min-height:0;overflow:auto;}
+.execution-feed:has(.task-chat-history-area)>:is(.execution-feed-heading,.execution-blocker) {flex:none;}
+.execution-feed:has(.task-chat-history-area)>.execution-blocker {overscroll-behavior:auto;}
 .execution-feed:has(.task-chat-history-area)>.execution-conclusion-pane {flex:none;overflow:visible;}
 .execution-feed:has(.task-chat-history-area)>.execution-process {flex:none;}
-.execution-feed:has(.task-chat-history-area) .execution-process>.execution-events {position:static;}
-.execution-feed:has(.task-chat-history-area)>.execution-raw {min-height:240px;}
+.execution-feed:has(.task-chat-history-area) .execution-process>.execution-events,
+.execution-feed:has(.task-chat-history-area) .execution-raw-body {position:static;overflow:visible;overscroll-behavior:auto;}
+.execution-feed:has(.task-chat-history-area)>.execution-raw {flex:none;min-height:240px;}

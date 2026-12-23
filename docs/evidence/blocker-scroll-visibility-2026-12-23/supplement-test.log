@@ -1,0 +1,37 @@
+TAP version 13
+# follow checks {
+#   initial: true,
+#   manual: true,
+#   explicit: true,
+#   nested: true,
+#   disposed: true,
+#   recheck: true,
+#   delayed: true,
+#   inactive: true,
+#   stale: true,
+#   resumed: true,
+#   reversePause: true,
+#   isolated: true,
+#   rawPaused: true,
+#   rawResumed: true,
+#   panelDisposed: true
+# }
+# Subtest: shared follow ownership, delayed mounting, queued frames and disposal
+ok 1 - shared follow ownership, delayed mounting, queued frames and disposal
+  ---
+  duration_ms: 2847.281464
+  ...
+# Subtest: command task keeps the existing grid and inner wheel areas
+ok 2 - command task keeps the existing grid and inner wheel areas
+  ---
+  duration_ms: 3640.284164
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7043.146907

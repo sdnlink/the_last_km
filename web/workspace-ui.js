@@ -1,3 +1,4 @@
+// AM-CONTRACT SCROLL_REGISTER: SCROLL1/PRESERVE1：executionDashboard.register沿既有name/pane/target注册跟随器，延迟解析history挂载；共享模式仅selected===name返回feed，其余null，非共享返回原target；保留raw checkbox与可访问名称，视图切换仅刷新当前实例。
 // AM-CONTRACT CHAT_DASHBOARD: 输入沿冻结签名，职责：执行过程与结论沿既有菜单选择，保留统一对话区显示；移除修正报告入口并阻止后台输出切换视图。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT CHAT_MENU_ALIGN: 输入沿冻结签名，职责：所有workspace菜单以右边缘对齐，限定视口且保留键盘导航。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT NAV1: 将资源配额原面板移入运行与资源，将缓存清理原表单移入日志保留与清理；移除重复菜单并迁移旧本地导航值。 验收：UI3
@@ -313,7 +314,7 @@ export function executionDashboard(task){
  const browserLink=element('button','execution-open-browser','打开项目预览');
  browserLink.type='button';
  blocker.append(failedStep,failureReason,recoveryStep,correctionLink,logsLink,browserLink);
- function register(name,pane,target){pane.id=`${unique}-${name}`;pane.dataset.executionView=name;pane.tabIndex=0;pane.setAttribute('role','region');pane.setAttribute('aria-labelledby',buttons.get(name).id);const follower=followLatest(target,buttons.get(name).textContent,{nested:name==='raw',onChange:value=>{if(name==='raw')for(const input of pane.querySelectorAll('.log-follow input'))input.checked=value;}});followers.set(name,follower);actions.append(follower.button);}
+ function register(name,pane,target){pane.id=`${unique}-${name}`;pane.dataset.executionView=name;pane.tabIndex=0;pane.setAttribute('role','region');pane.setAttribute('aria-labelledby',buttons.get(name).id);const follower=followLatest(target,buttons.get(name).textContent,{nested:name==='raw',scrollTarget:()=>feed.querySelector('.task-chat-history-area')?(selected===name?feed:null):target,onChange:value=>{if(name==='raw')for(const input of pane.querySelectorAll('.log-follow input'))input.checked=value;}});followers.set(name,follower);actions.append(follower.button);}
  register('conclusions',conclusionPane,conclusionPane);register('process',process,events);
  feedHeader.replaceChildren(actions,signal);feed.append(feedHeader,blocker,conclusionPane,process);
  panel.attachRaw=raw=>{panes.set('raw',raw);register('raw',raw,raw.querySelector('.execution-raw-body'));feed.append(raw);chooseLog(selected);};

@@ -1,0 +1,20 @@
+独立最小验收清单（尚无实现、尚未执行，2026-12-23）
+适用 BLOCKER1/SCROLL1/PRESERVE1。使用隔离任务与原入口，保留候选/viewport/原始结果；不得依靠仅改 scrollTop 的模拟替代 wheel 行为。
+
+A1 延迟选择与控制权：先注册三视图跟随器，随后挂载 history。制造足够历史使 feed 可滚动。依次选择 conclusions/process/raw 并启用当前跟随，追加其内容；断言 feed 到尾，原内层不成为滚动区，非当前实例解析为 null。对另一任务发 scroll/更新，不改变当前跟随状态或位置。
+
+A2 共享暂停：当前 process 点击关闭跟随，记录 feed.scrollTop；分别追加结论、聊天、事件和原日志，等待 MutationObserver+rAF，断言位置不变、当前 aria-pressed=false。切至 conclusions 反向重复，覆盖两个同时可见内容源。手动向上 wheel 后也应暂停，新内容不跳；仅主动重新启用当前跟随才到尾。显式暂停后即便手动滚到底，也保持既有 explicitlyPaused 语义。
+
+A3 旧 rAF 与视图交错：可控 rAF 排队，在旧视图 following=true 时触发 refresh，再在帧执行前切到已暂停的新视图；记录切换后位置，再运行旧帧，断言不抢写。新视图主动开启后，仅其 frame 可写 feed。另排帧后移除 history/令解析器 null，断言回调重新解析而非使用缓存容器。
+
+A4 事件与生命周期：document 捕获到的非当前容器/其他任务/错误局部区 scroll 不能错误改变当前 following；真实 feed scroll 依底部距离更新。先排 frame 再 dispose，之后执行帧、触发内容变更和 visibilitychange，断言不再滚动、不再调用 onChange；监听与 observer 对称释放。
+
+A5 长短错误与局部边界：在真实完整页面短错误、长错误分别注入大量历史。记录 blocker clientHeight/scrollHeight、header/按钮 bounds 和 flex-shrink；短错误文本/日志入口可见，长错误在限高中全部可读可达且不压成 padding 细线。把鼠标置于可见错误区内容，中段 wheel 先改变 blocker.scrollTop；到局部底端再发独立向下 wheel，feed 应前进；局部顶部且 feed 尚可上滚时向上 wheel，feed 应后退。main/body 不成为外层滚动区。
+
+A6 可见区域主滚轮：对人工回复、执行过程、原始日志分别先滚至可见位置；算目标 bounds 与 feed/浏览器视口交集，断言 elementFromPoint 是目标或其后代后才 wheel。内容有溢出时先下再上，记录 feed.scrollTop 确实变化并可到历史首尾；内层 events/raw-body 不截获为第二主滚动区，长 raw 不受绝对定位/240px 高度裁剪。无溢出场景不要求 scrollTop 变化，但正文和入口完整可达。
+
+A7 非共享默认兼容：独立 followLatest 不传 scrollTarget，沿原 target 自动跟随、向上暂停、按钮恢复、嵌套 raw checkbox/onChange；命令任务实际 grid 的结论/过程/raw 各自滚动和跟随保持，未意外改成共享 feed。与 A1 的共享场景并存，互不影响。
+
+A8 页面保留与尺寸：1100px、390px 及明确记录尺寸的矮窗口重复关键 A5/A6；日志按钮实际切 raw 并键盘聚焦可达，错误消失/重现不破布局，草稿和原消息/错误正文保留。刷新/切会话及新内容到达时按原阅读/跟随语义断言，不发生意外位置重置。键盘可访问长错误/日志，composer 和主要操作可达，无横向溢出。Chrome 完成后原生 WebKit 复测可见错误、有效 wheel、跟随/暂停和日志入口。
+
+核验方式：A1-A4/A7 可用真实组件的确定性事件和可控帧测试；A5/A6/A8 必须有真实页面输入及几何/命中断言。失败保留原始回执，修正测试准备或实现后复测，不删除有意义断言。JS 增改可执行行另作实测覆盖；上述行为用例不自动意味着全分支覆盖。

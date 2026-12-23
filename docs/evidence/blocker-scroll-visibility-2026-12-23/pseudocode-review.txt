@@ -1,0 +1,15 @@
+错误提示与滚动可见性伪代码审核（2026-12-23）
+
+结论：pseudocode 阶段通过，无伪代码阻断。本轮仅审核该阶段，不提前审核契约或实施。
+
+实际读取 docs/design/blocker-scroll-visibility/pseudocode.json 与已通过 scaffold.json，对照已通过设计核对。stage、三个 criterion_ids 及两函数的 id/file/symbol/signature/criterion_ids 一致；SCROLL_FOLLOW 内部闭包沿框架统一归属，SCROLL_REGISTER 仍为既有内部注册函数，无范围扩张。
+
+SCROLL_FOLLOW：保留原 target 的可见性和内容观察职责，scrollTarget 默认返回 target，允许无控制权时 null。refresh 入队前与 rAF 实际写入前均重新解析，并核对 following/shown；非当前实例既不能因 observer 新变动排入有效滚动，也不能通过旧 rAF 抢写 feed。document 捕获 scroll 仅在 event.target 等于当前解析容器时更新跟随状态，保持原显式暂停、嵌套 change 与 onChange 语义。dispose 明确取消 frame、断开 observer、移除 change/捕获 scroll/visibilitychange；沿既有回调生命周期执行，不能遗留待执行滚动。
+
+SCROLL_REGISTER：闭包调用时才检查 history 是否挂载，共享模式仅 selected===name 返回 feed，其余 null；非共享返回原 target。该步骤解决注册时过早判断及同任务多个跟随器争写，保留 pane 的标识、无障碍名称、按钮与 raw checkbox。视图切换只刷新当前实例，与设计一致。
+
+CSS：共享 feed 有界 height:100%/min-height:0/overflow:auto；头部、错误区及自然高度内容不收缩；错误区继续限高局部滚动并允许边界交接；events/raw-body 静态自然布局、overflow:visible/overscroll:auto，raw 保留最小高度。限定共享模式、保持非共享 grid，覆盖已确认压缩与内层滚动目标失配问题。
+
+验证步骤明确真实 wheel 前先检查视口交集及 elementFromPoint 归属，避免沿用视口外无效坐标；暂停、切换视图和旧 rAF 交错属于必须实际验证项。实现后仍需核对错误局部边界交接、当前暂停时其他内容新增不跳、重新跟随才到底、草稿刷新与阅读位置、日志入口及键盘、宽窄矮窗口和非共享模式。上述是既有设计验收，不将伪代码文字视为已测行为。
+
+本轮未修改源码、设计或测试，未执行构建与行为测试，仅写入本回执。通过后可提交独立契约产物，不能跳过契约直接实施。

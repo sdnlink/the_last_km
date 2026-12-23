@@ -1,0 +1,35 @@
+{
+  "web-build": {
+    "exit_code": 0,
+    "log": "web-build.log"
+  },
+  "desktop-build": {
+    "exit_code": 0,
+    "log": "desktop-build.log"
+  },
+  "scroll-tests": {
+    "exit_code": 0,
+    "log": "delivery-test.log",
+    "pass": 5,
+    "fail": 0,
+    "skip": 0
+  },
+  "chat-tests": {
+    "exit_code": 0,
+    "log": "chat-final.log",
+    "pass": 4,
+    "fail": 0,
+    "skip": 0
+  },
+  "legacy-log-tabs": {
+    "exit_code": 1,
+    "log": "regression.log",
+    "fail": 2,
+    "scope": "旧测试在运行任务按钮定位超时，其后断言未执行"
+  },
+  "combined-attempt": {
+    "exit_code": 143,
+    "log": "all-final.log",
+    "scope": "合并尝试被终止，不能当完整通过"
+  }
+}

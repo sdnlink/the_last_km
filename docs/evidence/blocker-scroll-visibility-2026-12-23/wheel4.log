@@ -1,0 +1,100 @@
+[
+  {
+    class: 'task-chat-workspace',
+    h: 721,
+    sh: 721,
+    overflow: 'visible',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 720.609375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 825,
+      left: 296
+    }
+  },
+  {
+    class: 'task-work-area',
+    h: 557,
+    sh: 557,
+    overflow: 'auto',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'workspace-content',
+    h: 557,
+    sh: 557,
+    overflow: 'visible',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-feed',
+    h: 557,
+    sh: 2702,
+    overflow: 'auto',
+    rect: {
+      x: 296,
+      y: 104.390625,
+      width: 917,
+      height: 557.4375,
+      top: 104.390625,
+      right: 1213,
+      bottom: 661.828125,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-conclusion-pane',
+    h: 2553,
+    sh: 2553,
+    overflow: 'visible',
+    rect: {
+      x: 296,
+      y: 170.390625,
+      width: 917,
+      height: 2552.78125,
+      top: 170.390625,
+      right: 1213,
+      bottom: 2723.171875,
+      left: 296
+    }
+  },
+  {
+    class: 'execution-conclusions',
+    h: 2553,
+    sh: 2553,
+    overflow: 'visible',
+    rect: {
+      x: 296,
+      y: 170.390625,
+      width: 917,
+      height: 2552.78125,
+      top: 170.390625,
+      right: 1213,
+      bottom: 2723.171875,
+      left: 296
+    }
+  }
+]
+wheel down { top: 500, h: 557, sh: 2702 }
+wheel up { top: 0, h: 557, sh: 2702 }

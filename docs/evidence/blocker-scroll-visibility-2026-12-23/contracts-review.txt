@@ -1,0 +1,13 @@
+错误提示与滚动可见性契约审核（2026-12-23）
+
+结论：function_contracts 阶段通过，无契约/清单/注释一致性阻断。实施及行为验收尚未执行，不作提前通过。
+
+实际读取 function_contracts.json、pseudocode.json、三个源码头注释及 /tmp/am-blocker-visibility/contracts-baseline.json，并作只读程序核对：
+- SCROLL_FOLLOW、SCROLL_REGISTER 的 id/file/symbol/目标签名/criterion_ids/steps 与已通过伪代码逐项一致；目标签名的 scrollTarget 仍为后续实施选项。
+- web/log-ui.js:1 的 SCROLL_FOLLOW 与 web/workspace-ui.js:1 的 SCROLL_REGISTER 注释分别和产物 comment 完全一致，覆盖输入/输出、延迟目标、控制权、rAF 复查、暂停和清理。
+- web/style.css:1 的 BLOCKER_LAYOUT 与已审 CSS 方向一致：共享主区有界、头部/错误不收缩、长错误局部滚动交接、events/raw-body 自然高度、非共享 grid 保持。
+- 三个文件各去除新增首行后，剩余原始字节的 SHA-256 均等于所交基线摘要。因此本轮有实际证据确认相对该基线只加头注释，未改变正文可执行文本。
+
+按新增要求，独立设计的实施后最小验收清单见同目录 acceptance-cases.txt；该附录是测试设计，不是已运行结果，也不修改冻结需求。
+
+本轮仅写审核回执和独立验收附录，未修改源码、测试或设计，未运行构建/行为测试。

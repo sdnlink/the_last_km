@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "BLOCKER1",
+    "SCROLL1",
+    "PRESERVE1"
+  ],
+  "functions": [],
+  "content": "独立Chrome复现：共享消息feed采用flex，长历史使execution-blocker默认flex-shrink:1收缩到20px而内容176px，错误和日志按钮仅可见一条细线。用户同时报告滚轮无法上下查看，纳入同一布局修复。目标BLOCKER1：长短错误、恢复条件和日志入口保持可读/可达；SCROLL1：共享执行+对话使用明确的单一主滚动区，wheel真实向下/向上均改变其scrollTop且可到历史和聊天尾部，外层页面不滚，正文不裁剪；长错误保留限高局部滚动、滚轮在边界交接给主区域。PRESERVE1：草稿、消息、原错误和日志操作、跟随最新与键盘访问保持，宽窄及矮窗口均无横溢。方案：复用现有DOM和JS，仅修改共享feed的CSS：flex容器有界且可滚动；头部和错误区不参与压缩；错误仍保留max-height与overflow:auto；结论/过程使用自然内容高度，不能让嵌套容器吃掉主滚动；非聊天命令任务维持原grid。无新接口/函数/依赖，不修改业务任务数据/预算。先收集wheel与各容器bounds补证，再冻结具体CSS落点。测试通过独立任务真实HTTP创建/失败和实际用户滚轮、日志按钮、刷新、草稿、上下边界；Chrome1100/390与矮窗口，原生WebKit复测。CSS无LLVM/V8可执行行，改动规则用实际computed/几何/wheel断言核验，不宣称脚本覆盖率。 补证wheel4/5：真实HTTP临时原生开发任务+注入35条历史，1229x853完整toolbar/composer高度链feed557 scrollHeight2702，普通结论wheel可0→500→0；blocker20/157。不能笼统说所有区域都不滚，滚轮丢失与共享模式残留的内层overflow/overscroll containment及跟随目标不一致需一并修正；执行过程/原始日志在共享feed底部，切换/跟随仍写内层scrollTop导致不能定位，raw体绝对定位且240高。固定方案：execution-feed:has(.task-chat-history-area)为唯一主滚动容器，保持有界height100%和overflow:auto，header/blocker及自然高pane/process/raw flex:none，blocker沿原max-height与overflow局部滚；共享模式events及raw-body overflow:visible、overscroll-behavior:auto，raw-body position:static，raw自然内容高并保留最小240px，非共享grid不变。为兼容实际跟随，最小JS范围扩为log-ui.followLatest选项scrollTarget默认()=>target，所有scrollTop/scrollHeight/clientHeight及捕获scroll比较改用实时解析目标；workspace.executionDashboard.register传解析器：history存在时feed否则原target，因注册时history尚未挂载必须延迟解析；observe仍原内容target，document捕获scroll且dispose移除，对其他任务不匹配。所有三视图跟随/手动暂停基于同一feed；聊天原workspaceHistory已经feed不改，刷新不变内容不改阅读位置。切日志由跟随行为定位新输出，手动暂停保持阅读位置且用户可wheel到raw；日志按钮点击允许焦点scrollIntoView沿既有行为。纯CSS不足兼容跟随，因此明确包含两既有函数小改，不新增抽象。测试区分有溢出与无溢出；真实wheel在可见区域及错误边界、过程/raw、人工回复上上下；短历史错误解除/重现、raw日志按钮、跟随开关、新消息阅读不跳/跟随、键盘滚动、草稿刷新保留、命令grid不受影响。 跟随控制权固定：scrollTarget解析器仅selected===name时返回共享feed，否则返回null；非共享仍返回各自target。followLatest.refresh及rAF回调均重新解析且null时不写；scroll事件仅当前解析器匹配的元素可更新following。非当前跟随器即使观察到变动或已有待执行rAF也不得写共享feed。切换视图仅激活对应跟随器，明确刷新当前；手动向上滚使当前following=false，新内容到达不改位置。raw/process原复现坐标在视口外，记录只算几何与目标失配证据，不算有效wheel通过；修复测试必须确保命中点在feed视口内、elementFromPoint属于目标区域才发送真实wheel。"
+}

@@ -1,0 +1,64 @@
+TAP version 13
+# {"width":1100,"squareCheckbox":true,"canSendWhileBusy":true,"realSteps":true,"immediate":true,"humanLatency":45,"retained":true,"sameAnswerText":true,"removals":0,"outputLatencies":[160.5,250.20000004768372,255.20000004768372,258.7999999523163],"readingPosition":30,"fullBody":true,"completeSteps":true,"noOverflow":true,"deduplicated":true,"failedBodyKept":true,"rolledBack":true,"reusedId":true,"stopped":true}
+# Subtest: incremental chat rendering at 1100px
+ok 1 - incremental chat rendering at 1100px
+  ---
+  duration_ms: 6856.045075
+  ...
+# {"width":390,"squareCheckbox":true,"canSendWhileBusy":true,"realSteps":true,"immediate":true,"humanLatency":48.59999990463257,"retained":true,"sameAnswerText":true,"removals":0,"outputLatencies":[155.79999995231628,259.7999999523163,267,252.20000004768372],"readingPosition":30,"fullBody":true,"completeSteps":true,"noOverflow":true,"deduplicated":true,"failedBodyKept":true,"rolledBack":true,"reusedId":true,"stopped":true}
+# Subtest: incremental chat rendering at 390px
+ok 2 - incremental chat rendering at 390px
+  ---
+  duration_ms: 7028.695006
+  ...
+# Subtest: runtime chat, tools, errors and unified feed 1100
+ok 3 - runtime chat, tools, errors and unified feed 1100
+  ---
+  duration_ms: 14761.950099
+  ...
+# Subtest: runtime chat, tools, errors and unified feed 390
+ok 4 - runtime chat, tools, errors and unified feed 390
+  ---
+  duration_ms: 14329.846977
+  ...
+# Subtest: execution menu views follow new output and preserve manual reading at 1100px
+not ok 5 - execution menu views follow new output and preserve manual reading at 1100px
+  ---
+  duration_ms: 31006.246619
+  location: '/home/skn/code/auto_moniter/web/tests/execution-log-tabs.spec.mjs:5:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.click: Timeout 30000ms exceeded.
+    Call log:
+    [2m  - waiting for getByRole('button', { name: '运行任务', exact: true })[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/execution-log-tabs.spec.mjs:11:368)
+  ...
+# Subtest: execution menu views follow new output and preserve manual reading at 390px
+not ok 6 - execution menu views follow new output and preserve manual reading at 390px
+  ---
+  duration_ms: 30888.634321
+  location: '/home/skn/code/auto_moniter/web/tests/execution-log-tabs.spec.mjs:5:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    locator.click: Timeout 30000ms exceeded.
+    Call log:
+    [2m  - waiting for getByRole('button', { name: '运行任务', exact: true })[22m
+    
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/execution-log-tabs.spec.mjs:11:368)
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 4
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 107316.230326

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "BLOCKER1",
+    "SCROLL1",
+    "PRESERVE1"
+  ],
+  "content": "复用既有followLatest与executionDashboard内部register，无新增函数。前者扩展可选scrollTarget解析器，现阶段记录目标签名，源码仍为现有实现；register签名不变。所有内部闭包setFollowing/refresh/scroll/toggle/change/dispose均属于SCROLL_FOLLOW。CSS BLOCKER_LAYOUT规则为共享feed/header/blocker/panes/events/raw-body，保留非共享grid与错误限高。构建入口tools/cargo.py及tools/build-desktop-native.sh，前端沿现有ES模块，无依赖新增。核对既有函数骨架而不改执行文本；契约阶段头注释将固定这两个ID和CSS规则范围。",
+  "functions": [
+    {
+      "id": "SCROLL_FOLLOW",
+      "file": "web/log-ui.js",
+      "symbol": "followLatest",
+      "signature": "export function followLatest(target, label, { nested = false, onChange = () => {}, scrollTarget = () => target } = {})",
+      "criterion_ids": [
+        "SCROLL1",
+        "PRESERVE1"
+      ]
+    },
+    {
+      "id": "SCROLL_REGISTER",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard.register",
+      "signature": "function register(name,pane,target)",
+      "criterion_ids": [
+        "SCROLL1",
+        "PRESERVE1"
+      ]
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+// AM-CONTRACT CHAT_TOOL_TIMELINE: AI对话活动复用执行时间轴：所属消息created_at标注对话开始时间，无效显示未知；纯文本状态命令预览与全文详情，Map原位更新保留open/焦点/两pre阅读位置，沿原单feed跟随与输入协议；验收CHATSTYLE1/TIME1/DETAIL1/PRESERVE1。
 // AM-CONTRACT SINGLE_COMPOSER: 同一button按有效草稿与运行状态切发送或停止，停止仅loading禁用且busy优先cancel否则task stop，发送保留排队/版本/草稿/失败语义，输入回填与状态同步、原错误可见；验收COMPOSER1/PRESERVE1。
 // AM-CONTRACT CONTINUE_UI: 输入沿冻结签名，约束：available=agent且(!readOnly或can_continue)，发送pending.revision=currentRevision，刷新冲突保留草稿；移除chat-role可见节点与引用，正文p aria-label=助手回复；保留正文、工具步骤、队列状态和错误重试；异步返回继续既有session/state/view防旧响应覆盖，发送成功后才清同文草稿。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
 // AM-CONTRACT CHAT_RENDER: 输入沿冻结签名，职责：busy时继续显示发送和停止，提交新消息乐观显示queued，保留用户正在输入的下一条草稿；按实际activities增量创建details/summary和纯文本命令输出，保留展开状态及阅读位置；显示排队/执行中/成功/失败/中断/未知，移除修正报告按钮，具体错误包括超限原文可查看。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
@@ -442,8 +443,8 @@ export function taskChatDialog(task, transport, correct, replan) {
       let node = messageNodes.get(row.id);
       if (!node) {
         const message = document.createElement('article'); message.dataset.messageId = row.id;
-        message.innerHTML = '<p class="chat-question"></p><p class="chat-answer" aria-label="助手回复"></p><ol></ol><section class="chat-tools" aria-label="执行步骤"></section><div class="chat-activity" role="status" aria-label="AI 正在生成"><span class="chat-activity-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><time></time></div><p class="chat-message-error" role="alert"></p><button type="button" hidden></button>';
-        node = {message, key:'', question:message.querySelector('.chat-question'), answer:message.querySelector('.chat-answer'), steps:message.querySelector('ol'), tools:message.querySelector('.chat-tools'), toolNodes:new Map(), activity:message.querySelector('.chat-activity'), failure:message.querySelector('.chat-message-error'), retry:message.querySelector('button')};
+        message.innerHTML = '<p class="chat-question"></p><p class="chat-answer" aria-label="助手回复"></p><ol></ol><section class="chat-tools" aria-label="执行步骤"><div role="list"></div></section><div class="chat-activity" role="status" aria-label="AI 正在生成"><span class="chat-activity-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><time></time></div><p class="chat-message-error" role="alert"></p><button type="button" hidden></button>';
+        node = {message, key:'', question:message.querySelector('.chat-question'), answer:message.querySelector('.chat-answer'), steps:message.querySelector('ol'), tools:message.querySelector('.chat-tools [role=list]'), toolNodes:new Map(), activity:message.querySelector('.chat-activity'), failure:message.querySelector('.chat-message-error'), retry:message.querySelector('button')};
         node.retry.addEventListener('click', () => { dialog.openChat(); input.value = node.question.textContent; pending = null; controls(); input.focus(); });
         messageNodes.set(row.id, node); transcript.append(message);
       }
@@ -471,15 +472,31 @@ export function taskChatDialog(task, transport, correct, replan) {
       for (const step of row.activities || []) {
         let tool = node.toolNodes.get(step.id);
         if (!tool) {
+          const item = document.createElement('div'), time = document.createElement('time');
+          item.className = 'execution-event execution-command'; item.setAttribute('role','listitem');
           const detail = document.createElement('details'), title = document.createElement('summary'), command = document.createElement('pre'), output = document.createElement('pre');
           command.setAttribute('aria-label','命令或操作'); output.setAttribute('aria-label','执行输出');
-          detail.append(title,command,output); node.tools.append(detail);
-          tool = {detail,title,command,output}; node.toolNodes.set(step.id,tool);
+          command.tabIndex = output.tabIndex = 0;
+          detail.append(title,command,output); item.append(time,detail); node.tools.append(item);
+          tool = {item,time,detail,title,command,output}; node.toolNodes.set(step.id,tool);
         }
-        tool.detail.dataset.toolStatus = step.status;
-        tool.title.textContent = (toolStatuses[step.status] || '状态未知')+' · '+step.tool+(step.command?' · '+step.command.split('\n')[0].slice(0,160):'');
-        tool.command.textContent = step.command || '';
-        tool.output.textContent = (step.output || '')+(step.exit_code == null ? '' : '\n退出码：'+step.exit_code);
+        tool.item.dataset.toolStatus = step.status;
+        const date = new Date(typeof row.created_at === 'number' && Number.isFinite(row.created_at) ? row.created_at*1000 : NaN);
+        const validTime = Number.isFinite(date.getTime());
+        const timestamp = validTime ? date.toLocaleString(document.documentElement.lang,{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}) : '时间未知';
+        if (validTime) tool.time.dateTime = date.toISOString();
+        else tool.time.removeAttribute('datetime');
+        if (tool.time.textContent !== timestamp) tool.time.textContent = timestamp;
+        tool.time.title = validTime ? '对话开始时间' : '对话开始时间未知';
+        tool.time.setAttribute('aria-label',tool.time.title+'：'+timestamp);
+        const command = step.command || '', firstLine = command.split('\n')[0];
+        const preview = (toolStatuses[step.status] || '状态未知')+' · '+step.tool+(command?' · '+firstLine.slice(0,160)+(firstLine.length>160||command.includes('\n')?'…':''):'');
+        if (tool.title.textContent !== preview) tool.title.textContent = preview;
+        const output = (step.output || '')+(step.exit_code == null ? '' : '\n退出码：'+step.exit_code);
+        const commandTop = tool.command.scrollTop, outputTop = tool.output.scrollTop;
+        if (tool.command.textContent !== command) { tool.command.textContent = command; tool.command.scrollTop = commandTop; }
+        if (tool.output.textContent !== output) { tool.output.textContent = output; tool.output.scrollTop = outputTop; }
+        tool.command.hidden = !command; tool.output.hidden = !output;
       }
       node.activity.hidden = row.status !== 'analyzing';
       node.activity.dataset.startedAt = row.created_at || Math.floor(Date.now()/1000);

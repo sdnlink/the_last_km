@@ -1,0 +1,20 @@
+{
+  busy: false,
+  can_continue: true,
+  compression: null,
+  current_revision: 'a12a64419c8a9c3609fba0601f3c2a32452c9b0c4406eb587b807d17d5c06040',
+  messages: [],
+  read_only: false,
+  reason: 'Native timeline check',
+  report_available: false,
+  revision: 'a12a64419c8a9c3609fba0601f3c2a32452c9b0c4406eb587b807d17d5c06040',
+  session: 'a12a64419c8a9c3609fba0601f3c2a32452c9b0c4406eb587b807d17d5c06040/legacy',
+  sessions: [
+    {
+      created_at: 1798036230,
+      id: 'fixture/legacy',
+      revision: 'fixture',
+      title: '历史会话'
+    }
+  ]
+}

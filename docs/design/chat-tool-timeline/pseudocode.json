@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "CHATSTYLE1",
+    "TIME1",
+    "DETAIL1",
+    "PRESERVE1"
+  ],
+  "content": "沿冻结唯一父函数，在原render循环修改活动展示，不增函数。CSS局部复用执行行，移除旧chat-tools卡片规则。",
+  "functions": [
+    {
+      "id": "CHAT_TOOL_TIMELINE",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHATSTYLE1",
+        "TIME1",
+        "DETAIL1",
+        "PRESERVE1"
+      ],
+      "location": "既有父函数，render函数的activities块；Map节点保留，时间纯展示、预览和具名pre原位更新。",
+      "steps": [
+        "每条消息初建时保留原steps ol，chat-tools具名section里添加div role=list；node.tools指向该div，避免新增ol混淆。",
+        "step.id首次出现创建div.execution-event.execution-command role=listitem，time+details(summary,命令pre,输出pre)，pre具名tabIndex0；行data-tool-status同步原step.status，Map缓存各节点，同id仅原位更新。",
+        "从row.created_at有限number构建Date（秒*1000），valid=date时间有限。合法datetime用ISO、文本用与执行行相同local格式与h23；title和aria明确对话开始时间；非法移除datetime显示时间未知，不取当前时钟。仅当text变化更新time.textContent。",
+        "状态保持原映射及未知fallback；summary中文状态+tool+首行命令160，换行或首行>160加省略；textContent防HTML执行。命令/输出为原全文，输出沿现有末尾退出码，缺码不加标签，0保留。",
+        "两pre先保存scrollTop，text不同才改并恢复各自scrollTop，空值hidden；保持Map节点/details.open/focus，其他render滚动、正文、重试、singlebutton路径原封不动。",
+        "CSS限定.chat-tools行padding8px与执行过程一致；summary继承执行命令12px/1.8/400/text颜色，details无全框圆角背景/margin来自execution-event通用规则，失败色来自execution-command行data；pre沿通用command样式，段落white-space正常避免article pre-wrap污染。角色列表容器不加固定高度或独立主滚动，窄屏复用原460断点，末行原无底边。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+AI工具时间轴：伪代码阶段独立审核（2026-12-23）
+
+结论：伪代码阶段通过，无确定性阻断；不代表契约、实施或交付通过。
+
+- 独立程序核对唯一函数CHAT_TOOL_TIMELINE的全部框架字段与验收编号一致，签名仍为export function taskChatDialog(task, transport, correct, replan)，无新增函数。两份源码摘要仍匹配scaffold-baseline，git diff为空。
+- 具名section内div role=list和活动role=listitem，不新增ol，原steps选择器保持；时间/详情行复用execution-event/command与消息内Map，不改变消息或活动协议。
+- 时间先校验created_at为有限number，再校验秒转换后的Date有效；0合法，无效移除datetime并显示未知。ISO datetime、执行行相同本地格式及h23、title/aria明确对话开始时间，不取轮询时钟，符合TIME1。
+- 原中文状态/未知fallback及退出码0保留，首行160预览和省略号、纯文本全文符合设计；两pre差异更新并恢复各自scrollTop，保持time/details/pre节点、open及焦点，原主feed/跟随/正文/单按钮不动。
+- CSS已明确移除旧chat-tools卡片规则、局部8px行距及12px summary，与执行行对照；复用无卡片details及行data-tool-status失败样式、可聚焦限高pre，正常white-space和460响应断点，未新增独立主滚动区。
+
+契约/实施落地检查：created_at类型检查须在Date构造前生效，不能让null/字符串被隐式转数值；日期/属性应随消息created_at变化同步，不只比较显示文本。恢复scrollTop仅限文本实际更新时，夹限沿浏览器规则；不要重建details或子pre。summary局部颜色规则不得覆盖更具体的失败色，旧chat-tools detail/pre规则应真正移除或消除冲突，不仅添加类名。以上是既定步骤含义，不增函数或产品范围。
+
+后续继续按设计回执A1–A7独立验收：同屏computed style/宽窄薄分隔、合法及异常时间、全状态和全文、跨消息同step.id隔离、重复刷新及更新保留节点/阅读、真实wheel/键盘及边界交接、暂停与有效聊天回归、实际V8映射与原生构建/资产绑定/WebKit。当前未实施，不要求提前提供行为结果。
+
+本轮只读阶段产物并计算字段/源码摘要，未修改源码、设计或测试，未运行构建或行为测试，仅写本回执。

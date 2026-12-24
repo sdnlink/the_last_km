@@ -1,0 +1,12 @@
+AI工具时间轴：框架独立审核（2026-12-23）
+
+结论：框架阶段通过，无签名、位置、范围或调用关系阻断。以用户补充后实际生成的当前文件为准；此前文件未生成不作为当前产物失败。未进入伪代码、实施或交付验收。
+
+- 唯一函数CHAT_TOOL_TIMELINE引用web/supervision-ui.js:323的export function taskChatDialog(task, transport, correct, replan)，签名与实源码完全一致；render内部activities块及Map节点处理归既有父函数，无新增函数，不要求新增占位。
+- web/app.js:392沿原四参数创建chat，:400由taskChatWorkspace挂载，工具节点仍在所属消息内；无需改调用方、主feed/follower、消息协议或后端实际时间。时间只作created_at的对话开始时间展示。
+- CSS明确限定chat-tools，替换旧卡片规则，复用execution-event/command及460响应断点，并按执行行8px内距对齐，符合通过设计。后续仍需核对级联、失败状态所属节点及steps ol不被误选，不仅凭类名判断外观一致。验收编号与设计一致。
+- 独立计算supervision-ui.js和style.css原始字节SHA256，均匹配scaffold-baseline.json；git diff这两文件为空，确认本阶段源码未变。
+
+后续按设计回执A1–A7落实时间合法性/未知值、纯文本全文、原位焦点/open/内部阅读位置、真实wheel/键盘边界交接及暂停，保留有效回归、增改行实测与原生构建/资产绑定/WebKit证据；不扩大为后端工具时间或协议改造。
+
+本轮仅只读框架、实源码及调用链并计算摘要，未修改源码、设计或测试，未运行构建/行为测试，仅写本回执。

@@ -1,0 +1,43 @@
+   Compiling auto-monitor-web v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-web)
+    Finished `dev` profile [unoptimized] target(s) in 3.61s
+{
+  "applied": true,
+  "removed_bytes": 0,
+  "profiles": [
+    {
+      "profile": "/home/skn/code/auto_moniter/target/debug",
+      "candidates": 1,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 137 个当前构建根及 530 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/bootstrap-native/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 1 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/desktop-local/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 1 个当前构建根及 192 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/x86_64-pc-windows-gnu/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 2 个当前构建根及 2 个依赖节点"
+    },
+    {
+      "profile": "/home/skn/code/auto_moniter/target/aarch64-apple-darwin/debug",
+      "candidates": 0,
+      "reclaimable_bytes": 0,
+      "removed_bytes": 0,
+      "reason": "保留 2 个当前构建根及 2 个依赖节点"
+    }
+  ]
+}

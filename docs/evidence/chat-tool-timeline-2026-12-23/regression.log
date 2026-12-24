@@ -1,0 +1,194 @@
+TAP version 13
+# 1100 {
+#   started: true,
+#   merged: true,
+#   reading: true,
+#   noExit: true,
+#   unknown: true,
+#   outer: true,
+#   reread: true,
+#   distinct: true,
+#   split: true,
+#   marker: true,
+#   turns: true,
+#   reset: true,
+#   full: true,
+#   plainFull: true,
+#   capped: true,
+#   recreated: true,
+#   tail: true
+# }
+# Subtest: timeline command formatting and lifecycle 1100
+ok 1 - timeline command formatting and lifecycle 1100
+  ---
+  duration_ms: 1427.165753
+  ...
+# 390 {
+#   started: true,
+#   merged: true,
+#   reading: true,
+#   noExit: true,
+#   unknown: true,
+#   outer: true,
+#   reread: true,
+#   distinct: true,
+#   split: true,
+#   marker: true,
+#   turns: true,
+#   reset: true,
+#   full: true,
+#   plainFull: true,
+#   capped: true,
+#   recreated: true,
+#   tail: true
+# }
+# Subtest: timeline command formatting and lifecycle 390
+ok 2 - timeline command formatting and lifecycle 390
+  ---
+  duration_ms: 1214.104802
+  ...
+# Subtest: command details wheel, keyboard and paused updates 1100
+ok 3 - command details wheel, keyboard and paused updates 1100
+  ---
+  duration_ms: 2815.955865
+  ...
+# Subtest: command details wheel, keyboard and paused updates 390
+ok 4 - command details wheel, keyboard and paused updates 390
+  ---
+  duration_ms: 2814.026101
+  ...
+# {
+#   isolated: true,
+#   source: true,
+#   explicit: true,
+#   invalidCode: true,
+#   detached: true,
+#   repeated: true,
+#   report: true
+# }
+# Subtest: command task batches preserve turn scope and sparse values
+ok 5 - command task batches preserve turn scope and sparse values
+  ---
+  duration_ms: 1014.376144
+  ...
+# {"width":1100,"squareCheckbox":true,"canSendWhileBusy":true,"realSteps":true,"immediate":true,"humanLatency":44.90000009536743,"retained":true,"sameAnswerText":true,"removals":0,"outputLatencies":[152.70000004768372,254.5,259.2000000476837,254.40000009536743],"readingPosition":30,"fullBody":true,"completeSteps":true,"noOverflow":true,"deduplicated":true,"failedBodyKept":true,"rolledBack":true,"reusedId":true,"stopped":true}
+# Subtest: incremental chat rendering at 1100px
+ok 6 - incremental chat rendering at 1100px
+  ---
+  duration_ms: 6430.488089
+  ...
+# {"width":390,"squareCheckbox":true,"canSendWhileBusy":true,"realSteps":true,"immediate":true,"humanLatency":44.200000047683716,"retained":true,"sameAnswerText":true,"removals":0,"outputLatencies":[160.40000009536743,249.29999995231628,258.90000009536743,254.79999995231628],"readingPosition":30,"fullBody":true,"completeSteps":true,"noOverflow":true,"deduplicated":true,"failedBodyKept":true,"rolledBack":true,"reusedId":true,"stopped":true}
+# Subtest: incremental chat rendering at 390px
+ok 7 - incremental chat rendering at 390px
+  ---
+  duration_ms: 6417.192003
+  ...
+# Subtest: runtime chat, tools, errors and unified feed 1100
+ok 8 - runtime chat, tools, errors and unified feed 1100
+  ---
+  duration_ms: 12530.005923
+  ...
+# Subtest: runtime chat, tools, errors and unified feed 390
+ok 9 - runtime chat, tools, errors and unified feed 390
+  ---
+  duration_ms: 12507.674481
+  ...
+# 1100 {
+#   bounded: true,
+#   tail: true,
+#   stable: true,
+#   paused: true,
+#   samePage: true,
+#   long: true,
+#   innerScroll: true,
+#   resumed: true,
+#   restored: true,
+#   fallback: true,
+#   browser: true,
+#   command: true,
+#   conclusion: true,
+#   success: true,
+#   unique: true,
+#   geometry: true,
+#   disposed: true
+# }
+# Subtest: unified steps, tail error and one follower 1100
+ok 10 - unified steps, tail error and one follower 1100
+  ---
+  duration_ms: 1841.645488
+  ...
+# 390 {
+#   bounded: true,
+#   tail: true,
+#   stable: true,
+#   paused: true,
+#   samePage: true,
+#   long: true,
+#   innerScroll: true,
+#   resumed: true,
+#   restored: true,
+#   fallback: true,
+#   browser: true,
+#   command: true,
+#   conclusion: true,
+#   success: true,
+#   unique: true,
+#   geometry: true,
+#   disposed: true
+# }
+# Subtest: unified steps, tail error and one follower 390
+ok 11 - unified steps, tail error and one follower 390
+  ---
+  duration_ms: 1823.465267
+  ...
+# {
+#   one: true,
+#   running: true,
+#   taskStopError: true,
+#   green: true,
+#   concurrent: true,
+#   cancelError: true,
+#   retry: true,
+#   independentStop: true,
+#   idle: true,
+#   sendError: true,
+#   sent: true,
+#   canSend: true,
+#   reading: true,
+#   visibleRestore: true,
+#   visibleStable: true
+# }
+# Subtest: single composer, persistent stop errors and draft concurrency
+ok 12 - single composer, persistent stop errors and draft concurrency
+  ---
+  duration_ms: 2818.546059
+  ...
+# Subtest: actual task navigation retains a single execution page 1100
+ok 13 - actual task navigation retains a single execution page 1100
+  ---
+  duration_ms: 11422.212869
+  ...
+# Subtest: actual task navigation retains a single execution page 390
+ok 14 - actual task navigation retains a single execution page 390
+  ---
+  duration_ms: 12031.375065
+  ...
+# Subtest: real wheel and keyboard in unified feed 1100
+ok 15 - real wheel and keyboard in unified feed 1100
+  ---
+  duration_ms: 2223.217472
+  ...
+# Subtest: real wheel and keyboard in unified feed 390
+ok 16 - real wheel and keyboard in unified feed 390
+  ---
+  duration_ms: 2618.069214
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 84635.96222

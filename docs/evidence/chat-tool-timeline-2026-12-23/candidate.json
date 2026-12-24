@@ -1,0 +1,8 @@
+{
+  "base": "3fe8d75e107a4e222f0359d3ee78520d8d959f61",
+  "files": {
+    "web/supervision-ui.js": "ebc916142daa8563633f40600955fe615a88f978949043dbe7ad6a07b0763d19",
+    "web/style.css": "93f84a4c9c8c6eb2512ae4d4d9312f7912cfd02e52427c7a5e4966787773ea17",
+    "web/tests/chat-tool-timeline.spec.mjs": "0345d72b2c0a3dbacab88d5756181722ef87bda449b10193f6193e29b8583f70"
+  }
+}

@@ -1,0 +1,13 @@
+AI工具时间轴：契约阶段独立审核（2026-12-23）
+
+结论：function_contracts阶段通过，无清单、steps、comment或正文未变证据阻断；可以进入实施，不代表实现或交付通过。
+
+- 独立程序核对function_contracts与已通过pseudocode：唯一CHAT_TOOL_TIMELINE函数的全部既有字段、signature、验收编号及steps逐项一致，总体验收编号亦一致。
+- web/supervision-ui.js首行CHAT_TOOL_TIMELINE注释与契约comment全文一致；新增前缀实际323字节。移除该一行后，正文SHA256独立计算等于scaffold-baseline及contracts-body-proof的原摘要，并与Git HEAD原文件逐字节相同；不是仅采信proof自报。
+- style.css摘要仍等于框架基线，git diff仅为supervision新增头注释；taskChatDialog及其内部执行逻辑尚未改变，无提前实施或新增占位要求。
+
+实施继续按通过伪代码：消息created_at先类型/日期校验且标注对话开始时间；原Map内时间轴节点原位更新，保留steps ol、纯文本全文、退出码0、open/焦点/内部阅读位置；局部移除卡片级联并对照执行行样式，保持唯一feed/跟随、消息及单按钮协议。
+
+后续验证按设计回执A1–A7与实际新增改范围核对；契约通过不替代宽窄操作、V8映射及原生构建/资产绑定/WebKit实证，不扩展为后端真实工具时间改造。
+
+本轮只读阶段产物及源码，独立执行字段/字节摘要计算；未修改源码、测试、设计或基线，未运行构建/行为测试，仅写本回执。

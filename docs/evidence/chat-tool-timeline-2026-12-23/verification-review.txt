@@ -1,0 +1,18 @@
+AI工具时间轴：阶段性验证审核（2026-12-23）
+
+结论：所审专项与增改映射行覆盖在下述范围有效，空工具区调整符合设计；验证尚未收口，不提前交付。
+
+- chat-test2.log完整4/4通过，首轮chat-test.log为2通过2失败，style-debug比较失败仍保留；新结果不改写原失败。当前读取的chat-final.log亦已完整4/4结束，但本轮只作阶段审核，不据此预判尚在整理的回归/原生交付证据。
+- 当前CSS增加.chat-tools:not(:has([role=listitem]))隐藏空区，范围局部、不改原steps ol；当前专项old断言同时核对旧正文/步骤、空list与工具区高度0，补上宽屏8px空白问题。后续资产绑定须对应这版CSS，不可复用隐藏规则加入前的原生包。
+- 已读专项源码：真实Chrome加载实际前端，使用模拟transport控制消息与活动。1100/390记录的row及summary抽样computed属性（font/line/weight/paddingTop/columns）与实际执行行一致，时间字号也比较；details边框/圆角/margin/背景有直接无卡片断言。不能把抽样属性比较扩大为所有computed属性完全相等或全页面像素级一致。
+- 时间覆盖合法时间、0、负值、缺失/null/字符串/非有限/超范围，datetime及未知显隐有断言；title/aria初始语义明确。状态与未知fallback、纯文本、多行及截断省略、退出码0、空字段、跨消息同step.id、原位节点/time/open/焦点/输出scrollTop与旧历史兼容均有观察。重复轮询不新增条目。
+- 交互用例真实wheel上下、Tab从summary进入command/output、PageDown滚动、pre顶/底继续wheel交还主feed均有断言；后者明确添加1100px测试余量并连续三次wheel，不声称首个事件立即交接。暂停后追加活动保留主feed位置，按钮仍暂停。PageUp已执行但无前后位置比较，不据此单独声称其方向效果已断言。
+- 独立只读解析当前git diff及v8-final，33份source逐字匹配样本，supervision-ui.js新增非空非注释映射24/24可测且命中，unmeasured/zero均空，与js-coverage.json一致。仅行首非空白位置的最内V8 range累计命中，不是分支/条件/每个表达式、CSS或全仓100%。未执行会重写JSON的原脚本。
+
+必要剩余项：完整16项有效回归及当前候选绑定；桌面构建完整完成、三源码Brotli与发行core/包摘要；含当前空区CSS的独立原生WebKit实际时间列/薄分隔/中文状态/详情及滚动键盘冒烟；最终归档候选、测试摘要与原日志。源码保持消息created_at仅为对话开始时间，不扩展真实工具时间或后端协议，不涉及task4。上述正在进行，不记为测试失败，也不能提前视为已通过。
+
+本轮只读源码与专项证据，独立执行覆盖复算，未修改源码/测试/设计，未重跑浏览器或构建，仅写本回执。
+
+原生及归档补证只读复核：已实际查看/tmp/am-chat-timeline/native的top、details、details-wheel、details-key四图，并确认与归档图逐字节相同。top显示三条消息工具时间轴、两成功一失败、左时间右命令与薄分隔，非工具卡片；details已展开命令与输出；wheel后主区和输出滚条可见变化；key图显示输出焦点框与内部滚条。截图与脚本只支持这些原生观察，Chrome负责精确节点/滚动断言，不推断真实工具执行成功或本轮原生完整交互覆盖。prepare-native确使用独立tasks目录、HTTP get取得revision后放入合成快照，属于UI准备，不是业务恢复。
+
+当前candidate三份文件摘要均匹配；manifest现有51项全部匹配；三源码对应Brotli资产解压逐字相等且压缩字节存在发行core，core与.run摘要均匹配。已核对README保留合成数据、坐标误点/缺workflow的测试准备失误及图形环境警告。当前归档regression-final是中途版本，活动日志也尚无完整TAP结束（本轮读到12项），因此不能据先前16项或摘要通过提前作本次最终交付结论；完整后须重新归档该日志并更新manifest。阶段性核对有效，最终结论等待用户明确提交收口。

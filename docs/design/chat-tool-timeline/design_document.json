@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "CHATSTYLE1",
+    "TIME1",
+    "DETAIL1",
+    "PRESERVE1"
+  ],
+  "content": "用户最新要求：AI 对话的工具步骤与既有执行时间轴一致，移除大卡片，左侧时间、右侧中文状态/工具/命令预览和薄分隔线。仅改 taskChatDialog 活动 DOM 及 chat-tools 样式；复用 execution-event、execution-command 和既有 CSS，不改工具解析、消息顺序、去重协议、单按钮及真实任务。chat-tools section 保留具名区域，内部增加 role=list 容器，每活动 role=listitem，包含 time 和原位 details。保持现有步骤 ol 独立，避免选择器混用。\n现有 activities 不含工具实际时间，使用所属消息 created_at（Unix秒）作为每行会话开始时间，time 的 title 和 aria-label 明确“对话开始时间”，不能伪称步骤发生时刻；仅接受有限数值且日期有效，0合法。缺失/null/字符串/无效日期时显示“时间未知”，无 datetime，不使用轮询时钟伪造。后端接口不变。\n状态沿现有中文映射，缺/未知状态显示状态未知，保留原退出码展示（0必须显示），全文命令输出保持 textContent 纯文本。首行命令预览160字，截断或多行加省略，展开详情显示完整。具名 pre tabIndex=0，复用 execution-command 限高断行和滚动、焦点样式；空字段隐藏不占行，状态文本可辨，不仅靠颜色。\n同 message id/step id 保留 Map 原节点、details.open、两个pre的焦点和scrollTop；只在字段文本改变时写入，修改前后恢复各自阅读位置；缺少 activities 的旧历史兼容为空。主feed/follower/滚动恢复完全沿原逻辑，不新增跟随器，不重新排序或去重实际不同工具。宽屏复用128px时间列，窄屏沿原460断点单列。\n验证：独立临时数据目录真实页面先复现无time且卡片边框，再新增真实浏览器专项覆盖1100/390时间/字体/边框与执行行一致，合法/缺失/错误时间、所有状态、长命令输出纯文本、重复刷新同节点、更新保留展开焦点和滚动、真实滚轮/键盘/边界交还主feed、暂停新消息不抢位置。复用聊天运行及统一页回归，不修改冻结测试。JS新增改可执行映射行100%V8实测，CSS用行为证据；原生web及桌面构建，Brotli源码/制品绑定，独立原生WebKit实测及限制如实记录。四阶段独立审核，最终归档候选、原日志和实际测量范围。",
+  "functions": []
+}

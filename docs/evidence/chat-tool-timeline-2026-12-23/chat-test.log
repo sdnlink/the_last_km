@@ -1,0 +1,96 @@
+TAP version 13
+# 1100 {
+#   comparable: false,
+#   noCard: true,
+#   semantics: true,
+#   initial: true,
+#   retained: true,
+#   failed: true,
+#   repeated: true,
+#   allStates: true,
+#   full: true,
+#   multiline: true,
+#   times: true,
+#   separate: true,
+#   old: true,
+#   zero: true,
+#   hidden: true
+# }
+# Subtest: chat tools share timeline format, time and identity 1100
+not ok 1 - chat tools share timeline format, time and identity 1100
+  ---
+  duration_ms: 3035.235773
+  location: '/home/skn/code/auto_moniter/web/tests/chat-tool-timeline.spec.mjs:32:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    comparable
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/chat-tool-timeline.spec.mjs:58:85)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# 390 {
+#   comparable: false,
+#   noCard: true,
+#   semantics: true,
+#   initial: true,
+#   retained: true,
+#   failed: true,
+#   repeated: true,
+#   allStates: true,
+#   full: true,
+#   multiline: true,
+#   times: true,
+#   separate: true,
+#   old: true,
+#   zero: true,
+#   hidden: true
+# }
+# Subtest: chat tools share timeline format, time and identity 390
+not ok 2 - chat tools share timeline format, time and identity 390
+  ---
+  duration_ms: 2825.04279
+  location: '/home/skn/code/auto_moniter/web/tests/chat-tool-timeline.spec.mjs:32:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    comparable
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/chat-tool-timeline.spec.mjs:58:85)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: chat timeline details wheel, keyboard and paused updates 1100
+ok 3 - chat timeline details wheel, keyboard and paused updates 1100
+  ---
+  duration_ms: 3423.456293
+  ...
+# Subtest: chat timeline details wheel, keyboard and paused updates 390
+ok 4 - chat timeline details wheel, keyboard and paused updates 390
+  ---
+  duration_ms: 3230.185918
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 2
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13025.152695

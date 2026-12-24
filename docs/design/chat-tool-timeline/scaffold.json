@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CHATSTYLE1",
+    "TIME1",
+    "DETAIL1",
+    "PRESERVE1"
+  ],
+  "content": "唯一既有父函数 taskChatDialog 的 render 活动块内创建时间轴节点和原位更新；未增加函数、依赖或后端变更。web/style.css替换旧chat-tools卡片规则，作用域限chat-tools，复用execution-event/command基础规则和响应式断点，8px行内距与执行行相同。真实函数签名在web/supervision-ui.js:323，body本阶段不改。新增web/tests/chat-tool-timeline.spec.mjs与原11项回归；构建web与portable桌面。",
+  "functions": [
+    {
+      "id": "CHAT_TOOL_TIMELINE",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "export function taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "CHATSTYLE1",
+        "TIME1",
+        "DETAIL1",
+        "PRESERVE1"
+      ],
+      "location": "既有父函数，render函数的activities块；Map节点保留，时间纯展示、预览和具名pre原位更新。"
+    }
+  ]
+}

@@ -1134,10 +1134,12 @@ main:has(> .task-page.has-task-chat) {padding-inline:16px;}
 /* Runtime chat keeps task output and human messages in one scroll surface. */
 form input[type="checkbox"] {height:14px;min-height:14px;max-height:14px;min-width:14px;max-width:14px;}
 .task-toolbar>.task-actions {margin-left:auto;justify-content:flex-end;justify-self:end;}
-.chat-tools details {margin:5px 0;color:var(--muted);font-size:12px;}
-.chat-tools summary {overflow-wrap:anywhere;cursor:pointer;}
-.chat-tools pre {white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;padding:8px;background:var(--surface);}
-.chat-tools [data-tool-status="failed"]>summary {color:var(--danger-text);}
+/* Chat activities reuse execution rows instead of tool cards. */
+.chat-tools {white-space:normal;padding:4px 20px;}
+.chat-tools:not(:has([role="listitem"])) {display:none;}
+.chat-tools .execution-event {padding:8px 0;}
+.chat-tools .execution-event>details>summary {font-weight:400;color:var(--text);}
+@media(max-width:460px) {.chat-tools {padding:0 16px;}}
 
 /* One scroll surface for task records, replies and expanded output. */
 .execution-feed-heading {flex:none;}

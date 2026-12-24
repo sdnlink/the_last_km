@@ -1,0 +1,88 @@
+TAP version 13
+# computed styles {"row":{"font":"12px","line":"21.6px","weight":"400","padding":"8px","columns":"128px 936px"},"reference":{"font":"12px","line":"21.6px","weight":"400","padding":"8px","columns":"128px 896px"},"summary":{"font":"12px","line":"21.6px","weight":"400","padding":"0px","columns":"none"},"referenceSummary":{"font":"12px","line":"21.6px","weight":"400","padding":"0px","columns":"none"}}
+# 1100 {
+#   comparable: false,
+#   noCard: true,
+#   semantics: true,
+#   initial: true,
+#   retained: true,
+#   failed: true,
+#   repeated: true,
+#   allStates: true,
+#   full: true,
+#   multiline: true,
+#   times: true,
+#   separate: true,
+#   old: true,
+#   zero: true,
+#   hidden: true
+# }
+# Subtest: chat tools share timeline format, time and identity 1100
+not ok 1 - chat tools share timeline format, time and identity 1100
+  ---
+  duration_ms: 2831.765003
+  location: '/home/skn/code/auto_moniter/web/tests/chat-tool-timeline.spec.mjs:32:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    comparable
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/chat-tool-timeline.spec.mjs:59:85)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# computed styles {"row":{"font":"11px","line":"19.8px","weight":"400","padding":"8px","columns":"364px"},"reference":{"font":"11px","line":"19.8px","weight":"400","padding":"8px","columns":"332px"},"summary":{"font":"12px","line":"21.6px","weight":"400","padding":"0px","columns":"none"},"referenceSummary":{"font":"12px","line":"21.6px","weight":"400","padding":"0px","columns":"none"}}
+# 390 {
+#   comparable: false,
+#   noCard: true,
+#   semantics: true,
+#   initial: true,
+#   retained: true,
+#   failed: true,
+#   repeated: true,
+#   allStates: true,
+#   full: true,
+#   multiline: true,
+#   times: true,
+#   separate: true,
+#   old: true,
+#   zero: true,
+#   hidden: true
+# }
+# Subtest: chat tools share timeline format, time and identity 390
+not ok 2 - chat tools share timeline format, time and identity 390
+  ---
+  duration_ms: 2831.233846
+  location: '/home/skn/code/auto_moniter/web/tests/chat-tool-timeline.spec.mjs:32:31'
+  failureType: 'testCodeFailure'
+  error: |-
+    comparable
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/chat-tool-timeline.spec.mjs:59:85)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6162.36332

@@ -1,0 +1,20 @@
+AI工具时间轴：设计阶段独立审核（2026-12-23）
+
+结论：设计阶段通过，无确定性设计阻断；仅通过本阶段，不代表框架、实施或交付通过。
+
+已读取design_document.json、taskChatDialog活动渲染、执行时间轴及相关CSS、reproduction.json。现工具直接为details卡片，无时间列；复现记录为tools=1、timeColumns=0、border=1px、radius=10px、display=block，与本次用户要求的差距一致。复现JSON仅支持其记录范围，本轮未重跑浏览器。
+
+设计范围充分：在原消息工具区域内增加有语义的时间轴行，沿用execution-event/execution-command与原Map，不重排消息或改活动去重协议；中文状态/工具/首行命令、160预览省略、具名可聚焦全文pre、退出码0、薄分隔及响应式布局方向符合用户要求。created_at仅作对话开始时间，title/aria明确语义，0合法，无效值显示未知且不伪造datetime；不要求后端新增实际工具时间。原位更新保留details/pre/open/焦点/scrollTop，主feed与唯一跟随器沿用，不扩展单按钮或后端范围。
+
+后续框架/伪代码落实检查（非新增范围）：现.chat-tools details的margin/color/font及浏览器details默认边框，与新execution-event>details规则存在级联关系；须局部移除/覆盖卡片边框、圆角、背景和多余margin，不能仅加class便宣称相同。执行列表当前8px行内距与通用execution-event的15px不同，明确以实际执行行computed style对照。data-tool-status应置于复用CSS预期的行节点，失败文字颜色及pre焦点样式不能因旧选择器失效。保留现有步骤ol选择器，列表可用div role=list/listitem避免误选；空工具区不留卡片占位。
+
+独立最小验收清单（当前尚未实施）：
+A1 外观/语义：1100与390宽，同屏放执行行及聊天工具行，对比时间字号、命令字号、行高/对齐及薄底边；确认工具无整圈卡片/圆角背景，宽屏128px时间列、窄屏单列、无横向溢出。list/listitem及执行步骤区域可访问，独立steps ol仍正常。
+A2 时间：同一消息两活动均显示该消息created_at且标识“对话开始时间”，datetime与Unix秒一致；含0、合法负值、缺失/null/字符串/非有限数值/超Date范围。无效无datetime，重复轮询不改成当前时间；仅修改消息created_at时允许更新显示，不伪称步骤时刻。
+A3 内容：执行中/成功/失败/中断/未知及缺状态，状态有文字不只颜色；退出码0与非零保留，缺失不显空标签。命令含换行或超过160有省略，详情原文不截；HTML样字符串只作文本，空命令/输出隐藏不占行。
+A4 身份/兼容：同message+step重复刷新不增行，状态/输出变化仍同time/details/pre节点；不同消息复用同step.id不合并；旧消息缺activities为空且正文、步骤、错误、重试保持，未改排序或去重协议。
+A5 原位阅读：展开长输出，聚焦pre并滚到中段，更新同活动输出及状态后open/焦点/节点不变，内部位置保留（缩短时允许合法夹限）；无字段变化不重建工具节点。
+A6 滚动/键盘：可见命中pre真实wheel上下、Tab进入/焦点可见、PageUp/PageDown可滚；预先确保主feed有滚动余量，内部顶/底继续wheel能交还主feed。暂停跟随后追加活动/输出不强制拉到底，显式恢复跟随正常，无第二follower。
+A7 回归/交付：复用有效聊天运行/渲染及统一页面回归，核对单按钮、正文、会话恢复未退化；原生web/desktop构建、当前源码Brotli与制品绑定及独立WebKit截图/操作核验。新增改JS映射行按实际V8样本测量，CSS以几何和交互验收，不扩大全分支或全仓结论，保留原失败与环境限制。
+
+本轮仅只读设计、复现数据及现有源码/CSS，未修改源码、设计或测试，未运行构建或行为测试，仅写本回执。

@@ -1,0 +1,14 @@
+AI工具时间轴：实施静态审核（2026-12-23）
+
+结论：实施静态审核通过，当前diff未发现违背已审契约的确定性阻断。仅可继续行为验证，不提前作交付结论。
+
+- taskChatDialog签名与范围未变。消息原steps ol及其选择器保持，工具具名section内新增div role=list，活动为execution-event/execution-command的role=listitem，time与details左右布局；每消息独立toolNodes Map仍按step.id原位复用，不改变消息顺序或后端协议。
+- created_at先校验number且有限，再按秒构造Date并校验有效性；0及有效负值不被误判，非法移除datetime并显示时间未知。合法ISO及本地h23格式与执行行一致，title/aria明确对话开始时间，不把已有生成计时器当工具实际时间。时间属性随行更新，显示文字仅差异写入。
+- 中文状态与未知fallback保持，命令首行160及多行/截断省略落实；命令/输出全文走textContent，退出码沿原显示保留0。两pre具名、tabIndex=0、空值隐藏；文本变化才更新并恢复各自scrollTop，同一details/pre/time及open/焦点未被替换。实际夹限和焦点/位置保持仍需浏览器验证。
+- CSS已删除旧chat-tools卡片规则，局部white-space正常及8px行内距；复用execution-event无边框/圆角/背景的details、128px时间列及460窄屏断点，summary为12px/1.8/400。行data-tool-status与通用失败规则匹配，失败选择器比局部普通文字颜色更具体，不被新规则覆盖；通用command pre限高/断行/焦点/overscroll:auto保持。主feed/跟随器、单按钮、正文/重试路径未改。
+
+后续必要验证按A1–A7：实际computed style对照与薄分隔、时间异常及时间属性更新、同消息重复更新及跨消息同step.id、长输出原位阅读/焦点/open、真实wheel/键盘/边界交还主feed与暂停行为。新增专项尚未完成，本回执不引用其为通过；有效聊天/统一页回归、增改行实测覆盖和原生构建/资产绑定/WebKit证据另审，不涉及真实task4。
+
+本轮仅只读实际git diff、活动块、CSS级联及已审契约，未修改源码、测试或设计，未运行构建/行为测试，仅写本回执。
+
+CSS补充静态复核：当前.chat-tools采用4px 20px，460px及以下覆盖0 16px，与.execution-events对应容器规则一致；行padding8px、summary和失败色级联仍保持。该调整在已审“与执行列表时间轴一致”范围内，无需扩展后端或设计范围。尚未取得重编后的完整专项结果，不能将原chat-test.log的2通过2失败或style-debug.log的比较失败改称通过。另注意无activities消息仍含空list，宽屏容器上下padding会留8px空白；后续可用空列表条件去除该空白，并在旧历史兼容/空工具区验收时观察，不应据此宣称已有可见工具卡片。该容器内距静态一致性不替代实际对齐、窄屏宽度和无溢出复测。

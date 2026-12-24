@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "RP1",
+    "RP2",
+    "RP3"
+  ],
+  "functions": [
+    {
+      "id": "RP-CAPTURE",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "capture_invalid",
+      "steps": [
+        "原报告原样保存并记录实际来源 phase",
+        "清除 pending 和 pending_phase；不改 failed_stage、预算、报告修正次数或 checkpoint",
+        "所有拒绝入口共用；清除报告时同步清除来源字段",
+        "交付补证回退、输入更新和诊断清理同步清除 invalid_report_phase"
+      ],
+      "comment": "RP-CAPTURE：原样保存被拒报告及来源阶段，只清除待投递报告，不改业务失败阶段、历史或预算。"
+    },
+    {
+      "id": "RP-SELECT",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "selected",
+      "steps": [
+        "优先 pending 与其 pending_phase，否则 invalid_report 与其 invalid_report_phase",
+        "历史无来源字段时使用当前检查点；不选取遗留 failed_stage",
+        "如阶段为 Waiting，只接受绑定一致的等待记录 resume_phase；缺失或损坏则明确报错",
+        "draft/correct 共用该阶段构造模板、版本摘要及校验，原事务保存审计"
+      ],
+      "comment": "RP-SELECT：待投递和被拒报告分别绑定其来源；历史回退至检查点和同绑定等待记录，绝不借用旧 failed_stage。"
+    }
+  ],
+  "review": "已核对各保存与清理入口，阶段来源取路由开始前快照；新字段 serde default/skip None 保持历史兼容。待临时仓库复现后实施。"
+}

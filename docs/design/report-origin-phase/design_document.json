@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "RP1",
+    "RP2",
+    "RP3"
+  ],
+  "content": "RP1：被拒报告单独持久化 invalid_report_phase，来源取实际调用或路由阶段，不借用旧业务失败阶段。RP2：report-draft/retry-report 共用选择规则，pending 报告用 pending_phase，invalid 报告用其来源；历史无字段数据采用检查点或绑定等待记录，歧义时拒绝而非猜 execute。revision 包含真实阶段。RP3：原报告、审计、已接收项、候选和累计预算保持；校验失败不得写入。用独立临时仓库复现，覆盖新旧字段、等待恢复、过期 revision、事务恢复与格式修正上限。现场仅补 plan[7].criterion_ids；Swift 改动留原授权派单。回滚还原源代码，已有额外字段可按 serde 默认兼容。",
+  "review": "本会话核对用户要求和原始第367轮上下文，非独立模型 Reviewer",
+  "functions": []
+}

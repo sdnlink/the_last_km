@@ -5910,13 +5910,18 @@ fn an_invalid_planning_report_can_be_corrected_from_its_saved_waiting_stage() {
     let id = task["id"].as_str().unwrap();
     session.start_task(id, |_| {}).unwrap().join().unwrap();
     let run = data.join("native-runs").join(id);
-    let original = agent_workflow::read(&run).unwrap();
+    let mut original = agent_workflow::read(&run).unwrap();
     assert!(original.pending.is_none());
     assert!(original.invalid_report.is_some());
+    assert_eq!(original.invalid_report_phase, Some(RunPhase::Plan));
+    original.failed_stage = Some(RunPhase::Execute);
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&original).unwrap()).unwrap();
     let draft = session
         .task_operation(id, "report-draft", json!({}))
         .unwrap();
     assert_eq!(draft["stage"], "plan");
+    let initial_checkpoint = open_run(&original.checkpoint_directory, &original.binding).unwrap();
+    let original_report = fs::read(run.join("turns/000001/report.json")).unwrap();
     let mut report = draft["report"].clone();
     report["plan"][0]["criterion_ids"] = json!(["data:1", "data:2"]);
     session
@@ -5926,6 +5931,14 @@ fn an_invalid_planning_report_can_be_corrected_from_its_saved_waiting_stage() {
             json!({"report":report,"revision":draft["revision"]}),
         )
         .unwrap();
+    let corrected = agent_workflow::read(&run).unwrap();
+    assert_eq!(corrected.calls, original.calls);
+    assert_eq!(corrected.elapsed_seconds, original.elapsed_seconds);
+    assert_eq!(corrected.failed_stage, original.failed_stage);
+    assert_eq!(corrected.pending_phase, Some(RunPhase::Plan));
+    assert!(corrected.invalid_report.is_none() && corrected.invalid_report_phase.is_none());
+    assert_eq!(open_run(&corrected.checkpoint_directory, &corrected.binding).unwrap().budget, initial_checkpoint.budget);
+    assert_eq!(fs::read(run.join("turns/000001/report.json")).unwrap(), original_report);
     session
         .task_operation(id, "budget", json!({"max_agent_calls":30}))
         .unwrap();

@@ -435,6 +435,7 @@ pub(super) fn publish(
         }
         state.report_repairs = 0;
         state.invalid_report = None;
+        state.invalid_report_phase = None;
         save_run(&state.checkpoint_directory, &checkpoint).map_err(err)?;
         state.pending = None;
         state.pending_phase = None;

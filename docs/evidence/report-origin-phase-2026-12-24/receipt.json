@@ -1,0 +1,61 @@
+{
+  "base_commit": "81d00f9052593a5022a04e33cbb1bff84597b445",
+  "requirements": [
+    "RP1 preserve invalid report origin phase",
+    "RP2 draft/retry use same phase, template and revision",
+    "RP3 preserve history, accepted items and budget; only amend original T-6 criterion IDs"
+  ],
+  "reproduction": "Independent temporary Git project: old failed_stage=execute incorrectly selected execute for a plan_assignments report. Red assertion retained.",
+  "source_sha256": {
+    "crates/auto-monitor-core/src/agent_workflow.rs": "a4ec3d149ea6e5f23f15dc0be23e13b5d63466491e0fa147e619d2c96ba275c7",
+    "crates/auto-monitor-core/src/agent_report_correction.rs": "01b7493e9b454bee91b4850812f39c9501a417779028df2a3008acd905ffbc6e",
+    "crates/auto-monitor-core/src/agent_management.rs": "04de255b767cda4cde581c874db2f0658a9eb50ca1ab23b86e5f9ca27ee21f7f",
+    "crates/auto-monitor-core/src/agent_delivery.rs": "7ceeb64f03ccf3265bac54540513fa0153d3bd91fb07feaca1e90b73d2072409",
+    "crates/auto-monitor-core/src/input_review.rs": "16076413cf4a220aa5a96e7b5fc3264803237f7140ee32c2304f786a9882e066"
+  },
+  "validation": {
+    "core": "197 passed, 11 original ignored; additional spec-origin regression 1 passed",
+    "report_recovery": "18 passed without instrumentation and 18 passed with instrumentation",
+    "structured_workflow": "32 passed, 4 original ignored",
+    "full_instrumented_agent_workflow": "165 passed, 1 failed, 5 ignored; original failure retained",
+    "file_limit_rerun": "1 passed uninstrumented; profile output conflicts with file-limited instrumented child; no test weakened",
+    "coverage": {
+      "crates/auto-monitor-core/src/agent_delivery.rs": {
+        "measured": 1,
+        "hit": 1,
+        "uncovered": []
+      },
+      "crates/auto-monitor-core/src/agent_management.rs": {
+        "measured": 1,
+        "hit": 1,
+        "uncovered": []
+      },
+      "crates/auto-monitor-core/src/agent_report_correction.rs": {
+        "measured": 14,
+        "hit": 14,
+        "uncovered": []
+      },
+      "crates/auto-monitor-core/src/agent_workflow.rs": {
+        "measured": 12,
+        "hit": 12,
+        "uncovered": []
+      },
+      "crates/auto-monitor-core/src/input_review.rs": {
+        "measured": 1,
+        "hit": 1,
+        "uncovered": []
+      }
+    },
+    "coverage_scope": "29/29 changed LLVM mapped production executable lines across 5 files; test code excluded. Exported each test binary separately; corrupt limited-child profile excluded with warning retained. Initial combined LLVM export failed and was not used.",
+    "static": "git diff --check passed; clippy -D warnings -A clippy::needless_borrow passed (existing console_session needless_borrow issue scoped as in prior work)"
+  },
+  "review": "Self-session staged source and original receipt review; not independent model Reviewer",
+  "native": {
+    "launcher": "dist/native/linux-x86_64/auto-monitor-desktop",
+    "core_sha256": "efafa5285dcf21a7b78231651ee1892af47814a97d26ad88644f61d9b584552e",
+    "build": "Final CLI and native desktop builds passed",
+    "window": "Visible window found by PID on Xvfb, final build, host glibc 2.28 with app-private runtime",
+    "scope": "Window startup only; no App business acceptance claimed"
+  },
+  "field_validation": "正式入口的阶段选择、最小报告修正、预算保留和实际续审已核对；后续提交绑定不一致保持受阻。现场任务编号、候选、revision、审计路径和原始回执只保存在本机任务数据中。"
+}

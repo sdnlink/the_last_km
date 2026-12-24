@@ -396,6 +396,7 @@ fn execute_request(run: &Path, folder: PathBuf, control: &AtomicU8) -> Result<Ou
         state.merge_verification = None;
         if diagnosis.is_some() {
             state.invalid_report = None;
+            state.invalid_report_phase = None;
             state.last_error.clear();
             checkpoint.receipts.retain(|key, _| key == "/input/queue-analysis");
         }

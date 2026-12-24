@@ -1,0 +1,25 @@
+    Finished `test` profile [unoptimized] target(s) in 0.33s
+     Running tests/agent_workflow.rs (target/debug/deps/agent_workflow-114f93a6eec457ba)
+
+running 18 tests
+test evolution_plan_reports_a_dirty_additional_repository_and_starts_no_models ... ok
+test current_run_bindings_in_planning_reports_advance_without_repeated_model_calls ... ok
+test paseo_cleanup_waits_without_spending_calls_and_preserves_pending_report ... ok
+test corrected_report_keeps_original_output_requires_current_binding_and_resumes_the_candidate ... ok
+test malformed_worker_report_is_repaired_readonly_without_repeating_implementation ... ok
+test interrupted_plan_recovers_terminal_usage_and_captured_report_once_before_next_call ... ok
+test business_progress_and_immutable_git_conclusions_survive_worktree_cleanup_and_report_edits ... ok
+test readonly_report_is_rejected_if_an_external_executor_changes_the_candidate ... ok
+test chat_reports_stdout_provider_failure_and_accepts_pending_messages ... ok
+test an_invalid_planning_report_can_be_corrected_from_its_saved_waiting_stage ... ok
+test relative_artifact_reports_route_without_reexecuting_worker_and_keep_resolution_audit ... ok
+test removed_master_resolves_to_main_only_with_accepted_delivery_and_preserves_reports ... ok
+test paseo_completed_report_survives_archive_failure_without_repeating_planning ... ok
+test report_correction_transaction_recovers_after_audit_write_failure ... ok
+test save_and_pause_retains_the_captured_report_then_resumes_and_acknowledges_once ... ok
+test invalid_or_absent_reports_exhaust_two_repairs_and_wait_for_human_without_arbitration ... ok
+test saved_referee_run_binding_without_an_assignment_reuses_the_report_on_resume ... ok
+test rejected_referee_reports_resume_with_a_new_readonly_repair_instead_of_replaying ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 153 filtered out; finished in 8.68s
+

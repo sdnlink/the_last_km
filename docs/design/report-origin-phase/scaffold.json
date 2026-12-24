@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "RP1",
+    "RP2",
+    "RP3"
+  ],
+  "content": "复用 WorkflowState、selected、draft、correct 和报告事务；增加 capture_invalid 辅助函数统一迁移 pending 与来源阶段。暂不修改可执行逻辑。 清理入口同时覆盖 agent_delivery 的补证回退与 input_review 的诊断分支，防止来源字段遗留。",
+  "functions": [
+    {
+      "id": "RP-CAPTURE",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "capture_invalid",
+      "signature": "capture_invalid(state: &mut WorkflowState, phase: RunPhase, report: Value)"
+    },
+    {
+      "id": "RP-SELECT",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "selected",
+      "signature": "selected(directory: &Path, state: &WorkflowState, checkpoint: &RunCheckpoint)"
+    },
+    {
+      "id": "RP-STATE",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "WorkflowState.invalid_report_phase",
+      "signature": "Option<RunPhase>"
+    }
+  ],
+  "review": "设计逐项核对通过；复用现有入口，不调整业务校验或自动重试预算。"
+}

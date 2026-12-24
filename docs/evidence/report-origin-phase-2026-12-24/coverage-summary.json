@@ -1,0 +1,27 @@
+{
+  "crates/auto-monitor-core/src/agent_delivery.rs": {
+    "measured": 1,
+    "hit": 1,
+    "uncovered": []
+  },
+  "crates/auto-monitor-core/src/agent_management.rs": {
+    "measured": 1,
+    "hit": 1,
+    "uncovered": []
+  },
+  "crates/auto-monitor-core/src/agent_report_correction.rs": {
+    "measured": 14,
+    "hit": 14,
+    "uncovered": []
+  },
+  "crates/auto-monitor-core/src/agent_workflow.rs": {
+    "measured": 12,
+    "hit": 12,
+    "uncovered": []
+  },
+  "crates/auto-monitor-core/src/input_review.rs": {
+    "measured": 1,
+    "hit": 1,
+    "uncovered": []
+  }
+}

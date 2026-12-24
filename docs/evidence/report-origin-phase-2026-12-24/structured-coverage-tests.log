@@ -1,0 +1,68 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 1m 13s
+     Running tests/structured_workflow.rs (target/debug/deps/structured_workflow-f59819d765aff0a4)
+
+running 36 tests
+test bugfix_does_not_invoke_worker_when_reproduction_already_passes ... ok
+test candidate_printed_lcov_cannot_replace_controller_collected_coverage ... ok
+test accepts_long_design_and_resumes_coverage_after_preparation has been running for over 60 seconds
+test approved_worker_change_refreezes_only_authorized_requirements_and_checks has been running for over 60 seconds
+test bugfix_freezes_reproduction_before_worker_diagnoses_and_plans has been running for over 60 seconds
+test bugfix_requires_a_failing_baseline_threshold_and_all_candidate_repetitions_to_pass has been running for over 60 seconds
+test changed_design_or_tag_blocks_git_and_resumes_with_saved_review has been running for over 60 seconds
+test checks_cannot_redirect_coordinator_logs_through_writable_scratch has been running for over 60 seconds
+test design_freeze_recovers_saved_review_before_first_worker_dispatch has been running for over 60 seconds
+test checks_cannot_redirect_coordinator_logs_through_writable_scratch ... ok
+test bugfix_freezes_reproduction_before_worker_diagnoses_and_plans ... ok
+test design_freeze_recovers_saved_review_before_first_worker_dispatch ... ok
+test bugfix_requires_a_failing_baseline_threshold_and_all_candidate_repetitions_to_pass ... ok
+test accepts_long_design_and_resumes_coverage_after_preparation ... ok
+test exhausted_code_attempts_use_referee_before_one_final_verified_retry has been running for over 60 seconds
+test failed_arbitration_check_requires_worker_and_objective_gate_before_review has been running for over 60 seconds
+test exhausted_code_attempts_use_referee_before_one_final_verified_retry ... ok
+test feature_requires_reported_and_covered_changed_lines_before_reviewer has been running for over 60 seconds
+test feature_uses_frozen_reviewer_test_without_preconfigured_commands has been running for over 60 seconds
+test historical_pending_design_freeze_keeps_its_recorded_assignment_numbers has been running for over 60 seconds
+test integration_regression_keeps_target_unchanged_until_repaired_candidate_passes has been running for over 60 seconds
+test feature_uses_frozen_reviewer_test_without_preconfigured_commands ... ok
+test native_llvm_profiles_produce_candidate_bound_incremental_coverage ... ignored, requires LLVM 13 compiler and profile runtime; run explicitly on the native acceptance host
+test historical_pending_design_freeze_keeps_its_recorded_assignment_numbers ... ok
+test failed_arbitration_check_requires_worker_and_objective_gate_before_review ... ok
+test project_policy_measures_changed_code_without_a_reviewer_coverage_rule ... ignored, requires LLVM 13 compiler and profile runtime; run explicitly on the native acceptance host
+test feature_requires_reported_and_covered_changed_lines_before_reviewer ... ok
+test managed_plan_lock_module_gate_and_terminal_retry_survive_restart has been running for over 60 seconds
+test integration_regression_keeps_target_unchanged_until_repaired_candidate_passes ... ok
+test approved_worker_change_refreezes_only_authorized_requirements_and_checks ... ok
+test per_requirement_design_review_blocks_partial_acceptance_and_retains_unchanged_approval has been running for over 60 seconds
+test planning_repairs_red_precheck_collision_without_implementing_or_dropping_the_precheck has been running for over 60 seconds
+test publication_rechecks_missing_objective_report_and_changed_objective_log has been running for over 60 seconds
+test publication_rechecks_missing_or_changed_integration_reports has been running for over 60 seconds
+test readonly_fix_response_requires_implementation_reverification_and_explicit_closure has been running for over 60 seconds
+test changed_design_or_tag_blocks_git_and_resumes_with_saved_review ... ok
+test per_requirement_design_review_blocks_partial_acceptance_and_retains_unchanged_approval ... ok
+test refactor_checks_green_baseline_and_protects_existing_test_files has been running for over 60 seconds
+test refactor_stops_when_baseline_metric_cannot_be_measured ... ok
+test planning_repairs_red_precheck_collision_without_implementing_or_dropping_the_precheck ... ok
+test readonly_fix_response_requires_implementation_reverification_and_explicit_closure ... ok
+test restoring_the_frozen_project_policy_resumes_through_the_supervisor ... ok
+test managed_plan_lock_module_gate_and_terminal_retry_survive_restart ... ok
+test refactor_checks_green_baseline_and_protects_existing_test_files ... ok
+test role_artifact ... ignored, invoked as a real isolated role process
+test referee_can_request_only_frozen_checks_and_receives_candidate_bound_results has been running for over 60 seconds
+test rejected_worker_change_resumes_implementation_under_same_spec has been running for over 60 seconds
+test repeated_detail_rejection_arbitrates_only_that_requirement has been running for over 60 seconds
+test referee_can_request_only_frozen_checks_and_receives_candidate_bound_results ... ok
+test publication_rechecks_missing_objective_report_and_changed_objective_log ... ok
+test submitted_directions_do_not_replace_a_delivery_waiting_for_evidence ... ignored, requires LLVM 13 compiler and profile runtime; run explicitly on the native acceptance host
+test rejected_worker_change_resumes_implementation_under_same_spec ... ok
+test repeated_detail_rejection_arbitrates_only_that_requirement ... ok
+test reviewer_requirement_dependency_blocks_incomplete_worker_plan_until_repaired has been running for over 60 seconds
+test reviewer_requirement_dependency_blocks_incomplete_worker_plan_until_repaired ... ok
+test reviewer_requirement_document_conflict_blocks_worker_until_recovered ... ok
+test runs_baseline_checks_and_only_reviews_verified_candidates_then_routes_disputes ... ok
+test publication_rechecks_missing_or_changed_integration_reports ... ok
+test sequential_design_review_resumes_after_an_already_routed_detail_report ... ok
+test worker_design_rejects_cross_requirement_submission_then_resumes_from_saved_detail ... ok
+
+test result: ok. 32 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 382.22s
+

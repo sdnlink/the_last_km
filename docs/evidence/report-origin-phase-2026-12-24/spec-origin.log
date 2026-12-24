@@ -1,0 +1,9 @@
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 26.56s
+     Running unittests src/lib.rs (target/debug/deps/auto_monitor_core-b3432ca519512c9b)
+
+running 1 test
+test agent_workflow::edge_tests::incompatible_spec_script_captures_the_original_plan_phase_before_repair ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 208 filtered out; finished in 0.09s
+

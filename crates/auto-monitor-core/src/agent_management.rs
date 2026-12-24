@@ -399,6 +399,7 @@ pub(super) fn update_input(
     state.pending = None;
     state.pending_phase = None;
     state.invalid_report = None;
+    state.invalid_report_phase = None;
     state.report_repairs = 0;
     state.failed_stage = None;
     state.merge_verification = None;

@@ -413,6 +413,8 @@ pub struct WorkflowState {
     pub report_repairs: u8,
     #[serde(default)]
     pub invalid_report: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invalid_report_phase: Option<RunPhase>,
     #[serde(default)]
     pub active_since: Option<u64>,
     #[serde(default)]
@@ -1003,6 +1005,7 @@ pub fn initialize(directory: &Path, id: &str, mut config: AgentTask) -> Result<(
         last_input_id: 0,
         report_repairs: 0,
         invalid_report: None,
+        invalid_report_phase: None,
         active_since: None,
         execution_receipts: vec![],
         sessions: BTreeMap::new(),
@@ -1207,6 +1210,7 @@ pub fn run(
             if matches!(checkpoint.phase, RunPhase::Coverage | RunPhase::PlanAssignments) {
                 state.report_repairs = 0;
                 state.invalid_report = None;
+                state.invalid_report_phase = None;
                 state.last_error.clear();
             }
             if checkpoint.phase == RunPhase::Execute {
@@ -1217,6 +1221,7 @@ pub fn run(
                     // acknowledged the review. Keep the candidate's binding.
                     state.report_repairs = 0;
                     state.invalid_report = None;
+                    state.invalid_report_phase = None;
                 } else {
                     checkpoint.receipts.remove("/worker/input-tree");
                 save_run(&journal, &checkpoint).map_err(err)?;
@@ -1234,8 +1239,9 @@ pub fn run(
                     turn::validated_report(checkpoint.phase, &state, &checkpoint, report)
                 {
                     state.last_error = error;
-                    state.invalid_report = state.pending.take();
-                    state.pending_phase = None;
+                    let phase = state.pending_phase.unwrap_or(checkpoint.phase);
+                    let report = state.pending.take().unwrap();
+                    report_correction::capture_invalid(&mut state, phase, report);
                     persist(directory, &mut state)?;
                     emit(
                         "stdout",
@@ -1528,6 +1534,7 @@ pub fn run(
                     state.last_error = reason;
                     state.failed_stage = Some(checkpoint.phase);
                     state.invalid_report = None;
+                    state.invalid_report_phase = None;
                     state.report_repairs = 0;
                     persist(directory, &mut state)?;
                     checkpoint.phase = RunPhase::Recover;
@@ -1549,7 +1556,7 @@ pub fn run(
                 let requirements = crate::workflow_contract::draft(proposal)?.unwrap_or_default();
                 let tests = crate::workflow_contract::replanning_tests(&checkpoint, proposal, &requirements)?;
                 if let Err(reason) = verification::validate_test_shells(&tests) {
-                    state.invalid_report = Some(proposal.clone());
+                    report_correction::capture_invalid(&mut state, RunPhase::Plan, proposal.clone());
                     state.last_error = format!("report-format: {reason}");
                     state.report_repairs = 1;
                     checkpoint.phase = RunPhase::Plan;
@@ -1985,6 +1992,7 @@ pub fn run(
         let mut source_blocked = None;
         let mut frozen_evidence_blocked = None;
         let mut signoff_snapshot_error = None;
+        let report_phase = state.pending_phase.unwrap_or(checkpoint.phase);
         let routing = (|| -> Result<(), String> {
             let mut report =
                 turn::validated_report(checkpoint.phase, &state, &checkpoint, &report)?;
@@ -2576,9 +2584,7 @@ pub fn run(
                 ))
                 && state.report_repairs < 2
             {
-                state.invalid_report = Some(report);
-                state.pending = None;
-                state.pending_phase = None;
+                report_correction::capture_invalid(&mut state, report_phase, report);
                 state.report_repairs += 1;
                 persist(directory, &mut state)?;
                 continue;
@@ -2586,9 +2592,7 @@ pub fn run(
             let correcting_cycle_plan = phase_progress::awaiting_revised_plan(&checkpoint)
                 && matches!(checkpoint.phase, RunPhase::Plan | RunPhase::PlanAssignments | RunPhase::Coverage);
             if rejected_recovery || error.starts_with("report-format:") || state.config.managed_plan {
-                state.invalid_report = Some(report);
-                state.pending = None;
-                state.pending_phase = None;
+                report_correction::capture_invalid(&mut state, report_phase, report);
                 if correcting_cycle_plan {
                     error = phase_progress::block_replan(&mut checkpoint, &error);
                     state.last_error = error.clone();
@@ -2654,6 +2658,7 @@ pub fn run(
         state.pending_phase = None;
         state.report_repairs = 0;
         state.invalid_report = None;
+        state.invalid_report_phase = None;
         state.last_error.clear();
         if report["action"] == "wait" {
             state.last_error = report["wait_condition"].as_str().unwrap_or("").into();

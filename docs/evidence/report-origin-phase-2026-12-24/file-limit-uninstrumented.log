@@ -1,0 +1,10 @@
+    Blocking waiting for file lock on build directory
+   Compiling auto-monitor-core v0.4.7 (/home/skn/code/auto_moniter/crates/auto-monitor-core)
+    Finished `test` profile [unoptimized] target(s) in 6m 41s
+     Running tests/agent_workflow.rs (target/debug/deps/agent_workflow-114f93a6eec457ba)
+
+running 1 test
+test a_native_file_limit_failure_waits_for_configuration_instead_of_spending_referee_calls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 170 filtered out; finished in 2.71s
+

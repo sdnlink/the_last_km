@@ -1,6 +1,103 @@
 use super::*;
 use project_pipeline::edge_tests::Project;
 
+#[cfg(unix)]
+#[test]
+fn incompatible_spec_script_captures_the_original_plan_phase_before_repair() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.project_policies.clear();
+    state.config.worker.program = "/bin/false".into();
+    state.config.reviewer.program = "/bin/false".into();
+    state.config.worker.provider = "adapter".into();
+    state.config.reviewer.provider = "adapter".into();
+    state.config.max_agent_calls = 1;
+    state.failed_stage = Some(RunPhase::Execute);
+    let proposal = json!({"spec":[{"id":"R1","criterion_id":"main:1","requirement":"交付文本",
+        "acceptance":"读取交付内容","check_ids":["A-1"],"precheck_ids":["A-1:syntax"],
+        "red_checks":[{"check_id":"A-1","failure_marker":"missing"}]}],
+        "acceptance_tests":[{"id":"A-1","shell":"powershell","source":"exit 7"}]});
+    let checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"spec_check","tasks":[],"accepted":[],
+        "budget":{"authorized":{"calls":1},"used":{"calls":0}},
+        "receipts":{(crate::workflow_contract::PROPOSAL):proposal}
+    })).unwrap();
+    fs::create_dir_all(&state.checkpoint_directory).unwrap();
+    create_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    persist(&project.0, &mut state).unwrap();
+    let _ = run(&project.0, &AtomicU8::new(0), |_, _| {});
+    let after = read(&project.0).unwrap();
+    assert_eq!(after.invalid_report, Some(proposal));
+    assert_eq!(after.invalid_report_phase, Some(RunPhase::Plan));
+    assert_eq!(after.failed_stage, Some(RunPhase::Execute));
+    assert_eq!(report_correction::draft(&project.0, &after).unwrap()["stage"], "plan");
+}
+
+#[test]
+fn invalid_report_origin_survives_reopen_and_keeps_pending_and_waiting_sources_separate() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.failed_stage = Some(RunPhase::Execute);
+    state.calls = 11;
+    state.elapsed_seconds = 42.0;
+    state.report_repairs = 2;
+    state.last_error = "原规划校验失败".into();
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"plan_assignments","tasks":[],"accepted":[],
+        "budget":{"authorized":{"calls":20},"used":{"calls":11}},"receipts":{}
+    })).unwrap();
+    fs::create_dir_all(&state.checkpoint_directory).unwrap();
+    create_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    assert_eq!(report_correction::draft(&project.0, &state).unwrap()["available"], false);
+    let report = turn::template(RunPhase::PlanAssignments, &state, &checkpoint);
+    state.pending = Some(report.clone());
+    state.pending_phase = Some(RunPhase::PlanAssignments);
+    report_correction::capture_invalid(&mut state, RunPhase::PlanAssignments, report.clone());
+    persist(&project.0, &mut state).unwrap();
+    let mut state = read(&project.0).unwrap();
+    assert_eq!(state.invalid_report_phase, Some(RunPhase::PlanAssignments));
+    assert!(state.pending.is_none() && state.pending_phase.is_none());
+    assert_eq!(state.calls, 11);
+    assert_eq!(state.elapsed_seconds, 42.0);
+    assert_eq!(state.report_repairs, 2);
+    assert_eq!(state.failed_stage, Some(RunPhase::Execute));
+    assert_eq!(state.last_error, "原规划校验失败");
+    let origin = report_correction::draft(&project.0, &state).unwrap();
+    assert_eq!(origin["stage"], "plan_assignments");
+    checkpoint.phase = RunPhase::Coverage;
+    save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    assert_eq!(report_correction::draft(&project.0, &state).unwrap()["revision"], origin["revision"]);
+    let review = turn::template(RunPhase::Coverage, &state, &checkpoint);
+    state.pending = Some(review.clone());state.pending_phase = Some(RunPhase::Coverage);
+    let selected = report_correction::draft(&project.0, &state).unwrap();
+    assert_eq!(selected["stage"], "coverage");
+    assert_eq!(selected["report"], review);
+    assert_ne!(selected["revision"], origin["revision"]);
+    state.pending = None;state.pending_phase = Some(RunPhase::Review);
+    assert_eq!(report_correction::draft(&project.0, &state).unwrap()["stage"], "plan_assignments");
+    state.invalid_report_phase = None;
+    assert_eq!(report_correction::draft(&project.0, &state).unwrap()["stage"], "coverage");
+    checkpoint.phase = RunPhase::Waiting;
+    save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    assert!(report_correction::draft(&project.0, &state).unwrap_err().contains("无法确认"));
+    let mut wait = json!({"version":1,"binding":state.binding,"key":"saved","condition":"等待修正",
+        "probe":{"kind":"configuration_changed"},"resume_phase":"plan_assignments","role_wait":false,
+        "status":"waiting","expected_calls":11,"attempts":0,"probes":0,"next_probe_at":0,
+        "last_probe_at":null,"config_digest":"original","last_observation":null,"last_error":""});
+    save_json(&project.0.join("recovery-wait.json"), &wait).unwrap();
+    assert_eq!(report_correction::draft(&project.0, &state).unwrap()["stage"], "plan_assignments");
+    wait["resume_phase"] = json!("waiting");
+    save_json(&project.0.join("recovery-wait.json"), &wait).unwrap();
+    assert!(report_correction::draft(&project.0, &state).is_err());
+    wait["resume_phase"] = json!("plan_assignments");
+    wait["binding"]["candidate_id"] = json!("other");
+    save_json(&project.0.join("recovery-wait.json"), &wait).unwrap();
+    assert!(report_correction::draft(&project.0, &state).is_err());
+    state.invalid_report_phase = Some(RunPhase::PlanAssignments);
+    assert_eq!(report_correction::draft(&project.0, &state).unwrap()["stage"], "plan_assignments");
+    assert_eq!(state.invalid_report, Some(report));
+}
+
 #[test]
 fn legacy_code_replan_requires_real_spec_without_replacing_history_or_budget() {
     let project = Project::new();
@@ -215,8 +312,12 @@ fn planning_report_correction_validates_stages_before_writing_and_preserves_orig
     report["plan"][0]["delivery_scope"] = json!("module");
     state.invalid_report = Some(report.clone());
     state.last_error = "原始派单校验失败".into();
+    state.failed_stage = Some(RunPhase::Execute);
     let draft = report_correction::draft(&project.0, &state).unwrap();
+    assert_eq!(draft["stage"], "plan_assignments", "旧执行失败不得覆盖当前规划报告来源");
     let before = serde_json::to_value(&state).unwrap();
+    assert!(report_correction::correct(&project.0, &mut state, &json!({"revision":"old-execute-revision","report":valid})).unwrap_err().contains("报告已变化"));
+    assert_eq!(serde_json::to_value(&state).unwrap(), before);
     let error = report_correction::correct(&project.0, &mut state, &json!({"revision":draft["revision"],"report":report})).unwrap_err();
     assert!(error.contains("P0") && error.contains("delivery_scope") && error.contains("function"),"{error}");
     assert_eq!(serde_json::to_value(&state).unwrap(), before);
@@ -252,6 +353,8 @@ fn planning_report_correction_validates_stages_before_writing_and_preserves_orig
     assert_eq!(state.pending, Some(valid.clone()));
     assert_eq!(state.pending_phase, Some(RunPhase::PlanAssignments));
     assert_eq!(state.invalid_report, None);
+    assert_eq!(state.invalid_report_phase, None);
+    assert_eq!(state.failed_stage, Some(RunPhase::Execute));
     state.config.development_kind = Some(DevelopmentKind::Bugfix);
     let draft = report_correction::draft(&project.0, &state).unwrap();
     let mut bugfix = valid.clone();

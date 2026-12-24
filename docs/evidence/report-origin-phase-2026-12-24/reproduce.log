@@ -1,0 +1,20 @@
+    Finished `test` profile [unoptimized] target(s) in 0.32s
+     Running unittests src/lib.rs (target/debug/deps/auto_monitor_core-e621eace03338604)
+
+running 1 test
+
+thread 'agent_workflow::edge_tests::planning_report_correction_validates_stages_before_writing_and_preserves_original_stop' (15) panicked at crates/auto-monitor-core/src/workflow_edge_tests.rs:220:5:
+assertion `left == right` failed: 旧执行失败不得覆盖当前规划报告来源
+  left: String("execute")
+ right: "plan_assignments"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test agent_workflow::edge_tests::planning_report_correction_validates_stages_before_writing_and_preserves_original_stop ... FAILED
+
+failures:
+
+failures:
+    agent_workflow::edge_tests::planning_report_correction_validates_stages_before_writing_and_preserves_original_stop
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 206 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p auto-monitor-core --lib`

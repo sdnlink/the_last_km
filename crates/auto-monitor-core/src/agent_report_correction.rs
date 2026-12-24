@@ -8,6 +8,14 @@ use super::*;
 pub(super) const OPERATOR_REPLAN: &str = "/recovery/operator-replan";
 pub(super) const SPEC_REPLAN: &str = "/recovery/spec-replan";
 
+// RP-CAPTURE: preserve the rejected report and its origin without changing failure history or budgets.
+pub(super) fn capture_invalid(state: &mut WorkflowState, phase: RunPhase, report: Value) {
+    state.invalid_report = Some(report);
+    state.invalid_report_phase = Some(phase);
+    state.pending = None;
+    state.pending_phase = None;
+}
+
 pub(super) fn spec_fingerprint(proposal: &Value) -> String {
     let mut fields = vec![&proposal["spec"], &proposal["acceptance_tests"], &proposal["execution_configuration"]];
     if let Some(interfaces) = proposal.get("shared_interfaces") {
@@ -124,6 +132,7 @@ pub(super) fn replan(
     state.pending = None;
     state.pending_phase = None;
     state.invalid_report = None;
+    state.invalid_report_phase = None;
     state.report_repairs = 0;
     state.last_error.clear();
     let name = format!("{}-{revision}-replan.json", state.calls);
@@ -133,31 +142,24 @@ pub(super) fn replan(
     )
 }
 
+// RP-SELECT: bind pending/rejected reports to their own phase; legacy reports use the checkpoint, never failed_stage.
 fn selected(
     directory: &Path,
     state: &WorkflowState,
     checkpoint: &RunCheckpoint,
 ) -> Result<Option<(RunPhase, Value)>, String> {
-    let mut phase = state
-        .pending_phase
-        .or_else(|| {
-            (checkpoint.phase == RunPhase::Recover && state.last_error == REPEATED_RECOVERY)
-                .then_some(RunPhase::Recover)
-        })
-        .or(state.failed_stage)
-        .unwrap_or(checkpoint.phase);
+    let selected = state.pending.as_ref().map(|report| (state.pending_phase, report))
+        .or_else(|| state.invalid_report.as_ref().map(|report| (state.invalid_report_phase, report)));
+    let Some((origin, report)) = selected else { return Ok(None); };
+    let mut phase = origin.unwrap_or(checkpoint.phase);
     if phase == RunPhase::Waiting {
         let wait = crate::native_wait::status(directory)?;
         if wait["binding"] == json!(state.binding) {
             phase = serde_json::from_value(wait["resume_phase"].clone())
                 .map_err(|_| "等待记录缺少原报告阶段")?;
-        }
+        } else { return Err("等待记录与报告版本不一致，无法确认原报告阶段".into()); }
     }
-    Ok(state
-        .pending
-        .as_ref()
-        .or(state.invalid_report.as_ref())
-        .map(|report| (phase, report.clone())))
+    Ok(Some((phase, report.clone())))
 }
 fn revision(state: &WorkflowState, phase: RunPhase, report: &Value) -> String {
     crate::execution_evidence::digest(
@@ -268,6 +270,7 @@ pub(super) fn correct(
     state.pending = Some(report.clone());
     state.pending_phase = Some(phase);
     state.invalid_report = None;
+    state.invalid_report_phase = None;
     state.report_repairs = 0;
     state.last_error.clear();
     checkpoint.phase = phase;

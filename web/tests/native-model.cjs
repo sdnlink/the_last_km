@@ -15,7 +15,7 @@ function contract(id, verification) {
 function agent(args) {
   const context=args.context;
   const requirement=context.requirement||'';
-  const structured=context.development_kind==='feature';
+  const structured=context.development_kind==='feature' || Array.isArray(context.workflow_contract?.requirements);
   const windows=process.platform==='win32';
   const windowsScript=windows&&context.acceptance_script_shell==='powershell';
   const registeredWindowsCheck=windows&&!windowsScript;
@@ -32,12 +32,28 @@ function agent(args) {
     for(const evidence of selection.issue.evidence)assert.equal(createHash('sha256').update(fs.readFileSync(evidence.path)).digest('hex'),evidence.sha256);
   }
   const result=context.report_template;
+  if(result.action==='submit_detail') {
+    for(const detail of Object.values(result.design_details)) {
+      for(const key of ['input','expected_output','solution','verification','conclusion']) {
+        if(key in detail)detail[key]='复用已交付 app.txt，补齐 delivery.cjs 四阶段并以内容断言验证，保留历史提交';
+      }
+      if('files_touched' in detail)detail.files_touched={main:['delivery.cjs','app.txt']};
+    }
+    return result;
+  }
+  if(result.action==='accept_detail') {
+    for(const review of Object.values(result.design_reviews)) {
+      review.verdict='accept';review.evidence='逐条核对原详设、文件范围、已交付内容及原生内容断言';
+    }
+    return result;
+  }
   const staged=context.development_sequence?.required===true;
   if(staged && development.preparationTurn(context,result))return result;
   const multiple=requirement.includes('multi-evolution');
   const service=requirement.includes('service-evolution');
   const target=path.join(context.workspace,'app.txt');
-  if(context.stage==='plan'&&structured) {
+  const upgrading = staged && context.accepted?.includes('BUILD');
+  if(context.stage==='plan'&&(structured || upgrading)) {
     assert.equal(args.read_only,true);
     const quote=value=>"'"+value.replaceAll("'","'\\''")+"'";
     const assertion=`const fs=require('node:fs'),assert=require('node:assert/strict');assert.equal(fs.existsSync('app.txt')?fs.readFileSync('app.txt','utf8'):null,${JSON.stringify(contents)},'native-content-mismatch');`;
@@ -51,12 +67,20 @@ function agent(args) {
         "exit 0",
       ].join('\n')}];
     }else if(!windows)result.acceptance_tests=[{id:'A-1',source:`${quote(process.execPath)} -e ${quote(assertion)}\n`}];
+    const baselineCheck = registeredWindowsCheck ? 'check:1' : 'A-1:syntax';
+    const contentCheck = registeredWindowsCheck ? 'check:2' : 'A-1';
+    if(upgrading && registeredWindowsCheck) {
+      result.execution_configuration={version:1,checks:{
+        'check:2':context.checks['check:1']
+      }};
+    }
     result.spec=['main:1','req:1:1'].map((criterion_id,index)=>({
       id:`R${index+1}`,criterion_id,requirement:'交付 app.txt 并保留可执行的内容验收',
-      acceptance:'读取 app.txt，内容逐字等于 delivered by native MCP 加换行',check_ids:[acceptanceCheck],
-      precheck_ids:[registeredWindowsCheck?'check:1':'A-1:syntax'],
-      red_checks:[{check_id:acceptanceCheck,failure_marker:registeredWindowsCheck?'ENOENT':'native-content-mismatch'}],
-      ...(registeredWindowsCheck?{acceptance_paths:['tests/delivery.test.cjs']}:{})
+      acceptance:'读取 app.txt，内容逐字等于 delivered by native MCP 加换行',check_ids:[contentCheck],
+      precheck_ids:[baselineCheck],
+      red_checks:upgrading?[]:[{check_id:contentCheck,failure_marker:registeredWindowsCheck?'ENOENT':'native-content-mismatch'}],
+      ...(upgrading?{green_checks:[contentCheck]}:{}),
+      ...(registeredWindowsCheck&&!upgrading?{acceptance_paths:['tests/delivery.test.cjs']}:{})
     }));
     result.summary='冻结内容需求与先红后绿验收，交 Worker 拆解';
   } else if(context.stage==='plan'||context.stage==='plan_assignments') {
@@ -64,12 +88,15 @@ function agent(args) {
     result.plan=[contract('BUILD',false),contract('VERIFY',true)];
     if(multiple){const api=contract('API',false);api.repository='api';result.plan[0].depends_on=['API'];result.plan.unshift(api);}
     if(service)result.plan[0].edit_files.push('out/native-service'+(process.platform==='win32'?'.exe':''));
-    if(structured){
-      for(const task of result.plan)task.check_ids=[acceptanceCheck];
+    if(structured || upgrading){
+      for(const task of result.plan)task.check_ids=[registeredWindowsCheck?'check:2':'A-1'];
       result.design='只新增 app.txt，沿用冻结的内容断言；最终派单只读复验，不修改公共接口';
     }
     if(staged){
-      if(context.accepted.includes('BUILD'))result.plan[0].id='BUILD-CHECK';
+      if(context.accepted.includes('BUILD')) {
+        result.plan[0].id='BUILD-CHECK';
+        result.plan[1].depends_on=['BUILD','BUILD-CHECK'];
+      }
       result.plan=development.preparePlan(context,result.plan);
     }
     result.summary='逐阶段审核、实现和最终只读验证交付 app.txt';
@@ -95,7 +122,7 @@ function agent(args) {
       assert.deepEqual(fs.readFileSync(artifact),fs.readFileSync(process.env.AUTO_MONITOR_ACCEPTANCE_SERVICE));artifacts.push(artifact);
     }
     result.execution_results=[{check_id:acceptanceCheck,command:context.checks[acceptanceCheck]||'Node.js 读取交付文件并逐字断言',status:'passed',exit_code:0,stdout:log,stderr:'',artifacts}];
-    if(structured)result.claims=context.workflow_contract.requirements.map(row=>({
+    if(structured)result.claims=context.workflow_contract.requirements.filter(row=>context.task.criterion_ids.includes(row.criterion_id)).map(row=>({
       ref_requirement:row.id,implementation:'app.txt:1 写入需求约定的完整内容',verification:log
     }));
     result.evidence=[log];result.summary='已读取 app.txt，内容断言通过';

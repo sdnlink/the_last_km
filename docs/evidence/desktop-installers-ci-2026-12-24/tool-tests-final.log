@@ -1,0 +1,95 @@
+TAP version 13
+# Subtest: stage the Windows installer and executable with distinct versioned names
+ok 1 - stage the Windows installer and executable with distinct versioned names
+  ---
+  duration_ms: 25.465052
+  ...
+# Subtest: stage Windows MSI when the x64 bundle was built
+ok 2 - stage Windows MSI when the x64 bundle was built
+  ---
+  duration_ms: 6.315861
+  ...
+# Subtest: stage the Linux DEB and executable with versioned names
+ok 3 - stage the Linux DEB and executable with versioned names
+  ---
+  duration_ms: 7.719867
+  ...
+# Subtest: stage Linux RPM and AppImage only when actually built
+ok 4 - stage Linux RPM and AppImage only when actually built
+  ---
+  duration_ms: 5.479878
+  ...
+# Subtest: stage the macOS application in its DMG with the runner architecture
+ok 5 - stage the macOS application in its DMG with the runner architecture
+  ---
+  duration_ms: 5.806712
+  ...
+# Subtest: refuse missing, empty or ambiguous installer output
+ok 6 - refuse missing, empty or ambiguous installer output
+  ---
+  duration_ms: 5.391204
+  ...
+# Subtest: installed Windows window: empty
+ok 7 - installed Windows window: empty
+  ---
+  duration_ms: 741.743657
+  ...
+# Subtest: installed Windows window: dynamic
+ok 8 - installed Windows window: dynamic
+  ---
+  duration_ms: 760.13125
+  ...
+# Subtest: installed Windows window: exited
+ok 9 - installed Windows window: exited
+  ---
+  duration_ms: 666.772641
+  ...
+# Subtest: installed Windows window: timeout
+ok 10 - installed Windows window: timeout
+  ---
+  duration_ms: 677.867375
+  ...
+# Subtest: Windows signature gate: valid
+ok 11 - Windows signature gate: valid
+  ---
+  duration_ms: 673.951518
+  ...
+# Subtest: Windows signature gate: missing
+ok 12 - Windows signature gate: missing
+  ---
+  duration_ms: 663.95802
+  ...
+# Subtest: Windows signature gate: empty
+ok 13 - Windows signature gate: empty
+  ---
+  duration_ms: 539.797206
+  ...
+# Subtest: Windows signature gate: duplicate
+ok 14 - Windows signature gate: duplicate
+  ---
+  duration_ms: 566.738471
+  ...
+# Subtest: Windows signature gate: invalid
+ok 15 - Windows signature gate: invalid
+  ---
+  duration_ms: 675.619067
+  ...
+# Subtest: Windows signature gate: no-signer
+ok 16 - Windows signature gate: no-signer
+  ---
+  duration_ms: 514.343351
+  ...
+# Subtest: Windows signature gate: no-timestamp
+ok 17 - Windows signature gate: no-timestamp
+  ---
+  duration_ms: 448.426951
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4165.383155

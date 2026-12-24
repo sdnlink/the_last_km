@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "SIGN1",
+    "SIGN2",
+    "SIGN3"
+  ],
+  "content": "SIGN1：GitHub Actions 从源码构建，使用 SignPath Foundation 的正式生产策略签 Windows EXE，再打包并签 NSIS/MSI；PFX 签名入口继续支持。SIGN2：只发布经过 Authenticode 及时间戳核对的签名产物，取回后清空旧 staging，计算最终摘要。SIGN3：签名凭据缺失时显式报错，服务申请与审批由负责人完成；普通未配置的开发构建可继续，但带版本标签的 Windows 发布必须配置签名。凭据仅 secrets，下载的签名产物校验完整格式和架构。NSIS 卸载器签名须由服务配置与实际安装回执核对，不能声称已验证。",
+  "functions": []
+}

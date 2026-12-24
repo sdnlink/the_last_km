@@ -2,6 +2,41 @@ use super::*;
 use project_pipeline::edge_tests::Project;
 
 #[test]
+fn legacy_code_replan_requires_real_spec_without_replacing_history_or_budget() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.config.task_type = "code".into();
+    state.calls = 4;
+    state.elapsed_seconds = 12.0;
+    state.last_error = "旧计划缺少开发阶段，须恢复重规划".into();
+    let checkpoint: RunCheckpoint = serde_json::from_value(json!({
+        "binding":state.binding,"phase":"waiting",
+        "tasks":[{"id":"DONE","depends_on":[]}],"accepted":["DONE"],
+        "budget":{"authorized":{"calls":30},"used":{"calls":4}},
+        "receipts":{"DONE":{"summary":"旧版已接收业务"},
+            "/managed/escalated":{"reason":"等待人工"},
+            "/recovery/human-source":{"binding":state.binding,"phase":"recover","report":{"action":"escalate"}}}
+    })).unwrap();
+    fs::create_dir_all(&state.checkpoint_directory).unwrap();
+    create_run(&state.checkpoint_directory, &checkpoint).unwrap();
+    persist(&project.0, &mut state).unwrap();
+    let revision = report_correction::replan_revision(&state, &checkpoint).unwrap();
+    report_correction::replan(&project.0, &mut state, &json!({
+        "revision":revision,"request":"保留旧版成果，补审当前结构化需求和开发阶段"
+    })).unwrap();
+    let saved = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(saved.phase, RunPhase::Plan);
+    assert_eq!(saved.receipts[crate::workflow_contract::REQUIRED], true);
+    assert!(crate::workflow_contract::context_for_approval(&saved)["spec"].is_null());
+    assert_eq!(saved.accepted, checkpoint.accepted);
+    assert_eq!(saved.tasks, checkpoint.tasks);
+    assert_eq!(saved.budget, checkpoint.budget);
+    assert_eq!(saved.receipts["DONE"], checkpoint.receipts["DONE"]);
+    assert_eq!(state.calls, 4);
+    assert_eq!(state.elapsed_seconds, 12.0);
+}
+
+#[test]
 fn unmanaged_human_escalation_exposes_bound_replan_without_renewing_limits() {
     let project = Project::new();
     let state = project.state();

@@ -1,4 +1,4 @@
-// AM-CONTRACT FLOW-14: 在当前版本和允许阶段受理人工重规划。 验收 FLOW3。
+// AM-CONTRACT FLOW-14: 在当前版本和允许阶段受理人工重规划；旧代码任务声明结构化合同必需，由 Reviewer 实际规划与检查，保留原接收、候选及预算。验收 FLOW3、CI2。
 // AM-CONTRACT FLOW-15: 人工格式修正只回原角色与候选。 验收 FLOW3。
 // AM-CONTRACT REC1: 仅已停止且绑定当前版本、明确耗尽的spec_check提供恢复；原revision校验后保存一次性重规划授权，旧失败归档且不改passed或预算。 验收：FIX3
 // AM-CONTRACT H10: 输入工作流和只读检查点，返回既有恢复入口 revision 或 None；保留当前规划及规格恢复规则；已停止 Execute/Arbitrate 仅在完整绑定一致、当前真实派单明确耗尽、升级记录输入/阶段/派单匹配且原因非空时提供重规划；不写状态，不重置次数或预算，沿原审计事务恢复规划。验收 RECOVER2
@@ -115,6 +115,9 @@ pub(super) fn replan(
     checkpoint.phase = crate::workflow_routes::transition(
         checkpoint.phase, "Human", "replan-recovery", RunPhase::Plan,
     )?;
+    if state.config.task_type == "code" {
+        checkpoint.receipts.insert(crate::workflow_contract::REQUIRED.into(), json!(true));
+    }
     checkpoint.receipts.remove("/development/blocked");
     managed_limits::clear_escalation(&mut checkpoint);
     phase_progress::begin_operator_replan(&mut checkpoint);

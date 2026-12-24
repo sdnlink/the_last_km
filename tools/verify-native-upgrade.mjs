@@ -25,14 +25,18 @@ async function assertPreserved(files){for(const [file,digest] of Object.entries(
 if(phase!=='resume'){
  if(process.platform!=='win32')await chmod(baseline,0o755);
  assert.equal(execute(baseline,['--version']).trim(),`auto-monitor-cli ${lock.version}`);
- await mkdir(project,{recursive:true});git('init','-b','main');git('config','user.name','跨版本升级验收');git('config','user.email','upgrade@localhost');await writeFile(path.join(project,'README.md'),'initial\n');await writeFile(path.join(project,'.gitattributes'),'app.txt text eol=lf\n');git('add','.');git('commit','-m','初始化升级验收仓库');
+ await mkdir(project,{recursive:true});git('init','-b','main');git('config','user.name','跨版本升级验收');git('config','user.email','upgrade@localhost');await writeFile(path.join(project,'README.md'),'initial\n');await writeFile(path.join(project,'.gitattributes'),'app.txt text eol=lf\n');
+ await mkdir(path.join(project,'tests'));
+ await writeFile(path.join(project,'tests/delivery.test.cjs'),"require('node:assert/strict').equal(require('node:fs').readFileSync('app.txt','utf8'),'delivered by native MCP\\n');\n");
+ git('add','.');git('commit','-m','初始化升级验收仓库');
  const commandWork=path.join(root,'command-work');await mkdir(commandWork,{recursive:true});
  const commandTask=await command(baseline,'create',{name:'旧版命令交付',modules:[{name:'持久日志',program:process.execPath,cwd:commandWork,args:['-e',"require('fs').appendFileSync('command-count','one\\n');console.log('旧版执行日志')"]}]});
  execute(baseline,['tasks','run','--data-dir',data,'--task',commandTask.id]);
  const initial=await service(baseline,{action:'mcp-settings'});
  await service(baseline,{action:'mcp-save',id:'upgrade-model',revision:initial.new_revision,profile:{transport:'stdio',program:process.execPath,args:[path.join(projectRoot,'web/tests/native-model.cjs')],cwd:project,environment:{UPGRADE_TEST_CREDENTIAL:'synthetic-upgrade-private-value'}}});
  const role={provider:'mcp',model:'native-acceptance-model',mcp:{server:'upgrade-model',tool:'develop',arguments:{prompt:'{prompt}',context:'{context}',model:'{model}',read_only:'{read_only}'}}};
- const task=await command(baseline,'create',{name:'跨版本 AI 交付',agent:{requirement:'交付 app.txt 并独立审查，升级继续原候选',cwd:project,worker:role,reviewer:role,referee:role,auto_merge:true,max_agent_calls:4,max_runtime_seconds:3600,checks:{'check:1':'Node app.txt content assertion'}}});
+ const contentCommand=`"${process.execPath}" tests/delivery.test.cjs`;
+ const task=await command(baseline,'create',{name:'跨版本 AI 交付',agent:{requirement:'交付 app.txt 并独立审查，升级继续原候选',cwd:project,worker:role,reviewer:role,referee:role,auto_merge:true,max_agent_calls:4,max_runtime_seconds:3600,checks:{'check:1':contentCommand}}});
  execute(baseline,['tasks','run','--data-dir',data,'--task',task.id],1);
  const before=await read(workflow(task.id));assert.equal(before.calls,4);assert.equal(before.active_since,null);assert.ok(before.deliveries.some(row=>row.kind==='accepted'&&row.task_id==='BUILD'&&row.merged));
  assert.equal(git('show','HEAD:app.txt'),'delivered by native MCP');
@@ -59,7 +63,7 @@ if(phase!=='prepare'){
  await assertPreserved(before.evidence);
  await command(candidate,'replan-recovery',{revision:blocked.workflow.recovery_replan_revision,request:'保留旧版 BUILD 交付、候选和历史证据，为当前代码输入补齐四份独立准备派单、BUILD-CHECK 实施核对和最终 VERIFY；不得重跑旧 BUILD，不改原交付文本。'},before.task_id);
  execute(candidate,['tasks','run','--data-dir',data,'--task',before.task_id]);
- const after=await read(workflow(before.task_id));assert.equal(after.calls,before.calls+14,'Upgrade replans, reviews four preparations, checks implementation and verifies once');assert.ok(after.elapsed_seconds>=before.elapsed_seconds);
+ const after=await read(workflow(before.task_id));assert.equal(after.calls,before.calls+19,'Upgrade freezes the spec, reviews both details and four preparations, checks implementation and verifies once');assert.ok(after.elapsed_seconds>=before.elapsed_seconds);
  const accepted=after.deliveries.filter(row=>row.kind==='accepted');assert.equal(accepted.length,7);const original=accepted.find(row=>row.task_id==='BUILD');assert.equal(original.commit,before.record.commit);assert.equal(original.accepted_at,before.record.accepted_at);
  assert.equal(git('merge-base',before.source_commit,'HEAD'),before.source_commit,'Upgrade preserves the old accepted business commit');
  assert.equal(git('show','HEAD:app.txt'),'delivered by native MCP');

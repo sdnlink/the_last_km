@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "SIGN1",
+    "SIGN2",
+    "SIGN3"
+  ],
+  "content": "复用 installer workflow、Tauri no-bundle/bundle、SignPath 官方 Action，增加单一 Windows 产物签名验证入口。",
+  "functions": [
+    {
+      "id": "SIGN-VERIFY",
+      "file": "tools/verify-windows-signatures.ps1",
+      "symbol": "script",
+      "signature": "param([string]$Directory, [string[]]$Extensions)",
+      "criterion_ids": [
+        "SIGN1",
+        "SIGN2",
+        "SIGN3"
+      ],
+      "steps": [
+        "对每个必需扩展查找恰好一个非空文件",
+        "读取 Authenticode 状态及证书和时间戳，缺项或无效立即失败",
+        "保存文件 SHA256、签名者和时间戳回执；失败不发布"
+      ]
+    }
+  ]
+}

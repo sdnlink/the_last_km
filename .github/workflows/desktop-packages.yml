@@ -15,6 +15,13 @@ on:
       - 'Cargo.*'
       - 'tools/desktop-package-config.mjs'
       - 'tools/verify-native-upgrade.mjs'
+      - 'tools/verify-windows-window.ps1'
+      - 'tools/tests/desktop-window.test.mjs'
+      - 'tools/verify-windows-signatures.ps1'
+      - 'tools/tests/windows-signatures.test.mjs'
+      - '.signpath/**'
+      - 'web/tests/native-model.cjs'
+      - 'web/tests/development-model.cjs'
       - 'tools/verify-app-version.mjs'
       - 'tools/prepare-desktop-release.mjs'
       - 'tools/tests/desktop-release.test.mjs'
@@ -23,6 +30,7 @@ on:
       - '.github/workflows/desktop-packages.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: desktop-packages-${{ github.ref }}
   cancel-in-progress: false
@@ -71,11 +79,39 @@ jobs:
         shell: bash
         run: node tools/verify-app-version.mjs --release-tag "$GITHUB_REF_NAME"
       - run: node --test tools/tests/desktop-release.test.mjs
+      - run: node --test tools/tests/desktop-window.test.mjs
+      - run: node --test tools/tests/windows-signatures.test.mjs
       - name: Prepare package configuration
         shell: bash
         run: node tools/desktop-package-config.mjs
+      - name: Select Windows signing provider
+        id: windows-signing
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          SIGN_REQUIRED: ${{ inputs.sign || github.ref_type == 'tag' }}
+        run: |
+          if ($env:SIGNPATH_ORGANIZATION_ID) {
+            foreach ($name in @('SIGNPATH_PROJECT_SLUG','SIGNPATH_SIGNING_POLICY_SLUG','SIGNPATH_API_TOKEN')) {
+              if (![Environment]::GetEnvironmentVariable($name)) { throw "Missing signing configuration: $name" }
+            }
+            "provider=signpath" >> $env:GITHUB_OUTPUT
+          } elseif ($env:WINDOWS_CERTIFICATE -and $env:WINDOWS_CERTIFICATE_PASSWORD) {
+            "provider=certificate" >> $env:GITHUB_OUTPUT
+          } elseif ($env:SIGN_REQUIRED -eq 'true') {
+            throw 'Windows 发布签名尚未配置，请按 docs/windows-code-signing.md 配置 SignPath 或可信证书'
+          } else {
+            "provider=none" >> $env:GITHUB_OUTPUT
+            "Windows 构建尚未签名：请先完成 docs/windows-code-signing.md 中的签名服务申请。" >> $env:GITHUB_STEP_SUMMARY
+          }
       - name: Import Windows signing certificate
-        if: runner.os == 'Windows' && inputs.sign
+        if: runner.os == 'Windows' && steps.windows-signing.outputs.provider == 'certificate'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
@@ -87,7 +123,9 @@ jobs:
             [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
             $cert = Import-PfxCertificate -FilePath $path -CertStoreLocation Cert:\CurrentUser\My -Password (ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force)
             $config = Get-Content artifacts/package-config.json -Raw | ConvertFrom-Json -AsHashtable
-            $config.bundle.windows = @{ certificateThumbprint=$cert.Thumbprint; digestAlgorithm='sha256'; timestampUrl='http://timestamp.digicert.com' }
+            $config.bundle.windows.certificateThumbprint=$cert.Thumbprint
+            $config.bundle.windows.digestAlgorithm='sha256'
+            $config.bundle.windows.timestampUrl='http://timestamp.digicert.com'
             $config | ConvertTo-Json -Depth 10 | Set-Content artifacts/package-config.json -Encoding utf8
             "AUTO_MONITOR_SIGNING_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
           } finally { Remove-Item $path -Force -ErrorAction SilentlyContinue }
@@ -137,7 +175,43 @@ jobs:
             echo "DMG 设备暂时忙碌，等待后重新打包（第 $attempt 次失败）"
             sleep "$((attempt * 5))"
           done
-      - if: runner.os != 'macOS' && inputs.sign
+      - name: Build Windows executable for SignPath
+        if: runner.os == 'Windows' && steps.windows-signing.outputs.provider == 'signpath'
+        working-directory: crates/auto-monitor-desktop
+        run: |
+          npm install -g @tauri-apps/cli@v2
+          tauri build --no-bundle --config ../../artifacts/package-config.json
+      - name: Upload Windows executable for signing
+        id: unsigned-windows-binary
+        if: runner.os == 'Windows' && steps.windows-signing.outputs.provider == 'signpath'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-windows-binary-${{ matrix.os }}
+          path: target/release/auto-monitor-desktop.exe
+          if-no-files-found: error
+      - name: Sign Windows executable with SignPath
+        if: runner.os == 'Windows' && steps.windows-signing.outputs.provider == 'signpath'
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: windows-binary
+          github-artifact-id: ${{ steps.unsigned-windows-binary.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: target/release
+      - name: Verify signed executable and bundle Windows installers
+        if: runner.os == 'Windows' && steps.windows-signing.outputs.provider == 'signpath'
+        shell: pwsh
+        run: |
+          ./tools/verify-windows-signatures.ps1 -Directory target/release -Extensions '.exe' -Receipt artifacts/windows-binary-signatures.json
+          Push-Location crates/auto-monitor-desktop
+          try {
+            tauri bundle --bundles nsis,msi --config ../../artifacts/package-config.json
+            if ($LASTEXITCODE -ne 0) { throw 'Windows bundling failed' }
+          } finally { Pop-Location }
+      - if: runner.os != 'macOS' && inputs.sign && steps.windows-signing.outputs.provider != 'signpath'
         uses: tauri-apps/tauri-action@v0
         env:
           APPLE_CERTIFICATE: ${{ inputs.sign && secrets.APPLE_CERTIFICATE || '' }}
@@ -149,11 +223,51 @@ jobs:
         with:
           projectPath: crates/auto-monitor-desktop
           args: --bundles ${{ matrix.bundles }} --config ../../artifacts/package-config.json
-      - if: runner.os != 'macOS' && !inputs.sign
+      - if: runner.os != 'macOS' && !inputs.sign && steps.windows-signing.outputs.provider != 'signpath'
         uses: tauri-apps/tauri-action@v0
         with:
           projectPath: crates/auto-monitor-desktop
           args: --bundles ${{ matrix.bundles }} --config ../../artifacts/package-config.json
+      - name: Stage unsigned Windows installers
+        if: runner.os == 'Windows' && steps.windows-signing.outputs.provider == 'signpath'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts/windows-installers | Out-Null
+          Copy-Item target/release/bundle/nsis/*-setup.exe,target/release/bundle/msi/*.msi artifacts/windows-installers/
+      - name: Upload Windows installers for signing
+        id: unsigned-windows-installers
+        if: runner.os == 'Windows' && steps.windows-signing.outputs.provider == 'signpath'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-windows-installers-${{ matrix.os }}
+          path: artifacts/windows-installers/*
+          if-no-files-found: error
+      - name: Sign Windows installers with SignPath
+        if: runner.os == 'Windows' && steps.windows-signing.outputs.provider == 'signpath'
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: windows-installers
+          github-artifact-id: ${{ steps.unsigned-windows-installers.outputs.artifact-id }}
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: artifacts/signed-windows-installers
+      - name: Verify and install signed Windows packages
+        if: runner.os == 'Windows' && steps.windows-signing.outputs.provider == 'signpath'
+        shell: pwsh
+        run: |
+          ./tools/verify-windows-signatures.ps1 -Directory artifacts/signed-windows-installers
+          Get-ChildItem artifacts/signed-windows-installers/*.exe | Copy-Item -Destination target/release/bundle/nsis/ -Force
+          Get-ChildItem artifacts/signed-windows-installers/*.msi | Copy-Item -Destination target/release/bundle/msi/ -Force
+      - name: Verify certificate-signed Windows packages
+        if: runner.os == 'Windows' && steps.windows-signing.outputs.provider == 'certificate'
+        shell: pwsh
+        run: |
+          ./tools/verify-windows-signatures.ps1 -Directory target/release -Extensions '.exe' -Receipt artifacts/windows-binary-signatures.json
+          ./tools/verify-windows-signatures.ps1 -Directory target/release/bundle/nsis -Extensions '.exe' -Receipt artifacts/windows-nsis-signatures.json
+          ./tools/verify-windows-signatures.ps1 -Directory target/release/bundle/msi -Extensions '.msi' -Receipt artifacts/windows-msi-signatures.json
       - if: runner.os == 'Windows'
         run: node tools/verify-windows-desktop.mjs
       - uses: ./.github/actions/build-upgrade-baseline
@@ -221,6 +335,7 @@ jobs:
             node -e "const value=require('./artifacts/install-$pass.json');if(value.version!==require('./crates/auto-monitor-desktop/tauri.conf.json').version)throw Error('Upgraded installed version mismatch')"
           done
           shasum -a 256 "$package" > artifacts/installer.sha256
+      # AM-CONTRACT CI-LINUX: 按本次启动进程查找可见窗口，核对存活，失败输出并保留日志及升级现场。
       - name: Extract, run and upgrade Linux DEB
         if: runner.os == 'Linux' && matrix.baseline
         shell: bash
@@ -246,7 +361,10 @@ jobs:
             "$AUTO_MONITOR_LINUX_BIN" --data-dir "$RUNNER_TEMP/auto-monitor-linux-window" > artifacts/linux-window.log 2>&1 &
             pid=$!
             trap "kill $pid 2>/dev/null || true" EXIT
-            timeout 40 xdotool search --sync --onlyvisible --name "^Auto Monitor$" > artifacts/linux-window.txt
+            if ! timeout 40 xdotool search --sync --onlyvisible --pid "$pid" > artifacts/linux-window.txt; then
+              cat artifacts/linux-window.log >&2
+              exit 1
+            fi
             kill -0 "$pid"
           '
           ldd "$current" | tee artifacts/linux-runtime-libraries.txt
@@ -296,7 +414,13 @@ jobs:
             artifacts/linux-window.txt
             artifacts/native-upgrade/before.json
             artifacts/native-upgrade/upgrade.json
+            artifacts/native-upgrade/data/native-tasks
+            artifacts/native-upgrade/data/native-runs/task-2/workflow.json
+            artifacts/native-upgrade/data/native-runs/task-2/turns
+            artifacts/native-upgrade/data/native-runs/task-2/candidates
             artifacts/native-desktop/windows-*.json
+            artifacts/windows-*-signatures.json
+            artifacts/windows-signatures.json
             target/release/auto-monitor-desktop
             target/release/auto-monitor-desktop.exe
           if-no-files-found: error
@@ -311,8 +435,15 @@ jobs:
       - name: Check whether this version can be published
         id: release-version
         shell: bash
+        env:
+          WINDOWS_SIGNING_CONFIGURED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' || (secrets.WINDOWS_CERTIFICATE != '' && secrets.WINDOWS_CERTIFICATE_PASSWORD != '') }}
         run: |
           set -euo pipefail
+          if [ "$WINDOWS_SIGNING_CONFIGURED" != true ]; then
+            printf '### 安装包构建成功\n\nWindows 可信签名尚未配置，保留 Actions 产物，暂停正式发布。请按 docs/windows-code-signing.md 完成配置。\n' >> "$GITHUB_STEP_SUMMARY"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           version=$(node -p "require('./crates/auto-monitor-desktop/tauri.conf.json').version")
           tag="desktop-v$version"
           if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi

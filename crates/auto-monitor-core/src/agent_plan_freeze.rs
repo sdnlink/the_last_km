@@ -41,23 +41,30 @@ pub(super) fn record_input(state: &WorkflowState, checkpoint: &mut RunCheckpoint
     );
 }
 
-// AM-CONTRACT FRZ-01: 绑定审核通过的当前规格及派单；继续读取历史冻结事务，新的事务沿用 Reviewer 需求编号。
+// AM-CONTRACT FRZ-01: 绑定审核通过的规格及派单；有结构化需求时沿用 Reviewer 编号，旧合同无 spec 时按派单编号冻结，不补写需求或批准；历史事务保持原文。
 pub(crate) fn prepare(
     checkpoint: &mut RunCheckpoint,
     proposal: &Value,
     review: &Value,
 ) -> Result<(), String> {
+    let spec = crate::workflow_contract::context_for_approval(checkpoint)["spec"].clone();
+    let numbered = spec["requirements"].is_array();
     let assignments = checkpoint
         .tasks
         .iter()
         .filter(|task| !checkpoint.accepted.contains(&task.id))
-        .map(|task| json!({"contract":task}))
+        .enumerate()
+        .map(|(index, task)| {
+            let mut row = json!({"contract":task});
+            if !numbered { row["number"] = json!(format!("T-{}", index + 1)); }
+            row
+        })
         .collect::<Vec<_>>();
     let mut snapshot = json!({
         "binding":checkpoint.binding,
-        "numbered_requirements":true,
+        "numbered_requirements":numbered,
         "input":checkpoint.receipts.get(INPUT),
-        "spec":crate::workflow_contract::context_for_approval(checkpoint)["spec"],
+        "spec":spec,
         "checks":checkpoint.receipts.get(crate::workflow_contract::CHECKS),
         "worker":{"design":proposal["design"],"diagnosis":proposal["diagnosis"]},
         "reviewer":{"action":review["action"],"summary":review["summary"],"evidence":review["evidence"]},
@@ -495,6 +502,34 @@ pub(super) fn persist(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn freeze_preparation_uses_spec_capabilities_and_keeps_accepted_history() {
+        let project = super::super::project_pipeline::edge_tests::Project::new();
+        let state = project.state();
+        for numbered in [false, true] {
+            let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({
+                "binding":state.binding,"phase":"coverage",
+                "tasks":[{"id":"OLD","depends_on":[]},{"id":"PREP","depends_on":["OLD"]}],
+                "accepted":["OLD"],"budget":{"authorized":{},"used":{}},"receipts":{}
+            })).unwrap();
+            let spec = json!({"input_revision":state.binding.input_revision,
+                "requirements":[{"id":"R7","criterion_id":"main:1"}]});
+            if numbered { checkpoint.receipts.insert("/contract/spec".into(), spec.clone()); }
+            let original = checkpoint.clone();
+            prepare(&mut checkpoint, &json!({}), &json!({"action":"accept"})).unwrap();
+            let frozen = &checkpoint.receipts[PENDING];
+            assert_eq!(frozen["numbered_requirements"], numbered);
+            assert_eq!(frozen["spec"], if numbered { spec } else { Value::Null });
+            assert_eq!(frozen["assignments"][0]["contract"], json!(original.tasks[1]));
+            assert_eq!(frozen["assignments"][0]["number"], if numbered { Value::Null } else { json!("T-1") });
+            assert_eq!(checkpoint.accepted, original.accepted);
+            assert_eq!(checkpoint.budget, original.budget);
+            let first = frozen.clone();
+            prepare(&mut checkpoint, &json!({}), &json!({"action":"accept"})).unwrap();
+            assert_eq!(checkpoint.receipts[PENDING], first);
+        }
+    }
 
     #[test]
     fn freeze_input_must_remain_a_regular_file_for_resume_and_delivery() {

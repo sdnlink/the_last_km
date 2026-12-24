@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "CI1",
+    "CI2",
+    "CI3"
+  ],
+  "content": "复用现有 prepare、Windows 窗口检查及 Linux DEB 检查；无新依赖。源码已逐项核对，补充原生升级及窗口失败证据。",
+  "functions": [
+    {
+      "id": "CI-FREEZE",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs",
+      "symbol": "prepare",
+      "signature": "pub(crate) fn prepare(checkpoint: &mut RunCheckpoint, proposal: &Value, review: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "CI2"
+      ],
+      "steps": [
+        "读取当前审批上下文的 spec，存在结构化 requirements 时使用 Reviewer 编号模式",
+        "非结构化旧合同为待处理派单分配稳定顺序 T 编号，保留原合同与审核",
+        "保存绑定、材料和冻结事务，不生成 Reviewer spec 或批准"
+      ],
+      "comment": "FRZ-01：结构化 spec 使用 Reviewer 编号，旧合同按派单顺序冻结，绑定保持，原始批准和预算不变。"
+    },
+    {
+      "id": "CI-WINDOWS",
+      "file": "tools/verify-windows-window.ps1",
+      "symbol": "script",
+      "signature": "param([string]$Binary)",
+      "criterion_ids": [
+        "CI1"
+      ],
+      "steps": [
+        "启动独立数据目录的安装程序，循环刷新进程",
+        "进程退出立即失败，非零主窗口句柄视为找到，标题仅记录",
+        "超时失败；成功保存进程和窗口回执；finally 清理专用进程及数据"
+      ],
+      "comment": "CI-WINDOWS：主窗口句柄及进程存活为通过条件，标题仅记录；超时、提前退出失败，finally 清理。"
+    },
+    {
+      "id": "CI-LINUX",
+      "file": ".github/workflows/desktop-packages.yml",
+      "symbol": "Extract, run and upgrade Linux DEB",
+      "signature": "run: bash",
+      "criterion_ids": [
+        "CI1",
+        "CI3"
+      ],
+      "steps": [
+        "启动安装程序，按本次 PID 查找可见窗口并检查存活",
+        "失败输出应用日志，始终保留升级任务现场",
+        "检查工具和模型变化触发工作流；运行相关回归"
+      ],
+      "comment": "CI-LINUX：按启动 PID 查可见窗口，必须存活，失败日志及现场保留。"
+    },
+    {
+      "id": "CI-RECOVERY",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "replan",
+      "signature": "pub(super) fn replan(directory: &Path, state: &mut WorkflowState, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CI2"
+      ],
+      "steps": [
+        "按原 revision 校验人工重规划",
+        "代码任务恢复时声明当前结构化合同必需，经 Reviewer 产生真实 spec 并通过检查再派单",
+        "保留 accepted、候选、证据和累计预算，不填 spec 或审批"
+      ],
+      "comment": "CI-RECOVERY：人工重规划中的旧代码任务声明结构化需求能力；原角色真实规划及检查；保留旧记录和预算。"
+    },
+    {
+      "id": "CI-FIXTURE",
+      "file": "web/tests/native-model.cjs",
+      "symbol": "agent",
+      "signature": "function agent(args)",
+      "criterion_ids": [
+        "CI2"
+      ],
+      "steps": [
+        "用真实可执行内容断言生成旧版数据",
+        "恢复要求真实结构化 spec 及逐条详设；适配模型依据协议模板返回",
+        "核对四阶段、实施、最终验证和原证据摘要，保留累计调用4→23"
+      ],
+      "comment": "验收专用模拟：跟随真实协议模板，实际读写及独立检查，不伪造批准，断言历史保留及续接调用。"
+    },
+    {
+      "id": "CI-UPGRADE",
+      "file": "tools/verify-native-upgrade.mjs",
+      "symbol": "script",
+      "signature": "node tools/verify-native-upgrade.mjs --phase prepare|resume",
+      "criterion_ids": [
+        "CI2"
+      ],
+      "steps": [
+        "用真实可执行内容断言生成旧版数据",
+        "恢复要求真实结构化 spec 及逐条详设；适配模型依据协议模板返回",
+        "核对四阶段、实施、最终验证和原证据摘要，保留累计调用4→23"
+      ],
+      "comment": "验收专用模拟：跟随真实协议模板，实际读写及独立检查，不伪造批准，断言历史保留及续接调用。"
+    }
+  ]
+}

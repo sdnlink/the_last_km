@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "CI1",
+    "CI2",
+    "CI3"
+  ],
+  "content": "复用现有 prepare、Windows 窗口检查及 Linux DEB 检查；无新依赖。源码已逐项核对，补充原生升级及窗口失败证据。",
+  "functions": [
+    {
+      "id": "CI-FREEZE",
+      "file": "crates/auto-monitor-core/src/agent_plan_freeze.rs",
+      "symbol": "prepare",
+      "signature": "pub(crate) fn prepare(checkpoint: &mut RunCheckpoint, proposal: &Value, review: &Value) -> Result<(), String>",
+      "criterion_ids": [
+        "CI2"
+      ]
+    },
+    {
+      "id": "CI-WINDOWS",
+      "file": "tools/verify-windows-window.ps1",
+      "symbol": "script",
+      "signature": "param([string]$Binary)",
+      "criterion_ids": [
+        "CI1"
+      ]
+    },
+    {
+      "id": "CI-LINUX",
+      "file": ".github/workflows/desktop-packages.yml",
+      "symbol": "Extract, run and upgrade Linux DEB",
+      "signature": "run: bash",
+      "criterion_ids": [
+        "CI1",
+        "CI3"
+      ]
+    },
+    {
+      "id": "CI-RECOVERY",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "replan",
+      "signature": "pub(super) fn replan(directory: &Path, state: &mut WorkflowState, payload: &Value) -> Result<Value, String>",
+      "criterion_ids": [
+        "CI2"
+      ]
+    },
+    {
+      "id": "CI-FIXTURE",
+      "file": "web/tests/native-model.cjs",
+      "symbol": "agent",
+      "signature": "function agent(args)",
+      "criterion_ids": [
+        "CI2"
+      ]
+    },
+    {
+      "id": "CI-UPGRADE",
+      "file": "tools/verify-native-upgrade.mjs",
+      "symbol": "script",
+      "signature": "node tools/verify-native-upgrade.mjs --phase prepare|resume",
+      "criterion_ids": [
+        "CI2"
+      ]
+    }
+  ]
+}

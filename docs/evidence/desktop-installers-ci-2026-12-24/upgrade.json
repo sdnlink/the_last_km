@@ -1,0 +1,703 @@
+{
+  "passed": true,
+  "platform": "linux",
+  "from": "0.1.0",
+  "to": "0.4.7",
+  "baseline_commit": "de1fd5f74e57f1b41628d943368726e2a0e34ea4",
+  "baseline_sha256": "cd9b707ce3809e4739dfe155378bdcecf9e2bff01d6b2eeec05289cedc5ec545",
+  "candidate_sha256": "a26084d3809d49c18a5fc60a72c0957f890b7b83a0b0163d729356935bb14d2d",
+  "calls_before": 4,
+  "calls_after": 23,
+  "elapsed_before": 0.22405507000000002,
+  "elapsed_after": 3.080256331,
+  "accepted": [
+    {
+      "accepted_at": 1798097738,
+      "available": true,
+      "checks": [
+        {
+          "artifacts": [
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/turns/000003/actual-content.log",
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/checkout/app.txt"
+          ],
+          "check_id": "check:1",
+          "command": "\"/home/skn/.node-v22.13.0-linux-x64/bin/node\" tests/delivery.test.cjs",
+          "exit_code": 0,
+          "status": "passed",
+          "stderr": "",
+          "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/turns/000003/actual-content.log"
+        }
+      ],
+      "commit": "b8159dc1ea3a7afffd5a044076936610961c6c90",
+      "criterion_ids": [
+        "main:1"
+      ],
+      "delivery_scope": "function",
+      "evidence": [
+        "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/turns/000003/actual-content.log"
+      ],
+      "input_revision": "1798097738-task-2",
+      "kind": "accepted",
+      "merged": true,
+      "module_id": "main",
+      "repository": "main",
+      "source_root": "/tmp/am-desktop-ci/upgrade-final-candidate/project",
+      "task_id": "BUILD",
+      "tree": "5fd79e762df7ffae1e021b78902a6df41db85362"
+    },
+    {
+      "accepted_at": 1798097741,
+      "available": false,
+      "checks": [
+        {
+          "artifacts": [
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000012/attempt-0001/0-stdout.log",
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000012/attempt-0001/0-stderr.log"
+          ],
+          "check_id": "A-1:syntax",
+          "command": "/bin/sh -n /tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000012/attempt-0001/A-1.sh",
+          "exit_code": 0,
+          "status": "passed",
+          "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000012/attempt-0001/0-stderr.log",
+          "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000012/attempt-0001/0-stdout.log"
+        }
+      ],
+      "commit": "b49ca6341e355edb67feec9545a28645217f77d3",
+      "controller_check": {
+        "artifact_hashes": {
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000012/attempt-0001/0-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000012/attempt-0001/0-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "checks": [
+          {
+            "exit_code": 0,
+            "id": "git-diff-check",
+            "passed": true,
+            "stderr": null,
+            "stdout": null
+          },
+          {
+            "exit_code": 0,
+            "id": "A-1:syntax",
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000012/attempt-0001/0-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000012/attempt-0001/0-stdout.log"
+          }
+        ],
+        "report": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000012/attempt-0001/result.json",
+        "report_sha256": "43dc744a0e3c377a9c9811da8c2ae146ab930d5bf1d880392d234efab484699d",
+        "spec_version": "e5f7820475a7f9e1471f6525eec86a2f0503d93b96b23ce38e791a22d977f3a9",
+        "tree": "d10bb65bdf846fcdd2cec5596bc277c3665e7fb4"
+      },
+      "criterion_ids": [
+        "main:1",
+        "req:1:1"
+      ],
+      "delivery_scope": "function",
+      "design_freeze": {
+        "directory": "planning/0597d0d4e23ac6bb52ab28d42e1e0b25ec5a906b98cb092423bd79fece6a03c2",
+        "number": "T-1",
+        "requirement_numbers": [
+          "T-1",
+          "T-2"
+        ],
+        "sha256": "84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999",
+        "tag": "refs/tags/auto-monitor/design/84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999"
+      },
+      "development_stage": "design_document",
+      "evidence": [
+        "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/checkout/docs/development/design_document.json"
+      ],
+      "input_revision": "1798097738-task-2",
+      "kind": "accepted",
+      "merged": false,
+      "module_id": "main",
+      "repository": "main",
+      "source_root": "/tmp/am-desktop-ci/upgrade-final-candidate/project",
+      "task_id": "PREP-main-design_document",
+      "tree": "d10bb65bdf846fcdd2cec5596bc277c3665e7fb4"
+    },
+    {
+      "accepted_at": 1798097742,
+      "available": false,
+      "checks": [
+        {
+          "artifacts": [
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000014/attempt-0001/0-stdout.log",
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000014/attempt-0001/0-stderr.log"
+          ],
+          "check_id": "A-1:syntax",
+          "command": "/bin/sh -n /tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000014/attempt-0001/A-1.sh",
+          "exit_code": 0,
+          "status": "passed",
+          "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000014/attempt-0001/0-stderr.log",
+          "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000014/attempt-0001/0-stdout.log"
+        }
+      ],
+      "commit": "6491df43d0ea8b8ae4754025a9c8dee8cc2ea55a",
+      "controller_check": {
+        "artifact_hashes": {
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000014/attempt-0001/0-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000014/attempt-0001/0-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "checks": [
+          {
+            "exit_code": 0,
+            "id": "git-diff-check",
+            "passed": true,
+            "stderr": null,
+            "stdout": null
+          },
+          {
+            "exit_code": 0,
+            "id": "A-1:syntax",
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000014/attempt-0001/0-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000014/attempt-0001/0-stdout.log"
+          }
+        ],
+        "report": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000014/attempt-0001/result.json",
+        "report_sha256": "e96334f5230468438eda1c3fc8ff4d743e84b964247c6dd37138179a90e24860",
+        "spec_version": "e5f7820475a7f9e1471f6525eec86a2f0503d93b96b23ce38e791a22d977f3a9",
+        "tree": "dd62f9b5c6f837b32f475c792c30e72735102f29"
+      },
+      "criterion_ids": [
+        "main:1",
+        "req:1:1"
+      ],
+      "delivery_scope": "function",
+      "design_freeze": {
+        "directory": "planning/0597d0d4e23ac6bb52ab28d42e1e0b25ec5a906b98cb092423bd79fece6a03c2",
+        "number": "T-1",
+        "requirement_numbers": [
+          "T-1",
+          "T-2"
+        ],
+        "sha256": "84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999",
+        "tag": "refs/tags/auto-monitor/design/84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999"
+      },
+      "development_stage": "scaffold",
+      "evidence": [
+        "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/checkout/docs/development/scaffold.json"
+      ],
+      "input_revision": "1798097738-task-2",
+      "kind": "accepted",
+      "merged": false,
+      "module_id": "main",
+      "repository": "main",
+      "source_root": "/tmp/am-desktop-ci/upgrade-final-candidate/project",
+      "task_id": "PREP-main-scaffold",
+      "tree": "dd62f9b5c6f837b32f475c792c30e72735102f29"
+    },
+    {
+      "accepted_at": 1798097743,
+      "available": false,
+      "checks": [
+        {
+          "artifacts": [
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000016/attempt-0001/0-stdout.log",
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000016/attempt-0001/0-stderr.log"
+          ],
+          "check_id": "A-1:syntax",
+          "command": "/bin/sh -n /tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000016/attempt-0001/A-1.sh",
+          "exit_code": 0,
+          "status": "passed",
+          "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000016/attempt-0001/0-stderr.log",
+          "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000016/attempt-0001/0-stdout.log"
+        }
+      ],
+      "commit": "996acf1db13f827a0134812060443f428d4c1a62",
+      "controller_check": {
+        "artifact_hashes": {
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000016/attempt-0001/0-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000016/attempt-0001/0-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "checks": [
+          {
+            "exit_code": 0,
+            "id": "git-diff-check",
+            "passed": true,
+            "stderr": null,
+            "stdout": null
+          },
+          {
+            "exit_code": 0,
+            "id": "A-1:syntax",
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000016/attempt-0001/0-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000016/attempt-0001/0-stdout.log"
+          }
+        ],
+        "report": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000016/attempt-0001/result.json",
+        "report_sha256": "3670db070072ee66aaadeba44ef3c4af41a0f1d594e80dd0bd6d5cb8f6f49302",
+        "spec_version": "e5f7820475a7f9e1471f6525eec86a2f0503d93b96b23ce38e791a22d977f3a9",
+        "tree": "0b30fe3d7b90cb1825ffc332aa03ba2d1345ace1"
+      },
+      "criterion_ids": [
+        "main:1",
+        "req:1:1"
+      ],
+      "delivery_scope": "function",
+      "design_freeze": {
+        "directory": "planning/0597d0d4e23ac6bb52ab28d42e1e0b25ec5a906b98cb092423bd79fece6a03c2",
+        "number": "T-1",
+        "requirement_numbers": [
+          "T-1",
+          "T-2"
+        ],
+        "sha256": "84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999",
+        "tag": "refs/tags/auto-monitor/design/84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999"
+      },
+      "development_stage": "pseudocode",
+      "evidence": [
+        "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/checkout/docs/development/pseudocode.json"
+      ],
+      "input_revision": "1798097738-task-2",
+      "kind": "accepted",
+      "merged": false,
+      "module_id": "main",
+      "repository": "main",
+      "source_root": "/tmp/am-desktop-ci/upgrade-final-candidate/project",
+      "task_id": "PREP-main-pseudocode",
+      "tree": "0b30fe3d7b90cb1825ffc332aa03ba2d1345ace1"
+    },
+    {
+      "accepted_at": 1798097745,
+      "available": false,
+      "checks": [
+        {
+          "artifacts": [
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000018/attempt-0001/0-stdout.log",
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000018/attempt-0001/0-stderr.log"
+          ],
+          "check_id": "A-1:syntax",
+          "command": "/bin/sh -n /tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000018/attempt-0001/A-1.sh",
+          "exit_code": 0,
+          "status": "passed",
+          "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000018/attempt-0001/0-stderr.log",
+          "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000018/attempt-0001/0-stdout.log"
+        }
+      ],
+      "commit": "92030f6250df1a6b8865bdaf804d3da38c8c19c0",
+      "controller_check": {
+        "artifact_hashes": {
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000018/attempt-0001/0-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000018/attempt-0001/0-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "checks": [
+          {
+            "exit_code": 0,
+            "id": "git-diff-check",
+            "passed": true,
+            "stderr": null,
+            "stdout": null
+          },
+          {
+            "exit_code": 0,
+            "id": "A-1:syntax",
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000018/attempt-0001/0-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000018/attempt-0001/0-stdout.log"
+          }
+        ],
+        "report": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000018/attempt-0001/result.json",
+        "report_sha256": "f26e7fd41e06502397d9e9f6fca85aed6592d94fb6369d6701486904380e81f6",
+        "spec_version": "e5f7820475a7f9e1471f6525eec86a2f0503d93b96b23ce38e791a22d977f3a9",
+        "tree": "ac35cd49552a1fba4944386561208f5a92889a37"
+      },
+      "criterion_ids": [
+        "main:1",
+        "req:1:1"
+      ],
+      "delivery_scope": "function",
+      "design_freeze": {
+        "directory": "planning/0597d0d4e23ac6bb52ab28d42e1e0b25ec5a906b98cb092423bd79fece6a03c2",
+        "number": "T-1",
+        "requirement_numbers": [
+          "T-1",
+          "T-2"
+        ],
+        "sha256": "84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999",
+        "tag": "refs/tags/auto-monitor/design/84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999"
+      },
+      "development_stage": "function_contracts",
+      "evidence": [
+        "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/checkout/docs/development/function_contracts.json"
+      ],
+      "input_revision": "1798097738-task-2",
+      "kind": "accepted",
+      "merged": false,
+      "module_id": "main",
+      "repository": "main",
+      "source_root": "/tmp/am-desktop-ci/upgrade-final-candidate/project",
+      "task_id": "PREP-main-function_contracts",
+      "tree": "ac35cd49552a1fba4944386561208f5a92889a37"
+    },
+    {
+      "accepted_at": 1798097747,
+      "available": true,
+      "checks": [
+        {
+          "artifacts": [
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000020/attempt-0001/0-stdout.log",
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000020/attempt-0001/0-stderr.log"
+          ],
+          "check_id": "A-1",
+          "command": "/bin/sh /tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000020/attempt-0001/A-1.sh",
+          "exit_code": 0,
+          "status": "passed",
+          "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000020/attempt-0001/0-stderr.log",
+          "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000020/attempt-0001/0-stdout.log"
+        }
+      ],
+      "commit": "e535e71d68e3f6fcf9b7d86ead81790593f406e6",
+      "controller_check": {
+        "artifact_hashes": {
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000020/attempt-0001/0-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000020/attempt-0001/0-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "checks": [
+          {
+            "exit_code": 0,
+            "id": "git-diff-check",
+            "passed": true,
+            "stderr": null,
+            "stdout": null
+          },
+          {
+            "exit_code": 0,
+            "id": "A-1",
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000020/attempt-0001/0-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000020/attempt-0001/0-stdout.log"
+          }
+        ],
+        "report": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000020/attempt-0001/result.json",
+        "report_sha256": "012478863d4734e7466aa1f0c051cfac13f7802f09ec131a7a1844b696314050",
+        "spec_version": "e5f7820475a7f9e1471f6525eec86a2f0503d93b96b23ce38e791a22d977f3a9",
+        "tree": "260651c973dea7db7e7fa3c36a6a8a58fb1c9521"
+      },
+      "criterion_ids": [
+        "main:1"
+      ],
+      "delivery_scope": "function",
+      "design_freeze": {
+        "directory": "planning/0597d0d4e23ac6bb52ab28d42e1e0b25ec5a906b98cb092423bd79fece6a03c2",
+        "number": "T-1",
+        "requirement_numbers": [
+          "T-1"
+        ],
+        "sha256": "84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999",
+        "tag": "refs/tags/auto-monitor/design/84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999"
+      },
+      "development_stage": "implementation",
+      "evidence": [
+        "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000020/attempt-0001/0-stdout.log"
+      ],
+      "input_revision": "1798097738-task-2",
+      "integration": {
+        "artifact_hashes": {
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/0-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/0-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/1-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/1-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/2-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/2-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "binding": {
+          "candidate_id": "ac35cd49552a1fba4944386561208f5a92889a37",
+          "input_revision": "1798097738-task-2",
+          "run_id": "task-2"
+        },
+        "checks": [
+          {
+            "artifact_paths": [
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/0-stdout.log",
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/0-stderr.log"
+            ],
+            "check_id": "A-1",
+            "command": "/bin/sh /tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/A-1.sh",
+            "coverage_profiles": null,
+            "detail": null,
+            "exit_code": 0,
+            "failure_digest": null,
+            "interruption": null,
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/0-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/0-stdout.log",
+            "stdout_observation": {
+              "bytes": 0,
+              "integer": null,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "artifact_paths": [
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/1-stdout.log",
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/1-stderr.log"
+            ],
+            "check_id": "A-1:syntax",
+            "command": "/bin/sh -n /tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/A-1.sh",
+            "coverage_profiles": null,
+            "detail": null,
+            "exit_code": 0,
+            "failure_digest": null,
+            "interruption": null,
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/1-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/1-stdout.log",
+            "stdout_observation": {
+              "bytes": 0,
+              "integer": null,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "artifact_paths": [
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/2-stdout.log",
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/2-stderr.log"
+            ],
+            "check_id": "check:1",
+            "command": "\"/home/skn/.node-v22.13.0-linux-x64/bin/node\" tests/delivery.test.cjs",
+            "coverage_profiles": null,
+            "detail": null,
+            "exit_code": 0,
+            "failure_digest": null,
+            "interruption": null,
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/2-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/2-stdout.log",
+            "stdout_observation": {
+              "bytes": 0,
+              "integer": null,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        ],
+        "commit": "e535e71d68e3f6fcf9b7d86ead81790593f406e6",
+        "passed": true,
+        "report": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000021/attempt-0001/result.json",
+        "repository": "main",
+        "source": "b8159dc1ea3a7afffd5a044076936610961c6c90",
+        "spec_version": "e5f7820475a7f9e1471f6525eec86a2f0503d93b96b23ce38e791a22d977f3a9",
+        "task_id": "BUILD-CHECK",
+        "tree": "260651c973dea7db7e7fa3c36a6a8a58fb1c9521"
+      },
+      "kind": "accepted",
+      "merged": true,
+      "module_id": "main",
+      "repository": "main",
+      "source_root": "/tmp/am-desktop-ci/upgrade-final-candidate/project",
+      "task_id": "BUILD-CHECK",
+      "tree": "260651c973dea7db7e7fa3c36a6a8a58fb1c9521"
+    },
+    {
+      "accepted_at": 1798097749,
+      "available": true,
+      "checks": [
+        {
+          "artifacts": [
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/0-stdout.log",
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/0-stderr.log"
+          ],
+          "check_id": "A-1",
+          "command": "/bin/sh /tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/A-1.sh",
+          "exit_code": 0,
+          "status": "passed",
+          "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/0-stderr.log",
+          "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/0-stdout.log"
+        },
+        {
+          "artifacts": [
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/1-stdout.log",
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/1-stderr.log"
+          ],
+          "check_id": "A-1:syntax",
+          "command": "/bin/sh -n /tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/A-1.sh",
+          "exit_code": 0,
+          "status": "passed",
+          "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/1-stderr.log",
+          "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/1-stdout.log"
+        },
+        {
+          "artifacts": [
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/2-stdout.log",
+            "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/2-stderr.log"
+          ],
+          "check_id": "check:1",
+          "command": "\"/home/skn/.node-v22.13.0-linux-x64/bin/node\" tests/delivery.test.cjs",
+          "exit_code": 0,
+          "status": "passed",
+          "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/2-stderr.log",
+          "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/2-stdout.log"
+        }
+      ],
+      "commit": "e535e71d68e3f6fcf9b7d86ead81790593f406e6",
+      "controller_check": {
+        "artifact_hashes": {
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/0-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/0-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/1-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/1-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/2-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/2-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "checks": [
+          {
+            "exit_code": 0,
+            "id": "git-diff-check",
+            "passed": true,
+            "stderr": null,
+            "stdout": null
+          },
+          {
+            "exit_code": 0,
+            "id": "A-1",
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/0-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/0-stdout.log"
+          },
+          {
+            "exit_code": 0,
+            "id": "A-1:syntax",
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/1-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/1-stdout.log"
+          },
+          {
+            "exit_code": 0,
+            "id": "check:1",
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/2-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/2-stdout.log"
+          }
+        ],
+        "report": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/result.json",
+        "report_sha256": "793ad5ac671505b90df4ac9f3d8f570fe9bc09cb6b8c17bd9976bf5347eaafb2",
+        "spec_version": "e5f7820475a7f9e1471f6525eec86a2f0503d93b96b23ce38e791a22d977f3a9",
+        "tree": "260651c973dea7db7e7fa3c36a6a8a58fb1c9521"
+      },
+      "criterion_ids": [
+        "main:1",
+        "req:1:1"
+      ],
+      "delivery_scope": "requirement",
+      "design_freeze": {
+        "directory": "planning/0597d0d4e23ac6bb52ab28d42e1e0b25ec5a906b98cb092423bd79fece6a03c2",
+        "number": "T-1",
+        "requirement_numbers": [
+          "T-1",
+          "T-2"
+        ],
+        "sha256": "84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999",
+        "tag": "refs/tags/auto-monitor/design/84eeef41846de09a9e49f6e4201956ab4d0e6a61ab4b25bbd21d813804669999"
+      },
+      "development_stage": "verification",
+      "evidence": [
+        "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/0-stdout.log",
+        "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/1-stdout.log",
+        "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/verification/000022/attempt-0001/2-stdout.log"
+      ],
+      "input_revision": "1798097738-task-2",
+      "integration": {
+        "artifact_hashes": {
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/0-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/0-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/1-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/1-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/2-stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/2-stdout.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "binding": {
+          "candidate_id": "260651c973dea7db7e7fa3c36a6a8a58fb1c9521",
+          "input_revision": "1798097738-task-2",
+          "run_id": "task-2"
+        },
+        "checks": [
+          {
+            "artifact_paths": [
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/0-stdout.log",
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/0-stderr.log"
+            ],
+            "check_id": "A-1",
+            "command": "/bin/sh /tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/A-1.sh",
+            "coverage_profiles": null,
+            "detail": null,
+            "exit_code": 0,
+            "failure_digest": null,
+            "interruption": null,
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/0-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/0-stdout.log",
+            "stdout_observation": {
+              "bytes": 0,
+              "integer": null,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "artifact_paths": [
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/1-stdout.log",
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/1-stderr.log"
+            ],
+            "check_id": "A-1:syntax",
+            "command": "/bin/sh -n /tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/A-1.sh",
+            "coverage_profiles": null,
+            "detail": null,
+            "exit_code": 0,
+            "failure_digest": null,
+            "interruption": null,
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/1-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/1-stdout.log",
+            "stdout_observation": {
+              "bytes": 0,
+              "integer": null,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          },
+          {
+            "artifact_paths": [
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/2-stdout.log",
+              "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/2-stderr.log"
+            ],
+            "check_id": "check:1",
+            "command": "\"/home/skn/.node-v22.13.0-linux-x64/bin/node\" tests/delivery.test.cjs",
+            "coverage_profiles": null,
+            "detail": null,
+            "exit_code": 0,
+            "failure_digest": null,
+            "interruption": null,
+            "passed": true,
+            "stderr": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/2-stderr.log",
+            "stdout": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/2-stdout.log",
+            "stdout_observation": {
+              "bytes": 0,
+              "integer": null,
+              "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            }
+          }
+        ],
+        "commit": "e535e71d68e3f6fcf9b7d86ead81790593f406e6",
+        "passed": true,
+        "report": "/tmp/am-desktop-ci/upgrade-final-candidate/data/native-runs/task-2/integration/000023/attempt-0001/result.json",
+        "repository": "main",
+        "source": "e535e71d68e3f6fcf9b7d86ead81790593f406e6",
+        "spec_version": "e5f7820475a7f9e1471f6525eec86a2f0503d93b96b23ce38e791a22d977f3a9",
+        "task_id": "VERIFY",
+        "tree": "260651c973dea7db7e7fa3c36a6a8a58fb1c9521"
+      },
+      "kind": "accepted",
+      "merged": true,
+      "module_id": "main",
+      "repository": "main",
+      "source_root": "/tmp/am-desktop-ci/upgrade-final-candidate/project",
+      "task_id": "VERIFY",
+      "tree": "260651c973dea7db7e7fa3c36a6a8a58fb1c9521"
+    }
+  ],
+  "source_commit": "b8159dc1ea3a7afffd5a044076936610961c6c90",
+  "evidence_files": 20,
+  "command_executions": 1,
+  "at": "2026-12-24T07:35:50.672Z"
+}

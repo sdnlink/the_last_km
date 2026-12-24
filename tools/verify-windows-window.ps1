@@ -1,3 +1,4 @@
+# AM-CONTRACT CI-WINDOWS: 启动独立数据目录，按进程主窗口句柄验收，标题仅记录；退出或超时报错，始终清理本次进程及数据。
 param([Parameter(Mandatory=$true)][string]$Binary)
 $ErrorActionPreference='Stop'
 $destination=Join-Path $env:RUNNER_TEMP ('auto-monitor-window-'+[guid]::NewGuid().ToString('N'))
@@ -8,8 +9,8 @@ try {
         Start-Sleep -Milliseconds 200
         $process.Refresh()
         if ($process.HasExited) { throw "Desktop exited before opening a window: $($process.ExitCode)" }
-    } until (($process.MainWindowHandle -ne 0 -and $process.MainWindowTitle -eq 'Auto Monitor') -or (Get-Date) -ge $deadline)
-    if ($process.MainWindowHandle -eq 0 -or $process.MainWindowTitle -ne 'Auto Monitor') { throw 'Installed desktop window did not appear' }
+    } until (($process.MainWindowHandle -ne 0) -or (Get-Date) -ge $deadline)
+    if ($process.MainWindowHandle -eq 0) { throw 'Installed desktop window did not appear' }
     New-Item -ItemType Directory -Force artifacts/native-desktop | Out-Null
     @{binary=$Binary;pid=$process.Id;title=$process.MainWindowTitle;window=$process.MainWindowHandle.ToInt64();at=(Get-Date).ToUniversalTime().ToString('o')} | ConvertTo-Json | Set-Content artifacts/native-desktop/windows-installed-window.json -Encoding utf8
 } finally {

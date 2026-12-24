@@ -1,0 +1,76 @@
+TAP version 13
+# Subtest: installed Windows window: empty
+ok 1 - installed Windows window: empty
+  ---
+  duration_ms: 654.146983
+  ...
+# {"source":"desktop-window","lines":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]}
+# Subtest: installed Windows window: dynamic
+ok 2 - installed Windows window: dynamic
+  ---
+  duration_ms: 654.822963
+  ...
+# {"source":"desktop-window","lines":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]}
+# Subtest: installed Windows window: exited
+ok 3 - installed Windows window: exited
+  ---
+  duration_ms: 632.543922
+  ...
+# {"source":"desktop-window","lines":[1,2,3,4,5,6,7,8,9,10,11,16,17,18,19]}
+# Subtest: installed Windows window: timeout
+ok 4 - installed Windows window: timeout
+  ---
+  duration_ms: 597.303025
+  ...
+# {"source":"desktop-window","lines":[1,2,3,4,5,6,7,8,9,10,11,12,13,16,17,18,19]}
+# Subtest: Windows signature gate: valid
+ok 5 - Windows signature gate: valid
+  ---
+  duration_ms: 606.672491
+  ...
+# {"source":"windows-signatures","lines":[1,2,6,7,8,9,10,11,12,13,14,16,17,18,19,20]}
+# Subtest: Windows signature gate: missing
+ok 6 - Windows signature gate: missing
+  ---
+  duration_ms: 508.175286
+  ...
+# {"source":"windows-signatures","lines":[1,2,6,7,8,9,10,11]}
+# Subtest: Windows signature gate: empty
+ok 7 - Windows signature gate: empty
+  ---
+  duration_ms: 580.253225
+  ...
+# {"source":"windows-signatures","lines":[1,2,6,7,8,9,10,11]}
+# Subtest: Windows signature gate: duplicate
+ok 8 - Windows signature gate: duplicate
+  ---
+  duration_ms: 474.987693
+  ...
+# {"source":"windows-signatures","lines":[1,2,6,7,8,9,10,11]}
+# Subtest: Windows signature gate: invalid
+ok 9 - Windows signature gate: invalid
+  ---
+  duration_ms: 569.132389
+  ...
+# {"source":"windows-signatures","lines":[1,2,6,7,8,9,10,11,12,13,14,15]}
+# Subtest: Windows signature gate: no-signer
+ok 10 - Windows signature gate: no-signer
+  ---
+  duration_ms: 506.396494
+  ...
+# {"source":"windows-signatures","lines":[1,2,6,7,8,9,10,11,12,13,14,15]}
+# Subtest: Windows signature gate: no-timestamp
+ok 11 - Windows signature gate: no-timestamp
+  ---
+  duration_ms: 451.140484
+  ...
+# {"source":"windows-signatures","lines":[1,2,6,7,8,9,10,11,12,13,14,15]}
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3767.530028

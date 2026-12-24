@@ -1,0 +1,59 @@
+{
+  "base_commit": "a338de6671fa3c60ae8316223637a16255e03e36",
+  "source_sha256": {
+    ".github/workflows/desktop-packages.yml": "6dd6926948f77e6f7b226e42aa78d92a2439d75f1e7343e0d50a66eafaf97e66",
+    "README.md": "d262182f3f13556c5e812c6ba210d2248561d35e63417d348c041b03a5eb77b4",
+    "crates/auto-monitor-core/src/agent_plan_freeze.rs": "482af488061969879fc93987372e52b87dff8bcb00894c94c2f8e2d4b6dd0fd2",
+    "crates/auto-monitor-core/src/agent_report_correction.rs": "175364f7118ac47e912d2072444a60fbcb9506f1890200df17946878181a8569",
+    "crates/auto-monitor-core/src/workflow_edge_tests.rs": "5101c7363299c90dc85e5925c9108b0c908bcbefa10eceb6ad731fc7fefe12ac",
+    "tools/verify-native-upgrade.mjs": "a546244bbfa20d9d0ae51a67ee8a4aff5556c6bcdb506b1d25144b5891acc79d",
+    "tools/verify-windows-window.ps1": "30c9abcb1bd9c5b66da0ffa90d452a437089e91b2c03325eab4ad11db7a7a5e0",
+    "web/tests/native-model.cjs": "657f3b8246eba7906775300a3fd3b9d869a92d9a4685cdc3fcb0f8037411b3b2",
+    "tools/verify-windows-signatures.ps1": "b9009bd29c5e10d3e991d296a47f05f87100bb44493f161be04903b2c26e6b5c",
+    "tools/tests/desktop-window.test.mjs": "e556fc4139941ee093f328bbd4352d39060544bcba7e84749749c74e86b14706",
+    "tools/tests/windows-signatures.test.mjs": "2db75d28278f403f1beee5c51156d4c89e60a87ae4d456cef01326710c56f1d2",
+    ".signpath/windows-binary.xml": "8f529d94d6e86e051ba68011d06d25c4d1755490993a91f636eefb1a52eb4096",
+    ".signpath/windows-installers.xml": "764fc38b155922472d0cd279957122db942636bedf3dc45784dfda10735b1e9b"
+  },
+  "original_runs": [
+    51484576235,
+    51478232746,
+    51356577869
+  ],
+  "failure_causes": [
+    "Linux/Windows window checks required an obsolete title although the app now has a blank native title",
+    "0.1.0 checkpoints had no structured spec but new freeze expected numbered Reviewer requirements",
+    "Upgrade test had registered prose as a command; real objective execution rejected it"
+  ],
+  "checks": {
+    "core": "196 passed, 11 ignored",
+    "scripts": "17 passed, 0 skipped; PowerShell signature calls mocked, not real CA signatures",
+    "recovery": "legacy checkpoint regression passed; real 0.1.0 -> 0.4.7 finished at 23 cumulative calls preserving 20 old evidence files",
+    "coverage": "13/13 changed LLVM mapped Rust production lines; PowerShell breakpoints hit changed window lines 12/13 and every signature-check executable statement",
+    "workflow": "actionlint, bash -n, PowerShell AST parse passed; GitHub matrix pending push",
+    "desktop": "native build and visible-window PID lookup passed; blank title observed",
+    "clippy": "strict failed pre-existing console_session.rs needless_borrow x3; scoped -A clippy::needless_borrow passed"
+  },
+  "binary": {
+    "path": "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core",
+    "sha256": "b78efa48f58a493c79da8d40e4688b3b74c64f0beccbec4aefb4c90385561d0c",
+    "host_glibc": "2.28",
+    "core_glibc_requirement": "2.34, loaded through app-private runtime loader; host glibc unchanged",
+    "launcher_glibc_requirement": "2.2.5",
+    "window": "current compiled launcher found by PID on Xvfb, visible empty title"
+  },
+  "signing": {
+    "provider": "SignPath official action v3.3 pinned f6fab66967157cd0cb21458b70a4dcf0d0c273eb",
+    "credentials_present": false,
+    "service_approval": "not requested or granted in this session",
+    "actual_signature": "pending maintainer setup; no signed Windows build claimed",
+    "nsis_uninstaller": "not separately signed by SignPath two-stage path; documented"
+  },
+  "review": "Self-session staged source/evidence review, not independent model Reviewer",
+  "retained_failures": [
+    "coverage test preparation omitted task_type=code; corrected",
+    "instrumented lifecycle without LLVM_PROFILE_FILE wrote into worktree; explicit temporary profile rerun passed",
+    "portable full UI check failed; focused native-window check and freshly compiled native window passed"
+  ],
+  "raw_logs_root": "/tmp/am-desktop-ci"
+}

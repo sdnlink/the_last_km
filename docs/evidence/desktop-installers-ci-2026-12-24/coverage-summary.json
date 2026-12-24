@@ -1,0 +1,12 @@
+{
+  "crates/auto-monitor-core/src/agent_plan_freeze.rs": {
+    "measured": 10,
+    "hit": 10,
+    "uncovered": []
+  },
+  "crates/auto-monitor-core/src/agent_report_correction.rs": {
+    "measured": 3,
+    "hit": 3,
+    "uncovered": []
+  }
+}

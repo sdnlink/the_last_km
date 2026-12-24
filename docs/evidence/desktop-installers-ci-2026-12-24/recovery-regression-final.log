@@ -1,0 +1,6 @@
+
+running 1 test
+test legacy_code_checkpoint_requires_operator_replan_without_spending_worker_calls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 35 filtered out; finished in 24.78s
+

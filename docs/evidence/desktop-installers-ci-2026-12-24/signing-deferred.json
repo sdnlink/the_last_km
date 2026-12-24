@@ -1,0 +1,11 @@
+{
+  "request": "用户于 2026-12-24 明确 Windows 签名暂时先不要考虑",
+  "change": "未配置签名不阻止分支、标签构建及既有发布；仅显式手动 sign 需要凭据",
+  "checks": [
+    "actionlint passed",
+    "git diff --check passed",
+    "release staging tests: 6 passed, 0 skipped"
+  ],
+  "source_sha256": "f0bf33d8ebe6ef24a40c4afd6d695a2a3e3fc8031a22c5ebaafd7c7c10b393b4",
+  "review": "本会话核对用户要求、工作流条件及阶段产物，非独立 Reviewer"
+}

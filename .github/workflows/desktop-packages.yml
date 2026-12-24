@@ -98,7 +98,7 @@ jobs:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-          SIGN_REQUIRED: ${{ inputs.sign || github.ref_type == 'tag' }}
+          SIGN_REQUIRED: ${{ inputs.sign == true }}
         run: |
           if ($env:SIGNPATH_ORGANIZATION_ID) {
             foreach ($name in @('SIGNPATH_PROJECT_SLUG','SIGNPATH_SIGNING_POLICY_SLUG','SIGNPATH_API_TOKEN')) {
@@ -440,15 +440,8 @@ jobs:
       - name: Check whether this version can be published
         id: release-version
         shell: bash
-        env:
-          WINDOWS_SIGNING_CONFIGURED: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' || (secrets.WINDOWS_CERTIFICATE != '' && secrets.WINDOWS_CERTIFICATE_PASSWORD != '') }}
         run: |
           set -euo pipefail
-          if [ "$WINDOWS_SIGNING_CONFIGURED" != true ]; then
-            printf '### 安装包构建成功\n\nWindows 可信签名尚未配置，保留 Actions 产物，暂停正式发布。请按 docs/windows-code-signing.md 完成配置。\n' >> "$GITHUB_STEP_SUMMARY"
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
           version=$(node -p "require('./crates/auto-monitor-desktop/tauri.conf.json').version")
           tag="desktop-v$version"
           if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi

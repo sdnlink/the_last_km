@@ -6,7 +6,7 @@
     "SIGN2",
     "SIGN3"
   ],
-  "content": "复用 installer workflow、Tauri no-bundle/bundle、SignPath 官方 Action，增加单一 Windows 产物签名验证入口。",
+  "content": "复用 installer workflow、Tauri no-bundle/bundle、SignPath 官方 Action，增加单一 Windows 产物签名验证入口。 已按用户暂缓签名要求核对：签名可选，保留显式 sign 校验及签名产物验证，未配置时继续既有发布。",
   "functions": [
     {
       "id": "SIGN-VERIFY",

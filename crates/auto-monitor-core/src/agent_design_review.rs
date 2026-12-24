@@ -7,6 +7,25 @@ use std::collections::BTreeMap;
 
 pub(crate) const RECEIPT: &str = "/planning/design-review";
 
+// AM-CONTRACT PG13: 旧详设仅在原独立接收证据完整且需求默认字段等价时复用批准。
+fn original_detail_approval(state: &RunCheckpoint, number: &str, version: &Value, requirement: &Value, detail: &Value, decision: &Value) -> bool {
+    let Ok(current) = serde_json::from_value::<workflow_contract::Requirement>(requirement.clone()) else { return false; };
+    state.receipts.iter().filter(|(key, _)| key.starts_with("/planning/worker-design-review/")).any(|(_, row)| {
+        let submission = &row["submission"];
+        let original = &submission["requirement"];
+        let equivalent = serde_json::from_value::<workflow_contract::Requirement>(original.clone())
+            .is_ok_and(|previous| json!(previous) == json!(current));
+        equivalent && row["spec_version"] == *version
+            && row["report"]["spec_version"] == *version
+            && row["report"]["input_revision"] == state.binding.input_revision
+            && row["report"]["action"] == "accept_detail"
+            && row["report"]["design_reviews"][number] == *decision
+            && submission["number"] == number && submission["detail"] == *detail
+            && submission["sha256"] == decision["sha256"]
+            && decision["sha256"] == super::worker_design::detail_digest(version, original, detail)
+    })
+}
+
 // AM-CONTRACT DREV-03: 仅提供与当前待审方案相符的逐条审核回执。
 pub(super) fn current(state: &RunCheckpoint) -> Option<&Value> {
     let proposal = state.receipts.get(workflow_contract::PROPOSAL)?;
@@ -73,7 +92,8 @@ pub(crate) fn prepare(state: &mut RunCheckpoint, proposal: &Value) -> Result<(),
                 .find(|row| row["id"] == requirement["id"]).ok_or("逐条详设缺少原始规格")?;
             let detail_sha = super::worker_design::detail_digest(version, submitted_requirement, detail);
             Some(planning["approved_details"].get(&number).filter(|decision| {
-                decision["verdict"] == "accept" && decision["sha256"] == detail_sha
+                decision["verdict"] == "accept" && (decision["sha256"] == detail_sha
+                    || original_detail_approval(state, &number, version, submitted_requirement, detail, decision))
             })
                 .ok_or_else(|| format!("{number} 尚未通过逐条详设审核"))?)
         } else {
@@ -173,6 +193,50 @@ pub(crate) fn record(state: &mut RunCheckpoint, report: &Value) -> Result<bool, 
 mod tests {
     use super::*;
     use crate::run_checkpoint::{RunBinding, RunBudget, RunPhase};
+
+    #[test]
+    fn approved_detail_survives_equivalent_default_fields_only_with_original_review_evidence() {
+        let project = super::super::project_pipeline::edge_tests::Project::new();
+        let state = project.state();
+        let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({"binding":state.binding,
+            "phase":"coverage","tasks":[],"accepted":[],"budget":{"authorized":{},"used":{}},"receipts":{}})).unwrap();
+        let spec = json!({"spec":[{"id":"R1","criterion_id":"main:1","requirement":"交付文本","acceptance":"核对文本","check_ids":[]}]});
+        workflow_contract::freeze_requirements(&mut checkpoint, workflow_contract::draft(&spec).unwrap().unwrap(), vec![]).unwrap();
+        let version = workflow_contract::version(&checkpoint).clone();
+        let detail = json!({"input":"文本","expected_output":"文件","solution":"写入","verification":"读取","conclusion":"可实施"});
+        let original = &spec["spec"][0];
+        let sha = super::super::worker_design::detail_digest(&version, original, &detail);
+        let decision = json!({"sha256":sha,"verdict":"accept","evidence":"独立核对"});
+        let mut normalized = original.clone();
+        normalized["depends_on"] = json!([]);
+        checkpoint.receipts.insert(crate::development_sequence::REQUIRED.into(), json!(true));
+        checkpoint.receipts.insert(super::super::worker_design::REQUIRED.into(), json!(1));
+        checkpoint.receipts.insert(workflow_contract::WORK_PLAN.into(), json!({"input_revision":state.binding.input_revision,
+            "spec_version":version,"spec":[normalized],"worker_details":{"T-1":detail},"approved_details":{"T-1":decision}}));
+        let proposal = json!({"plan":[],"design":"全局设计"});
+        assert!(prepare(&mut checkpoint, &proposal).is_err());
+        checkpoint.receipts.insert("/planning/worker-design-review/original".into(), json!({"spec_version":version,
+            "submission":{"number":"T-1","requirement":original,"detail":detail,"sha256":sha},
+            "report":{"input_revision":state.binding.input_revision,"spec_version":version,"action":"accept_detail","design_reviews":{"T-1":decision}}}));
+        let valid = checkpoint.clone();
+        for (pointer, value) in [("/submission/detail/solution", json!("改写实现")),
+            ("/submission/requirement/acceptance", json!("弱化验收")),
+            ("/report/input_revision", json!("old")),
+            ("/report/action", json!("revise")),
+            ("/report/design_reviews/T-1/verdict", json!("revise")),
+            ("/submission/sha256", json!("forged"))] {
+            let mut invalid = valid.clone();
+            *invalid.receipts.get_mut("/planning/worker-design-review/original").unwrap().pointer_mut(pointer).unwrap() = value;
+            assert!(prepare(&mut invalid, &proposal).is_err(), "{pointer}");
+        }
+        let mut invalid = valid.clone();
+        invalid.receipts.get_mut(workflow_contract::WORK_PLAN).unwrap()["spec"][0] = Value::Null;
+        assert!(!original_detail_approval(&invalid, "T-1", &version, &Value::Null, &detail, &decision));
+        invalid = valid.clone();
+        invalid.receipts.get_mut("/planning/worker-design-review/original").unwrap()["submission"]["requirement"] = Value::Null;
+        assert!(prepare(&mut invalid, &proposal).is_err());
+        prepare(&mut checkpoint, &proposal).unwrap();
+    }
 
     #[test]
     fn post_accept_coverage_carries_forward_design_and_accepts_discovered_checks() {

@@ -152,6 +152,18 @@
         "RECOVERY1",
         "RECOVERY2"
       ]
+    },
+    {
+      "id": "PG13",
+      "file": "crates/auto-monitor-core/src/agent_design_review.rs",
+      "symbol": "original_detail_approval",
+      "signature": "fn original_detail_approval",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
     }
   ],
   "review": {

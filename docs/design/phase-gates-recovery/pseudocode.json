@@ -212,6 +212,23 @@
         "只迁移旧准备阶段累计范围失败，归档原始结果",
         "复验同一候选，不重新实施或重置预算；新版真实失败不重复迁移"
       ]
+    },
+    {
+      "id": "PG13",
+      "file": "crates/auto-monitor-core/src/agent_design_review.rs",
+      "symbol": "original_detail_approval",
+      "signature": "fn original_detail_approval",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "从原独立审核回执取已接收详设及原需求",
+        "规范化Requirement后逐项等价并核对输入、版本、原摘要及decision",
+        "只有证据完整才复用原结论；缺证及业务变化拒绝，不写批准"
+      ]
     }
   ],
   "review": {

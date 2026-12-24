@@ -18,14 +18,19 @@
     "docs/cli-reference.md": "170904a955677ac8068e5bcde42264e2be3206b702659b6ea296c8e72faf7440",
     "docs/protocol-pipeline.md": "8e2690f15c789a218a1b12d52e6fa841d2ef98d07e49d4f0cd3076a44114e26a",
     "crates/auto-monitor-core/src/agent_candidate_gates.rs": "93a36e64e51131b22f8fd90dd298696b34353f97d209682d4aabfc914daea22a",
-    "crates/auto-monitor-core/src/candidate_gates_tests.rs": "ff3f0e44168a31c2a3da55d7aa52e76695ced36e088f3324391ba9f9a183b896"
+    "crates/auto-monitor-core/src/candidate_gates_tests.rs": "ff3f0e44168a31c2a3da55d7aa52e76695ced36e088f3324391ba9f9a183b896",
+    "crates/auto-monitor-core/src/agent_design_review.rs": "a2aad84f215f075c87dbab7176b57483f890116a5633082561dfcf05d9fdec0d",
+    "docs/design/phase-gates-recovery/pseudocode.json": "29c79555842d305fb6742b86091aef638d0ab66b574099b07aa23155cbbd8800",
+    "docs/design/phase-gates-recovery/scaffold.json": "2ba8ede3678632d634e86df1d45e450570f4528e85a019b07873796984915838",
+    "docs/design/phase-gates-recovery/design_document.json": "4a5b8e00c48c3297060e2815a9efa1fb76fcbe177efc393046b80adb50524250",
+    "docs/design/phase-gates-recovery/function_contracts.json": "f720c9a81dc71d7c0c31a65ac3e827f65ec4b0871da9a002e5b0e4f079e92954"
   },
   "review": "本会话逐阶段源码及证据核对，非独立模型Reviewer；真实任务审核由运行角色继续",
   "checks": [
     {
-      "log": "/tmp/am-gate-recovery-fix/unit-final-reason.log",
+      "log": "/tmp/am-gate-recovery-fix/unit-detail-delivery.log",
       "summaries": [
-        "test result: ok. 193 passed; 0 failed; 11 ignored; 0 measured; 0 filtered out; finished in 8.32s"
+        "test result: ok. 194 passed; 0 failed; 11 ignored; 0 measured; 0 filtered out; finished in 9.66s"
       ]
     },
     {
@@ -52,12 +57,18 @@
       "summaries": [
         "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 170 filtered out; finished in 10.60s"
       ]
+    },
+    {
+      "log": "/tmp/am-gate-recovery-fix/detail-lifecycle.log",
+      "summaries": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 35 filtered out; finished in 19.57s"
+      ]
     }
   ],
   "coverage": {
-    "measured": 187,
-    "hit": 187,
-    "scope": "10个原有生产文件及1个新增模块的本次增改LLVM DA行；排除cfg(test)模块；同文件多编译单元合并实际命中，不代表分支或全仓覆盖",
+    "measured": 206,
+    "hit": 206,
+    "scope": "本次12个生产文件增改LLVM DA映射行，排除cfg(test)模块；同文件多编译单元及独立补测LCOV按实际命中合并，不代表分支或全仓覆盖",
     "raw_profiles": "/tmp/am-gate-recovery-fix/profiles",
     "lcov": "/tmp/am-gate-recovery-fix/current.lcov"
   },
@@ -65,7 +76,7 @@
     "strict_log": "/tmp/am-gate-recovery-fix/clippy.log",
     "strict_result": "原有console_session.rs三处needless_borrow及原测试unnecessary_get_then_check告警",
     "scoped_command": "cargo clippy -p auto-monitor-core --all-targets --locked --offline -- -D warnings -A clippy::needless_borrow -A clippy::unnecessary_get_then_check",
-    "scoped_log": "/tmp/am-gate-recovery-fix/clippy-delivery.log",
+    "scoped_log": "/tmp/am-gate-recovery-fix/clippy-detail.log",
     "scoped_exit": 0
   },
   "recovery": {
@@ -79,15 +90,15 @@
     "original_attempts": 9,
     "original_rulings": 2,
     "automatic_replans": 1,
-    "status": "第352轮正式冻结规模数值并保留原批准理由；第353轮仅补充理由曾被旧比较误拒，第354轮等待；已修正同值理由兼容，第355轮从原阶段重新核对，实际仍待独立coverage及T-3-S续接",
+    "status": "原独立详设审核回执同版本、同详设，仅默认空字段变化已验证等价；第358轮规划成功，359轮Worker只读派单运行中。Swift空白修复及同一T-3-S有效grant仍未完成",
     "original_failure_logs": [
       "/tmp/am-gate-recovery-fix/live-resume.log",
       "/tmp/am-gate-recovery-fix/live-resume-reason.log"
     ],
     "last_observed": {
       "phase": "plan_assignments",
-      "calls": 356,
-      "active_since": 1798090355,
+      "calls": 359,
+      "active_since": 1798091295,
       "same_candidate": true,
       "scaffold_counters": {
         "attempts": 9,
@@ -107,18 +118,19 @@
   "original_failure_logs": [
     "/tmp/am-gate-recovery-fix/escalation-test.log",
     "/tmp/am-gate-recovery-fix/escalation-current.log",
-    "/tmp/am-gate-recovery-fix/native-window.log"
+    "/tmp/am-gate-recovery-fix/native-window.log",
+    "/tmp/am-gate-recovery-fix/detail-drift-before.log"
   ],
   "artifact": {
     "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
-    "sha256": "57c3926f7fe3c7b91a386763687f636719bdf5a12b20a8ead6dd6b333da81b17",
-    "bytes": 215357105,
-    "build_log": "/tmp/am-gate-recovery-fix/desktop-build-delivery.log",
-    "cli_build_log": "/tmp/am-gate-recovery-fix/cli-build-reason.log"
+    "sha256": "c1cc5e9299a96b4f5ccf92aa5602dffdb8da3c4495bf1a9ad938eaaf6013d1fa",
+    "bytes": 215364579,
+    "build_log": "/tmp/am-gate-recovery-fix/desktop-build-detail.log",
+    "cli_build_log": "/tmp/am-gate-recovery-fix/cli-build-detail.log"
   },
   "native_window": {
-    "log": "/tmp/am-gate-recovery-fix/native-window-final.log",
-    "result": "window=4194307\nstate=/tmp/am-gate-recovery-fix/native-window-final/tasks-8DB1MW\ncreate_task=passed\nstart_task=passed\nstdout=passed\n",
+    "log": "/tmp/am-gate-recovery-fix/native-window-detail.log",
+    "result": "window=4194307\nstate=/tmp/am-gate-recovery-fix/native-window-detail/tasks-mSHDwD\ncreate_task=passed\nstart_task=passed\nstdout=passed\n",
     "host_glibc": "glibc 2.28",
     "entry": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
     "scope": "独立临时命令任务的真实Linux窗口创建、执行、stdout及原生依赖，不代表业务Swift验收"

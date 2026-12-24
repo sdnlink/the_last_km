@@ -92,6 +92,22 @@
         "恢复要求真实结构化 spec 及逐条详设；适配模型依据协议模板返回",
         "核对四阶段、实施、最终验证和原证据摘要，保留累计调用4→23"
       ]
+    },
+    {
+      "id": "CI-UPGRADE-COMMAND",
+      "file": "tools/native-upgrade-command.mjs",
+      "symbol": "contentCheckCommand",
+      "signature": "contentCheckCommand(binary, platform = process.platform)",
+      "criterion_ids": [
+        "CI2"
+      ],
+      "steps": [
+        "按 shell 转义可信 Node 可执行路径，固定执行 tests/delivery.test.cjs",
+        "Windows 使用 PowerShell & 调用并传播 LASTEXITCODE；POSIX 使用单引号路径",
+        "真实执行空格和单引号路径，断言正确内容成功、错误或缺失内容失败"
+      ],
+      "comment": "CI-UPGRADE-COMMAND：按平台 shell 引用 Node 路径，运行固定内容断言并传播非零退出码；不执行输入中的 shell 片段。",
+      "review": "已核对源码范围、调用方及跨平台失败边界；本会话审核，非独立 Reviewer。"
     }
   ]
 }

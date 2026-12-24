@@ -62,6 +62,16 @@
       "criterion_ids": [
         "CI2"
       ]
+    },
+    {
+      "id": "CI-UPGRADE-COMMAND",
+      "file": "tools/native-upgrade-command.mjs",
+      "symbol": "contentCheckCommand",
+      "signature": "contentCheckCommand(binary, platform = process.platform)",
+      "criterion_ids": [
+        "CI2"
+      ],
+      "review": "设计已核对：POSIX 单引号与 PowerShell 调用运算符分别适配；真实内容检查及退出状态保留。"
     }
   ]
 }

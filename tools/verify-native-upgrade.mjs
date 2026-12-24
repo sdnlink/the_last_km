@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
+import {contentCheckCommand} from './native-upgrade-command.mjs';
 const projectRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const values=new Map();for(let i=2;i<process.argv.length;i+=2){const key=process.argv[i],value=process.argv[i+1];if(!['--baseline-cli','--candidate-cli','--root','--phase'].includes(key)||!value||values.has(key))throw Error('Invalid upgrade test arguments');values.set(key,value);}
 const phase=values.get('--phase')||'all';assert.ok(['all','prepare','resume'].includes(phase));
@@ -35,7 +36,7 @@ if(phase!=='resume'){
  const initial=await service(baseline,{action:'mcp-settings'});
  await service(baseline,{action:'mcp-save',id:'upgrade-model',revision:initial.new_revision,profile:{transport:'stdio',program:process.execPath,args:[path.join(projectRoot,'web/tests/native-model.cjs')],cwd:project,environment:{UPGRADE_TEST_CREDENTIAL:'synthetic-upgrade-private-value'}}});
  const role={provider:'mcp',model:'native-acceptance-model',mcp:{server:'upgrade-model',tool:'develop',arguments:{prompt:'{prompt}',context:'{context}',model:'{model}',read_only:'{read_only}'}}};
- const contentCommand=`"${process.execPath}" tests/delivery.test.cjs`;
+ const contentCommand=contentCheckCommand(process.execPath);
  const task=await command(baseline,'create',{name:'跨版本 AI 交付',agent:{requirement:'交付 app.txt 并独立审查，升级继续原候选',cwd:project,worker:role,reviewer:role,referee:role,auto_merge:true,max_agent_calls:4,max_runtime_seconds:3600,checks:{'check:1':contentCommand}}});
  execute(baseline,['tasks','run','--data-dir',data,'--task',task.id],1);
  const before=await read(workflow(task.id));assert.equal(before.calls,4);assert.equal(before.active_since,null);assert.ok(before.deliveries.some(row=>row.kind==='accepted'&&row.task_id==='BUILD'&&row.merged));

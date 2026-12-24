@@ -1,0 +1,2 @@
+Prepared real 0.1.0 data: task-2, 4 calls, BUILD accepted and merged
+{"passed":true,"platform":"linux","from":"0.1.0","to":"0.4.7","calls":[4,23],"evidence_files":20}

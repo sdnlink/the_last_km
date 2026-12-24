@@ -1,0 +1,107 @@
+{
+  "base_commit": "22cc714cffa2c94b6c9ea705f3406c758eb29f06",
+  "failed_run": 51538712618,
+  "status": "5 matrix jobs passed; Windows x64 installation passed but legacy check:1 failed at integration",
+  "root_cause": "PowerShell requires & to invoke a quoted executable path; old check command omitted it. Independent content A-1 and syntax checks passed.",
+  "original_checks": [
+    {
+      "check_id": "A-1",
+      "command": "& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand 'JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQAgAD0AIAAnAFMAdABvAHAAJwA7ACAAJABzAGMAcgBpAHAAdABQAGEAdABoACAAPQAgAFsAVABlAHgAdAAuAEUAbgBjAG8AZABpAG4AZwBdADoAOgBVAFQARgA4AC4ARwBlAHQAUwB0AHIAaQBuAGcAKABbAEMAbwBuAHYAZQByAHQAXQA6ADoARgByAG8AbQBCAGEAcwBlADYANABTAHQAcgBpAG4AZwAoACcAUgBEAHAAYwBZAFYAeAAwAGEARwBWAGYAYgBHAEYAegBkAEYAOQByAGIAVgB4ADAAYQBHAFYAZgBiAEcARgB6AGQARgA5AHIAYgBWAHgAaABjAG4AUgBwAFoAbQBGAGoAZABIAE4AYwBiAG0ARgAwAGEAWABaAGwATABYAFYAdwBaADMASgBoAFoARwBWAGMAWgBHAEYAMABZAFYAeAB1AFkAWABSAHAAZABtAFUAdABjAG4AVgB1AGMAMQB4ADAAWQBYAE4AcgBMAFQASgBjAGEAVwA1ADAAWgBXAGQAeQBZAFgAUgBwAGIAMgA1AGMATQBEAEEAdwBNAEQASQB4AFgARwBGADAAZABHAFYAdABjAEgAUQB0AE0ARABBAHcATQBWAHgAQgBMAFQARQB1AGMASABNAHgAJwApACkAOwAgAFsAQwBvAG4AcwBvAGwAZQBdADoAOgBPAHUAdABwAHUAdABFAG4AYwBvAGQAaQBuAGcAIAA9ACAAWwBUAGUAeAB0AC4AVQBUAEYAOABFAG4AYwBvAGQAaQBuAGcAXQA6ADoAbgBlAHcAKAAkAGYAYQBsAHMAZQApADsAIAAkAE8AdQB0AHAAdQB0AEUAbgBjAG8AZABpAG4AZwAgAD0AIABbAEMAbwBuAHMAbwBsAGUAXQA6ADoATwB1AHQAcAB1AHQARQBuAGMAbwBkAGkAbgBnADsAIAAmACAAJABzAGMAcgBpAHAAdABQAGEAdABoADsAIAAkAHMAdQBjAGMAZQBlAGQAZQBkACAAPQAgACQAPwA7ACAAaQBmACAAKAAkAG4AdQBsAGwAIAAtAG4AZQAgACQATABBAFMAVABFAFgASQBUAEMATwBEAEUAKQAgAHsAIABlAHgAaQB0ACAAJABMAEEAUwBUAEUAWABJAFQAQwBPAEQARQAgAH0AOwAgAGkAZgAgACgAJABzAHUAYwBjAGUAZQBkAGUAZAApACAAewAgAGUAeABpAHQAIAAwACAAfQAgAGUAbABzAGUAIAB7ACAAZQB4AGkAdAAgADEAIAB9AA=='; exit $LASTEXITCODE",
+      "exit_code": 0,
+      "failure_digest": null,
+      "passed": true
+    },
+    {
+      "check_id": "A-1:syntax",
+      "command": "$ErrorActionPreference = 'Stop'; $scriptPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('RDpcYVx0aGVfbGFzdF9rbVx0aGVfbGFzdF9rbVxhcnRpZmFjdHNcbmF0aXZlLXVwZ3JhZGVcZGF0YVxuYXRpdmUtcnVuc1x0YXNrLTJcaW50ZWdyYXRpb25cMDAwMDIxXGF0dGVtcHQtMDAwMVxBLTEucHMx')); [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding; $tokens = $null; $errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$errors); if ($errors.Count -gt 0) { $errors | ForEach-Object { [Console]::Error.WriteLine($_.Message) }; exit 1 }; exit 0",
+      "exit_code": 0,
+      "failure_digest": null,
+      "passed": true
+    },
+    {
+      "check_id": "check:1",
+      "command": "\"C:\\hostedtoolcache\\windows\\node\\22.24.0\\x64\\node.exe\" tests/delivery.test.cjs",
+      "exit_code": 1,
+      "failure_digest": "2dfa7cc8d0eff2e7fa877bc616ff76ccb8baefa4867750fa3052f81279021f4b",
+      "passed": false
+    },
+    {
+      "check_id": "A-1",
+      "command": "& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand 'JABFAHIAcgBvAHIAQQBjAHQAaQBvAG4AUAByAGUAZgBlAHIAZQBuAGMAZQAgAD0AIAAnAFMAdABvAHAAJwA7ACAAJABzAGMAcgBpAHAAdABQAGEAdABoACAAPQAgAFsAVABlAHgAdAAuAEUAbgBjAG8AZABpAG4AZwBdADoAOgBVAFQARgA4AC4ARwBlAHQAUwB0AHIAaQBuAGcAKABbAEMAbwBuAHYAZQByAHQAXQA6ADoARgByAG8AbQBCAGEAcwBlADYANABTAHQAcgBpAG4AZwAoACcAUgBEAHAAYwBZAFYAeAAwAGEARwBWAGYAYgBHAEYAegBkAEYAOQByAGIAVgB4ADAAYQBHAFYAZgBiAEcARgB6AGQARgA5AHIAYgBWAHgAaABjAG4AUgBwAFoAbQBGAGoAZABIAE4AYwBiAG0ARgAwAGEAWABaAGwATABYAFYAdwBaADMASgBoAFoARwBWAGMAWgBHAEYAMABZAFYAeAB1AFkAWABSAHAAZABtAFUAdABjAG4AVgB1AGMAMQB4ADAAWQBYAE4AcgBMAFQASgBjAGEAVwA1ADAAWgBXAGQAeQBZAFgAUgBwAGIAMgA1AGMATQBEAEEAdwBNAEQASQB4AFgARwBGADAAZABHAFYAdABjAEgAUQB0AE0ARABBAHcATQBWAHgAQgBMAFQARQB1AGMASABNAHgAJwApACkAOwAgAFsAQwBvAG4AcwBvAGwAZQBdADoAOgBPAHUAdABwAHUAdABFAG4AYwBvAGQAaQBuAGcAIAA9ACAAWwBUAGUAeAB0AC4AVQBUAEYAOABFAG4AYwBvAGQAaQBuAGcAXQA6ADoAbgBlAHcAKAAkAGYAYQBsAHMAZQApADsAIAAkAE8AdQB0AHAAdQB0AEUAbgBjAG8AZABpAG4AZwAgAD0AIABbAEMAbwBuAHMAbwBsAGUAXQA6ADoATwB1AHQAcAB1AHQARQBuAGMAbwBkAGkAbgBnADsAIAAmACAAJABzAGMAcgBpAHAAdABQAGEAdABoADsAIAAkAHMAdQBjAGMAZQBlAGQAZQBkACAAPQAgACQAPwA7ACAAaQBmACAAKAAkAG4AdQBsAGwAIAAtAG4AZQAgACQATABBAFMAVABFAFgASQBUAEMATwBEAEUAKQAgAHsAIABlAHgAaQB0ACAAJABMAEEAUwBUAEUAWABJAFQAQwBPAEQARQAgAH0AOwAgAGkAZgAgACgAJABzAHUAYwBjAGUAZQBkAGUAZAApACAAewAgAGUAeABpAHQAIAAwACAAfQAgAGUAbABzAGUAIAB7ACAAZQB4AGkAdAAgADEAIAB9AA=='; exit $LASTEXITCODE",
+      "exit_code": 0,
+      "failure_digest": null,
+      "passed": true
+    },
+    {
+      "check_id": "A-1:syntax",
+      "command": "$ErrorActionPreference = 'Stop'; $scriptPath = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('RDpcYVx0aGVfbGFzdF9rbVx0aGVfbGFzdF9rbVxhcnRpZmFjdHNcbmF0aXZlLXVwZ3JhZGVcZGF0YVxuYXRpdmUtcnVuc1x0YXNrLTJcaW50ZWdyYXRpb25cMDAwMDIxXGF0dGVtcHQtMDAwMVxBLTEucHMx')); [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding; $tokens = $null; $errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$errors); if ($errors.Count -gt 0) { $errors | ForEach-Object { [Console]::Error.WriteLine($_.Message) }; exit 1 }; exit 0",
+      "exit_code": 0,
+      "failure_digest": null,
+      "passed": true
+    },
+    {
+      "check_id": "check:1",
+      "command": "\"C:\\hostedtoolcache\\windows\\node\\22.24.0\\x64\\node.exe\" tests/delivery.test.cjs",
+      "exit_code": 1,
+      "failure_digest": "2dfa7cc8d0eff2e7fa877bc616ff76ccb8baefa4867750fa3052f81279021f4b",
+      "passed": false
+    }
+  ],
+  "repair": "Generate shell-quoted Node command, preserve nonzero exit status and real content assertion. Keep integration and verification artifacts on failure.",
+  "checks": {
+    "commands": "2 tests passed, 0 skipped, real POSIX + PowerShell execution; spaces/apostrophe path and missing/wrong content tested",
+    "upgrade": "Real 0.1.0 -> 0.4.7 passed on Linux; cumulative calls 4 -> 23 and 20 original evidence files preserved",
+    "workflow": "actionlint and git diff --check passed",
+    "coverage": [
+      {
+        "scriptId": "153",
+        "url": "file:///home/skn/code/auto_moniter/tools/native-upgrade-command.mjs",
+        "functions": [
+          {
+            "functionName": "",
+            "ranges": [
+              {
+                "startOffset": 0,
+                "endOffset": 372,
+                "count": 1
+              }
+            ],
+            "isBlockCoverage": true
+          },
+          {
+            "functionName": "contentCheckCommand",
+            "ranges": [
+              {
+                "startOffset": 101,
+                "endOffset": 371,
+                "count": 6
+              },
+              {
+                "startOffset": 197,
+                "endOffset": 291,
+                "count": 1
+              },
+              {
+                "startOffset": 291,
+                "endOffset": 370,
+                "count": 5
+              }
+            ],
+            "isBlockCoverage": true
+          }
+        ]
+      }
+    ]
+  },
+  "source_sha256": {
+    "tools/native-upgrade-command.mjs": "805026bbbaf0f9c328a972a5e09565b1369a84af51036d38a5d7b403a417ed9b",
+    "tools/verify-native-upgrade.mjs": "a09ed5360d0fc328fcd2f8e57febd44934928cc0f1d198dcbbdf53e0d4ac4b95",
+    ".github/workflows/desktop-packages.yml": "044dc0a894d14204cb669b6cce949e702b126253029974210ea28da8a187f24a"
+  },
+  "review": "Self-session staged source and evidence review, not independent model Reviewer",
+  "portable": {
+    "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "d0bd60dea7c69d4eaa7416265e62fb558622cfe46628487937faba013bf405f4",
+    "checks": "help and visible window by PID passed on glibc 2.28 using private runtime"
+  }
+}

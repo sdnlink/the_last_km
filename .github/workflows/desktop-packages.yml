@@ -15,6 +15,8 @@ on:
       - 'Cargo.*'
       - 'tools/desktop-package-config.mjs'
       - 'tools/verify-native-upgrade.mjs'
+      - 'tools/native-upgrade-command.mjs'
+      - 'tools/tests/native-upgrade-command.test.mjs'
       - 'tools/verify-windows-window.ps1'
       - 'tools/tests/desktop-window.test.mjs'
       - 'tools/verify-windows-signatures.ps1'
@@ -79,6 +81,7 @@ jobs:
         shell: bash
         run: node tools/verify-app-version.mjs --release-tag "$GITHUB_REF_NAME"
       - run: node --test tools/tests/desktop-release.test.mjs
+      - run: node --test tools/tests/native-upgrade-command.test.mjs
       - run: node --test tools/tests/desktop-window.test.mjs
       - run: node --test tools/tests/windows-signatures.test.mjs
       - name: Prepare package configuration
@@ -418,6 +421,8 @@ jobs:
             artifacts/native-upgrade/data/native-runs/task-2/workflow.json
             artifacts/native-upgrade/data/native-runs/task-2/turns
             artifacts/native-upgrade/data/native-runs/task-2/candidates
+            artifacts/native-upgrade/data/native-runs/task-2/verification
+            artifacts/native-upgrade/data/native-runs/task-2/integration
             artifacts/native-desktop/windows-*.json
             artifacts/windows-*-signatures.json
             artifacts/windows-signatures.json

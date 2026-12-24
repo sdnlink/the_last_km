@@ -45,7 +45,7 @@ for(const width of [1100,390]) test('runtime chat, tools, errors and unified fee
  assert.equal(await page.locator('.chat-role').filter({hasText:/^AI$/}).count(),0);
  const tools=page.locator('.chat-tools details');await tools.first().locator('summary').click();await tools.first().getByText('actual output',{exact:false}).waitFor();assert.ok((await tools.first().textContent()).includes('成功'));
  await input.fill('503');await send.click();await page.getByText(/原始错误：unexpected status 503 Service Unavailable, request id: browser-503/).waitFor();assert.equal(await page.locator('.task-actions').getByRole('button',{name:'AI 对话',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'修正角色报告',exact:true}).count(),0);
- await page.getByRole('button',{name:'任务操作',exact:true}).click();await page.getByRole('menuitem',{name:'会话管理',exact:true}).waitFor();const menu=page.getByRole('menu',{name:'任务操作',exact:true});const bounds=await menu.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1);await page.keyboard.press('Escape');
+ await page.locator('.task-button[aria-pressed="true"]').click({button:'right'});await page.getByRole('menuitem',{name:'会话管理',exact:true}).waitFor();const menu=page.getByRole('menu',{name:'任务操作',exact:true});const bounds=await menu.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1);await page.keyboard.press('Escape');
  await page.getByRole('tab',{name:'执行',exact:true}).click();assert.equal(await page.getByRole('menuitemradio',{name:'执行过程',exact:true}).count(),0);assert.equal(await page.locator('.chat-question').filter({hasText:'first'}).isVisible(),true);
  const failedDashboard=await page.evaluate(async()=>{
   const {executionDashboard}=await import('/workspace-ui.js');

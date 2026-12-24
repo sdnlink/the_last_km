@@ -77,6 +77,6 @@ export async function openExecutionView(page,name){
   await menu.getByRole('menuitemradio',{name,exact:true}).click();
  }else if(name==='原始日志与审查'){
   const raw=page.locator('.execution-raw');
-  if(!await raw.evaluate(node=>node.open))await raw.locator(':scope>summary').click();
+  if(await raw.evaluate(node=>node.tagName==='DETAILS'&&!node.open))await raw.locator(':scope>summary').click();
  }
 }

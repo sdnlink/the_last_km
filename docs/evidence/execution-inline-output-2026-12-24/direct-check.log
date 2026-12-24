@@ -1,0 +1,110 @@
+TAP version 13
+# 1100 {
+#   bounded: true,
+#   tail: true,
+#   stable: true,
+#   paused: true,
+#   samePage: true,
+#   long: true,
+#   innerScroll: true,
+#   resumed: true,
+#   restored: true,
+#   fallback: true,
+#   browser: true,
+#   command: true,
+#   conclusion: true,
+#   success: true,
+#   unique: true,
+#   geometry: true,
+#   disposed: true
+# }
+# Subtest: unified steps, tail error and one follower 1100
+ok 1 - unified steps, tail error and one follower 1100
+  ---
+  duration_ms: 2849.482391
+  ...
+# 390 {
+#   bounded: true,
+#   tail: true,
+#   stable: true,
+#   paused: true,
+#   samePage: true,
+#   long: true,
+#   innerScroll: true,
+#   resumed: true,
+#   restored: true,
+#   fallback: true,
+#   browser: true,
+#   command: true,
+#   conclusion: true,
+#   success: true,
+#   unique: true,
+#   geometry: true,
+#   disposed: true
+# }
+# Subtest: unified steps, tail error and one follower 390
+ok 2 - unified steps, tail error and one follower 390
+  ---
+  duration_ms: 2024.876881
+  ...
+# {
+#   one: true,
+#   running: true,
+#   taskStopError: true,
+#   green: true,
+#   concurrent: true,
+#   cancelError: true,
+#   retry: true,
+#   independentStop: true,
+#   idle: true,
+#   sendError: true,
+#   sent: true,
+#   canSend: true,
+#   reading: true,
+#   visibleRestore: true,
+#   visibleStable: true
+# }
+# Subtest: single composer, persistent stop errors and draft concurrency
+ok 3 - single composer, persistent stop errors and draft concurrency
+  ---
+  duration_ms: 3225.899118
+  ...
+# Subtest: failed chat keeps evidence and composer without retry buttons 1100
+ok 4 - failed chat keeps evidence and composer without retry buttons 1100
+  ---
+  duration_ms: 1624.84184
+  ...
+# Subtest: failed chat keeps evidence and composer without retry buttons 390
+ok 5 - failed chat keeps evidence and composer without retry buttons 390
+  ---
+  duration_ms: 1831.675211
+  ...
+# Subtest: actual task navigation retains a single execution page 1100
+ok 6 - actual task navigation retains a single execution page 1100
+  ---
+  duration_ms: 14675.364373
+  ...
+# Subtest: actual task navigation retains a single execution page 390
+ok 7 - actual task navigation retains a single execution page 390
+  ---
+  duration_ms: 15042.840765
+  ...
+# Subtest: real wheel and keyboard in unified feed 1100
+ok 8 - real wheel and keyboard in unified feed 1100
+  ---
+  duration_ms: 2622.069555
+  ...
+# Subtest: real wheel and keyboard in unified feed 390
+ok 9 - real wheel and keyboard in unified feed 390
+  ---
+  duration_ms: 2622.549662
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 47747.849232

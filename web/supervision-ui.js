@@ -1,3 +1,4 @@
+// AM-CONTRACT INLINE_CHAT: 输入任务及既有传输接口，失败消息直接显示原错误而不创建重试按钮；重发沿现有输入与会话管理，保留草稿、活动、日志及预算。INLINE2 INLINE3
 // AM-CONTRACT CHAT_TOOL_TIMELINE: AI对话活动复用执行时间轴：所属消息created_at标注对话开始时间，无效显示未知；纯文本状态命令预览与全文详情，Map原位更新保留open/焦点/两pre阅读位置，沿原单feed跟随与输入协议；验收CHATSTYLE1/TIME1/DETAIL1/PRESERVE1。
 // AM-CONTRACT SINGLE_COMPOSER: 同一button按有效草稿与运行状态切发送或停止，停止仅loading禁用且busy优先cancel否则task stop，发送保留排队/版本/草稿/失败语义，输入回填与状态同步、原错误可见；验收COMPOSER1/PRESERVE1。
 // AM-CONTRACT CONTINUE_UI: 输入沿冻结签名，约束：available=agent且(!readOnly或can_continue)，发送pending.revision=currentRevision，刷新冲突保留草稿；移除chat-role可见节点与引用，正文p aria-label=助手回复；保留正文、工具步骤、队列状态和错误重试；异步返回继续既有session/state/view防旧响应覆盖，发送成功后才清同文草稿。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
@@ -443,9 +444,8 @@ export function taskChatDialog(task, transport, correct, replan) {
       let node = messageNodes.get(row.id);
       if (!node) {
         const message = document.createElement('article'); message.dataset.messageId = row.id;
-        message.innerHTML = '<p class="chat-question"></p><p class="chat-answer" aria-label="助手回复"></p><ol></ol><section class="chat-tools" aria-label="执行步骤"><div role="list"></div></section><div class="chat-activity" role="status" aria-label="AI 正在生成"><span class="chat-activity-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><time></time></div><p class="chat-message-error" role="alert"></p><button type="button" hidden></button>';
-        node = {message, key:'', question:message.querySelector('.chat-question'), answer:message.querySelector('.chat-answer'), steps:message.querySelector('ol'), tools:message.querySelector('.chat-tools [role=list]'), toolNodes:new Map(), activity:message.querySelector('.chat-activity'), failure:message.querySelector('.chat-message-error'), retry:message.querySelector('button')};
-        node.retry.addEventListener('click', () => { dialog.openChat(); input.value = node.question.textContent; pending = null; controls(); input.focus(); });
+        message.innerHTML = '<p class="chat-question"></p><p class="chat-answer" aria-label="助手回复"></p><ol></ol><section class="chat-tools" aria-label="执行步骤"><div role="list"></div></section><div class="chat-activity" role="status" aria-label="AI 正在生成"><span class="chat-activity-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><time></time></div><p class="chat-message-error" role="alert"></p>';
+        node = {message, key:'', question:message.querySelector('.chat-question'), answer:message.querySelector('.chat-answer'), steps:message.querySelector('ol'), tools:message.querySelector('.chat-tools [role=list]'), toolNodes:new Map(), activity:message.querySelector('.chat-activity'), failure:message.querySelector('.chat-message-error')};
         messageNodes.set(row.id, node); transcript.append(message);
       }
       const key = JSON.stringify(row);
@@ -502,8 +502,6 @@ export function taskChatDialog(task, transport, correct, replan) {
       node.activity.dataset.startedAt = row.created_at || Math.floor(Date.now()/1000);
       node.failure.hidden = !(row.status === 'failed' && (body || overflow) && row.error);
       node.failure.textContent = node.failure.hidden ? '' : messageError;
-      node.retry.hidden = row.status !== 'failed'; node.retry.disabled = !available();
-      node.retry.textContent = overflow ? '压缩上下文后重试' : '重试此问题';
     }
     for (const [id, node] of messageNodes) {
       if (!ids.has(id)) { node.message.remove(); messageNodes.delete(id); changed = true; }

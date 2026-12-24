@@ -1,0 +1,105 @@
+TAP version 13
+# Subtest: runtime chat, tools, errors and unified feed 1100
+not ok 1 - runtime chat, tools, errors and unified feed 1100
+  ---
+  duration_ms: 33574.819339
+  location: '/home/skn/code/auto_moniter/web/tests/chat-runtime.spec.mjs:8:32'
+  failureType: 'testCodeFailure'
+  error: 'page.waitForFunction: Timeout 30000ms exceeded.'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/chat-runtime.spec.mjs:42:120)
+  ...
+# Subtest: runtime chat, tools, errors and unified feed 390
+not ok 2 - runtime chat, tools, errors and unified feed 390
+  ---
+  duration_ms: 33196.225421
+  location: '/home/skn/code/auto_moniter/web/tests/chat-runtime.spec.mjs:8:32'
+  failureType: 'testCodeFailure'
+  error: 'page.waitForFunction: Timeout 30000ms exceeded.'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TimeoutError'
+  stack: |-
+    TestContext.<anonymous> (/home/skn/code/auto_moniter/web/tests/chat-runtime.spec.mjs:42:120)
+  ...
+# Subtest: task menu survives refresh and updates permissions at 1100px (HTTP)
+not ok 3 - task menu survives refresh and updates permissions at 1100px (HTTP)
+  ---
+  duration_ms: 1598.737719
+  location: '/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:11:64'
+  failureType: 'testCodeFailure'
+  error: '右键菜单紧邻鼠标右侧'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    assertPointer (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:30:10)
+    async TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:33:2)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: task menu survives refresh and updates permissions at 1100px (IPC)
+not ok 4 - task menu survives refresh and updates permissions at 1100px (IPC)
+  ---
+  duration_ms: 1583.828497
+  location: '/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:11:64'
+  failureType: 'testCodeFailure'
+  error: '右键菜单紧邻鼠标右侧'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    assertPointer (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:30:10)
+    runNextTicks (node:internal/process/task_queues:65:5)
+    process.processImmediate (node:internal/timers:459:9)
+    process.callbackTrampoline (node:internal/async_hooks:130:17)
+    async TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:33:2)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: task menu survives refresh and updates permissions at 390px (HTTP)
+not ok 5 - task menu survives refresh and updates permissions at 390px (HTTP)
+  ---
+  duration_ms: 1864.971678
+  location: '/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:11:64'
+  failureType: 'testCodeFailure'
+  error: '右键菜单紧邻鼠标右侧'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    assertPointer (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:30:10)
+    async TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:33:2)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: task menu survives refresh and updates permissions at 390px (IPC)
+not ok 6 - task menu survives refresh and updates permissions at 390px (IPC)
+  ---
+  duration_ms: 2802.003371
+  location: '/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:11:64'
+  failureType: 'testCodeFailure'
+  error: '右键菜单紧邻鼠标右侧'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    assertPointer (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:30:10)
+    async TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:33:2)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async Test.processPendingSubtests (node:internal/test_runner/test:629:7)
+  ...
+# Subtest: runtime chat, tools, errors and unified feed 1100
+ok 7 - runtime chat, tools, errors and unified feed 1100
+  ---
+  duration_ms: 14803.7887
+  ...

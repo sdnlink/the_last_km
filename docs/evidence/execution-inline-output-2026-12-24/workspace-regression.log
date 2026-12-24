@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: creation during a stale list waits for a fresh snapshot and coalesces polling
+ok 1 - creation during a stale list waits for a fresh snapshot and coalesces polling
+  ---
+  duration_ms: 4.038519
+  ...
+# Subtest: a failed stale refresh preserves the queued update and later retries
+ok 2 - a failed stale refresh preserves the queued update and later retries
+  ---
+  duration_ms: 1.586825
+  ...
+# Subtest: native focus polling pauses retries and removes listeners on shutdown
+ok 3 - native focus polling pauses retries and removes listeners on shutdown
+  ---
+  duration_ms: 65.09943
+  ...
+# Subtest: a periodic schedule cannot postpone a pending immediate refresh
+ok 4 - a periodic schedule cannot postpone a pending immediate refresh
+  ---
+  duration_ms: 4.264235
+  ...
+# Subtest: task workspace preview supports direct input, clicks and cleanup at 1100px
+ok 5 - task workspace preview supports direct input, clicks and cleanup at 1100px
+  ---
+  duration_ms: 15736.815855
+  ...
+# Subtest: task workspace preview supports direct input, clicks and cleanup at 390px
+ok 6 - task workspace preview supports direct input, clicks and cleanup at 390px
+  ---
+  duration_ms: 2985.195931
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 19496.851962

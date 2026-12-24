@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "MENU1",
+    "MENU2",
+    "MENU3"
+  ],
+  "content": "复用app.js任务按钮、运行入口及单一手动popover。新增positionTaskMenu只负责按实测宽高限制坐标；此阶段为空函数。showTaskDirectories既有骨架保留，实施阶段扩展可选pointer参数。CSS仅提高任务菜单选择器优先级，保持宽度与无外边距。Web和桌面共享源码，使用现有Rust构建入口。",
+  "functions": [
+    {
+      "id": "POINTER_RUNNING",
+      "file": "web/app.js",
+      "symbol": "updateRunningTasks",
+      "signature": "updateRunningTasks(tasks)",
+      "criterion_ids": [
+        "MENU1",
+        "MENU2",
+        "MENU3"
+      ]
+    },
+    {
+      "id": "POINTER_POSITION",
+      "file": "web/app.js",
+      "symbol": "positionTaskMenu",
+      "signature": "positionTaskMenu(x, y)",
+      "criterion_ids": [
+        "MENU1",
+        "MENU2",
+        "MENU3"
+      ]
+    },
+    {
+      "id": "POINTER_OPEN",
+      "file": "web/app.js",
+      "symbol": "showTaskDirectories",
+      "signature": "showTaskDirectories(taskId, trigger, pointer = null)",
+      "criterion_ids": [
+        "MENU1",
+        "MENU2",
+        "MENU3"
+      ]
+    },
+    {
+      "id": "POINTER_TASK",
+      "file": "web/app.js",
+      "symbol": "addTask",
+      "signature": "addTask(task, transport)",
+      "criterion_ids": [
+        "MENU1",
+        "MENU2",
+        "MENU3"
+      ]
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码骨架核对，非独立Reviewer",
+    "decision": "accepted",
+    "reason": "既有函数已定位；新增定位辅助函数仅操作临时DOM。"
+  }
+}

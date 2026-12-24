@@ -1,0 +1,186 @@
+TAP version 13
+# Subtest: runtime chat, tools, errors and unified feed 1100
+ok 1 - runtime chat, tools, errors and unified feed 1100
+  ---
+  duration_ms: 10927.578609
+  ...
+# Subtest: runtime chat, tools, errors and unified feed 390
+ok 2 - runtime chat, tools, errors and unified feed 390
+  ---
+  duration_ms: 11717.776495
+  ...
+# computed styles {"row":{"font":"12px","line":"21.6px","weight":"400","padding":"8px","columns":"128px 896px"},"reference":{"font":"12px","line":"21.6px","weight":"400","padding":"8px","columns":"128px 896px"},"summary":{"font":"12px","line":"21.6px","weight":"400","padding":"0px","columns":"none"},"referenceSummary":{"font":"12px","line":"21.6px","weight":"400","padding":"0px","columns":"none"}}
+# 1100 {
+#   comparable: true,
+#   noCard: true,
+#   semantics: true,
+#   initial: true,
+#   retained: true,
+#   failed: true,
+#   repeated: true,
+#   allStates: true,
+#   full: true,
+#   multiline: true,
+#   times: true,
+#   separate: true,
+#   old: true,
+#   zero: true,
+#   hidden: true
+# }
+# Subtest: chat tools share timeline format, time and identity 1100
+ok 3 - chat tools share timeline format, time and identity 1100
+  ---
+  duration_ms: 3834.543478
+  ...
+# computed styles {"row":{"font":"11px","line":"19.8px","weight":"400","padding":"8px","columns":"332px"},"reference":{"font":"11px","line":"19.8px","weight":"400","padding":"8px","columns":"332px"},"summary":{"font":"12px","line":"21.6px","weight":"400","padding":"0px","columns":"none"},"referenceSummary":{"font":"12px","line":"21.6px","weight":"400","padding":"0px","columns":"none"}}
+# 390 {
+#   comparable: true,
+#   noCard: true,
+#   semantics: true,
+#   initial: true,
+#   retained: true,
+#   failed: true,
+#   repeated: true,
+#   allStates: true,
+#   full: true,
+#   multiline: true,
+#   times: true,
+#   separate: true,
+#   old: true,
+#   zero: true,
+#   hidden: true
+# }
+# Subtest: chat tools share timeline format, time and identity 390
+ok 4 - chat tools share timeline format, time and identity 390
+  ---
+  duration_ms: 3624.422874
+  ...
+# Subtest: chat timeline details wheel, keyboard and paused updates 1100
+ok 5 - chat timeline details wheel, keyboard and paused updates 1100
+  ---
+  duration_ms: 4221.503752
+  ...
+# Subtest: chat timeline details wheel, keyboard and paused updates 390
+ok 6 - chat timeline details wheel, keyboard and paused updates 390
+  ---
+  duration_ms: 4020.595776
+  ...
+# Subtest: runtime chat, tools, errors and unified feed 1100
+ok 7 - runtime chat, tools, errors and unified feed 1100
+  ---
+  duration_ms: 13974.935693
+  ...
+# Subtest: runtime chat, tools, errors and unified feed 390
+ok 8 - runtime chat, tools, errors and unified feed 390
+  ---
+  duration_ms: 15346.984852
+  ...
+# 1100 {
+#   bounded: true,
+#   tail: true,
+#   stable: true,
+#   paused: true,
+#   samePage: true,
+#   long: true,
+#   innerScroll: true,
+#   resumed: true,
+#   restored: true,
+#   fallback: true,
+#   browser: true,
+#   command: true,
+#   conclusion: true,
+#   success: true,
+#   unique: true,
+#   geometry: true,
+#   disposed: true
+# }
+# Subtest: unified steps, tail error and one follower 1100
+ok 9 - unified steps, tail error and one follower 1100
+  ---
+  duration_ms: 2245.219069
+  ...
+# 390 {
+#   bounded: true,
+#   tail: true,
+#   stable: true,
+#   paused: true,
+#   samePage: true,
+#   long: true,
+#   innerScroll: true,
+#   resumed: true,
+#   restored: true,
+#   fallback: true,
+#   browser: true,
+#   command: true,
+#   conclusion: true,
+#   success: true,
+#   unique: true,
+#   geometry: true,
+#   disposed: true
+# }
+# Subtest: unified steps, tail error and one follower 390
+ok 10 - unified steps, tail error and one follower 390
+  ---
+  duration_ms: 2425.710043
+  ...
+# {
+#   one: true,
+#   running: true,
+#   taskStopError: true,
+#   green: true,
+#   concurrent: true,
+#   cancelError: true,
+#   retry: true,
+#   independentStop: true,
+#   idle: true,
+#   sendError: true,
+#   sent: true,
+#   canSend: true,
+#   reading: true,
+#   visibleRestore: true,
+#   visibleStable: true
+# }
+# Subtest: single composer, persistent stop errors and draft concurrency
+ok 11 - single composer, persistent stop errors and draft concurrency
+  ---
+  duration_ms: 3223.202665
+  ...
+# Subtest: failed chat keeps evidence and composer without retry buttons 1100
+ok 12 - failed chat keeps evidence and composer without retry buttons 1100
+  ---
+  duration_ms: 1818.334487
+  ...
+# Subtest: failed chat keeps evidence and composer without retry buttons 390
+ok 13 - failed chat keeps evidence and composer without retry buttons 390
+  ---
+  duration_ms: 1828.083842
+  ...
+# Subtest: actual task navigation retains a single execution page 1100
+ok 14 - actual task navigation retains a single execution page 1100
+  ---
+  duration_ms: 15276.062279
+  ...
+# Subtest: actual task navigation retains a single execution page 390
+ok 15 - actual task navigation retains a single execution page 390
+  ---
+  duration_ms: 14242.148886
+  ...
+# Subtest: real wheel and keyboard in unified feed 1100
+ok 16 - real wheel and keyboard in unified feed 1100
+  ---
+  duration_ms: 3035.395568
+  ...
+# Subtest: real wheel and keyboard in unified feed 390
+ok 17 - real wheel and keyboard in unified feed 390
+  ---
+  duration_ms: 3224.657643
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 17
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 116968.786325

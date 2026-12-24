@@ -1,3 +1,7 @@
+// AM-CONTRACT POINTER_RUNNING: 接收任务快照，复用运行入口；鼠标菜单传入事件坐标，键盘按按钮定位，保留状态刷新与原操作。MENU2 MENU3
+// AM-CONTRACT POINTER_POSITION: 接收视口坐标x/y；菜单已打开时按实测宽高限制在视口8px内并写入left/top，不改变菜单内容和焦点。MENU2
+// AM-CONTRACT POINTER_OPEN: 接收任务编号、触发按钮及可选鼠标事件；鼠标锚点clientX+4/clientY，键盘锚点按钮right+4/top；显示及当前轮次目录完成后限位，保留请求失败与迟到隔离。MENU2 MENU3
+// AM-CONTRACT POINTER_TASK: 接收任务及传输接口；移除重复任务操作按钮，保留全部处理器和右键/键盘入口，鼠标事件传入定位；不改变任务数据和权限。MENU1 MENU2 MENU3
 // AM-CONTRACT APP_DISMISS: 输入沿冻结签名，约束：导入initializeDialogDismiss并在应用启动注册一次。输出沿既有接口，实际错误保留且不绕过原权限、预算和版本核验。
 // AM-CONTRACT CHAT_MENU: 输入沿冻结签名，职责：移除报告修正菜单项；原运行/暂停/停止和会话管理菜单保留；popover以trigger右边缘对齐并限制窗口范围。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
 // AM-CONTRACT CHAT_CREATE: 输入沿冻结签名，职责：顶部仅显示右对齐菜单，保留不可见控制对象供菜单复用；报告修正事件改为打开AI输入，停用人工JSON编辑入口。保留原始日志、候选与累计预算；只发布实际事件或执行结果，失败明确返回，不绕过正式校验。
@@ -88,7 +92,7 @@ function updateRunningTasks(tasks){
   root.hidden=!running.length;
   const key=JSON.stringify(running.map(task=>[task.id,task.name,task.status]));if(root.dataset.snapshot===key)return;root.dataset.snapshot=key;
   const title=document.createElement('span');title.textContent='正在运行';root.replaceChildren(title);
-  for(const task of running){const button=document.createElement('button');button.type='button';button.textContent=task.name;button.dataset.userContent='';button.setAttribute('aria-label',`查看运行任务：${task.name}`);button.setAttribute('aria-haspopup','menu');button.addEventListener('click',()=>{taskButtons.find(item=>item.dataset.taskId===task.id)?.click();views.get(task.id)?.workspace.choose('activity');});button.addEventListener('contextmenu',event=>{event.preventDefault();void showTaskDirectories(task.id,button);});button.addEventListener('keydown',event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();void showTaskDirectories(task.id,button);}});root.append(button);}
+  for(const task of running){const button=document.createElement('button');button.type='button';button.textContent=task.name;button.dataset.userContent='';button.setAttribute('aria-label',`查看运行任务：${task.name}`);button.setAttribute('aria-haspopup','menu');button.addEventListener('click',()=>{taskButtons.find(item=>item.dataset.taskId===task.id)?.click();views.get(task.id)?.workspace.choose('activity');});button.addEventListener('contextmenu',event=>{event.preventDefault();void showTaskDirectories(task.id,button,event);});button.addEventListener('keydown',event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();void showTaskDirectories(task.id,button);}});root.append(button);}
 }
 
 function emptyState(text) {
@@ -134,7 +138,13 @@ taskDirectoryDialog.addEventListener('keydown',event=>{
 document.addEventListener('pointerdown',event=>{if(!taskDirectoryDialog.contains(event.target))closeTaskMenu();},true);
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!event.isComposing&&taskDirectoryDialog.matches(':popover-open')){event.preventDefault();event.stopPropagation();closeTaskMenu(true);}},true);
 
-async function showTaskDirectories(taskId, trigger) {
+function positionTaskMenu(x, y) {
+  const {width,height}=taskDirectoryDialog.getBoundingClientRect();
+  taskDirectoryDialog.style.left=`${Math.max(8,Math.min(x,innerWidth-width-8))}px`;
+  taskDirectoryDialog.style.top=`${Math.max(8,Math.min(y,innerHeight-height-8))}px`;
+}
+
+async function showTaskDirectories(taskId, trigger, pointer = null) {
   closeTaskMenu();contextActions.clear();
   const ticket=++directoryRequest,view=views.get(taskId);contextTrigger=trigger;taskDirectoryDialog.dataset.taskId=taskId;
   view?.management.update(view.task,true);
@@ -149,8 +159,8 @@ async function showTaskDirectories(taskId, trigger) {
   }
   if(view?.task.kind==='agent')add('会话管理',()=>{taskButtons.find(button=>button.dataset.taskId===taskId)?.click();view.chat.openSessions();});
   taskDirectoryDialog.replaceChildren(actions,content,error);
-  const rect=trigger.getBoundingClientRect();taskDirectoryDialog.style.left=`${Math.max(8,Math.min(rect.right-280,innerWidth-288))}px`;taskDirectoryDialog.style.top=`${Math.max(8,Math.min(rect.top,innerHeight-360))}px`;
-  taskDirectoryDialog.showPopover();const menuWidth=taskDirectoryDialog.getBoundingClientRect().width;taskDirectoryDialog.style.left=Math.max(8,Math.min(rect.right-menuWidth,innerWidth-menuWidth-8))+'px';actions.querySelector('button:not([hidden]):not(:disabled)')?.focus();
+  const rect=trigger.getBoundingClientRect(),x=pointer?pointer.clientX+4:rect.right+4,y=pointer?pointer.clientY:rect.top;
+  taskDirectoryDialog.showPopover();positionTaskMenu(x,y);actions.querySelector('button:not([hidden]):not(:disabled)')?.focus();
   try {
     const directories = await transport.taskOperation(taskId, "task-directory");
     if(ticket!==directoryRequest)return;
@@ -185,6 +195,8 @@ async function showTaskDirectories(taskId, trigger) {
     if (!content.children.length) content.textContent = "当前任务没有唯一的项目目录";
   } catch (error) {
     if(ticket===directoryRequest)content.textContent = error.message||String(error);
+  } finally {
+    if(ticket===directoryRequest)positionTaskMenu(x,y);
   }
 }
 
@@ -377,8 +389,6 @@ function addTask(task, transport) {
     const target=page.querySelector(`[data-settings-section="${event.detail==='roles'?'roles':'runtime'}"]`);
     if(target){chatLayout?.showEditor();workspace.openSettings(target);target.querySelector('input,select,button')?.focus();}
   });
-  const menu=document.createElement('button');menu.type='button';menu.textContent='任务操作';menu.className='task-operations';menu.setAttribute('aria-haspopup','menu');
-  menu.addEventListener('click',()=>void showTaskDirectories(task.id,menu));actions.append(menu);
   const confirmation=document.createElement("button");
   confirmation.type="button";
   confirmation.hidden=true;
@@ -425,7 +435,7 @@ function addTask(task, transport) {
   itemBody.append(name,stateText,phase.node);button.append(itemBody,status);
   button.addEventListener("contextmenu", event => {
     event.preventDefault();
-    void showTaskDirectories(task.id, button);
+    void showTaskDirectories(task.id, button, event);
   });
   button.addEventListener("keydown", event => {
     if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {

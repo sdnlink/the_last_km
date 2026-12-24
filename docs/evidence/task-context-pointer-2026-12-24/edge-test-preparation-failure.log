@@ -1,0 +1,27 @@
+TAP version 13
+# Subtest: task menu survives refresh and updates permissions at 1100px (HTTP)
+not ok 1 - task menu survives refresh and updates permissions at 1100px (HTTP)
+  ---
+  duration_ms: 8324.112578
+  location: '/home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:11:64'
+  failureType: 'testCodeFailure'
+  error: '{"loadedBounds":{"x":238,"y":459.9375,"width":280,"height":671.21875},"loadingBounds":{"x":238,"y":459.9375,"width":280,"height":141.46875},"css":"left: 238px; top: 459.938px;"}'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///home/skn/code/auto_moniter/web/tests/task-menu-refresh.spec.mjs:61:126)
+    async Test.run (node:internal/test_runner/test:932:9)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9369.893577

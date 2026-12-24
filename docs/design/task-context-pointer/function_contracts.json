@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "MENU1",
+    "MENU2",
+    "MENU3"
+  ],
+  "content": "先确定打开锚点：有鼠标事件时为clientX+4/clientY，否则为触发按钮right+4/top。清除旧菜单并填入原操作，打开popover后测量宽高并限位；目录成功或失败填充完成且轮次仍匹配时重新限位。移除任务栏菜单按钮，所有后台处理器保留。",
+  "functions": [
+    {
+      "id": "POINTER_RUNNING",
+      "file": "web/app.js",
+      "symbol": "updateRunningTasks",
+      "signature": "updateRunningTasks(tasks)",
+      "criterion_ids": [
+        "MENU1",
+        "MENU2",
+        "MENU3"
+      ],
+      "steps": [
+        "构建原运行任务入口",
+        "鼠标contextmenu传入event，键盘入口沿按钮定位"
+      ],
+      "comment": "接收任务快照，复用运行入口；鼠标菜单传入事件坐标，键盘按按钮定位，保留状态刷新与原操作。MENU2 MENU3"
+    },
+    {
+      "id": "POINTER_POSITION",
+      "file": "web/app.js",
+      "symbol": "positionTaskMenu",
+      "signature": "positionTaskMenu(x, y)",
+      "criterion_ids": [
+        "MENU1",
+        "MENU2",
+        "MENU3"
+      ],
+      "steps": [
+        "读取已打开菜单的实际width和height",
+        "分别将x、y限制在8与视口减尺寸减8之间",
+        "仅更新left和top"
+      ],
+      "comment": "接收视口坐标x/y；菜单已打开时按实测宽高限制在视口8px内并写入left/top，不改变菜单内容和焦点。MENU2"
+    },
+    {
+      "id": "POINTER_OPEN",
+      "file": "web/app.js",
+      "symbol": "showTaskDirectories",
+      "signature": "showTaskDirectories(taskId, trigger, pointer = null)",
+      "criterion_ids": [
+        "MENU1",
+        "MENU2",
+        "MENU3"
+      ],
+      "steps": [
+        "按原生命周期关闭旧菜单并绑定任务及轮次",
+        "从pointer或trigger确定锚点",
+        "保留所有操作，showPopover后定位并聚焦首项",
+        "异步目录请求保持原成功、失败和迟到隔离",
+        "当前轮次完成内容更新后重新定位"
+      ],
+      "comment": "接收任务编号、触发按钮及可选鼠标事件；鼠标锚点clientX+4/clientY，键盘锚点按钮right+4/top；显示及当前轮次目录完成后限位，保留请求失败与迟到隔离。MENU2 MENU3"
+    },
+    {
+      "id": "POINTER_TASK",
+      "file": "web/app.js",
+      "symbol": "addTask",
+      "signature": "addTask(task, transport)",
+      "criterion_ids": [
+        "MENU1",
+        "MENU2",
+        "MENU3"
+      ],
+      "steps": [
+        "移除重复菜单按钮创建及监听",
+        "侧栏鼠标contextmenu传入event",
+        "键盘Shift+F10与ContextMenu继续传入按钮",
+        "其余处理器及控件数据保留"
+      ],
+      "comment": "接收任务及传输接口；移除重复任务操作按钮，保留全部处理器和右键/键盘入口，鼠标事件传入定位；不改变任务数据和权限。MENU1 MENU2 MENU3"
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码骨架核对，非独立Reviewer",
+    "decision": "accepted",
+    "reason": "逐函数输入、输出、菜单打开前置条件、异步隔离和错误行为与原代码核对；只新增契约注释。"
+  }
+}

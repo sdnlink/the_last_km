@@ -1,0 +1,3 @@
+native_command=passed
+window=4194307
+menu_pointer=90,450

@@ -1,0 +1,299 @@
+{
+  "web/app.js": {
+    "sha256": "59a9d69ce55094c9f6629af29dea0569c4685a7846240c278ae7e512e826d78a",
+    "measured": 10,
+    "hit": 10,
+    "uncovered": [],
+    "lines": [
+      {
+        "line": 95,
+        "hit": true,
+        "samples": [
+          "chat-timeline-390-1798075257117.json",
+          "unified-1100-1798075314498.json",
+          "menu-390-true.json",
+          "unified-390-1798075292347.json",
+          "unified-1100-1798075326132.json",
+          "chat-timeline-1100-1798075253155.json",
+          "unified-1100-1798075331718.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "unified-1100-1798075308254.json",
+          "menu-1100-true.json",
+          "unified-1100-1798075303039.json",
+          "chat-timeline-1100-1798075245216.json",
+          "unified-390-1798075311655.json",
+          "unified-1100-1798075297271.json",
+          "runtime-1100.json",
+          "unified-1100-1798075289831.json",
+          "menu-1100-false.json",
+          "unified-1100-1798075309961.json",
+          "unified-390-1798075334806.json",
+          "runtime-390.json",
+          "unified-390-1798075299084.json",
+          "chat-timeline-390-1798075248850.json",
+          "unified-390-1798075341270.json",
+          "unified-1100-1798075344110.json",
+          "unified-390-1798075304940.json",
+          "unified-390-1798075346702.json",
+          "menu-390-false.json",
+          "unified-390-1798075328587.json",
+          "unified-1100-1798075295551.json"
+        ],
+        "source": "for(const task of running){const button=document.createElement('button');button.type='button';button.textContent=task.name;button.dataset.userContent='';button.setAttribute('aria-label',`查看运行任务：${task.name}`);button.setAttribute('aria-haspopup','menu');button.addEventListener('click',()=>{taskButtons.find(item=>item.dataset.taskId===task.id)?.click();views.get(task.id)?.workspace.choose('activity');});button.addEventListener('contextmenu',event=>{event.preventDefault();void showTaskDirectories(task.id,button,event);});button.addEventListener('keydown',event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();void showTaskDirectories(task.id,button);}});root.append(button);}"
+      },
+      {
+        "line": 141,
+        "hit": true,
+        "samples": [
+          "menu-390-true.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "menu-1100-true.json",
+          "menu-1100-false.json",
+          "menu-390-false.json"
+        ],
+        "source": "function positionTaskMenu(x, y) {"
+      },
+      {
+        "line": 142,
+        "hit": true,
+        "samples": [
+          "menu-390-true.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "menu-1100-true.json",
+          "menu-1100-false.json",
+          "menu-390-false.json"
+        ],
+        "source": "const {width,height}=taskDirectoryDialog.getBoundingClientRect();"
+      },
+      {
+        "line": 143,
+        "hit": true,
+        "samples": [
+          "menu-390-true.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "menu-1100-true.json",
+          "menu-1100-false.json",
+          "menu-390-false.json"
+        ],
+        "source": "taskDirectoryDialog.style.left=`${Math.max(8,Math.min(x,innerWidth-width-8))}px`;"
+      },
+      {
+        "line": 144,
+        "hit": true,
+        "samples": [
+          "menu-390-true.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "menu-1100-true.json",
+          "menu-1100-false.json",
+          "menu-390-false.json"
+        ],
+        "source": "taskDirectoryDialog.style.top=`${Math.max(8,Math.min(y,innerHeight-height-8))}px`;"
+      },
+      {
+        "line": 147,
+        "hit": true,
+        "samples": [
+          "menu-390-true.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "menu-1100-true.json",
+          "menu-1100-false.json",
+          "menu-390-false.json"
+        ],
+        "source": "async function showTaskDirectories(taskId, trigger, pointer = null) {"
+      },
+      {
+        "line": 162,
+        "hit": true,
+        "samples": [
+          "menu-390-true.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "menu-1100-true.json",
+          "menu-1100-false.json",
+          "menu-390-false.json"
+        ],
+        "source": "const rect=trigger.getBoundingClientRect(),x=pointer?pointer.clientX+4:rect.right+4,y=pointer?pointer.clientY:rect.top;"
+      },
+      {
+        "line": 163,
+        "hit": true,
+        "samples": [
+          "menu-390-true.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "menu-1100-true.json",
+          "menu-1100-false.json",
+          "menu-390-false.json"
+        ],
+        "source": "taskDirectoryDialog.showPopover();positionTaskMenu(x,y);actions.querySelector('button:not([hidden]):not(:disabled)')?.focus();"
+      },
+      {
+        "line": 199,
+        "hit": true,
+        "samples": [
+          "menu-390-true.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "menu-1100-true.json",
+          "menu-1100-false.json",
+          "menu-390-false.json"
+        ],
+        "source": "if(ticket===directoryRequest)positionTaskMenu(x,y);"
+      },
+      {
+        "line": 438,
+        "hit": true,
+        "samples": [
+          "menu-390-true.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "menu-1100-true.json",
+          "menu-1100-false.json",
+          "menu-390-false.json"
+        ],
+        "source": "void showTaskDirectories(task.id, button, event);"
+      }
+    ]
+  },
+  "web/workspace-ui.js": {
+    "sha256": "023ca433dd513d6630d622ef70f216d444b736d063f194b7a3505418c012bc58",
+    "measured": 3,
+    "hit": 3,
+    "uncovered": [],
+    "lines": [
+      {
+        "line": 64,
+        "hit": true,
+        "samples": [
+          "unified-1100-1798075314498.json",
+          "unified-1100-1798075326132.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "runtime-1100.json",
+          "runtime-390.json",
+          "unified-390-1798075341270.json",
+          "unified-390-1798075328587.json"
+        ],
+        "source": "const raw=document.createElement('section'),rawBody=document.createElement('div');raw.className='execution-raw';raw.setAttribute('aria-label','执行输出');rawBody.className='execution-raw-body';raw.append(rawBody);"
+      },
+      {
+        "line": 311,
+        "hit": true,
+        "samples": [
+          "chat-timeline-390-1798075257117.json",
+          "unified-1100-1798075314498.json",
+          "unified-390-1798075292347.json",
+          "unified-1100-1798075326132.json",
+          "chat-timeline-1100-1798075253155.json",
+          "unified-1100-1798075331718.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "unified-1100-1798075308254.json",
+          "unified-1100-1798075303039.json",
+          "chat-timeline-1100-1798075245216.json",
+          "unified-390-1798075311655.json",
+          "unified-1100-1798075297271.json",
+          "runtime-1100.json",
+          "unified-1100-1798075289831.json",
+          "unified-1100-1798075309961.json",
+          "unified-390-1798075334806.json",
+          "runtime-390.json",
+          "unified-390-1798075299084.json",
+          "chat-timeline-390-1798075248850.json",
+          "unified-390-1798075341270.json",
+          "unified-1100-1798075344110.json",
+          "unified-390-1798075304940.json",
+          "unified-390-1798075346702.json",
+          "unified-390-1798075328587.json",
+          "unified-1100-1798075295551.json"
+        ],
+        "source": "blocker.append(failedStep,failureReason,recoveryStep,correctionLink,browserLink);"
+      },
+      {
+        "line": 314,
+        "hit": true,
+        "samples": [
+          "chat-timeline-390-1798075257117.json",
+          "unified-1100-1798075314498.json",
+          "unified-390-1798075292347.json",
+          "unified-1100-1798075326132.json",
+          "chat-timeline-1100-1798075253155.json",
+          "unified-1100-1798075331718.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "unified-1100-1798075308254.json",
+          "unified-1100-1798075303039.json",
+          "chat-timeline-1100-1798075245216.json",
+          "unified-390-1798075311655.json",
+          "unified-1100-1798075297271.json",
+          "runtime-1100.json",
+          "unified-1100-1798075289831.json",
+          "unified-1100-1798075309961.json",
+          "unified-390-1798075334806.json",
+          "runtime-390.json",
+          "unified-390-1798075299084.json",
+          "chat-timeline-390-1798075248850.json",
+          "unified-390-1798075341270.json",
+          "unified-1100-1798075344110.json",
+          "unified-390-1798075304940.json",
+          "unified-390-1798075346702.json",
+          "unified-390-1798075328587.json",
+          "unified-1100-1798075295551.json"
+        ],
+        "source": "panel.attachRaw=raw=>{raw.tabIndex=0;feed.append(raw);follower.refresh();};"
+      }
+    ]
+  },
+  "web/supervision-ui.js": {
+    "sha256": "40a4d7a915462dfd9f77cc1f2901dd5d95afdc33002f83a4ea23c262c60a3dfc",
+    "measured": 2,
+    "hit": 2,
+    "uncovered": [],
+    "lines": [
+      {
+        "line": 447,
+        "hit": true,
+        "samples": [
+          "chat-timeline-390-1798075257117.json",
+          "chat-timeline-1100-1798075253155.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "unified-1100-1798075308254.json",
+          "chat-timeline-1100-1798075245216.json",
+          "unified-390-1798075311655.json",
+          "unified-1100-1798075297271.json",
+          "unified-1100-1798075309961.json",
+          "unified-390-1798075299084.json",
+          "chat-timeline-390-1798075248850.json",
+          "unified-1100-1798075295551.json"
+        ],
+        "source": "message.innerHTML = '<p class=\"chat-question\"></p><p class=\"chat-answer\" aria-label=\"助手回复\"></p><ol></ol><section class=\"chat-tools\" aria-label=\"执行步骤\"><div role=\"list\"></div></section><div class=\"chat-activity\" role=\"status\" aria-label=\"AI 正在生成\"><span class=\"chat-activity-dots\" aria-hidden=\"true\"><i></i><i></i><i></i><i></i><i></i><i></i></span><time></time></div><p class=\"chat-message-error\" role=\"alert\"></p>';"
+      },
+      {
+        "line": 448,
+        "hit": true,
+        "samples": [
+          "chat-timeline-390-1798075257117.json",
+          "chat-timeline-1100-1798075253155.json",
+          "runtime-before-reload-1100.json",
+          "runtime-before-reload-390.json",
+          "unified-1100-1798075308254.json",
+          "chat-timeline-1100-1798075245216.json",
+          "unified-390-1798075311655.json",
+          "unified-1100-1798075297271.json",
+          "unified-1100-1798075309961.json",
+          "unified-390-1798075299084.json",
+          "chat-timeline-390-1798075248850.json",
+          "unified-1100-1798075295551.json"
+        ],
+        "source": "node = {message, key:'', question:message.querySelector('.chat-question'), answer:message.querySelector('.chat-answer'), steps:message.querySelector('ol'), tools:message.querySelector('.chat-tools [role=list]'), toolNodes:new Map(), activity:message.querySelector('.chat-activity'), failure:message.querySelector('.chat-message-error')};"
+      }
+    ]
+  }
+}

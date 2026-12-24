@@ -1,0 +1,91 @@
+{
+  "base_commit": "6cd86a287f27b31e9659fb217c1da53b5ad536bc",
+  "source_sha256": {
+    "web/app.js": "59a9d69ce55094c9f6629af29dea0569c4685a7846240c278ae7e512e826d78a",
+    "web/workspace-ui.js": "023ca433dd513d6630d622ef70f216d444b736d063f194b7a3505418c012bc58",
+    "web/supervision-ui.js": "40a4d7a915462dfd9f77cc1f2901dd5d95afdc33002f83a4ea23c262c60a3dfc",
+    "web/style.css": "49dfc2717841350ff39765e48e2b3ed58be83bfd64f1cab2556b23394f2ef456",
+    "web/tests/task-menu-refresh.spec.mjs": "1a08fc6247fbcc78bdb8e6849ff1d4296b56f1c3a101d3f3fc21f9ff5f2ff597",
+    "web/tests/unified-execution.spec.mjs": "c7e38c40cbf67f2fd7c53dea070650399e7ca9ca3413e1747e3c2bb0d2138173",
+    "web/tests/chat-runtime.spec.mjs": "ffb99f8bf6d19314d704310fb54027c851a362d0e9fc2c5d5fbdb0d6dc1e3487",
+    "web/tests/unified-chat-runtime.spec.mjs": "b0c0ea733eece18e8af0b317826da36ebb6634e0478d7c1c35461a4d3c19fddc",
+    "web/tests/task-management.spec.mjs": "61cc85c82ebc4324b6f365dd737a35ac0ab96e29b3d7f1f9a434513fef008e22",
+    "web/tests/form-options.mjs": "242ab81e9da7780071f26b72a29b92ca3a3a980fc9b94911521e7ad0a8d2b9c3",
+    "web/tests/execution-workspace.spec.mjs": "62ffb0e6155b3191a32333760bb635f235dd69b7e99ca781a78a1bf9d21760a4",
+    "docs/native-task-management.md": "d454d8f08f82c020b0fb3a6f4bfc76cb945ef896b07ec3da5420f3403ccce4bb"
+  },
+  "preparation_sha256": {
+    "docs/design/task-context-pointer/pseudocode.json": "50971a3303b21ac7ef01328ef69ef97cb24bfda9485319be9a9b3ae453d12b8d",
+    "docs/design/task-context-pointer/scaffold.json": "9aae7bfb9b046683c19a840a0d4b15f771360b7f1a687e4d9e61e0491559f553",
+    "docs/design/task-context-pointer/design_document.json": "37345671a97be55827bfabde1c9a9395ea06a9991c66ccb4a6b871981fb8a5ba",
+    "docs/design/task-context-pointer/function_contracts.json": "354cda115494c0c294053aebef49838b1d34b3f3f69be880911b5aad0e68e0ae",
+    "docs/design/execution-inline-output/pseudocode.json": "469480346a3d91cdb19101f90d2670876b566ff6501e86f1ec8a7dee22116bce",
+    "docs/design/execution-inline-output/scaffold.json": "a26896159ff186eaa6cc42a725594877da76a712ca4c385fcf2c7384c9c6d536",
+    "docs/design/execution-inline-output/design_document.json": "6733bb32991155b704a557debdb63af32371c5aaf1094995fa4f438edfba1b28",
+    "docs/design/execution-inline-output/function_contracts.json": "b10793375e06fe86f7291e07070a983358bd7c3458a9c163ccb779102defb5db"
+  },
+  "checks": [
+    {
+      "command": "cargo build -p auto-monitor-web --locked --offline",
+      "exit_code": 0
+    },
+    {
+      "command": "node --test --test-concurrency=1 web/tests/task-menu-refresh.spec.mjs",
+      "exit_code": 0,
+      "passed": 4
+    },
+    {
+      "command": "node --test --test-concurrency=1 web/tests/unified-execution.spec.mjs web/tests/chat-tool-timeline.spec.mjs web/tests/chat-runtime.spec.mjs web/tests/unified-chat-runtime.spec.mjs",
+      "exit_code": 0,
+      "passed": 17
+    },
+    {
+      "command": "node --test --test-concurrency=1 web/tests/workspace.spec.mjs web/tests/task-refresh.spec.mjs",
+      "exit_code": 0,
+      "passed": 6
+    },
+    {
+      "command": "node --test --test-concurrency=1 web/tests/unified-execution.spec.mjs",
+      "exit_code": 0,
+      "passed": 9,
+      "repeated": true
+    },
+    {
+      "command": "tools/build-desktop.sh",
+      "exit_code": 0
+    },
+    {
+      "command": "node tools/verify-desktop-assets.mjs",
+      "exit_code": 0
+    },
+    {
+      "command": "bash /tmp/task-context-pointer-evidence/native-window.sh (dbus-run-session / xvfb-run)",
+      "exit_code": 0,
+      "observed": [
+        "native command Succeeded",
+        "output visible without full-output disclosure",
+        "task operations button absent",
+        "context menu starts at pointer x+4"
+      ]
+    }
+  ],
+  "coverage": {
+    "measurement": "changed JS lines at first non-whitespace UTF-16 offset; exact-source V8 samples only; braces/comments excluded; not branch, expression or whole-project coverage",
+    "hit": 15,
+    "measured": 15,
+    "raw_samples_directory": "/tmp/task-context-pointer-evidence/coverage"
+  },
+  "artifacts": {
+    "dist/native/linux-x86_64/auto-monitor-desktop": "1256e76ba29efb1d970df4b8d9d214c760b561880ff6f6fb81b012607af66b9d",
+    "dist/native/linux-x86_64/libexec/auto-monitor-desktop-core": "0bb4282af3d772ee793ae7700e9f62f6ab681cb8ce66584e56ba7ebc2bbd25aa",
+    "target/debug/auto-monitor-web": "454f127e160c959d78bbf8d7d0b7ebe608a6517a8915092b5f60f166154915c9"
+  },
+  "limits": [
+    "本会话阶段核对，非独立模型Reviewer或正式业务流水线接收",
+    "IPC浏览器场景为HTTP-backed桥接；另有Linux真实WebKit窗口检查",
+    "Windows/macOS未实测",
+    "未重启真实用户任务或改写其数据和预算",
+    "完整历史日志保留既有分页/下载入口，未重建未捕获的输出",
+    "未执行全仓测试；task-management/execution-workspace历史用例仅更新受影响入口，未声称全套通过"
+  ]
+}

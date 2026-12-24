@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "stage": "function_contracts",
+  "criterion_ids": [
+    "INLINE1",
+    "INLINE2",
+    "INLINE3"
+  ],
+  "content": "已核对真实既有骨架：workspaceTabs建立raw并分配原节点，executionDashboard.attachRaw将raw挂到唯一feed，taskChatDialog.render原位更新失败消息。复用这些函数，无新增函数或依赖；CSS仅清理被移除summary样式。",
+  "functions": [
+    {
+      "id": "INLINE_TABS",
+      "file": "web/workspace-ui.js",
+      "symbol": "workspaceTabs",
+      "signature": "workspaceTabs(page,task)",
+      "criterion_ids": [
+        "INLINE1",
+        "INLINE2",
+        "INLINE3"
+      ],
+      "steps": [
+        "原raw details改为具名section，rawBody和子节点保持",
+        "所有原日志节点按原规则进入rawBody",
+        "直接挂入活动执行页，不生成summary"
+      ],
+      "comment": "输入任务页和任务，输出原导航及常显原始输出section，沿用原日志节点和监听；不增加请求或修改任务。INLINE1 INLINE3"
+    },
+    {
+      "id": "INLINE_DASH",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard",
+      "signature": "executionDashboard(task)",
+      "criterion_ids": [
+        "INLINE1",
+        "INLINE2",
+        "INLINE3"
+      ],
+      "steps": [
+        "删除logsLink创建、监听及blocker挂载",
+        "attachRaw保留原section并注册跟随刷新",
+        "错误原文、预览恢复和唯一滚动处理保留"
+      ],
+      "comment": "输入任务快照，原始输出直接挂到唯一执行feed，移除完整输出跳转；保留错误原文、预览恢复、原跟随器及dispose。INLINE1 INLINE3"
+    },
+    {
+      "id": "INLINE_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "INLINE1",
+        "INLINE2",
+        "INLINE3"
+      ],
+      "steps": [
+        "消息模板移除retry按钮",
+        "删除retry引用、监听和刷新逻辑",
+        "保留消息错误、上下文超限说明、活动步骤、输入草稿及会话管理"
+      ],
+      "comment": "输入任务及既有传输接口，失败消息直接显示原错误而不创建重试按钮；重发沿现有输入与会话管理，保留草稿、活动、日志及预算。INLINE2 INLINE3"
+    }
+  ],
+  "review": {
+    "reviewer": "本会话既有骨架核对，非独立Reviewer",
+    "decision": "accepted",
+    "reason": "注释明确常显输出、不自动重试及错误/草稿/滚动保持，源码正文仅新增契约头。"
+  }
+}

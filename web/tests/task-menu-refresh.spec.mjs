@@ -22,11 +22,27 @@ for(const width of [1100,390])for(const native of [false,true])test(`task menu s
  if(process.env.AUTO_MONITOR_UI_COVERAGE)await page.coverage.startJSCoverage({resetOnNavigation:false});
  await page.goto(url);const sidebar=page.locator(`.task-button[data-task-id="${task.id}"]`),second=page.locator(`.task-button[data-task-id="${other.id}"]`),menu=page.getByRole('menu',{name:'任务操作',exact:true});
  const refresh=async()=>{const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/tasks');await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await response;};
+ const assertPointer=async(trigger)=>{
+  const rect=await trigger.boundingBox(),position={x:30,y:20};
+  await page.mouse.click(rect.x+position.x,rect.y+position.y,{button:'right'});
+  await menu.getByRole('menuitem',{name:'打开项目目录',exact:true}).waitFor();
+  const bounds=await menu.boundingBox();
+  assert.ok(Math.abs(bounds.x-(rect.x+position.x+4))<1,'右键菜单紧邻鼠标右侧 '+JSON.stringify({rect,position,bounds}));
+  assert.ok(Math.abs(bounds.y-(rect.y+position.y))<1,'右键菜单与鼠标纵坐标对齐');
+ };
+ await assertPointer(sidebar);
+ assert.ok((await menu.boundingBox()).width>=279,'任务菜单宽度不被通用菜单样式覆盖');
+ assert.equal(await page.getByRole('button',{name:'任务操作',exact:true}).count(),0);
+ await page.keyboard.press('Escape');
  await sidebar.click({button:'right'});await menu.getByRole('menuitem',{name:'打开项目目录',exact:true}).waitFor();await page.evaluate(()=>{window.originalMenu=document.querySelector('.task-context-menu');window.originalStart=window.originalMenu.querySelector('[role="menuitem"]');window.menuClosures=0;window.originalMenu.addEventListener('beforetoggle',e=>{if(e.newState==='closed')window.menuClosures++;});});
  await refresh();await refresh();assert.equal(await menu.isVisible(),true);assert.equal(await page.evaluate(()=>window.originalMenu===document.querySelector('.task-context-menu')&&window.originalStart.isConnected),true);
  await api(`/api/tasks/${task.id}/start`,{});await sidebar.locator('[data-state="Running"]').waitFor();await menu.getByRole('menuitem',{name:'停止当前命令',exact:true}).waitFor();assert.equal(await menu.getByRole('menuitem',{name:'归档任务',exact:true}).isDisabled(),true);assert.equal(await menu.getByRole('menuitem',{name:'运行任务',exact:true}).count(),0);
  const polled=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/tasks');await polled;assert.equal(await menu.isVisible(),true);assert.equal(await page.evaluate(()=>window.menuClosures),0);assert.equal(await menu.evaluate(node=>node.contains(document.activeElement)),true);
- const chip=page.locator('#running-tasks').getByRole('button',{name:'查看运行任务：菜单目标',exact:true});await chip.click({button:'right'});await menu.getByRole('menuitem',{name:'停止当前命令',exact:true}).waitFor();await api(`/api/tasks/${task.id}/stop`,{});await sidebar.locator('[data-state="Stopped"]').waitFor();await menu.getByRole('menuitem',{name:'恢复任务',exact:true}).waitFor();assert.equal(await menu.getByRole('menuitem',{name:'归档任务',exact:true}).isDisabled(),false);assert.equal(await menu.getByRole('menuitem',{name:'停止当前命令',exact:true}).count(),0);
+ const chip=page.locator('#running-tasks').getByRole('button',{name:'查看运行任务：菜单目标',exact:true});
+ await chip.press('Shift+F10');await menu.getByRole('menuitem',{name:'停止当前命令',exact:true}).waitFor();await page.keyboard.press('Escape');
+ const chipRect=await chip.boundingBox();await page.mouse.click(chipRect.x+10,chipRect.y+10,{button:'right'});await menu.getByRole('menuitem',{name:'打开项目目录',exact:true}).waitFor();
+ const chipMenu=await menu.boundingBox();assert.ok(Math.abs(chipMenu.x-Math.max(8,Math.min(chipRect.x+14,width-chipMenu.width-8)))<1);assert.ok(Math.abs(chipMenu.y-chipRect.y-10)<1);
+ await menu.getByRole('menuitem',{name:'停止当前命令',exact:true}).waitFor();await api(`/api/tasks/${task.id}/stop`,{});await sidebar.locator('[data-state="Stopped"]').waitFor();await menu.getByRole('menuitem',{name:'恢复任务',exact:true}).waitFor();assert.equal(await menu.getByRole('menuitem',{name:'归档任务',exact:true}).isDisabled(),false);assert.equal(await menu.getByRole('menuitem',{name:'停止当前命令',exact:true}).count(),0);
  await page.keyboard.press('Escape');await menu.waitFor({state:'hidden'});assert.equal(await sidebar.evaluate(node=>node===document.activeElement),true);
  await sidebar.press('Shift+F10');await menu.getByRole('menuitem',{name:'恢复任务',exact:true}).waitFor();await menu.getByRole('menuitem',{name:'打开项目目录',exact:true}).waitFor();await page.keyboard.press('End');assert.equal(await menu.getByRole('menuitem',{name:'打开项目目录',exact:true}).evaluate(node=>node===document.activeElement),true);await page.keyboard.press('ArrowUp');await page.keyboard.press('Home');assert.equal(await menu.getByRole('menuitem',{name:'恢复任务',exact:true}).evaluate(node=>node===document.activeElement),true);await page.mouse.click(8,8);await menu.waitFor({state:'hidden'});await page.getByRole('tab',{name:'任务配置',exact:true}).click();const settings=page.getByRole('menu',{name:'任务设置分类',exact:true});assert.equal(await settings.getByRole('menuitemradio',{name:'任务管理',exact:true}).count(),0);await page.keyboard.press('Escape');
  let release;const gate=new Promise(resolve=>release=resolve);await page.route(`**/api/tasks/${task.id}/task-directory`,async route=>{await gate;await route.fulfill({contentType:'application/json',body:JSON.stringify({project:'/tmp/stale-menu-directory'})});});
@@ -35,4 +51,19 @@ for(const width of [1100,390])for(const native of [false,true])test(`task menu s
  await second.click({button:'right'});await api(`/api/tasks/${other.id}/archive`,{});await refresh();await second.waitFor({state:'detached'});await menu.waitFor({state:'hidden'});
  await page.route(`**/api/tasks/${task.id}/task-directory`,async route=>{if(route.request().postDataJSON()?.open)await route.fulfill({contentType:'application/json',body:'{}'});else await route.continue();});await sidebar.click({button:'right'});await menu.getByRole('menuitem',{name:'打开项目目录',exact:true}).click();await menu.waitFor({state:'hidden'});await page.unrouteAll({behavior:'wait'});
  await sidebar.click({button:'right'});page.once('dialog',dialog=>dialog.dismiss());await menu.getByRole('menuitem',{name:'删除任务',exact:true}).click();assert.equal((await fetch(url+'/api/tasks').then(r=>r.json())).length,1);assert.deepEqual(errors,[]);
+ await sidebar.press('ContextMenu');await menu.getByRole('menuitem',{name:'打开项目目录',exact:true}).waitFor();
+ const keyboardTrigger=await sidebar.boundingBox(),keyboardMenu=await menu.boundingBox();assert.ok(Math.abs(keyboardMenu.x-Math.max(8,Math.min(keyboardTrigger.x+keyboardTrigger.width+4,width-keyboardMenu.width-8)))<1);assert.ok(Math.abs(keyboardMenu.y-keyboardTrigger.y)<1);await page.keyboard.press('Escape');
+ let complete;const directoryGate=new Promise(resolve=>complete=resolve);
+ await page.route(`**/api/tasks/${task.id}/task-directory`,async route=>{await directoryGate;await route.fulfill({contentType:'application/json',body:JSON.stringify({project:'/tmp/'+('很长的项目路径/'.repeat(60)),workspace:root})});});
+ await sidebar.evaluate((node,width)=>node.dispatchEvent(new MouseEvent('contextmenu',{clientX:width-2,clientY:998,bubbles:true,cancelable:true})),width);
+ const loadingBounds=await menu.boundingBox();assert.ok(loadingBounds.x>=8&&loadingBounds.x+loadingBounds.width<=width-7);assert.ok(loadingBounds.y>=8&&loadingBounds.y+loadingBounds.height<=993);
+ complete();await menu.getByRole('menuitem',{name:'打开任务工作副本',exact:true}).waitFor();
+ const loadedBounds=await menu.boundingBox();assert.ok(loadedBounds.x>=8&&loadedBounds.x+loadedBounds.width<=width-7);assert.ok(loadedBounds.y>=8&&loadedBounds.y+loadedBounds.height<=993,JSON.stringify({loadedBounds,loadingBounds,css:await menu.getAttribute('style')}));assert.ok(loadedBounds.y<loadingBounds.y,'目录加载后按实际高度重新避让');
+ if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`menu-edge-${width}-${native}.png`)});}
+ await page.keyboard.press('Escape');await page.unrouteAll({behavior:'wait'});
+ await page.route(`**/api/tasks/${task.id}/task-directory`,route=>route.fulfill({status:500,body:'目录读取测试失败'}));
+ await sidebar.evaluate((node,width)=>node.dispatchEvent(new MouseEvent('contextmenu',{clientX:width-2,clientY:998,bubbles:true,cancelable:true})),width);await menu.getByText('目录读取测试失败',{exact:true}).waitFor();const errorBounds=await menu.boundingBox();assert.ok(errorBounds.y>=8&&errorBounds.y+errorBounds.height<=993);
+ await page.keyboard.press('Escape');await page.unrouteAll({behavior:'wait'});
+ await page.reload();await sidebar.waitFor();assert.equal(await page.getByRole('button',{name:'任务操作',exact:true}).count(),0);await assertPointer(sidebar);
+ assert.deepEqual(errors,[]);
 });

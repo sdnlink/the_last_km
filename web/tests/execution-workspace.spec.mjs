@@ -21,7 +21,7 @@ for(const width of [1900,1200,390])test(`execution canvas, running tasks and uni
  await page.goto(url);await page.getByRole('button',{name:'运行中的命令',exact:true}).click();await page.getByRole('button',{name:'运行任务',exact:true}).click();
  const processPanel=page.locator('.execution-process');assert.equal(await processPanel.evaluate(node=>node.open),false);await openExecutionView(page,'执行过程');
  const dashboard=page.getByRole('region',{name:'任务执行看板'});await page.waitForFunction(()=>document.querySelector('.execution-dashboard')?.dataset.active==='true');await page.getByRole('navigation',{name:'正在运行的任务'}).getByRole('button',{name:'查看运行任务：运行中的命令',exact:true}).waitFor();await page.getByRole('list',{name:'任务动态',exact:true}).locator(':scope>li>details>summary').filter({hasText:'started'}).waitFor();
- const raw=page.locator('.execution-raw');assert.equal(await raw.evaluate(node=>node.open),false);
+ const raw=page.locator('.execution-raw');assert.equal(await raw.evaluate(node=>node.tagName),'SECTION');assert.equal(await raw.isVisible(),true);
  await openExecutionView(page,!await raw.isVisible()?'原始日志与审查':'执行过程');await page.getByLabel('stdout',{exact:true}).getByText(/started/).waitFor();await openExecutionView(page,!await raw.isVisible()?'原始日志与审查':'执行过程');
  const feedBox=await page.locator('.execution-feed').boundingBox(),canvasBox=await dashboard.boundingBox();
  assert.ok(Math.abs(feedBox.width-canvasBox.width)<4,'execution canvas uses the full width');assert.equal(await page.locator('.execution-inspector').count(),0);

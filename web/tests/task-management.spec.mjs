@@ -65,7 +65,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  assert.equal(await draftBox.evaluate(input=>getComputedStyle(input).fontSize),'12px');
  const historyArea=page.getByRole('region',{name:'AI 对话记录',exact:true});
  const manager=page.locator('.chat-session-manager');
- const manageSessions=async()=>{await page.locator('.task-toolbar').getByRole('button',{name:'任务操作',exact:true}).click();await page.getByRole('menuitem',{name:'会话管理',exact:true}).click();};
+ const manageSessions=async()=>{await page.locator('.task-button[aria-pressed="true"]').click({button:'right'});await page.getByRole('menuitem',{name:'会话管理',exact:true}).click();};
  assert.equal(await historyArea.locator(':scope > header, [data-context]').count(),0);
  assert.equal(await historyArea.locator('.chat-sessions').count(),0);
  assert.equal(await chat.getByRole('combobox',{name:'输入用途',exact:true}).count(),0);
@@ -177,9 +177,9 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
 
  await draftBox.fill('模拟上下文超限');
  await draftBox.press('Enter');
- await historyArea.getByRole('button',{name:'压缩上下文后重试',exact:true}).waitFor();
  await historyArea.getByText('上下文超限，完整证据已保留。请压缩上下文后重试，或新建会话发送当前问题。',{exact:true}).waitFor();
- await historyArea.getByRole('button',{name:'压缩上下文后重试',exact:true}).click();
+ assert.equal(await historyArea.getByRole('button',{name:/重试此问题|压缩上下文后重试/}).count(),0);
+ await draftBox.fill('模拟上下文超限');
  assert.equal(await draftBox.inputValue(),'模拟上下文超限');
  await draftBox.clear();
 
@@ -332,7 +332,7 @@ fs.writeFileSync(args[args.indexOf('-o')+1],JSON.stringify(result));
  const stale=await api('/api/tasks/task-2/retry-report',{report:{...original,version:1},revision:'outdated'});assert.equal(stale.status,409);assert.equal(JSON.parse(await readFile(workflow,'utf8')).calls,6);
  await input.fill('{');await page.getByRole('button',{name:'保存修正',exact:true}).click();await page.locator('.task-management [role="alert"]').filter({hasText:/JSON|Unexpected|Expected/}).waitFor();assert.equal(await input.inputValue(),'{');
  const invalid={...original,version:1,input_revision:'wrong-input'};await input.fill(JSON.stringify(invalid));await page.getByRole('button',{name:'保存修正',exact:true}).click();await page.locator('.task-management [role="alert"]').filter({hasText:/版本|校验/}).waitFor();assert.equal(JSON.parse(await input.inputValue()).input_revision,'wrong-input');
- await page.getByRole('dialog',{name:'修正角色报告',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();await page.getByRole('button',{name:'任务操作',exact:true}).click();await page.getByRole('menu',{name:'任务操作',exact:true}).getByRole('menuitem',{name:'修正角色报告',exact:true}).click();const raw=await readFile(path.join(run,'turns/000006/report.json'),'utf8');await input.fill(JSON.stringify({...original,version:1,summary:'修正结构后沿原候选继续验收'},null,2));
+ await page.getByRole('dialog',{name:'修正角色报告',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();await page.locator('.task-button[aria-pressed="true"]').click({button:'right'});await page.getByRole('menu',{name:'任务操作',exact:true}).getByRole('menuitem',{name:'修正角色报告',exact:true}).click();const raw=await readFile(path.join(run,'turns/000006/report.json'),'utf8');await input.fill(JSON.stringify({...original,version:1,summary:'修正结构后沿原候选继续验收'},null,2));
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await input.scrollIntoViewIfNeeded();await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,`report-correction-${width}.png`)});}
  await page.getByRole('button',{name:'保存并续审',exact:true}).click();await wait(taskFile,r=>r.task.status==='Succeeded');const after=JSON.parse(await readFile(workflow,'utf8'));assert.equal(after.calls,before.calls+2);assert.equal(after.deliveries.filter(r=>r.kind==='candidate'&&r.task_id==='BUILD').length,1);assert.equal(after.binding.input_revision,before.binding.input_revision);assert.equal(after.binding.run_id,before.binding.run_id);assert.equal(await readFile(path.join(project,'app.txt'),'utf8'),'delivered');assert.equal(await readFile(path.join(run,'turns/000006/report.json'),'utf8'),raw);const audits=await readdir(path.join(run,'report-corrections'));assert.equal(audits.length,1);const audit=JSON.parse(await readFile(path.join(run,'report-corrections',audits[0]),'utf8'));assert.deepEqual(audit.binding,before.binding);assert.equal(audit.original.version,0);assert.equal(audit.replacement.version,1);assert.equal(audit.revision,draft.revision);assert.equal(git('status','--porcelain'),'');assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(pageErrors,[]);
  for(const name of ['批量清理一','批量清理二']){const result=await api('/api/tasks',{name,modules:[{name:'command',program:process.execPath,cwd:project,args:['--version']}]});assert.equal(result.status,201);const task=await result.json();assert.equal((await api('/api/tasks/'+task.id+'/archive',{})).status,200);}

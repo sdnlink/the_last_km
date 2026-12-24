@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "INLINE1",
+    "INLINE2",
+    "INLINE3"
+  ],
+  "functions": [],
+  "content": "INLINE1 执行页所有已有工作过程与原始输出同页直接显示，移除查看完整输出折叠入口和错误区的同名跳转按钮，原节点和日志读取处理器复用。INLINE2 对话失败不再生成重试此问题及压缩上下文后重试按钮，保留原错误、草稿、单一输入框、会话管理和压缩入口，不自动重放请求。INLINE3 保留状态、工具详情、错误定位、日志分页、唯一跟随、暂停阅读、键盘滚动、刷新和任务绑定。共享HTML/CSS/JS实现，不改HTTP/IPC、持久化及预算。验收使用真实临时HTTP任务和已有组件浏览器测试，覆盖1100/390宽、失败、实时追加及刷新；收集V8增改行覆盖。回退为还原本次界面源码并重新构建，用户任务和日志不改写。准备和审查由本会话执行，不声称独立Reviewer或正式流水线接收。",
+  "files_touched": [
+    "web/workspace-ui.js",
+    "web/supervision-ui.js",
+    "web/style.css",
+    "web/tests/unified-execution.spec.mjs",
+    "web/tests/task-management.spec.mjs",
+    "web/tests/form-options.mjs",
+    "web/tests/execution-workspace.spec.mjs",
+    "docs/native-task-management.md"
+  ],
+  "review": {
+    "reviewer": "本会话源码及截图核对，非独立Reviewer",
+    "decision": "accepted",
+    "reason": "按截图移除重复入口；原始输出变为普通section直接显示，错误恢复继续使用现有输入和菜单。"
+  }
+}

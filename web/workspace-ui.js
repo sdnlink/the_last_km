@@ -1,3 +1,5 @@
+// AM-CONTRACT INLINE_TABS: 输入任务页和任务，输出原导航及常显原始输出section，沿用原日志节点和监听；不增加请求或修改任务。INLINE1 INLINE3
+// AM-CONTRACT INLINE_DASH: 输入任务快照，原始输出直接挂到唯一执行feed，移除完整输出跳转；保留错误原文、预览恢复、原跟随器及dispose。INLINE1 INLINE3
 // AM-CONTRACT COMMAND_RECORD: 合并命令稀疏字段与外层状态，保留raw status，非零码/失败/中断/完成或0/进行/未知依次判定，输出纯数据不操作DOM；验收FORMAT1/DETAIL1/STATE1。
 // AM-CONTRACT TIMELINE_FORMAT: 时间轴统一预览和命令详情，source/scope/id或绝对offset去重并原位更新，裁剪清索引，保留全文、time/open/焦点/内部阅读位置与尾错误和唯一跟随；验收FORMAT1/DETAIL1/STATE1/PRESERVE1。
 // AM-CONTRACT UNIFIED_TABS: 保留任务功能tab及设置菜单，移除执行三视图子菜单，完整输出details同页复用原节点，失败不修改任务数据；验收UNIFIED1/PRESERVE1。
@@ -59,7 +61,7 @@ export function workspaceTabs(page,task){
  page.addEventListener('show-task-activity',()=>choose('activity'));
  page.addEventListener('show-task-requirements',()=>{choose('requirements');panes.get('requirements').querySelector('.requirement-workspace').showOverview();});
  const activity=panes.get('activity'),settings=panes.get('settings');
- const raw=document.createElement('details'),rawTitle=document.createElement('summary'),rawBody=document.createElement('div');raw.className='execution-raw';rawTitle.textContent='查看完整输出';rawBody.className='execution-raw-body';raw.append(rawTitle,rawBody);
+ const raw=document.createElement('section'),rawBody=document.createElement('div');raw.className='execution-raw';raw.setAttribute('aria-label','执行输出');rawBody.className='execution-raw-body';raw.append(rawBody);
  let dashboard=null,composer=null;
  for(const node of [...page.children]){
   if(node.classList.contains('task-toolbar'))continue;
@@ -299,21 +301,17 @@ export function executionDashboard(task){
  blocker.setAttribute('aria-label','阻塞原因');
  blocker.hidden=true;
  errorItem.append(blocker);events.append(errorItem);
- let rawPanel=null;
  const failedStep=element('strong');
  const failureReason=element('p');
  const recoveryStep=element('p');
  const correctionLink=element('button',null,'查看错误与修正');correctionLink.type='button';
  correctionLink.addEventListener('click',()=>panel.dispatchEvent(new Event('open-report-correction')));
- const logsLink=element('button',null,'查看完整输出');
- logsLink.type='button';
- logsLink.addEventListener('click',()=>{if(rawPanel){rawPanel.open=true;rawPanel.focus();rawPanel.scrollIntoView({block:'nearest'});follower.refresh();}});
  const browserLink=element('button','execution-open-browser','打开项目预览');
  browserLink.type='button';
- blocker.append(failedStep,failureReason,recoveryStep,correctionLink,logsLink,browserLink);
+ blocker.append(failedStep,failureReason,recoveryStep,correctionLink,browserLink);
  feedHeader.replaceChildren(actions,signal);feed.append(feedHeader,conclusionPane);
  const onToggle=()=>follower.refresh();feed.addEventListener('toggle',onToggle,true);
- panel.attachRaw=raw=>{rawPanel=raw;raw.tabIndex=0;feed.append(raw);follower.refresh();};
+ panel.attachRaw=raw=>{raw.tabIndex=0;feed.append(raw);follower.refresh();};
  panel.refreshLogViews=()=>follower.refresh();panel.disposeLogViews=()=>{feed.removeEventListener('toggle',onToggle,true);follower.dispose();};
  const statistics=element('section','execution-statistics');statistics.setAttribute('aria-label','任务统计');
  const current=element('div','execution-current'),stage=element('h3'),objective=element('p');objective.dataset.userContent='';current.append(stage,objective);

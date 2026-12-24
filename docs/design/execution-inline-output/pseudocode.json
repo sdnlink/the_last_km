@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "INLINE1",
+    "INLINE2",
+    "INLINE3"
+  ],
+  "content": "已核对真实既有骨架：workspaceTabs建立raw并分配原节点，executionDashboard.attachRaw将raw挂到唯一feed，taskChatDialog.render原位更新失败消息。复用这些函数，无新增函数或依赖；CSS仅清理被移除summary样式。",
+  "functions": [
+    {
+      "id": "INLINE_TABS",
+      "file": "web/workspace-ui.js",
+      "symbol": "workspaceTabs",
+      "signature": "workspaceTabs(page,task)",
+      "criterion_ids": [
+        "INLINE1",
+        "INLINE2",
+        "INLINE3"
+      ],
+      "steps": [
+        "原raw details改为具名section，rawBody和子节点保持",
+        "所有原日志节点按原规则进入rawBody",
+        "直接挂入活动执行页，不生成summary"
+      ]
+    },
+    {
+      "id": "INLINE_DASH",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard",
+      "signature": "executionDashboard(task)",
+      "criterion_ids": [
+        "INLINE1",
+        "INLINE2",
+        "INLINE3"
+      ],
+      "steps": [
+        "删除logsLink创建、监听及blocker挂载",
+        "attachRaw保留原section并注册跟随刷新",
+        "错误原文、预览恢复和唯一滚动处理保留"
+      ]
+    },
+    {
+      "id": "INLINE_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "INLINE1",
+        "INLINE2",
+        "INLINE3"
+      ],
+      "steps": [
+        "消息模板移除retry按钮",
+        "删除retry引用、监听和刷新逻辑",
+        "保留消息错误、上下文超限说明、活动步骤、输入草稿及会话管理"
+      ]
+    }
+  ],
+  "review": {
+    "reviewer": "本会话既有骨架核对，非独立Reviewer",
+    "decision": "accepted",
+    "reason": "DOM变为常显但日志接口及节点不变；不自动重试，错误保留。"
+  }
+}

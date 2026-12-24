@@ -21,7 +21,7 @@ for(const width of [1100,390])test('unified steps, tail error and one follower '
   document.body.replaceChildren();
   const task={id:'probe',name:'测试',kind:'agent',status:'Running',modules:[],workflow:{phase:'execute',calls:1,assignment:{id:'T1'},error:''}};
   const dashboard=executionDashboard(task),panel=dashboard.panel;panel.style.cssText='height:400px;width:100%;display:block';document.body.append(panel);
-  const raw=document.createElement('details');raw.className='execution-raw';raw.innerHTML='<summary>查看完整输出</summary><div class="execution-raw-body"><pre>完整日志</pre></div>';panel.attachRaw(raw);
+  const raw=document.createElement('section');raw.className='execution-raw';raw.innerHTML='<div class="execution-raw-body"><pre>完整日志</pre></div>';panel.attachRaw(raw);
   const feed=panel.querySelector('.execution-feed'),events=panel.querySelector('.execution-events'),follow=panel.querySelector('.log-tail-follow');
   dashboard.output(Array.from({length:100},(_,i)=>'步骤 '+i).join('\n'));await pause();
   const bounded=events.children.length===81&&events.lastElementChild.classList.contains('execution-error-item');
@@ -29,7 +29,7 @@ for(const width of [1100,390])test('unified steps, tail error and one follower '
   const blocker=panel.querySelector('.execution-blocker');const tail=events.lastElementChild.contains(blocker)&&!blocker.hidden&&blocker.textContent.includes('test-error')&&blocker.textContent.includes('恢复连接后重试');
   const count=events.children.length;dashboard.update(failed);const stable=events.children.length===count;
   follow.click();feed.scrollTop=70;const before=feed.scrollTop;dashboard.output('新步骤\n');dashboard.update({...failed,workflow:{...failed.workflow,error:'第二次错误'}});await pause();const paused=feed.scrollTop===before&&follow.getAttribute('aria-pressed')==='false';
-  blocker.querySelectorAll('button')[1].click();await pause();const samePage=raw.open&&document.activeElement===raw&&!panel.querySelector('.execution-process').hidden;raw.open=false;
+  const samePage=raw.getBoundingClientRect().height>0&&!raw.querySelector('summary')&&!panel.querySelector('.execution-process').hidden&&!panel.textContent.includes('查看完整输出');
   dashboard.update({...failed,workflow:{...failed.workflow,error:'长错误'.repeat(2000)}});await pause();const long=blocker.scrollHeight>blocker.clientHeight;blocker.scrollTop=70;const innerScroll=blocker.scrollTop>0;
   follow.click();await pause();const resumed=feed.scrollTop+feed.clientHeight>=feed.scrollHeight-2;
   dashboard.update(task);const restored=blocker.hidden&&events.lastElementChild.hidden;
@@ -78,6 +78,22 @@ test('single composer, persistent stop errors and draft concurrency',{timeout:30
   dialog.setVisible(false);follow.click();dash.output('隐藏期间追加');dialog.setVisible(true);await pause(120);const visibleRestore=follow.getAttribute('aria-pressed')==='false';const visiblePosition=feed.scrollTop;dash.output('显示后追加');await pause(100);const visibleStable=Math.abs(feed.scrollTop-visiblePosition)<2&&follow.getAttribute('aria-pressed')==='false';dialog.setVisible(false);dash.panel.disposeLogViews();return {one,running,taskStopError,green,concurrent,cancelError,retry,independentStop,idle,sendError,sent,canSend,reading,visibleRestore,visibleStable};
  });console.log(result);for(const [name,value] of Object.entries(result))assert.equal(value,true,name);
 });
+for(const width of [1100,390])test('failed chat keeps evidence and composer without retry buttons '+width,{timeout:30000},async t=>{
+ const {page}=await setup(t,width);
+ const result=await page.evaluate(async()=>{
+  const {taskChatDialog}=await import('/supervision-ui.js'),{executionDashboard}=await import('/workspace-ui.js');
+  document.body.replaceChildren();const rows=[{id:'failed',text:'原问题',status:'failed',live_output:'已经检查项目，保留执行过程',error:'角色执行失败：signal: 9 (SIGKILL); stop requested'},{id:'overflow',text:'检查上下文',status:'failed',error:'input_too_large'}];let sends=0;
+  const task={id:'failed-chat',kind:'agent',status:'Stopped',modules:[],workflow:{phase:'execute',calls:1}};
+  const transport={serviceOperation:async()=>({}),taskOperation:async(id,action,payload)=>{if(action==='detail')return {workflow:{config:{reviewer:{}}}};if(payload.action==='send'){sends++;rows.push({id:payload.id,text:payload.text,status:'ready',summary:'手动发送成功'});}return structuredClone({revision:'r',current_revision:'r',session:'s',busy:false,sessions:[],messages:rows});}};
+  const dashboard=executionDashboard(task),chat=taskChatDialog(task,transport,()=>{},()=>{});dashboard.panel.style.cssText='height:480px;width:100%;display:block';document.body.append(dashboard.panel,chat);chat.workspaceHistory=dashboard.panel.querySelector('.execution-feed');dashboard.panel.querySelector('.execution-conclusion-pane').append(chat.history);chat.openChat=()=>{};chat.setVisible(true);
+  const pause=()=>new Promise(r=>setTimeout(r,120));await pause();
+  const evidence=chat.history.textContent.includes('已经检查项目，保留执行过程')&&chat.history.textContent.includes('SIGKILL')&&chat.history.textContent.includes('上下文超限');
+  const removed=!chat.history.textContent.includes('重试此问题')&&[...chat.history.querySelectorAll('button')].every(button=>!['重试此问题','压缩上下文后重试'].includes(button.textContent));
+  const input=chat.querySelector('textarea');input.value='保留中的新指令';input.dispatchEvent(new Event('input',{bubbles:true}));chat.history.querySelector('[data-refresh]').click();await pause();const draft=input.value==='保留中的新指令'&&sends===0;
+  chat.querySelector('form').requestSubmit();await pause();const manual=sends===1&&chat.history.textContent.includes('手动发送成功');
+  chat.setVisible(false);dashboard.panel.disposeLogViews();return {evidence,removed,draft,manual};
+ });for(const [name,value]of Object.entries(result))assert.equal(value,true,name);
+});
 for(const width of [1100,390])test('actual task navigation retains a single execution page '+width,{timeout:30000},async t=>{
  const {page,url}=await setup(t,width);
  const r=await fetch(url+'/api/tasks',{method:'POST',headers:{origin:url,'content-type':'application/json'},body:JSON.stringify({name:'统一执行验收',modules:[{name:'命令',program:'/bin/echo',args:['实际输出'],cwd:'/tmp'}]})});assert.ok(r.ok,await r.text());
@@ -85,18 +101,20 @@ for(const width of [1100,390])test('actual task navigation retains a single exec
  const tabs=page.getByRole('tablist',{name:'任务工作区'});await tabs.getByRole('tab',{name:'执行',exact:true}).click();
  assert.equal(await page.getByRole('menuitemradio',{name:/执行过程|执行结论|原始日志与审查/}).count(),0);
  assert.equal(await page.locator('.execution-dashboard .log-tail-follow').count(),1);
- await page.locator('.execution-raw>summary').click();assert.equal(await page.locator('.execution-raw').evaluate(n=>n.open),true);
+ const raw=page.getByRole('region',{name:'执行输出',exact:true});await raw.waitFor();assert.equal(await raw.locator(':scope>summary').count(),0);assert.equal(await page.getByText('查看完整输出',{exact:true}).count(),0);
+ await page.keyboard.press('Control+Enter');await page.locator('.execution-raw .stdout').getByText('实际输出',{exact:true}).waitFor();
  await tabs.getByRole('tab',{name:'交付',exact:true}).click();await tabs.getByRole('tab',{name:'执行',exact:true}).click();
  await tabs.getByRole('tab',{name:'执行',exact:true}).focus();await page.keyboard.press('ArrowRight');await page.keyboard.press('Home');await page.keyboard.press('End');await page.keyboard.press('ArrowDown');await page.keyboard.press('Escape');await tabs.getByRole('tab',{name:'执行',exact:true}).click();
  assert.equal(await page.locator('.execution-feed').isVisible(),true);
+ await page.reload();await page.locator('.execution-raw .stdout').getByText('实际输出',{exact:true}).waitFor();assert.equal(await page.getByText('查看完整输出',{exact:true}).count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
  if(process.env.AUTO_MONITOR_UI_SCREENSHOTS){await mkdir(process.env.AUTO_MONITOR_UI_SCREENSHOTS,{recursive:true});await page.screenshot({path:path.join(process.env.AUTO_MONITOR_UI_SCREENSHOTS,'unified-'+width+'.png')});}
 });
 for(const width of [1100,390])test('real wheel and keyboard in unified feed '+width,{timeout:30000},async t=>{
  const {page}=await setup(t,width);await page.setViewportSize({width,height:560});
- await page.evaluate(async()=>{const {executionDashboard}=await import('/workspace-ui.js');document.body.replaceChildren();const task={id:'wheel',kind:'agent',status:'Failed',modules:[],workflow:{phase:'execute',calls:1,error:'错误\n'.repeat(120)}};const d=executionDashboard(task);d.panel.style.cssText='height:500px;width:100%;display:block';document.body.append(d.panel);d.output(Array.from({length:60},(_,i)=>'步骤 '+i).join('\n'));const raw=document.createElement('details');raw.className='execution-raw';raw.innerHTML='<summary>查看完整输出</summary><div class="execution-raw-body"><pre>'+('完整输出\n'.repeat(100))+'</pre></div>';d.panel.attachRaw(raw);window.wheelDashboard=d;});
+ await page.evaluate(async()=>{const {executionDashboard}=await import('/workspace-ui.js');document.body.replaceChildren();const task={id:'wheel',kind:'agent',status:'Failed',modules:[],workflow:{phase:'execute',calls:1,error:'错误\n'.repeat(120)}};const d=executionDashboard(task);d.panel.style.cssText='height:500px;width:100%;display:block';document.body.append(d.panel);d.output(Array.from({length:60},(_,i)=>'步骤 '+i).join('\n'));const raw=document.createElement('section');raw.className='execution-raw';raw.innerHTML='<div class="execution-raw-body"><pre>'+('完整输出\n'.repeat(100))+'</pre></div>';d.panel.attachRaw(raw);window.wheelDashboard=d;});
  await page.waitForTimeout(100);const feed=page.locator('.execution-feed'),follow=page.getByRole('button',{name:'执行记录：跟随最新'});await follow.click();await feed.evaluate(n=>n.scrollTop=0);
  const box=await feed.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+100);await page.mouse.wheel(0,650);await page.waitForTimeout(100);const down=await feed.evaluate(n=>n.scrollTop);assert.ok(down>0);await page.mouse.wheel(0,-650);await page.waitForTimeout(100);assert.ok(await feed.evaluate(n=>n.scrollTop)<down);
- await feed.evaluate(n=>n.scrollTop=n.scrollHeight);const blocker=page.getByRole('region',{name:'阻塞原因'});await blocker.evaluate(n=>n.scrollTop=0);const errorBox=await blocker.boundingBox();const y=Math.max(box.y+2,errorBox.y+10);assert.ok(y<box.y+box.height);await page.mouse.move(errorBox.x+50,y);await page.mouse.wheel(0,220);await page.waitForTimeout(100);const errorDown=await blocker.evaluate(n=>n.scrollTop);assert.ok(errorDown>0);await page.mouse.wheel(0,-220);await page.waitForTimeout(100);assert.ok(await blocker.evaluate(n=>n.scrollTop)<errorDown);
- const logs=blocker.getByRole('button',{name:'查看完整输出',exact:true});await logs.focus();assert.equal(await logs.evaluate(n=>n===document.activeElement),true);await page.keyboard.press('Enter');assert.equal(await page.locator('.execution-raw').evaluate(n=>n.open),true);await page.mouse.move(box.x+box.width/2,box.y+100);await page.mouse.wheel(0,650);await page.waitForTimeout(100);assert.ok(await feed.evaluate(n=>n.scrollTop)>down);const position=await feed.evaluate(n=>n.scrollTop);await page.keyboard.press('PageUp');await page.waitForTimeout(180);assert.ok(await feed.evaluate(n=>n.scrollTop)<position);await page.evaluate(()=>window.wheelDashboard.panel.disposeLogViews());
+ const blocker=page.getByRole('region',{name:'阻塞原因'});await blocker.scrollIntoViewIfNeeded();await blocker.evaluate(n=>n.scrollTop=0);const errorBox=await blocker.boundingBox();const y=Math.max(box.y+2,errorBox.y+10);assert.ok(y<box.y+box.height);await page.mouse.move(errorBox.x+50,y);await page.mouse.wheel(0,220);await page.waitForTimeout(100);const errorDown=await blocker.evaluate(n=>n.scrollTop);assert.ok(errorDown>0);await page.mouse.wheel(0,-220);await page.waitForTimeout(100);assert.ok(await blocker.evaluate(n=>n.scrollTop)<errorDown);
+ const raw=page.locator('.execution-raw');assert.equal(await blocker.getByRole('button',{name:'查看完整输出',exact:true}).count(),0);await raw.focus();assert.equal(await raw.evaluate(n=>n===document.activeElement),true);await page.keyboard.press('PageDown');await page.waitForTimeout(180);const position=await feed.evaluate(n=>n.scrollTop);assert.ok(position>down);await page.keyboard.press('PageUp');await page.waitForTimeout(180);assert.ok(await feed.evaluate(n=>n.scrollTop)<position);await page.evaluate(()=>window.wheelDashboard.panel.disposeLogViews());
 });

@@ -1,0 +1,19 @@
+{
+  "measure-coverage.py": "2f70a0646388e583b7527a0fc2d013108db0a2379377886766636484c77d17a9",
+  "browser.log": "7930b8a16013ecfbe691e1529c836605263c30be3139652f4e44013c409364be",
+  "native-test-preparation-failure.log": "766a2b0adab34434d064f6694fbf37872381a0fb227289d9d14b47f3c1ef3253",
+  "desktop-build.log": "787ff728b74a849e6ad0f1d20836ef0f007aaa389a9c9152bdbd10ded4cc6d81",
+  "workspace-regression.log": "d2851e77ce94941d5daf0ea97154c0f53263556899278e7cb964e243375976ea",
+  "receipt.json": "c4fbeea2bcacab2ed5c2a725c98af884468b72c4c71788b79bdf60cc87cb1e24",
+  "native-window.sh": "38341711415bf237c3809e6cf08a083529d9513d558cf49a4ea40d009735b9d7",
+  "initial-chat-check.log": "c2fb01a1806af8e0164443d40c1d2af84894fe876b15ed2cfdc549c51e25ba1a",
+  "host-glibc.txt": "b4b2cd20d644ba5f859713132586a1bc9380e86d7c88b8401593022084b936f7",
+  "README.md": "2053c69e13efacad2605d561b2c3463feb6fce77857176e7145bfb5c91f02b32",
+  "embedded-assets.json": "2a78f0fff81f09ea2467114589e0a85362ba47d527ee18fccf7b3e27916ba329",
+  "native-result.txt": "6d7a6f065365490f0a4dee282b9c6b9090e3552eebcbaa81d2a58c0877e02b69",
+  "native-output.png": "9b71130c5c91e36c1cf9a811e285dd8e02161c273cc03c9d367c0a9c21867d6a",
+  "changed-line-coverage.json": "c43072b5e54dbfcfd19cd8d5214d3f6b481829a2977c232280f99e1f0b852f38",
+  "direct-check.log": "98650c3512b9a309165d8205247aac3b185c629ee37f0380aca1adf8359552ff",
+  "web-build.log": "5e2b1ebb4a1d92b734648b5a5972a498a30b9d806f441523361d64c4389ea5c0",
+  "native-window.log": "453a72b7742a35b42b839fa8ec90cb946c603edfb7bdaaf5bd3806c6b2fb0b4d"
+}

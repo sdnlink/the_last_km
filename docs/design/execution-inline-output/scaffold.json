@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "INLINE1",
+    "INLINE2",
+    "INLINE3"
+  ],
+  "content": "已核对真实既有骨架：workspaceTabs建立raw并分配原节点，executionDashboard.attachRaw将raw挂到唯一feed，taskChatDialog.render原位更新失败消息。复用这些函数，无新增函数或依赖；CSS仅清理被移除summary样式。",
+  "functions": [
+    {
+      "id": "INLINE_TABS",
+      "file": "web/workspace-ui.js",
+      "symbol": "workspaceTabs",
+      "signature": "workspaceTabs(page,task)",
+      "criterion_ids": [
+        "INLINE1",
+        "INLINE2",
+        "INLINE3"
+      ]
+    },
+    {
+      "id": "INLINE_DASH",
+      "file": "web/workspace-ui.js",
+      "symbol": "executionDashboard",
+      "signature": "executionDashboard(task)",
+      "criterion_ids": [
+        "INLINE1",
+        "INLINE2",
+        "INLINE3"
+      ]
+    },
+    {
+      "id": "INLINE_CHAT",
+      "file": "web/supervision-ui.js",
+      "symbol": "taskChatDialog",
+      "signature": "taskChatDialog(task, transport, correct, replan)",
+      "criterion_ids": [
+        "INLINE1",
+        "INLINE2",
+        "INLINE3"
+      ]
+    }
+  ],
+  "review": {
+    "reviewer": "本会话既有骨架核对，非独立Reviewer",
+    "decision": "accepted",
+    "reason": "所有改动已有函数可承接，无新骨架。"
+  }
+}

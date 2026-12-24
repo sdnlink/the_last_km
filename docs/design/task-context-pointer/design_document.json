@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": ["MENU1", "MENU2", "MENU3"],
+  "functions": [],
+  "content": "MENU1 移除任务栏重复的任务操作按钮，保留任务右键及 Shift+F10/ContextMenu 的原操作。MENU2 鼠标右键按 clientX+4/clientY 定位，键盘按按钮右上角定位；测量实际宽高并限制在视口8px内，异步目录填充后再次避让。MENU3 保留刷新、焦点、权限、任务绑定、迟到响应隔离和原操作。仅调整共享前端、入口文档和受影响测试，不改变任务协议和用户数据。使用独立临时任务复现并验证桌面/窄屏HTTP与IPC桥接，采集V8增改行覆盖并沿现有脚本构建原生制品。回退为还原本次源码并重新构建。四阶段由本会话逐项核对，不声称独立Reviewer或流水线正式接收。",
+  "files_touched": ["web/app.js", "web/style.css", "web/tests/task-menu-refresh.spec.mjs", "web/tests/chat-runtime.spec.mjs", "web/tests/unified-chat-runtime.spec.mjs", "web/tests/task-management.spec.mjs", "docs/native-task-management.md"],
+  "review": {"reviewer": "本会话需求及源码核对，非独立Reviewer", "decision": "accepted", "reason": "需求明确；复用原菜单处理器，覆盖鼠标、键盘、边缘和异步更新。"}
+}

@@ -92,6 +92,51 @@ fn exhausted_assignment_session_replans_without_renewing_attempts() {
 }
 
 #[test]
+fn unmanaged_referee_escalates_through_native_session_and_human_replan_preserves_history() {
+    let (fixture, _, mut input) = setup();
+    input["agent"]["max_agent_calls"] = json!(20);
+    input["agent"]["requirement"] = json!("unmanaged-human-escalation");
+    let data = fixture.0.join("data");
+    let session = Session::open(&data, &[], vec![]).unwrap();
+    let task = session.create_task(serde_json::from_value(input).unwrap()).unwrap();
+    let id = task["id"].as_str().unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let run = data.join("native-runs").join(id);
+    let mut stopped = agent_workflow::read(&run).unwrap();
+    let mut recovery = open_run(&stopped.checkpoint_directory, &stopped.binding).unwrap();
+    recovery.phase = RunPhase::Recover;
+    recovery.receipts.insert("/managed/replans".into(), json!(1));
+    stopped.failed_stage = Some(RunPhase::Execute);
+    stopped.last_error = "已达到自动重规划上限，等待人工裁决".into();
+    save_run(&stopped.checkpoint_directory, &recovery).unwrap();
+    fs::write(run.join("workflow.json"), serde_json::to_vec(&stopped).unwrap()).unwrap();
+    session.start_task(id, |_| {}).unwrap().join().unwrap();
+    let state = agent_workflow::read(&run).unwrap();
+    let checkpoint = open_run(&state.checkpoint_directory, &state.binding).unwrap();
+    assert_eq!(checkpoint.phase, RunPhase::Waiting, "{}", state.last_error);
+    assert!(!state.config.managed_plan);
+    assert!(state.last_error.contains("人工"));
+    assert!(checkpoint.receipts.contains_key("/recovery/human-source"));
+    let revision = agent_workflow::progress(&run).unwrap()["recovery_replan_revision"].clone();
+    assert!(revision.is_string());
+    assert!(session.start_task(id, |_| {}).unwrap_err().contains("人工裁决"));
+    assert_eq!(agent_workflow::read(&run).unwrap().calls, state.calls, "等待人工不再调用Referee");
+    let request = json!({"revision":revision,"request":"按原候选核对门禁与可写派单，保留原有次数及失败"});
+    session.task_operation(id, "replan-recovery", request.clone()).unwrap();
+    let saved = agent_workflow::read(&run).unwrap();
+    let updated = open_run(&saved.checkpoint_directory, &saved.binding).unwrap();
+    assert_eq!(updated.phase, RunPhase::Plan);
+    assert_eq!(saved.binding, state.binding);
+    assert_eq!(saved.calls, state.calls);
+    assert_eq!(updated.budget, checkpoint.budget);
+    assert_eq!(updated.tasks, checkpoint.tasks);
+    assert_eq!(updated.accepted, checkpoint.accepted);
+    assert_eq!(updated.receipts["/managed/replans"], 1);
+    assert_eq!(updated.receipts["/recovery/human-source"], checkpoint.receipts["/recovery/human-source"]);
+    assert!(session.task_operation(id, "replan-recovery", request).is_err());
+}
+
+#[test]
 fn exhausted_assignment_can_authorize_one_attempt_through_session_without_resetting_history() {
     let (fixture, _, mut input) = setup();
     input["agent"]["max_agent_calls"] = json!(1);
@@ -345,6 +390,22 @@ fn role_child() {
         println!("{usage}");
     }
     let root = Path::new(context["workspace"].as_str().unwrap());
+    if context["requirement"] == "unmanaged-human-escalation" {
+        let mut report = context["report_template"].clone();
+        match context["stage"].as_str().unwrap() {
+            "plan" => {
+                report["action"] = json!("wait");
+                report["wait_condition"] = json!("原任务等待可核对的配置");
+            }
+            "recover" => {
+                report["action"] = json!("escalate");
+                report["requests"] = json!(["请人工确认门禁及当前派单权限"]);
+            }
+            stage => panic!("unexpected escalation test stage {stage}"),
+        }
+        fs::write(report_path, report.to_string()).unwrap();
+        return;
+    }
     if context["requirement"].as_str().unwrap().contains("always-invalid-report") {
         assert_ne!(context["stage"], "recover", "格式错误不得转给 Referee");
         if context["agent"]["model"] == "missing-report" {

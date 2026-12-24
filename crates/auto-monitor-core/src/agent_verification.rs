@@ -16,6 +16,8 @@ mod baseline;
 mod browser_coverage;
 #[path = "diff_coverage.rs"]
 mod diff_coverage;
+#[path = "agent_candidate_gates.rs"]
+pub(super) mod candidate_gates;
 
 const COLLECTORS: &str = "/contract/coverage-collectors";
 
@@ -549,6 +551,7 @@ pub(super) fn run(
     checkpoint: &mut RunCheckpoint,
     control: &AtomicU8,
 ) -> Result<Option<Value>, String> {
+    candidate_gates::restore_baseline(directory, state, checkpoint)?;
     let task = checkpoint.next_pending().ok_or("缺少待检查派单")?;
     let captured = state
         .deliveries
@@ -569,8 +572,10 @@ pub(super) fn run(
     if candidate_tree(&state.workspace, &root.join("current-index"))? != captured {
         return Err("候选已变化，不能复验其他源码树".into());
     }
-    let base_args = ["rev-parse", "HEAD"];
-    let base = git(&state.workspace, &base_args)?;
+    // Preparation acceptance creates local commits; HEAD would hide their unmerged sources.
+    let source = state.repository(&state.active_repository)?;
+    let source_ref = format!("refs/heads/{}", source.source_branch);
+    let base = git(&state.workspace, &["merge-base", "HEAD", &source_ref])?;
     let patch = root.join("candidate.patch");
     let output = crate::execution::background_command("git")
         .current_dir(&state.workspace)
@@ -660,47 +665,8 @@ pub(super) fn run(
     if let Some(publication) = project_pipeline::publication_checks(state, task) {
         ids.extend(publication.check_ids().map(|(_, id)| id.to_owned()));
     }
-    let diff = crate::execution::background_command("git")
-        .current_dir(&state.workspace)
-        .args(["diff", "--no-ext-diff", "--check", &base, &captured, "--"])
-        .output()
-        .map_err(err)?;
-    results.push(json!({"check_id":"git-diff-check","exit_code":diff.status.code(),"passed":diff.status.success(),
-        "detail": String::from_utf8_lossy(if diff.stdout.is_empty() {&diff.stderr} else {&diff.stdout}).chars().take(4000).collect::<String>()}));
-    if matches!(
-        state.config.development_kind,
-        Some(DevelopmentKind::Bugfix | DevelopmentKind::Refactor)
-    ) {
-        let output = git(
-            &state.workspace,
-            &["diff", "--no-ext-diff", "--numstat", &base, &captured, "--"],
-        )?;
-        let (mut lines, mut files) = (0u64, 0);
-        for row in output.lines() {
-            let mut fields = row.splitn(3, '\t');
-            files += 1;
-            lines = lines.saturating_add(
-                fields
-                    .next()
-                    .and_then(|count| count.parse::<u64>().ok())
-                    .unwrap_or(u64::MAX),
-            );
-            lines = lines.saturating_add(
-                fields
-                    .next()
-                    .and_then(|count| count.parse::<u64>().ok())
-                    .unwrap_or(u64::MAX),
-            );
-        }
-        let (max_files, max_lines) =
-            if state.config.development_kind == Some(DevelopmentKind::Bugfix) {
-                (12, 400)
-            } else {
-                (24, 800)
-            };
-        results.push(json!({"check_id":"change-size","passed":files<=max_files&&lines<=max_lines,
-            "detail":format!("候选修改 {files} 个文件、{lines} 行，当前上限为 {max_files} 个文件、{max_lines} 行")}));
-    }
+    let (candidate_checks, cumulative_checks) = candidate_gates::checks(state, checkpoint, task, &base, &captured)?;
+    results.extend(candidate_checks);
     if !ids.is_empty() {
         let worktree = VerifyWorktree::create(
             &state.workspace,
@@ -817,7 +783,7 @@ pub(super) fn run(
     let passed = results.iter().all(|result| result["passed"] == true);
     let hashes = delivery::check_artifact_hashes(&results)?;
     let result = json!({"binding":state.binding,"spec_version":workflow_contract::version(checkpoint),"repository":state.active_repository,"task_id":task.id,
-        "tree":captured,"patch":patch,"passed":passed,"checks":results,"artifact_hashes":hashes,
+        "tree":captured,"patch":patch,"passed":passed,"checks":results,"cumulative_checks":cumulative_checks,"artifact_hashes":hashes,
         "report":root.join("result.json")});
     save_json(&root.join("result.json"), &result).map_err(err)?;
     Ok(Some(result))

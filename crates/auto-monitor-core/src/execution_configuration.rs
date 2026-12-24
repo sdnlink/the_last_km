@@ -2,7 +2,7 @@
 // AM-CONTRACT CONFIG2: 先完整验证命令、collector和真实工具，再同次修改回执；失败不写状态；按输入和规格版本绑定并归档历史配置。 验收：FIX2
 use crate::run_checkpoint::RunCheckpoint;
 use crate::coverage_collection::{Collector, FrozenCollector};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -14,6 +14,38 @@ struct Configuration {
     checks: BTreeMap<String, String>,
     #[serde(default)]
     coverage_collectors: BTreeMap<String, Collector>,
+    #[serde(default)]
+    change_size: Option<ChangeSize>,
+}
+
+pub(crate) const CHANGE_SIZE: &str = "/contract/change-size";
+
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChangeSize {
+    pub(crate) max_files: u64,
+    pub(crate) max_lines: u64,
+    reason: String,
+}
+
+// AM-CONTRACT PG2: 只读取当前输入已冻结的正整数规模策略，旧输入不继承批准。
+pub(crate) fn change_size(state: &RunCheckpoint) -> Result<Option<ChangeSize>, String> {
+    state.receipts.get(CHANGE_SIZE)
+        .filter(|row| row["input_revision"] == state.binding.input_revision)
+        .map(|row| serde_json::from_value(row["policy"].clone()).map_err(|error| error.to_string()))
+        .transpose()
+}
+
+fn validate_change_size(state: &RunCheckpoint, policy: Option<&ChangeSize>) -> Result<(), String> {
+    if let Some(policy) = policy {
+        if policy.max_files == 0 || policy.max_lines == 0 || policy.reason.trim().is_empty() || policy.reason.len() > 4096 {
+            return Err("change_size 须包含正整数 max_files/max_lines 和不超过 4096 字节的适用理由 reason".into());
+        }
+        if change_size(state)?.is_some_and(|previous| previous.max_files != policy.max_files || previous.max_lines != policy.max_lines) {
+            return Err("不能替换当前输入已冻结的规模门禁；请走需求变更审核".into());
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn commands(state: &RunCheckpoint, report: &Value) -> Result<BTreeMap<String, String>, String> {
@@ -25,13 +57,14 @@ pub(crate) fn commands(state: &RunCheckpoint, report: &Value) -> Result<BTreeMap
     }
     let configuration: Configuration = serde_json::from_value(report["execution_configuration"].clone())
         .map_err(|error| format!("execution_configuration 无效：{error}"))?;
+    validate_change_size(state, configuration.change_size.as_ref())?;
     if configuration.coverage_collectors.values().any(|collector| !matches!(collector, Collector::Llvm(_))) {
         return Err("Node、Python 或浏览器覆盖率采集须通过新任务的项目执行配置登记".into());
     }
     if configuration.version != 1 || configuration.checks.len() > 200
         || configuration.coverage_collectors.len() > 30
-        || (configuration.checks.is_empty() && configuration.coverage_collectors.is_empty()) {
-        return Err("执行配置须为 version=1，包含检查或覆盖率采集配置，检查最多 200 项、采集最多 30 项".into());
+        || (configuration.checks.is_empty() && configuration.coverage_collectors.is_empty() && configuration.change_size.is_none()) {
+        return Err("执行配置须为 version=1，包含检查、覆盖率采集或规模门禁配置，检查最多 200 项、采集最多 30 项".into());
     }
     for (id, command) in configuration.checks {
         if id.is_empty() || id.len() > 512 || id.chars().any(char::is_whitespace)
@@ -79,6 +112,15 @@ pub(crate) fn approve(state: &mut RunCheckpoint, report: &Value) -> Result<(), S
         let digest = crate::execution_evidence::digest(previous.to_string().as_bytes());
         state.receipts.insert(format!("{}/{digest}", super::pipeline::CONFIGURATION), previous.clone());
     }
+    if let Some(policy) = configuration.change_size.filter(|_| state.receipts.get(CHANGE_SIZE)
+        .is_none_or(|row| row["input_revision"] != state.binding.input_revision)) {
+        if let Some(previous) = state.receipts.get(CHANGE_SIZE) {
+            let digest = crate::execution_evidence::digest(previous.to_string().as_bytes());
+            state.receipts.insert(format!("{CHANGE_SIZE}/{digest}"), previous.clone());
+        }
+        state.receipts.insert(CHANGE_SIZE.into(), json!({"input_revision":state.binding.input_revision,
+            "spec_version":super::version(state),"policy":policy}));
+    }
     state.receipts.insert(super::CHECKS.into(), json!(commands));
     state.receipts.insert("/contract/coverage-collectors".into(), json!(collectors));
     state.receipts.insert(super::pipeline::CONFIGURATION.into(), record);
@@ -88,6 +130,46 @@ pub(crate) fn approve(state: &mut RunCheckpoint, report: &Value) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn change_size_is_reviewed_frozen_and_retained_across_input_changes() {
+        let mut state = checkpoint();
+        let valid = json!({"execution_configuration":{"version":1,"change_size":{
+            "max_files":60,"max_lines":10000,"reason":"完整骨架分阶段审核，累计门禁沿来源共同祖先核对"}}});
+        for policy in [json!({"max_files":0,"max_lines":10,"reason":"测试"}),
+            json!({"max_files":1,"max_lines":0,"reason":"测试"}),
+            json!({"max_files":1,"max_lines":10,"reason":" "}),
+            json!({"max_files":1,"max_lines":10,"reason":"x".repeat(4097)}),
+            json!({"max_files":-1,"max_lines":10,"reason":"测试"}),
+            json!({"max_files":1.5,"max_lines":10,"reason":"测试"}),
+            json!({"max_files":1,"max_lines":10,"reason":"测试","base":"new-tree"})] {
+            let before = state.clone();
+            assert!(approve(&mut state, &json!({"execution_configuration":{"version":1,"change_size":policy}})).is_err());
+            assert_eq!(state, before);
+        }
+        let original = state.clone();
+        approve(&mut state, &valid).unwrap();
+        let saved = state.clone();
+        approve(&mut state, &valid).unwrap();
+        assert_eq!(state, saved);
+        let mut explanation = valid.clone();
+        explanation["execution_configuration"]["change_size"]["reason"] = json!("补充完整规模估算说明，不改变上限");
+        approve(&mut state, &explanation).unwrap();
+        assert_eq!(state.receipts[CHANGE_SIZE], saved.receipts[CHANGE_SIZE]);
+        state = saved.clone();
+        let mut replacement = valid.clone();
+        replacement["execution_configuration"]["change_size"]["max_lines"] = json!(20000);
+        assert!(approve(&mut state, &replacement).unwrap_err().contains("不能替换"));
+        assert_eq!(state, saved);
+        state.binding.input_revision = "revised-input".into();
+        assert!(change_size(&state).unwrap().is_none());
+        approve(&mut state, &replacement).unwrap();
+        assert_eq!(change_size(&state).unwrap().unwrap().max_lines, 20000);
+        assert_eq!(state.budget, original.budget);
+        assert!(state.receipts.keys().any(|key| key.starts_with("/contract/change-size/")));
+        state.receipts.get_mut(CHANGE_SIZE).unwrap()["policy"] = json!({"invalid":true});
+        assert!(change_size(&state).is_err());
+    }
 
     fn checkpoint() -> RunCheckpoint {
         serde_json::from_value(json!({"binding":{"run_id":"run","candidate_id":"tree","input_revision":"input"},

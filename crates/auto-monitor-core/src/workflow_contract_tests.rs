@@ -670,6 +670,27 @@ fn structured_worker_can_replan_without_changing_frozen_requirements() {
 }
 
 #[test]
+fn legacy_preparation_scope_failure_rechecks_once_without_a_worker_or_budget_reset() {
+    let mut state = checkpoint();
+    state.phase = RunPhase::Execute;
+    state.tasks[0].contract.insert("development_stage".into(), json!("design_document"));
+    let old = json!({"binding":state.binding,"spec_version":version(&state),"task_id":"BUILD",
+        "passed":false,"tree":state.binding.candidate_id,"checks":[
+            {"check_id":"git-diff-check","passed":false},
+            {"check_id":"change-size","passed":false}]});
+    finish_verification(&mut state, old.clone()).unwrap();
+    let budget = state.budget.clone();
+    assert!(recheck_staged_candidate(&mut state).unwrap());
+    assert_eq!(state.phase, RunPhase::Verify);
+    assert_eq!(state.budget, budget);
+    assert!(state.receipts.values().any(|row| row == &old));
+    let mut current = old;
+    current["cumulative_checks"] = json!([]);
+    finish_verification(&mut state, current).unwrap();
+    assert!(!recheck_staged_candidate(&mut state).unwrap(), "新版真实失败不能重复迁移");
+}
+
+#[test]
 fn obsolete_future_gates_recheck_the_saved_candidate_without_resetting_budget() {
     let mut state=checkpoint();state.phase=RunPhase::Execute;
     state.tasks[0].contract.insert("criterion_ids".into(),json!(["main:1","req:1:1"]));

@@ -1,0 +1,62 @@
+[
+  {
+    "binary": "auto_monitor_core",
+    "filters": [],
+    "exit_code": 0,
+    "log": "/tmp/am-gate-recovery-fix/coverage-0-auto_monitor_core.log"
+  },
+  {
+    "binary": "agent_workflow",
+    "filters": [
+      "unmanaged_referee_escalates"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/am-gate-recovery-fix/coverage-1-agent_workflow.log"
+  },
+  {
+    "binary": "agent_workflow",
+    "filters": [
+      "exhausted_assignment_"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/am-gate-recovery-fix/coverage-2-agent_workflow.log"
+  },
+  {
+    "binary": "development_sequence",
+    "filters": [],
+    "exit_code": 0,
+    "log": "/tmp/am-gate-recovery-fix/coverage-3-development_sequence.log"
+  },
+  {
+    "binary": "structured_workflow",
+    "filters": [
+      "refactor_checks_green_baseline"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/am-gate-recovery-fix/coverage-4-structured_workflow.log"
+  },
+  {
+    "binary": "structured_workflow",
+    "filters": [
+      "feature_uses_frozen"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/am-gate-recovery-fix/coverage-5-structured_workflow.log"
+  },
+  {
+    "binary": "structured_workflow",
+    "filters": [
+      "exhausted_code_attempts"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/am-gate-recovery-fix/coverage-6-structured_workflow.log"
+  },
+  {
+    "binary": "structured_workflow",
+    "filters": [
+      "managed_plan_lock"
+    ],
+    "exit_code": 0,
+    "log": "/tmp/am-gate-recovery-fix/coverage-7-structured_workflow.log"
+  }
+]

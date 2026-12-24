@@ -88,7 +88,7 @@ pub(crate) fn integration_checks(state: &RunCheckpoint, task: &RunTask) -> Resul
 pub(crate) fn context(state: &RunCheckpoint) -> Result<Value,String> {
     let task=state.next_pending();
     Ok(json!({"version":CAPABILITIES,"supported_after_accept":["continue","coverage"],
-        "supports_execution_configuration":true,"execution_configuration_version":1,
+        "supports_execution_configuration":true,"execution_configuration_version":1,"supports_change_size":true,
         "current_task":task.map(|task|&task.id),"integration_check_ids":task.map(|task|integration_checks(state,task)).transpose()?,
         "verification_requirements":task.map(|task|verification_requirements(state,task)).transpose()?,
         "after_accept":task.and_then(|task|task.contract.get("after_accept")),"followup":state.receipts.get(FOLLOWUP),

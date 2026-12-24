@@ -1,0 +1,126 @@
+{
+  "base_commit": "06572af6f4c7d0cab12ef926a469e3a67321ed19",
+  "source_sha256": {
+    "crates/auto-monitor-core/src/agent_management.rs": "89ab6fc07a23d4cf2f65e49c9740c361bfe6743e1738a272a91a81642dd8c48b",
+    "crates/auto-monitor-core/src/agent_report_correction.rs": "5a357ff66d8cb5b3b0ee967efda0432ce2b339cc5456fac06e71972cff5b88a1",
+    "crates/auto-monitor-core/src/agent_turn.rs": "58f6ae64bc706422ddb40c9ae581d13dde3edeee8a7a0f9f3b0a830589ee67b5",
+    "crates/auto-monitor-core/src/agent_verification.rs": "4dffea9a714538a541d46ef777dc14bc176ed77cab7fa906c5d55b7f4c9439e3",
+    "crates/auto-monitor-core/src/agent_workflow.rs": "ebd7cbd09df3913b3c74a1e3b6bb827e0dcf19d01fa0ca6486457d7adae9b605",
+    "crates/auto-monitor-core/src/development_sequence.rs": "1eaed1d262f7ec2d7ad3bf766d08a2dcdff8eda7f2f9cba587437071c04bf637",
+    "crates/auto-monitor-core/src/execution_configuration.rs": "bc3308f1dda66085fc04d5bdc58404579aabdc1a225542a9a6026765239c285c",
+    "crates/auto-monitor-core/src/native_wait.rs": "2218964a1ea205635333d69a94fef3e5854986e048d9117b9727d34532d55eba",
+    "crates/auto-monitor-core/src/pipeline_policy.rs": "133ad157456bcc67bd8de0b233996318a75bd87b93dfddcfdab8003e853c7aad",
+    "crates/auto-monitor-core/src/verification_script_tests.rs": "15d53bf15700f05ccac9e5f2143ae954d3eab1b05b216fcaae61ee1814ad026a",
+    "crates/auto-monitor-core/src/workflow_contract.rs": "7563b6dfff84197d4ad5fbe73c6445654ae7831e6cb9170e9d0e7a04c47e05fb",
+    "crates/auto-monitor-core/src/workflow_contract_tests.rs": "7885ba705d93d0e27ea3f5af23753d67de37466350abf16de5515c19d846407f",
+    "crates/auto-monitor-core/src/workflow_edge_tests.rs": "46a2bb84ca70b857607733f24756b1082e114fb1f3b7d136c951e26c9da1eac8",
+    "crates/auto-monitor-core/tests/agent_workflow.rs": "cd86ce02d3d631989bd75637df2b446055189d68f18d834d3644e2d612e43865",
+    "docs/cli-reference.md": "170904a955677ac8068e5bcde42264e2be3206b702659b6ea296c8e72faf7440",
+    "docs/protocol-pipeline.md": "8e2690f15c789a218a1b12d52e6fa841d2ef98d07e49d4f0cd3076a44114e26a",
+    "crates/auto-monitor-core/src/agent_candidate_gates.rs": "93a36e64e51131b22f8fd90dd298696b34353f97d209682d4aabfc914daea22a",
+    "crates/auto-monitor-core/src/candidate_gates_tests.rs": "ff3f0e44168a31c2a3da55d7aa52e76695ced36e088f3324391ba9f9a183b896"
+  },
+  "review": "本会话逐阶段源码及证据核对，非独立模型Reviewer；真实任务审核由运行角色继续",
+  "checks": [
+    {
+      "log": "/tmp/am-gate-recovery-fix/unit-final-reason.log",
+      "summaries": [
+        "test result: ok. 193 passed; 0 failed; 11 ignored; 0 measured; 0 filtered out; finished in 8.32s"
+      ]
+    },
+    {
+      "log": "/tmp/am-gate-recovery-fix/lifecycle.log",
+      "summaries": [
+        "test result: ok. 35 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 51.05s",
+        "test result: ok. 32 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 225.13s"
+      ]
+    },
+    {
+      "log": "/tmp/am-gate-recovery-fix/escalation-final.log",
+      "summaries": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 170 filtered out; finished in 0.22s"
+      ]
+    },
+    {
+      "log": "/tmp/am-gate-recovery-fix/coverage-gates-final.log",
+      "summaries": [
+        "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 199 filtered out; finished in 0.28s"
+      ]
+    },
+    {
+      "log": "/tmp/am-gate-recovery-fix/coverage-manual-resume.log",
+      "summaries": [
+        "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 170 filtered out; finished in 10.60s"
+      ]
+    }
+  ],
+  "coverage": {
+    "measured": 187,
+    "hit": 187,
+    "scope": "10个原有生产文件及1个新增模块的本次增改LLVM DA行；排除cfg(test)模块；同文件多编译单元合并实际命中，不代表分支或全仓覆盖",
+    "raw_profiles": "/tmp/am-gate-recovery-fix/profiles",
+    "lcov": "/tmp/am-gate-recovery-fix/current.lcov"
+  },
+  "clippy": {
+    "strict_log": "/tmp/am-gate-recovery-fix/clippy.log",
+    "strict_result": "原有console_session.rs三处needless_borrow及原测试unnecessary_get_then_check告警",
+    "scoped_command": "cargo clippy -p auto-monitor-core --all-targets --locked --offline -- -D warnings -A clippy::needless_borrow -A clippy::unnecessary_get_then_check",
+    "scoped_log": "/tmp/am-gate-recovery-fix/clippy-delivery.log",
+    "scoped_exit": 0
+  },
+  "recovery": {
+    "formal_audit": {
+      "audit": "report-corrections/351-e53ee2ab477c40e67ba57b3005d73454e98a13854b70c26c1469c91976f02c74-replan.json",
+      "calls": 351,
+      "phase": "plan",
+      "saved": true
+    },
+    "original_candidate": "923016f3c4076f17971a543cb11e992f077ed834",
+    "original_attempts": 9,
+    "original_rulings": 2,
+    "automatic_replans": 1,
+    "status": "第352轮正式冻结规模数值并保留原批准理由；第353轮仅补充理由曾被旧比较误拒，第354轮等待；已修正同值理由兼容，第355轮从原阶段重新核对，实际仍待独立coverage及T-3-S续接",
+    "original_failure_logs": [
+      "/tmp/am-gate-recovery-fix/live-resume.log",
+      "/tmp/am-gate-recovery-fix/live-resume-reason.log"
+    ],
+    "last_observed": {
+      "phase": "plan_assignments",
+      "calls": 356,
+      "active_since": 1798090355,
+      "same_candidate": true,
+      "scaffold_counters": {
+        "attempts": 9,
+        "final_attempt": true,
+        "limit_attempts": 3,
+        "limit_ruling": true,
+        "rulings": 2
+      },
+      "automatic_replans": 1
+    }
+  },
+  "limitations": [
+    "未声称Swift源码已修复、SDK或App已验收",
+    "Windows/macOS未实测",
+    "严格Clippy原告警保留，未扩大源码忽略规则"
+  ],
+  "original_failure_logs": [
+    "/tmp/am-gate-recovery-fix/escalation-test.log",
+    "/tmp/am-gate-recovery-fix/escalation-current.log",
+    "/tmp/am-gate-recovery-fix/native-window.log"
+  ],
+  "artifact": {
+    "path": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "sha256": "57c3926f7fe3c7b91a386763687f636719bdf5a12b20a8ead6dd6b333da81b17",
+    "bytes": 215357105,
+    "build_log": "/tmp/am-gate-recovery-fix/desktop-build-delivery.log",
+    "cli_build_log": "/tmp/am-gate-recovery-fix/cli-build-reason.log"
+  },
+  "native_window": {
+    "log": "/tmp/am-gate-recovery-fix/native-window-final.log",
+    "result": "window=4194307\nstate=/tmp/am-gate-recovery-fix/native-window-final/tasks-8DB1MW\ncreate_task=passed\nstart_task=passed\nstdout=passed\n",
+    "host_glibc": "glibc 2.28",
+    "entry": "dist/native/linux-x86_64/AutoMonitor-x86_64.run",
+    "scope": "独立临时命令任务的真实Linux窗口创建、执行、stdout及原生依赖，不代表业务Swift验收"
+  }
+}

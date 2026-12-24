@@ -331,6 +331,9 @@ pub fn manage(directory: &Path, action: &str, payload: &Value) -> Result<Value, 
             if checkpoint.phase != RunPhase::Waiting {
                 return Err("当前没有角色等待条件".into());
             }
+            if managed_limits::reason(&checkpoint).is_some() {
+                return Err("当前等待人工裁决，请通过 replan-recovery 提交具体处理记录；直接继续不能解除升级或续期次数".into());
+            }
             crate::native_wait::resume_manual(directory, &state, &mut checkpoint)?;
         }
         _ => return Err("未知原生 AI 任务操作".into()),

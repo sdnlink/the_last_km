@@ -2,6 +2,23 @@ use super::*;
 use project_pipeline::edge_tests::Project;
 
 #[test]
+fn unmanaged_human_escalation_exposes_bound_replan_without_renewing_limits() {
+    let project = Project::new();
+    let state = project.state();
+    assert!(!state.config.managed_plan);
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({"binding":state.binding,
+        "phase":"waiting","tasks":[],"accepted":[],"budget":{"authorized":{},"used":{}},
+        "receipts":{"/managed/escalated":{"reason":"等待人工"},"/recovery/human-source":{"binding":state.binding,"phase":"recover",
+            "report":{"action":"escalate"}}}})).unwrap();
+    assert!(report_correction::replan_revision(&state, &checkpoint).is_some());
+    checkpoint.receipts.get_mut("/recovery/human-source").unwrap()["binding"]["candidate_id"] = json!("old");
+    assert!(report_correction::replan_revision(&state, &checkpoint).is_none());
+    checkpoint.receipts.get_mut("/recovery/human-source").unwrap()["binding"] = json!(state.binding);
+    checkpoint.receipts.get_mut("/recovery/human-source").unwrap()["report"]["action"] = json!("wait");
+    assert!(report_correction::replan_revision(&state, &checkpoint).is_none());
+}
+
+#[test]
 fn exhausted_assignment_replan_requires_current_stopped_escalation() {
     for phase in [RunPhase::Execute, RunPhase::Arbitrate] {
         let project = Project::new();

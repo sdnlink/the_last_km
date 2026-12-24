@@ -503,6 +503,9 @@ pub(crate) fn observe(directory: &Path, now: u64) -> Result<Option<Observation>,
     let state = agent_workflow::read(directory)?;
     let checkpoint =
         open_run(&state.checkpoint_directory, &state.binding).map_err(|e| e.to_string())?;
+    if checkpoint.phase == RunPhase::Waiting && checkpoint.receipts.contains_key("/managed/escalated") {
+        return Ok(None);
+    }
     let saved = read(directory)?;
     let mut record = match &saved {
         Some(record) if record.binding == state.binding => record.clone(),
@@ -577,6 +580,9 @@ pub(crate) fn apply(directory: &Path, mut observed: Observation) -> Result<bool,
     let state = agent_workflow::read(directory)?;
     let mut checkpoint =
         open_run(&state.checkpoint_directory, &state.binding).map_err(|e| e.to_string())?;
+    if checkpoint.phase == RunPhase::Waiting && checkpoint.receipts.contains_key("/managed/escalated") {
+        return Ok(false);
+    }
     if guard(&state, &checkpoint, &read(directory)?) != observed.guard {
         return Ok(false);
     }
@@ -752,6 +758,17 @@ mod tests {
         defer_role(&run, &state, &checkpoint).unwrap();
         (Fixture(root), run, state, checkpoint)
     }
+    #[test]
+    fn human_escalation_cannot_be_resumed_by_an_old_probe_or_configuration_change() {
+        let (_fixture, run, state, mut checkpoint) = fixture(json!({"kind":"configuration_changed"}));
+        let observed = observe(&run, u64::MAX).unwrap().unwrap();
+        checkpoint.receipts.insert("/managed/escalated".into(), json!({"reason":"待人工核对范围"}));
+        save_run(&state.checkpoint_directory, &checkpoint).unwrap();
+        assert!(!apply(&run, observed).unwrap());
+        assert!(observe(&run, u64::MAX).unwrap().is_none());
+        assert_eq!(open_run(&state.checkpoint_directory, &state.binding).unwrap(), checkpoint);
+    }
+
     #[test]
     fn final_evidence_wait_at_the_call_limit_can_recover_without_a_role_call() {
         let (_fixture, run, mut state, mut checkpoint) =

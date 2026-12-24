@@ -1125,7 +1125,8 @@ pub(crate) fn verification_requirements(
 pub(crate) fn recheck_staged_candidate(state: &mut RunCheckpoint) -> Result<bool, String> {
     if state.phase != RunPhase::Execute || !enabled(state) { return Ok(false); }
     let Some(task) = state.next_pending() else { return Ok(false); };
-    if task.contract.get("delivery_scope").and_then(Value::as_str) != Some("module") { return Ok(false); }
+    let preparation = crate::development_sequence::preparing(task);
+    if task.contract.get("delivery_scope").and_then(Value::as_str) != Some("module") && !preparation { return Ok(false); }
     let Some(gate) = state.receipts.get(GATE) else { return Ok(false); };
     let repository=task.contract.get("repository").and_then(Value::as_str).unwrap_or("main");
     let checked_candidate=gate["tree"].as_str().map(|tree|if repository=="main" {tree.to_owned()} else {format!("{repository}:{tree}")});
@@ -1142,7 +1143,11 @@ pub(crate) fn recheck_staged_candidate(state: &mut RunCheckpoint) -> Result<bool
         .chain(scoped.iter().filter_map(|row|row.diff_coverage.as_ref().map(|rule|rule.check_id.as_str()))).collect();
     let frozen = requirements_for(state, task)?;
     let all: BTreeSet<_> = frozen.iter().flat_map(|row| row.check_ids.iter().map(String::as_str)).collect();
-    if failed.is_empty() || failed.iter().any(|id| active.contains(*id) || !all.contains(*id)) { return Ok(false); }
+    let legacy_scope = preparation && gate.get("cumulative_checks").is_none();
+    if failed.is_empty() || failed.iter().any(|id| {
+        if legacy_scope && matches!(*id, "git-diff-check" | "change-size") { return false; }
+        active.contains(*id) || !all.contains(*id)
+    }) { return Ok(false); }
     let obsolete: BTreeSet<_> = failed.iter().map(|id|format!("gate:{id}")).collect();
     let previous = gate.clone();let key=ledger_key(state)?;let mut history=ledger(state)?;
     for issue in history.issues.values_mut().filter(|issue|obsolete.iter().any(|id|issue.id==*id || issue.id.starts_with(&format!("{id}:")))) { issue.status=Status::Superseded; }

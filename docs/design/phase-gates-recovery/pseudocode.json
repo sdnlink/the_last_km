@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "stage": "pseudocode",
+  "criterion_ids": [
+    "GATE1",
+    "GATE2",
+    "RECOVERY1",
+    "RECOVERY2"
+  ],
+  "content": "先解析已批准规模策略；准备阶段核对首次输入树和允许路径，再执行派单diff检查并另存累计诊断；实施/验证执行累计检查。配置批准事务先全部验证再写冻结回执。escalate沿静态路由保存来源及人工等待，人工重规划保留旧检查点与计数。",
+  "functions": [
+    {
+      "id": "PG1",
+      "file": "crates/auto-monitor-core/src/agent_candidate_gates.rs",
+      "symbol": "checks",
+      "signature": "pub(super) fn checks",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "核对版本、候选、授权与输入有效性",
+        "调用既有Git、配置或路由接口；失败保留原记录",
+        "落盘可复核回执；不修改预算及历史接收"
+      ]
+    },
+    {
+      "id": "PG2",
+      "file": "crates/auto-monitor-core/src/execution_configuration.rs",
+      "symbol": "commands",
+      "signature": "pub(crate) fn commands",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "核对版本、候选、授权与输入有效性",
+        "调用既有Git、配置或路由接口；失败保留原记录",
+        "落盘可复核回执；不修改预算及历史接收"
+      ]
+    },
+    {
+      "id": "PG3",
+      "file": "crates/auto-monitor-core/src/execution_configuration.rs",
+      "symbol": "approve",
+      "signature": "pub(crate) fn approve",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "核对版本、候选、授权与输入有效性",
+        "调用既有Git、配置或路由接口；失败保留原记录",
+        "落盘可复核回执；不修改预算及历史接收"
+      ]
+    },
+    {
+      "id": "PG4",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "核对版本、候选、授权与输入有效性",
+        "调用既有Git、配置或路由接口；失败保留原记录",
+        "落盘可复核回执；不修改预算及历史接收"
+      ]
+    },
+    {
+      "id": "PG5",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "run",
+      "signature": "pub(super) fn run",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "核对版本、候选、授权与输入有效性",
+        "调用既有Git、配置或路由接口；失败保留原记录",
+        "落盘可复核回执；不修改预算及历史接收"
+      ]
+    },
+    {
+      "id": "PG6",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "replan_revision",
+      "signature": "pub(super) fn replan_revision",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "核对版本、候选、授权与输入有效性",
+        "调用既有Git、配置或路由接口；失败保留原记录",
+        "落盘可复核回执；不修改预算及历史接收"
+      ]
+    },
+    {
+      "id": "PG7",
+      "file": "crates/auto-monitor-core/src/agent_candidate_gates.rs",
+      "symbol": "restore_baseline",
+      "signature": "pub(in crate::agent_workflow) fn restore_baseline",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "读取原版本与持久化来源",
+        "只按已保存来源迁移或拒绝恢复",
+        "保留原候选、失败、累计预算和角色权限"
+      ]
+    },
+    {
+      "id": "PG8",
+      "file": "crates/auto-monitor-core/src/agent_management.rs",
+      "symbol": "manage",
+      "signature": "pub fn manage",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "读取原版本与持久化来源",
+        "只按已保存来源迁移或拒绝恢复",
+        "保留原候选、失败、累计预算和角色权限"
+      ]
+    },
+    {
+      "id": "PG9",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "prepare",
+      "signature": "pub fn prepare",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "读取原版本与持久化来源",
+        "只按已保存来源迁移或拒绝恢复",
+        "保留原候选、失败、累计预算和角色权限"
+      ]
+    },
+    {
+      "id": "PG10",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "observe",
+      "signature": "pub(crate) fn observe",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "读取原版本与持久化来源",
+        "只按已保存来源迁移或拒绝恢复",
+        "保留原候选、失败、累计预算和角色权限"
+      ]
+    },
+    {
+      "id": "PG11",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "apply",
+      "signature": "pub(crate) fn apply",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "读取原版本与持久化来源",
+        "只按已保存来源迁移或拒绝恢复",
+        "保留原候选、失败、累计预算和角色权限"
+      ]
+    },
+    {
+      "id": "PG12",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "recheck_staged_candidate",
+      "signature": "pub(crate) fn recheck_staged_candidate",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ],
+      "steps": [
+        "核对旧回执同输入、同派单及候选",
+        "只迁移旧准备阶段累计范围失败，归档原始结果",
+        "复验同一候选，不重新实施或重置预算；新版真实失败不重复迁移"
+      ]
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码与证据核对，非独立模型Reviewer",
+    "decision": "accepted",
+    "reason": "通用门禁范围及人工路由修复，不依赖业务任务编号；保留累计检查、冻结测试、候选与预算。"
+  }
+}

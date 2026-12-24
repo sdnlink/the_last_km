@@ -3,6 +3,52 @@ use crate::agent_workflow::project_pipeline::edge_tests::Project;
 use base64::Engine;
 
 #[test]
+fn native_verification_retains_unmerged_preparation_changes_after_local_commits() {
+    let project = Project::new();
+    let mut state = project.state();
+    state.config.task_type = "code".into();
+    state.config.development_kind = Some(DevelopmentKind::Refactor);
+    state.project_policies.clear();
+    let base = project.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    project.git(&["checkout", "-b", "candidate"]);
+    for index in 0..30 {
+        fs::write(project.0.join(format!("source-{index}.rs")), "pub fn stub() {}\n\n").unwrap();
+    }
+    project.git(&["add", "."]);
+    project.git(&["commit", "-m", "保留尚未合入的框架"]);
+    let input = project.git(&["rev-parse", "HEAD^{tree}"]).trim().to_owned();
+    fs::write(project.0.join("design.json"), "{}\n").unwrap();
+    project.git(&["add", "."]);
+    let candidate = project.git(&["write-tree"]).trim().to_owned();
+    state.deliveries.push(json!({"kind":"candidate","task_id":"DESIGN","repository":"main","tree":candidate}));
+    let mut checkpoint: RunCheckpoint = serde_json::from_value(json!({"binding":state.binding,"phase":"verify",
+        "tasks":[{"id":"DESIGN","depends_on":[],"development_stage":"design_document",
+            "file":"design.json","criterion_ids":["main:1"],"edit_files":["design.json"]}],
+        "accepted":[],"budget":{"authorized":{},"used":{}},"receipts":{
+            "/development/baseline":{"task_id":"DESIGN","input_revision":state.binding.input_revision,
+                "repository":"main","spec_version":null,"input_tree":input}}})).unwrap();
+    workflow_contract::freeze_requirements(&mut checkpoint, vec![], vec![]).unwrap();
+    let version = workflow_contract::version(&checkpoint).clone();
+    checkpoint.receipts.get_mut("/development/baseline").unwrap()["spec_version"] = version;
+    let directory = project.0.join(".git/native-verification");
+    fs::create_dir(&directory).unwrap();
+    let result = run(&directory, &mut state, &mut checkpoint, &AtomicU8::new(0)).unwrap().unwrap();
+    assert_eq!(result["passed"], true, "{result}");
+    assert_eq!(result["cumulative_checks"][1]["files"], 31);
+    assert_eq!(result["cumulative_checks"][0]["base"], base);
+    assert_eq!(result["cumulative_checks"][0]["passed"], false);
+    let persisted: Value = serde_json::from_slice(&fs::read(result["report"].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(persisted, result);
+    let patch = fs::read_to_string(result["patch"].as_str().unwrap()).unwrap();
+    assert!(patch.contains("source-0.rs") && patch.contains("design.json"));
+    checkpoint.tasks[0].contract.insert("development_stage".into(), json!("implementation"));
+    let result = run(&directory, &mut state, &mut checkpoint, &AtomicU8::new(0)).unwrap().unwrap();
+    assert_eq!(result["passed"], false);
+    assert_eq!(result["checks"][1]["files"], 31);
+    assert_eq!(result["checks"][1]["scope"], "cumulative");
+}
+
+#[test]
 fn same_frozen_version_preserves_design_scope_and_prior_worker_detail() {
     let project = Project::new();
     let mut state = project.state();

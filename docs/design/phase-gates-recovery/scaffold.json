@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "stage": "scaffold",
+  "criterion_ids": [
+    "GATE1",
+    "GATE2",
+    "RECOVERY1",
+    "RECOVERY2"
+  ],
+  "content": "复用现有验证器、配置冻结与恢复事务。新增通用candidate_gates模块承接原有git检查；不新建业务恢复引擎。",
+  "functions": [
+    {
+      "id": "PG1",
+      "file": "crates/auto-monitor-core/src/agent_candidate_gates.rs",
+      "symbol": "checks",
+      "signature": "pub(super) fn checks",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    },
+    {
+      "id": "PG2",
+      "file": "crates/auto-monitor-core/src/execution_configuration.rs",
+      "symbol": "commands",
+      "signature": "pub(crate) fn commands",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    },
+    {
+      "id": "PG3",
+      "file": "crates/auto-monitor-core/src/execution_configuration.rs",
+      "symbol": "approve",
+      "signature": "pub(crate) fn approve",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    },
+    {
+      "id": "PG4",
+      "file": "crates/auto-monitor-core/src/agent_workflow.rs",
+      "symbol": "run",
+      "signature": "pub fn run",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    },
+    {
+      "id": "PG5",
+      "file": "crates/auto-monitor-core/src/agent_verification.rs",
+      "symbol": "run",
+      "signature": "pub(super) fn run",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    },
+    {
+      "id": "PG6",
+      "file": "crates/auto-monitor-core/src/agent_report_correction.rs",
+      "symbol": "replan_revision",
+      "signature": "pub(super) fn replan_revision",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    },
+    {
+      "id": "PG7",
+      "file": "crates/auto-monitor-core/src/agent_candidate_gates.rs",
+      "symbol": "restore_baseline",
+      "signature": "pub(in crate::agent_workflow) fn restore_baseline",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    },
+    {
+      "id": "PG8",
+      "file": "crates/auto-monitor-core/src/agent_management.rs",
+      "symbol": "manage",
+      "signature": "pub fn manage",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    },
+    {
+      "id": "PG9",
+      "file": "crates/auto-monitor-core/src/development_sequence.rs",
+      "symbol": "prepare",
+      "signature": "pub fn prepare",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    },
+    {
+      "id": "PG10",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "observe",
+      "signature": "pub(crate) fn observe",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    },
+    {
+      "id": "PG11",
+      "file": "crates/auto-monitor-core/src/native_wait.rs",
+      "symbol": "apply",
+      "signature": "pub(crate) fn apply",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    },
+    {
+      "id": "PG12",
+      "file": "crates/auto-monitor-core/src/workflow_contract.rs",
+      "symbol": "recheck_staged_candidate",
+      "signature": "pub(crate) fn recheck_staged_candidate",
+      "criterion_ids": [
+        "GATE1",
+        "GATE2",
+        "RECOVERY1",
+        "RECOVERY2"
+      ]
+    }
+  ],
+  "review": {
+    "reviewer": "本会话源码与证据核对，非独立模型Reviewer",
+    "decision": "accepted",
+    "reason": "通用门禁范围及人工路由修复，不依赖业务任务编号；保留累计检查、冻结测试、候选与预算。"
+  }
+}

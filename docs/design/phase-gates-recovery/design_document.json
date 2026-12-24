@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "stage": "design_document",
+  "criterion_ids": [
+    "GATE1",
+    "GATE2",
+    "RECOVERY1",
+    "RECOVERY2"
+  ],
+  "content": "GATE1 准备派单使用首次Worker输入树检查本派单增量；保留与来源分支共同祖先至候选的累计规模及空白问题，只在实施/验证交付中强制判定。受保护路径和冻结检查始终累计核对。GATE2 Reviewer通过execution_configuration.change_size冻结正整数max_files/max_lines；旧任务保持原bugfix/refactor默认值，同版本已冻结上限不可替换。RECOVERY1 未启用managed_plan也能由Referee正式escalate进入人工等待；保持次数、失败、候选及预算，人工replan-recovery沿已有事务恢复。RECOVERY2 临时仓库验证输入树缺失、错误基线、越权文件、准备阶段遗留失败、最终累计阻断、冻结配置及重复恢复。真实业务只经正式入口修正计划，不手改源码、批准或计数。 旧任务仅从控制器保存的首份同输入、同派单、同冻结版本execute上下文恢复输入树，并保存上下文摘要；缺证不重采。 基线存于development/baseline.input_tree而非可被返工清理的worker/input-tree；首次进入Execute即落盘输入树，避免候选相同跳过捕获。人工升级进入Waiting并阻断旧探针及普通继续。 旧版准备阶段仅因累计空白/规模错误失败时沿既有recheck_staged_candidate归档原失败并复验同一候选一次；新版失败不重复迁移。 数值上限与说明分开：相同max_files/max_lines的理由补充可接受，原批准理由保持；数值变更仍拒绝。",
+  "functions": [],
+  "review": {
+    "reviewer": "本会话源码与证据核对，非独立模型Reviewer",
+    "decision": "accepted",
+    "reason": "通用门禁范围及人工路由修复，不依赖业务任务编号；保留累计检查、冻结测试、候选与预算。"
+  }
+}

@@ -929,6 +929,10 @@ pub(super) fn invoke(
         }
     }
     context["development_sequence"] = crate::development_sequence::context(checkpoint);
+    if let Some(gate) = checkpoint.receipts.get(crate::workflow_contract::GATE) {
+        context["candidate_gate_scope"] = json!({"task_id":gate["task_id"],"tree":gate["tree"],
+            "checks":gate["checks"],"cumulative_checks":gate["cumulative_checks"],"report":gate["report"]});
+    }
     let design_review = match stage {
         RunPhase::PlanAssignments => checkpoint.receipts.get(super::design_review::RECEIPT)
             .filter(|review| review["spec_version"] == *crate::workflow_contract::version(checkpoint)),
@@ -1115,7 +1119,7 @@ pub(super) fn invoke(
             .filter(|snapshot| snapshot["selection"] == json!(selection))
             .unwrap_or_else(|| json!({"acceptance":false,"result":{"ready":false,"executed":false,"errors":["未保留匹配配置的预检快照，由 Worker 核对运行前提"]}}));
     }
-    if state.config.managed_plan && matches!(stage, RunPhase::Recover | RunPhase::Arbitrate) {
+    if matches!(stage, RunPhase::Recover | RunPhase::Arbitrate) {
         context["attempt_history"] = json!(state.deliveries.iter()
             .filter(|row| row["task_id"] == task_id)
             .rev().take(8).collect::<Vec<_>>());
@@ -1263,7 +1267,7 @@ pub(super) fn invoke(
         instruction.push_str("\n当前派单的 Reviewer 需求编号及已审核详设在 frozen_design 中。记录评审结论时可引用该 T 编号，结构化 ref_requirement 字段仍使用对应的 R 编号。");
     }
     if matches!(stage,RunPhase::Plan|RunPhase::PlanAssignments|RunPhase::Coverage) && context.get("input_analysis").is_none() {
-        instruction.push_str("\n阶段检查归属写入派单 integration_check_ids，须为 check_ids 的非空子集并包含 publication_check_ids；最终 requirement 始终执行完整冻结检查。接收后的覆盖审查写 after_accept=coverage。执行配置可在规划提案或 coverage 的 accept 报告填写 execution_configuration={version:1,checks:{业务检查编号:实际命令},coverage_collectors:{覆盖检查编号:{profdata:本机工具绝对路径,cov:本机工具绝对路径,binaries:[执行目录相对二进制路径]}}}。只增补检查，不覆盖冻结脚本或命令；不填写未支持字段，不把未解析参数或尚不存在的工具当批准。Worker 的提案不是批准，控制器在 Reviewer 冻结/coverage 接收时保存配置及工具摘要；未经批准不启动后续实施。工具与设备缺口由后续有授权的 Worker 准备并实测，不要求用户填写协议配置。");
+        instruction.push_str("\n阶段检查归属写入派单 integration_check_ids，须为 check_ids 的非空子集并包含 publication_check_ids；最终 requirement 始终执行完整冻结检查。接收后的覆盖审查写 after_accept=coverage。执行配置可在规划提案或 coverage 的 accept 报告填写 execution_configuration={version:1,checks:{业务检查编号:实际命令},coverage_collectors:{覆盖检查编号:{profdata:本机工具绝对路径,cov:本机工具绝对路径,binaries:[执行目录相对二进制路径]}}}。规模确需不同上限时，Reviewer 可在同一执行配置登记 change_size={max_files:正整数,max_lines:正整数,reason:需求规模和适用理由}；同输入已冻结上限不能替换。准备派单的规模与空白检查以首次Worker输入树核对授权增量，累计问题保留在cumulative_checks，实施及验证仍核对与来源分支共同祖先起的累计候选。遗留源码问题须在同一有权限的源码派单修复，设计JSON派单不能越权。只增补检查，不覆盖冻结脚本或命令；不填写未支持字段，不把未解析参数或尚不存在的工具当批准。Worker 的提案不是批准，控制器在 Reviewer 冻结/coverage 接收时保存配置及工具摘要；未经批准不启动后续实施。工具与设备缺口由后续有授权的 Worker 准备并实测，不要求用户填写协议配置。");
     }
     if stage == RunPhase::Plan && context.get("input_analysis").is_none() && cfg!(windows) {
         instruction.push_str("\nWindows 生成的验收脚本使用 shell=powershell，兼容 Windows PowerShell 5.1。脚本设置 $ErrorActionPreference = 'Stop'，通过 exit 0、实际失败的非零退出码和固定断言标记报告结果；无需 Bash、WSL 或额外安装。");

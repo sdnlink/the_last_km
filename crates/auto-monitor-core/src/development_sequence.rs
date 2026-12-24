@@ -297,7 +297,8 @@ pub fn prepare(root: &Path, state: &mut RunCheckpoint) -> Result<(), String> {
     state.receipts.insert(
         BASELINE.into(),
         json!({"task_id":task["id"],"input_revision":state.binding.input_revision,
-        "spec_version":crate::workflow_contract::version(state),"source":source,"source_policy":2,"repository":repository(&task)}),
+        "spec_version":crate::workflow_contract::version(state),"source":source,"source_policy":2,"repository":repository(&task),
+        "input_tree":state.receipts.get("/worker/input-tree")}),
     );
     Ok(())
 }

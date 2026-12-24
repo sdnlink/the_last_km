@@ -28,7 +28,13 @@ pub(super) fn replan_revision(state: &WorkflowState, checkpoint: &RunCheckpoint)
                     && row["reason"].as_str().is_some_and(|reason| !reason.trim().is_empty())
             })
         });
-    let in_recovery = checkpoint.phase == RunPhase::Recover
+    let human_escalation = checkpoint.phase == RunPhase::Waiting
+        && checkpoint.binding == state.binding
+        && managed_limits::reason(checkpoint).is_some()
+        && checkpoint.receipts.get("/recovery/human-source").is_some_and(|source| {
+            source["binding"] == json!(state.binding) && source["report"]["action"] == "escalate"
+        });
+    let in_recovery = human_escalation || checkpoint.phase == RunPhase::Recover
         || checkpoint.phase == RunPhase::Waiting
             && checkpoint
                 .receipts

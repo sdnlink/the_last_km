@@ -658,6 +658,7 @@ fn workflow_intervention(
         Some("plan_pending") => ("plan_confirmation", "user", "approve_plan"),
         Some("module_pending") => ("module_signoff", "user", "approve_module"),
         Some("escalated") => ("manual_recovery", "user", "review_failure"),
+        _ if managed_limits::reason(checkpoint).is_some() => ("manual_recovery", "user", "review_failure"),
         _ if current_wait && wait["probe"]["kind"] == "budget_available" => {
             ("budget", "user", "adjust_budget")
         }
@@ -1181,6 +1182,8 @@ pub fn run(
                 persist_successor(directory, &mut state, &checkpoint)?;
                 continue;
             }
+            checkpoint.receipts.insert("/worker/input-tree".into(), json!(tree));
+            save_run(&journal, &checkpoint).map_err(err)?;
         }
         // Routing is committed before the outer journal. On restart consume an
         // already-routed report instead of invoking its role or publishing twice.
@@ -1295,11 +1298,11 @@ pub fn run(
             update_input(directory, &mut state, &mut checkpoint)?;
             continue;
         }
-        if checkpoint.phase == RunPhase::Waiting {
-            return crate::native_wait::defer_role(directory, &state, &checkpoint);
-        }
         if let Some(reason) = managed_limits::reason(&checkpoint) {
             return Ok(WorkflowOutcome::Waiting(reason.into()));
+        }
+        if checkpoint.phase == RunPhase::Waiting {
+            return crate::native_wait::defer_role(directory, &state, &checkpoint);
         }
         if checkpoint.phase == RunPhase::Recover {
             if crate::recovery::worker_replan_pending(&checkpoint) {
@@ -1778,6 +1781,9 @@ pub fn run(
             continue;
         }
         if state.config.task_type == "code" && state.merge_verification.is_none() {
+            if matches!(checkpoint.phase, RunPhase::Execute | RunPhase::Review) {
+                verification::candidate_gates::restore_baseline(directory, &state, &mut checkpoint)?;
+            }
             let gate = if checkpoint.phase == RunPhase::Execute {
                 crate::development_sequence::prepare(&state.workspace, &mut checkpoint)
             } else if checkpoint.phase == RunPhase::Review {
@@ -1993,16 +1999,16 @@ pub fn run(
             }
 
             if report["action"] == "escalate" {
-                if !state.config.managed_plan {
-                    return Err("report-format: 当前任务未启用方案管理，请返回明确等待条件".into());
-                }
                 let requests = report["requests"].as_array().unwrap().iter()
                     .filter_map(Value::as_str).collect::<Vec<_>>().join("；");
                 let reason = format!("待人工处理：{requests}");
-                crate::workflow_routes::transition(
+                let waiting = crate::workflow_routes::transition(
                     checkpoint.phase, "Referee", "escalate", RunPhase::Waiting,
                 )?;
                 managed_limits::escalate(&mut checkpoint, &reason);
+                checkpoint.receipts.insert("/recovery/human-source".into(),
+                    json!({"binding":state.binding,"phase":checkpoint.phase,"report":report}));
+                checkpoint.phase = waiting;
                 save_run(&journal, &checkpoint).map_err(err)?;
                 state.pending = None;
                 state.pending_phase = None;
